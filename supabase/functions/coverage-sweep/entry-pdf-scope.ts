@@ -102,3 +102,22 @@ export function entryProvenPageRuns(pages: PdfPage[], read: Read, diag?: EntryRu
   return { pages: kept, runs: runs.map((r) => ({ first: pages[r.a].p, last: pages[r.b].p })),
            left_out: pages.filter((q) => !kept.includes(q.p)).map((q) => q.p), held_left_out: pages.filter((q, k) => !kept.includes(q.p) && one[k].status === "unparsed").map((q) => q.p) };
 }
+
+// CF-247 s1376 (S2-AER with S2-RM-Design, PC-20261129-0501-DELIVERY: one reader candidate, a bounded page window chosen by proof, caps unchanged). The qualified
+// container returns every page of a stored PDF (Newcastle 74 of 74, UNSW College 84 of 84 on 29 Nov) and the worker keeps only the first entry.pdf_max_pages (40); on both,
+// the s1372 selection found no entry-table page inside those 40 (outcome no_seed, recorded by s1375), so their tables lie beyond the cap. This selects the window by the
+// same proof over all the returned pages, and keeps it only when it is bounded by the same cap: no page is guessed, no cap is raised, and no more pages are read than before.
+//   - only for pages the container already returned (the local read never parses past the cap, so nothing extra is fetched or parsed for it);
+//   - the s1372 rules hold unchanged over the whole document: a run starts at an entry-table page proved alone and continues only while proved together; a held page
+//     touching a run selects nothing (Canterbury's page 29 stays a hold);
+//   - kept only when the selected pages number no more than the cap and include a page beyond it (otherwise s1372 already tried the same pages, or the window is too large).
+export function entryBoundedWindow(all: PdfPage[], cap: number, read: Read, diag?: EntryRunsDiag): EntryPageRuns | null {
+  if (!(cap > 0) || all.length <= cap) { if (diag) diag.outcome = "no_pages_over_cap"; return null; }  // s1372 already saw every page
+  const beyond = new Set(all.slice(cap).map((q) => q.p));
+  const pr = entryProvenPageRuns(all, read, diag);
+  if (!pr) return null;  // no_seed or held_page_touches_run, recorded by entryProvenPageRuns
+  if (pr.pages.length > cap) { if (diag) diag.outcome = "window_exceeds_cap"; return null; }
+  if (!pr.pages.some((p) => beyond.has(p))) { if (diag) diag.outcome = "window_inside_cap"; return null; }
+  if (diag) diag.outcome = "window_selected";
+  return pr;
+}
