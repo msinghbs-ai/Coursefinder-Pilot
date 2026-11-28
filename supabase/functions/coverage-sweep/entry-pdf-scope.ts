@@ -71,8 +71,11 @@ const ENTRY_SIGNAL = /\b(entry|admission|academic requirements?|qualifications?|
 
 export type EntryPageRuns = { pages: number[]; runs: { first: number; last: number }[]; left_out: number[]; held_left_out: number[] };
 type Read = (ps: PdfPage[]) => { status: string; tables: { header: string[] }[] };
+// s1375: what entryProvenPageRuns found, filled when the caller passes it (diagnostic only; the return value and every decision are unchanged)
+export type EntryRunsDiag = { outcome?: string; proven_alone?: number[]; seeds?: number[]; touching_held?: number[]; scoped_reason?: string };
+const DIAG_MAX = 40;  // fixed: diagnostic bound on listed page numbers
 
-export function entryProvenPageRuns(pages: PdfPage[], read: Read): EntryPageRuns | null {
+export function entryProvenPageRuns(pages: PdfPage[], read: Read, diag?: EntryRunsDiag): EntryPageRuns | null {
   const one = pages.map((pg) => read([pg]));
   const draws = (pg: PdfPage) => pg.rules.some((r) => r.o === "h");  // the ruled-cells reader builds its grids from horizontal rules (VU draws no vertical ones)
   const seed = (i: number) => one[i].status === "ok" && one[i].tables.length > 0 &&
@@ -84,12 +87,17 @@ export function entryProvenPageRuns(pages: PdfPage[], read: Read): EntryPageRuns
     while (b + 1 < pages.length && pages[b + 1].p === pages[b].p + 1 && draws(pages[b + 1]) && read(pages.slice(i, b + 2)).status === "ok") b++;
     runs.push({ a: i, b }); i = b;
   }
-  if (!runs.length) return null;
+  if (diag) {
+    diag.proven_alone = pages.filter((_, k) => one[k].status === "ok" && one[k].tables.length > 0).map((q) => q.p).slice(0, DIAG_MAX);
+    diag.seeds = runs.map((r) => pages[r.a].p).slice(0, DIAG_MAX);
+  }
+  if (!runs.length) { if (diag) diag.outcome = "no_seed"; return null; }
   for (const r of runs) {
     const before = r.a - 1, after = r.b + 1;
-    if (before >= 0 && pages[before].p === pages[r.a].p - 1 && one[before].status === "unparsed") return null;  // fail closed: a held page touches the run
-    if (after < pages.length && pages[after].p === pages[r.b].p + 1 && one[after].status === "unparsed") return null;
+    if (before >= 0 && pages[before].p === pages[r.a].p - 1 && one[before].status === "unparsed") { if (diag) { diag.outcome = "held_page_touches_run"; diag.touching_held = [pages[before].p] } return null; }  // fail closed: a held page touches the run
+    if (after < pages.length && pages[after].p === pages[r.b].p + 1 && one[after].status === "unparsed") { if (diag) { diag.outcome = "held_page_touches_run"; diag.touching_held = [pages[after].p] } return null; }
   }
+  if (diag) diag.outcome = "selected";
   const kept = runs.flatMap((r) => pages.slice(r.a, r.b + 1).map((q) => q.p));
   return { pages: kept, runs: runs.map((r) => ({ first: pages[r.a].p, last: pages[r.b].p })),
            left_out: pages.filter((q) => !kept.includes(q.p)).map((q) => q.p), held_left_out: pages.filter((q, k) => !kept.includes(q.p) && one[k].status === "unparsed").map((q) => q.p) };

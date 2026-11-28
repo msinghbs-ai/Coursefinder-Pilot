@@ -46,7 +46,7 @@ test('fail closed: a held page touching a run, or no entry table at all, selects
 
 test('the worker tries it only after the whole read and the s1253 scope held, uses only a scope the same reader proves, and names the pages left out', () => {
   const idx = read('supabase/functions/coverage-sweep/index.ts')
-  const s1253 = idx.indexOf('if (t.status !== "ok") { const sc = entryTablePageScope(pages);'), s1372 = idx.indexOf('if (t.status !== "ok") { const pr = entryProvenPageRuns(pages, pdfTables);')
+  const s1253 = idx.indexOf('if (t.status !== "ok") { const sc = entryTablePageScope(pages);'), s1372 = idx.indexOf('if (t.status !== "ok") { const pr = entryProvenPageRuns(pages, pdfTables, d1372);')  // s1375: the call passes the outcome diagnostic
   expect(s1253).toBeGreaterThan(0)
   expect(s1372).toBeGreaterThan(s1253)
   expect(idx).toContain('if (pr && pr.pages.length < pages.length) { const sp = pages.filter((q) => pr.pages.includes(q.p)), st = pdfTables(sp); if (st.status === "ok") { pages = sp;')
