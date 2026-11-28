@@ -4144,41 +4144,62 @@ async function handle(req: Request): Promise<Response> {
       const copies = new Map<string, string>();
       const fetched = new Map<string, any>();
       const out: unknown[] = [];
+      const fetchOn = Number(lease?.fetch_on) >= 1;
+      // one plain read of a proof page (robots.txt respected, no Firecrawl, $0), once per address in this call, stored as evidence and registered by the database;
+      // later candidates on the same page reuse it
+      const readOnce = async (it: any, p: any) => {
+        let f = fetched.get(p.url);
+        if (f === undefined) {
+          const d = await readDirect(p.url);
+          if (d.status !== "read" || !d.html) f = { error: d.status, http: d.http };
+          else {
+            const bytes = new TextEncoder().encode(d.html), sha = await sha256(bytes), path = `layer2/intake/${it.provider_id}/${sha}.html.gz`;
+            const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
+            if (up.error) f = { error: "storage: " + up.error.message, http: d.http };
+            else f = { ...(await rpc("svc_structured_intake_v1", { p_action: "store", p_args: { item_id: it.item_id, url: p.url, final_url: d.finalUrl, storage_path: path, sha256: sha, http: d.http, mime: "text/html" }, p_by: WORKER })), storage_path: path };
+          }
+          fetched.set(p.url, f);
+        }
+        return f;
+      };
+      const pageOf = async (path: string, mime: string | null | undefined) => {
+        let page = copies.get(path);
+        if (page === undefined) {
+          const { data, error } = await c.storage.from("evidence").download(path); if (error || !data) throw Error(error?.message || "missing");
+          const b = new Uint8Array(await data.arrayBuffer());
+          const raw = b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
+          let text: string;
+          if (isPdfCopy(mime, path)) { const doc = await getDocumentProxy(raw); text = await pdfPlainText(doc, Number(lease?.pdf_max_pages) || 40) }
+          else { const t = new TextDecoder().decode(raw); text = /<\w+[\s>]/.test(t.slice(0, 2000)) ? htmlToText(t) : t }
+          page = foldText(text); copies.set(path, page);
+        }
+        return page;
+      };
       for (const it of items) {
         if (Date.now() - t0 > BUDGET_MS) break;  // the item stays leased and is leased again after the lease timer
         const proofs: unknown[] = [];
         for (const p of (Array.isArray(it.proofs) ? it.proofs : [])) {
-          if (!p.storage_path && !(Number(lease?.fetch_on) >= 1 && /^https:\/\//.test(String(p.url || "")))) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy" }); continue }
+          if (!p.storage_path && !(fetchOn && /^https:\/\//.test(String(p.url || "")))) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy" }); continue }
           try {
-            // no stored copy inside the freshness period: one plain read of the page (robots.txt respected, no Firecrawl, $0), once per address in
-            // this call, stored as evidence and registered by the database; later candidates on the same page reuse it
+            // no stored copy inside the freshness period: the page is read once directly
+            const leasedCopy = !!p.storage_path;
             if (!p.storage_path) {
-              let f = fetched.get(p.url);
-              if (f === undefined) {
-                const d = await readDirect(p.url);
-                if (d.status !== "read" || !d.html) f = { error: d.status, http: d.http };
-                else {
-                  const bytes = new TextEncoder().encode(d.html), sha = await sha256(bytes), path = `layer2/intake/${it.provider_id}/${sha}.html.gz`;
-                  const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
-                  if (up.error) f = { error: "storage: " + up.error.message, http: d.http };
-                  else f = { ...(await rpc("svc_structured_intake_v1", { p_action: "store", p_args: { item_id: it.item_id, url: p.url, final_url: d.finalUrl, storage_path: path, sha256: sha, http: d.http, mime: "text/html" }, p_by: WORKER })), storage_path: path };
-                }
-                fetched.set(p.url, f);
-              }
+              const f = await readOnce(it, p);
               if (!f?.evidence_id) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy", fetch: f?.error || "not_stored", http: f?.http ?? null }); continue }
               p.storage_path = f.storage_path; p.evidence_id = f.evidence_id; p.mime = "text/html";
             }
-            let page = copies.get(p.storage_path);
-            if (page === undefined) {
-              const { data, error } = await c.storage.from("evidence").download(p.storage_path); if (error || !data) throw Error(error?.message || "missing");
-              const b = new Uint8Array(await data.arrayBuffer());
-              const raw = b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
-              let text: string;
-              if (isPdfCopy(p.mime, p.storage_path)) { const doc = await getDocumentProxy(raw); text = await pdfPlainText(doc, Number(lease?.pdf_max_pages) || 40) }
-              else { const t = new TextDecoder().decode(raw); text = /<\w+[\s>]/.test(t.slice(0, 2000)) ? htmlToText(t) : t }
-              page = foldText(text); copies.set(p.storage_path, page);
+            const minChars = Number(lease?.min_quote_chars) || 8;
+            let q = quoteOnPage(await pageOf(p.storage_path, p.mime), String(p.quote || ""), minChars);
+            // s1377 (S2-AER, PC-20261129-0557-DELIVERY): a quote not printed on an older stored copy is checked once on the current page before it is rejected: the
+            // submitter may have read a newer edition (Chisholm 118366A and 108814J were checked against copies of 1 Oct and 18-19 Nov). The same direct read and store
+            // as above, once per address in this call; a quote the current page does not print is rejected as before
+            if (!q.found && leasedCopy && fetchOn && /^https:\/\//.test(String(p.url || ""))) {
+              const f = await readOnce(it, p);
+              if (f?.evidence_id && f.storage_path !== p.storage_path) {
+                const q2 = quoteOnPage(await pageOf(f.storage_path, "text/html"), String(p.quote || ""), minChars);
+                if (q2.found) { p.storage_path = f.storage_path; p.evidence_id = f.evidence_id; p.mime = "text/html"; q = { found: true, reason: "on_current_copy" } }
+              }
             }
-            const q = quoteOnPage(page, String(p.quote || ""), Number(lease?.min_quote_chars) || 8);
             proofs.push({ i: p.i, evidence_id: p.evidence_id, found: q.found, reason: q.reason });
           } catch (e) { proofs.push({ i: p.i, evidence_id: p.evidence_id, found: false, reason: "stored_copy_unreadable", error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }) }
         }
