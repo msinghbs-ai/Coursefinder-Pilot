@@ -107,8 +107,11 @@ function grids(pg: PdfPage, H: number): Grid[] {
       const e = edgesOf(cur.segs), elo = e[0], ehi = e[e.length - 1];
       // the same table: overlapping extent; every end point on a known edge, or widening the table (a column added at a side), or (below
       // a single first rule, which may span merged header cells) inside it; and no more than a third of the page between two rules
+      // s1378 (S2-AER, PC-20261129-0656/0803-DELIVERY): a header band of two rows splits a merged header cell under the second rule too (TAFE NSW: "Year 12 equivalent"
+      // over Vocational Education and Training | Higher Education, beside "Country / Economy / Jurisdiction" wrapped down both rows); before, that rule began a second
+      // table and the wrapped first-column cell fell outside its column's rules. Body rows are proven exactly as before
       const known = (v: number) => e.some((x) => Math.abs(x - v) <= EDGE);
-      const fits = lo < ehi && hi > elo && at.every((s) => [s.a, s.b].every((v) => known(v) || v < elo || v > ehi || cur!.ys.length === 1))
+      const fits = lo < ehi && hi > elo && at.every((s) => [s.a, s.b].every((v) => known(v) || v < elo || v > ehi || cur!.ys.length <= 2))
                    && at.some((s) => known(s.a) || known(s.b)) && cur.ys[cur.ys.length - 1] - y < pg.height / 3;
       if (fits) { cur.ys.push(y); cur.segs.push(...at); continue }
       out.push(finish(cur));
