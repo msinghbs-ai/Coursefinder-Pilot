@@ -1,4 +1,4 @@
-// Guards: CF-247 s1376, PC-20261129-0501-DELIVERY (S2-AER leads one reader candidate: a bounded page window chosen by proof, local and global caps unchanged, no guessed pages, Canterbury adjacency and header-band cases fail closed) and Standing Authority Charter 23 Nov 2026 item 1 (AER v2 proven-structure PDF readers pre-authorised): when the container returned pages beyond entry.pdf_max_pages, the s1372 selection runs over all of them and is kept only when it fits the cap and reaches past it
+// Guards: CF-247 s1376, PC-20261129-0501-DELIVERY and PC-20261129-0656-DELIVERY (programme and fee tables are not entry seeds; S2-AER leads one reader candidate: a bounded page window chosen by proof, local and global caps unchanged, no guessed pages, Canterbury adjacency and header-band cases fail closed) and Standing Authority Charter 23 Nov 2026 item 1 (AER v2 proven-structure PDF readers pre-authorised): when the container returned pages beyond entry.pdf_max_pages, the s1372 selection runs over all of them and is kept only when it fits the cap and reaches past it
 // s1376: entry-pdf-scope.ts entryBoundedWindow. Documents are composed from the stored real-page fixtures (Federation, Macquarie, Sydney) and prose pages, in the shape
 // of Newcastle (74 pages) and UNSW College (84 pages): no entry table in the first 40 pages, the table after them.
 import { test, expect } from '@playwright/test'
@@ -67,4 +67,30 @@ test('the worker tries it only after s1253 and s1372 held, only on pages the con
   expect(idx).toContain('return pdfPages(doc, OPS, pdfMaxPages)')
   const sc = read('supabase/functions/coverage-sweep/entry-pdf-scope.ts')
   expect(sc).not.toMatch(/fetch\(|\.rpc\(|openrouter|upload\(/i)
+})
+
+// Canterbury pages 30 and 31 as decoded by S2-RM-Design from run 46176516237 (PC-20261129-0656-DELIVERY): proven ruled tables whose headers are a programme and a fee
+// table, [Qualification, Intakes, Duration, Points, Cost per year (120 points)] and [Qualification, Description, Intake, Duration, Points, Tuition fees]
+const ruled = (p, header, row) => {
+  const cols = header.map((_, k) => [40 + k * 100, 140 + k * 100])
+  return { p, width: 600, height: 800, rules: [700, 680, 660].flatMap((y) => cols.map(([a, b]) => ({ o: 'h', y, a, b }))),
+           items: [...header.map((s, k) => ({ x: cols[k][0] + 3, y: 688, w: 60, h: 8, s })), ...row.map((s, k) => ({ x: cols[k][0] + 3, y: 668, w: 40, h: 8, s }))] }
+}
+
+test('s1376: a programme or fee table that names "qualification" never starts a run; real entry tables still do (VU, Federation, Curtin, WSU, Adelaide, Auckland)', () => {
+  const can30 = ruled(30, ['Qualification', 'Intakes', 'Duration', 'Points', 'Cost per year (120 points)'], ['BSc', 'Feb', '3 years', '360', '$40,000'])
+  const can31 = ruled(31, ['Qualification', 'Description', 'Intake', 'Duration', 'Points', 'Tuition fees'], ['BA', 'Arts', 'Jul', '3 years', '360', '$35,000'])
+  expect(pdfTables([can30]).status).toBe('ok')  // the reader proves them; they are simply not entry tables
+  const d = {}
+  expect(entryProvenPageRuns([can30, can31], pdfTables, d)).toBeNull()
+  expect(d.outcome).toBe('no_seed')
+  expect(d.proven_alone).toEqual([30, 31])
+  // beyond the cap the same: a fee table past page 40 opens no window
+  const d2 = {}
+  expect(entryBoundedWindow([...proseRun(1, 40), { ...can30, p: 41 }, { ...can31, p: 42 }], 40, pdfTables, d2)).toBeNull()
+  expect(d2.outcome).toBe('no_seed')
+  for (const [n, len] of [['vu', 6], ['federation', 6], ['curtin', 5], ['wsu', 10], ['adelaide', 1], ['auckland_ai', 2]]) {
+    const pr = entryProvenPageRuns([prose(1), ...at(fx(n), 2)], pdfTables)
+    expect(pr.runs).toEqual([{ first: 2, last: 1 + len }])
+  }
 })

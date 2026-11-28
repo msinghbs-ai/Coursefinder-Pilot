@@ -68,6 +68,7 @@ export function clipRunningFooter(pages: PdfPage[]): PdfPage[] {
 //   - other held pages and pages with no table are left out and named, so the reason records exactly which pages were not read.
 // The caller uses it only after the whole-document read and the s1253 scope have both held, and only when the reader proves the selected pages together.
 const ENTRY_SIGNAL = /\b(entry|admission|academic requirements?|qualifications?|minimum|atar|gpa|grades?|scores?|country|countries|equivalen\w*)\b/i;
+const PROGRAMME_OR_FEE = /\b(intakes?|duration|points|cost|costs|fees?|tuition)\b/i;  // s1376: column words of a programme or fee table
 
 export type EntryPageRuns = { pages: number[]; runs: { first: number; last: number }[]; left_out: number[]; held_left_out: number[] };
 type Read = (ps: PdfPage[]) => { status: string; tables: { header: string[] }[] };
@@ -78,8 +79,12 @@ const DIAG_MAX = 40;  // fixed: diagnostic bound on listed page numbers
 export function entryProvenPageRuns(pages: PdfPage[], read: Read, diag?: EntryRunsDiag): EntryPageRuns | null {
   const one = pages.map((pg) => read([pg]));
   const draws = (pg: PdfPage) => pg.rules.some((r) => r.o === "h");  // the ruled-cells reader builds its grids from horizontal rules (VU draws no vertical ones)
-  const seed = (i: number) => one[i].status === "ok" && one[i].tables.length > 0 &&
-    (one[i].tables.some((t) => ENTRY_SIGNAL.test(t.header.join(" "))) || topLines(pages[i], 3).some((l) => ENTRY_SIGNAL.test(l)));
+  // s1376 (S2-RM-Design diagnosis of Canterbury pages 30-31, PC-20261129-0656-DELIVERY): a programme or fee table ([Qualification, Intakes, Duration, Points, Cost per
+  // year], [Qualification, Description, Intake, Duration, Points, Tuition fees]) names "qualification" but is not an entry table, so it never starts a run; an entry
+  // table on the same page still does (VU's [Highest qualification, VU course, Level of completion, Result] stays a seed)
+  const entryTables = (i: number) => one[i].tables.filter((t) => !PROGRAMME_OR_FEE.test(t.header.join(" ")));
+  const seed = (i: number) => one[i].status === "ok" && entryTables(i).length > 0 &&
+    (entryTables(i).some((t) => ENTRY_SIGNAL.test(t.header.join(" "))) || topLines(pages[i], 3).some((l) => ENTRY_SIGNAL.test(l)));
   const runs: { a: number; b: number }[] = [];
   for (let i = 0; i < pages.length; i++) {
     if (!seed(i)) continue;
