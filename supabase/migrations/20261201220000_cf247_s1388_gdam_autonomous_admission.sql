@@ -332,7 +332,8 @@ select pg_temp.s1388_patch('public.svc_data_intake_v1(text,jsonb)',
     $o$      'scope', case when v_cap.id is null then null else jsonb_build_object('country', v_cap.country, 'provider_id', v_cap.provider_id,$o$,
     $o$  select count(*) filter (where coalesce(x->>'domain', '') not in ('aer', 'scholarship')),
          count(*) filter (where coalesce(x->>'domain', '') in ('aer', 'scholarship') and not (x->>'domain' = any(v_doms))),$o$,
-    $o$'items_unsupported_domain', v_unsup, 'supported', jsonb_build_array('aer', 'scholarship'));$o$],
+    $o$'items_unsupported_domain', v_unsup, 'supported', jsonb_build_array('aer', 'scholarship'));$o$,
+    $o$      if p_action <> 'gate' and left(coalesce(p_args->>'package', ''), length(v_cap.package) + 1) <> v_cap.package || '.' then$o$],
   array[
     $n$  if p_action not in ('gate', 'precheck_upload', 'upload', 'precheck_finalise', 'finalise', 'preview', 'status', 'rotate') then
     raise exception 'INVALID_INPUT: action is gate, precheck_upload, upload, precheck_finalise, finalise, preview, status or rotate';$n$,
@@ -357,7 +358,8 @@ select pg_temp.s1388_patch('public.svc_data_intake_v1(text,jsonb)',
                  'provider_ids', to_jsonb(v_cap.provider_ids), 'rotate_from', v_cap.expires_at - make_interval(hours => security.pipeline_num_v1('data_intake.rotate_window_hours', 12)::int),$n$,
     $n$  select count(*) filter (where not (coalesce(x->>'domain', '') = any (security.structured_intake_domains_v1()))),
          count(*) filter (where coalesce(x->>'domain', '') = any (security.structured_intake_domains_v1()) and not (x->>'domain' = any(v_doms))),$n$,
-    $n$'items_unsupported_domain', v_unsup, 'supported', to_jsonb(security.structured_intake_domains_v1()));$n$]);
+    $n$'items_unsupported_domain', v_unsup, 'supported', to_jsonb(security.structured_intake_domains_v1()));$n$,
+    $n$      if p_action not in ('gate', 'rotate') and left(coalesce(p_args->>'package', ''), length(v_cap.package) + 1) <> v_cap.package || '.' then  -- s1388: rotation names no package$n$]);
 
 -- 9. issue one capability for a producer's allocated providers (the Platform Admin, once; the holder rotates it)
 create or replace function public.admin_data_intake_capability_issue_v3(p_submitter text, p_country text, p_provider_ids uuid[], p_domains text[],
