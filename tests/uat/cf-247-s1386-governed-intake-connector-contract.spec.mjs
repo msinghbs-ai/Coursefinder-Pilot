@@ -57,7 +57,7 @@ test('s1386: additive only, guarded, service role only; no queue, job, table, po
 })
 
 test('s1386: the endpoint keeps the service role server-side, derives every path, adds preview and the MCP tools, and needs a capability for MCP', () => {
-  expect(fn).toContain('const VERSION = "dot-intake-v0.5.0";')
+  expect(fn).toMatch(/const VERSION = "dot-intake-v0\.([5-9]|[1-9][0-9])\.[0-9]+";/)  // s1388 moved it to 0.6.0
   expect(fn).toContain('const root = `${producer}/${country}/${provider}/${pkg}/`')
   expect(fn).toContain('if (!PRODUCER.test(producer)) return json(500, { error: "request_failed" });')
   expect(fn).toContain('return json(401, { error: "capability_required" });')
