@@ -331,8 +331,7 @@ export function checkScholarshipAnswer(a: any, page: string, home: string | null
     // domestic needs domestic wording
     // s1382 (S2-Build, 29 Nov 2026, Kangan Mick Young): a quote that names international students only to exclude them ("Not valid for International students")
     // never proves international or both (sch-audience.ts scholarshipIntlNegated); domestic is unchanged
-    audience: a?.audience !== "not_stated" && on(a?.audience_quote) && (["international", "both"].includes(a?.audience)
-        ? (INTL_WORDS.test(String(a?.audience_quote || "")) || foreignNamed(a?.audience_quote, home)) && !scholarshipIntlNegated(a?.audience_quote)
+    audience: a?.audience !== "not_stated" && on(a?.audience_quote) && (["international", "both"].includes(a?.audience) ? (INTL_WORDS.test(String(a?.audience_quote || "")) || foreignNamed(a?.audience_quote, home)) && !scholarshipIntlNegated(a?.audience_quote)
       : a?.audience === "domestic" ? DOM_WORDS.test(String(a?.audience_quote || "")) : false),
     offered: a?.offered !== "not_stated" && on(a?.offered_quote),
     value: v.kind === "full_tuition" ? on(v.quote) : valueOk,
