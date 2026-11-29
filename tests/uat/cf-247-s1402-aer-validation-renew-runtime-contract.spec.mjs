@@ -19,6 +19,9 @@ test('the renewal keeps the standing rule\'s checks, validators and control even
   expect(code).toContain("'Platform Admin standing rule 18 Nov 2026 20:53 AEDT (S1-AER s674): automatic 7-day renewal on unchanged thresholds'")
   expect(S).toContain("'Platform Admin standing rule 18 Nov 2026 20:53 AEDT (S1-AER s674): automatic 7-day renewal on unchanged thresholds'")
   expect(code).toContain("(v - 'history_disagreements' - 'history')")
+  // a validation that does not pass fails the rollup run (Admin shows it as failed), never a success or a warning
+  expect(code).toContain("raise exception 'AER validation (%) did not pass: passed %, regressions on recheck %")
+  expect(code).not.toMatch(/raise warning/i)
   // never changes a setting, mode or threshold
   expect(code).not.toMatch(/update pipeline\.platform_toolset_settings|set value/i)
   expect(code).toContain('revoke all on function security.aer_validation_renew_v1(text) from public, anon, authenticated;')
