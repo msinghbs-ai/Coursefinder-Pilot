@@ -1431,6 +1431,20 @@
    ],
    "both_sectors_before": 1480,
    "both_sectors_after": 0
-  }
+  },
+  "negatives": {
+   "stale_expired": "103400E with its only coded evidence expired: sector null, contact_provider",
+   "stale_superseded": "103400E whose coded evidence is superseded by a code-less copy: sector null, contact_provider",
+   "misbound_shared_page": "107756M's HE page also bound to 108791M: both sector null, contact_provider (a shared address does not show which course)",
+   "sector_conflict": "095516G (HE20626) given an ICT50220 VET address: sector null, contact_provider",
+   "existing_shared_page": "121509J and 104857H share one carpentry page: sector null for both",
+   "unaffected_provider": "a provider with no sector labels and coded addresses: answers identical with entry.sector_signals on and off"
+  },
+  "proven_diplomas": {
+   "he": 4,
+   "vet": 7,
+   "unproven": 29
+  },
+  "live_cost_ms": "course sector proof for 107756M on live: 6.65 ms execution (read-only explain analyze, 29 Nov 23:20)"
  }
 }

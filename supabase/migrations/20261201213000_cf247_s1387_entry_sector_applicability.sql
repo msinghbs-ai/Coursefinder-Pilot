@@ -39,17 +39,25 @@ comment on function security.entry_label_sector_v1(text) is 'CF-247 s1387: the s
 
 create or replace function security.course_sector_v1(p_course uuid)
 returns text language sql stable security definer set search_path to '' as $$
-  -- the one sector a code printed in the course's own addresses proves (course address and stored evidence addresses);
-  -- null when no code is printed or the codes disagree. A title is never used.
-  with u as (select c.course_url a from catalogue.courses c where c.id = p_course and c.course_url is not null
-             union select e.source_url from pipeline.evidence_artifacts e where e.entity_id = p_course and e.source_url is not null),
+  -- the one sector a code printed in the course's own addresses proves (course address and current stored evidence addresses);
+  -- null when no code is printed or the codes disagree. An expired or superseded evidence copy proves nothing, and an address also
+  -- bound to another course proves nothing (it does not show which course it is). A title is never used.
+  with u as (select c.course_url a from catalogue.courses c where c.id = p_course and c.course_url is not null and c.course_url <> ''
+             union select e.source_url from pipeline.evidence_artifacts e
+              where e.entity_id = p_course and e.source_url is not null and (e.valid_to is null or e.valid_to > now())
+                and not exists (select 1 from pipeline.evidence_artifacts n where n.supersedes_evidence_id = e.id)),
+       own as (select u.a from u
+                where not exists (select 1 from pipeline.evidence_artifacts o join catalogue.courses k on k.id = o.entity_id
+                                   where lower(o.source_url) = lower(u.a) and o.entity_id <> p_course)
+                  and not exists (select 1 from catalogue.courses o join catalogue.courses me on me.id = p_course and o.provider_id = me.provider_id
+                                   where o.course_url is not null and o.course_url <> '' and o.id <> p_course and lower(o.course_url) = lower(u.a))),
        s as (select m[1] sector, m[3] pat
                from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.sector_signals'), '[]'::jsonb)) p
                     cross join lateral regexp_match(p, '^([a-z]+):(label|code):(.*)$') m
               where m[2] = 'code')
-  select case when count(distinct s.sector) = 1 then min(s.sector) end from u join s on u.a ~* s.pat
+  select case when count(distinct s.sector) = 1 then min(s.sector) end from own join s on own.a ~* s.pat
 $$;
-comment on function security.course_sector_v1(uuid) is 'CF-247 s1387: the sector (vet, he) a course''s own page addresses prove by a printed code (setting entry.sector_signals); null when unproven or conflicting.';
+comment on function security.course_sector_v1(uuid) is 'CF-247 s1387: the sector (vet, he) a course''s own current page addresses prove by a printed code (setting entry.sector_signals); expired, superseded or shared addresses prove nothing; null when unproven or conflicting.';
 
 CREATE OR REPLACE FUNCTION security.entry_resolve_v1(p_course uuid, p_country text)
  RETURNS jsonb

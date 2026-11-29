@@ -49,6 +49,16 @@ test('the resolver keeps the sector check to provider rows (rules 3 and 4) and s
   expect(m).toMatch(/^-- Retires: nothing/m)
 })
 
+test('stale, superseded and shared evidence prove no sector; a course with two sector codes is unproven', () => {
+  expect(code).toContain('and (e.valid_to is null or e.valid_to > now())')
+  expect(code).toContain('and not exists (select 1 from pipeline.evidence_artifacts n where n.supersedes_evidence_id = e.id)')
+  expect(code).toContain('where lower(o.source_url) = lower(u.a) and o.entity_id <> p_course)')
+  expect(code).toContain("o.id <> p_course and lower(o.course_url) = lower(u.a)")
+  expect(code).toContain('select case when count(distinct s.sector) = 1 then min(s.sector) end from own join s on own.a ~* s.pat')
+  expect(Object.keys(fx.expected.negatives).sort()).toEqual(['existing_shared_page', 'misbound_shared_page', 'sector_conflict', 'stale_expired', 'stale_superseded', 'unaffected_provider'])
+  expect(fx.expected.proven_diplomas).toEqual({ he: 4, vet: 7, unproven: 29 })
+})
+
 test('qualified outcome on the retained run: HE 70% only for HE diplomas, VET 60% only for VET, nothing for unproven diplomas', () => {
   expect(fx.source.content_hash).toBe('1a8a091db4e13d03afebad6cca5f26209ded1afd2a7e3092933253eaf0a164f8')
   expect(fx.rows).toHaveLength(129)
