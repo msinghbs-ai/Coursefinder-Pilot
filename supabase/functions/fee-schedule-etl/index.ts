@@ -9,7 +9,10 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.4";
+const VERSION = "fee-schedule-etl-v0.9.5";
+// v0.9.5 (s1396, PC-20261130-GDAM-UNBLOCK, Platform Admin 30 Nov 2026 10:37): the Deakin 2027 International Course Guide (official PDF, its course
+// tables print "FEE 2027 annual cost") is registered for the course codes the registration names only (codes); a run naming another code is
+// refused, and a run naming none reads only the registered codes. Every other schedule is unchanged.
 // v0.9.0 (s1327, Platform Admin 28 Nov 2026 06:54, scoped exception for UNE and TAFE Queensland only): a registered schedule may be an
 // official HTML page (format "html"), read as its tables by html-rows.ts htmlRows with the same row rule; it is stored as evidence as text/html.
 // UNE 2027 course fees (annual: two full-time trimesters) and the TAFE Queensland 2027 higher education table (annual indicative) are
@@ -34,7 +37,7 @@ const VERSION = "fee-schedule-etl-v0.9.4";
 // v0.2.0: dry_run — parse a registered schedule and compare it with the catalogue (svc_fee_schedule_preview).
 // Parser rule (all registered schedules): a row holding exactly one CRICOS course code; the fee is the first
 // whole-dollar amount after that code (the annual fee for one full-time year); the title is the first cell.
-const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean }> = {
+const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[] }> = {
   federation_2026_commencing: { provider_cricos: "00103D", fee_year: 2026, basis: "annual",
     url: "https://federation.edu.au/__data/assets/pdf_file/0006/630951/2026_HEd_Intl_Tuition_Fee_Schedule_Commencing.pdf",
     label: "Federation University 2026 commencing international tuition fee schedule (annual fee, 1 EFTSL)" },
@@ -53,6 +56,10 @@ const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year
   wsu_pg_2027: { provider_cricos: "00917K", fee_year: 2027, basis: "annual",
     url: "https://www.westernsydney.edu.au/content/dam/digital/pdf/international/pg-intl-fees-2027.pdf",
     label: "Western Sydney University 2027 postgraduate international tuition fees (annual)" },
+  // s1396: one course only (PC-20261130-GDAM-UNBLOCK): Master of Health Management H756, CRICOS 114205F
+  deakin_2027_course_guide: { provider_cricos: "00113B", fee_year: 2027, basis: "annual", codes: ["114205F"],
+    url: "https://www.deakin.edu.au/__data/assets/pdf_file/0034/274669/deakin-international-course-guide.pdf",
+    label: "Deakin University 2027 International Course Guide (course tables: FEE 2027 annual cost)" },
   // s1327: HTML schedules (scoped exception, Platform Admin 28 Nov 2026 06:54)
   une_2027: { provider_cricos: "00003G", fee_year: 2027, basis: "annual", format: "html", header: /\bCRICOS\b.*\bFee\b/i, bareAmounts: true,
     url: "https://www.une.edu.au/international/fees-and-scholarships/course-fees-2027",
@@ -90,7 +97,7 @@ function parseRows(rows: string[]) {
   }
   return { rows: out, rejected };
 }
-const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au", "une.edu.au", "tafeqld.edu.au"];  // s1327: une, tafeqld
+const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au", "une.edu.au", "tafeqld.edu.au", "deakin.edu.au"];  // s1327: une, tafeqld; s1396: deakin
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const t = (v: unknown) => String(v ?? "").trim();
 const CRICOS = /\b\d{6}[0-9A-Z]\b/g;
@@ -174,7 +181,10 @@ Deno.serve(async (req) => {
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const parsedAll = parseRows(d.pages.flatMap((p) => p.rows));
       // v0.9.0: an optional list of course codes limits the rows to those checked one by one (the rest are parked, not applied)
-      const only = Array.isArray(body.codes) ? new Set((body.codes as unknown[]).map((x) => t(x).toUpperCase()).filter((x) => CODE_CELL.test(x))) : null;
+      const asked = Array.isArray(body.codes) ? (body.codes as unknown[]).map((x) => t(x).toUpperCase()).filter((x) => CODE_CELL.test(x)) : null;
+      // s1396: a schedule registered for named codes reads those codes only; a run naming another code is refused
+      if (sc.codes && asked && asked.some((x) => !sc.codes!.includes(x))) throw Error("codes outside the schedule's registered codes: " + asked.filter((x) => !sc.codes!.includes(x)).join(", "));
+      const only = sc.codes ? new Set(asked && asked.length ? asked : sc.codes) : asked ? new Set(asked) : null;
       const parsed = only ? { rows: parsedAll.rows.filter((r) => only.has(r.course_cricos)), rejected: parsedAll.rejected } : parsedAll;
       const parked = only ? parsedAll.rows.filter((r) => !only.has(r.course_cricos)).map((r) => r.course_cricos) : [];
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
