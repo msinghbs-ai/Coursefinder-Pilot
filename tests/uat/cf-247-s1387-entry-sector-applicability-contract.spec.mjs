@@ -55,6 +55,8 @@ test('stale, superseded and shared evidence prove no sector; a course with two s
   expect(code).toContain('where lower(o.source_url) = lower(u.a) and o.entity_id <> p_course)')
   expect(code).toContain("o.id <> p_course and lower(o.course_url) = lower(u.a)")
   expect(code).toContain('select case when count(distinct s.sector) = 1 then min(s.sector) end from own join s on own.a ~* s.pat')
+  expect(code).toContain('revoke all on function security.entry_label_sector_v1(text) from public, anon, authenticated;')
+  expect(code).toContain('revoke all on function security.course_sector_v1(uuid) from public, anon, authenticated;')
   expect(Object.keys(fx.expected.negatives).sort()).toEqual(['existing_shared_page', 'misbound_shared_page', 'sector_conflict', 'stale_expired', 'stale_superseded', 'unaffected_provider'])
   expect(fx.expected.proven_diplomas).toEqual({ he: 4, vet: 7, unproven: 29 })
 })

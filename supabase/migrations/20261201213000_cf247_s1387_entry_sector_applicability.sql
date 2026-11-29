@@ -58,6 +58,9 @@ returns text language sql stable security definer set search_path to '' as $$
   select case when count(distinct s.sector) = 1 then min(s.sector) end from own join s on own.a ~* s.pat
 $$;
 comment on function security.course_sector_v1(uuid) is 'CF-247 s1387: the sector (vet, he) a course''s own current page addresses prove by a printed code (setting entry.sector_signals); expired, superseded or shared addresses prove nothing; null when unproven or conflicting.';
+-- the same grants as security.entry_resolve_v1 (owner only): called by the resolver, never directly by a client
+revoke all on function security.entry_label_sector_v1(text) from public, anon, authenticated;
+revoke all on function security.course_sector_v1(uuid) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION security.entry_resolve_v1(p_course uuid, p_country text)
  RETURNS jsonb
