@@ -10,6 +10,7 @@
 // for one source to be read again through the existing governed mechanism. Every write goes through public.admin_aer; nothing here reads
 // or writes a table directly.
 import React,{useEffect,useMemo,useRef,useState}from'react'
+import{decodeEntities}from'./lib/entities'  // s1386: entities shown as characters; the stored quote stays raw
 import{Check,Columns3,ExternalLink,GraduationCap,Pencil,Plus,RefreshCw,Search,X}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{intakeYears,targetCountries,useLookups}from'./lib/lookups.js' // s930 (S1-Dynamic-Lookups): destinations and intake years from the database
@@ -163,7 +164,7 @@ export function MatrixView({rank,onError,navigate,routeParams}){
     {key:'edition',label:'Edition',width:110,sortKey:'edition',render:r=>[r.edition,r.intake_year].filter(Boolean).join(' · ')||'—'},
     {key:'as_at',label:'As at',width:110,sortKey:'as_at',render:r=>fmtDate(r.as_at)},
     {key:'status',label:'Status',width:170,sortKey:'status',render:r=><span className="aer-status"><RowPill status={r.status} title={r.status_reason||undefined}/>{r.manual&&<small>by hand</small>}{r.status==='proposed'&&<a className="cf-link" href={l4Href(r)} onClick={e=>e.stopPropagation()}>Layer 4</a>}</span>},
-    {key:'quote',label:'Quote',width:260,render:r=><small className="aer-wrap">“{short(r.quote,120)}”</small>},
+    {key:'quote',label:'Quote',width:260,render:r=><small className="aer-wrap">“{short(decodeEntities(r.quote),120)}”</small>},
     {key:'source',label:'Source',width:90,render:r=><Src url={r.source_url}/>},
     {key:'updated',label:'Updated',width:130,sortKey:'updated',render:r=>fmtDate(r.updated_at)},
   ]
@@ -236,7 +237,7 @@ export function CourseView({rank,onError,routeParams}){
     {key:'country',label:'Education country',width:100,render:r=>r.country||'Any'},
     {key:'as_at',label:'As at',width:110,sortKey:'as_at',render:r=>fmtDate(r.as_at)},
     {key:'status',label:'Status',width:170,sortKey:'status',render:r=><span className="aer-status"><RowPill status={r.status} title={r.status_reason||undefined}/>{r.manual&&<small>by hand</small>}{r.status==='proposed'&&<a className="cf-link" href={l4Href(r)} onClick={e=>e.stopPropagation()}>Layer 4</a>}</span>},
-    {key:'quote',label:'Quote',width:260,render:r=><small className="aer-wrap">“{short(r.quote,120)}”</small>},
+    {key:'quote',label:'Quote',width:260,render:r=><small className="aer-wrap">“{short(decodeEntities(r.quote),120)}”</small>},
     {key:'source',label:'Source',width:90,render:r=><Src url={r.source_url}/>},
   ]
   const[cols,hidden,setHidden]=useColumns('course',all)
@@ -361,7 +362,7 @@ export function RowDrawer({kind,id,rank,onError,onClose,onChanged}){
         </dl>
         {kind==='matrix'&&<ConditionsBlock value={d.conditions} can={d.can_edit} onSave={saveConditions}/>}
         <h3>Evidence</h3>
-        <blockquote className="aer-quote" data-aer-quote>“{d.quote}”</blockquote>
+        <blockquote className="aer-quote" data-aer-quote>“{decodeEntities(d.quote)}”</blockquote>
         <dl className="aer-dl"><dt>Source</dt><dd><Src url={d.source_url}/> <small className="aer-wrap">{d.source_url}</small></dd>
           <dt>Stored copy</dt><dd>{d.evidence?<><a className="cf-link" href={evHref(d.evidence.id)}>Open the stored copy</a><small> · {fmtDateTime(d.evidence.captured_at)} · {d.evidence.mime||''}{d.evidence.content_hash?` · ${d.evidence.content_hash}`:''}</small></>:'—'}</dd></dl>
         <h3>Reading and review</h3>

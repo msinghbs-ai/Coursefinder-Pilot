@@ -10,6 +10,7 @@
 import React,{useEffect,useState}from'react'
 import{Eye,MapPin,Briefcase,Plane,GraduationCap,Trophy,Building2,Award}from'lucide-react'
 import{StatusChip}from'./ui-kit'
+import{decodeEntities}from'./lib/entities'  // s1386: entities shown as characters; the stored quote stays raw
 import{fmtNumber,fmtMoney}from'./lib/format.js'
 import{supabase,api}from'./lib/supabase'
 import{CLIMATE_ICONS}from'./lib/climate-icons.js'
@@ -96,7 +97,7 @@ export function CourseCorrelated({data,rank=0}){
       <Card id="entry" icon={GraduationCap} title="Entry requirements">
         <div data-cb-entry><small className="cb-label">Academic entry</small>{!er.done?<small>Loading…</small>:!entry.length?<Empty id="entry">{STUDENT_ONLY_EMPTY_ENTRY}</Empty>:
             <><ul className="cb-list">{entry.slice(0,3).map(r=><li key={r.id} data-vis={STUDENT_FACING_ENTRY.has(String(r.status))?undefined:'unapproved_entry'}><span>{kindLabel(r.kind)}</span><b>{r.min_entry_score!=null?`${r.min_entry_score} (${r.min_entry_score_basis})`:r.description}</b>
-              {r.quote&&<small className="cb-int" data-vis="raw_quote">“{r.quote}”</small>}{r.status==='proposed'&&<small className="cb-int" data-vis="layer4_queue_state">waiting in Layer 4</small>}</li>)}</ul>
+              {r.quote&&<small className="cb-int" data-vis="raw_quote">“{decodeEntities(r.quote)}”</small>}{r.status==='proposed'&&<small className="cb-int" data-vis="layer4_queue_state">waiting in Layer 4</small>}</li>)}</ul>
               {!entry.some(r=>STUDENT_FACING_ENTRY.has(String(r.status)))&&<p className="cb-empty" data-student-only data-cb-empty="entry-approved">{STUDENT_ONLY_EMPTY_ENTRY}</p>}</>}</div>
         {uwA.done&&!uwA.err&&<p className="cb-sub" data-cb-entry-university={Number(uwA.data?.total||0)}>{Number(uwA.data?.total||0)>0
           ?<>University-wide entry table: <b>{fmtNumber(Number(uwA.data.total))}</b> active row{Number(uwA.data.total)===1?'':'s'} for students' countries of prior education. They apply to this course unless a course rule above overrides them.</>

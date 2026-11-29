@@ -27,7 +27,7 @@ test('the capability replaces identity and scope in the existing gate; an unknow
   expect(sql).toContain("md5(pg_get_functiondef('public.svc_data_intake_v1(text,jsonb)'::regprocedure)) <> 'b85d57dadca46e6a826c261fb9caf266'")
   expect(fn).toContain('if (!/^dic_[0-9a-f]{64}$/.test(cap)) return json(401, { error: "invalid_capability" });')
   expect(fn.indexOf('await rpc("gate", {})')).toBeLessThan(fn.indexOf('await req.arrayBuffer()'))
-  expect(fn).toContain('const country = String(scope.country || field.get("country")')
+  expect(fn).toContain('const country = String(scope.country || countryIn')  // s1386: the capability scope wins over the caller
 })
 
 test('the same endpoint, bucket, immutable paths and writer: no new connector, account or bucket', () => {
