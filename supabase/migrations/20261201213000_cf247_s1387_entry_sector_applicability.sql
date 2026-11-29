@@ -125,3 +125,15 @@ begin
   return jsonb_build_object('country', v_cc, 'step', 5, 'rule', 'contact_provider', 'outcome', 'contact_provider', 'rows', '[]'::jsonb, 'note', v_note,
     'contact', (select p.website from catalogue.providers p where p.id = c.provider_id));
 end $function$;
+
+-- S1-Build integration (29 Nov 2026): the two helpers are read only by the resolver (which runs as its owner); client roles do
+-- not call them, as they do not call security.entry_resolve_v1. The consumer API, locks and active jobs are unchanged.
+revoke all on function security.entry_label_sector_v1(text) from public, anon, authenticated;
+revoke all on function security.course_sector_v1(uuid) from public, anon, authenticated;
+do $c$
+declare v jsonb := security.consumer_api_check_v1();
+begin
+  if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) > 0 then
+    raise exception 'post-check: the consumer API moved: %', v;
+  end if;
+end $c$;
