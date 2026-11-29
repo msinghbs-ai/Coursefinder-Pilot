@@ -6,7 +6,7 @@ const sql = fs.readFileSync('supabase/migrations/20261201184000_cf247_s1383_plan
 
 test('s1383: the unit costs are worked out once per automatic run and read by each provider plan (Run now unchanged)', () => {
   expect(sql).toContain("perform set_config('enrich.unit_costs', security.enrich_unit_costs_v1()::text, true);")
-  expect(sql).toContain("c jsonb := coalesce(nullif(current_setting(''enrich.unit_costs'', true), '''')::jsonb, security.enrich_unit_costs_v1());")
+  expect(sql).toContain("c jsonb := coalesce(nullif(current_setting(''enrich.unit_costs'', true), '''')::jsonb, security.enrich_unit_costs_v1()) /* s1383: shared once per automatic run */;')")
   // transaction-local: the shared value never outlives the run
   expect(sql).not.toMatch(/set_config\('enrich\.unit_costs',[^;]*false\)/)
 })

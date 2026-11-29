@@ -43,7 +43,7 @@ begin
     v_n := (length(v_def) - length(replace(v_def, 'c jsonb := security.enrich_unit_costs_v1();', ''))) / length('c jsonb := security.enrich_unit_costs_v1();');
     if v_n <> 1 then raise exception 'guard: the unit-cost line of security.enrich_plan_v1 found % times', v_n; end if;
     execute replace(v_def, 'c jsonb := security.enrich_unit_costs_v1();',
-      'c jsonb := coalesce(nullif(current_setting(''enrich.unit_costs'', true), '''')::jsonb, security.enrich_unit_costs_v1());  -- s1383: shared once per automatic run');
+      'c jsonb := coalesce(nullif(current_setting(''enrich.unit_costs'', true), '''')::jsonb, security.enrich_unit_costs_v1()) /* s1383: shared once per automatic run */;');
   else raise notice 's1383 enrich_plan_v1: already applied';
   end if;
 
