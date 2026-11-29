@@ -3,7 +3,9 @@
 -- security.aer_validation_renew_v1('course') and ('matrix') daily. Each renews its rule's validation only on the standing rule of 18 Nov 2026 20:53 AEDT
 -- (S1-AER s674): the last pass is at least aer.validation_renew_after_days old, the thresholds are unchanged (course reads 0.8 confidence, provider
 -- tables 0.9, 8-character quotes), the validator is the definition the rule was given for (md5), the mode is 2 and admission is not suspended. Otherwise
--- nothing is written and the run fails with the reason (shown on the rollup target), and admission falls back to shadow when the old pass lapses.
+-- nothing is written and the run fails with the reason; a validation that runs and does not pass also fails the run (its result in the error), so
+-- Platform health (security.platform_health_consolidated_v1, dispatchers:rollup_targets) and Data Delivery show it as failed, never as a success.
+-- Load: a daily no-op check (two indexed max() reads) except every aer.validation_renew_after_days days; no other job runs the validators.
 -- Same checks, validators and control event as scripts/aer-validation-renew.mjs; the workflow loses its schedule and stays for status and a manual renewal.
 -- Live evidence: the scheduled workflow started up to 9 hours late (29 Nov: due 07:17 UTC, ran 16:17 UTC); course validation ~13 s, provider tables ~52 s.
 -- Replaces: the schedule of .github/workflows/aer-validation-renew.yml (manual dispatch kept)
@@ -54,7 +56,12 @@ begin
           (v - 'history_disagreements' - 'history') || jsonb_build_object('authority',
             'Platform Admin standing rule 18 Nov 2026 20:53 AEDT (S1-AER s674): automatic 7-day renewal on unchanged thresholds', 'by', 'rollup target aer-validation-renew-' || p_rule));
   v_pass := coalesce((v->>'passed')::boolean, false) and coalesce((v->>'regressions_on_recheck')::numeric, 1) = 0;
-  if not v_pass then raise warning 'AER validation (%) renewed but did not pass: passed %, regressions %', p_rule, v->>'passed', v->>'regressions_on_recheck'; end if;
+  -- a validation that does not pass is a failed run of its rollup target (shown on Platform health and Data Delivery), never a success; the failing
+  -- result is in the error, and the earlier pass stays the latest, so admission falls back to shadow when it lapses and the renewal is tried again next day
+  if not v_pass then
+    raise exception 'AER validation (%) did not pass: passed %, regressions on recheck %, would-admit re-checked %. Admission falls back to shadow when the last pass lapses; a person decides.',
+      p_rule, coalesce(v->>'passed', 'null'), coalesce(v->>'regressions_on_recheck', 'null'), coalesce(v->>'shadow_would_admit', 'null');
+  end if;
   return jsonb_build_object('rule', p_rule, 'renewed', true, 'passed', v->>'passed', 'regressions', v->>'regressions_on_recheck',
                             'would_admit_rechecked', v->>'shadow_would_admit', 'age_days_before', v_age);
 end $f$;
