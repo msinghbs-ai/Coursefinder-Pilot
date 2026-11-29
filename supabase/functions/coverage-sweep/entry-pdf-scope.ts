@@ -68,10 +68,13 @@ export function clipRunningFooter(pages: PdfPage[]): PdfPage[] {
 //   - other held pages and pages with no table are left out and named, so the reason records exactly which pages were not read.
 // The caller uses it only after the whole-document read and the s1253 scope have both held, and only when the reader proves the selected pages together.
 const ENTRY_SIGNAL = /\b(entry|admission|academic requirements?|qualifications?|minimum|atar|gpa|grades?|scores?|country|countries|equivalen\w*)\b/i;
-const PROGRAMME_OR_FEE = /\b(intakes?|duration|points|cost|costs|fees?|tuition)\b/i;  // s1376: column words of a programme or fee table
+const PROGRAMME_OR_FEE = /\b(intakes?|duration|points|cost|costs|fees?|tuition)\b/gi;  // s1376: column words of a programme or fee table
+// s1379: a programme or fee header names at least two of those words (Canterbury names four); one alone ("Minimum points", "IB points") stays an entry header
+const programmeOrFee = (header: string[]) =>
+  new Set([...header.join(" ").matchAll(PROGRAMME_OR_FEE)].map((m) => m[1].toLowerCase().replace(/s$/, ""))).size >= 2;  // fixed: two distinct words
 
 export type EntryPageRuns = { pages: number[]; runs: { first: number; last: number }[]; left_out: number[]; held_left_out: number[] };
-type Read = (ps: PdfPage[]) => { status: string; tables: { header: string[] }[] };
+type Read = (ps: PdfPage[]) => { status: string; tables: { header: string[]; page?: number }[] };
 // s1375: what entryProvenPageRuns found, filled when the caller passes it (diagnostic only; the return value and every decision are unchanged)
 export type EntryRunsDiag = { outcome?: string; proven_alone?: number[]; seeds?: number[]; touching_held?: number[]; scoped_reason?: string };
 const DIAG_MAX = 40;  // fixed: diagnostic bound on listed page numbers
@@ -82,14 +85,23 @@ export function entryProvenPageRuns(pages: PdfPage[], read: Read, diag?: EntryRu
   // s1376 (S2-RM-Design diagnosis of Canterbury pages 30-31, PC-20261129-0656-DELIVERY): a programme or fee table ([Qualification, Intakes, Duration, Points, Cost per
   // year], [Qualification, Description, Intake, Duration, Points, Tuition fees]) names "qualification" but is not an entry table, so it never starts a run; an entry
   // table on the same page still does (VU's [Highest qualification, VU course, Level of completion, Result] stays a seed)
-  const entryTables = (i: number) => one[i].tables.filter((t) => !PROGRAMME_OR_FEE.test(t.header.join(" ")));
+  const entryTables = (i: number) => one[i].tables.filter((t) => !programmeOrFee(t.header));
   const seed = (i: number) => one[i].status === "ok" && entryTables(i).length > 0 &&
     (entryTables(i).some((t) => ENTRY_SIGNAL.test(t.header.join(" "))) || topLines(pages[i], 3).some((l) => ENTRY_SIGNAL.test(l)));
   const runs: { a: number; b: number }[] = [];
   for (let i = 0; i < pages.length; i++) {
     if (!seed(i)) continue;
     let b = i;
-    while (b + 1 < pages.length && pages[b + 1].p === pages[b].p + 1 && draws(pages[b + 1]) && read(pages.slice(i, b + 2)).status === "ok") b++;
+    while (b + 1 < pages.length && pages[b + 1].p === pages[b].p + 1 && draws(pages[b + 1])) {
+      const together = read(pages.slice(i, b + 2));
+      if (together.status !== "ok") break;
+      // s1379 (S2-AER, Platform Admin 29 Nov 2026 11:33 AEDT, Canterbury fee-table rejection on real geometry): a next page whose tables, read with the run, all
+      // carry a programme or fee header of their own (Canterbury pages 30-31 after an entry table) ends the run and is left out; a continuation page read under
+      // the run's entry header still continues it, and every other page is decided exactly as before.
+      const next = together.tables.filter((t) => t.page === pages[b + 1].p);
+      if (next.length && next.every((t) => programmeOrFee(t.header))) break;
+      b++;
+    }
     runs.push({ a: i, b }); i = b;
   }
   if (diag) {
