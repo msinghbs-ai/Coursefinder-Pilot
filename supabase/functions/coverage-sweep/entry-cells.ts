@@ -116,7 +116,7 @@ export function entryCellAlternatives(cell: string): { text: string; offset: num
 // one cell line of a ruled PDF table
 export type CellLine = { line: string; head: string; label: string; level: string; cell: string; split?: boolean };
 const LINE = /^\| ([^|:]{2,60}): ([^|]+?) \| ([^|:]{2,80}): (.*?) \|$/;
-// s1380 (S2-Build, PC-20261129-PARALLEL-RESET: TAFE entry-cells geometry): pdfTables prints some ruled tables one line per ROW, every level cell on it, after
+// s1381 (S2-Build, PC-20261129-PARALLEL-RESET: TAFE entry-cells geometry): pdfTables prints some ruled tables one line per ROW, every level cell on it, after
 // an optional section label ("| International Qualifications | Country / Economy / Jurisdiction: Cambridge International | Year 10 equivalent: ... |
 // Vocational Education and Training (...): ... | Higher Education (...): ... |", TAFE NSW 79797300, 29 Nov 2026). LINE needs exactly one row label and one cell,
 // so every such line was skipped and the page went to the model (which timed out on slice 2 of 7). A row line becomes one cell line per level cell, each in
@@ -141,7 +141,7 @@ export function entryCellRowSplit(raw: string): CellLine[] {
 export function entryCellLines(page: string): { lines: CellLine[]; heads: string[]; levels: string[] } {
   const all: CellLine[] = [];
   for (const raw of String(page || "").split("\n")) {
-    // s1380: a row line (three or more "header: value" segments) is split first; LINE's last group would otherwise take the row's other cells as one cell
+    // s1381: a row line (three or more "header: value" segments) is split first; LINE's last group would otherwise take the row's other cells as one cell
     const split = entryCellRowSplit(raw); if (split.length) { all.push(...split); continue }
     const m = LINE.exec(raw.trim()); if (!m) continue;
     all.push({ line: raw.trim(), head: m[1].trim(), label: m[2].trim(), level: m[3].trim(), cell: m[4].trim() });
@@ -220,7 +220,7 @@ export function entryCellRead(page: string, refs: EntryCountryRef[], quals: Entr
       bump(min ? "rows_with_minimum" : "rows_without_minimum"); if (alts.length > 1) bump("board_rows");
     });
   }
-  // s1380: a grid read from split row lines is a country table only when its row labels are countries, boards or qualifications: one that gives no row, or
+  // s1381: a grid read from split row lines is a country table only when its row labels are countries, boards or qualifications: one that gives no row, or
   // whose unknown labels are more than splitUnknownShare of its cells (VU's per-row requirement columns 384 of 459, Auckland's programme table 22 of 22; TAFE NSW
   // 6 of 139), is not read here and goes to the pinned model as before. One-cell lines (LINE) are not affected.
   if (lines.some((l) => l.split) && (rows.length === 0 || (stats.unknown_label || 0) > lines.length * (opt.splitUnknownShare ?? 0.25))) return null;

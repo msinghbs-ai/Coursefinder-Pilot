@@ -1,5 +1,5 @@
 // Guards: PC-20261129-PARALLEL-RESET (S2-Build: TAFE entry-cells geometry and qualified three-level override), Standing Authority Charter 23 Nov 2026 item 1 (AER v2 proven-structure PDF readers pre-authorised) and Decision 276 (AER v1 frozen; v2 record sources): a ruled PDF row line with several level cells is read cell by cell; a split grid whose labels are mostly not countries is not read; one-cell tables are unchanged
-// s1380: entry-cells.ts entryCellRowSplit / entryCellLines / entryCellRead over pdf.ts pdfTables, on the hash-verified retained geometry in tests/fixtures/entry-matrix/pdf (README):
+// s1381: entry-cells.ts entryCellRowSplit / entryCellLines / entryCellRead over pdf.ts pdfTables, on the hash-verified retained geometry in tests/fixtures/entry-matrix/pdf (README):
 // TAFE NSW pages 1-3 (run 79797300 fell to the model and timed out on slice 2 of 7), WSU (one-cell table, positive control), VU and Auckland J-Z (negative controls).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
