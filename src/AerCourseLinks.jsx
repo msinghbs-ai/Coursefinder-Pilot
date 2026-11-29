@@ -5,6 +5,7 @@
 import React,{useEffect,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{Button,Loading}from'./ui-kit'
+import{decodeEntities}from'./lib/entities'  // s1386: entities shown as characters; the stored quote stays raw
 
 const call=async(fn,args)=>{const{data,error}=await supabase.rpc(fn,args);if(error)throw new Error(error.message);return data||{}}
 const METHOD={cricos:'CRICOS code on the row',title:'exact title and level',person:'a person'}
@@ -37,7 +38,7 @@ function LinkRow({l,rank,onDone}){
     <strong>{l.label}</strong>{l.cricos&&<small> · CRICOS {l.cricos}</small>}<small> · {l.waiting_rows} waiting row{l.waiting_rows===1?'':'s'}</small>
     {l.state==='confirmed'&&<small> · linked to <em>{l.course}</em>{l.course_code?` (${l.course_code})`:''} by {METHOD[l.method]||l.method}</small>}
     {l.state==='rejected'&&<small> · no catalogue course ({l.reason})</small>}
-    {l.evidence?.quote&&<q>{l.evidence.quote}</q>}
+    {l.evidence?.quote&&<q>{decodeEntities(l.evidence.quote)}</q>}
     {waiting&&<div className="l4i-confirm" data-l4-course-link-choose>
       {cands.length>0?cands.map(c=><label key={c.course_id} className="l4i-why"><input type="radio" name={`cl-${l.id}`} checked={pick===c.course_id} onChange={()=>setPick(c.course_id)} disabled={low} data-l4-course-link-pick={c.course_id}/> {c.title}{c.code?` (${c.code})`:''}{c.level?` · ${c.level}`:''}<small> · suggested: {c.why}{c.overlap!=null?`, ${Math.round(Number(c.overlap)*100)}% of title words shared`:''}</small></label>)
         :<p className="l4i-why"><small>No catalogue course shares enough of this title.</small></p>}
