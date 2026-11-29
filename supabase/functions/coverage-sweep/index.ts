@@ -19,6 +19,7 @@ import { OPS_DIAGNOSE_CONTRACT, opsDiagnoseAnswer, opsDiagnoseLimit, opsDiagnose
 import { linkSearchGroups, linkSearchShareOn } from "./link-share.ts";
 import type { EntryBandLine, EntryCountryRef, EntryLineSet, EntryManifest } from "./entry.ts";
 import { ENTRY_CELL_READER, entryCellRead } from "./entry-cells.ts";
+import { scholarshipIntlNegated, scholarshipValueIsMaximum } from "./sch-audience.ts";  // s1382 (S2-Build): negation-aware audience, value ceiling
 import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-grid.ts";
 import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./entry-html-table.ts"; import { ENTRY_PDF_COLUMNS_READER, entryPdfColumnsRead } from "./entry-pdf-columns.ts";  // s1029: AER v2 HTML_TABLE proven-structure reader
@@ -294,7 +295,7 @@ export function judgeScholarshipRecheck(a: any, page: string) {
   const P = flat(page);
   const on = (q: string) => { const parts = String(q || "").split(/\s*(?:\.\.\.|…)\s*/).map(flat).filter((x) => x.length >= 6); return parts.length > 0 && parts.every((x) => P.includes(x)) };
   const aq = String(a?.audience_quote || ""), vq = String(a?.value_quote || "");
-  const audienceProven = a?.audience !== "not_stated" && on(aq) && (["international", "both"].includes(a?.audience) ? INTL_WORDS.test(aq) : a?.audience === "domestic" ? DOM_WORDS.test(aq) : false);
+  const audienceProven = a?.audience !== "not_stated" && on(aq) && (["international", "both"].includes(a?.audience) ? INTL_WORDS.test(aq) && !scholarshipIntlNegated(aq) : a?.audience === "domestic" ? DOM_WORDS.test(aq) : false);  // s1382: an exclusion never proves international
   const valueProven = !!a?.value_stated && on(vq) && /\d|full tuition|tuition fees? (?:waiver|in full)|100 ?%/i.test(vq);
   const intl = audienceProven && ["international", "both"].includes(a?.audience);
   // v0.33.1: a sentence that is on the page but does not name international students (asylum seeker, housing, school-leaver awards) is
@@ -328,10 +329,15 @@ export function checkScholarshipAnswer(a: any, page: string, home: string | null
     // v0.20.2 (11 Oct 2026): the quote must itself say who it is for (a quote that is only on the page proved nothing: "open to both
     // full-time and part-time students" was read as international and domestic); international or both needs international wording,
     // domestic needs domestic wording
-    audience: a?.audience !== "not_stated" && on(a?.audience_quote) && (["international", "both"].includes(a?.audience) ? (INTL_WORDS.test(String(a?.audience_quote || "")) || foreignNamed(a?.audience_quote, home))
+    // s1382 (S2-Build, 29 Nov 2026, Kangan Mick Young): a quote that names international students only to exclude them ("Not valid for International students")
+    // never proves international or both (sch-audience.ts scholarshipIntlNegated); domestic is unchanged
+    audience: a?.audience !== "not_stated" && on(a?.audience_quote) && (["international", "both"].includes(a?.audience)
+        ? (INTL_WORDS.test(String(a?.audience_quote || "")) || foreignNamed(a?.audience_quote, home)) && !scholarshipIntlNegated(a?.audience_quote)
       : a?.audience === "domestic" ? DOM_WORDS.test(String(a?.audience_quote || "")) : false),
     offered: a?.offered !== "not_stated" && on(a?.offered_quote),
     value: v.kind === "full_tuition" ? on(v.quote) : valueOk,
+    // s1382: the proven amount or percentage is printed as a ceiling ("up to the value of $500"); recorded for the writer (award_value_is_maximum), never inferred
+    value_is_maximum: (v.kind === "fixed_amount" || v.kind === "percentage") && valueOk && scholarshipValueIsMaximum(v.quote),
     levels: (a?.levels || []).length > 0 && on(a?.levels_quote),
     courses_found: ((a?.courses || []) as string[]).filter((x) => flat(x).length >= 6 && P.includes(flat(x))).slice(0, 80),
     courses_not_found: ((a?.courses || []) as string[]).filter((x) => !(flat(x).length >= 6 && P.includes(flat(x)))).slice(0, 40),
