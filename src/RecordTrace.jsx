@@ -23,7 +23,27 @@ const rpc=(fn,args)=>supabase.rpc(fn,args).then(({data,error})=>{if(error)throw 
 let regRead=null
 const loadRegister=()=>{if(!regRead)regRead=rpc('admin_field_coverage',{p_action:'overview',p_args:{}}).then(d=>Array.isArray(d?.register)?d.register:[]).catch(e=>{regRead=null;throw e});return regRead}
 export const readTrace=(course,field=null)=>rpc('admin_pim_record_trace_v1',{p_course:course,p_field:field})
-export const readProviderTrace=(provider,field,cls=null)=>rpc('admin_pim_provider_trace_v1',{p_provider:provider,p_field:field,p_class:cls,p_limit:null})
+export const readProviderTrace=(provider,field,cls=null,offset=0)=>rpc('admin_pim_provider_trace_v1',{p_provider:provider,p_field:field,p_class:cls,p_limit:null,p_offset:offset})
+// a provider's diagnosis is read a page at a time (the page size is pim.trace_page_size); every page is read, so a provider's counts and records cover all its active courses, not the first page
+const addCounts=(a,b)=>{const o={...(a||{})};for(const[k,v]of Object.entries(b||{}))o[k]=(o[k]||0)+Number(v||0);return o}
+export const mergeTracePages=(a,b)=>{
+  if(!a)return b
+  const top=new Map();for(const x of [...(a.top_details||[]),...(b.top_details||[])]){const k=x.class+'|'+x.detail;top.set(k,{...x,courses:(top.get(k)?.courses||0)+Number(x.courses||0)})}
+  return{...b,courses_read:Number(a.courses_read||0)+Number(b.courses_read||0),offset:a.offset,
+    by_class:addCounts(a.by_class,b.by_class),by_recovery_cause:addCounts(a.by_recovery_cause,b.by_recovery_cause),by_international_applicability:addCounts(a.by_international_applicability,b.by_international_applicability),
+    top_details:[...top.values()].sort((x,y)=>y.courses-x.courses).slice(0,10),
+    records:a.records||b.records?[...(a.records||[]),...(b.records||[])]:null}
+}
+export const readProviderTraceAll=async(provider,field,cls=null,onPage=null,isStale=null)=>{
+  let off=0,acc=null
+  for(;;){
+    const d=await readProviderTrace(provider,field,cls,off)
+    if(isStale&&isStale())return null
+    acc=mergeTracePages(acc,d);if(onPage)onPage(acc)
+    if(d.complete||d.next_offset==null||d.next_offset<=off)return acc
+    off=d.next_offset
+  }
+}
 export const readRecoveryMeasure=()=>rpc('admin_pim_operational_recovery_measure_v1',{})
 
 // the diagnosis classes of security.pim_record_trace_v1, as plain words and a tone
@@ -141,8 +161,8 @@ function DrillBody({fieldIn='',rank=0}){
   const[regErr,setRegErr]=useState('')
   const readReg=()=>{setRegErr('');loadRegister().then(r=>setReg((r||[]).filter(x=>!x.level||x.level==='course'))).catch(e=>{setReg([]);setRegErr(e.message||'read failed')})}
   useEffect(()=>{readReg();readRecoveryMeasure().then(setGain).catch(()=>setGain(null))},[])
-  useEffect(()=>{setSum(null);setCls('');setRecs(null);setErr('');if(prov&&field)readProviderTrace(prov.id,field).then(setSum).catch(e=>setErr(e.message))},[prov?.id,field])
-  useEffect(()=>{setRecs(null);if(prov&&field&&cls)readProviderTrace(prov.id,field,cls).then(d=>setRecs(d.records||[])).catch(e=>setErr(e.message))},[cls])
+  useEffect(()=>{let dead=false;setSum(null);setCls('');setRecs(null);setErr('');if(prov&&field)readProviderTraceAll(prov.id,field,null,setSum,()=>dead).catch(e=>{if(!dead)setErr(e.message)});return()=>{dead=true}},[prov?.id,field])
+  useEffect(()=>{let dead=false;setRecs(null);if(prov&&field&&cls)readProviderTraceAll(prov.id,field,cls,d=>{if(!dead)setRecs(d.records||[])},()=>dead).catch(e=>{if(!dead)setErr(e.message)});return()=>{dead=true}},[cls])
   const g=gain||{}
   return <div className="rt-drill-body">
     <div className="rt-pick">
@@ -155,7 +175,7 @@ function DrillBody({fieldIn='',rank=0}){
     {err&&<p className="l4lc-err" role="alert">{err}</p>}
     {prov&&field&&!sum&&!err&&<p className="l4lc-ref" role="status">Reading the provider's records…</p>}
     {sum&&<section className="l4lc" data-rt-provider={prov.id}>
-      <p className="l4lc-ref">{fmtNumber(sum.courses_read)} of {fmtNumber(sum.active_courses)} active courses read{sum.stopped_short?' (the read stops at the limit set in Settings)':''}.</p>
+      <p className="l4lc-ref">{fmtNumber(sum.courses_read)} of {fmtNumber(sum.active_courses)} active courses read{sum.complete===false&&!err?', reading the rest…':'.'}</p>
       <div className="rt-classes" role="group" aria-label="Diagnosis classes">{Object.entries(sum.by_class||{}).sort((a,b)=>b[1]-a[1]).map(([c,n])=><button key={c} type="button" className="rt-class" aria-pressed={cls===c} onClick={()=>setCls(cls===c?'':c)} data-rt-class-pick={c}>{clsChip(c)} {fmtNumber(n)}</button>)}</div>
       {(sum.top_details||[]).length>0&&<ul className="l4j-sim" data-rt-top>{sum.top_details.map((x,i)=><li key={i}>{(CLASS[x.class]||[word(x.class)])[0]}: {x.detail} ({fmtNumber(x.courses)})</li>)}</ul>}
       {cls&&!recs&&<p className="l4lc-ref" role="status">Reading the records…</p>}
