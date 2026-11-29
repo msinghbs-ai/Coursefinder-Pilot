@@ -122,7 +122,20 @@ export async function mockDataDelivery(page, payload = DATA_DELIVERY) {
     if (state.fail) return r.fulfill({ status: 500, json: { message: state.fail } })
     return r.fulfill({ json: { ...state.payload, at: new Date().toISOString() } })
   })
+  // s1388: the governed data admission (GDAM) block in the same panel
+  await page.route('https://example.supabase.co/rest/v1/rpc/admin_data_intake_status_v1', (r) => r.fulfill({ json: { ...GDAM_STATUS, at: new Date().toISOString() } }))
   return state
+}
+
+/** CF-247 s1388: a governed data admission answer with every domain, one producer and long reasons, so the phone layout is exercised. */
+export const GDAM_STATUS = {
+  open_domains: ['aer', 'scholarship', 'english'],
+  domains: [['aer', 'Academic entry', 'structured intake proposal and AER machine rules', true], ['scholarship', 'Scholarships', 'held for the scholarship writers', true],
+    ['english', 'English requirements', 'security.elr_det_record_v1', true], ['fee', 'Tuition fees', 'security.fid_det_record_v1', false],
+    ['intake', 'Intakes', 'security.fid_det_record_v1', false], ['deadline', 'Application deadlines', 'security.fid_det_record_v1', false]]
+    .map(([domain, label, writer, open], i) => ({ domain, label, writer, open, received: 120 + i, waiting_qualification: open ? 0 : 12, verifying: 3, validated: 90, admitted: 71, published: 64, review: 2, compared: 4, held: 9, rejected: 1 })),
+  producers: [{ capability_id: '00000000-0000-4000-8000-000000000001', submitter: 's3-aer-chatgpt', country: 'AU', providers: 17, domains: ['aer', 'english', 'fee', 'intake', 'deadline'], expires_at: '2026-12-01T10:00:00Z', last_used_at: '2026-11-30T09:00:00Z', uses: 42, rotated: true }],
+  recent: [{ item_id: '00000000-0000-4000-8000-000000000002', submitter: 's3-aer-chatgpt', batch: 's3-aer-chatgpt.au.20261130-b01', domain: 'english', provider: 'An Australian Institute of Higher Education with a long name', course_id: '00000000-0000-4000-8000-000000000003', course_code: '117024J', stage: 'held', reason: 'HELD:WRITER: course already holds an English requirement (no overwrite); page identity not accepted for English (title_match)', received_at: '2026-11-30T08:00:00Z', updated_at: '2026-11-30T08:05:00Z', evidence_ids: ['00000000-0000-4000-8000-000000000004'], review_item_id: '00000000-0000-4000-8000-000000000005', published: false, writer: 'security.elr_det_record_v1', extractor: 'gdam-s3-aer-chatgpt-0123abcd' }]
 }
 
 /** Three action-needed notice cards above the page body (the default admin mock's Layer 2 notices): the Data Delivery panel must stay above them. */
