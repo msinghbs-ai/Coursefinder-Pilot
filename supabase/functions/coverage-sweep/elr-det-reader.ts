@@ -93,10 +93,24 @@ export function elrCollapsed(u: string): boolean {
 
 const SKILLS = ["reading", "writing", "speaking", "listening"] as const
 // per-skill minimums named one by one ("Reading 6.0, Writing 6.5", "writing score of 21", "listening: 7")
+const SKILL = "reading|writing|speaking|listening"
+const SKILL_LIST = `(?:${SKILL})(?:\\s*(?:,|&|and)\\s*(?:${SKILL}))+`
+// a number that starts the next skill's own minimum ("Speaking Minimum 6.5 in Writing") never belongs to the skill before it
+const NOT_NEXT = `(?!\\s*(?:or (?:above|higher|more)\\s*)?(?:in|for)\\s+(?:${SKILL})\\b)`
 function namedSkills(w: string, lo: number, hi: number, step: number): ElrComponents {
   const c: ElrComponents = {}
+  const ok = (v: number) => inRange(v, lo, hi) && Math.abs(v / step - Math.round(v / step)) < 1e-9
+  // s1388: one minimum printed for a list of skills ("Minimum 6.0 in Reading and Writing", "7.0 in listening, reading and speaking", "Reading, Writing: 6.5")
+  // applies to every skill the list names; read only from the number directly before "in"/"for" the list, or directly after it
+  for (const m of w.matchAll(new RegExp(`\\b(\\d{1,3}(?:\\.\\d)?)\\s+(?:in|for)\\s+(${SKILL_LIST})\\b`, "gi"))) {
+    const v = N(m[1]); if (ok(v)) for (const s of m[2].toLowerCase().match(new RegExp(SKILL, "g")) || []) c[s as typeof SKILLS[number]] ??= v
+  }
+  for (const m of w.matchAll(new RegExp(`\\b(${SKILL_LIST})\\s*(?:sub-?scores?|scores?|bands?|sections?)?\\s*(?:of|:|-|–|=|at least|minimum(?: of)?)?\\s*(\\d{1,3}(?:\\.\\d)?)(?!\\.?\\d)${NOT_NEXT}`, "gi"))) {
+    const v = N(m[2]); if (ok(v)) for (const s of m[1].toLowerCase().match(new RegExp(SKILL, "g")) || []) c[s as typeof SKILLS[number]] ??= v
+  }
   for (const s of SKILLS) {
-    const m = w.match(new RegExp(`\\b${s}\\b\\s*(?:sub-?score|score|band|section)?\\s*(?:of|:|-|–|=|at least|minimum(?: of)?)?\\s*(\\d{1,3}(?:\\.\\d)?)\\b`, "i"))
+    if (c[s] !== undefined) continue
+    const m = w.match(new RegExp(`\\b${s}\\b\\s*(?:sub-?score|score|band|section)?\\s*(?:of|:|-|–|=|at least|minimum(?: of)?)?\\s*(\\d{1,3}(?:\\.\\d)?)(?!\\.?\\d)${NOT_NEXT}`, "i"))
       || w.match(new RegExp(`\\b(\\d{1,3}(?:\\.\\d)?)\\s+(?:in|for)\\s+${s}\\b`, "i"))
     if (m) { const v = N(m[1]); if (inRange(v, lo, hi) && Math.abs(v / step - Math.round(v / step)) < 1e-9) c[s] = v }
   }
