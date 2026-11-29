@@ -19,6 +19,14 @@ test('s1383: the run stops starting providers after its time budget, a G2 settin
   expect(sql).toContain('on conflict (toolset_key, key) do nothing;')
 })
 
+test('s1383: the per-provider AER eligibility search is skipped only when the AER scheduler\'s fresh record found none waiting, unrefused and unheld', () => {
+  expect(sql).toContain("perform set_config('enrich.aer_none', case when exists (select 1 from (select a.* from pipeline.aer_schedule_runs a order by a.ran_at desc limit 1) a")
+  expect(sql).toContain("where a.ran_at > now() - make_interval(mins => security.pipeline_num_v1('plans.aer_snapshot_minutes', 90)::int)")
+  expect(sql).toContain("and a.course_reads = 0 and a.refusal is null and jsonb_array_length(coalesce(a.detail->'new', '[]'::jsonb)) = 0")
+  expect(sql).toContain("v_ent := case when current_setting('enrich.aer_none', true) = '1' then 0")
+  expect(sql).toMatch(/'plans\.aer_snapshot_minutes', 'number', '90'::jsonb/)
+})
+
 test('s1383: one provider failure is noted and skipped; a cancel still ends the run; the run note says what happened', () => {
   expect(sql).toContain('exception when query_canceled then raise;')
   expect(sql).toContain('v_failed := v_failed + 1;')
