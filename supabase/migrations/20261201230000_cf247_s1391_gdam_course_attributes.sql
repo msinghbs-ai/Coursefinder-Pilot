@@ -59,7 +59,7 @@ select pg_temp.s1391_patch('security.structured_intake_field_admit_v1(uuid,jsonb
   $o$  -- fees, intakes, deadlines: the value is printed in its quote before the writer sees it (the writer trusts its own reader's values)$o$,
   $n$  -- s1391: a course attribute, printed in its quote, goes to the Enrich fields writer as one item (only into an empty field, never over a lock)
   if i.domain = 'course_attribute' then
-    declare v_fe bigint; v_res text; v_ok boolean;
+    declare v_fe bigint; v_res text; v_ok boolean; v_job uuid;
     begin
       v_ok := case v_f->>'field'
         when 'duration' then v_q ~* ('(^|[^0-9.])' || replace(trim(trailing '.' from trim(trailing '0' from to_char((v_f->>'value')::numeric, 'FM9999990.00'))), '.', '\.')
@@ -70,14 +70,21 @@ select pg_temp.s1391_patch('security.structured_intake_field_admit_v1(uuid,jsonb
                                                else v_q ~* '\mcampus\M' and v_q ~* '\monline\M' end
         else v_q ~* '\minternational\M' end;
       if not v_ok then return jsonb_build_object('status', 'held', 'reason', 'HELD:VALUE_NOT_IN_QUOTE: the ' || (v_f->>'field') || ' is not printed in its quote'); end if;
-      insert into pipeline.field_enrich_items (provider_id, course_id, field, state, source, value, quote, evidence_id, reason, attempts)
-      values (i.provider_id, i.course_id, v_f->>'field', 'queued', v_x,
+      -- the Enrich fields item belongs to a task: one finished GDAM intake task per candidate (shown in the Task manager; nothing runs it)
+      insert into pipeline.admin_jobs (kind, lane, state, title, args, requested_by, reason, started_at, finished_at, scope)
+      values ('gdam_intake', 'intake', 'done', left('GDAM course attribute: ' || (v_f->>'field') || ' for ' || coalesce(c.course_code, ''), 200),
+              jsonb_build_object('item_id', i.id, 'submitter', i.submitter, 'batch', i.batch_ref, 'course_ids', jsonb_build_array(i.course_id), 'field', v_f->>'field'),
+              security.system_actor_id(), 'Governed data admission (GDAM) ' || i.submitter || ' item ' || i.id, now(), now(), i.course_id::text)
+      returning id into v_job;
+      insert into pipeline.field_enrich_items (job_id, provider_id, course_id, field, state, source, value, quote, evidence_id, reason, attempts)
+      values (v_job, i.provider_id, i.course_id, v_f->>'field', 'queued', v_x,
               case v_f->>'field' when 'duration' then jsonb_build_object('value', (v_f->>'value')::numeric, 'unit', v_f->>'unit')
                                  when 'delivery' then jsonb_build_object('mode', v_f->>'mode')
                                  else jsonb_build_object('open', (v_f->>'open')::boolean) end,
               left(v_q, 400), v_ev, 'GDAM ' || i.submitter || ' item ' || i.id, 0)
       returning id into v_fe;
       v_res := security.enrich_apply_v1(v_fe);
+      update pipeline.admin_jobs set result = jsonb_build_object('writer', 'security.enrich_apply_v1', 'result', v_res, 'enrich_item', v_fe), updated_at = now() where id = v_job;
       return jsonb_build_object('writer', 'security.enrich_apply_v1', 'extractor', v_x, 'evidence_id', v_ev, 'writer_result', v_res, 'enrich_item', v_fe,
         'status', case v_res when 'filled' then 'admitted' else 'held' end,
         'reason', case v_res when 'filled' then 'ADMITTED: the Enrich fields writer wrote the ' || (v_f->>'field')
