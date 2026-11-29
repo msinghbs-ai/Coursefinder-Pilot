@@ -1,9 +1,9 @@
 {
  "guards": "CF-247 s1403 PC-20261130-0858-GDAM-PARALLEL",
- "harness": "scratch PostgreSQL 16 with the migration's functions, the live table shapes and a recording stub of public.svc_entry_matrix_record (the real writer is qualified in S1-Build's rolled-back rehearsal)",
+ "harness": "matrix: scratch PostgreSQL 16 with the live table shapes and a recording stub of the writer; both adapters then rehearsed against the live database with the real writers, rolled back (Pilot Actions db-migration-dry-run rehearsal runs 46317919192, 46318081208, 46318324480)",
  "sources": {
   "matrix": "TAFE NSW stored PDF 1a8a091d (run 79797300), China HE and VET rows verbatim",
-  "scholarship": "held structured intake items 8428bf12 (Sydney MD Asia), 8b2903fa (Divinity, closed), f5fde1c8 (UQ College), 54883d31 (SMBC); positive variant adds a title and international quote (synthetic)"
+  "scholarship": "RMIT Medibank High Achiever International Scholarship 3e826218 (admitted, unpublished), its real quotes from extraction 39368 on stored copy 058b452d; the withdrawal quote is synthetic"
  },
  "cases": [
   {
@@ -77,54 +77,6 @@
    "case": "matrix wrong scope (exact_course)",
    "status": "held",
    "reason": "HELD:SCOPE: a provider entry matrix is domain aer, scope provider_minimum"
-  },
-  {
-   "n": 13,
-   "case": "scholarship real Sydney MD item (title and international not in its quotes)",
-   "status": "held",
-   "reason": "HELD:NAME_NOT_IN_QUOTE: the award title is not printed on its page"
-  },
-  {
-   "n": 14,
-   "case": "scholarship synthetic positive (title + international quote added)",
-   "status": "ready",
-   "reason": "READY: meets the provider-page admission rules; the writer re-checks them"
-  },
-  {
-   "n": 15,
-   "case": "scholarship closed round (Divinity 15 Nov 2026 shape)",
-   "status": "held",
-   "reason": "HELD:EDITION: the application round closed 2026-11-15"
-  },
-  {
-   "n": 16,
-   "case": "scholarship amount not printed (65,000)",
-   "status": "held",
-   "reason": "HELD:VALUE_NOT_IN_QUOTE: the amount and its currency are not printed in a proved quote"
-  },
-  {
-   "n": 17,
-   "case": "scholarship international negated",
-   "status": "held",
-   "reason": "HELD:AUDIENCE: a proved quote excludes international students"
-  },
-  {
-   "n": 18,
-   "case": "scholarship award page off provider site",
-   "status": "held",
-   "reason": "HELD:NOT_PROVIDER_SITE: award_url is the award's own page on the provider's site"
-  },
-  {
-   "n": 19,
-   "case": "scholarship no award_url (UQ College shape)",
-   "status": "held",
-   "reason": "HELD:NOT_PROVIDER_SITE: award_url is the award's own page on the provider's site"
-  },
-  {
-   "n": 20,
-   "case": "scholarship no printed title (SMBC restricted shape)",
-   "status": "held",
-   "reason": "HELD:FACTS: name is the award's printed title"
   }
  ],
  "sequence": [
@@ -144,5 +96,72 @@
    "case": "provider entry_requirements manual lock",
    "reason": "HELD:MANUAL_LOCK"
   }
+ ],
+ "live_rehearsal": [
+  {
+   "n": 1,
+   "case": "matrix: retained TAFE copy, first-run review pending",
+   "result": "HELD:READ_WAITING"
+  },
+  {
+   "n": 2,
+   "case": "matrix: same copy already read with rows",
+   "result": "HELD:UNCHANGED"
+  },
+  {
+   "n": 3,
+   "case": "matrix: copy treated as failed takes the producer rows",
+   "result": "PROPOSED via public.svc_entry_matrix_record: 2 rows (CN HE 70% associate_degree, CN VET 60% advanced_diploma, percentage, confidence 0.9, reader gdam-...), Layer 4 entry_matrix_change"
+  },
+  {
+   "n": 5,
+   "case": "matrix machine rule on that review",
+   "result": "aer_matrix_machine_admit_v1 declined: change_of_admitted_table (a change of an admitted table goes to a person); active rows unchanged"
+  },
+  {
+   "n": 6,
+   "case": "matrix negative 75% not printed",
+   "result": "HELD:ROW_NOT_PROVED"
+  },
+  {
+   "n": 7,
+   "case": "scholarship: admitted award re-applied through security.scholarship_ai_apply_v1",
+   "result": "admitted; links kept 242 (removed 0), changes none"
+  },
+  {
+   "n": 8,
+   "case": "award after re-apply",
+   "result": "active, unpublished, fixed_amount 20000, audience international"
+  },
+  {
+   "n": 9,
+   "case": "scholarship negative AU$25,000 not printed",
+   "result": "HELD:VALUE_NOT_IN_QUOTE"
+  },
+  {
+   "n": 10,
+   "case": "scholarship negative: audience quote is only the title",
+   "result": "HELD:AUDIENCE"
+  },
+  {
+   "n": 11,
+   "case": "scholarship negative: a closing-date quote is not a withdrawal",
+   "result": "HELD:WITHDRAWAL_NOT_PROVED"
+  },
+  {
+   "n": 12,
+   "case": "scholarship withdrawal (synthetic quote)",
+   "result": "withdrawn by security.scholarship_admission_withdraw_v1"
+  },
+  {
+   "n": 13,
+   "case": "award after withdrawal",
+   "result": "inactive, unpublished"
+  }
+ ],
+ "found_and_fixed": [
+  "a re-apply from a package without levels removed the award's 242 course links (first rehearsal): the adapter now carries the page facts the package does not restate",
+  "a title containing 'International' passed as the audience: the audience quote must name international students or applicants and is never the title",
+  "offered absent was read as a withdrawal guard of null: offered defaults to yes"
  ]
 }

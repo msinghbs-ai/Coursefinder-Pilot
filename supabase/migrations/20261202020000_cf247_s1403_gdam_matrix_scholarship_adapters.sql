@@ -9,18 +9,21 @@
 --    candidate (nothing is half-written). The writer then applies its own rules (known country, confidence, quote, scale, completeness, first-run and change
 --    review in Layer 4) and the existing machine and partial admission rules decide; a person decides anything else. An unchanged stored copy already read
 --    is not read again; a pending matrix review holds the candidate.
--- 2. security.gdam_scholarship_gate_v1(item, proofs): write-free. Decides whether a proved scholarship candidate meets the rules the existing writer
---    security.scholarship_admit_from_provider_page_v1 checks (named award, single award page on the provider's site, explicitly open to international
---    students and not negated, a current round, value printed in its quote), keeps edition, nationality and course mapping exactly as printed, and returns
---    the page facts that writer reads. Writing needs a 'gdam' candidate source (pipeline.scholarship_page_candidates_source_check), a schema step for
---    S1-Build and S1-Scholarship-Claude; publication stays with the Platform Admin.
+-- 2. security.gdam_scholarship_admit_v1(item, proofs): a scholarship candidate becomes one extraction of the award page (cost 0) whose checks are computed
+--    from quotes proved on the award page's stored copy, and the existing lifecycle writer security.scholarship_ai_apply_v1 decides: a new award through its
+--    discovered page candidate (security.scholarship_admit_from_provider_page_v1), an admitted award re-applied (security.scholarship_sweep_apply_v1: value,
+--    dates, levels, named courses) or withdrawn (security.scholarship_admission_withdraw_v1, never a published award). Title, international audience (not
+--    negated), value, close date (a current round), levels and named courses are each proved on their own quote; anything unproved holds the package, so an
+--    incomplete package never rejects a candidate or withdraws an award. No new candidate source: an award page not yet discovered is held. Publication,
+--    nationality and course-mapping decisions stay with their owners.
 -- Replaces: nothing
 -- Retires: nothing
 -- Consumer API: no frozen object changes.
 
 do $g$ begin
   if md5(pg_get_functiondef('public.svc_entry_matrix_record(uuid,jsonb,numeric,text)'::regprocedure)) <> '0d8968e7c9efb2623333a2ec51abc790'
-     or md5(pg_get_functiondef('security.scholarship_admit_from_provider_page_v1(bigint)'::regprocedure)) <> '4084041279e0eba76c5f3cbd985e7fbe' then
+     or md5(pg_get_functiondef('security.scholarship_admit_from_provider_page_v1(bigint)'::regprocedure)) <> '4084041279e0eba76c5f3cbd985e7fbe'
+     or md5(pg_get_functiondef('security.scholarship_ai_apply_v1(bigint)'::regprocedure)) <> 'e7d06196079482462df8128241b526be' then
     raise exception 'CF-247 s1403: a domain writer is not the definition these adapters were written against';
   end if;
 end $g$;
@@ -133,78 +136,154 @@ end $f$;
 revoke all on function security.gdam_entry_matrix_admit_v1(uuid, jsonb) from public, anon, authenticated;
 comment on function security.gdam_entry_matrix_admit_v1(uuid, jsonb) is 'CF-247 s1403: GDAM adapter for a provider academic entry matrix (domain aer, scope provider_minimum) to the existing writer public.svc_entry_matrix_record; every row''s country, qualification, minimum, value and scale, and study level printed in proved quotes of the provider''s registered source.';
 
-create or replace function security.gdam_scholarship_gate_v1(p_item uuid, p_proofs jsonb)
-returns jsonb language plpgsql stable security definer set search_path to '' as $f$
+create or replace function security.gdam_scholarship_admit_v1(p_item uuid, p_proofs jsonb)
+returns jsonb language plpgsql volatile security definer set search_path to '' as $f$
+-- A scholarship candidate becomes one extraction of the award page (extractor gdam-<producer>-<item>, cost 0) whose answer is the producer's facts and
+-- whose checks are computed here from quotes proved on the award page's stored copy; the existing lifecycle writer security.scholarship_ai_apply_v1 then
+-- admits a new award through its page candidate, re-applies an admitted award (value, dates, levels, named courses through security.scholarship_sweep_apply_v1)
+-- or withdraws it (security.scholarship_admission_withdraw_v1, never a published award). Every fact the writer would act on must be proved, so an incomplete
+-- package is held and never rejects a candidate or withdraws an award. Publication, nationality decisions and course mapping decisions stay with their owners.
 declare
-  i pipeline.structured_intake_items%rowtype; f jsonb; v_name text; v_award text; p record; v_ev uuid; v_q text := ''; v_all text := ''; n int;
-  v_close date; v_today date := (now() at time zone 'Australia/Melbourne')::date; v_value jsonb; v_amount numeric;
+  i pipeline.structured_intake_items%rowtype; f jsonb; v_x text; v_name text; v_url text; v_norm text; p record; v_ev uuid; v_all text := '';
+  q_name text; q_aud text; q_off text; q_val text; q_dates text; q_lvl text; v_today date := (now() at time zone 'Australia/Melbourne')::date;
+  v_close date; v_open date; v_val jsonb; v_amount numeric; v_max boolean := false; v_found text[] := '{}'; v_missing text[] := '{}'; t text;
+  v_sid uuid; v_cid bigint; v_store text; v_hash text; v_e bigint; v_res jsonb; v_withdraw boolean := false;
+  v_old jsonb := '{}'::jsonb; v_carry text[] := '{}'; a_value jsonb; a_levels jsonb; a_lq text; a_close text; a_open text; a_dq text; v_courses jsonb;
+  k_name boolean; k_aud boolean; k_off boolean; k_val boolean; k_dates boolean; k_lvl boolean;
 begin
   select * into i from pipeline.structured_intake_items where id = p_item;
   if i.id is null then raise exception 'INVALID_INPUT: unknown intake item'; end if;
   if i.domain <> 'scholarship' then return jsonb_build_object('status', 'held', 'reason', 'HELD:SCOPE: not a scholarship candidate'); end if;
-  f := i.candidate->'facts';
-  v_name := btrim(coalesce(f->>'name', ''));
-  v_award := security.structured_intake_url_v1(f->>'award_url');
+  f := i.candidate->'facts'; v_x := 'gdam-' || i.submitter || '-' || i.id;
+  v_name := btrim(coalesce(f->>'name', '')); v_url := f->>'award_url';
   if length(v_name) < 8 or v_name !~* '(scholarship|bursary|award|grant|fee (remission|reduction|waiver|discount)|tuition (discount|reduction|waiver))' then
     return jsonb_build_object('status', 'held', 'reason', 'HELD:FACTS: name is the award''s printed title');
   end if;
-  if v_award is null or not security.url_on_provider_sites(f->>'award_url', i.provider_id) then
+  if v_url is null or not security.url_on_provider_sites(v_url, i.provider_id) then
     return jsonb_build_object('status', 'held', 'reason', 'HELD:NOT_PROVIDER_SITE: award_url is the award''s own page on the provider''s site');
   end if;
-  -- the quotes proved on the award page's stored copy (one copy)
-  for n in 0 .. coalesce(jsonb_array_length(i.candidate->'proof'), 0) - 1 loop
-    select * into p from security.gdam_proof_v1(i.candidate, p_proofs, n);
-    continue when p.quote is null or security.structured_intake_url_v1(p.final_url) <> v_award;
+  v_norm := security.scholarship_url_norm(v_url);
+  -- each named quote is a proof on the award page's stored copy (one copy for the whole package)
+  for p in select n, x.* from generate_series(0, coalesce(jsonb_array_length(i.candidate->'proof'), 0) - 1) n cross join lateral security.gdam_proof_v1(i.candidate, p_proofs, n) x loop
+    continue when security.structured_intake_url_v1(p.final_url) <> security.structured_intake_url_v1(v_url);
     if v_ev is null then v_ev := p.evidence_id; end if;
     continue when p.evidence_id <> v_ev;
-    v_q := v_q || ' ' || p.quote;
+    v_all := v_all || ' ' || p.quote;
+    if p.n = (f->>'name_q')::int then q_name := p.quote; end if;
+    if p.n = (f->>'audience_q')::int then q_aud := p.quote; end if;
+    if p.n = (f->>'offered_q')::int then q_off := p.quote; end if;
+    if p.n = (f->>'value_q')::int then q_val := p.quote; end if;
+    if p.n = (f->>'dates_q')::int then q_dates := p.quote; end if;
+    if p.n = (f->>'levels_q')::int then q_lvl := p.quote; end if;
   end loop;
   if v_ev is null then return jsonb_build_object('status', 'held', 'reason', 'HELD:NO_AWARD_PAGE_PROOF: no quote is proved on the award page''s stored copy'); end if;
-  if not security.gdam_printed_v1(v_q, v_name) then return jsonb_build_object('status', 'held', 'reason', 'HELD:NAME_NOT_IN_QUOTE: the award title is not printed on its page'); end if;
-  -- explicitly open to international students, and not negated (as sch-audience.ts scholarshipIntlNegated)
-  if v_q !~* '\m(international|overseas)\M' then return jsonb_build_object('status', 'held', 'reason', 'HELD:AUDIENCE: no proved quote says the award is open to international students'); end if;
-  if v_q ~* '(not|n''t)\s+(valid|available|eligible|open|applicable|offered)\s+(to|for)\s+(international|overseas)|international students are (not eligible|ineligible)|excludes? international|domestic (students )?only|only open to domestic' then
-    return jsonb_build_object('status', 'held', 'reason', 'HELD:AUDIENCE: a proved quote excludes international students');
+  -- the checks, each on its own proved quote
+  k_name := security.gdam_printed_v1(q_name, v_name);
+  k_aud := coalesce(f->>'audience', '') in ('international', 'both') and q_aud is distinct from q_name
+           and q_aud ~* '\m(international|overseas)\s+(students?|applicants?|candidates?)\M|open to (all )?(international|overseas)|\mstudent visa'
+           and q_aud !~* '(not|n''t)\s+(valid|available|eligible|open|applicable|offered)\s+(to|for)\s+(international|overseas)|international students are (not eligible|ineligible)|excludes? international|domestic (students )?only|only open to domestic';
+  v_withdraw := coalesce(f->>'offered', 'yes') = 'no';
+  k_off := case when v_withdraw then q_off ~* '\m(no longer (offered|available|eligible)|discontinued|has been (withdrawn|discontinued)|will not be offered|ended in [0-9]{4}|ceased)\M'
+                else coalesce(f->>'offered', 'yes') = 'yes' end;
+  if jsonb_typeof(f->'value') = 'object' then
+    if f->'value'->>'kind' = 'fixed_amount' and jsonb_typeof(f->'value'->'amount') = 'number' then
+      v_amount := (f->'value'->>'amount')::numeric;
+      k_val := exists (select 1 from regexp_matches(replace(coalesce(q_val, ''), ',', ''), '(?:A\$|AU\$|AUD\s?|NZ\$|NZD\s?|CA\$|C\$|CAD\s?|US\$|USD\s?|\$|£|€)\s?([0-9]+(\.[0-9]+)?)', 'g') m where m[1]::numeric = v_amount);
+      v_max := k_val and q_val ~* '(up to|a maximum of|maximum (of )?|not exceeding|no more than|capped at)\s*(the value of\s*|a total of\s*)?(A\$|AU\$|AUD\s?|\$)';
+    elsif f->'value'->>'kind' = 'percentage' and jsonb_typeof(f->'value'->'percentage') = 'number' then
+      k_val := exists (select 1 from regexp_matches(coalesce(q_val, ''), '([0-9]+(\.[0-9]+)?)\s?(%|per cent|percent)', 'g') m where m[1]::numeric = (f->'value'->>'percentage')::numeric);
+    elsif f->'value'->>'kind' = 'full_tuition' then
+      k_val := q_val ~* '(full|100\s?%|100 per cent)\s+(tuition|course fees?)';
+    else k_val := false; end if;
+    if not k_val then return jsonb_build_object('status', 'held', 'reason', 'HELD:VALUE_NOT_IN_QUOTE: the stated value is not printed in its proved quote'); end if;
   end if;
-  -- a current round: a stated close date not past (Melbourne), printed in a proved quote; or ongoing words printed
-  if (f->>'application_close') ~ '^\d{4}-\d{2}-\d{2}$' then
-    v_close := (f->>'application_close')::date;
-    if v_close < v_today then return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: the application round closed ' || v_close); end if;
-    if not (security.gdam_printed_v1(v_q, to_char(v_close, 'FMDD FMMonth YYYY')) or security.gdam_printed_v1(v_q, to_char(v_close, 'FMMonth FMDD, YYYY'))
-            or security.gdam_printed_v1(v_q, to_char(v_close, 'FMDD/MM/YYYY')) or security.gdam_printed_v1(v_q, to_char(v_close, 'YYYY-MM-DD'))) then
-      return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: the close date is not printed in a proved quote');
-    end if;
-  elsif v_q !~* '\m(ongoing|open all year|rolling|automatically (considered|assessed|awarded)|no application (is )?required)\M' then
-    return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: no current close date or ongoing round is printed');
+  if (f->>'close_date') is not null then
+    if (f->>'close_date') !~ '^\d{4}-\d{2}-\d{2}$' then return jsonb_build_object('status', 'held', 'reason', 'HELD:FACTS: close_date is a full date (YYYY-MM-DD)'); end if;
+    v_close := (f->>'close_date')::date;
+    k_dates := security.gdam_printed_v1(q_dates, to_char(v_close, 'FMDD FMMonth YYYY')) or security.gdam_printed_v1(q_dates, to_char(v_close, 'FMMonth FMDD, YYYY'))
+               or security.gdam_printed_v1(q_dates, to_char(v_close, 'FMDD/MM/YYYY')) or security.gdam_printed_v1(q_dates, to_char(v_close, 'YYYY-MM-DD'));
+    if not k_dates then return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: the close date is not printed in its proved quote'); end if;
+    if not v_withdraw and v_close < v_today then return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: the application round closed ' || v_close); end if;
   end if;
-  -- value: an amount with its currency mark, or a percentage, printed in a proved quote; otherwise the award is kept as text only (never invented)
-  if jsonb_typeof(f->'amount') = 'number' then
-    v_amount := (f->>'amount')::numeric;
-    if not exists (select 1 from regexp_matches(replace(v_q, ',', ''), '(?:A\$|AU\$|AUD\s?|NZ\$|NZD\s?|CA\$|C\$|CAD\s?|US\$|USD\s?|\$|£|€)\s?([0-9]+(\.[0-9]+)?)', 'g') m where m[1]::numeric = v_amount) then
-      return jsonb_build_object('status', 'held', 'reason', 'HELD:VALUE_NOT_IN_QUOTE: the amount and its currency are not printed in a proved quote');
-    end if;
-    v_value := jsonb_build_object('kind', 'fixed_amount', 'amount', v_amount, 'currency', f->>'currency',
-                 'maximum', v_q ~* ('(up to|a maximum of|maximum (of )?|not exceeding|no more than|capped at)\s*(the value of\s*|a total of\s*)?(A\$|AU\$|AUD\s?|\$)?\s?' || replace(to_char(v_amount, 'FM999,999,990'), ',', ',?')));
-  elsif jsonb_typeof(f->'percentage') = 'number' then
-    if not exists (select 1 from regexp_matches(v_q, '([0-9]+(\.[0-9]+)?)\s?(%|per cent|percent)', 'g') m where m[1]::numeric = (f->>'percentage')::numeric) then
-      return jsonb_build_object('status', 'held', 'reason', 'HELD:VALUE_NOT_IN_QUOTE: the percentage is not printed in a proved quote');
-    end if;
-    v_value := jsonb_build_object('kind', 'percentage', 'percentage', (f->>'percentage')::numeric, 'basis', f->>'percentage_basis');
-  else
-    v_value := jsonb_build_object('kind', 'text_only');
+  if jsonb_typeof(f->'levels') = 'array' and jsonb_array_length(f->'levels') > 0 then
+    k_lvl := not exists (select 1 from jsonb_array_elements_text(f->'levels') l where not security.gdam_printed_v1(q_lvl, l));
+    if not k_lvl then return jsonb_build_object('status', 'held', 'reason', 'HELD:LEVELS_NOT_IN_QUOTE: a stated study level is not printed in its proved quote'); end if;
   end if;
-  return jsonb_build_object('status', 'ready', 'reason', 'READY: meets the provider-page admission rules; the writer re-checks them',
-    'writer', 'security.scholarship_admit_from_provider_page_v1', 'evidence_id', v_ev, 'award_url', f->>'award_url',
-    'facts', jsonb_build_object('extractor', 'gdam-' || i.submitter || '-' || i.id, 'international', true,
-      'admission', jsonb_build_object('name', v_name, 'detail_page', true, 'international_explicit', true, 'offered', true, 'admit', true),
-      'value', v_value, 'application_close', f->>'application_close', 'edition', i.candidate->>'edition',
-      -- printed as given, never widened: nationality or domicile lists and the exact course are kept for the mapping writer
-      'eligible_countries', coalesce(f->'eligible_countries', f->'eligible_domicile_and_parent_heritage'), 'course_id', case when i.scope = 'exact_course' then i.course_id end,
-      'conditions', coalesce(f->'eligibility', f->'source_conditions')));
+  for t in select jsonb_array_elements_text(coalesce(f->'courses', '[]'::jsonb)) loop
+    if security.gdam_printed_v1(v_all, t) then v_found := v_found || t; else v_missing := v_missing || t; end if;
+  end loop;
+  if cardinality(v_missing) > 0 then return jsonb_build_object('status', 'held', 'reason', 'HELD:COURSE_NOT_IN_QUOTE: ' || array_to_string(v_missing, '; ')); end if;
+  -- the award: an admitted scholarship of this page, else an open page candidate of the provider at this address
+  select sp.scholarship_id into v_sid from pipeline.scholarship_pages sp join scholarship.scholarships s on s.id = sp.scholarship_id
+   where s.provider_id = i.provider_id and s.lifecycle_status = 'active' and security.scholarship_url_norm(coalesce(sp.final_url, sp.url)) = v_norm limit 1;
+  if v_sid is null then
+    if v_withdraw then return jsonb_build_object('status', 'held', 'reason', 'HELD:NOT_HELD: no admitted award of this page to withdraw'); end if;
+    select c.id into v_cid from pipeline.scholarship_page_candidates c
+     where c.provider_id = i.provider_id and c.url_norm = v_norm and c.admitted_scholarship_id is null and c.matched_scholarship_id is null order by c.found_at desc limit 1;
+    if v_cid is null then return jsonb_build_object('status', 'held', 'reason', 'HELD:NO_CANDIDATE: the award page is not a discovered page candidate of the provider (discovery finds it first)'); end if;
+  end if;
+  -- the writer acts only on what is proved: a new or re-applied award needs its title and international audience; a withdrawal needs its words
+  if v_withdraw and not k_off then return jsonb_build_object('status', 'held', 'reason', 'HELD:WITHDRAWAL_NOT_PROVED: no proved quote says the award is no longer offered'); end if;
+  if not v_withdraw and not (k_name and k_aud) then
+    return jsonb_build_object('status', 'held', 'reason', 'HELD:' || case when not k_name then 'NAME_NOT_IN_QUOTE: the award title is not printed in its proved quote'
+                                                                      else 'AUDIENCE: no proved quote opens the award to international students, or a quote excludes them' end);
+  end if;
+  -- an admitted award keeps what its page facts already hold and this package does not restate (value, dates, levels, named courses): the lifecycle
+  -- writer rebuilds the page facts from the answer, so an omitted fact would otherwise clear a proved value or remove the award's course links
+  a_value := case when k_val then (f->'value') || jsonb_build_object('quote', q_val) end;
+  a_levels := case when k_lvl then f->'levels' else '[]'::jsonb end; a_lq := case when k_lvl then q_lvl end;
+  a_close := case when k_dates then f->>'close_date' end; a_dq := q_dates;
+  a_open := case when (f->>'open_date') ~ '^\d{4}-\d{2}-\d{2}$' and security.gdam_printed_v1(q_dates, to_char((f->>'open_date')::date, 'FMDD FMMonth YYYY')) then f->>'open_date' end;
+  v_courses := to_jsonb(v_found);
+  if v_sid is not null and not v_withdraw then
+    select coalesce(sp.facts, '{}'::jsonb) into v_old from pipeline.scholarship_pages sp where sp.scholarship_id = v_sid limit 1;
+    if a_value is null and jsonb_typeof(v_old->'value') = 'object' then
+      a_value := case v_old->'value'->>'type'
+        when 'fixed_amount' then jsonb_build_object('kind', 'fixed_amount', 'amount', (v_old->'value'->>'amount')::numeric, 'currency', v_old->'value'->>'currency', 'quote', v_old->'value'->>'context')
+        when 'percentage' then jsonb_build_object('kind', 'percentage', 'percentage', (v_old->'value'->>'percentage')::numeric, 'quote', v_old->'value'->>'context')
+        when 'ambiguous' then jsonb_build_object('kind', 'tiers', 'quote', v_old->'value'->>'context', 'tiers',
+               coalesce((select jsonb_agg(jsonb_build_object('amount', x)) from jsonb_array_elements(coalesce(v_old->'value'->'amounts', '[]'::jsonb)) x), '[]'::jsonb)
+               || coalesce((select jsonb_agg(jsonb_build_object('percentage', x)) from jsonb_array_elements(coalesce(v_old->'value'->'percentages', '[]'::jsonb)) x), '[]'::jsonb)) end;
+      if a_value is not null then v_carry := v_carry || 'value'::text; end if;
+    end if;
+    if a_close is null and (v_old->'dates'->'close'->>'date') is not null then a_close := v_old->'dates'->'close'->>'date'; a_dq := coalesce(v_old->'dates'->'close'->>'text', a_dq); v_carry := v_carry || 'close_date'::text; end if;
+    if a_open is null and (v_old->'dates'->'open'->>'date') is not null then a_open := v_old->'dates'->'open'->>'date'; v_carry := v_carry || 'open_date'::text; end if;
+    if not coalesce(k_lvl, false) and jsonb_array_length(coalesce(v_old->'levels', '[]'::jsonb)) > 0 then a_levels := v_old->'levels'; a_lq := v_old->>'levels_text'; v_carry := v_carry || 'levels'::text; end if;
+    if jsonb_array_length(coalesce(v_old->'named_courses'->'titles', '[]'::jsonb)) > 0 then
+      v_courses := (select jsonb_agg(distinct x) from (select jsonb_array_elements_text(v_courses) x union select t->>'title' from jsonb_array_elements(v_old->'named_courses'->'titles') t) z);
+      v_carry := v_carry || 'named_courses'::text;
+    end if;
+  end if;
+  select e.storage_path, e.content_hash into v_store, v_hash from pipeline.evidence_artifacts e where e.id = v_ev;
+  if v_cid is not null then
+    update pipeline.scholarship_page_candidates set storage_path = coalesce(v_store, storage_path), content_hash = coalesce(v_hash, content_hash),
+           evidence_id = v_ev, final_url = coalesce(final_url, v_url), read_status = 'read', read_at = coalesce(read_at, now()) where id = v_cid;
+  end if;
+  insert into pipeline.scholarship_ai_extractions (model_code, model_identifier, prompt_version, run_kind, candidate_id, scholarship_id, provider_id, url, storage_path, content_hash,
+                                                   evidence_id, answer, checks, verdict, cost_usd, tokens_in, tokens_out, seconds)
+  values (v_x, 'gdam-sch-v1', 2, case when v_sid is null then 'admit' else 'reread' end, v_cid, v_sid, i.provider_id, v_url, v_store, v_hash, v_ev,
+          jsonb_build_object('is_scholarship', true, 'single_scholarship', true, 'name', v_name, 'name_quote', q_name,
+            'audience', case when k_aud then f->>'audience' end, 'audience_quote', q_aud, 'offered', case when v_withdraw then 'no' else 'yes' end, 'offered_quote', q_off,
+            'value', a_value, 'open_date', a_open, 'close_date', a_close, 'dates_quote', a_dq, 'levels', a_levels, 'levels_quote', a_lq, 'courses', v_courses),
+          jsonb_build_object('contract', 'gdam-sch-v1', 'name', k_name, 'audience', coalesce(k_aud, false), 'offered', coalesce(k_off, false), 'value', a_value is not null,
+            'dates', a_close is not null or a_open is not null, 'levels', jsonb_array_length(coalesce(a_levels, '[]'::jsonb)) > 0, 'courses_found', coalesce(v_courses, '[]'::jsonb),
+            'courses_not_found', '[]'::jsonb, 'value_is_maximum', v_max, 'carried_from_page_facts', to_jsonb(v_carry)),
+          'gdam', 0, 0, 0, 0)
+  returning id into v_e;
+  v_res := security.scholarship_ai_apply_v1(v_e);
+  return jsonb_build_object('writer', 'security.scholarship_ai_apply_v1', 'extractor', v_x, 'evidence_id', v_ev, 'extraction_id', v_e, 'scholarship_id', coalesce(v_sid, (v_res->>'scholarship_id')::uuid),
+    'candidate_id', v_cid, 'writer_result', v_res,
+    'status', case when coalesce((v_res->>'admitted')::boolean, false) or coalesce((v_res->>'withdrawn')::boolean, false) or (v_sid is not null and not v_withdraw and v_res is not null) then 'admitted' else 'held' end,
+    'reason', case when coalesce((v_res->>'admitted')::boolean, false) then 'ADMITTED: the award was admitted unpublished by the provider-page writer'
+                   when coalesce((v_res->>'withdrawn')::boolean, false) then 'ADMITTED: the award was withdrawn by the lifecycle writer (no longer offered)'
+                   when v_withdraw then 'HELD:WRITER: ' || coalesce(v_res->>'reason', 'not withdrawn')
+                   when v_sid is not null then 'ADMITTED: the admitted award was re-applied from the proved facts (value, dates, levels, named courses)'
+                   else 'HELD:WRITER: ' || coalesce(v_res->>'reason', array_to_string(array(select jsonb_array_elements_text(coalesce(v_res->'reasons', '[]'::jsonb))), ', ')) end);
 end $f$;
-revoke all on function security.gdam_scholarship_gate_v1(uuid, jsonb) from public, anon, authenticated;
-comment on function security.gdam_scholarship_gate_v1(uuid, jsonb) is 'CF-247 s1403: write-free GDAM gate for a scholarship candidate: the provider-page admission rules on proved quotes of the award page, a current round, the value printed; returns the page facts for security.scholarship_admit_from_provider_page_v1. Publication stays with the Platform Admin.';
+revoke all on function security.gdam_scholarship_admit_v1(uuid, jsonb) from public, anon, authenticated;
+comment on function security.gdam_scholarship_admit_v1(uuid, jsonb) is 'CF-247 s1403: GDAM scholarship adapter to the existing lifecycle writer security.scholarship_ai_apply_v1 (admit through the page candidate, re-apply, withdraw); every fact checked on its own proved quote of the award page''s stored copy; publication stays with the Platform Admin.';
 
 -- Wiring for S1-Build (not done here: security.structured_intake_record_v1 is S1-Build's shared function):
 --   aer branch, before HELD:SCOPE:  if i.scope = 'provider_minimum' then v_fa := security.gdam_entry_matrix_admit_v1(i.id, v_proofs); v_status := v_fa->>'status'; v_reason := v_fa->>'reason'; ...
---   scholarship branch:              v_fa := security.gdam_scholarship_gate_v1(i.id, v_proofs); held unless ready; writing waits for the 'gdam' candidate source schema step.
+--   scholarship branch:              v_fa := security.gdam_scholarship_admit_v1(i.id, v_proofs); v_status := v_fa->>'status'; v_reason := v_fa->>'reason'; (replaces HELD:SCHOLARSHIP)
+
