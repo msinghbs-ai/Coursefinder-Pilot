@@ -28,6 +28,13 @@ end $g$;
 create temporary table s1391_guard on commit drop as
   select (select count(*) from cron.job where active) cron_before, (select count(*) from pipeline.manual_locks) locks_before, security.structured_intake_open_domains_v1() open_before;
 
+-- G1: the GDAM intake task kind is catalogued (a record of one admitted candidate; nothing runs it)
+insert into pipeline.admin_job_kinds (kind, label, what, can_pause, added_in)
+values ('gdam_intake', 'Governed data admission (GDAM)',
+        'One producer candidate admitted through governed data admission: proved on the course''s stored page and written by the field''s existing writer (for a course attribute, the Enrich fields writer: only into an empty field, never over a manual lock). Created finished; nothing runs it.',
+        false, 's1391')
+on conflict (kind) do nothing;
+
 create function pg_temp.s1391_patch(p_fn text, p_old text, p_new text) returns void language plpgsql as $f$
 declare d text := pg_get_functiondef(p_fn::regprocedure);
 begin

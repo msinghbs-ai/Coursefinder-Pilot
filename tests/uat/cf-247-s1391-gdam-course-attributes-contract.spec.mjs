@@ -16,7 +16,7 @@ test('the live definitions are guarded and edited at anchors that occur once; no
 
 test('a course attribute goes to the Enrich fields writer as one item, after its value is found in its quote', () => {
   expect(mig).toContain("'course_attribute']::text[]")
-  expect(mig).toMatch(/insert into pipeline\.field_enrich_items \(provider_id, course_id, field, state, source, value, quote, evidence_id, reason, attempts\)/)
+  expect(mig).toMatch(/insert into pipeline\.field_enrich_items \(job_id, provider_id, course_id, field, state, source, value, quote, evidence_id, reason, attempts\)/)
   expect(mig).toMatch(/v_res := security\.enrich_apply_v1\(v_fe\)/)
   expect(mig).toMatch(/HELD:VALUE_NOT_IN_QUOTE: the ' \|\| \(v_f->>'field'\) \|\| ' is not printed in its quote/)
   expect(mig).toMatch(/\(no overwrite\)/)
