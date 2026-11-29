@@ -1,0 +1,1436 @@
+{
+ "guards": "CF-247 s1387 PC-20261129-1904-DW11",
+ "source": {
+  "provider": "430a7fd4-6c32-41d8-b756-0ebbd16b2c0c",
+  "url": "https://cd.tafensw.edu.au/api/-/media/Files/PDFs/International/TAFE-International-Academic-Requirements-by-Country.pdf",
+  "content_hash": "1a8a091db4e13d03afebad6cca5f26209ded1afd2a7e3092933253eaf0a164f8",
+  "run": "79797300-94b5-4eef-bf6d-c6dbd53aa07a",
+  "reader": "pdf-cells-v1"
+ },
+ "rows": [
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "AE",
+   "q": "General Secondary School Certificate",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "AE",
+   "q": "General Secondary School Certificate",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "AE",
+   "q": "Year 10",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "AU",
+   "q": "Australian Year 12 or equivalent* OR (AQF) Certificate 4 qualification OR Completion of at least one year full-time study or equivalent in a degree course at a Higher Education Institute * Australian",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "AU",
+   "q": "Australian Year 12 or equivalent* OR (AQF) Certificate 3 or Certificate 4 qualification * Australian Foundation programs are considered equivalent to Year 12",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "AU",
+   "q": "Australian Year 10 or equivalent",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "BD",
+   "q": "Higher Secondary Certificate",
+   "min": "70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "BD",
+   "q": "Higher Secondary Certificate/Vocational higher secondary certificate",
+   "min": "60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "BD",
+   "q": "Secondary School Certificate (Minimum CGPA is 3.5 or )",
+   "min": "60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "BR",
+   "q": "one of the following: Diploma de Ensino Medio OR Diploma de Tecnico de Nivel Medio",
+   "min": "A grade average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "BR",
+   "q": "one of the following: Diploma de Ensino Medio OR Diploma de Tecnico de Nivel Medio",
+   "min": "A grade average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "BR",
+   "q": "Brazilian Year 10",
+   "min": "a grade average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "CN",
+   "q": "Senior Middle 3 (Gao San)",
+   "min": "70% average",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "CN",
+   "q": "Senior Middle 3 (Gao San)",
+   "min": "60% average",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "CN",
+   "q": "Senior Middle 1 (Gao Yi)",
+   "min": "60% average",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "CO",
+   "q": "Bachiller/Bachillero/Bachillerato",
+   "min": "a grade average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "CO",
+   "q": "Bachiller/Bachillero/Bachillerato",
+   "min": "a grade average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "CO",
+   "q": "Year 10 of the Upper Secondary Schooling",
+   "min": "an average grade of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "EG",
+   "q": "General Secondary Education Certificate",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "EG",
+   "q": "General Secondary Education Certificate",
+   "min": "an average of 50%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "EG",
+   "q": "Year 10 of the Senior Secondary School",
+   "min": "an average of 50%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "ES",
+   "q": "Titulo de Bachillerato OR Titulo de Tecnico",
+   "min": "GPA of 4.7",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "ES",
+   "q": "Titulo de Bachillerato OR Titulo de Tecnico",
+   "min": "GPA of 4.0",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "ES",
+   "q": "Graduado en Educaci\u00f3n Secundaria Obligatoria (Compulsory Lower Secondary Education Certificate)",
+   "min": "GPA of 4.0",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "FJ",
+   "q": "Fiji School Leaving Certificate (FSLC)",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "FJ",
+   "q": "Fiji Seventh Form Certificate",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "FJ",
+   "q": "Form 6",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "FJ",
+   "q": "Form 4",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "GH",
+   "q": "Senior Secondary School Certificate of Education",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "GH",
+   "q": "Senior Secondary School Certificate of Education",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "GH",
+   "q": "Year 10",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "HK",
+   "q": "Hong Kong Diploma of Secondary Education (HKDSE)",
+   "min": "a minimum total score of 12",
+   "scale": "points"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "HK",
+   "q": "Hong Kong Diploma of Secondary Education (HKDSE)",
+   "min": "a minimum total score of 8",
+   "scale": "points"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "HK",
+   "q": "Secondary 4",
+   "min": "a minimum total score of 8",
+   "scale": "points"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "HR",
+   "q": "Year 12",
+   "min": "a grade of 3.0",
+   "scale": "aggregate"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "HR",
+   "q": "Year 12",
+   "min": "a grade of 2.5",
+   "scale": "aggregate"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "HR",
+   "q": "Year 10",
+   "min": "a grade of 2.5",
+   "scale": "aggregate"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "ID",
+   "q": "Senior Secondary School Certificate of Completion (ijazah/STTB SMA/STTB SMK/STTB MA)",
+   "min": "an overall average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "ID",
+   "q": "Senior Secondary School Certificate of Completion (ijazah/STTB SMA/STTB SMK/STTB MA)",
+   "min": "an overall average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "ID",
+   "q": "SMA 1 / SMK 1 / MA 1",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IN",
+   "q": "Certificate of Vocational Education",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IN",
+   "q": "Higher Secondary Certificate (State Boards)",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IN",
+   "q": "Indian School Certificate (ISC)",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IN",
+   "q": "Year 12 in one of the following: All India Senior School Certificate (CBSE)",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IN",
+   "q": "Certificate of Vocational Education",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IN",
+   "q": "Higher Secondary Certificate (State Boards)",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IN",
+   "q": "Indian School Certificate (ISC)",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IN",
+   "q": "Year 12 in one of the following: All India Senior School Certificate (CBSE)",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "IN",
+   "q": "Indian Certificate of Secondary Education (ICSE)",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "IN",
+   "q": "Secondary School Certificate (SSC)",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "IN",
+   "q": "Year 10 in one of the following: All India Secondary School Certificate (CBSE)",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IQ",
+   "q": "Preparatory Baccalaureate OR Vocational Baccalaureate",
+   "min": "an overall percentage of 75%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IQ",
+   "q": "Preparatory Baccalaureate OR Vocational Baccalaureate",
+   "min": "an overall percentage of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "IQ",
+   "q": "Year 10",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IR",
+   "q": "Pre-University Certificate (Dowre-Ye Pish Daneshgahi)",
+   "min": "GPA of 1",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IR",
+   "q": "Pre-University Certificate (Dowre-Ye Pish Daneshgahi)",
+   "min": "GPA of 1",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "IR",
+   "q": "Year 10 of the National High School Diploma",
+   "min": "GPA of 1",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "IT",
+   "q": "Year 13",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "IT",
+   "q": "Year 12",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "IT",
+   "q": "Year 10",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "JO",
+   "q": "National final exam (Al-Tawjihi)",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "JO",
+   "q": "National final exam (Al-Tawjihi)",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "JO",
+   "q": "Year 10",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "JP",
+   "q": "Upper Secondary School Certificate of Graduation (Kotogakko)",
+   "min": "GPA of 3 out of 5",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "JP",
+   "q": "Upper Secondary School Certificate of Graduation (Kotogakko)",
+   "min": "GPA of 2.5 out of 5",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "JP",
+   "q": "least 1 year of Upper Secondary School (Kotogakko)",
+   "min": "GPA of 2.5 out of 5",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "KE",
+   "q": "Kenya Certificate of Secondary Education (KCSE)",
+   "min": "a grade average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "KE",
+   "q": "Kenya Certificate of Secondary Education (KCSE)",
+   "min": "a grade average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "KE",
+   "q": "Year 10",
+   "min": "a grade average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "KH",
+   "q": "Diploma of Upper Secondary Education",
+   "min": "a grade average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "KH",
+   "q": "Diploma of Upper Secondary Education",
+   "min": "a grade average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "KH",
+   "q": "Year 10 of the Upper Secondary Education",
+   "min": "a grade average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "KR",
+   "q": "Year 12",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "KR",
+   "q": "Year 12",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "KR",
+   "q": "Year 10",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "LA",
+   "q": "Upper Secondary School Diploma (Baccalaur\u00e9at)",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "LA",
+   "q": "Upper Secondary School Diploma (Baccalaur\u00e9at)",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "LA",
+   "q": "Year 10",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "LB",
+   "q": "Year 12",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "LB",
+   "q": "Year 12",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "LB",
+   "q": "Year 10",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "LK",
+   "q": "Sri Lankan GCE A-Level* (3 passes",
+   "min": "a total score of 5",
+   "scale": "points"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "LK",
+   "q": "Sri Lankan GCE A-Level* (2 passes",
+   "min": "a total score of 3",
+   "scale": "points"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "LK",
+   "q": "Sri Lankan GCE O-Level (4 passes)",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "MM",
+   "q": "Matriculation / Basic Education High School (BEHS) Examination Certificate",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "MM",
+   "q": "Matriculation / Basic Education High School (BEHS) Examination Certificate",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "MM",
+   "q": "Year 10 / Standard IX",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "MN",
+   "q": "Year 12",
+   "min": "an average of 80%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "MN",
+   "q": "Year 12",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "MN",
+   "q": "Year 10",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "MX",
+   "q": "Certificado de Educacion Secundaria",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "MX",
+   "q": "Certificado de Educacion Secundaria",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "MX",
+   "q": "Year 10",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "MY",
+   "q": "Sijil Tinggi Persekolahan Malaysia (STPM)",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "MY",
+   "q": "Sijil Tinggi Persekolahan Malaysia (STPM)",
+   "min": "an average of 50%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "MY",
+   "q": "Sijil Pelajaran Malaysia (SPM) (4 Passes)",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "NG",
+   "q": "Senior Secondary Certificate (WAEC/NECO)",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "NG",
+   "q": "Senior Secondary Certificate (WAEC/NECO)",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "NG",
+   "q": "Year 10 of Senior Secondary School",
+   "min": null,
+   "scale": "none"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "NP",
+   "q": "Year 12",
+   "min": "GPA of 2.61",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "NP",
+   "q": "Year 12",
+   "min": "GPA of 2.21",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "NP",
+   "q": "Secondary Education Examination (Year 10)",
+   "min": "GPA of 2.21",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "PH",
+   "q": "Year 12",
+   "min": "an average of 85%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "PH",
+   "q": "Year 12",
+   "min": "an average of 80%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "PH",
+   "q": "Year 10",
+   "min": "an average of 80%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "PK",
+   "q": "Year 12",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "PK",
+   "q": "Year 12",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "PK",
+   "q": "Secondary School Certificate (Year 10)",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "RU",
+   "q": "Attestat o Srednem Polnom Obshchem Obrazovanii (Certificate of Secondary Complete General Education)",
+   "min": "GPA of 4.5",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "RU",
+   "q": "Attestat o Srednem Polnom Obshchem Obrazovanii (Certificate of Secondary Complete General Education)",
+   "min": "GPA of 3.5",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "RU",
+   "q": "Year 10",
+   "min": "GPA of 3.5",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "SA",
+   "q": "General Secondary School Certificate",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "SA",
+   "q": "General Secondary School Certificate",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "SA",
+   "q": "Year 10",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "TH",
+   "q": "Year 12 / Matthayom 6",
+   "min": "GPA of 2.0",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "TH",
+   "q": "Year 12 / Matthayom 6",
+   "min": "GPA of 1.5",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "TH",
+   "q": "Year 10 / Matthayom 4",
+   "min": "GPA of 1.5",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "TR",
+   "q": "Year 12",
+   "min": "an average of 70%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "TR",
+   "q": "Year 12",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "TR",
+   "q": "Year 10",
+   "min": "an average of 60%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "TW",
+   "q": "Senior High School Diploma or Senior Vocational School Diploma",
+   "min": "an average of 65%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "TW",
+   "q": "Senior High School Diploma or Senior Vocational School Diploma",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "TW",
+   "q": "Year 10",
+   "min": "an average of 55%",
+   "scale": "percentage"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "VN",
+   "q": "Year 12",
+   "min": "GPA of 7.0",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "VN",
+   "q": "Year 12",
+   "min": "GPA of 6.0",
+   "scale": "gpa"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "VN",
+   "q": "Year 11",
+   "min": "GPA of 6.5",
+   "scale": "gpa"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Higher Education (Diploma, Bachelor and Associate Degree)",
+   "level": "associate_degree",
+   "cc": "ZW",
+   "q": "ZIMSEC GCE A-Level* (3 passes",
+   "min": "a total score of 5",
+   "scale": "points"
+  },
+  {
+   "status": "active",
+   "kind": "provider_minimum",
+   "level_label": "Vocational Education and Training (Certificate, Diploma and Advanced Diploma)",
+   "level": "advanced_diploma",
+   "cc": "ZW",
+   "q": "ZIMSEC GCE A-Level* (2 passes",
+   "min": "a total score of 3",
+   "scale": "points"
+  },
+  {
+   "status": "proposed",
+   "kind": "provider_minimum",
+   "level_label": "Year 10 equivalent",
+   "level": null,
+   "cc": "ZW",
+   "q": "ZIMSEC GCE O-Level (4 Passes)",
+   "min": null,
+   "scale": "none"
+  }
+ ],
+ "courses": [
+  {
+   "cricos": "103400E",
+   "level": "diploma",
+   "course_url": null,
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/international/courses/diploma-of-electronics-and-communications-engineering--UEE50520"
+   ]
+  },
+  {
+   "cricos": "095516G",
+   "level": "diploma",
+   "course_url": null,
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/international/courses/diploma-of-information-technology--HE20626"
+   ]
+  },
+  {
+   "cricos": "092520C",
+   "level": "diploma",
+   "course_url": null,
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/international/courses/diploma-of-business--HE20612"
+   ]
+  },
+  {
+   "cricos": "107756M",
+   "level": "diploma",
+   "course_url": "https://www.tafensw.edu.au/course-areas/electrotechnology/courses/diploma-of-renewable-energy-engineering--HE20552V01",
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/course-areas/electrotechnology/courses/diploma-of-renewable-energy-engineering--HE20552V01"
+   ]
+  },
+  {
+   "cricos": "108538B",
+   "level": "diploma",
+   "course_url": "https://www.tafensw.edu.au/international/package/diploma-of-business--1475",
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/international/package/diploma-of-business--1475"
+   ]
+  },
+  {
+   "cricos": "104550E",
+   "level": "advanced_diploma",
+   "course_url": null,
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/international/courses/advanced-diploma-of-marine-engineering-class-1-motor--MAR60120"
+   ]
+  },
+  {
+   "cricos": "092519G",
+   "level": "associate_degree",
+   "course_url": "https://credittransfer.tafensw.edu.au/Associate-Degree-of-Business-ADBZ-9929.htm",
+   "evidence_urls": [
+    "https://credittransfer.tafensw.edu.au/Associate-Degree-of-Business-ADBZ-9929.htm"
+   ]
+  },
+  {
+   "cricos": "089585A",
+   "level": "certificate_iii",
+   "course_url": null,
+   "evidence_urls": [
+    "https://www.tafensw.edu.au/international/courses/certificate-iii-in-floristry--R20054"
+   ]
+  },
+  {
+   "cricos": "108791M",
+   "level": "diploma",
+   "course_url": null,
+   "evidence_urls": []
+  }
+ ],
+ "expected": {
+  "CN": {
+   "107756M": [
+    "HE",
+    "70% average"
+   ],
+   "095516G": [
+    "HE",
+    "70% average"
+   ],
+   "092520C": [
+    "HE",
+    "70% average"
+   ],
+   "103400E": [
+    "VET",
+    "60% average"
+   ],
+   "104550E": [
+    "VET",
+    "60% average"
+   ],
+   "092519G": [
+    "HE",
+    "70% average"
+   ],
+   "108791M": [
+    "contact_provider"
+   ],
+   "108538B": [
+    "contact_provider"
+   ],
+   "089585A": [
+    "contact_provider"
+   ]
+  },
+  "sector": {
+   "107756M": "he",
+   "095516G": "he",
+   "092520C": "he",
+   "103400E": "vet",
+   "104550E": "vet",
+   "108791M": null,
+   "108538B": null,
+   "092519G": null,
+   "089585A": null
+  },
+  "identity_mismatch": "103400E with an added HE-coded address is unproven: contact_provider",
+  "edition_change": "a replacing active VET China row (62%) is served to 103400E only; 107756M stays HE 70%",
+  "no_sector_label": "a plain Diploma row still applies to an unproven diploma",
+  "year10_served": 0,
+  "provider_wide": {
+   "answers": 4360,
+   "changed": 1480,
+   "changed_courses": 40,
+   "changed_levels": [
+    "diploma"
+   ],
+   "both_sectors_before": 1480,
+   "both_sectors_after": 0
+  }
+ }
+}
