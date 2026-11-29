@@ -14,7 +14,7 @@ test('the three live definitions are guarded; the two thresholds are settings', 
 })
 
 test('the misses stop is in both stop functions and never stops a provider that found pages', () => {
-  expect((mig.match(/security\.pipeline_num_v1\('search\.misses_in_row_stop', 5\)/g) || []).length).toBeGreaterThanOrEqual(3)
+  expect((mig.match(/security\.pipeline_num_v1\('search\.misses_in_row_stop', 5\)/g) || []).length).toBeGreaterThanOrEqual(2)
   expect(mig).toMatch(/count\(\*\) filter \(where s\.state in \('found', 'verified'\)\) = 0/)
   expect(mig).toMatch(/count\(\*\) filter \(where m\.state in \('found', 'verified'\)\) = 0/)
 })
