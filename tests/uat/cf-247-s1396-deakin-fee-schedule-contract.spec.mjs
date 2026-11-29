@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
 const w = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
-const m = fs.readFileSync('supabase/migrations/20261202010000_cf247_s1396_deakin_2027_fee_schedule.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261202005000_cf247_s1396_deakin_2027_fee_schedule.sql', 'utf8')
 
 test('the Deakin schedule is registered for 114205F only, on the official host', () => {
   expect(w).toContain('const VERSION = "fee-schedule-etl-v0.9.5";')
