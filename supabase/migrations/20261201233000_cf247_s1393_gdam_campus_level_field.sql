@@ -59,12 +59,12 @@ select pg_temp.s1393_patch('security.structured_intake_field_admit_v1(uuid,jsonb
         select l.id, l.short_code into v_ref, v_name from ref.study_levels l
          where upper(l.short_code) = upper(btrim(v_f->>'level')) or lower(l.name) = lower(btrim(v_f->>'level')) limit 1;
         if v_ref is null then return jsonb_build_object('status', 'held', 'reason', 'HELD:NO_MATCH: ' || (v_f->>'level') || ' is not a study level in the reference list'); end if;
-        if v_q !~* case v_name when 'BA' then '\mbachelor' when 'BH' then '\mhonours\M' when 'MA' then '\mmaster' when 'MC' then '\mmaster' when 'MR' then '\mmaster'
+        if v_q !~* (case v_name when 'BA' then '\mbachelor' when 'BH' then '\mhonours\M' when 'MA' then '\mmaster' when 'MC' then '\mmaster' when 'MR' then '\mmaster'
                                when 'ME' then '\mmaster' when 'DR' then '\m(doctor|phd)' when 'GC' then '\mgraduate certificate\M' when 'GD' then '\mgraduate diploma\M'
                                when 'AD' then '\madvanced diploma\M' when 'DP' then '\mdiploma\M' when 'AS' then '\massociate degree\M' when 'C1' then '\mcertificate i\M'
                                when 'C2' then '\mcertificate ii\M' when 'C3' then '\mcertificate iii\M' when 'C4' then '\mcertificate iv\M' when 'CT' then '\mcertificate\M'
                                when 'FN' then '\mfoundation\M' when 'SC' then '\mshort course\M'
-                               else '\m' || regexp_replace((select l.name from ref.study_levels l where l.id = v_ref), '[^A-Za-z ]', '', 'g') || '\M' end then
+                               else '\m' || regexp_replace((select l.name from ref.study_levels l where l.id = v_ref), '[^A-Za-z ]', '', 'g') || '\M' end) then  -- the CASE is in brackets: an IF condition ends at its first THEN
           return jsonb_build_object('status', 'held', 'reason', 'HELD:VALUE_NOT_IN_QUOTE: the study level is not printed in its quote');
         end if;
         v_val := jsonb_build_object('level_id', v_ref, 'code', v_name);
