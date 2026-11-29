@@ -423,7 +423,7 @@ begin
     raise exception 'not permitted' using errcode = '42501';
   end if;
   with it as (
-    select i.*, co.course_code, co.publication_status cpub, pr.publication_status ppub, pr.name provider_name,
+    select i.*, co.course_code, co.publication_status cpub, pr.publication_status ppub, coalesce(pr.display_name, pr.canonical_name) provider_name,
            exists (select 1 from catalogue.course_entry_requirements r where r.id = any (i.row_ids) and r.status = 'active') aer_active
       from pipeline.structured_intake_items i left join catalogue.courses co on co.id = i.course_id left join catalogue.providers pr on pr.id = i.provider_id
   ), st as (
