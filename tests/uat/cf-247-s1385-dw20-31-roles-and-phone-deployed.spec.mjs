@@ -25,8 +25,15 @@ const evidence = (testInfo, who, rows) => {
 const navItems = (page) => page.locator('a[data-nav-page]').evaluateAll((els) => els.map((e) => e.getAttribute('data-nav-page')))
 
 async function signedIn(page, rank) {
-  await loginAsUatUser(page, rank)
-  await expect(page.locator('.m-role-pill'), `rank ${rank} role pill`).toContainText(ROLE[rank], { timeout: 45_000 })
+  try {
+    await loginAsUatUser(page, rank)
+    await expect(page.locator('.m-role-pill'), `rank ${rank} role pill`).toContainText(ROLE[rank], { timeout: 45_000 })
+  } catch (e) {
+    // say what the screen showed, so a failed sign-in is diagnosed from the run log (no credentials are printed)
+    const text = await page.locator('body').innerText().catch(() => '(no body)')
+    console.log(`dw20-31 evidence sign-in rank ${rank} failed at ${page.url()}: ${text.replace(/\s+/g, ' ').slice(0, 700)}`)
+    throw e
+  }
 }
 
 test.describe('DW-20 and DW-31 remaining acceptance on the live Admin @deployed', () => {
@@ -68,7 +75,8 @@ test.describe('DW-20 and DW-31 remaining acceptance on the live Admin @deployed'
       for (const k of SEARCH_PAGES.filter((p) => canOpen(p, rank))) {
         const p = PAGES[k], allowed = allowedTabs(p, rank), restricted = (p.tabs || []).filter((t) => rank < t.min)
         for (const t of restricted) {
-          await page.goto('/' + hrefFor(k, t.key))
+          // the tab is requested by name (a page's first tab is its default and is not written into the address)
+          await page.goto(`/#${p.slug}?tab=${t.key}`)
           await expect(page.locator('[data-tab-handoff]').first(), `${k} › ${t.label} is above rank ${rank}`).toBeVisible({ timeout: 45_000 })
           const selected = await page.locator('[role="tab"][aria-selected="true"]').allInnerTexts()
           expect(selected.join('|'), 'the tab above the role is not the shown one').not.toContain(t.label)
