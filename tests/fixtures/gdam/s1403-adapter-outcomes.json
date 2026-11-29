@@ -1,0 +1,148 @@
+{
+ "guards": "CF-247 s1403 PC-20261130-0858-GDAM-PARALLEL",
+ "harness": "scratch PostgreSQL 16 with the migration's functions, the live table shapes and a recording stub of public.svc_entry_matrix_record (the real writer is qualified in S1-Build's rolled-back rehearsal)",
+ "sources": {
+  "matrix": "TAFE NSW stored PDF 1a8a091d (run 79797300), China HE and VET rows verbatim",
+  "scholarship": "held structured intake items 8428bf12 (Sydney MD Asia), 8b2903fa (Divinity, closed), f5fde1c8 (UQ College), 54883d31 (SMBC); positive variant adds a title and international quote (synthetic)"
+ },
+ "cases": [
+  {
+   "n": 1,
+   "case": "matrix positive (HE + VET China rows)",
+   "status": "proposed",
+   "reason": "PROPOSED: 2 matrix row(s) proposed; the matrix machine rules decide, otherwise a person"
+  },
+  {
+   "n": 2,
+   "case": "matrix value not printed (75)",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: the minimum is not printed in its quote"
+  },
+  {
+   "n": 3,
+   "case": "matrix number without scale",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: the minimum value and its scale are not both stated and printed"
+  },
+  {
+   "n": 4,
+   "case": "matrix country not printed (IN on a China quote)",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: the country India is not printed in its quote"
+  },
+  {
+   "n": 5,
+   "case": "matrix unknown country",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: XX is not an ISO 3166 alpha-2 country"
+  },
+  {
+   "n": 6,
+   "case": "matrix qualification not printed",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: the qualification is not printed in its quote"
+  },
+  {
+   "n": 7,
+   "case": "matrix study level not printed (Bachelor-only label)",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: the study level is not printed in its quote or a proved heading quote"
+  },
+  {
+   "n": 8,
+   "case": "matrix quote not proved",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: its quote is not proved on a stored copy"
+  },
+  {
+   "n": 9,
+   "case": "matrix source not registered",
+   "status": "held",
+   "reason": "HELD:SOURCE_NOT_REGISTERED: https://example.edu/entry.pdf is not a registered entry source of the provider"
+  },
+  {
+   "n": 10,
+   "case": "matrix quote on another page",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 1: its quote is on another page than the source"
+  },
+  {
+   "n": 11,
+   "case": "matrix rows on two stored copies",
+   "status": "held",
+   "reason": "HELD:ROW_NOT_PROVED: row 2: its quote is on another stored copy than row 1"
+  },
+  {
+   "n": 12,
+   "case": "matrix wrong scope (exact_course)",
+   "status": "held",
+   "reason": "HELD:SCOPE: a provider entry matrix is domain aer, scope provider_minimum"
+  },
+  {
+   "n": 13,
+   "case": "scholarship real Sydney MD item (title and international not in its quotes)",
+   "status": "held",
+   "reason": "HELD:NAME_NOT_IN_QUOTE: the award title is not printed on its page"
+  },
+  {
+   "n": 14,
+   "case": "scholarship synthetic positive (title + international quote added)",
+   "status": "ready",
+   "reason": "READY: meets the provider-page admission rules; the writer re-checks them"
+  },
+  {
+   "n": 15,
+   "case": "scholarship closed round (Divinity 15 Nov 2026 shape)",
+   "status": "held",
+   "reason": "HELD:EDITION: the application round closed 2026-11-15"
+  },
+  {
+   "n": 16,
+   "case": "scholarship amount not printed (65,000)",
+   "status": "held",
+   "reason": "HELD:VALUE_NOT_IN_QUOTE: the amount and its currency are not printed in a proved quote"
+  },
+  {
+   "n": 17,
+   "case": "scholarship international negated",
+   "status": "held",
+   "reason": "HELD:AUDIENCE: a proved quote excludes international students"
+  },
+  {
+   "n": 18,
+   "case": "scholarship award page off provider site",
+   "status": "held",
+   "reason": "HELD:NOT_PROVIDER_SITE: award_url is the award's own page on the provider's site"
+  },
+  {
+   "n": 19,
+   "case": "scholarship no award_url (UQ College shape)",
+   "status": "held",
+   "reason": "HELD:NOT_PROVIDER_SITE: award_url is the award's own page on the provider's site"
+  },
+  {
+   "n": 20,
+   "case": "scholarship no printed title (SMBC restricted shape)",
+   "status": "held",
+   "reason": "HELD:FACTS: name is the award's printed title"
+  }
+ ],
+ "sequence": [
+  {
+   "case": "same stored copy again after rows were read",
+   "reason": "HELD:UNCHANGED: this stored copy of the source was already read into the matrix"
+  },
+  {
+   "case": "stored copy whose earlier reading failed (held_unparsed)",
+   "reason": "PROPOSED on the same run; attempts 2; previous_results keeps the failed reading"
+  },
+  {
+   "case": "a matrix review of the provider pending in Layer 4",
+   "reason": "HELD:READ_WAITING: a matrix reading of this provider is waiting in Layer 4"
+  },
+  {
+   "case": "provider entry_requirements manual lock",
+   "reason": "HELD:MANUAL_LOCK"
+  }
+ ]
+}
