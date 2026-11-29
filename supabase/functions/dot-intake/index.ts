@@ -23,10 +23,13 @@
 // sub-transaction (nothing stored). The same four steps are MCP tools (JSON-RPC 2.0: initialize, tools/list, tools/call, ping), so a producer's
 // assistant connects with its capability URL and no GitHub dispatch: preview_package, upload_original, submit_package, package_status.
 // Quotes are returned raw (the stored evidence) with quote_text beside them: HTML entities decoded to plain text, never markup.
+// s1388 (PC-20261129-GDAM-FULL-FIELD-EXPANSION): a capability may cover several providers of one country (each call names provider_id), and its
+// holder rotates it before it expires (action=rotate, MCP tool rotate_access): the new token is returned once to that holder only, the old one
+// overlaps for a short time, and revoking any capability of the chain stops the chain. Domains: every domain with a writer (the database says which).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const VERSION = "dot-intake-v0.5.0";
+const VERSION = "dot-intake-v0.6.0";
 const PROTOCOL = "2025-06-18";
 const BUCKET = "data-intake";
 const MIME: Record<string, string[]> = { pdf: ["application/pdf"], html: ["text/html"], json: ["application/json"], jsonl: ["application/x-ndjson", "application/jsonl", "application/json"], txt: ["text/plain"] };
@@ -58,8 +61,11 @@ const withText = (out: any) => {
   return out;
 };
 
-const IDENT = { package: { type: "string", description: "Package name. With a many-package capability it starts with the capability's package_prefix (for example s3-aer.au-20261130-b01)." } };
+const IDENT = { package: { type: "string", description: "Package name. With a many-package capability it starts with the capability's package_prefix (for example s3-aer.au-20261130-b01)." },
+  provider_id: { type: "string", description: "The provider (UUID) the package is for. Required when the capability covers several providers (scope.provider_ids); ignored otherwise." } };
 const TOOLS = [
+  { name: "rotate_access", description: "Rotate this capability before it expires (allowed from scope.rotate_from). Returns a new capability token once, with the same scope; keep it as a secret and use it from now on. The current token keeps working for a short overlap. Never paste a token into a document, chat or log.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} } },
   { name: "preview_package", description: "Check a READY manifest without storing or writing anything: scope (producer, provider, domain, claimed courses), files, the structured intake writer's verdict per candidate (received, duplicate or refused), manual locks, active rows and the bound page.",
     inputSchema: { type: "object", additionalProperties: false, required: ["package", "manifest"], properties: { ...IDENT, manifest: { type: "object", description: "{files: [{sha256}], items: [structured intake candidates]}" } } } },
   { name: "upload_original", description: "Upload one original source file (PDF, HTML, JSON, JSONL or text) into the package. The server checks the SHA-256, type and size, stores it once (never overwritten) and records it. Upload every original before submitting.",
@@ -124,6 +130,13 @@ Deno.serve(async (req: Request) => {
     const up = await svc.storage.from(BUCKET).upload(path, bytes, { contentType: type, upsert: false });  // never overwrite
     if (up.error && !/exists|duplicate|409/i.test(String((up.error as any).statusCode ?? "") + " " + up.error.message)) throw new Error("storage_failed");
     return !!up.error;
+  };
+  const doRotate = async (): Promise<Out> => {
+    if (!cap) return { status: 401, body: { error: "capability_required" } };
+    const { data, error } = await rpc("rotate", {});
+    if (error) return fixedError(error);
+    if (data?.ok === false) return { status: heldStatus(String(data.held || "")), body: { error: "refused", ...data } };
+    return { status: 200, body: data };
   };
   const doStatus = async (ident: Record<string, string>): Promise<Out> => {
     const { data, error } = await rpc("status", ident);
@@ -196,9 +209,10 @@ Deno.serve(async (req: Request) => {
     if (rpcBody.method === "tools/list") return reply({ tools: TOOLS });
     if (rpcBody.method !== "tools/call") return rpcError(-32601, "method not found");
     const tool = String(rpcBody.params?.name || ""), args = rpcBody.params?.arguments || {};
-    const id = identity(String(args.package || ""), "", "");
+    const id = identity(String(args.package || ""), "", String(args.provider_id || ""));
     let out: Out;
     if (!TOOLS.some((t) => t.name === tool)) out = { status: 400, body: { error: "unknown_tool" } };
+    else if (tool === "rotate_access") out = await doRotate();
     else if (!id) out = { status: 400, body: { error: "invalid_package_identity" } };
     else if (tool === "package_status") out = await doStatus(id.ident);
     else if (tool === "preview_package") out = await doPreview(id.ident, args.manifest);
@@ -227,7 +241,8 @@ Deno.serve(async (req: Request) => {
     if (raw.length) file = new File([raw], `body.${field.get("ext") || "bin"}`, { type: ctype.split(";")[0].trim() || "application/octet-stream" });
   }
   const action = String(field.get("action") || "");
-  if (!["upload", "finalise", "preview", "status"].includes(action)) return json(400, { error: "invalid_action" });
+  if (!["upload", "finalise", "preview", "status", "rotate"].includes(action)) return json(400, { error: "invalid_action" });
+  if (action === "rotate") { const o = await doRotate(); return json(o.status, o.body) }
   const id = identity(String(field.get("package") || ""), String(field.get("country") || ""), String(field.get("provider_id") || ""));
   if (!id) return json(400, { error: "invalid_package_identity" });
   const send = (o: Out) => json(o.status, o.body);

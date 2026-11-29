@@ -18,6 +18,7 @@ import{plainError}from'./lib/errors'
 import'./data-delivery.css'
 import{DestinationLoads}from'./DestinationData' // v2.16.19 RM0F
 import PimDelivery from'./PimDelivery' // s1217: the Autonomous PIM block (F-OPS.17 to F-OPS.21), drawn from d.pim
+import GovernedIntake from'./GovernedIntake' // s1388: governed data admission (GDAM) by domain, producer access and recent records
 
 const READ_TIMEOUT_MS=20000 // fixed: an API time-out for one read, so a hung request cannot halt the reload loop
 const stampOf=v=>fmtTimeSeconds(v,null)
@@ -449,6 +450,8 @@ export default function DataDelivery({rank=0,onError,client=null}){
     {/* s1217: Autonomous PIM, inside this panel: matrix, requests and refresh views from the pim snapshot in this same read */}
     <PimDelivery pim={d.pim} now={now} rank={rank} streams={d.streams} snapshots={d.snapshots} staleMinutes={d.stale_after_minutes}/>
     <RecognitionDelivery rpc={rpc}/>
+    {/* s1388: governed data admission (GDAM): received, validated, admitted, published, Layer 4 exceptions, held and rejected */}
+    <GovernedIntake rpc={rpc} rank={rank}/>
     {/* v2.16.19 RM0F: destination load jobs and what waits for a person */}
     <DestinationLoads rpc={rpc} rank={rank}/>
     <p className="sl-sub">Net = admitted minus withdrawn, from each stream&rsquo;s own ledger timestamps. A job the scheduler reports as OK says nothing about data: the flag shows when it admitted nothing. Reload interval, windows and the number of reasons are settings (Settings &rsaquo; Pipeline settings &rsaquo; Data delivery).</p>
