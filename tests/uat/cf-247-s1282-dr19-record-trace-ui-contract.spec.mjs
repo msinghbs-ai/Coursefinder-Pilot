@@ -31,7 +31,10 @@ test('Data Delivery: a drill in each stream and in the PIM matrix; records open 
   const dd = read('src/DataDelivery.jsx'), pim = read('src/PimDelivery.jsx')
   expect(dd).toContain('<RecordDrill label="Records behind this stream" field={s.field||\'\'} rank={rank}/>')
   expect(pim).toContain('<RecordDrill label="Records by field, hold or recovery" rank={rank}/>')
-  expect(rt).toContain("readProviderTrace(prov.id,field,cls)")
+  expect(rt).toContain("readProviderTraceAll(prov.id,field,cls,")
+  // every page of a provider's diagnosis is read (s1295 paging), never only the first pim.trace_page_size courses
+  expect(rt).toContain('p_offset:offset')
+  expect(rt).toContain('d.next_offset<=off')
   // a failed field-list read is said, with Read again; never an empty register
   expect(rt).toContain('The field list could not be read ({regErr}). <button type="button" className="l4j-refresh" onClick={readReg}>Read again</button>')
   // a button disclosure, never a second <summary> inside the stream or matrix fold; the body reads only when opened
