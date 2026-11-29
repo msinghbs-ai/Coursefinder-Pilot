@@ -31,7 +31,7 @@ test('identity is narrow and expires: an active, unexpired dot_submitter assignm
 })
 
 test('immutable paths derived by the server; actual bytes, hash, MIME and size checked; no overwrite; a finalised package takes nothing new', () => {
-  expect(fn).toContain('const root = `dot/${country}/${provider}/${pkg}/`')
+  expect(fn).toContain('const root = `${producer}/${country}/${provider}/${pkg}/`')  // s1386: the producer the database names (dot for DOT)
   expect(fn).toContain('const path = `${root}files/${sha}.${ext}`')
   expect(fn).toContain('const mpath = `${root}manifest-${sha}.json`')
   expect(fn).toContain('upsert: false')
@@ -65,10 +65,10 @@ test('review corrections: bounded expiry, one writer per package, a changed mani
   expect(sql).toContain("'held', 'HELD:EXPIRY_NOT_BOUNDED'")
   expect(sql).toContain("perform pg_advisory_xact_lock(hashtextextended('data_intake:' || v_prov::text || ':' || v_pkg, 0));")
   expect(sql).toContain("was finalised with another manifest")
-  const up = fn.slice(fn.indexOf('if (action === "upload")'))
+  const up = fn.slice(fn.indexOf('const doUpload'))  // s1386: the upload step (HTTP and MCP)
   expect(up.indexOf('rpc("precheck_upload", args)')).toBeGreaterThan(0)
   expect(up.indexOf('rpc("precheck_upload", args)')).toBeLessThan(up.indexOf('await store(path'))
-  const fin = fn.slice(fn.indexOf('// finalise: the READY manifest, last'))
+  const fin = fn.slice(fn.indexOf('const doFinalise'))  // s1386: the finalise step (HTTP and MCP)
   expect(fin.indexOf('rpc("precheck_finalise", margs)')).toBeLessThan(fin.indexOf('await store(mpath'))
   expect(sql).toContain("'candidates', jsonb_build_object('received'")
 })
