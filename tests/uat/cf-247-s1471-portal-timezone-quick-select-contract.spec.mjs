@@ -78,6 +78,8 @@ test('database: additive columns and settings, the context and time zone reads, 
   expect(sql).toContain("('portal', 'default_timezone', 'Portal: default display time zone',")
   expect(sql).toContain("('portal', 'quick_select_max', 'Portal: most countries in a quick-select row',")
   expect(sql).toContain("and p_name !~ '^(posix|right|SystemV|Etc)/'")
+  // the list reads pg_timezone_names once (the per-row name check timed out in rehearsal 46400830575)
+  expect(sql).not.toContain('from pg_catalog.pg_timezone_names t where security.portal_timezone_ok_v1(t.name)')
   expect(sql).toContain("raise exception 'INVALID_INPUT: at most % countries can be pinned (portal setting quick_select_max)'")
   expect(sql).toContain("'access', case when v_rank >= 2 then 'counsellor' else 'viewer' end")
   expect(sql).toContain("revoke all on function public.portal_context_v1() from public, anon;")

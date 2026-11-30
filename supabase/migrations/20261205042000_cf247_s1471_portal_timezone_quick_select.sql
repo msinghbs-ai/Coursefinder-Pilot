@@ -53,7 +53,9 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('name', t.name,
              'utc_offset', case when t.utc_offset < interval '0' then '-' else '+' end || to_char(abs(extract(epoch from t.utc_offset))::int / 3600, 'FM00') || ':' || to_char((abs(extract(epoch from t.utc_offset))::int % 3600) / 60, 'FM00'),
              'abbreviation', t.abbrev, 'is_dst', t.is_dst) order by t.utc_offset, t.name)
-     from pg_catalog.pg_timezone_names t where security.portal_timezone_ok_v1(t.name)), '[]'::jsonb);
+     -- the canonical-name pattern applied to the rows read once (pg_timezone_names reads the whole time zone database on every call, so the per-name
+     -- check, which reads it again, is kept for single names: a rehearsal of the per-row form timed out)
+     from pg_catalog.pg_timezone_names t where t.name = 'UTC' or (t.name ~ '^[A-Z][A-Za-z_-]+(/[A-Za-z0-9_+-]+)+$' and t.name !~ '^(posix|right|SystemV|Etc)/')), '[]'::jsonb);
 end $f$;
 revoke all on function public.portal_timezones_v1() from public, anon;
 grant execute on function public.portal_timezones_v1() to authenticated;
