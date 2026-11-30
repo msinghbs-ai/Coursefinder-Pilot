@@ -1,0 +1,94 @@
+-- CF-247 s1426 (30 Nov 2026, S2-RM-Design; Platform Admin 11:40 AEDT, PC-20261130-NATIVE-GDAM DW-03.N1, globalED PIM v7.0): the native GDAM Layer 4
+-- decision adapter. A governed decision reaches the existing Layer 4 writer (security.layer4_review_decide_impl, unchanged: its curator and
+-- Platform Admin authority, its field dispatch to the domain writers and its pipeline.layer4_decisions audit) only through
+-- security.gdam_l4_decision_admit_v1, which adds the native provenance and protected supersession:
+--   * provenance: the calling route and module are required and recorded with the decision in pipeline.admin_control_events (area gdam), with the
+--     item, decision, evidence, actor and the writer's result;
+--   * manual locks win: an approving decision on a field a person has locked (official URL, English, intakes, tuition) is refused, the lock is
+--     kept and is never removed here;
+--   * protected supersession: an approving decision on an item that a newer pending item for the same course or provider field replaces is
+--     refused; a decided item (approved, edited, rejected, superseded) is never decided again (the writer refuses it);
+--   * the actor is the caller's own session (auth.uid()); the adapter never supplies or raises an actor.
+-- Not an entrypoint: no API role may execute it (the S1 dispatcher and identity boundary, DW-19.N1, call it). No new table, job, lock or approval;
+-- no existing decision is changed.
+-- Replaces: nothing
+-- Retires: nothing
+-- Consumer API: no frozen object changes.
+
+do $g$
+begin
+  if md5(pg_get_functiondef('security.layer4_review_decide_impl(uuid,text,text,jsonb)'::regprocedure)) is null then
+    raise exception 'CF-247 s1426: security.layer4_review_decide_impl is missing';
+  end if;
+end $g$;
+
+create temporary table s1426_guard on commit drop as
+  select (select count(*) from cron.job where active) cron_before, (select count(*) from pipeline.manual_locks) locks_before,
+         md5(pg_get_functiondef('security.layer4_review_decide_impl(uuid,text,text,jsonb)'::regprocedure)) writer_md5;
+
+create function security.gdam_l4_decision_admit_v1(p_review_item_id uuid, p_action text, p_reason text, p_final_value jsonb, p_provenance jsonb)
+returns jsonb language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+as $function$
+declare
+  v_item pipeline.layer4_review_items%rowtype;
+  v_route text := nullif(btrim(coalesce(p_provenance->>'route', '')), '');
+  v_module text := nullif(btrim(coalesce(p_provenance->>'module', '')), '');
+  v_lock_field text; v_newer uuid; r jsonb;
+begin
+  if v_route is null or v_module is null or v_route !~ '^[a-z0-9][a-z0-9_.:-]{1,80}$' or v_module !~ '^[a-z0-9][a-z0-9_.:-]{1,80}$' then
+    raise exception 'HELD:NO_PROVENANCE: a governed decision names its route and module' using errcode = '22023';
+  end if;
+  select * into v_item from pipeline.layer4_review_items where id = p_review_item_id for update;
+  if not found then raise exception 'review item not found'; end if;
+  if v_item.status <> 'pending' then
+    raise exception 'HELD:DECIDED_FINAL: review item % is already %; a decided item is never decided again', v_item.id, v_item.status;
+  end if;
+  if p_action in ('approve', 'edit_and_approve') then
+    v_lock_field := case v_item.field_code
+                      when 'official_course_url' then 'official_url'
+                      when 'course_english' then 'english'
+                      when 'course_intake' then 'intakes'
+                      when 'provider_current_tuition' then 'tuition'
+                      when 'provider_current_tuition_validation' then 'tuition' end;
+    if v_lock_field is not null and exists (select 1 from pipeline.manual_locks l
+                                             where l.entity = v_item.entity_type and l.entity_id = v_item.entity_id and l.field = v_lock_field) then
+      raise exception 'HELD:MANUAL_LOCK: % % is locked by a person (%); the lock is kept and the item is not admitted', v_item.entity_type, v_item.entity_id, v_lock_field;
+    end if;
+    select n.id into v_newer from pipeline.layer4_review_items n
+     where n.entity_type = v_item.entity_type and n.entity_id = v_item.entity_id and n.field_code = v_item.field_code
+       and n.status = 'pending' and n.id <> v_item.id and n.created_at > v_item.created_at
+     order by n.created_at desc limit 1;
+    if v_newer is not null then
+      raise exception 'HELD:NEWER_ITEM: review item % is replaced by the newer pending item %', v_item.id, v_newer;
+    end if;
+  end if;
+  r := security.layer4_review_decide_impl(p_review_item_id, p_action, p_reason, p_final_value);
+  insert into pipeline.admin_control_events (area, action, target, detail, actor)
+  values ('gdam', 'l4_decision', 'pipeline.layer4_decisions',
+          jsonb_build_object('decision_id', r->>'decision_id', 'review_item_id', v_item.id, 'entity_type', v_item.entity_type, 'entity_id', v_item.entity_id,
+                             'field_code', v_item.field_code, 'action', p_action, 'status', r->>'status', 'evidence_id', v_item.evidence_id,
+                             'route', v_route, 'module', v_module, 'provenance', p_provenance, 'result', r),
+          auth.uid());
+  return r || jsonb_build_object('provenance_recorded', true, 'route', v_route, 'module', v_module);
+end
+$function$;
+
+comment on function security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb) is
+  'CF-247 s1426 (GDAM DW-03.N1): native Layer 4 decision adapter. Requires route and module provenance, refuses approval over a manual lock or a newer pending item, never re-decides a decided item, calls security.layer4_review_decide_impl unchanged and records the provenance in pipeline.admin_control_events (area gdam). Not an API entrypoint.';
+revoke all on function security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb) from public, anon, authenticated, service_role;
+
+do $post$
+declare v jsonb := security.consumer_api_check_v1(); g record;
+begin
+  select * into g from s1426_guard;
+  if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) > 0 then raise exception 'post-check: the consumer API moved: %', v; end if;
+  if (select count(*) from cron.job where active) <> g.cron_before then raise exception 'post-check: active jobs changed'; end if;
+  if (select count(*) from pipeline.manual_locks) <> g.locks_before then raise exception 'post-check: manual locks changed'; end if;
+  if md5(pg_get_functiondef('security.layer4_review_decide_impl(uuid,text,text,jsonb)'::regprocedure)) <> g.writer_md5 then raise exception 'post-check: the Layer 4 writer changed'; end if;
+  if has_function_privilege('service_role', 'security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)', 'execute')
+     or has_function_privilege('authenticated', 'security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)', 'execute')
+     or has_function_privilege('anon', 'security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)', 'execute') then
+    raise exception 'post-check: the GDAM Layer 4 adapter must not be callable by an API role';
+  end if;
+end $post$;
