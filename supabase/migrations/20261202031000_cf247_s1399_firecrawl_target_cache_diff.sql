@@ -66,10 +66,11 @@ end $f$;
 
 select pg_temp.s1399_patch('public.svc_fc_targets()',
   $o$if not exists (select 1 from pipeline.firecrawl_target_cache c where c.refreshed_at > now() - interval '5 minutes') then$o$,
-  $n$if not exists (select 1 from pipeline.job_change_gates g where g.gate_key = 'firecrawl-targets-refresh' and g.last_run_at > now() - interval '5 minutes') then  -- s1399: the last refresh run, not the newest changed row$n$);
+  $n$if not exists (select 1 from pipeline.job_change_gates g where g.gate_key = 'firecrawl-targets-refresh' and g.last_run_at > now() - interval '5 minutes') /* s1399: the last refresh run, not the newest changed row */ then$n$);
 
 do $post$
 declare v jsonb := security.consumer_api_check_v1();
 begin
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) > 0 then raise exception 'post-check: the consumer API moved: %', v; end if;
 end $post$;
+
