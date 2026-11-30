@@ -10,6 +10,7 @@ import React,{useEffect,useState}from'react'
 import{StatusChip,fmtDateTime,fmtNumber}from'./ui-kit'
 import{plainError}from'./lib/errors'
 import{hrefFor}from'./nav-map'
+import ProducerAccess from'./ProducerAccess' // s1492: Platform Admin producer access (its own reads and actions)
 
 const STAGE_TONE={published:'success',proposed:'info',admitted:'success',validated:'info',review:'warning',compared:'info',held:'warning',rejected:'danger',waiting_qualification:'neutral',received:'neutral',verifying:'neutral'}
 const stageWord=s=>({waiting_qualification:'Waiting for qualification',validated:'Validated, admission rules deciding',review:'Layer 4 exception'}[s]||String(s||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase()))
@@ -78,6 +79,7 @@ export default function GovernedIntake({rpc,rank=0}){
         {COLS.map(([k,l])=><td key={k} data-label={l} data-dd-gdam-count={k}>{fmtNumber(Number(d[k]||0))}</td>)}
       </tr>)}</tbody></table>
     <p className="sl-sub" data-dd-gdam-producers>{producers.length?<>Active producer access: {producers.map(p=><span key={p.capability_id}>{p.submitter} ({p.country}, {fmtNumber(p.providers)} provider{p.providers===1?'':'s'}, {(p.domains||[]).join(', ')}; expires {fmtDateTime(p.expires_at)}{p.rotated?', rotated by its holder':''}{p.last_used_at?`; last used ${fmtDateTime(p.last_used_at)}`:''}) </span>)}</>:'No producer holds active access now.'}</p>
+    {rank>=6&&<ProducerAccess rpc={rpc}/>}
     <ReadBack rb={o.readback}/>
     {recent.length>0&&<details data-dd-gdam-recent><summary>Most recent records ({fmtNumber(recent.length)})</summary>
       <table className="cf-table">
