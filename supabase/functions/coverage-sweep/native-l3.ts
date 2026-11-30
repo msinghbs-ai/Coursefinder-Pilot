@@ -166,26 +166,54 @@ export function nativeL3Countries(refs: { a2: string; name: string; official: st
   return out;
 }
 
-export type NativeL3Plan = { send: boolean; reason: string; gate: NativeL3Gate[]; pages: number[]; text: string; country_pages?: Record<number, number> };
+export type NativeL3Plan = { send: boolean; reason: string; gate: NativeL3Gate[]; pages: number[]; text: string; country_pages?: Record<number, { countries: number; country_grade_lines: number; grade_lines: number; entry_heading: boolean; why?: string }> };
 // the pages to send: every page the gate passes, at most maxPages of them (more is held as before, never cut)
-// s1415 (S2-Build, PC-20261130-D12-D13-AUTHORISED, first live reads 30 Nov 2026): a prospectus prints entry words on most pages (Canterbury 11, UNSW
-// College 12 and Newcastle 12 pages passed the entry-signal gate, all over the bound, so nothing was read). A country-by-country entry table names many
-// countries, so with the country list a gated page is sent only when it names at least minCountries distinct countries of the list (as words); the
-// count of every gated page is returned (country_pages) for the run's record. Without the list or with minCountries 0 the s1411 gate is unchanged.
-export function nativeL3PageCountries(pg: PdfPage, countries: Record<string, string[]>): number {
-  const text = " " + nativeL3Lines(pg).map(fold).join(" ") + " ";
-  let n = 0;
-  for (const names of Object.values(countries)) if (names.some((x) => { const f = fold(x); return f.length > 2 && text.includes(` ${f} `) })) n++;
-  return n;
+// s1415 (S2-Build, PC-20261130-D12-D13-AUTHORISED and PC-20261130-GDAM-OPERATIONAL-PRIORITY; first live reads 30 Nov 2026): a prospectus prints entry words
+// on most pages (Canterbury 11, UNSW College 12 and Newcastle 12 pages passed the entry-signal gate, all over the bound, so nothing was read). With the
+// reference country list, a gated page is sent only when its lines have the shape of an entry table, not merely the words:
+//   - country table: at least minLines lines that name a country and print a grade (a percentage, GPA, ATAR, a decimal score, a division or an average);
+//   - single-country table: a page that names a country, carries an entry heading and has at least minLines lines pairing a qualification with a grade;
+//   - continuation: the page right after a sent page with at least minLines qualification-and-grade lines (its rows may not repeat the country);
+//   - a page that lists many countries without grades (a marketing page) has no country-grade line and is not sent.
+// Country names match as whole words, longest first, each match masked (Papua New Guinea is not Guinea, Nigeria is not Niger, "China:" is China).
+// Every gated page's measures are returned (country_pages) for the run's record. Without the list or with minLines 0 the s1411 gate is unchanged.
+const GRADE = /(\b\d{1,3}(?:\.\d+)?\s?%|\bgpa\b|\batar\b|\b\d\.\d{1,2}\b|\b(?:first|second|third|1st|2nd|3rd)\s+division\b|\baverage\b|\bgrade\s+(?:point|[a-e])\b|\bcgpa\b|\b\d{2,3}\s?(?:points|marks)\b)/i;
+const QUAL = /\b(certificate|diploma|examination|exam|secondary|senior|year 1[0-3]|grade 1[0-2]|high school|matric\w*|baccalaureate|[ao][ -]levels?|ssc|hsc|hssc|stpm|spm|gao ?(?:kao|san)|degree|bachelor|ib)\b/i;
+const ENTRY_HEADING = /\b(entry|admission|academic)\s+requirements?\b|\bminimum\s+(?:entry|academic|requirements?)\b|\bequivalen(?:t|ce|cies)\b/i;
+const words = (s: string) => " " + String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() + " ";
+export function nativeL3CountryHits(line: string, countries: Record<string, string[]>): Set<string> {
+  let t = words(line);
+  const names = Object.entries(countries).flatMap(([cc, ns]) => ns.map((n) => ({ cc, w: words(n) }))).filter((x) => x.w.trim().length > 2).sort((a, b) => b.w.length - a.w.length);
+  const hit = new Set<string>();
+  for (const { cc, w } of names) if (t.includes(w)) { hit.add(cc); t = t.split(w).join(" ".repeat(w.length)) }
+  return hit;
 }
-export function nativeL3Plan(pages: PdfPage[], maxPages: number, countries?: Record<string, string[]>, minCountries = 0): NativeL3Plan {
+export type NativeL3PageMeasure = { countries: number; country_grade_lines: number; grade_lines: number; entry_heading: boolean; why?: string };
+export function nativeL3PageMeasure(pg: PdfPage, countries: Record<string, string[]>): NativeL3PageMeasure {
+  const lines = nativeL3Lines(pg), all = new Set<string>();
+  let cg = 0, gl = 0;
+  for (const l of lines) {
+    const hit = nativeL3CountryHits(l, countries), grade = GRADE.test(l);
+    hit.forEach((c) => all.add(c));
+    if (hit.size && grade) cg++;
+    if (grade && QUAL.test(l)) gl++;
+  }
+  return { countries: all.size, country_grade_lines: cg, grade_lines: gl, entry_heading: lines.some((l) => ENTRY_HEADING.test(l)) };
+}
+export function nativeL3Plan(pages: PdfPage[], maxPages: number, countries?: Record<string, string[]>, minLines = 0): NativeL3Plan {
   const gate = nativeL3PageGate(pages);
   let sent = gate.filter((g) => g.send).map((g) => g.p);
-  let country_pages: Record<number, number> | undefined;
-  if (countries && minCountries > 0 && sent.length) {
-    country_pages = Object.fromEntries(sent.map((p) => [p, nativeL3PageCountries(pages.find((x) => x.p === p)!, countries)]));
-    sent = sent.filter((p) => (country_pages![p] || 0) >= minCountries);
-    if (!sent.length) return { send: false, reason: "no_country_table_page", gate, pages: [], text: "", country_pages };
+  let country_pages: Record<number, NativeL3PageMeasure> | undefined;
+  if (countries && minLines > 0 && sent.length) {
+    country_pages = Object.fromEntries(sent.map((p) => [p, nativeL3PageMeasure(pages.find((x) => x.p === p)!, countries)]));
+    const m = country_pages!, ok = new Set<number>();
+    for (const p of sent) {
+      if (m[p].country_grade_lines >= minLines) { ok.add(p); m[p].why = "country_table" }
+      else if (m[p].countries >= 1 && m[p].entry_heading && m[p].grade_lines >= minLines) { ok.add(p); m[p].why = "single_country_table" }
+    }
+    for (const p of [...sent].sort((a, b) => a - b)) if (!ok.has(p) && ok.has(p - 1) && m[p].grade_lines >= minLines) { ok.add(p); m[p].why = "continuation" }
+    sent = sent.filter((p) => ok.has(p));
+    if (!sent.length) return { send: false, reason: "no_entry_table_page", gate, pages: [], text: "", country_pages };
   }
   if (!sent.length) return { send: false, reason: "no_entry_page", gate, pages: [], text: "" };
   if (sent.length > Math.max(1, Math.floor(maxPages))) return { send: false, reason: `entry_pages_over_bound:${sent.length}>${Math.floor(maxPages)}`, gate, pages: sent, text: "", ...(country_pages ? { country_pages } : {}) };
