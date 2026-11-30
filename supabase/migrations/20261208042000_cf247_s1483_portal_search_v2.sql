@@ -107,7 +107,7 @@ returns jsonb language plpgsql security definer set search_path = '' as $functio
 declare
   v_scrub jsonb := security.portal_query_scrub_v1(left(coalesce(p_args->>'q', ''), least(greatest(security.portal_search_num_v1('query_max_chars', 200)::int, 20), 1000)));  -- S6c first; fixed: hard limits of the setting
   v_q_raw text := v_scrub->>'clean';
-  v_t text; v_raw_fold text; m text[]; r record; v_w text; i integer; j integer; n integer;
+  v_t text; v_raw_fold text; m text[]; r record; v_w text; v_gi integer; v_gn integer;
   v_removed text[] := array(select jsonb_array_elements_text(case when jsonb_typeof(p_args->'removed') = 'array' then p_args->'removed' else '[]'::jsonb end));
   v_countries text[] := array(select distinct upper(trim(x)) from jsonb_array_elements_text(case when jsonb_typeof(p_args->'countries') = 'array' then p_args->'countries' else '[]'::jsonb end) x where trim(x) ~ '^[A-Za-z]{2}$');
   v_provider uuid := case when trim(coalesce(p_args->>'provider_id', '')) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then trim(p_args->>'provider_id')::uuid end;
@@ -310,14 +310,14 @@ begin
   v_left := string_to_array(btrim(array_to_string(v_left, ' ')), ' ');
   if cardinality(v_left) > 0 and v_left <> array[''] then
     <<grams>>
-    for n in reverse least(cardinality(v_left), 6) .. 1 loop  -- fixed: the longest programme phrase tried (words)
-      for i in 1 .. cardinality(v_left) - n + 1 loop
-        v_w := array_to_string(v_left[i:i + n - 1], ' ');
+    for v_gn in reverse least(cardinality(v_left), 6) .. 1 loop  -- fixed: the longest programme phrase tried (words)
+      for v_gi in 1 .. cardinality(v_left) - v_gn + 1 loop
+        v_w := array_to_string(v_left[v_gi:v_gi + v_gn - 1], ' ');
         continue when length(v_w) < 3 or plainto_tsquery('english', v_w)::text = '';
         if exists (select 1 from search.course_documents d where d.course_title ilike '%' || replace(v_w, ' ', '%') || '%'
                      and (' ' || security.portal_fold_v1(d.course_title) || ' ') like '% ' || v_w || ' %') then
           v_prog := v_w; v_prog_from := v_w;
-          v_left := v_left[1:i - 1] || v_left[i + n:cardinality(v_left)];
+          v_left := v_left[1:v_gi - 1] || v_left[v_gi + v_gn:cardinality(v_left)];
           exit grams;
         end if;
       end loop;
