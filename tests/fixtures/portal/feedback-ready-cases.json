@@ -1,17 +1,78 @@
 {
   "source": "PC-20261130-2028-PORTAL-RECONCILE: the nine rendered-ready cases named by S1-Feedback-Closure; expected values taken from the live catalogue rows and the official-page quotes recorded with them (S1-ELR, 28 Nov 2026)",
   "cases": [
-    { "id": "FB-6.C10-02", "query": "Master of Marketing RMIT", "title": "Master of Marketing", "code": "077512F",
-      "english": ["IELTS", "6.5", "6.0", "PTE", "58", "50", "TOEFL", "79", "176", "169"] },
-    { "id": "FB-6.C01-02", "query": "Bachelor of Business RMIT", "title": "Bachelor of Business", "code": "106623K",
-      "english": ["IELTS", "6.5", "6.0", "PTE", "58", "50", "TOEFL", "79", "176", "169"] },
-    { "id": "FB-6.C13-03", "query": "Master of Health Management Deakin", "title": "Master of Health Management", "code": "114205F",
-      "english": ["IELTS", "6.5", "6.0"] },
-    { "id": "FB-6.C05-01", "query": "Doctor of Pharmacy Charles Darwin", "title": "Doctor of Pharmacy", "code": "111117H",
-      "english": [] }
+    {
+      "id": "FB-6.C10-02",
+      "query": "Master of Marketing",
+      "title": "Master of Marketing",
+      "code": "077512F",
+      "english": [
+        "IELTS",
+        "6.5",
+        "6.0",
+        "PTE",
+        "58",
+        "50",
+        "TOEFL",
+        "79",
+        "176",
+        "169"
+      ],
+      "provider_id": "8e1adb6c-e069-43db-9584-bd054255e702",
+      "provider_name": "RMIT University"
+    },
+    {
+      "id": "FB-6.C01-02",
+      "query": "Bachelor of Business",
+      "title": "Bachelor of Business",
+      "code": "106623K",
+      "english": [
+        "IELTS",
+        "6.5",
+        "6.0",
+        "PTE",
+        "58",
+        "50",
+        "TOEFL",
+        "79",
+        "176",
+        "169"
+      ],
+      "provider_id": "8e1adb6c-e069-43db-9584-bd054255e702",
+      "provider_name": "RMIT University"
+    },
+    {
+      "id": "FB-6.C13-03",
+      "query": "Master of Health Management",
+      "title": "Master of Health Management",
+      "code": "114205F",
+      "english": [
+        "IELTS",
+        "6.5",
+        "6.0"
+      ],
+      "provider_id": "c5c5d225-3d4c-4e41-8275-78eddd261073",
+      "provider_name": "Deakin University"
+    },
+    {
+      "id": "FB-6.C05-01",
+      "query": "Doctor of Pharmacy",
+      "title": "Doctor of Pharmacy",
+      "code": "111117H",
+      "english": [],
+      "provider_id": "6f5cb7f7-7c70-4c06-970f-f368c3a786e2",
+      "provider_name": "Charles Darwin University"
+    }
   ],
   "awaiting_case_detail": {
     "note": "Course and expected value to be supplied by S1-Feedback-Closure from the register; the journey adds them as cases when supplied.",
-    "ids": ["FB-7.C05-05", "FB-7.C07-02", "FB-7.C09-05", "FB-5.3-05", "FB-5.3-08"]
-  }
+    "ids": [
+      "FB-7.C05-05",
+      "FB-7.C07-02",
+      "FB-7.C09-05",
+      "FB-5.3-05",
+      "FB-5.3-08"
+    ]
+  },
+  "note": "Each case is opened with the provider filter (provider_id), so the journey does not depend on free-text ranking; a plain 'title + provider name' query missed FB-6.C01-02 and FB-6.C13-03 on 30 Nov 2026 (run 46394867671), the named-programme search gap D-PUX-1 addresses."
 }

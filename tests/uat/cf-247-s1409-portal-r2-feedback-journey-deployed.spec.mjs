@@ -31,7 +31,7 @@ test.describe('Portal rank-2 feedback journey on the live Portal @deployed', () 
   for (const c of FIX.cases) {
     test(`${c.id}: ${c.title} (${c.code}) shows its course and corrected values in Course details`, async ({ page }, info) => {
       await portalSignIn(page)
-      await page.goto(`${PORTAL}/#/courses?q=${encodeURIComponent(c.query)}`)
+      await page.goto(`${PORTAL}/#/courses?${new URLSearchParams({ q: c.query, provider: c.provider_id, providerName: c.provider_name })}`)
       const card = page.locator('article.card.course').filter({ has: page.locator('h3', { hasText: new RegExp(`^${c.title}$`, 'i') }) })
       await expect(card.first()).toBeVisible({ timeout: 60_000 })
       // open each matching card until the one with this course code is found (a title can repeat across providers)
