@@ -1,8 +1,13 @@
 -- CF-247 s1411 (30 Nov 2026, S2-Build, PC-20261130-NATIVE-GDAM DW-04.N2; PC-20261130-1235-ALL-LANES): native L3 module native-l3-entry-pdf.
 -- The coverage-sweep worker reads a held entry PDF's gated pages with the qualified entry-matrix model (existing route and profile), keeps only rows whose
 -- quote, country, qualification, minimum and value with scale are printed on one line of a sent page (supabase/functions/coverage-sweep/native-l3.ts), and
--- records the read as held through the existing writer public.svc_entry_matrix_record with error 'held_native_l3: ...' and result {native_l3: <candidate>}.
--- That writer already keeps a held read whole in pipeline.entry_matrix_runs.previous_results; nothing new stores it (no new table or queue).
+-- records the read as held through the existing writer public.svc_entry_matrix_record with error 'held_unparsed: native L3 candidate ...' and result
+-- {native_l3: <candidate>}. That writer already keeps a held read whole in pipeline.entry_matrix_runs.previous_results and sets a held_unparsed run
+-- failed, so it is never read (or paid for) again by the scheduled reader; nothing new stores it (no new table or queue).
+-- Where it runs (worker, coverage-sweep entry_ai): only at the point a stored PDF is held today because pdf.ts proves no table and no deterministic
+-- reader reads it, only with the qualified entry_matrices route (not det_only), only while public.svc_native_l3_budget_v1 (this release) allows it:
+-- reading.native_l3_on, the platform's day cap budgets.paid_daily_cap_usd against security.ai_spend_today_v1, and native L3's own share of it
+-- (reading.native_l3_paid_share, from the day's AI calls with source native_l3). Only gated pages go to the model, at most reading.native_l3_max_pages.
 -- security.native_l3_entry_pdf_v1 (this release) is the module's registered caller. It runs inside the database as one target of the existing rollup
 -- scheduler (no new cron job), takes up to batch.native_l3_entry_pdf such held reads not yet submitted, binds each candidate to its run (domain aer,
 -- scope provider_minimum, the run's provider, the registered source URL and the stored copy's content hash replace whatever the worker wrote), and
@@ -34,6 +39,39 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
    'number', to_jsonb(5), 1, 50, 'reads', 1611, 'Job sizes', 'security.native_l3_entry_pdf_v1 (rollup target native-l3-entry-pdf)', 'CF-247 s1411 (PC-20261130-NATIVE-GDAM DW-04.N2)')
 on conflict do nothing;
 
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
+  ('pipeline', 'reading.native_l3_on', 'Native L3: read held entry PDFs with the qualified model',
+   'When a stored entry PDF is held because no deterministic reader proves its tables, its entry pages (no programme or fee table) are read by the qualified entry_matrices model; only rows printed on their page are kept and submitted to the governed intake. 0 holds the PDF as before.',
+   'number', to_jsonb(1), 0, 1, 'switch', 1612, 'Readers', 'coverage-sweep entry_ai (native-l3.ts); public.svc_native_l3_budget_v1', 'CF-247 s1411 (PC-20261130-1406-ALL-LANES)'),
+  ('pipeline', 'reading.native_l3_paid_share', 'Native L3: share of the day''s paid cap',
+   'The most of the platform''s day cap (budgets.paid_daily_cap_usd) native L3 model reads may use; the platform cap itself is never passed.',
+   'number', to_jsonb(0.2), 0, 1, 'share', 1613, 'Readers', 'public.svc_native_l3_budget_v1', 'CF-247 s1411'),
+  ('pipeline', 'reading.native_l3_max_pages', 'Native L3: pages sent to the model a read',
+   'The most gated entry pages of one held PDF sent to the model; a PDF with more gated pages is held as before, never cut.',
+   'number', to_jsonb(6), 1, 40, 'pages', 1614, 'Readers', 'coverage-sweep entry_ai (native-l3.ts)', 'CF-247 s1411')
+on conflict do nothing;
+
+-- the worker's spend check before each native L3 model read (Standing Authority Charter 23 Nov 2026 §2: check the day's spend before a paid call)
+create or replace function public.svc_native_l3_budget_v1()
+returns jsonb language plpgsql stable security definer set search_path to '' as $f$
+declare
+  v_cap numeric := security.pipeline_num_v1('budgets.paid_daily_cap_usd', 5);
+  v_share numeric := security.pipeline_num_v1('reading.native_l3_paid_share', 0.2);
+  v_on boolean := security.pipeline_num_v1('reading.native_l3_on', 1) >= 1;
+  v_all numeric; v_native numeric; v_room numeric;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
+  select coalesce(sum(x.spent), 0) into v_all from security.ai_spend_today_v1() x;
+  select coalesce(sum(a.cost_usd), 0) into v_native from pipeline.ai_invocations a
+   where a.source = 'native_l3' and a.at >= (date_trunc('day', now() at time zone 'UTC') at time zone 'UTC');  -- fixed: the UTC day security.ai_spend_today_v1 counts
+  v_room := greatest(0, least(v_cap - v_all, v_cap * v_share - v_native));
+  return jsonb_build_object('on', v_on and v_room > 0, 'switch', v_on, 'room_usd', round(v_room, 4), 'spent_platform_usd', round(v_all, 4), 'spent_native_usd', round(v_native, 4),
+                            'cap_usd', v_cap, 'share', v_share, 'max_pages', security.pipeline_num_v1('reading.native_l3_max_pages', 6)::int);
+end $f$;
+revoke all on function public.svc_native_l3_budget_v1() from public, anon, authenticated;
+grant execute on function public.svc_native_l3_budget_v1() to service_role;
+comment on function public.svc_native_l3_budget_v1() is 'CF-247 s1411: native L3 spend check before a model read: reading.native_l3_on, the platform day cap budgets.paid_daily_cap_usd against security.ai_spend_today_v1, and native L3''s share (reading.native_l3_paid_share) of it from the day''s ai_invocations with source native_l3; also the page bound reading.native_l3_max_pages.';
+
 create or replace function security.native_l3_entry_pdf_v1()
 returns jsonb language plpgsql volatile security definer set search_path to '' as $f$
 -- CF-247 s1411: registered caller of native module native-l3-entry-pdf (see the migration header)
@@ -47,10 +85,12 @@ begin
       join pipeline.entry_matrix_sources s on s.id = m.source_id
       cross join lateral (select x.e from jsonb_array_elements(coalesce(m.previous_results, '[]'::jsonb)) with ordinality x(e, o) order by x.o desc limit 1) last
      where m.state = 'failed'
-       and last.e->>'reason' like 'held_native_l3%'
+       and last.e->>'reason' like 'held_unparsed: native L3 candidate%'
        and jsonb_typeof(last.e->'result'->'native_l3') = 'object'
+       and m.content_hash is not null
+       -- one submission for each run and stored copy: the key is bound to the run, never taken from what the worker wrote
        and not exists (select 1 from pipeline.structured_intake_items i
-                        where i.submitter = 'native-l3-entry-pdf' and i.candidate_key = last.e->'result'->'native_l3'->>'provisional_key')
+                        where i.submitter = 'native-l3-entry-pdf' and i.candidate_key = 'native-l3-v1:' || m.id::text || ':' || left(m.content_hash, 16))
      order by m.updated_at
      limit v_lim
   loop
@@ -63,7 +103,7 @@ begin
       v_skip := v_skip || jsonb_build_array(jsonb_build_object('run', r.id, 'reason', 'no rows or no proof')); continue;
     end if;
     c := c || jsonb_build_object(
-      'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id,
+      'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id, 'provisional_key', 'native-l3-v1:' || r.id::text || ':' || left(r.content_hash, 16),
       'facts', (c->'facts') || jsonb_build_object('source_url', r.url, 'reader', 'native-l3-v1', 'entry_matrix_run', r.id),
       'proof', (select jsonb_agg(p || jsonb_build_object('final_url', r.url, 'sha256', r.content_hash) order by y.o)
                   from jsonb_array_elements(c->'proof') with ordinality y(p, o)));

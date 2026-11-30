@@ -141,3 +141,37 @@ export function nativeL3Candidate(src: { provider_id: string; source_url: string
                         facts: { source_url: src.source_url, complete: opt.complete === true, edition: opt.edition ?? null, rows, reader: NATIVE_L3_VERSION }, proof },
            held_band };
 }
+
+// ---- s1411 worker step (PC-20261130-1406-ALL-LANES): what the worker sends and how it turns the model's answer into a candidate ----
+
+// the note sent with the page text (the entry-matrix prompt and schema are unchanged; this note only says how the text was laid out)
+export const NATIVE_L3_NOTE = "This text is the printed lines of the PDF's entry pages, one printed line per line, top to bottom, each page introduced by \"--- PDF page N ---\". A table row may print its country on its own line next to the qualification lines. Quote exactly one printed line, or the part of one line that holds the qualification and its minimum; never join lines.";
+
+// the country names the row check accepts: the reference list's name and official name, by ISO alpha-2
+export function nativeL3Countries(refs: { a2: string; name: string; official: string | null }[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const r of refs || []) { const k = String(r?.a2 || "").toUpperCase(); if (!/^[A-Z]{2}$/.test(k)) continue; (out[k] ||= []).push(...[r.name, r.official].filter((x): x is string => !!x && x.trim().length > 1)) }
+  return out;
+}
+
+export type NativeL3Plan = { send: boolean; reason: string; gate: NativeL3Gate[]; pages: number[]; text: string };
+// the pages to send: every page the gate passes, at most maxPages of them (more is held as before, never cut)
+export function nativeL3Plan(pages: PdfPage[], maxPages: number): NativeL3Plan {
+  const gate = nativeL3PageGate(pages), sent = gate.filter((g) => g.send).map((g) => g.p);
+  if (!sent.length) return { send: false, reason: "no_entry_page", gate, pages: [], text: "" };
+  if (sent.length > Math.max(1, Math.floor(maxPages))) return { send: false, reason: `entry_pages_over_bound:${sent.length}>${Math.floor(maxPages)}`, gate, pages: sent, text: "" };
+  const text = pages.filter((p) => sent.includes(p.p)).map((p) => `--- PDF page ${p.p} ---\n${nativeL3Lines(p).join("\n")}`).join("\n");
+  return { send: true, reason: "entry_pages", gate, pages: sent, text };
+}
+
+// the model's answer (the entry-matrix schema) to the candidate; rows it cannot place on a printed line are dropped with their reason
+export function nativeL3Finish(src: { provider_id: string; source_url: string; content_hash: string }, pages: PdfPage[], plan: NativeL3Plan, answer: any, countries: Record<string, string[]>) {
+  const rows: NativeL3Row[] = (Array.isArray(answer?.rows) ? answer.rows : []).map((r: any) => ({
+    country_code: String(r?.country_code || "").toUpperCase().trim(), country_label: r?.country_name ? String(r.country_name) : undefined,
+    qualification_name: String(r?.qualification_name || ""), study_level: String(r?.study_level || ""), min_grade: String(r?.min_grade || ""),
+    min_value: typeof r?.min_value === "number" ? r.min_value : null, grade_scale: String(r?.grade_scale || "none"), quote: String(r?.quote || ""),
+  }));
+  const v = nativeL3Validate(pages, plan.gate, rows, countries);
+  const c = nativeL3Candidate(src, pages, v.kept, { edition: answer?.edition ?? null });
+  return { ...c, kept: v.kept.length, dropped: v.dropped.map((d) => ({ reason: d.reason, country_code: d.row.country_code, quote: d.row.quote.slice(0, 160) })), answered: rows.length };
+}

@@ -51,8 +51,9 @@ import { deliveryQuoteFits, titleNamesLevel } from "./field-checks.ts";
 import { ADMISSION_GATE, OPENED_COPY_REQUIRED, admit, decisionRow, openCopy, type ArtifactManifest, type Decision, type GateSettings, type Reason } from "./admission-gate.ts";  // v0.97.0: pre-AI admission gate, shadow (Decision 278)
 import { BLOCK_INPUT, LEAN_SECTIONS, SECTION_DEFAULTS, blockPlain, holds, longPageWindow, selectSections } from "./lean-sections.ts";
 import { ENTRY_QUALIFY, FEE_CANDIDATE_PROMPT, INTAKE_BASELINE_PROMPT, INTAKE_CANDIDATE_PROMPT, LEAN_QUALIFY, entryJudge, feeFound, feeRequest, intakeFound, intakeRequest, quoteHeld } from "./lean-qualify.ts";
-import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted } from "./untrusted.ts";
+import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted, fenceSourceText } from "./untrusted.ts";
 import { audienceSignals } from "./audience.ts";
+import { NATIVE_L3_NOTE, NATIVE_L3_VERSION, nativeL3Countries, nativeL3Finish, nativeL3Plan } from "./native-l3.ts";  // s1411
 import { INTAKE_VERIFY, foldText, pdfPlainText, quoteOnPage } from "./intake.ts";  // s1321
 const SCH_VERSION = "scholarship-sweep-v0.7.3"; // v0.7.3 (11 Oct 2026, Platform Admin bugs 11/10-6): a "while places last" condition is not an ended scholarship; an amount the student pays (deposit, bond, fee) is never the award and a "valued at" amount counts; courses listed after "one of the following courses" are read. v0.7.2 (11 Oct 2026): course titles end at bullets (•, ⦁) and at the next capitalised word or sentence. v0.7.1 (11 Oct 2026): courses named after "excluding" are exclusions; course titles keep their bracketed specialisation; numeric dates read in the provider country's day/month order; date proofs start at their label. v0.7.0 (11 Oct 2026): application open and close dates (with rounds), study start, courses the page names, and the sentence behind each level and field. v0.6.3 (11 Oct 2026): academic-result percentages (CWA, WAM, ATAR) are not award values; the value text is a whole sentence. v0.6.2: Firecrawl cap and reserve read from Layer 2 settings; v0.6.1: // v0.6.1: numeric character references in titles decoded; // v0.6.0 (Decision 250): amounts in the provider country's currency; NZ and Canadian domestic wording
 // v0.5.4 (2 Oct 2026, Decision 212 check): a listed value ("Residency Australian Citizen, New Zealand Citizen, International
@@ -3328,7 +3329,41 @@ async function handle(req: Request): Promise<Response> {
           const gridAll = stored.pdf && stored.pdfPages && Number(ws["reading.entry_grid_reader_on"]) >= 1 ? pdfGrids2(stored.pdfPages) : null;
           const grid = gridAll && gridAll.status === "ok" && gridAll.tables.length > 0 ? gridAll : null;  const colEarly = stored.pdf && !grid && stored.pdfPages && Number(ws["reading.entry_ruled_grid_reader_on"]) >= 1 ? entryPdfColumnsRead(stored.pdfPages, await countryRefs(), (await qualsP)?.on && Array.isArray((await qualsP).qualifications) ? (await qualsP).qualifications : [], Number(ws["reading.entry_country_aliases_on"]) >= 1 ? entryCountryAliases(ws["reading.entry_country_aliases"]) : {}, { minRows: Number(ws["reading.entry_ruled_grid_min_rows"]) || 5 }) : null;  // s1072: the unruled column reader is tried before the PDF is held
           if (stored.pdf && stored.pdf.status !== "ok" && !grid && !colEarly) {
-            await rec({ p_error: `held_unparsed: PDF ${stored.pdf.reason}${gridAll && gridAll.status !== "ok" ? `; grid ${gridAll.reason}` : ""}`.slice(0, 400), p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, pdf: { status: stored.pdf.status, tables: stored.pdf.tables.length }, pdf_scope: stored.scopeDiag } });
+            // s1411 (S2-Build, PC-20261130-1406-ALL-LANES, DW-04.N2): native L3. Before the PDF is held, its entry pages (native-l3.ts gate: an entry signal,
+            // no programme or fee table, at most reading.native_l3_max_pages) go to the qualified entry_matrices model with the unchanged entry-matrix prompt
+            // and schema, when svc_native_l3_budget_v1 allows it (switch, the platform's day cap, native L3's share). Only rows whose quote, country,
+            // qualification, minimum and value with scale are printed on one line of a sent page are kept; they are recorded on the held run as a GDAM
+            // candidate (result.native_l3) for the registered native caller, which submits it to the governed intake: the verifier proves each quote on
+            // the stored copy, then the matrix writer and Layer 4 decide. Nothing is admitted here. A held_unparsed run is failed, so it is never paid for again.
+            let nl3: Record<string, unknown> | null = null;
+            if (!it.qualify_version_id && !it.det_only && it.model && Array.isArray(stored.pdfPages) && stored.pdfPages.length) {
+              try {
+                const bud = await rpc("svc_native_l3_budget_v1", {});
+                const plan = nativeL3Plan(stored.pdfPages as any, Number(bud?.max_pages) || 6);
+                nl3 = { plan: plan.reason, pages: plan.pages, budget: { on: bud?.on === true, room_usd: bud?.room_usd ?? null } };
+                if (plan.send && bud?.on === true && Date.now() - t0 < BUDGET_MS - 60000) {  // fixed: leave a minute of the call for the read and the record
+                  const r = await cascadeFetch(fetch, { models: it.models, deadline: t0 + BUDGET_MS - 30000, service: "entry_matrices", source: "native_l3", source_id: it.run_id }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+                    body: JSON.stringify(entryMatrixRequest(it.model, { provider: it.provider || "", url: it.url, text: fenceSourceText(plan.text), note: NATIVE_L3_NOTE }, Number(it.max_tokens) || 8000)), signal: AbortSignal.timeout(ENTRY_FIRST_MODEL_TIMEOUT_MS) });
+                  const d = await r.json().catch(() => null);
+                  c1 += Number(d?.usage?.cost || 0);
+                  if (!r.ok || !d) throw Error(`HTTP ${r.status}`);
+                  if (d?.model && !String(d.model).startsWith(sentModel(d, it.model))) throw Error(`returned model ${d.model}, not ${sentModel(d, it.model)}`);
+                  if (d?.choices?.[0]?.finish_reason === "length") throw Error("output_truncated");
+                  const fin = nativeL3Finish({ provider_id: it.provider_id, source_url: it.url, content_hash: String(it.content_hash || "") }, stored.pdfPages as any, plan,
+                                             JSON.parse(String(d?.choices?.[0]?.message?.content || "{}")), nativeL3Countries(await countryRefs()));
+                  nl3 = { ...nl3, model: sentModel(d, it.model), answered: fin.answered, kept: fin.kept, dropped: fin.dropped, held_band: fin.held_band.map((h) => ({ reason: h.reason, country_code: h.row.country_code, quote: h.row.quote.slice(0, 160) })), cost_usd: c1 };
+                  if ((fin.candidate.facts.rows as unknown[]).length > 0) {
+                    await rec({ p_error: `held_unparsed: native L3 candidate: ${(fin.candidate.facts.rows as unknown[]).length} rows printed on their page; submitted to the governed intake (PDF ${stored.pdf.reason})`.slice(0, 400),
+                                p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, reader: NATIVE_L3_VERSION, native_l3: fin.candidate, native_l3_read: nl3, pdf_scope: stored.scopeDiag },
+                                p_cost: c1 });
+                    tally.native_l3_candidate = (tally.native_l3_candidate || 0) + 1; return;
+                  }
+                }
+              } catch (e) { nl3 = { ...(nl3 || {}), error: String(e instanceof Error ? e.message : e).slice(0, 200), cost_usd: c1 } }
+            }
+            const heldWhy = `held_unparsed: PDF ${stored.pdf.reason}${gridAll && gridAll.status !== "ok" ? `; grid ${gridAll.reason}` : ""}`.slice(0, 400);
+            if (nl3) await rec({ p_error: heldWhy, p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, pdf: { status: stored.pdf.status, tables: stored.pdf.tables.length }, pdf_scope: stored.scopeDiag, native_l3_read: nl3 }, p_cost: c1 });  // s1411: what native L3 did, and what it cost
+            else await rec({ p_error: `held_unparsed: PDF ${stored.pdf.reason}${gridAll && gridAll.status !== "ok" ? `; grid ${gridAll.reason}` : ""}`.slice(0, 400), p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, pdf: { status: stored.pdf.status, tables: stored.pdf.tables.length }, pdf_scope: stored.scopeDiag } });
             tally.held_unparsed = (tally.held_unparsed || 0) + 1; return;
           }
           // v0.80.0: a refused PDF's Firecrawl text (stored as text/markdown by the fetch fallback above) is read as text; any other non-PDF copy of a PDF is held

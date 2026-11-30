@@ -77,7 +77,7 @@ test('the module is pure: no network, no model call, no database write', () => {
 })
 
 test('the release registers one native L3 caller that only the database can run, on the existing scheduler', () => {
-  const sql = fs.readFileSync('supabase/migrations/20261202041100_cf247_s1411_native_l3_entry_pdf_module.sql', 'utf8')
+  const sql = fs.readFileSync('supabase/migrations/20261203041100_cf247_s1411_native_l3_entry_pdf_module.sql', 'utf8')
   expect(sql).toMatch(/^-- Replaces: nothing$/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(sql).toContain("security.gdam_entry_matrix_admit_v1(uuid,jsonb)")  // refuses to run before s1403/s1410
@@ -88,7 +88,13 @@ test('the release registers one native L3 caller that only the database can run,
   expect(sql).toContain("$c$select security.native_l3_entry_pdf_v1()$c$")
   expect(sql).not.toMatch(/cron\.schedule|create table/i)
   // the candidate is bound to the run, never to what the worker wrote
-  expect(sql).toContain("'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id,")
+  expect(sql).toContain("'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id, 'provisional_key', 'native-l3-v1:' || r.id::text || ':' || left(r.content_hash, 16),")
+  expect(sql).toContain("last.e->>'reason' like 'held_unparsed: native L3 candidate%'")  // a held_unparsed run is failed by the writer, never read or paid for again
+  // the spend check: the platform's day cap and native L3's share, read before every model call
+  expect(sql).toContain("security.pipeline_num_v1('budgets.paid_daily_cap_usd', 5)")
+  expect(sql).toContain("from security.ai_spend_today_v1() x")
+  expect(sql).toContain("a.source = 'native_l3'")
+  expect(sql).toContain("grant execute on function public.svc_native_l3_budget_v1() to service_role;")
   expect(sql).toContain("jsonb_build_object('final_url', r.url, 'sha256', r.content_hash)")
   expect(sql).toContain("r.content_hash is distinct from r.source_hash")
   expect(sql).not.toMatch(/scholarship_ai_apply|svc_entry_matrix_record\(/)
@@ -104,4 +110,41 @@ test('live rehearsal (rolled back): the caller submits a held read bound to its 
   expect(r.cases.direct_entrypoint_call).toMatch(/^NATIVE_REFUSED/)
   expect(r.cases.client_roles_cannot_execute).toBe(true)
   expect(r.cases.stale_stored_copy.skipped_reason).toBe('stored copy changed since the read')
+})
+
+test('worker step: a held TAFE PDF sends only its entry pages, and the answer becomes a candidate only from printed lines', async () => {
+  const L = await load('supabase/functions/coverage-sweep/native-l3.ts', 'nl3w')
+  const pages = L.nativeL3Pages(TAFE.export.pages[0].pages)
+  const plan = L.nativeL3Plan(pages, 6)
+  expect(plan.send).toBe(true)
+  expect(plan.pages).toEqual(pages.map((p) => p.p))
+  expect(plan.text.startsWith('--- PDF page 1 ---\n')).toBe(true)
+  expect(L.nativeL3Plan(pages, 1).send).toBe(pages.length <= 1)  // more entry pages than the bound: held as before, never cut
+  const cp = L.nativeL3Plan(L.nativeL3Pages(CANT.export.pages[0].pages), 6)
+  expect([cp.send, cp.reason]).toEqual([false, 'no_entry_page'])  // Canterbury: no model call, no spend
+  const answer = { edition: null, intake_year: null, rows: [
+    { country_code: 'IN', country_name: 'India', study_level: 'Higher Education', qualification_name: 'Indian School Certificate (ISC)', min_grade: 'an average of 65%', min_value: 65, grade_scale: 'percentage', benchmark_band: null, course_name: null, conditions: { subject_minimums: [], best_n: null, alternatives: [] }, confidence: 0.9, quote: 'Indian School Certificate (ISC) with an average of 65%' },
+    { country_code: 'CN', country_name: 'China', study_level: 'Higher Education', qualification_name: 'Senior Middle 3 (Gao San)', min_grade: '70% average', min_value: 70, grade_scale: 'percentage', benchmark_band: null, course_name: null, conditions: { subject_minimums: [], best_n: null, alternatives: [] }, confidence: 0.9, quote: 'Senior Middle 3 (Gao San) with 70% average' },
+    { country_code: 'IN', country_name: 'India', study_level: 'Higher Education', qualification_name: 'Indian School Certificate (ISC)', min_grade: 'an average of 90%', min_value: 90, grade_scale: 'percentage', benchmark_band: null, course_name: null, conditions: { subject_minimums: [], best_n: null, alternatives: [] }, confidence: 0.9, quote: 'Indian School Certificate (ISC) with an average of 90%' },
+  ] }
+  const fin = L.nativeL3Finish({ provider_id: 'p', source_url: TAFE.url, content_hash: '' }, pages, plan, answer, L.nativeL3Countries([{ a2: 'IN', a3: 'IND', name: 'India', official: 'Republic of India' }, { a2: 'CN', a3: 'CHN', name: 'China', official: null }]))
+  expect([fin.answered, fin.kept]).toEqual([3, 2])
+  expect(fin.candidate.facts.rows.map((r) => [r.country_code, r.min_value])).toEqual([['IN', 65]])
+  expect(fin.held_band.map((h) => h.reason)).toEqual(['country_on_another_line_of_the_row'])
+  expect(fin.dropped.map((d) => d.reason)).toEqual(['quote_not_on_a_sent_page'])
+})
+
+test('worker step: wired only at the held PDF, after the spend check, with fenced text and its own source, and never admits', () => {
+  const src = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
+  const at = src.indexOf('let nl3: Record<string, unknown> | null = null;'), end = src.indexOf('tally.held_unparsed = (tally.held_unparsed || 0) + 1; return;', at)
+  expect(at > 0 && end > at).toBe(true)
+  const blk = src.slice(at, end)
+  expect(blk).toContain('if (!it.qualify_version_id && !it.det_only && it.model && Array.isArray(stored.pdfPages) && stored.pdfPages.length)')
+  expect(blk.indexOf('rpc("svc_native_l3_budget_v1", {})')).toBeLessThan(blk.indexOf('cascadeFetch('))
+  expect(blk).toContain('if (plan.send && bud?.on === true')
+  expect(blk).toContain('source: "native_l3"')
+  expect(blk).toContain('text: fenceSourceText(plan.text), note: NATIVE_L3_NOTE')
+  expect(blk).toContain('p_error: `held_unparsed: native L3 candidate:')
+  expect(blk).toContain('native_l3: fin.candidate')
+  expect(blk).not.toMatch(/p_result: \{ rows: fin|svc_structured_intake|native_intake_submit/)
 })
