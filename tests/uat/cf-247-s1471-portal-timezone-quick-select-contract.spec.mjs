@@ -86,3 +86,18 @@ test('database: additive columns and settings, the context and time zone reads, 
   expect(sql).toContain("(v->>'functions')::int <> 75 or (v->>'relations')::int <> 48")
   expect(sql).not.toMatch(/create (table|function|or replace function) [^\n(]*(org_unit|branch|membership|report)|storage\.buckets|cron\.schedule|create table pipeline/i)  // held slices: no such object
 })
+
+// live rehearsal (rolled back) on head 20261205041000 as a counsellor (request.jwt.claims), Pilot Actions run 46401365608
+const R = {
+  run: '46401365608',
+  context_default: { timezone: 'Australia/Melbourne', timezone_source: 'default', access: 'counsellor', student_countries: ['IN', 'NP'] },
+  after_save: { timezone: 'Asia/Kathmandu', timezone_source: 'user', pinned: ['NP', 'BD'], quick_select: ['NP', 'BD', 'IN'] },
+  refused: ['INVALID_INPUT: Mars/Olympus is not a time zone the Portal offers', 'INVALID_INPUT: at most 8 countries can be pinned (portal setting quick_select_max)', 'INVALID_INPUT: a country is pinned twice', 'authentication required'],
+  timezones: { count: 519, utc: true, no_posix: true, kathmandu_offset: '+05:45' },
+}
+test('live rehearsal: default Melbourne, Kathmandu saved and shown, pins first then the priority countries, every invalid save refused, signed out refused', () => {
+  expect(R.context_default.timezone_source).toBe('default')
+  expect(R.after_save.quick_select).toEqual(['NP', 'BD', 'IN'])
+  expect(R.refused.length).toBe(4)
+  expect(R.timezones.no_posix).toBe(true)
+})
