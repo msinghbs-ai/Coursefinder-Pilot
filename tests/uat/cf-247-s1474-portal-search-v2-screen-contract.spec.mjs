@@ -82,3 +82,21 @@ test('D-PUX-6 on screen: one collapsed "Not exact matches" group, the sort only 
   // nothing about which courses match is decided on the screen
   expect(courses).not.toMatch(/topic_score\s*[<>]=?\s*0\.\d/)
 })
+
+test('§4.5 rules 2 and 3 (s1475 follow-up): alternatives under their group headings in the database order; each card says what it does not meet', async () => {
+  const { normaliseReply, groupAlternatives, unresolvedText, SEARCH_V2 } = await S()
+  const r = normaliseReply({ exact: [], exact_total: 0, alternatives: [
+    { course: card('x', 'Bachelor of Nursing'), unmet: [{ key: 'budget', text: 'A$42,500 a year, over A$40,000' }], group: 'budget' },
+    { course: card('y', 'Bachelor of Nursing (Graduate Entry)'), unmet: [{ key: 'intake_month', text: 'No July intake (Mar 2027)' }], group: 'intake_month' },
+    { course: card('z', 'Bachelor of Midwifery'), unmet: [{ key: 'city', text: 'Wollongong, not Sydney' }], group: 'city' }],
+    alternatives_total: 3, alternative_groups: [{ key: 'intake_month', label: 'Misses the July intake', count: 1 }, { key: 'budget', label: 'Over budget', count: 1 }], ranking: 'meaning' }, SEARCH_V2)
+  const g = groupAlternatives(r.alternatives, r.groups)
+  expect(g.map((x) => [x.label, x.items.map((c) => c.course_id)])).toEqual([['Misses the July intake', ['y']], ['Over budget', ['x']], ['Other courses that miss a filter', ['z']]])
+  expect(groupAlternatives(r.alternatives, [])).toHaveLength(1)
+  expect(r.ranking).toBe('meaning')
+  expect(unresolvedText({ word: 'sydnee', candidates: [{ key: 'city', value: 'sydney' }, { key: 'city', value: 'sydenham' }] })).toBe('We could not tell what “sydnee” means: did you mean sydney or sydenham?')
+  expect(courses).toContain('{near && Array.isArray(c.unmet) && c.unmet.length > 0 && <ul className="unmet">{c.unmet.map(u => <li key={u}>Does not meet: {u}</li>)}</ul>}')
+  expect(courses).toContain('Not exact matches: <strong>{r.alternativesTotal}</strong>')
+  expect(courses).toContain('{groupAlternatives(near, r.groups).map(g => (')
+})
+

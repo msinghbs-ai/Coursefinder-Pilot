@@ -52,6 +52,9 @@ export function normaliseReply(d, fn = SEARCH_V1) {
     sort: typeof d.sort === 'string' ? d.sort : (d.sort?.code || ''),
     sorts,
     removedKinds: arr(d.removed_kinds).filter(k => typeof k === 'string' && k),
+    // §4.5: what each group of alternatives misses, in the database's order, with its count
+    groups: arr(d.alternative_groups).map(g => ({ key: g?.key || '', label: g?.label || g?.key || '', count: num(g?.count) })).filter(g => g.key),
+    ranking: typeof d.ranking === 'string' ? d.ranking : '',
   }
 }
 
@@ -59,4 +62,14 @@ export function normaliseReply(d, fn = SEARCH_V1) {
 export const chipLabel = c => (c?.corrected && c?.from && String(c.from).toLowerCase() !== String(c.label || '').toLowerCase() ? `${c.label} (you typed ${c.from})` : c?.label || '')
 
 // an unresolved word or place: the database's question, never a guess
-export const unresolvedText = u => (typeof u === 'string' ? u : u?.text || (u?.word ? `We could not tell what “${u.word}” means${arr(u.options).length ? `: did you mean ${arr(u.options).map(o => o?.label || o).join(' or ')}?` : '.'}` : ''))
+const choices = u => [...arr(u?.options), ...arr(u?.candidates)].map(o => (typeof o === 'string' ? o : o?.label || o?.value || '')).filter(Boolean)
+export const unresolvedText = u => (typeof u === 'string' ? u : u?.text || (u?.word ? `We could not tell what “${u.word}” means${choices(u).length ? `: did you mean ${choices(u).join(' or ')}?` : '.'}` : ''))
+
+// §4.5 rule 2: alternatives shown under their group headings (in the database's order); any course whose group is not named is listed last
+export function groupAlternatives(items, groups) {
+  const named = arr(groups).filter(g => g.key)
+  if (!named.length) return [{ key: '', label: '', count: null, items: arr(items) }]
+  const out = named.map(g => ({ ...g, items: arr(items).filter(c => c.group === g.key) })).filter(g => g.items.length)
+  const rest = arr(items).filter(c => !named.some(g => g.key === c.group))
+  return rest.length ? [...out, { key: '', label: 'Other courses that miss a filter', count: null, items: rest }] : out
+}

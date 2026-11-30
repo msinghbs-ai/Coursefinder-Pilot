@@ -3,7 +3,7 @@ import { greeting } from '../lib/roles.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { initials } from '../lib/format.js'
-import { EXAMPLE_PROMPTS, SEARCH_HELP } from '../copy.js'
+import { EXAMPLE_PROMPTS, SEARCH_HELP, CLEAR_CONFIRM, clearedText } from '../copy.js'
 import { instantText, displayZone, tzLabel } from '../lib/time.js'  // s1471 S6a
 import { rpc } from '../lib/api.js'
 
@@ -12,6 +12,35 @@ function readRecent(id) { try { const v = JSON.parse(localStorage.getItem(key(id
 // How many searches are kept and shown is a platform setting (portal.recent_searches_shown), read with the other portal settings.
 function saveRecent(id, text, keep) {
   try { localStorage.setItem(key(id), JSON.stringify([text, ...readRecent(id).filter(x => x !== text)].slice(0, keep))) } catch { /* a light per-person convenience; ignored if the browser blocks storage */ }
+}
+
+// s1475 (S7c, S1-Portal-Admin-Config §24.8, decision P2; fixture unit U-S7C-CLEAR): Clear history, with a confirm step. The database removes the
+// person's own recent-activity rows (public.portal_activity_clear_v1, S2-Build s1481; a proposal a colleague may be editing is kept) and returns the
+// count; the recent searches this browser keeps are cleared too. Proposals, saved courses and reports are never touched.
+function ClearHistory({ userId, onCleared }) {
+  const [step, setStep] = useState('idle')  // idle | confirm | busy
+  const [msg, setMsg] = useState('')
+  function clear() {
+    setStep('busy'); setMsg('')
+    rpc('portal_activity_clear_v1')
+      .then(r => { try { localStorage.removeItem(key(userId)) } catch { /* storage blocked: nothing kept here */ } setMsg(clearedText(r?.removed)); setStep('idle'); onCleared() })
+      .catch(e => { setMsg(e.message); setStep('confirm') })
+  }
+  return (
+    <div className="clear-history">
+      {step === 'idle' && <button type="button" className="btn small" onClick={() => { setMsg(''); setStep('confirm') }}>Clear history</button>}
+      {step !== 'idle' && (
+        <div className="card confirm" role="group" aria-label="Clear history">
+          <p>{CLEAR_CONFIRM}</p>
+          <div className="actions">
+            <button type="button" className="btn primary small" disabled={step === 'busy'} onClick={clear}>Clear history</button>
+            <button type="button" className="btn small" disabled={step === 'busy'} onClick={() => setStep('idle')}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {msg && <p className="muted small" role="status">{msg}</p>}
+    </div>
+  )
 }
 
 function SavedPanel() {
@@ -71,6 +100,7 @@ export default function Dashboard({ name, access, userId }) {
             {recent.length > 0
               ? <div className="card last"><span className="eyebrow">Last search</span><h3>{recent[0]}</h3><a className="btn primary" href={`#/courses?q=${encodeURIComponent(recent[0])}`}>Open results</a></div>
               : <p className="muted">Your last search will be remembered here, on this browser.</p>}
+            <ClearHistory userId={userId} onCleared={() => redraw(n => n + 1)} />
           </section>
           <section aria-labelledby="recent-h">
             <h2 id="recent-h">Recent searches</h2>

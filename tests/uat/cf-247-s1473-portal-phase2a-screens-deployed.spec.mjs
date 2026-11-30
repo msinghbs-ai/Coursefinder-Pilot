@@ -1,4 +1,4 @@
-// Guards: CF-247 s1473 (PC-20261130-WEEKEND-24X7-DELIVERY; S1-Portal-UX-Search design §18.5 and S1-Portal-Admin-Config §24.6 A3–A8): the live Portal, signed in as the existing rank-2 Counsellor UAT identity, shows the Phase 2A screens at the measured desktop (1440 px) and phone (Pixel 7, 412 px) widths: the display time zone line on the Dashboard (S6a), the "describe the course, not the student" line under both search boxes (S6c, §25.3 item 2), no horizontal overflow, and Course details intakes in date order (FB-8A.04; Bachelor of Accounting cards, Charles Sturt first when shown). Read-only: it signs in, searches and opens Course details; it saves nothing and changes no preference. No secret is printed.
+// Guards: CF-247 s1473 (PC-20261130-WEEKEND-24X7-DELIVERY; S1-Portal-UX-Search design §18.5 and S1-Portal-Admin-Config §24.6 A3–A8): the live Portal, signed in as the existing rank-2 Counsellor UAT identity, shows the Phase 2A screens at the measured desktop (1440 px) and phone (Pixel 7, 412 px) widths: the display time zone line on the Dashboard (S6a), the "describe the course, not the student" line under both search boxes (S6c, §25.3 item 2), no horizontal overflow, and Course details intakes in date order (FB-8A.04; Bachelor of Accounting cards, Charles Sturt first when shown). Read-only: it signs in, searches and opens Course details, and opens then cancels the Clear history confirm step (S7c); it saves, clears and changes nothing. No secret is printed.
 // Runs in the existing Deployed UAT workflow (targeted with s1409 when portal/ or this spec change); the phone project runs it because it is @deployed.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -47,6 +47,17 @@ test.describe('Portal Phase 2A screens on the live Portal @deployed', () => {
     await evidence(page, info, 'dashboard', `${(await tz.innerText()).replace(/\s+/g, ' ')}\n${await page.locator('p.search-help').first().innerText()}`)
   })
 
+  test('Dashboard: Clear history is offered with a confirm step (S7c); this read-only check never confirms it', async ({ page }, info) => {
+    await portalSignIn(page, '')
+    const btn = page.locator('.clear-history button', { hasText: 'Clear history' }).first()
+    await expect(btn).toBeVisible({ timeout: 30_000 })
+    await btn.click()
+    await expect(page.locator('.clear-history [role="group"]')).toContainText('Clear your recent searches and opened items? Proposals, saved courses and reports are not affected.')
+    await page.locator('.clear-history button', { hasText: 'Cancel' }).click()  // Cancel only: nothing is cleared
+    await expect(page.locator('.clear-history [role="group"]')).toHaveCount(0)
+    await evidence(page, info, 'clear-history-cancelled', 'confirm shown, then cancelled; nothing cleared')
+  })
+
   test('Courses: the search helper line sits under the search box (S6c), no horizontal overflow', async ({ page }, info) => {
     await portalSignIn(page, 'courses')
     await expect(page.locator('input[aria-label="Describe the course you want"]')).toBeVisible({ timeout: 30_000 })
@@ -84,5 +95,18 @@ test.describe('Portal Phase 2A screens on the live Portal @deployed', () => {
     }
     await evidence(page, info, 'accounting-intakes', log.join('\n'))
     expect(checked).toBeGreaterThan(0)
+  })
+})
+
+// The deployed phone gate runs only when a targeted spec holds @responsive (deployed-uat.yml). This block makes the phone project run (the
+// block above then also runs there, at 412 px); it first asserts the phone width (G4).
+test.describe('Portal Phase 2A screens at phone width @deployed @responsive', () => {
+  test('412 px: signed in, the search box, helper line and time zone line fit with no horizontal overflow', async ({ page }, info) => {
+    expect(page.viewportSize().width).toBe(412)
+    await portalSignIn(page, '')
+    await expect(page.locator('p.search-help').first()).toHaveText(HELP)
+    await expect(page.locator('p.tz-note')).toBeVisible({ timeout: 30_000 })
+    expect(await noOverflow(page), 'no horizontal overflow at 412 px').toBe(true)
+    await evidence(page, info, 'phone-dashboard', `${page.viewportSize().width}px`)
   })
 })

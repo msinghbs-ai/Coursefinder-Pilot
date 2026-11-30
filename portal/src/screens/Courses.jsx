@@ -11,7 +11,7 @@ import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
 import { SEARCH_HELP } from '../copy.js'
-import { searchFunction, normaliseReply, chipLabel, unresolvedText, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
+import { searchFunction, normaliseReply, chipLabel, unresolvedText, groupAlternatives, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
 
 // Plain-English course search. The search itself is catalogue.portal_course_search_v1 (S1-Build), called through
 // public.portal_course_search_v1(p_args jsonb). Until it is live this screen says so and never crashes. The response shape is
@@ -78,6 +78,7 @@ function CourseCard({ c, near, onOpen, openId, ...save }) {
       </div>
       {f.fee && <p className="fee-line"><strong>{f.fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span></p>}
       {Array.isArray(c.why) && c.why.length > 0 && <p className="why"><strong>Why it matched:</strong> {c.why.join(' · ')}</p>}
+      {near && Array.isArray(c.unmet) && c.unmet.length > 0 && <ul className="unmet">{c.unmet.map(u => <li key={u}>Does not meet: {u}</li>)}</ul>}
       <div className="actions">
         <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
         <ExtLink className="btn" href={c.course_url}>Course page ↗</ExtLink>
@@ -211,7 +212,7 @@ export default function Courses({ params, access }) {
           )}
           {(exact.length > 0 || near.length > 0) && (
             <div className="count-row">
-              {exact.length > 0 ? <p className="count"><strong>{exact.length.toLocaleString('en-AU')}</strong>{r.exactTotal > exact.length ? ` of ${r.exactTotal.toLocaleString('en-AU')}` : ''} {exact.length === 1 ? 'course matches' : 'courses match'} every filter{r.version === 'v1' ? ', ranked by meaning' : ''}</p> : <span />}
+              {exact.length > 0 ? <p className="count"><strong>{exact.length.toLocaleString('en-AU')}</strong>{r.exactTotal > exact.length ? ` of ${r.exactTotal.toLocaleString('en-AU')}` : ''} {exact.length === 1 ? 'course matches' : 'courses match'} every filter{r.version === 'v1' || r.ranking === 'meaning' ? ', ranked by meaning' : ''}</p> : <span />}
               <ViewToggle value={view} onChange={setView} />
             </div>
           )}
@@ -221,8 +222,13 @@ export default function Courses({ params, access }) {
             // s1474 (D-PUX-6): alternatives are always labelled, kept apart from exact matches and collapsed unless the setting says otherwise;
             // each says which of the person's filters it misses
             <details className="altbox" open={r.alternativesOpen}>
-              <summary><span className="count"><strong>{r.alternativesTotal}</strong> not exact {r.alternativesTotal === 1 ? 'match' : 'matches'}</span> <Pill tone="amber">Not exact matches</Pill></summary>
-              <Results items={near} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
+              <summary><span className="count">Not exact matches: <strong>{r.alternativesTotal}</strong> {r.alternativesTotal === 1 ? 'course misses' : 'courses miss'} one of your filters</span> <span className="btn small">Show</span></summary>
+              {groupAlternatives(near, r.groups).map(g => (
+                <div key={g.key || 'rest'} className="alt-group">
+                  {g.label && <h3>{g.label}{g.count !== null ? ` (${g.count})` : ''}</h3>}
+                  <Results items={g.items} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
+                </div>
+              ))}
             </details>
           )}
           {exact.length === 0 && near.length === 0 && relaxations.length === 0 && <div className="empty"><strong>No courses found.</strong><p className="muted">Try fewer words, or remove a filter above.</p></div>}
