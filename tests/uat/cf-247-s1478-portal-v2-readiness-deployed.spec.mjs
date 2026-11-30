@@ -33,7 +33,11 @@ async function signedIn(page) {
 
 async function call(page, api, name, args) {
   const res = await page.request.post(`${api.base}/rest/v1/rpc/${name}`, { headers: api.headers, data: { p_args: args } })
-  expect(res.status(), `${name} answers`).toBe(200)
+  if (res.status() !== 200) {
+    // the database's error code and message (never the request headers) so a failure names its cause
+    const b = await res.json().catch(() => ({}))
+    expect(res.status(), `${name} answers for "${args.q}": ${b.code || ''} ${b.message || ''} ${b.details || ''} ${b.hint || ''}`.trim()).toBe(200)
+  }
   return res.json()
 }
 
