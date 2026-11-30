@@ -1,4 +1,4 @@
-// Guards: CF-247 s1476 (PC-20261130-WEEKEND-24X7-DELIVERY; S1-Portal-UX-Search design §4.5 and §18.3, D-PUX-5 and D-PUX-6; S1-Portal-Admin-Config §24.7 S6c and §24.8 S7c): in a real browser, with the Portal's own source served locally and every Supabase call answered by synthetic data (mocked browser, no network, no live data), the Courses screen calls portal_course_search_v2 only when the Portal setting says v2, otherwise v1 (rollback); shows the statement, the sort, the spelling correction, the S6c line, and the collapsed, grouped "Not exact matches" with "Does not meet" lines; and fits 1440 px and 412 px with no horizontal overflow.
+// Guards: CF-247 s1476 and s1477 (PC-20261130-WEEKEND-24X7-DELIVERY; S1-Portal-UX-Search design §4.5 and §18.3, D-PUX-5 and D-PUX-6; S1-Portal-Admin-Config §24.7 S6c and §24.8 S7c): in a real browser, with the Portal's own source served locally and every Supabase call answered by synthetic data (mocked browser, no network, no live data), the Courses screen calls portal_course_search_v2 only when the Portal setting says v2, otherwise v1 (rollback); shows the statement, the sort, the spelling correction, the S6c line, and the collapsed, grouped "Not exact matches" with "Does not meet" lines; and fits 1440 px and 412 px with no horizontal overflow. s1477: v2 exact matches are paged by the server (offset) with Show more, and an unclear word is offered as the database's candidate choices that rewrite only that word.
 import { test, expect } from '@playwright/test'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -44,7 +44,7 @@ test.beforeAll(async () => {
 })
 test.afterAll(async () => { await server?.close() })
 
-async function portal(page, settings, calls) {
+async function portal(page, settings, calls, replies = {}) {
   await page.addInitScript(([key]) => {
     const now = Math.floor(Date.now() / 1000)
     localStorage.setItem(key, JSON.stringify({ access_token: 'synthetic', refresh_token: 'synthetic', token_type: 'bearer', expires_in: 3600, expires_at: now + 3600,
@@ -63,7 +63,7 @@ async function portal(page, settings, calls) {
       portal_lookups_v1: { destinations: [{ code: 'AU', name: 'Australia', providers: 3 }], markets: [{ code: 'IN', name: 'India' }, { code: 'NP', name: 'Nepal' }] },
       portal_context_v1: { display: { timezone: 'Asia/Kathmandu', timezone_source: 'user' }, quick_select: { student_countries: ['NP', 'IN'], pinned_student_countries: ['NP'], max: 8 } },
       portal_saved_list_v1: { items: [], saved_max: 50, compare_max: 4 },
-      portal_course_search_v2: V2,
+      portal_course_search_v2: typeof replies.v2 === 'function' ? replies.v2(body) : (replies.v2 || V2),
       portal_course_search_v1: V1,
     }[name]
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply === undefined ? {} : reply) })
@@ -134,5 +134,36 @@ test.describe('mocked browser: Portal search v2 screen at phone width @responsiv
     await expect(page.locator('.alt-group > h3').first()).toBeVisible()
     expect(await noOverflow(page), 'no horizontal overflow at 412 px').toBe(true)
     await page.screenshot({ path: 'uat-artifacts/s1476-phone-v2.png', fullPage: true })
+  })
+})
+
+test.describe('mocked browser: s1477 paging and unclear words (synthetic data)', () => {
+  test('Show more asks v2 for the next page by offset and appends it', async ({ page }) => {
+    const calls = []
+    const page1 = { ...V2, exact: [card('e1', 'Bachelor of Nursing'), card('e2', 'Bachelor of Nursing (Pre-registration)')], exact_total: 3, alternatives: [], alternatives_total: 0, alternative_groups: [], removed_kinds: [] }
+    const page2 = { ...page1, exact: [card('e3', 'Bachelor of Nursing (Rural)')] }
+    await portal(page, { search_function_version: 'v2' }, calls, { v2: (body) => (Number(body?.p_args?.offset) > 0 ? page2 : page1) })
+    await page.goto(`${base}/#/courses?q=${encodeURIComponent('Bachelor of Nursing Sydney')}`)
+    const btn = page.getByRole('button', { name: 'Show more (2 of 3 shown)' })
+    await expect(btn).toBeVisible({ timeout: 30_000 })
+    await btn.click()
+    await expect(page.locator('article.card.course h3', { hasText: 'Bachelor of Nursing (Rural)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Show more/ })).toHaveCount(0)
+    const search = calls.filter((c) => c.name === 'portal_course_search_v2')
+    expect(search.map((c) => c.body.p_args.offset)).toEqual([undefined, 2])
+  })
+
+  test('an unclear place: the database candidates are offered; choosing one rewrites only that word and searches again', async ({ page }) => {
+    const calls = []
+    const unclear = { ...V2, understood: [{ key: 'programme', label: 'Bachelor of Nursing', kind: 'constraint', removable: true }], unresolved: [{ word: 'sydnee', candidates: [{ key: 'city', value: 'sydney' }, { key: 'city', value: 'sydenham' }] }],
+      exact: [], exact_total: 0, alternatives: [], alternatives_total: 0, alternative_groups: [], removed_kinds: [], statement: 'Choose what you meant by "sydnee" to see exact matches.' }
+    await portal(page, { search_function_version: 'v2' }, calls, { v2: (body) => (/sydnee/i.test(body?.p_args?.q || '') ? unclear : V2) })
+    await page.goto(`${base}/#/courses?q=${encodeURIComponent('Bachelor of Nursing in sydnee')}`)
+    await expect(page.getByText('We could not tell what “sydnee” means: did you mean Sydney or Sydenham?')).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Sydney', exact: true }).click()
+    await expect(page.locator('p.statement')).toHaveText('2 Bachelor of Nursing courses in Sydney under A$40,000 a year.')
+    const qs = calls.filter((c) => c.name === 'portal_course_search_v2').map((c) => c.body.p_args.q)
+    expect(qs).toEqual(['Bachelor of Nursing in sydnee', 'Bachelor of Nursing in Sydney'])
+    expect(page.url()).toContain('q=Bachelor+of+Nursing+in+Sydney')
   })
 })

@@ -30,6 +30,16 @@ async function evidence(page, info, name, body) {
   await info.attach(`${name}-${info.project.name}`, { body: line, contentType: 'text/plain' })
 }
 
+// WCAG contrast of an element's text against the first opaque background behind it (s1476: the helper line on the dark search panel)
+const contrast = loc => loc.evaluate((el) => {
+  const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number)
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+  const fg = rgb(getComputedStyle(el).color); let n = el; let bg = [255, 255, 255, 0]
+  while (n && (bg.length > 3 && bg[3] === 0 || bg.length < 3)) { bg = rgb(getComputedStyle(n).backgroundColor); n = n.parentElement }
+  const a = fg[3] ?? 1, mix = fg.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a))
+  const [l1, l2] = [lum(mix), lum(bg)].sort((x, y) => y - x)
+  return (l1 + 0.05) / (l2 + 0.05)
+})
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 
 test.describe('Portal Phase 2A screens on the live Portal @deployed', () => {
@@ -43,6 +53,8 @@ test.describe('Portal Phase 2A screens on the live Portal @deployed', () => {
     await expect(tz).toBeVisible({ timeout: 30_000 })
     await expect(tz).toContainText(/^Times shown in /)
     await expect(page.locator('p.search-help').first()).toHaveText(HELP)
+    const ratio = await contrast(page.locator('section.hero p.search-help').first())
+    expect(ratio, `helper line contrast ${ratio.toFixed(2)}:1 (s1476 fix)`).toBeGreaterThanOrEqual(4.5)
     expect(await noOverflow(page), 'no horizontal overflow on the Dashboard').toBe(true)
     await evidence(page, info, 'dashboard', `${(await tz.innerText()).replace(/\s+/g, ' ')}\n${await page.locator('p.search-help').first().innerText()}`)
   })

@@ -11,7 +11,7 @@ import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
 import { SEARCH_HELP } from '../copy.js'
-import { searchFunction, normaliseReply, chipLabel, unresolvedText, groupAlternatives, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
+import { searchFunction, normaliseReply, chipLabel, unresolvedText, unresolvedChoices, resolveChoice, canShowMore, groupAlternatives, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
 
 // Plain-English course search. The search itself is catalogue.portal_course_search_v1 (S1-Build), called through
 // public.portal_course_search_v1(p_args jsonb). Until it is live this screen says so and never crashes. The response shape is
@@ -119,6 +119,7 @@ export default function Courses({ params, access }) {
   const sort = params.get('sort') || ''
   const [text, setText] = useState(q)
   const [state, setState] = useState({ loading: false, error: '', unavailable: false, data: null })
+  const [more, setMore] = useState({ items: [], busy: false, error: '' })  // s1477: further pages of exact matches (v2)
   const canSave = access.kind === 'counsellor'
   const saved = useSaved(canSave)
   useEffect(() => setText(q), [q])
@@ -130,6 +131,7 @@ export default function Courses({ params, access }) {
     if (settingsLoading) return undefined
     let live = true
     setState(s => ({ ...s, loading: true, error: '' }))
+    setMore({ items: [], busy: false, error: '' })
     const sortArg = fn === SEARCH_V2 && sort ? { sort } : {}  // v1 takes no sort
     rpc(fn, { p_args: { q, countries: studyIn ? [studyIn] : [], provider_id: provider || null, removed: drop, relax, ...sortArg } })
       .then(data => { if (live) setState({ loading: false, error: '', unavailable: false, data }) })
@@ -140,7 +142,7 @@ export default function Courses({ params, access }) {
   const d = state.data
   const r = normaliseReply(d, fn)  // s1474: one view of a v1 or v2 reply
   const chips = r ? r.understood : []
-  const exact = r ? r.exact : []
+  const exact = r ? [...r.exact, ...more.items] : []
   const near = r ? r.alternatives : []
   const relaxations = normaliseRelaxations(d)
   const submit = e => { e.preventDefault(); writeHash(text.trim(), { provider, providerName, drop: [], relax: [], sort }) }
@@ -148,6 +150,14 @@ export default function Courses({ params, access }) {
   const clearAll = () => writeHash(q, { provider, providerName, drop: chips.filter(c => c.removable).map(c => c.key), relax, sort })
   const applyRelax = x => writeHash(q, { provider, providerName, drop, relax: [...relax.filter(y => y.key !== x.key), { key: x.key, to: x.to }], sort })
   const chooseSort = code => writeHash(q, { provider, providerName, drop, relax, sort: code })
+  const choose = (u, value) => writeHash(resolveChoice(q, u.word, value), { provider, providerName, drop, relax, sort })
+  function showMore() {
+    setMore(m => ({ ...m, busy: true, error: '' }))
+    const sortArg = sort ? { sort } : {}
+    rpc(fn, { p_args: { q, countries: studyIn ? [studyIn] : [], provider_id: provider || null, removed: drop, relax, ...sortArg, offset: exact.length } })
+      .then(data => { const next = normaliseReply(data, fn); setMore(m => ({ items: [...m.items, ...(next ? next.exact : [])], busy: false, error: '' })) })
+      .catch(e => setMore(m => ({ ...m, busy: false, error: e.message })))
+  }
   const clearProvider = () => writeHash(q, { drop, relax, sort })
   const saveFor = c => ({ canSave, saved: saved.ids.has(c.course_id), busy: saved.busy === c.course_id, onToggle: saved.toggle })
 
@@ -181,7 +191,12 @@ export default function Courses({ params, access }) {
       {!ready && <div className="empty"><strong>Describe the course you want.</strong><p className="muted">Name a level, a place, a budget or a topic, for example “Master of Data Science in Sydney”.</p></div>}
       {ready && state.loading && <p className="muted" role="status">Searching…</p>}
       {r && !state.loading && r.removedKinds.length > 0 && <p className="notice" role="status">{PERSONAL_DETAILS_NOTICE}</p>}
-      {r && !state.loading && r.unresolved.map((u, n) => unresolvedText(u) && <p key={n} className="notice" role="status">{unresolvedText(u)}</p>)}
+      {r && !state.loading && r.unresolved.map((u, n) => unresolvedText(u) && (
+        <div key={n} className="notice" role="status">
+          <p>{unresolvedText(u)}</p>
+          {unresolvedChoices(u).length > 0 && <div className="actions">{unresolvedChoices(u).map(c => <button type="button" key={c.value} className="btn small" onClick={() => choose(u, c.value)}>{c.label}</button>)}</div>}
+        </div>
+      ))}
       {r && !state.loading && (r.statement || r.sorts.length > 0) && (
         <div className="statement-row">
           {r.statement ? <p className="statement">{r.statement}</p> : <span />}
@@ -218,8 +233,11 @@ export default function Courses({ params, access }) {
               <ViewToggle value={view} onChange={setView} />
             </div>
           )}
-          {r.exactTotal > exact.length && exact.length > 0 && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}
+          {r.exactTotal > exact.length && exact.length > 0 && !canShowMore(r, exact.length) && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}
           <Results items={exact} view={view} onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
+          {canShowMore(r, exact.length) && (
+            <div className="actions"><button type="button" className="btn" disabled={more.busy} onClick={showMore}>{more.busy ? 'Loading…' : `Show more (${exact.length} of ${r.exactTotal.toLocaleString('en-AU')} shown)`}</button>{more.error && <span role="alert"> {more.error}</span>}</div>
+          )}
           {near.length > 0 && (
             // s1474 (D-PUX-6): alternatives are always labelled, kept apart from exact matches and collapsed unless the setting says otherwise;
             // each says which of the person's filters it misses

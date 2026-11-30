@@ -14,6 +14,7 @@ export const PERSONAL_DETAILS_NOTICE = 'We left out something that looked like p
 
 const arr = v => (Array.isArray(v) ? v : [])
 const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+export const titleCase = t => String(t || '').replace(/\b([a-z])/g, (_, c) => c.toUpperCase())
 const unmetText = u => (typeof u === 'string' ? u : u?.text || u?.label || u?.key || '')
 
 export function normaliseReply(d, fn = SEARCH_V1) {
@@ -62,7 +63,7 @@ export function normaliseReply(d, fn = SEARCH_V1) {
 export const chipLabel = c => (c?.corrected && c?.from && String(c.from).toLowerCase() !== String(c.label || '').toLowerCase() ? `${c.label} (you typed ${c.from})` : c?.label || '')
 
 // an unresolved word or place: the database's question, never a guess
-const choices = u => [...arr(u?.options), ...arr(u?.candidates)].map(o => (typeof o === 'string' ? o : o?.label || o?.value || '')).filter(Boolean)
+const choices = u => [...arr(u?.options), ...arr(u?.candidates)].map(o => (typeof o === 'string' ? o : o?.label || titleCase(o?.value) || '')).filter(Boolean)
 export const unresolvedText = u => (typeof u === 'string' ? u : u?.text || (u?.word ? `We could not tell what “${u.word}” means${choices(u).length ? `: did you mean ${choices(u).join(' or ')}?` : '.'}` : ''))
 
 // §4.5 rule 2: alternatives shown under their group headings (in the database's order); any course whose group is not named is listed last
@@ -73,3 +74,19 @@ export function groupAlternatives(items, groups) {
   const rest = arr(items).filter(c => !named.some(g => g.key === c.group))
   return rest.length ? [...out, { key: '', label: 'Other courses that miss a filter', count: null, items: rest }] : out
 }
+
+// s1477 (§4.4 and board P2A-4): an unclear word is asked about with the database's candidates as choices; choosing one replaces that word in the
+// typed search (whole word, any case) and searches again. Nothing is chosen for the person.
+const esc = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export function unresolvedChoices(u) {
+  if (!u || typeof u !== 'object' || !u.word) return []
+  return [...arr(u.candidates), ...arr(u.options)].map(o => (typeof o === 'string' ? o : o?.value || o?.label || '')).filter(Boolean).map(v => ({ value: v, label: titleCase(v) }))
+}
+export function resolveChoice(q, word, value) {
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])${esc(word)}(?=$|[^\\p{L}\\p{N}])`, 'iu')
+  return re.test(q) ? q.replace(re, (_, pre) => `${pre}${titleCase(value)}`) : `${q} ${titleCase(value)}`.trim()
+}
+
+// s1477 (§4.5 rule 5): exact matches are paged by the server (v2 takes offset; the reply says how many in all). v1 has no paging.
+export const canShowMore = (r, shown) => Boolean(r && r.version === 'v2' && r.exactTotal > shown)
+
