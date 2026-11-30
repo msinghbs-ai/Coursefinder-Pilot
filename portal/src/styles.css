@@ -260,3 +260,6 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 /* s1475: Clear history with a confirm step (S7c) */
 .clear-history { margin-top:.6rem } .clear-history .confirm { margin-top:.4rem } .clear-history .confirm p { margin:0 0 .5rem }
 .unmet { list-style:none; margin:.3rem 0 0; padding:0; color:#9b1c1c; font-size:.9rem } .alt-group h3 { font-size:1rem; margin:.4rem 0 .5rem }
+/* s1476: the helper line sits on the dark search panel, so it uses the panel's light text (it was the muted ink colour, hard to read); Show and Hide follow the group */
+.hero .search-help { color:rgba(255,255,255,.85) }
+.altbox .when-open { display:none } .altbox[open] .when-open { display:inline } .altbox[open] .when-closed { display:none }

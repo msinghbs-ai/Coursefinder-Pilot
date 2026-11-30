@@ -68,7 +68,7 @@ function CourseCard({ c, near, onOpen, openId, ...save }) {
         </div>
         <div className="badges">
           {c.topic_match && <Pill tone="teal">Topic match{Number.isFinite(score) && score > 0 ? ` ${Math.round(score <= 1 ? score * 100 : score)}%` : ''}</Pill>}
-          {near && c.miss_text && <Pill tone="amber">{c.miss_text}</Pill>}
+          {near && c.miss_text && !(Array.isArray(c.unmet) && c.unmet.length) && <Pill tone="amber">{c.miss_text}</Pill>}
           <IntlBadge c={c} />
         </div>
       </header>
@@ -108,7 +108,7 @@ function Results({ items, view, near, onOpen, openId, saveFor }) {
 }
 
 export default function Courses({ params, access }) {
-  const { studyIn, view, setView, settings } = usePortal()
+  const { studyIn, view, setView, settings, loading: settingsLoading } = usePortal()
   const fn = searchFunction(settings) === SEARCH_V2 ? SEARCH_V2 : FN
   const [openCourse, setOpenCourse] = useState(null)
   const q = params.get('q') || ''
@@ -126,6 +126,8 @@ export default function Courses({ params, access }) {
   const ready = Boolean(q.trim() || provider)
   useEffect(() => {
     if (!ready) { setState({ loading: false, error: '', unavailable: false, data: null }); return undefined }
+    // s1476: wait for the Portal settings, so one search goes to the search they choose (never a v1 call first, which would also skip the S6c guard)
+    if (settingsLoading) return undefined
     let live = true
     setState(s => ({ ...s, loading: true, error: '' }))
     const sortArg = fn === SEARCH_V2 && sort ? { sort } : {}  // v1 takes no sort
@@ -133,7 +135,7 @@ export default function Courses({ params, access }) {
       .then(data => { if (live) setState({ loading: false, error: '', unavailable: false, data }) })
       .catch(e => { if (live) setState({ loading: false, error: e.message, unavailable: e.kind === 'missing', data: null }) })
     return () => { live = false }
-  }, [ready, q, provider, studyIn, drop, relax, fn, sort])
+  }, [ready, q, provider, studyIn, drop, relax, fn, sort, settingsLoading])
 
   const d = state.data
   const r = normaliseReply(d, fn)  // s1474: one view of a v1 or v2 reply
@@ -222,7 +224,7 @@ export default function Courses({ params, access }) {
             // s1474 (D-PUX-6): alternatives are always labelled, kept apart from exact matches and collapsed unless the setting says otherwise;
             // each says which of the person's filters it misses
             <details className="altbox" open={r.alternativesOpen}>
-              <summary><span className="count">Not exact matches: <strong>{r.alternativesTotal}</strong> {r.alternativesTotal === 1 ? 'course misses' : 'courses miss'} one of your filters</span> <span className="btn small">Show</span></summary>
+              <summary><span className="count">Not exact matches: <strong>{r.alternativesTotal}</strong> {r.alternativesTotal === 1 ? 'course misses' : 'courses miss'} one of your filters</span> <span className="btn small"><span className="when-closed">Show</span><span className="when-open">Hide</span></span></summary>
               {groupAlternatives(near, r.groups).map(g => (
                 <div key={g.key || 'rest'} className="alt-group">
                   {g.label && <h3>{g.label}{g.count !== null ? ` (${g.count})` : ''}</h3>}
