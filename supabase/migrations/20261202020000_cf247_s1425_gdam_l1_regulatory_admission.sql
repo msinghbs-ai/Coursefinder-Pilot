@@ -6,8 +6,8 @@
 --      whose currency does not resolve is counted (fee_currency_unresolved) and not written.
 --   2. Provider and course schemes: a record may name its provider_scheme (CA: ircc_dli providers, mtcu courses); without it the course scheme is
 --      used, as before. The course must still belong to the provider the provider code names.
---   3. Search refresh: an applied call that changes anything adds one search.refresh_requests row (one pending at a time), so the website and Zoho
---      read the admitted register facts at the next search refresh.
+--   3. Search refresh: an applied call queues the courses whose current facts or registered fees changed for the scoped search refresh
+--      (search.course_refresh_request_v1, drained every minute by search-course-refresh), so the website and Zoho read the admitted facts.
 --   4. Historical editions: a replayed edition older than one already held never supersedes the newer edition; it is kept as history (superseded,
 --      valid_to = the next edition) and its fees are not rewritten. Only strictly older current rows and fees are superseded. A row is unchanged
 --      when its stored values are the same; its stored content hash is then kept (a replay changes nothing but the verification time).
@@ -25,8 +25,9 @@ begin
   if md5(pg_get_functiondef('public.svc_layer1_apply_course_regulatory_facts(text,uuid,uuid,text,timestamp with time zone,jsonb,boolean)'::regprocedure)) <> 'eb7f2b9ccb5006cc11a25ebd45e1b878' then
     raise exception 'CF-247 s1425: public.svc_layer1_apply_course_regulatory_facts is not the expected live definition (md5 eb7f2b9c)';
   end if;
-  if md5(pg_get_functiondef('security.fee_currency_resolve_v1(uuid,text)'::regprocedure)) is null then
-    raise exception 'CF-247 s1425: security.fee_currency_resolve_v1 is missing';
+  if md5(pg_get_functiondef('security.fee_currency_resolve_v1(uuid,text)'::regprocedure)) is null
+     or md5(pg_get_functiondef('search.course_refresh_request_v1(uuid[],text)'::regprocedure)) is null then
+    raise exception 'CF-247 s1425: security.fee_currency_resolve_v1 or search.course_refresh_request_v1 is missing';
   end if;
 end $g$;
 
@@ -56,7 +57,7 @@ declare
   v_fee_historical int := 0; v_fee_currency_unresolved int := 0;
   v_secondary_field_mapped int := 0; v_secondary_field_unmapped int := 0;
   v_invalid_boolean int := 0; v_invalid_number int := 0; v_invalid_fee int := 0;
-  v_refresh boolean := false;
+  v_refresh boolean := false; v_changed_ids uuid[] := '{}';
 begin
   v_scheme := lower(nullif(btrim(p_registration_scheme), ''));
   if v_scheme is null then raise exception 'registration scheme required'; end if;
@@ -200,6 +201,23 @@ begin
    where g.newer_snapshot_at is null and g.raw_value is not null and g.is_valid and g.currency_code is not null
      and f.source_id = p_source_id and f.basis = 'registered_total_course' and f.source_snapshot_at < p_source_snapshot_at and f.status = 'active';
 
+  -- the courses whose current facts or registered fees this call changes (for the scoped search refresh)
+  v_changed_ids := array(
+    select r.course_id from cf_reg_fact_resolved r
+      left join catalogue.course_regulatory_observations o on o.course_id = r.course_id and o.source_id = p_source_id and o.scheme = v_scheme
+                                                         and o.registration_code = r.course_code and o.source_snapshot_at = p_source_snapshot_at
+     where r.course_id is not null and r.newer_snapshot_at is null
+       and (o.id is null or o.status <> 'current'
+            or (o.vet_national_code, o.dual_qualification, o.foundation_studies, o.work_component, o.work_component_hours_per_week,
+                o.work_component_weeks, o.work_component_total_hours, o.course_language)
+               is distinct from (r.vet_national_code, r.dual_qualification, r.foundation_studies, r.work_component, r.work_component_hours_per_week,
+                r.work_component_weeks, r.work_component_total_hours, r.course_language))
+    union
+    select g.course_id from cf_reg_fee_grid g
+      left join catalogue.course_fees f on f.course_id = g.course_id and f.source_id = p_source_id and f.source_fee_key = g.source_fee_key
+     where g.raw_value is not null and g.is_valid and g.currency_code is not null and g.newer_snapshot_at is null
+       and (f.id is null or f.status <> 'active' or f.amount is distinct from g.amount or f.currency_code is distinct from g.currency_code));
+
   if p_apply then
     -- current path: supersede strictly older current rows, then upsert this edition (stored hash kept when the values are the same)
     update catalogue.course_regulatory_observations o set status = 'superseded', valid_to = p_source_snapshot_at, updated_at = now()
@@ -272,12 +290,10 @@ begin
       evidence_id = excluded.evidence_id, confidence = 1.0, status = 'active', last_verified_at = now(),
       source_snapshot_at = excluded.source_snapshot_at, updated_at = now();
 
-    -- search refresh: one pending request when anything changed (the projection the website and Zoho read)
-    if v_fact_created + v_fact_updated + v_fact_superseded + v_fee_created + v_fee_updated + v_fee_superseded
-       + (v_fact_historical - v_fact_historical_kept) > 0 then
-      insert into search.refresh_requests (requested_by)
-      select 'layer1 regulatory admission'
-       where not exists (select 1 from search.refresh_requests q where q.processed_at is null and q.requested_by = 'layer1 regulatory admission');
+    -- search refresh: the courses whose current facts or fees changed are queued for the scoped search refresh (job search-course-refresh),
+    -- the projection the website and Zoho read; history-only rows change nothing they read
+    if cardinality(v_changed_ids) > 0 then
+      perform search.course_refresh_request_v1(v_changed_ids, 'layer1 regulatory admission');
       v_refresh := true;
     end if;
   end if;
@@ -290,12 +306,13 @@ begin
     'fee_superseded', v_fee_superseded, 'fee_historical', v_fee_historical, 'fee_currency_unresolved', v_fee_currency_unresolved,
     'secondary_field_mapped', v_secondary_field_mapped, 'secondary_field_unmapped', v_secondary_field_unmapped,
     'invalid_boolean_values', v_invalid_boolean, 'invalid_numeric_values', v_invalid_number, 'invalid_fee_values', v_invalid_fee,
-    'search_refresh_requested', v_refresh, 'source_snapshot_at', p_source_snapshot_at);
+    'search_refresh_requested', v_refresh, 'search_refresh_courses', case when p_apply then cardinality(v_changed_ids) else 0 end,
+    'source_snapshot_at', p_source_snapshot_at);
 end
 $function$;
 
 comment on function security.layer1_regulatory_admit_v1(text,uuid,uuid,text,timestamptz,jsonb,boolean) is
-  'CF-247 s1425 (GDAM DW-06.N1): country-neutral L1 regulatory admission of register course facts and registered fees. Lineage: source, evidence, snapshot and scheme:code. Currency resolved, schemes paired, older editions kept as history, search refresh requested; applied only for layer1.regulatory_admission_countries. Called only by postgres-owned functions (public.svc_layer1_apply_course_regulatory_facts).';
+  'CF-247 s1425 (GDAM DW-06.N1): country-neutral L1 regulatory admission of register course facts and registered fees. Lineage: source, evidence, snapshot and scheme:code. Currency resolved, schemes paired, older editions kept as history, changed courses queued for the scoped search refresh; applied only for layer1.regulatory_admission_countries. Called only by postgres-owned functions (public.svc_layer1_apply_course_regulatory_facts).';
 revoke all on function security.layer1_regulatory_admit_v1(text,uuid,uuid,text,timestamptz,jsonb,boolean) from public, anon, authenticated, service_role;
 
 create or replace function public.svc_layer1_apply_course_regulatory_facts(p_country_code text, p_source_id uuid, p_evidence_id uuid, p_registration_scheme text,
