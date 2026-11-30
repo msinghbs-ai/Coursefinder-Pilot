@@ -74,7 +74,8 @@ declare
   v_level_label text; v_level_value text; v_budget numeric; v_budget_cur text; v_cur_sym text; v_fee_year integer;
   v_dur_op text; v_dur_months numeric; v_dur_from text; v_month integer; v_month_year integer; v_month_from text;
   v_itypes text[] := '{}'; v_itype_key text; v_itype_from text; v_prov_ids uuid[] := '{}'; v_prov_label text;
-  v_prog text; v_prog_from text; v_topic text; v_codes text[] := '{}'; v_qtitle text;  -- s1499: course codes typed; the typed text as a title v_words text[] := '{}'; v_left text[];
+  v_prog text; v_prog_from text; v_topic text; v_words text[] := '{}'; v_left text[];
+  v_codes text[] := '{}'; v_qtitle text;  -- s1499: course codes typed; the typed text as a title
   v_city_from text; v_city_corr boolean := false; v_unresolved jsonb := '[]'::jsonb;
   v_alias_it jsonb := coalesce((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'portal_search' and s.key = 'alias_institution_type'), '{}'::jsonb);
   v_alias_mo jsonb := coalesce((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'portal_search' and s.key = 'alias_month'), '{}'::jsonb);
