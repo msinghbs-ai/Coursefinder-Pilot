@@ -92,7 +92,7 @@ test('the module is pure: no network, no model call, no database write', () => {
 })
 
 test('the release registers one native L3 caller that only the database can run, on the existing scheduler', () => {
-  const sql = fs.readFileSync('supabase/migrations/20261203041100_cf247_s1411_native_l3_entry_pdf_module.sql', 'utf8')
+  const sql = fs.readFileSync('supabase/migrations/20261204041100_cf247_s1411_native_l3_entry_pdf_module.sql', 'utf8')
   expect(sql).toMatch(/^-- Replaces: nothing$/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(sql).toContain("security.gdam_entry_matrix_admit_v1(uuid,jsonb)")  // refuses to run before s1403/s1410
