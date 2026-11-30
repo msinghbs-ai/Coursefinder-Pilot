@@ -93,3 +93,15 @@ test('the release registers one native L3 caller that only the database can run,
   expect(sql).toContain("r.content_hash is distinct from r.source_hash")
   expect(sql).not.toMatch(/scholarship_ai_apply|svc_entry_matrix_record\(/)
 })
+
+test('live rehearsal (rolled back): the caller submits a held read bound to its run, once, and refuses every other route', () => {
+  const r = JSON.parse(fs.readFileSync('tests/fixtures/native-l3/s1411-rehearsal.json', 'utf8'))
+  expect(r.run).toBe('46338192317')
+  expect(r.cases.nothing_held.submitted).toBe(0)
+  expect(r.cases.submit.intake).toEqual({ received: 1, refused: [], duplicates: 0 })
+  expect(r.cases.bound_to_run).toEqual({ submitter: 'native-l3-entry-pdf', domain: 'aer', scope: 'provider_minimum', status: 'received', provider_is_tafe: true, url_is_source: true, proof_url_is_source: true, proof_hash_is_stored: true })
+  expect(r.cases.replay.submitted).toBe(0)
+  expect(r.cases.direct_entrypoint_call).toMatch(/^NATIVE_REFUSED/)
+  expect(r.cases.client_roles_cannot_execute).toBe(true)
+  expect(r.cases.stale_stored_copy.skipped_reason).toBe('stored copy changed since the read')
+})
