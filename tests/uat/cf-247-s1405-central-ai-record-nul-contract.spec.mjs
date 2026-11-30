@@ -11,7 +11,7 @@ test('s1405: every central AI record passes through noNul', () => {
   expect(block).toContain('rpc("svc_central_ai_record", { p_queue_id: it.queue_id, p_parsed: null, p_cost: 0, p_error: null, ...noNul(x) })');
   expect(block.match(/rpc\("svc_central_ai_record"/g)).toHaveLength(1);
   expect(ix).toContain('import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";');
-  expect(ix).toContain('const WORKER = "coverage-sweep-worker-v1.0.72";');
+  expect(ix).toContain('const WORKER = "coverage-sweep-worker-v1.0.73";');
 });
 
 test('s1405: noNul removes U+0000 from nested strings and keeps everything else (negative: JSON with \\u0000 is what jsonb refuses)', async () => {
