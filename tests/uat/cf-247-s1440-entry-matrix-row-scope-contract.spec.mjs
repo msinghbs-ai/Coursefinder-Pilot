@@ -1,4 +1,4 @@
-// Guards: CF-247 s1440, PC-20261130-1235-ALL-LANES (S2-AER band s1440-s1449: matrix source identity, country, qualification, scale, level, edition and sibling rejection) and AER v1 correctness: entryMatrixParsed drops a no-level row whose quote merges two requirement cells of one qualification (CIT Country_Equivalents run 2331fd3d), keeps the single-level rows, keeps distinct regular and advanced course values apart (Newcastle 095149D IB 28 / 0100474 IB 39) and keeps the existing country, scale, value, quote and edition guards
+// Guards: CF-247 s1440, PC-20261130-1235-ALL-LANES (S2-AER band s1440-s1449: matrix source identity, country, qualification, scale, level, edition and sibling rejection) and AER v1 correctness: entryMatrixParsed drops a no-level row whose quote merges two requirement cells of one qualification (CIT Country_Equivalents run 2331fd3d), leaves out a value printed as a count of passes or grades (count_not_score), keeps the single-level rows, keeps distinct regular and advanced course values apart (Newcastle 095149D IB 28 / 0100474 IB 39) and keeps the existing country, scale, value, quote and edition guards
 // s1440: supabase/functions/coverage-sweep/entry.ts entryMatrixParsed. The page lines are the cells the model was given; every quote is checked against them.
 import { test, expect } from '@playwright/test'
 import { entryMatrixParsed } from '../../supabase/functions/coverage-sweep/entry.ts'
@@ -62,4 +62,17 @@ test('existing guards still hold: unknown country, value with no scale, quote no
   const r = entryMatrixParsed(a, page, [], { qualifications: QUALS })
   expect(r.rows.map((x) => [x.country_code, x.min_value, x.grade_scale])).toEqual([['IN', 65, 'percentage']])
   expect(r.dropped.map((d) => d.reason)).toEqual(['unknown_country', 'value_without_scale', 'quote_not_on_page'])
+})
+
+test('a count is not a score: CIT "GCE A-Levels (3 passes)" and "High School Certificate (4 C Grades)" keep their minimum but lose the value; "average of 60%" keeps 60', () => {
+  const page = 'Sri Lanka | GCE A-Levels (3 passes)\nPapua New Guinea | High School Certificate (4 C Grades)\nNepal | Higher Secondary Education Board Certificate (Year 12) with an average grade of 60% in the final 2 year'
+  const a = { rows: [
+    row({ country_code: 'LK', country_name: 'Sri Lanka', study_level: 'ACT YEAR 12 EQUIVALENT', qualification_name: 'GCE A-Levels (3 passes)', min_grade: '3 passes', min_value: 3, grade_scale: 'points', quote: 'Sri Lanka | GCE A-Levels (3 passes)' }),
+    row({ country_code: 'PG', country_name: 'Papua New Guinea', study_level: 'ACT YEAR 12 EQUIVALENT', qualification_name: 'High School Certificate (4 C Grades)', min_grade: '4 C Grades', min_value: 4, grade_scale: 'letter', quote: 'Papua New Guinea | High School Certificate (4 C Grades)' }),
+    row({ country_code: 'NP', country_name: 'Nepal', study_level: 'ACT YEAR 12 EQUIVALENT', qualification_name: 'Higher Secondary Education Board Certificate (Year 12)', min_grade: 'average grade of 60% in the final 2 year', min_value: 60, grade_scale: 'percentage', quote: 'Nepal | Higher Secondary Education Board Certificate (Year 12) with an average grade of 60% in the final 2 year' }),
+  ] }
+  const r = entryMatrixParsed(a, page, [], { qualifications: QUALS })
+  expect(r.dropped).toEqual([])
+  expect(r.rows.map((x) => [x.country_code, x.min_value, x.min_grade, x.conditions.value_removed?.reason ?? null])).toEqual([
+    ['LK', null, '3 passes', 'count_not_score'], ['PG', null, '4 C Grades', 'count_not_score'], ['NP', 60, 'average grade of 60% in the final 2 year', null]])
 })
