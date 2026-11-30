@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const m = fs.readFileSync('supabase/migrations/20261206042000_cf247_s1481_portal_activity_limit_clear.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261207042000_cf247_s1481_portal_activity_limit_clear.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 
 test('the setting follows G2 and the migration adds no job, table or row removal of its own', () => {
