@@ -15,7 +15,7 @@
 --     refused; a decided item (approved, edited, rejected, superseded, returned) is never decided again;
 --   * the actor is the session actor (auth.uid()) the native module set; the adapter never supplies one.
 -- Needs s1398 (pipeline.native_intake_modules). No new table, job, lock or approval; no existing decision is changed.
--- Also: security.native_caller_frame_v1(context, self), the shared call-stack reader (S1 may adopt it in the s1398 boundary in its own release).
+-- Also: security.native_caller_frame_v1(context, self), the call-stack reader, by the same rule as the s1400 entrypoint.
 -- Replaces: nothing
 -- Retires: nothing
 -- Consumer API: no frozen object changes.
@@ -34,31 +34,34 @@ create temporary table s1426_guard on commit drop as
   select (select count(*) from cron.job where active) cron_before, (select count(*) from pipeline.manual_locks) locks_before,
          md5(pg_get_functiondef('security.layer4_review_decide_impl(uuid,text,text,jsonb)'::regprocedure)) writer_md5;
 
--- The calling function of a native boundary, read from the server call stack (PG_CONTEXT). Rolled-back probe 46337213956: a simple assignment
--- (r := f(...)) and RETURN f(...) add no frame between the callee and its caller; PERFORM and SELECT ... INTO add one 'SQL statement "..."' frame;
--- a call whose text spans several lines adds a multi-line statement frame. The caller is therefore the line right after the callee's own frame, or
--- the line after one single-line statement frame. Anything else (a multi-line statement, which is where a forged frame line could be placed, or an
--- unexpected shape) returns null and the boundary refuses: modules write the boundary call on one line.
+-- The calling function of a native boundary, read from the server call stack (PG_CONTEXT), by the same rule as the DW-19.N1 entrypoint (s1400,
+-- Pilot #1802): the caller is the first function frame after the callee's own; statement frames (an assignment, PERFORM, SELECT INTO or EXECUTE,
+-- whose quoted text may run over several lines) are skipped; a SQL function frame first is refused (a SQL wrapper is not a module).
+-- Measured in rolled-back probes 46337213956 and 46337524686: a simple assignment and RETURN add no frame; PERFORM and SELECT INTO add a
+-- single-line 'SQL statement "..."' frame; a call over several lines adds a multi-line statement frame. Residual (as recorded in the DW-19.N1
+-- contract): statement text is not escaped by PostgreSQL, so code that can already create SECURITY DEFINER functions in schema security could forge
+-- a frame; no client role can call either boundary.
 create function security.native_caller_frame_v1(p_ctx text, p_self regprocedure)
 returns text language plpgsql stable
 set search_path = ''
 as $function$
-declare l text[] := string_to_array(coalesce(p_ctx, ''), E'\n'); v_self text := p_self::text; v_line text;
+declare l text[] := string_to_array(coalesce(p_ctx, ''), E'\n'); v_self text := p_self::text; v_i int; v_inq boolean := false; v_line text;
 begin
   if coalesce(l[1], '') not like ('PL/pgSQL function ' || v_self || ' line % at %') then return null; end if;
-  if coalesce(l[2], '') like 'PL/pgSQL function % line % at %' then
-    v_line := l[2];
-  elsif coalesce(l[2], '') ~ '^(SQL statement|PL/pgSQL assignment|PL/pgSQL expression|SQL expression) ".*"$'
-        and coalesce(l[3], '') like 'PL/pgSQL function % line % at %' then
-    v_line := l[3];
-  else
-    return null;
-  end if;
+  for v_i in 2 .. coalesce(array_length(l, 1), 0) loop
+    if v_inq then
+      if l[v_i] like '%"' then v_inq := false; end if;
+      continue;
+    end if;
+    if l[v_i] like 'PL/pgSQL function %' or l[v_i] like 'SQL function %' then v_line := l[v_i]; exit; end if;
+    if l[v_i] ~ '^(PL/pgSQL assignment|SQL statement|PL/pgSQL expression|SQL expression) "' and l[v_i] !~ '"$' then v_inq := true; end if;
+  end loop;
+  if v_line is null or v_line not like 'PL/pgSQL function %' then return null; end if;
   return substring(v_line from '^PL/pgSQL function (.+) line [0-9]+ at [A-Za-z ]+$');
 end
 $function$;
 comment on function security.native_caller_frame_v1(text, regprocedure) is
-  'CF-247 s1426 (GDAM): the function that called p_self, read from a PG_CONTEXT taken inside p_self. Accepts the direct frame or one single-line statement frame (PERFORM, SELECT INTO); returns null for any other shape, so a native boundary fails closed. Shared helper offered to the DW-19.N1 boundary (s1398).';
+  'CF-247 s1426 (GDAM): the function that called p_self, read from a PG_CONTEXT taken inside p_self. Same rule as the DW-19.N1 entrypoint (s1400): the first function frame after p_self, statement frames skipped; null when it is a SQL function or cannot be read, so the boundary refuses.';
 revoke all on function security.native_caller_frame_v1(text, regprocedure) from public, anon, authenticated, service_role;
 
 create function security.gdam_l4_decision_admit_v1(p_review_item_id uuid, p_action text, p_reason text, p_final_value jsonb, p_provenance jsonb)
@@ -77,7 +80,7 @@ begin
   get diagnostics v_ctx = pg_context;
   v_caller := security.native_caller_frame_v1(v_ctx, 'security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)'::regprocedure);
   if v_caller is null then
-    raise exception 'NATIVE_REFUSED: the calling module could not be proved from the call stack (write the call on one line)' using errcode = '42501';
+    raise exception 'NATIVE_REFUSED: the calling module could not be proved from the call stack' using errcode = '42501';
   end if;
   select * into m from pipeline.native_intake_modules x
    where x.layer = 'l4' and x.enabled and 'l4_decision' = any (x.domains) and x.caller_proc = v_caller
