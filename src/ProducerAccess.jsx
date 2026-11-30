@@ -1,4 +1,4 @@
-// CF-247 s1492 (Platform Admin 30 Nov 2026 23:3x AEDT, Admin #1293 comment 7278535643): Producer access, Platform Admin (rank 6) only. Lists every producer
+// CF-247 s1492 (Platform Admin 30 Nov 2026 23:3x AEDT, Admin issue 1293, comment 7278535643): Producer access, Platform Admin (rank 6) only. Lists every producer
 // capability from public.admin_data_intake_capabilities_v1 (state, scope, uses, rotation; never a token or its hash), issues one through the existing
 // public.admin_data_intake_capability_issue_v3 (DOT: issue_v2, the route that function itself accepts) and revokes through
 // public.admin_data_intake_capability_revoke_v1, each with a reason. A new token is shown once on this screen, kept only in this component's memory
