@@ -133,6 +133,9 @@ export function detRead(text: string, options: { scoped?: boolean } = {}): DetRe
       if (!q || !text.includes(q)) continue  // the quote must be on the page word for word
       // v1.4 (s1009): a maximum or an "up to" figure ("Up to a maximum international ATAR of 99.95") is never a minimum
       if (/\b(?:maximum|up to|max\.)/i.test(q)) continue
+      // s1441 (S2-AER, PC-20261130-1621-ORDERED-OUTCOME; Newcastle 0100472 e40af1f6, 095149D 9446f6a9, 41 proposed rows): a figure in a sentence that offers a
+      // scholarship, bursary, prize or grant ("base ATAR of 95+? You could be eligible for a $5,000 scholarship") is that award's condition, never the course's entry minimum
+      if (/\b(?:scholarships?|bursar(?:y|ies)|prizes?|grants?)\b/i.test(q)) continue
       // v1.4 (s1009): the quote carries the value it gives (never a value read from words outside its own quote)
       const vals = Object.entries(value).filter(([k, v]) => k !== "basis" && (typeof v === "number" || typeof v === "string")).map(([, v]) => String(v))
       if (vals.length && !vals.some((v) => q.includes(v))) continue
