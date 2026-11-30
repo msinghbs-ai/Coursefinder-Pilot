@@ -30,7 +30,7 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
 on conflict do nothing;
 
 create or replace function security.portal_activity_trim_v1(p_uid uuid)
-returns integer language plpgsql security definer set search_path = '' as $f$
+returns integer language plpgsql security definer set search_path = '' as $function$
 declare
   v_max integer := greatest(coalesce(security.portal_setting_v1('activity_max_rows_per_person'), 200), 1);  -- fixed: the setting's own default
   v_lock integer := greatest(coalesce(security.portal_setting_v1('edit_lock_minutes'), 15), 1);  -- fixed: the setting's own default
@@ -42,12 +42,12 @@ begin
    where a.user_id = p_uid and a.kind = o.kind and a.ref = o.ref and a.seen_at <= now() - make_interval(mins => v_lock);
   get diagnostics v_n = row_count;
   return v_n;
-end $f$;
+end $function$;
 comment on function security.portal_activity_trim_v1(uuid) is 'CF-247 s1481 (S7c): removes one person''s oldest Portal activity rows beyond portal.activity_max_rows_per_person, never a row seen within portal.edit_lock_minutes; called after each activity write. Granted to nobody.';
 revoke all on function security.portal_activity_trim_v1(uuid) from public, anon, authenticated;
 
 create or replace function public.portal_activity_clear_v1()
-returns jsonb language plpgsql security definer set search_path = '' as $f$
+returns jsonb language plpgsql security definer set search_path = '' as $function$
 declare
   v_uid uuid := auth.uid(); v_lock integer; v_n integer;
 begin
@@ -59,7 +59,7 @@ begin
   insert into pipeline.admin_control_events (area, action, target, detail, actor)
   values ('portal_activity', 'cleared', null, jsonb_build_object('removed', v_n), v_uid);
   return jsonb_build_object('removed', v_n);
-end $f$;
+end $function$;
 comment on function public.portal_activity_clear_v1() is 'CF-247 s1481 (S7c): Clear history. Removes the signed-in person''s Portal activity rows except proposal opens inside portal.edit_lock_minutes; returns {removed}; one admin_control_events row with the count only.';
 revoke all on function public.portal_activity_clear_v1() from public, anon;
 grant execute on function public.portal_activity_clear_v1() to authenticated;

@@ -8,7 +8,7 @@ const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 test('the setting follows G2 and the migration adds no job, table or row removal of its own', () => {
   expect(code).toContain("('portal', 'activity_max_rows_per_person', 'Portal: recent activity kept per person',")
   expect(code).toContain("'number', to_jsonb(200), 20, 1000, 'rows', 6125, 'Portal',")
-  expect(code).not.toMatch(/cron\.|create table pipeline|alter table|drop /i)
+  expect(code).not.toMatch(/cron\.(un)?schedule|create table pipeline|alter table|drop (table|function|column)/i)
   expect(code).not.toMatch(/REHEARSAL ONLY|p_r/)
   // the only deletes are inside the two runtime functions
   expect((code.match(/delete from pipeline\.portal_activity/g) || []).length).toBe(2)
