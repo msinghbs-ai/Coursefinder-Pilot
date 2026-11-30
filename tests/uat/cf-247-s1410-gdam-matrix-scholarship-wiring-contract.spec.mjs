@@ -28,7 +28,8 @@ test('the new branches call the s1403 adapters and keep the verification record'
 })
 
 test('end-to-end live rehearsal (rolled back) through the real submit and record functions', () => {
-  expect(fx.run).toBe('46332672531')
+  expect(fx.run).toBe('46337338119')
+  expect(fx.native_identity.spoof_refused).toBe(true)
   expect(fx.submit).toEqual({ received: 2, refused: ['tafe-nocourse: an academic entry candidate names its course (a provider entry matrix is scope provider_minimum)'] })
   expect(fx.record_matrix.status).toBe('proposed')
   expect(fx.record_matrix.writer).toBe('public.svc_entry_matrix_record')
