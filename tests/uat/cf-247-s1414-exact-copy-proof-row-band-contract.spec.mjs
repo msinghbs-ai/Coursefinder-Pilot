@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const SQL = fs.readFileSync('supabase/migrations/20261203042000_cf247_s1414_exact_copy_proof_and_row_band.sql', 'utf8')
+const SQL = fs.readFileSync('supabase/migrations/20261204042000_cf247_s1414_exact_copy_proof_and_row_band.sql', 'utf8')
 const IX = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
 
 test('the lease gives the named copy or none, guarded on the post-s1413 definition', () => {
