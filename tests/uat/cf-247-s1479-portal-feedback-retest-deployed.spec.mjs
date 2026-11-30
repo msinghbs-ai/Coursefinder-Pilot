@@ -124,6 +124,31 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
     expect(found, 'La Trobe Master of Data Science (092396B or 119511M) under the Master filter').toBe(true)
   })
 
+  test('FB-7.C07-03, C08-04, C09-04: with Requirement = Academic only, each listed course shows its academic entry (reproduction, evidence)', async ({ page }, info) => {
+    await signedIn(page, 'entry-requirements')
+    const has = page.locator('label.field', { hasText: 'Requirement' }).locator('select')
+    await has.selectOption('academic')
+    const input = page.locator('input[aria-label="Provider or course"]')
+    const lines = []
+    let withoutAcademic = 0
+    for (const q of ['La Trobe College', 'SAIBT', 'Data Science']) {
+      const answered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_aer_list_v1\b/.test(r.url()) && (r.request().postData() || '').includes(q), { timeout: 60_000 })
+      await input.fill(q)
+      await answered
+      await expect(page.locator('article.card.course, .empty, .list').first()).toBeVisible({ timeout: 45_000 })
+      const cards = page.locator('article.card.course')
+      const n = Math.min(await cards.count(), 12)
+      for (let i = 0; i < n; i++) {
+        const card = cards.nth(i)
+        const title = (await card.locator('h3').innerText()).trim()
+        const acad = (await card.locator('.er-col', { has: page.locator('h4', { hasText: 'Academic entry' }) }).allInnerTexts()).join(' ').replace(/\s+/g, ' ').replace(/^Academic entry\s*/, '')
+        if (!acad) withoutAcademic++
+        lines.push(`"${q}" | ${title} | academic: ${acad.slice(0, 160) || '(no academic line on the card)'}${/not published/i.test(acad) ? ' [NOT PUBLISHED]' : ''}`)
+      }
+    }
+    await evidence(info, 'FB-7.C07-03_C08-04_C09-04', `${lines.join('\n')}\ncards with no academic line under "Academic only": ${withoutAcademic}`)
+  })
+
   test('FB-3.3-01: Saved courses opens with its compare table or its empty state', async ({ page }, info) => {
     await signedIn(page, 'saved')
     const any = page.locator('table, .compare, .empty, article.card.course, .notice').first()
