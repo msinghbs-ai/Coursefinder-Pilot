@@ -259,3 +259,4 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 .altbox[open] > summary { margin-bottom:.6rem }
 /* s1475: Clear history with a confirm step (S7c) */
 .clear-history { margin-top:.6rem } .clear-history .confirm { margin-top:.4rem } .clear-history .confirm p { margin:0 0 .5rem }
+.unmet { list-style:none; margin:.3rem 0 0; padding:0; color:#9b1c1c; font-size:.9rem } .alt-group h3 { font-size:1rem; margin:.4rem 0 .5rem }
