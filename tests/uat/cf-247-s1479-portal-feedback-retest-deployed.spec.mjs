@@ -74,7 +74,8 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
   test('FB-5.1-01: a fee on a card says it is per year and names its year', async ({ page }, info) => {
     await signedIn(page)
     await search(page, 'Bachelor of Nursing Melbourne')
-    const notes = await page.locator('article.card.course .fee-line').allInnerTexts()
+    // s1499: the fee lines a person sees (v2 keeps alternatives in a closed box, whose hidden cards read as empty text)
+    const notes = await page.locator('article.card.course .fee-line:visible').allInnerTexts()
     expect(notes.length, 'cards with a fee').toBeGreaterThan(0)
     for (const n of notes) expect(n, `fee line "${n}"`).toMatch(/per year/)
     const withYear = notes.filter(n => /\b20\d{2} fee\b/.test(n)).length
