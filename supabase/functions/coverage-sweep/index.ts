@@ -4157,6 +4157,11 @@ async function handle(req: Request): Promise<Response> {
         if (Date.now() - t0 > BUDGET_MS) break;  // the item stays leased and is leased again after the lease timer
         const proofs: unknown[] = [];
         for (const p of (Array.isArray(it.proofs) ? it.proofs : [])) {
+          // s1414 (S2-Build, PC-20261130-1406-ALL-LANES: no newest-copy substitution): a proof that names its stored copy (sha256) is proved on exactly that
+          // copy or not at all. The lease gives only the copy with that content hash; with none, the page is never read directly here (a direct read makes a
+          // new copy, the substitution this prevents), and a copy whose hash differs is refused as a second check.
+          if (p.sha256 && !p.storage_path) { proofs.push({ i: p.i, found: false, reason: "named_copy_not_held" }); continue }
+          if (p.sha256 && p.content_hash && String(p.content_hash) !== String(p.sha256)) { proofs.push({ i: p.i, found: false, reason: "stored_copy_hash_differs" }); continue }
           if (!p.storage_path && !(Number(lease?.fetch_on) >= 1 && /^https:\/\//.test(String(p.url || "")))) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy" }); continue }
           try {
             // no stored copy inside the freshness period: one plain read of the page (robots.txt respected, no Firecrawl, $0), once per address in
