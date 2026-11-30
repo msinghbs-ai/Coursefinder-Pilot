@@ -5,7 +5,7 @@ import { rpc } from '../lib/api.js'
 import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
 import { dateText, stateShort, money, NOT_RECORDED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
-import { Pill, Select, MarketOptions } from './ui.jsx'
+import { Pill, Select, MarketOptions, PinCountry } from './ui.jsx'
 
 // Course details (Courses, Saved courses, Entry Requirements). Since s1222 it opens in the right-hand drawer (DetailDrawer.jsx), and
 // it reads the course when it is opened. "Not recorded" is said here, inside the details, never on the concise cards.
@@ -126,6 +126,7 @@ function EntrySection({ body, market, markets, priority, setMarket, marketName }
         <option value="">Not chosen</option>
         <MarketOptions markets={markets} priority={priority} />
       </Select>
+      <PinCountry code={market} />
       {market && state.loading && <p className="muted" role="status">Loading the requirements for {marketName || 'that country'}…</p>}
       {market && state.error && <div className="notice bad" role="alert">{state.error}</div>}
       {market && !state.loading && !state.error && state.countryRows === 0 && (

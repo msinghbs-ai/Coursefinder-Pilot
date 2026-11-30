@@ -27,12 +27,12 @@ test('one annual fee: the current Melbourne year first, then the nearest later y
   expect(fn).not.toMatch(/\b20(2[5-9]|3\d)\b/)
 })
 
-test('student-country lists: priority countries first from the setting, a divider, then A to Z; none written into a screen', async () => {
+test('student-country lists: the quick-select countries first, a divider, then every country A to Z (s1471 S7a: the quick-select ones keep their place too); none written into a screen', async () => {
   const { orderMarkets } = await import('../../portal/src/lib/markets.js')
   const list = [{ code: 'AU', name: 'Australia' }, { code: 'NP', name: 'Nepal' }, { code: 'BD', name: 'Bangladesh' }, { code: 'IN', name: 'India' }]
   const r = orderMarkets(list, ['IN', 'NP'])
   expect(r.pinned.map(m => m.code)).toEqual(['IN', 'NP'])
-  expect(r.rest.map(m => m.code)).toEqual(['AU', 'BD'])
+  expect(r.all.map(m => m.code)).toEqual(['AU', 'BD', 'IN', 'NP'])  // s1471 (FB-8A.02): Nepal is also in its A to Z place
   expect(orderMarkets(list, []).pinned).toEqual([])
   expect(orderMarkets(list, ['zz', 'np']).pinned.map(m => m.code)).toEqual(['NP'])
   const portal = read(`${SRC}/lib/portal.jsx`)

@@ -62,15 +62,33 @@ export function ShowMore({ shown, total, loading, onClick, noun }) {
 
 export const Count = ({ n, children }) => <p className="count"><strong>{Number(n).toLocaleString('en-AU')}</strong> {children}</p>
 
-// s1222: a student-country list with the priority countries first (portal.priority_source_countries), a divider, then the rest A to Z.
+// s1222, s1471 (S7a): a student-country list: the quick-select row (portal_context_v1: pins, then portal.priority_source_countries), a divider, then every
+// country A to Z with the quick-select ones also kept in their place (FB-8A.02).
 export function MarketOptions({ markets, priority }) {
-  const { pinned, rest } = orderMarkets(markets, priority)
+  const { pinned, all } = orderMarkets(markets, priority)
   return (
     <>
       {pinned.map(m => <option key={`p-${m.code}`} value={m.code}>{m.name}</option>)}
-      {pinned.length > 0 && rest.length > 0 && <option disabled value="__divider">──────────</option>}
-      {rest.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
+      {pinned.length > 0 && all.length > 0 && <option disabled value="__divider">──────────</option>}
+      {all.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
     </>
+  )
+}
+
+// s1471 (S7a): pin or unpin the chosen student country (kept on the server, so it follows the person to another browser)
+export function PinCountry({ code }) {
+  const { pins, togglePin, quickMax } = usePortal()
+  const c = String(code || '').toUpperCase()
+  const [err, setErr] = React.useState('')
+  if (!c || c === '__DIVIDER' || !togglePin) return null
+  const on = (pins || []).includes(c)
+  return (
+    <span className="pin-country">
+      <button type="button" className="btn ghost small" aria-pressed={on} onClick={() => togglePin(c).then(() => setErr('')).catch(e => setErr(e.message))}>
+        {on ? 'Unpin' : 'Pin'}
+      </button>
+      {err && <span role="alert" className="muted small"> {err}{quickMax ? ` (at most ${quickMax})` : ''}</span>}
+    </span>
   )
 }
 

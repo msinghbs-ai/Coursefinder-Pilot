@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { usePortal, usePagedList, useDebounced } from '../lib/portal.jsx'
 import { initials, stateShort } from '../lib/format.js'
-import { PageHead, StudyInBar, PillGroup, Select, LoadState, ShowMore, Count, Pill, MarketOptions } from '../components/ui.jsx'
+import { PageHead, StudyInBar, PillGroup, Select, LoadState, ShowMore, Count, Pill, MarketOptions, PinCountry } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 
 const ROUTE_WORDS = {
@@ -87,6 +87,7 @@ export default function Providers() {
             <option value="">Not chosen</option>
             <MarketOptions markets={markets} priority={priority} />
           </Select>
+          <PinCountry code={market} />
         </div>
       </section>
       <LoadState loading={list.loading && !list.items.length} error={list.error} unavailable={list.unavailable} onRetry={list.retry} what="providers" />

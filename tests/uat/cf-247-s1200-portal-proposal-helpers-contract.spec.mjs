@@ -52,8 +52,10 @@ test('validation reads its limits from the server and holds none of its own', as
   expect(validateProposal(p, {}).join(' ')).toMatch(/given name/i)
 })
 
-test('whenText speaks Melbourne time in plain words', async () => {
+test('whenText speaks the display time zone in plain words (Melbourne here; s1471 S6a makes the zone the person\'s own)', async () => {
   const { whenText } = await P()
+  const { setDisplayZone } = await import('../../portal/src/lib/time.js')
+  setDisplayZone('Australia/Melbourne')
   const now = new Date('2026-11-26T01:00:00Z') // 12:00 pm Melbourne
   expect(whenText('2026-11-25T22:41:00Z', now)).toMatch(/^today, 9:41 am$/)
   expect(whenText('2026-11-25T06:02:00Z', now)).toMatch(/^yesterday, /)

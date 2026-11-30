@@ -1,3 +1,4 @@
+import { displayZone } from './time.js'  // s1471 S6a
 // Plain-language formatting. A value the platform does not hold is "Not recorded"; a value the provider does not state is
 // "Not published". The two are never mixed (design decisions, 25 Nov 2026).
 export const NOT_RECORDED = 'Not recorded'
@@ -48,9 +49,10 @@ const dateParts = (iso, timeZone) => {
   return Number.isNaN(d.getTime()) ? null : { d, timeZone: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? 'UTC' : timeZone }
 }
 
+// s1471 (S6a): an instant follows the person's display time zone (lib/time.js); a calendar date (YYYY-MM-DD) is never converted
 export function dateText(iso, precision) {
   if (!iso) return null
-  const p = dateParts(iso, 'Australia/Melbourne')
+  const p = dateParts(iso, displayZone())
   if (!p) return null
   const fmt = opts => new Intl.DateTimeFormat('en-AU', { timeZone: p.timeZone, ...opts }).format(p.d)
   const kind = String(precision || 'day').toLowerCase()

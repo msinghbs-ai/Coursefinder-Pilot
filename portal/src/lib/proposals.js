@@ -1,3 +1,4 @@
+import { displayZone, instantText, zoneDay } from './time.js'  // s1471 S6a
 // Student proposals: pure helpers (no browser, network or database code), so a spec can run them directly.
 // The contract these helpers expect is in the portal design document ("Release 2 contract: student proposals").
 import { money, durationText, durationInYears, dateText, NOT_RECORDED } from './format.js'
@@ -110,10 +111,9 @@ export function validateProposal(p, limits = {}) {
   return out
 }
 
-// Melbourne time, as the counsellors read it.
-const MEL = 'Australia/Melbourne'
-const melDay = d => new Intl.DateTimeFormat('en-CA', { timeZone: MEL, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
-const clock = d => new Intl.DateTimeFormat('en-AU', { timeZone: MEL, hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/\s?(am|pm)$/i, (_, x) => ` ${x.toLowerCase()}`)
+// s1471 (S6a): save times in the person's display time zone (lib/time.js)
+const melDay = d => zoneDay(d)
+const clock = d => instantText(d, displayZone(), 'time')
 
 export function whenText(iso, now = new Date()) {
   if (!iso) return null
