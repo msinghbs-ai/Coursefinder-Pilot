@@ -31,31 +31,36 @@ test.describe('Portal rank-2 feedback journey on the live Portal @deployed', () 
   for (const c of FIX.cases) {
     test(`${c.id}: ${c.title} (${c.code}) shows its course and corrected values in Course details`, async ({ page }, info) => {
       await portalSignIn(page)
-      await page.goto(`${PORTAL}/#/courses?${new URLSearchParams({ q: c.query, provider: c.provider_id, providerName: c.provider_name })}`)
-      const card = page.locator('article.card.course').filter({ has: page.locator('h3', { hasText: new RegExp(`^${c.title}$`, 'i') }) })
-      await expect(card.first()).toBeVisible({ timeout: 60_000 })
-      // open each matching card until the one with this course code is found (a title can repeat across providers)
       let found = false
       const seen = []
-      const n = await card.count()
-      for (let i = 0; i < n && !found; i++) {
-        await card.nth(i).getByRole('button', { name: 'Course details' }).click()
-        const region = page.locator('[role="region"][aria-label="Course details"]').last()
-        await expect(region).toBeVisible({ timeout: 30_000 })
-        // Course details loads after the drawer opens: wait for this course's code, or for the drawer to settle on another course
-        const hasCode = await region.getByText(c.code, { exact: false }).first().waitFor({ timeout: 20_000 }).then(() => true).catch(() => false)
-        seen.push(((await card.nth(i).innerText()).split('\n').slice(0, 3).join(' | ')) + (hasCode ? ' [code found]' : ''))
-        if (hasCode) {
-          found = true
-          const english = region.locator('section.d-sec', { has: page.locator('h4', { hasText: 'English language requirements' }) })
-          const text = (await english.innerText().catch(() => '')).replace(/\s+/g, ' ')
-          for (const v of c.english) expect(text, `${c.id}: English requirements show ${v}`).toContain(v)
-          const dir = path.resolve('uat-artifacts'); fs.mkdirSync(dir, { recursive: true })
-          fs.writeFileSync(path.join(dir, `s1409-${info.project.name}-${c.id}.txt`), `${c.id} ${c.code}\n${text}\n`)
-          await page.screenshot({ path: path.join(dir, `s1409-${info.project.name}-${c.id}.png`), fullPage: false })
-          await info.attach(`${c.id}-english`, { body: text, contentType: 'text/plain' })
-        } else {
-          await page.keyboard.press('Escape')
+      // first the title, then the course code (a provider can list many courses whose titles start the same; the title search ranks them)
+      for (const q of [c.query, c.code]) {
+        if (found) break
+        await page.goto(`${PORTAL}/#/courses?${new URLSearchParams({ q, provider: c.provider_id, providerName: c.provider_name })}`)
+        const anyCard = page.locator('article.card.course').first()
+        if (!(await anyCard.waitFor({ timeout: 45_000 }).then(() => true).catch(() => false))) { seen.push(`"${q}": no cards`); continue }
+        const card = page.locator('article.card.course').filter({ has: page.locator('h3', { hasText: new RegExp(`^${c.title}$`, 'i') }) })
+        const n = await card.count()
+        if (!n) { seen.push(`"${q}": no card titled ${c.title}; first: ${(await anyCard.locator('h3').innerText().catch(() => ''))}`); continue }
+        for (let i = 0; i < n && !found; i++) {
+          await card.nth(i).getByRole('button', { name: 'Course details' }).click()
+          const region = page.locator('[role="region"][aria-label="Course details"]').last()
+          await expect(region).toBeVisible({ timeout: 30_000 })
+          // Course details loads after the drawer opens: wait for this course's code, or for the drawer to settle on another course
+          const hasCode = await region.getByText(c.code, { exact: false }).first().waitFor({ timeout: 20_000 }).then(() => true).catch(() => false)
+          seen.push(`"${q}": ` + ((await card.nth(i).innerText()).split('\n').slice(0, 3).join(' | ')) + (hasCode ? ' [code found]' : ''))
+          if (hasCode) {
+            found = true
+            const english = region.locator('section.d-sec', { has: page.locator('h4', { hasText: 'English language requirements' }) })
+            const text = (await english.innerText().catch(() => '')).replace(/\s+/g, ' ')
+            for (const v of c.english) expect(text, `${c.id}: English requirements show ${v}`).toContain(v)
+            const dir = path.resolve('uat-artifacts'); fs.mkdirSync(dir, { recursive: true })
+            fs.writeFileSync(path.join(dir, `s1409-${info.project.name}-${c.id}.txt`), `${c.id} ${c.code} (search "${q}")\n${text}\n`)
+            await page.screenshot({ path: path.join(dir, `s1409-${info.project.name}-${c.id}.png`), fullPage: false })
+            await info.attach(`${c.id}-english`, { body: text, contentType: 'text/plain' })
+          } else {
+            await page.keyboard.press('Escape')
+          }
         }
       }
       await info.attach(`${c.id}-cards`, { body: seen.join('\n'), contentType: 'text/plain' })
