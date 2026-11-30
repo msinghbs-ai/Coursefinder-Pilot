@@ -1,14 +1,47 @@
 {
  "guards": "CF-247 s1411 PC-20261130-NATIVE-GDAM DW-04.N2",
- "run": "46338192317",
- "note": "Pilot Actions db-migration-dry-run rehearsal on probe branch s2b-s1411-head-probe (30 Nov 2026): s1403, s1410 and s1411 in one rolled-back file on live head 20261202031000. A held native L3 read on TAFE NSW run 79797300 (stored copy of source 7bdad32f) was set up inside the transaction with a candidate naming a wrong provider, URL and hash.",
+ "run": "46351994440",
+ "note": "Pilot Actions db-migration-dry-run exact-head rehearsal on probe branch s2b-s1411-head2-probe (30 Nov 2026 15:15 AEDT): s1411 at 20261203041100 alone on live head 20261202080000 (s1403 and s1410 live), rolled back. A held native L3 read on TAFE NSW run 79797300 (stored copy of source 7bdad32f) was set up inside the transaction with the worker reason \"held_unparsed: native L3 candidate: ...\" and a candidate naming a wrong provider, URL and hash. First rehearsal 46338192317 on head 20261202031000 (with s1403 and s1410 in the same file).",
  "cases": {
-  "nothing_held": {"submitted": 0, "skipped": []},
-  "submit": {"submitted": 1, "intake": {"received": 1, "refused": [], "duplicates": 0}},
-  "bound_to_run": {"submitter": "native-l3-entry-pdf", "domain": "aer", "scope": "provider_minimum", "status": "received", "provider_is_tafe": true, "url_is_source": true, "proof_url_is_source": true, "proof_hash_is_stored": true},
-  "replay": {"submitted": 0},
+  "nothing_held": {
+   "submitted": 0,
+   "skipped": []
+  },
+  "submit": {
+   "submitted": 1,
+   "intake": {
+    "received": 1,
+    "refused": [],
+    "duplicates": 0
+   }
+  },
+  "bound_to_run": {
+   "submitter": "native-l3-entry-pdf",
+   "domain": "aer",
+   "scope": "provider_minimum",
+   "status": "received",
+   "provider_is_tafe": true,
+   "url_is_source": true,
+   "proof_url_is_source": true,
+   "proof_hash_is_stored": true
+  },
+  "replay": {
+   "submitted": 0
+  },
   "direct_entrypoint_call": "NATIVE_REFUSED: native-l3-entry-pdf is submitted only from security.native_l3_entry_pdf_v1()",
   "client_roles_cannot_execute": true,
-  "stale_stored_copy": {"submitted": 0, "skipped_reason": "stored copy changed since the read"}
- }
+  "stale_stored_copy": {
+   "submitted": 0,
+   "skipped_reason": "stored copy changed since the read"
+  },
+  "budget": {
+   "on": true,
+   "switch": true,
+   "cap_usd": 5,
+   "share": 0.2,
+   "max_pages": 6
+  },
+  "ordinary_held_unparsed_not_submitted": 27
+ },
+ "previous_run": "46338192317"
 }
