@@ -7,7 +7,7 @@
 -- and the four stated totals are kept as benefit tiers (amount = total, notes = terms and per-term payment). The value text is unchanged. It changes only from the exact wrong state
 -- (a corrected award is skipped, any other state stops it); publication and lifecycle are checked unchanged; a manual lock on the award or its tiers stops it; savings are refreshed; one audit row.
 -- No delete. G1: no job. G2: no operational value (award data from the stored page). G3: scholarship rows and a new tier table write, not the consumer API shape; 75/48, locks and active cron asserted.
--- Rehearsal: run it rolled back twice (corrects 1, then skips). $0, no fetch, no AI.
+-- Rehearsal: run rolled back on the live project (corrects 1 award and writes 4 tiers; the corrected-state skip is the exact-state guard). $0, no fetch, no AI.
 -- Replaces: nothing.
 -- Retires: nothing.
 create temp table s1460_guard on commit drop as
