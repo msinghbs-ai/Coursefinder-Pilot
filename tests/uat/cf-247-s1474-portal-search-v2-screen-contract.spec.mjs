@@ -94,7 +94,7 @@ test('§4.5 rules 2 and 3 (s1475 follow-up): alternatives under their group head
   expect(g.map((x) => [x.label, x.items.map((c) => c.course_id)])).toEqual([['Misses the July intake', ['y']], ['Over budget', ['x']], ['Other courses that miss a filter', ['z']]])
   expect(groupAlternatives(r.alternatives, [])).toHaveLength(1)
   expect(r.ranking).toBe('meaning')
-  expect(unresolvedText({ word: 'sydnee', candidates: [{ key: 'city', value: 'sydney' }, { key: 'city', value: 'sydenham' }] })).toBe('We could not tell what “sydnee” means: did you mean sydney or sydenham?')
+  expect(unresolvedText({ word: 'sydnee', candidates: [{ key: 'city', value: 'sydney' }, { key: 'city', value: 'sydenham' }] })).toBe('We could not tell what “sydnee” means: did you mean Sydney or Sydenham?')  // amended by s1477: candidate values shown in title case
   expect(courses).toContain('{near && Array.isArray(c.unmet) && c.unmet.length > 0 && <ul className="unmet">{c.unmet.map(u => <li key={u}>Does not meet: {u}</li>)}</ul>}')
   expect(courses).toContain('Not exact matches: <strong>{r.alternativesTotal}</strong>')
   expect(courses).toContain('{groupAlternatives(near, r.groups).map(g => (')
