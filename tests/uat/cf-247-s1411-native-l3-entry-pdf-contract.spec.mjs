@@ -121,11 +121,14 @@ test('the release registers one native L3 caller that only the database can run,
 
 test('live rehearsal (rolled back): the caller submits a held read bound to its run, once, and refuses every other route', () => {
   const r = JSON.parse(fs.readFileSync('tests/fixtures/native-l3/s1411-rehearsal.json', 'utf8'))
-  expect(r.run).toBe('46351994440')
+  expect(r.run).toBe('46352964876')
+  expect([r.cases.submit.band_on, r.cases.submit.band_items]).toEqual([false, 0])  // alone: the band candidate is not submitted
+  expect(r.band_run).toEqual({ run: '46352967237', band_on: true, submitted: 2, band_items: 1, intake: { received: 2, refused: [], duplicates: 0 } })  // with s1414: it is
   expect(r.cases.budget).toEqual({ on: true, switch: true, cap_usd: 5, share: 0.2, max_pages: 6 })
   expect(r.cases.ordinary_held_unparsed_not_submitted).toBe(27)  // held_unparsed runs without a native candidate: none submitted (case 1 submitted 0)
   expect(r.cases.nothing_held.submitted).toBe(0)
   expect(r.cases.submit.intake).toEqual({ received: 1, refused: [], duplicates: 0 })
+  expect(r.cases.submit.submitted).toBe(1)
   expect(r.cases.bound_to_run).toEqual({ submitter: 'native-l3-entry-pdf', domain: 'aer', scope: 'provider_minimum', status: 'received', provider_is_tafe: true, url_is_source: true, proof_url_is_source: true, proof_hash_is_stored: true })
   expect(r.cases.replay.submitted).toBe(0)
   expect(r.cases.direct_entrypoint_call).toMatch(/^NATIVE_REFUSED/)

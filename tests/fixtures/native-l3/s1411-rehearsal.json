@@ -1,7 +1,7 @@
 {
  "guards": "CF-247 s1411 PC-20261130-NATIVE-GDAM DW-04.N2",
- "run": "46351994440",
- "note": "Pilot Actions db-migration-dry-run exact-head rehearsal on probe branch s2b-s1411-head2-probe (30 Nov 2026 15:15 AEDT): s1411 at 20261203041100 alone on live head 20261202080000 (s1403 and s1410 live), rolled back. A held native L3 read on TAFE NSW run 79797300 (stored copy of source 7bdad32f) was set up inside the transaction with the worker reason \"held_unparsed: native L3 candidate: ...\" and a candidate naming a wrong provider, URL and hash. First rehearsal 46338192317 on head 20261202031000 (with s1403 and s1410 in the same file).",
+ "run": "46352964876",
+ "note": "Pilot Actions db-migration-dry-run exact-head rehearsal on probe branch s2b-s1411-head3-probe (30 Nov 2026 ~16:00 AEDT): s1411 at 20261203041100 alone on live head 20261202080000, rolled back. A held native L3 read on TAFE NSW run 79797300 carries a line candidate and a band candidate, both naming a wrong provider, URL and hash. Band run: s1413 + s1414 + s1411 together, where the live adapter proves a row-band country.",
  "cases": {
   "nothing_held": {
    "submitted": 0,
@@ -9,6 +9,8 @@
   },
   "submit": {
    "submitted": 1,
+   "band_on": false,
+   "band_items": 0,
    "intake": {
     "received": 1,
     "refused": [],
@@ -43,5 +45,20 @@
   },
   "ordinary_held_unparsed_not_submitted": 27
  },
- "previous_run": "46338192317"
+ "previous_run": "46338192317",
+ "previous_runs": [
+  "46351994440",
+  "46338192317"
+ ],
+ "band_run": {
+  "run": "46352967237",
+  "band_on": true,
+  "submitted": 2,
+  "band_items": 1,
+  "intake": {
+   "received": 2,
+   "refused": [],
+   "duplicates": 0
+  }
+ }
 }
