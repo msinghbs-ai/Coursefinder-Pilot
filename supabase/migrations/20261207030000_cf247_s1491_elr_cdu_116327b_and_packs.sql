@@ -42,7 +42,7 @@ begin
       or (x.id = '5d1f8621-5320-4d8a-8afb-59c0c4da4d51' and x.overall_score = 7)
       or (x.id = '245cc917-07f0-4f6e-9587-754a0bf1614e' and x.overall_score = 6.5)
       or (x.id in ('2e727a80-cbe4-4ad6-9d4c-61f254c4fbab', '23fcbe0f-4df6-4b42-8372-436cca2cdf48', 'f5e779f8-1cb1-423b-820c-33938e4760c2') and x.overall_score = 6.5));
-  if v_n <> 13 then raise exception 'guard: the rows are not as read (found % of 13); nothing changed', v_n; end if;
+  if v_n <> 12 then raise exception 'guard: the rows are not as read (found % of 12); nothing changed', v_n; end if;
   if exists (select 1 from catalogue.course_english_requirements x join ref.english_tests t on t.id = x.english_test_id
               where (x.course_id = '6d424fea-0409-4fe0-8e07-1fc0e7b9119e' and t.code in ('IELTS', 'CAE'))
                  or (x.course_id = '3403d211-65b8-4c2f-adf7-c34721898031' and t.code in ('IELTS', 'CAE'))
