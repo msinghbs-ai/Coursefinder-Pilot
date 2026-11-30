@@ -1,0 +1,143 @@
+// CF-247 s1411 (30 Nov 2026, S2-Build, PC-20261130-NATIVE-GDAM DW-04.N2 and DW-24.N1; PC-20261130-1235-ALL-LANES): native L3 for a stored entry PDF the
+// deterministic readers hold. Pure functions only (no network, no model, no write); the worker supplies the positioned pages (pdf.ts, or the Cloudflare
+// container's identical output under the s1343 route) and the qualified entry-matrix model answer (existing route and model profile).
+//   1. nativeL3Pages: positioned pages from an entry_inspect geometry export (items [x, y, w, text, h], rules [o, pos, a, b, box]) into pdf.ts PdfPage.
+//   2. nativeL3PageGate: before any model spend, a page is sent only when it carries an entry signal and no table of it is a programme or fee table
+//      (the s1376/s1379 rule of entry-pdf-scope.ts, two of intake, duration, points, cost, fee, tuition in one header). A page that fails costs nothing.
+//   3. nativeL3Lines: the page's text lines (one line per baseline, left to right), the only text a model row may quote.
+//   4. nativeL3Validate: each model row is kept only when its quote is printed on one line of a sent page, and its country (name or the label it gives),
+//      qualification and minimum are printed in that quote, and a value has a scale and is printed in the quote. Nothing is inferred; a row that fails is
+//      dropped with its reason, never repaired.
+//   5. nativeL3Candidate: the kept rows as one GDAM provider-level candidate (domain aer, scope provider_minimum) for security.gdam_entry_matrix_admit_v1
+//      through security.native_intake_submit_v1: every quote is a proof on the stored original (final_url, sha256 = the stored copy's content hash); the
+//      database proves each quote again on the stored copy before the matrix writer sees it.
+import { pdfTables, type PdfItem, type PdfPage, type PdfRule } from "./pdf.ts";
+
+export const NATIVE_L3_VERSION = "native-l3-v1";
+
+type GeoPage = { p: number; w: number; h: number; items: [number, number, number, string, number?][]; rule_list?: [string, number, number, number, number][] };
+
+export function nativeL3Pages(geo: GeoPage[]): PdfPage[] {
+  return geo.map((g) => ({
+    p: g.p, width: g.w, height: g.h,
+    items: g.items.map(([x, y, w, s, h]) => ({ x, y, w, s, h: h ?? 0 }) as PdfItem),
+    rules: (g.rule_list || []).map(([o, pos, a, b, box]) => (o === "h" ? { o: "h", y: pos, a, b, box } : { o: "v", x: pos, a, b, box }) as PdfRule),
+  }));
+}
+
+const clean = (s: string) => String(s || "").replace(/\s+/g, " ").trim();
+const fold = (s: unknown) => String(s || "").toLowerCase().normalize("NFKD").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[,\s]+/g, " ").trim();
+
+// the text lines of a page, top to bottom, items on one baseline (within a third of the median text height) left to right
+export function nativeL3Lines(pg: PdfPage): string[] { return nativeL3LineRows(pg).map((r) => r.text) }
+export function nativeL3LineRows(pg: PdfPage): { y: number; text: string }[] {
+  const hs = pg.items.map((i) => i.h).filter((h) => h > 0).sort((a, b) => a - b);
+  const H = hs.length ? hs[hs.length >> 1] : 8;
+  const rows: { y: number; its: PdfItem[] }[] = [];
+  for (const it of [...pg.items].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const r = rows[rows.length - 1];
+    if (r && Math.abs(r.y - it.y) <= 0.35 * H) r.its.push(it); else rows.push({ y: it.y, its: [it] });
+  }
+  return rows.map((r) => {
+    let out = "", end = -Infinity;
+    for (const it of r.its.sort((a, b) => a.x - b.x)) { out += (out && it.x - end > 0.12 * H && !/\s$/.test(out) ? " " : "") + it.s; end = Math.max(end, it.x + it.w) }
+    return { y: r.y, text: clean(out) };
+  }).filter((r) => r.text);
+}
+
+// the lines of the table row a line sits in: between the nearest drawn horizontal rules above and below it (a ruled table); with no rule on a side,
+// at most two lines that way. A country label printed on another line of the same ruled row belongs to the row; nothing beyond the row does.
+export function nativeL3RowBand(pg: PdfPage, y: number): string[] {
+  const rows = nativeL3LineRows(pg);
+  const hs = (pg.rules || []).filter((r) => r.o === "h" && !r.box).map((r) => r.y!).sort((a, b) => b - a);
+  const above = hs.filter((r) => r > y + 0.5).pop(), below = hs.find((r) => r < y - 0.5);
+  const i = rows.findIndex((r) => r.y === y);
+  return rows.filter((r, k) => (above != null ? r.y < above : k >= i - 2) && (below != null ? r.y > below : k <= i + 2)).map((r) => r.text);
+}
+
+const ENTRY_SIGNAL = /\b(entry|admission|academic requirements?|minimum|atar|gpa|grades?|country|countries|equivalen\w*|secondary|year 12|high school)\b/i;
+const PROGRAMME_OR_FEE = /\b(intakes?|duration|points|cost|costs|fees?|tuition)\b/gi;
+const programmeOrFee = (header: string[]) => new Set([...header.join(" ").matchAll(PROGRAMME_OR_FEE)].map((m) => m[1].toLowerCase().replace(/s$/, ""))).size >= 2;
+
+export type NativeL3Gate = { p: number; send: boolean; reason: string; lines: number };
+export function nativeL3PageGate(pages: PdfPage[]): NativeL3Gate[] {
+  return pages.map((pg) => {
+    const lines = nativeL3Lines(pg);
+    const t = pdfTables([pg]);
+    if (t.tables.some((x) => programmeOrFee(x.header))) return { p: pg.p, send: false, reason: "programme_or_fee_table", lines: lines.length };
+    if (!lines.some((l) => ENTRY_SIGNAL.test(l))) return { p: pg.p, send: false, reason: "no_entry_signal", lines: lines.length };
+    if (lines.length < 3) return { p: pg.p, send: false, reason: "too_little_text", lines: lines.length };
+    return { p: pg.p, send: true, reason: "entry_signal", lines: lines.length };
+  });
+}
+
+export type NativeL3Row = { country_code: string; country_label?: string; qualification_name: string; study_level: string; min_grade: string; min_value?: number | null; grade_scale?: string; quote: string; page?: number };
+export type NativeL3Kept = NativeL3Row & { page: number; line: string; country_line?: string };
+export type NativeL3Drop = { row: NativeL3Row; reason: string };
+
+// countries: ISO alpha-2 to the names the table may print (reference data the worker already loads; the country must be printed in the quote)
+export function nativeL3Validate(pages: PdfPage[], gate: NativeL3Gate[], rows: NativeL3Row[], countries: Record<string, string[]>): { kept: NativeL3Kept[]; dropped: NativeL3Drop[] } {
+  const sent = new Set(gate.filter((g) => g.send).map((g) => g.p));
+  const lines = pages.filter((p) => sent.has(p.p)).flatMap((p) => nativeL3LineRows(p).map((r) => ({ p: p.p, y: r.y, l: r.text, f: fold(r.text) })));
+  const kept: NativeL3Kept[] = [], dropped: NativeL3Drop[] = [];
+  for (const r of rows) {
+    const q = fold(r.quote);
+    if (q.length < 8) { dropped.push({ row: r, reason: "quote_too_short" }); continue }
+    const at = lines.find((x) => x.f.includes(q) && (r.page == null || x.p === r.page));
+    if (!at) { dropped.push({ row: r, reason: "quote_not_on_a_sent_page" }); continue }
+    const names = (countries[String(r.country_code || "").toUpperCase()] || []).map(fold);
+    if (!names.length) { dropped.push({ row: r, reason: "unknown_country" }); continue }
+    let countryLine: string | undefined;
+    const word = (n: string, t: string) => new RegExp(`(^| )${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(t);
+    if (!names.some((n) => n && word(n, q))) {
+      const band = nativeL3RowBand(pages.find((p) => p.p === at.p)!, at.y);
+      // the quote's own printed line first (a row label left of the cell), then the other lines of the ruled row
+      countryLine = [at.l, ...band.filter((l) => l !== at.l)].find((l) => names.some((n) => n && word(n, fold(l))));
+      if (!countryLine) { dropped.push({ row: r, reason: "country_not_in_row" }); continue }
+    }
+    if (!fold(r.qualification_name) || !q.includes(fold(r.qualification_name))) { dropped.push({ row: r, reason: "qualification_not_in_quote" }); continue }
+    if (!fold(r.min_grade) || !q.includes(fold(r.min_grade))) { dropped.push({ row: r, reason: "minimum_not_in_quote" }); continue }
+    if (r.min_value != null && (!r.grade_scale || r.grade_scale === "none" || !(q.match(/\d+(?:\.\d+)?/g) || []).map(Number).includes(Number(r.min_value)))) {
+      dropped.push({ row: r, reason: "value_scale_not_printed" }); continue
+    }
+    if (!clean(r.study_level)) { dropped.push({ row: r, reason: "no_study_level" }); continue }
+    kept.push({ ...r, page: at.p, line: at.l, ...(countryLine ? { country_line: countryLine } : {}) });
+  }
+  return { kept, dropped };
+}
+
+// the kept rows as one GDAM candidate for the native entrypoint. security.gdam_entry_matrix_admit_v1 needs each row's country, qualification and minimum
+// printed in the row's own proved quote, so the proof quote runs from the start of the printed line (the row label) to the end of the row quote, at most
+// 300 characters. A row whose country is printed only on another line of its ruled row cannot be proved that way: it is held out of the candidate and
+// returned in held_band (never submitted with a weaker proof). The study level is proved by the row line when it prints it, otherwise by the page line
+// that does (level_quote_index).
+export const NATIVE_L3_QUOTE_MAX = 300;  // fixed: the structured intake's quote bound
+export function nativeL3Candidate(src: { provider_id: string; source_url: string; content_hash: string }, pages: PdfPage[], kept: NativeL3Kept[], opt: { complete?: boolean; edition?: string | null; key?: string } = {}) {
+  const proof: { final_url: string; quote: string; sha256: string; locator: string }[] = [];
+  const at = (quote: string, page: number) => {
+    let i = proof.findIndex((p) => p.quote === quote);
+    if (i < 0) { proof.push({ final_url: src.source_url, quote, sha256: src.content_hash, locator: `PDF page ${page}` }); i = proof.length - 1 }
+    return i;
+  };
+  const held_band: { row: NativeL3Kept; reason: string }[] = [];
+  const rows: Record<string, unknown>[] = [];
+  for (const k of kept) {
+    if (k.country_line && k.country_line !== k.line) { held_band.push({ row: k, reason: "country_on_another_line_of_the_row" }); continue }
+    const fl = k.line, fq = clean(k.quote);
+    const lo = fl.toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ").indexOf(fq.toLowerCase().replace(/,/g, " ").replace(/\s+/g, " "));
+    const quote = k.country_line === k.line && lo >= 0 ? clean(fl.slice(0, lo + fq.length)) : fq;
+    if (quote.length > NATIVE_L3_QUOTE_MAX) { held_band.push({ row: k, reason: "row_quote_over_300_characters" }); continue }
+    const qi = at(quote, k.page);
+    let li: number | undefined;
+    if (!fold(quote).includes(fold(k.study_level))) {
+      const pl = nativeL3Lines(pages.find((p) => p.p === k.page)!).find((l) => fold(l).includes(fold(k.study_level)));
+      if (pl && pl.length <= NATIVE_L3_QUOTE_MAX) li = at(pl, k.page);
+    }
+    rows.push({ country_code: k.country_code.toUpperCase(), ...(k.country_label ? { country_name: k.country_label } : {}), qualification_name: k.qualification_name,
+                study_level: k.study_level, min_grade: k.min_grade, min_value: k.min_value ?? null, grade_scale: k.grade_scale || "none", quote_index: qi,
+                ...(li != null ? { level_quote_index: li } : {}) });
+  }
+  return { candidate: { domain: "aer", scope: "provider_minimum", provider_id: src.provider_id, provisional_key: opt.key || `${NATIVE_L3_VERSION}:${src.content_hash.slice(0, 16)}`,
+                        facts: { source_url: src.source_url, complete: opt.complete === true, edition: opt.edition ?? null, rows, reader: NATIVE_L3_VERSION }, proof },
+           held_band };
+}
