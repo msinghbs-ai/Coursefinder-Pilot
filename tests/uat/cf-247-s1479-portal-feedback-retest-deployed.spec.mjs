@@ -193,7 +193,8 @@ test.describe('Portal feedback read-back of the register courses @deployed', () 
         await country.selectOption(nepal)
         await loaded
         await expect(secLoc('Academic entry requirements').getByText(/^Loading the requirements/)).toHaveCount(0, { timeout: 30_000 })
-        entry = (await sec('Academic entry requirements')).replace(/Student’s country of education.*?(?=[A-Z][a-z]+ has no|For students|Provider|Course requirement|Every country|$)/s, '').slice(0, 320)
+        // what the section says for Nepal: its notice and each group of rows (the country list itself is left out)
+        entry = (await secLoc('Academic entry requirements').locator('.notice, .d-group, .muted:not(label .muted)').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ').slice(0, 360)
       }
       const fees = await sec('Fees'), intakes = await sec('Intakes and deadlines'), campuses = await sec('Campuses and delivery')
       const codeLine = (await region.innerText()).match(/\b\d{6}[A-Z]\b/)?.[0] || ''
