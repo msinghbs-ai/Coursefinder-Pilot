@@ -45,7 +45,7 @@ test('the worker reads the located pages per stored copy and caches by the page 
 })
 
 test('the release edits only the lease, guarded on the live definition, with a G2 setting', () => {
-  const sql = fs.readFileSync('supabase/migrations/20261202041200_cf247_s1413_intake_pdf_page_locator.sql', 'utf8')
+  const sql = fs.readFileSync('supabase/migrations/20261203041200_cf247_s1413_intake_pdf_page_locator.sql', 'utf8')
   expect(sql).toMatch(/^-- Replaces: nothing$/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(sql).toContain("md5(d) <> '6d9054128ed51410283f665af6cd977c'")
