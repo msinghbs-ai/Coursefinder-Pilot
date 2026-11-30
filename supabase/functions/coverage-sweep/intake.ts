@@ -27,11 +27,24 @@ export function quoteOnPage(foldedPage: string, quote: string, minChars = 8): Qu
 }
 
 // the text of a stored PDF, page by page (unpdf document proxy passed in, so this module stays free of the PDF library)
-export async function pdfPlainText(doc: any, maxPages: number): Promise<string> {
+// s1413: pages a proof's locator names beyond maxPages ("PDF page 57") are read as well, at most `cap` of them, in page order; a page the
+// document does not have is not read. A locator never proves anything by itself: the quote must still be printed on the stored copy's text.
+export async function pdfPlainText(doc: any, maxPages: number, extra: number[] = []): Promise<string> {
   const out: string[] = [];
-  for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
+  const pages = [...Array.from({ length: Math.min(doc.numPages, maxPages) }, (_, k) => k + 1), ...extra.filter((p) => p > maxPages && p <= doc.numPages)];
+  for (const p of pages) {
     const tc = await (await doc.getPage(p)).getTextContent();
     out.push((tc.items as any[]).map((i) => (typeof i.str === "string" ? i.str : "")).join(" "));
   }
   return out.join("\n");
+}
+
+// s1413: the page a proof locator names, written as "PDF page N" (the form native-l3.ts and the entry readers write); anything else names no page
+export function pdfLocatorPage(locator: unknown): number | null {
+  const m = /^\s*PDF page (\d{1,5})\s*$/i.exec(String(locator ?? ""));
+  return m && Number(m[1]) >= 1 ? Number(m[1]) : null;
+}
+export function pdfExtraPages(locators: unknown[], maxPages: number, cap: number): number[] {
+  const ps = [...new Set(locators.map(pdfLocatorPage).filter((p): p is number => p != null && p > maxPages))].sort((a, b) => a - b);
+  return ps.slice(0, Math.max(0, Math.floor(cap)));
 }

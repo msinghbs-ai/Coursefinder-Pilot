@@ -53,7 +53,7 @@ import { BLOCK_INPUT, LEAN_SECTIONS, SECTION_DEFAULTS, blockPlain, holds, longPa
 import { ENTRY_QUALIFY, FEE_CANDIDATE_PROMPT, INTAKE_BASELINE_PROMPT, INTAKE_CANDIDATE_PROMPT, LEAN_QUALIFY, entryJudge, feeFound, feeRequest, intakeFound, intakeRequest, quoteHeld } from "./lean-qualify.ts";
 import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted } from "./untrusted.ts";
 import { audienceSignals } from "./audience.ts";
-import { INTAKE_VERIFY, foldText, pdfPlainText, quoteOnPage } from "./intake.ts";  // s1321
+import { INTAKE_VERIFY, foldText, pdfExtraPages, pdfPlainText, quoteOnPage } from "./intake.ts";  // s1321; s1413 page locator
 const SCH_VERSION = "scholarship-sweep-v0.7.3"; // v0.7.3 (11 Oct 2026, Platform Admin bugs 11/10-6): a "while places last" condition is not an ended scholarship; an amount the student pays (deposit, bond, fee) is never the award and a "valued at" amount counts; courses listed after "one of the following courses" are read. v0.7.2 (11 Oct 2026): course titles end at bullets (•, ⦁) and at the next capitalised word or sentence. v0.7.1 (11 Oct 2026): courses named after "excluding" are exclusions; course titles keep their bracketed specialisation; numeric dates read in the provider country's day/month order; date proofs start at their label. v0.7.0 (11 Oct 2026): application open and close dates (with rounds), study start, courses the page names, and the sentence behind each level and field. v0.6.3 (11 Oct 2026): academic-result percentages (CWA, WAM, ATAR) are not award values; the value text is a whole sentence. v0.6.2: Firecrawl cap and reserve read from Layer 2 settings; v0.6.1: // v0.6.1: numeric character references in titles decoded; // v0.6.0 (Decision 250): amounts in the provider country's currency; NZ and Canadian domestic wording
 // v0.5.4 (2 Oct 2026, Decision 212 check): a listed value ("Residency Australian Citizen, New Zealand Citizen, International
 // Student") includes international students.
@@ -4177,15 +4177,20 @@ async function handle(req: Request): Promise<Response> {
               if (!f?.evidence_id) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy", fetch: f?.error || "not_stored", http: f?.http ?? null }); continue }
               p.storage_path = f.storage_path; p.evidence_id = f.evidence_id; p.mime = "text/html";
             }
-            let page = copies.get(p.storage_path);
+            // s1413: pages the item's proofs on this stored copy name by locator beyond pdf_max_pages (at most pdf_locator_pages_max)
+            const extra = isPdfCopy(p.mime, p.storage_path)
+              ? pdfExtraPages((it.proofs || []).filter((x: any) => x.storage_path === p.storage_path).map((x: any) => x.locator), Number(lease?.pdf_max_pages) || 40, Number(lease?.pdf_locator_pages_max) || 0)
+              : [];
+            const copyKey = extra.length ? `${p.storage_path}#${extra.join(",")}` : p.storage_path;
+            let page = copies.get(copyKey);
             if (page === undefined) {
               const { data, error } = await c.storage.from("evidence").download(p.storage_path); if (error || !data) throw Error(error?.message || "missing");
               const b = new Uint8Array(await data.arrayBuffer());
               const raw = b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
               let text: string;
-              if (isPdfCopy(p.mime, p.storage_path)) { const doc = await getDocumentProxy(raw); text = await pdfPlainText(doc, Number(lease?.pdf_max_pages) || 40) }
+              if (isPdfCopy(p.mime, p.storage_path)) { const doc = await getDocumentProxy(raw); text = await pdfPlainText(doc, Number(lease?.pdf_max_pages) || 40, extra) }
               else { const t = new TextDecoder().decode(raw); text = /<\w+[\s>]/.test(t.slice(0, 2000)) ? htmlToText(t) : t }
-              page = foldText(text); copies.set(p.storage_path, page);
+              page = foldText(text); copies.set(copyKey, page);
             }
             const q = quoteOnPage(page, String(p.quote || ""), Number(lease?.min_quote_chars) || 8);
             proofs.push({ i: p.i, evidence_id: p.evidence_id, found: q.found, reason: q.reason });
