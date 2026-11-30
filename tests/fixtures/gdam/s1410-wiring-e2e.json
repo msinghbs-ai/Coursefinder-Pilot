@@ -1,0 +1,9 @@
+{
+ "guards": "CF-247 s1410 PC-20261130-S2-END-TO-END",
+ "run": "46332672531",
+ "note": "Pilot Actions db-migration-dry-run rehearsal on probe branch s2b-s1410-e2e-probe: s1403 and s1410 in one rolled-back file against the live database; real security.structured_intake_submit_v1 and security.structured_intake_record_v1; the verifier result is supplied for the known stored copies (TAFE NSW e10f55f3, Federation a8635f73)",
+ "submit": {"received": 2, "refused": ["tafe-nocourse: an academic entry candidate names its course (a provider entry matrix is scope provider_minimum)"]},
+ "record_matrix": {"status": "proposed", "writer": "public.svc_entry_matrix_record", "rows": 2, "review_item_linked": true, "reason": "PROPOSED: 2 matrix row(s) proposed; the matrix machine rules decide, otherwise a person"},
+ "record_scholarship": {"status": "held", "reason": "HELD:VALUE_CONFLICT: the proved value ({\"kind\": \"percentage\", \"percentage\": 15}) differs from the held value (percentage 100.0000%, published); a person decides"},
+ "unchanged": {"held_scholarship_text_gone": true, "exact_course_branch_kept": true}
+}
