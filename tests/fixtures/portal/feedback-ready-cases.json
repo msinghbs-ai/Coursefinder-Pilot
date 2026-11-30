@@ -1,0 +1,17 @@
+{
+  "source": "PC-20261130-2028-PORTAL-RECONCILE: the nine rendered-ready cases named by S1-Feedback-Closure; expected values taken from the live catalogue rows and the official-page quotes recorded with them (S1-ELR, 28 Nov 2026)",
+  "cases": [
+    { "id": "FB-6.C10-02", "query": "Master of Marketing RMIT", "title": "Master of Marketing", "code": "077512F",
+      "english": ["IELTS", "6.5", "6.0", "PTE", "58", "50", "TOEFL", "79", "176", "169"] },
+    { "id": "FB-6.C01-02", "query": "Bachelor of Business RMIT", "title": "Bachelor of Business", "code": "106623K",
+      "english": ["IELTS", "6.5", "6.0", "PTE", "58", "50", "TOEFL", "79", "176", "169"] },
+    { "id": "FB-6.C13-03", "query": "Master of Health Management Deakin", "title": "Master of Health Management", "code": "114205F",
+      "english": ["IELTS", "6.5", "6.0"] },
+    { "id": "FB-6.C05-01", "query": "Doctor of Pharmacy Charles Darwin", "title": "Doctor of Pharmacy", "code": "111117H",
+      "english": [] }
+  ],
+  "awaiting_case_detail": {
+    "note": "Course and expected value to be supplied by S1-Feedback-Closure from the register; the journey adds them as cases when supplied.",
+    "ids": ["FB-7.C05-05", "FB-7.C07-02", "FB-7.C09-05", "FB-5.3-05", "FB-5.3-08"]
+  }
+}
