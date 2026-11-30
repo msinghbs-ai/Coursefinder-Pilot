@@ -1,5 +1,6 @@
 // Guards: PC-20261130-2028-PORTAL-RECONCILE (S1-Build s1409): the existing authorised rank-2 Counsellor UAT identity (Actions secrets SS_UATR2_Email and SS_UATR2_PWD) signs in to the live Portal and one reusable, read-only journey (Courses search, Course details) shows each rendered-ready feedback case's course with its corrected values; no secret is printed and nothing is saved.
 // Read-only: it searches and opens Course details only (no save, no proposal, no report). Cases: tests/fixtures/portal/feedback-ready-cases.json.
+// Runs in the existing Deployed UAT workflow (targeted when portal/, the fixture or this spec change); no new schedule.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
