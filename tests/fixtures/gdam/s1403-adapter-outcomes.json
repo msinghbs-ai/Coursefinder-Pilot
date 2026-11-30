@@ -1,6 +1,6 @@
 {
  "guards": "CF-247 s1403 PC-20261130-0858-GDAM-PARALLEL",
- "harness": "matrix: scratch PostgreSQL 16 with the live table shapes and a recording stub of the writer; both adapters then rehearsed against the live database with the real writers, rolled back (Pilot Actions db-migration-dry-run rehearsal runs 46317919192, 46318081208, 46318324480)",
+ "harness": "matrix: scratch PostgreSQL 16 with the live table shapes and a recording stub of the writer; both adapters then rehearsed against the live database with the real writers, rolled back (Pilot Actions db-migration-dry-run rehearsal runs 46317919192, 46318081208, 46318324480); S3 DW-32.N1 fixtures N05/N06/N10 rehearsed live 30 Nov (runs 46330758349, 46331018058, 46331262444)",
  "sources": {
   "matrix": "TAFE NSW stored PDF 1a8a091d (run 79797300), China HE and VET rows verbatim",
   "scholarship": "RMIT Medibank High Achiever International Scholarship 3e826218 (admitted, unpublished), its real quotes from extraction 39368 on stored copy 058b452d; the withdrawal quote is synthetic"
@@ -163,5 +163,32 @@
   "a re-apply from a package without levels removed the award's 242 course links (first rehearsal): the adapter now carries the page facts the package does not restate",
   "a title containing 'International' passed as the audience: the audience quote must name international students or applicants and is never the title",
   "offered absent was read as a withdrawal guard of null: offered defaults to yes"
+ ],
+ "s3_fixtures": [
+  {
+   "id": "N10",
+   "case": "Federation 2027 Global Achiever 49d43c63 (published, held 100% maximum), real quotes on stored copy a8635f73, package proves 15%",
+   "result": "HELD:VALUE_CONFLICT (proved value differs from the held value; a person decides)"
+  },
+  {
+   "id": "N10b",
+   "case": "same award, package states no value (page facts hold 15%)",
+   "result": "HELD:VALUE_CONFLICT (page-facts value differs from the held value): no silent correction through carried facts"
+  },
+  {
+   "id": "N05",
+   "case": "another award's name (2027 Global Merit) on the Global Achiever page (synthetic title quote)",
+   "result": "HELD:IDENTITY"
+  },
+  {
+   "id": "N06",
+   "case": "quotes not found on a stored copy",
+   "result": "HELD:NO_AWARD_PAGE_PROOF"
+  },
+  {
+   "id": "U-equal",
+   "case": "RMIT Medibank, proved AU$20,000 equals the held value",
+   "result": "admitted (re-applied), links kept 242, removed 0"
+  }
  ]
 }

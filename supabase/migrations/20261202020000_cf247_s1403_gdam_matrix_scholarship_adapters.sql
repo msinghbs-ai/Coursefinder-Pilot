@@ -201,7 +201,8 @@ begin
     if (f->>'close_date') !~ '^\d{4}-\d{2}-\d{2}$' then return jsonb_build_object('status', 'held', 'reason', 'HELD:FACTS: close_date is a full date (YYYY-MM-DD)'); end if;
     v_close := (f->>'close_date')::date;
     k_dates := security.gdam_printed_v1(q_dates, to_char(v_close, 'FMDD FMMonth YYYY')) or security.gdam_printed_v1(q_dates, to_char(v_close, 'FMMonth FMDD, YYYY'))
-               or security.gdam_printed_v1(q_dates, to_char(v_close, 'FMDD/MM/YYYY')) or security.gdam_printed_v1(q_dates, to_char(v_close, 'YYYY-MM-DD'));
+               or security.gdam_printed_v1(q_dates, to_char(v_close, 'FMDD/MM/YYYY')) or security.gdam_printed_v1(q_dates, to_char(v_close, 'DD/MM/YYYY'))
+               or security.gdam_printed_v1(q_dates, to_char(v_close, 'YYYY-MM-DD'));
     if not k_dates then return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: the close date is not printed in its proved quote'); end if;
     if not v_withdraw and v_close < v_today then return jsonb_build_object('status', 'held', 'reason', 'HELD:EDITION: the application round closed ' || v_close); end if;
   end if;
@@ -221,6 +222,16 @@ begin
     select c.id into v_cid from pipeline.scholarship_page_candidates c
      where c.provider_id = i.provider_id and c.url_norm = v_norm and c.admitted_scholarship_id is null and c.matched_scholarship_id is null order by c.found_at desc limit 1;
     if v_cid is null then return jsonb_build_object('status', 'held', 'reason', 'HELD:NO_CANDIDATE: the award page is not a discovered page candidate of the provider (discovery finds it first)'); end if;
+  end if;
+  -- an admitted award is the same award: its held title (S3 N05: another award's name on this page holds)
+  if v_sid is not null then
+    declare s_cur record;
+    begin
+      select s.name into s_cur from scholarship.scholarships s where s.id = v_sid;
+      if scholarship.normalise_title(s_cur.name) <> scholarship.normalise_title(v_name) then
+        return jsonb_build_object('status', 'held', 'reason', 'HELD:IDENTITY: the package names ' || v_name || ', the award at this page is ' || s_cur.name, 'scholarship_id', v_sid);
+      end if;
+    end;
   end if;
   -- the writer acts only on what is proved: a new or re-applied award needs its title and international audience; a withdrawal needs its words
   if v_withdraw and not k_off then return jsonb_build_object('status', 'held', 'reason', 'HELD:WITHDRAWAL_NOT_PROVED: no proved quote says the award is no longer offered'); end if;
@@ -254,6 +265,25 @@ begin
       v_carry := v_carry || 'named_courses'::text;
     end if;
   end if;
+  -- the value the writer would act on (proved here, or carried from the page facts) must equal the held value; a difference is a conflict for a person,
+  -- never a silent correction (S3 N10: Federation 2027 Global Achiever page 15% against a held 100% maximum)
+  if v_sid is not null and not v_withdraw and a_value is not null then
+    declare s_cur record;
+    begin
+      select s.award_value_type, s.award_amount, s.award_percentage, s.award_currency_code, s.publication_status into s_cur from scholarship.scholarships s where s.id = v_sid;
+      if s_cur.award_value_type is not null and (
+           (a_value->>'kind' in ('percentage', 'full_tuition')) <> (s_cur.award_value_type = 'percentage')
+           or (a_value->>'kind' = 'tiers') <> (s_cur.award_value_type = 'ambiguous')
+           or (a_value->>'kind' = 'percentage' and s_cur.award_percentage is distinct from (a_value->>'percentage')::numeric)
+           or (a_value->>'kind' = 'full_tuition' and s_cur.award_percentage is distinct from 100)
+           or (a_value->>'kind' = 'fixed_amount' and (s_cur.award_amount is distinct from (a_value->>'amount')::numeric
+                                                     or coalesce(s_cur.award_currency_code, a_value->>'currency') is distinct from coalesce(a_value->>'currency', s_cur.award_currency_code)))) then
+        return jsonb_build_object('status', 'held', 'scholarship_id', v_sid, 'reason', 'HELD:VALUE_CONFLICT: the ' || case when 'value' = any (v_carry) then 'page-facts' else 'proved' end
+          || ' value (' || (a_value - 'quote')::text || ') differs from the held value (' || coalesce(s_cur.award_value_type, '') || ' '
+          || coalesce(s_cur.award_percentage::text || '%', s_cur.award_amount::text || ' ' || coalesce(s_cur.award_currency_code, ''), '') || ', ' || s_cur.publication_status || '); a person decides');
+      end if;
+    end;
+  end if;
   select e.storage_path, e.content_hash into v_store, v_hash from pipeline.evidence_artifacts e where e.id = v_ev;
   if v_cid is not null then
     update pipeline.scholarship_page_candidates set storage_path = coalesce(v_store, storage_path), content_hash = coalesce(v_hash, content_hash),
@@ -286,4 +316,5 @@ comment on function security.gdam_scholarship_admit_v1(uuid, jsonb) is 'CF-247 s
 -- Wiring for S1-Build (not done here: security.structured_intake_record_v1 is S1-Build's shared function):
 --   aer branch, before HELD:SCOPE:  if i.scope = 'provider_minimum' then v_fa := security.gdam_entry_matrix_admit_v1(i.id, v_proofs); v_status := v_fa->>'status'; v_reason := v_fa->>'reason'; ...
 --   scholarship branch:              v_fa := security.gdam_scholarship_admit_v1(i.id, v_proofs); v_status := v_fa->>'status'; v_reason := v_fa->>'reason'; (replaces HELD:SCHOLARSHIP)
+
 
