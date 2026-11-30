@@ -464,8 +464,8 @@ begin
   truncate pg_temp.portal_search_rank;
   select coalesce((pr.config->>'rrf_k')::double precision, 60), coalesce((pr.config->>'fts_weight')::double precision, 1.0), coalesce((pr.config->>'vector_weight')::double precision, 0.55)  -- fixed: the shared ranker's own defaults
     into v_rrf_k, v_fts_w, v_vec_w from search.profiles pr where pr.id = v_profile;
-  insert into pg_temp.portal_search_rank
   v_qtitle := nullif(security.portal_fold_v1(v_q_raw), '');  -- s1499 (BL-1): a course whose title is exactly what was typed comes first
+  insert into pg_temp.portal_search_rank
   select z.course_id, row_number() over (order by (v_qtitle is not null and security.portal_fold_v1(z.title) = v_qtitle) desc, z.score desc, z.fts desc nulls last, z.sim desc nulls last, z.title, z.course_id)::int, z.fts, z.sim
     from (select f.course_id, f.title, f.fts, f.sim,
                  case when f.fts > 0 then coalesce(v_fts_w, 1.0) / (coalesce(v_rrf_k, 60) + f.fpos) else 0 end
