@@ -31,7 +31,11 @@ function evidence(info, name, body) {
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 const cardTitles = async page => (await page.locator('article.card.course h3').allInnerTexts()).map(t => t.trim())
 async function search(page, q) {
+  // wait for this search's own answer, so cards from the previous search are never read
+  const answered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_course_search_v[12]\b/.test(r.url()) && (r.request().postData() || '').includes(JSON.stringify(q).slice(1, -1)), { timeout: 60_000 })
+  await page.keyboard.press('Escape').catch(() => {})
   await page.goto(`${PORTAL}/#/courses?${new URLSearchParams({ q })}`)
+  await answered
   const any = page.locator('article.card.course, .empty, .relax, .notice.bad').first()
   await expect(any).toBeVisible({ timeout: 45_000 })
 }
@@ -91,18 +95,22 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
     await signedIn(page, 'entry-requirements')
     const lines = []
     const input = page.locator('input[aria-label="Provider or course"]')
-    for (const q of ['La Trobe Nursing', 'James Cook Nursing']) {
+    for (const [q, want] of [['La Trobe', /nurs/i], ['James Cook', /nurs/i]]) {
       const t0 = Date.now()
+      const answered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_aer_list_v1\b/.test(r.url()) && (r.request().postData() || '').includes(q), { timeout: 60_000 })
       await input.fill(q)
-      const result = page.locator('article.card.course, .list [role="listitem"], .empty, .notice.bad').first()
-      await expect(result).toBeVisible({ timeout: 45_000 })
+      const res = await answered
+      expect(res.status(), `Entry Requirements answers for "${q}"`).toBe(200)
       await expect(page.locator('.notice.bad')).toHaveCount(0)
-      lines.push(`"${q}": ${(await cardTitles(page)).length} cards in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+      const titles = await cardTitles(page)
+      lines.push(`"${q}": HTTP ${res.status()} in ${((Date.now() - t0) / 1000).toFixed(1)} s; ${titles.length} cards on the first page; nursing among them: ${titles.filter(t => want.test(t)).join(' | ') || 'none on the first page'}`)
     }
     const level = page.locator('label.field', { hasText: 'Study level' }).locator('select')
     const master = await level.locator('option', { hasText: /^Master/ }).first().getAttribute('value')
     await level.selectOption(master)
+    const dsAnswered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_aer_list_v1\b/.test(r.url()) && (r.request().postData() || '').includes('Data Science'), { timeout: 60_000 })
     await input.fill('Data Science')
+    await dsAnswered
     await expect(page.locator('article.card.course, .list [role="listitem"], .empty').first()).toBeVisible({ timeout: 45_000 })
     const text = await page.locator('.content').innerText()
     const found = /092396B|119511M/.test(text) || /La Trobe/i.test(text)
