@@ -3339,8 +3339,8 @@ async function handle(req: Request): Promise<Response> {
             if (!it.qualify_version_id && !it.det_only && it.model && Array.isArray(stored.pdfPages) && stored.pdfPages.length) {
               try {
                 const bud = await rpc("svc_native_l3_budget_v1", {});
-                const plan = nativeL3Plan(stored.pdfPages as any, Number(bud?.max_pages) || 6);
-                nl3 = { plan: plan.reason, pages: plan.pages, budget: { on: bud?.on === true, room_usd: bud?.room_usd ?? null } };
+                const plan = nativeL3Plan(stored.pdfPages as any, Number(bud?.max_pages) || 6, nativeL3Countries(await countryRefs()), Number(bud?.min_countries) || 0);  // s1415: country-dense pages only
+                nl3 = { plan: plan.reason, pages: plan.pages, country_pages: plan.country_pages ?? null, budget: { on: bud?.on === true, room_usd: bud?.room_usd ?? null } };
                 if (plan.send && bud?.on === true && Date.now() - t0 < BUDGET_MS - 60000) {  // fixed: leave a minute of the call for the read and the record
                   const r = await cascadeFetch(fetch, { models: it.models, deadline: t0 + BUDGET_MS - 30000, service: "entry_matrices", source: "native_l3", source_id: it.run_id }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
                     body: JSON.stringify(entryMatrixRequest(it.model, { provider: it.provider || "", url: it.url, text: fenceUntrusted("page text", plan.text), note: NATIVE_L3_NOTE }, Number(it.max_tokens) || 8000)), signal: AbortSignal.timeout(ENTRY_FIRST_MODEL_TIMEOUT_MS) });

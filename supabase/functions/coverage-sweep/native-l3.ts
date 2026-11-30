@@ -166,16 +166,33 @@ export function nativeL3Countries(refs: { a2: string; name: string; official: st
   return out;
 }
 
-export type NativeL3Plan = { send: boolean; reason: string; gate: NativeL3Gate[]; pages: number[]; text: string };
+export type NativeL3Plan = { send: boolean; reason: string; gate: NativeL3Gate[]; pages: number[]; text: string; country_pages?: Record<number, number> };
 // the pages to send: every page the gate passes, at most maxPages of them (more is held as before, never cut)
-export function nativeL3Plan(pages: PdfPage[], maxPages: number): NativeL3Plan {
-  const gate = nativeL3PageGate(pages), sent = gate.filter((g) => g.send).map((g) => g.p);
+// s1415 (S2-Build, PC-20261130-D12-D13-AUTHORISED, first live reads 30 Nov 2026): a prospectus prints entry words on most pages (Canterbury 11, UNSW
+// College 12 and Newcastle 12 pages passed the entry-signal gate, all over the bound, so nothing was read). A country-by-country entry table names many
+// countries, so with the country list a gated page is sent only when it names at least minCountries distinct countries of the list (as words); the
+// count of every gated page is returned (country_pages) for the run's record. Without the list or with minCountries 0 the s1411 gate is unchanged.
+export function nativeL3PageCountries(pg: PdfPage, countries: Record<string, string[]>): number {
+  const text = " " + nativeL3Lines(pg).map(fold).join(" ") + " ";
+  let n = 0;
+  for (const names of Object.values(countries)) if (names.some((x) => { const f = fold(x); return f.length > 2 && text.includes(` ${f} `) })) n++;
+  return n;
+}
+export function nativeL3Plan(pages: PdfPage[], maxPages: number, countries?: Record<string, string[]>, minCountries = 0): NativeL3Plan {
+  const gate = nativeL3PageGate(pages);
+  let sent = gate.filter((g) => g.send).map((g) => g.p);
+  let country_pages: Record<number, number> | undefined;
+  if (countries && minCountries > 0 && sent.length) {
+    country_pages = Object.fromEntries(sent.map((p) => [p, nativeL3PageCountries(pages.find((x) => x.p === p)!, countries)]));
+    sent = sent.filter((p) => (country_pages![p] || 0) >= minCountries);
+    if (!sent.length) return { send: false, reason: "no_country_table_page", gate, pages: [], text: "", country_pages };
+  }
   if (!sent.length) return { send: false, reason: "no_entry_page", gate, pages: [], text: "" };
-  if (sent.length > Math.max(1, Math.floor(maxPages))) return { send: false, reason: `entry_pages_over_bound:${sent.length}>${Math.floor(maxPages)}`, gate, pages: sent, text: "" };
+  if (sent.length > Math.max(1, Math.floor(maxPages))) return { send: false, reason: `entry_pages_over_bound:${sent.length}>${Math.floor(maxPages)}`, gate, pages: sent, text: "", ...(country_pages ? { country_pages } : {}) };
   // the printed lines cleaned of anything a reader cannot see (comments, hidden markup, zero-width characters: stripHiddenContent, s810); the row check
   // below still compares quotes with the raw printed lines, so cleaning can only drop a row, never let one in
   const text = pages.filter((p) => sent.includes(p.p)).map((p) => `--- PDF page ${p.p} ---\n${nativeL3Lines(p).map((l) => stripHiddenContent(l)).filter((l) => l.trim()).join("\n")}`).join("\n");
-  return { send: true, reason: "entry_pages", gate, pages: sent, text };
+  return { send: true, reason: "entry_pages", gate, pages: sent, text, ...(country_pages ? { country_pages } : {}) };
 }
 
 // the model's answer (the entry-matrix schema) to the candidate; rows it cannot place on a printed line are dropped with their reason
