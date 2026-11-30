@@ -138,7 +138,10 @@ test.describe('Portal feedback read-back of the register courses @deployed', () 
     const out = []
     for (const c of COURSES) {
       await search(page, c.title)
-      const cards = page.locator('article.card.course').filter({ hasText: new RegExp(c.provider, 'i') })
+      // a course that is only a near miss sits in the collapsed "Not exact matches" group (D-PUX-6): open it so its card can be read
+      const alt = page.locator('details.altbox').first()
+      if (await alt.count() && !(await alt.evaluate(d => d.open))) await alt.locator('summary').click()
+      const cards = page.locator('article.card.course:visible').filter({ hasText: new RegExp(c.provider, 'i') })
       const n = await cards.count()
       let card = null
       for (let i = 0; i < n && !card; i++) {
@@ -147,6 +150,7 @@ test.describe('Portal feedback read-back of the register courses @deployed', () 
       }
       if (!card && n) card = cards.first()
       if (!card) { out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title}: NOT FOUND by title search`); continue }
+      const inAlt = await card.evaluate(e => Boolean(e.closest('details.altbox')))
       await card.getByRole('button', { name: 'Course details' }).click()
       const region = page.locator('[role="region"][aria-label="Course details"]').last()
       await expect(region).toBeVisible({ timeout: 30_000 })
@@ -160,7 +164,7 @@ test.describe('Portal feedback read-back of the register courses @deployed', () 
       const keys = (await region.locator('section.d-sec', { has: page.locator('h4', { hasText: 'Intakes and deadlines' }) }).locator('li > strong').allInnerTexts()).map(monthKey).filter(k => k !== null)
       expect(keys, `${c.ref}: intakes in date order`).toEqual([...keys].sort((a, b) => a - b))
       if (link) expect(link, `${c.ref}: the course link is absolute`).toMatch(/^https?:\/\//)
-      out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title} (${codeLine || 'no code shown'})\n  fees: ${fees.slice(0, 220)}\n  intakes: ${intakes.slice(0, 200)}\n  campuses: ${campuses.slice(0, 200)}\n  academic entry: ${entry.slice(0, 220)}\n  link: ${link || 'none'}`)
+      out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title} (${codeLine || 'no code shown'})${inAlt ? ' [found as a near miss]' : ''}\n  fees: ${fees.slice(0, 220)}\n  intakes: ${intakes.slice(0, 200)}\n  campuses: ${campuses.slice(0, 200)}\n  academic entry: ${entry.slice(0, 220)}\n  link: ${link || 'none'}`)
       await page.keyboard.press('Escape')
     }
     await evidence(info, 'readback-both-items', out.join('\n'))
