@@ -3,7 +3,7 @@ import { greeting } from '../lib/roles.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { initials } from '../lib/format.js'
-import { EXAMPLE_PROMPTS } from '../copy.js'
+import { EXAMPLE_PROMPTS, SEARCH_HELP } from '../copy.js'
 import { instantText, displayZone, tzLabel } from '../lib/time.js'  // s1471 S6a
 import { rpc } from '../lib/api.js'
 
@@ -59,6 +59,7 @@ export default function Dashboard({ name, access, userId }) {
           <input aria-label="Describe the course you want" placeholder="For example: Master of Data Science in Sydney under $45,000 a year" value={text} onChange={e => setText(e.target.value)} />
           <button className="btn accent">Search</button>
         </form>
+        <p className="muted small search-help">{SEARCH_HELP}</p>
         <div className="chips" aria-label="Example searches">
           {EXAMPLE_PROMPTS.map(p => <button key={p} type="button" className="chip" onClick={() => go(p)}>{p}</button>)}
         </div>
@@ -108,7 +109,7 @@ function TimezoneNote() {
   function choose(v) { setTimezone(v).then(() => { setOpen(false); setErr('') }).catch(e => setErr(e.message)) }
   return (
     <p className="muted small tz-note">
-      Times shown in {label.split(',')[0]}{timezoneSource === 'default' ? ' (default)' : ''} · <button type="button" className="textlink" onClick={show}>Change</button>
+      Times shown in {timezoneSource === 'default_invalid' ? 'UTC (Portal default not set)' : `${label.split(',')[0]}${timezoneSource === 'default' ? ' (default)' : ''}`} · <button type="button" className="textlink" onClick={show}>Change</button>
       {open && (
         <select aria-label="Display time zone" value={timezoneSource === 'user' ? timezone : ''} onChange={e => choose(e.target.value)}>
           <option value="">Use the default</option>

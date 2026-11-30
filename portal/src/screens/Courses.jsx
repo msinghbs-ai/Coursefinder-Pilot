@@ -3,13 +3,14 @@ import { rpc } from '../lib/api.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
-import { dateText, placeText } from '../lib/format.js'
-import { lengthOrBlank, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
+import { placeText } from '../lib/format.js'
+import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, orderIntakes } from '../lib/courseDetailFormat.js'
 import { PageHead, StudyInBar, Pill, ViewToggle, RegBadge, IntlBadge, ProviderLine, DescSnippet } from '../components/ui.jsx'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
+import { SEARCH_HELP } from '../copy.js'
 
 // Plain-English course search. The search itself is catalogue.portal_course_search_v1 (S1-Build), called through
 // public.portal_course_search_v1(p_args jsonb). Until it is live this screen says so and never crashes. The response shape is
@@ -38,7 +39,7 @@ function normaliseRelaxations(r) {
 function facts(c) {
   const place = placeText(c)  // s1275: the city, or "Multiple campuses" when no one campus can be named
   const intakes = Array.isArray(c.intakes) && c.intakes.length ? c.intakes : c.next_intake ? [c.next_intake] : []
-  const intake = intakes.map(i => i.label || dateText(i.start_date, 'day')).filter(Boolean)[0] || ''
+  const intake = orderIntakes(intakes).map(i => i.label || i.start_date ? i.shown : '').filter(Boolean)[0] || ''  // s1472 (FB-8A.04): the earliest intake
   return { place, intake, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
 }
 
@@ -151,6 +152,7 @@ export default function Courses({ params, access }) {
           <input aria-label="Describe the course you want" placeholder="For example: Bachelor of Nursing in Melbourne under $40,000 per year" value={text} onChange={e => setText(e.target.value)} />
           <button className="btn accent">Search</button>
         </form>
+        <p className="muted small search-help">{SEARCH_HELP}</p>
         {(provider || chips.length > 0) && (
           <div className="understood">
             <span className="understood-k">Understood as</span>

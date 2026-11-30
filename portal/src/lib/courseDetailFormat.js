@@ -1,4 +1,5 @@
 import { money, dateText, durationText, NOT_RECORDED } from './format.js'
+import { zoneDay } from './time.js'
 
 // Pure formatting for the Course details panel and the Entry Requirements screen (no network, so a spec can load it). They read what the platform holds, through portal_course_detail_v1 and
 // portal_aer_list_v1 (s1214). Nothing is calculated here: fee lines are shown as recorded and never added together, and
@@ -56,6 +57,33 @@ export function outcomeValue(o) {
   return String(n)
 }
 export const intakeText = i => [i.label || dateText(i.start_date, 'day'), i.year && !String(i.label || '').includes(String(i.year)) ? i.year : ''].filter(Boolean).join(' ') || NOT_RECORDED
+
+// s1472 (FB-8A.04; S1-Portal-UX-Search design §16, units U-8A04 and U-8A04b): intakes in date order. A dated intake sorts by its start date.
+// One with a month and a year (from the record or its label) sorts at the start of that month. A month-only label ("July") sorts at its next
+// occurrence counted from today in the person's display time zone: this year if the month is not yet past, otherwise next year, and it is shown
+// as "Jul 2027". No day is ever inferred. A label with no month ("Semester 1") keeps the server's order after the dated ones.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const monthOf = label => { const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.exec(String(label || '')); return m ? MONTHS.indexOf(m[1].toLowerCase()) + 1 : null }
+const yearOf = (i) => { const y = Number(i.year) || Number((/\b(20\d{2})\b/.exec(String(i.label || '')) || [])[1]); return Number.isFinite(y) && y > 0 ? y : null }
+export function intakeOrderKey(i, today = zoneDay(new Date())) {
+  if (i && /^\d{4}-\d{2}-\d{2}/.test(String(i.start_date || ''))) return { key: String(i.start_date).slice(0, 10), inferredYear: false }
+  const month = monthOf(i?.label)
+  if (!month) return { key: null, inferredYear: false }
+  let year = yearOf(i || {}), inferredYear = false
+  if (!year) {
+    const [ty, tm] = String(today || '').split('-').map(Number)
+    if (!ty || !tm) return { key: null, inferredYear: false }
+    year = month >= tm ? ty : ty + 1
+    inferredYear = true
+  }
+  return { key: `${year}-${String(month).padStart(2, '0')}-00`, inferredYear, year, month }  // "-00": before any dated day of the same month
+}
+export function orderIntakes(intakes, today = zoneDay(new Date())) {
+  const rows = (Array.isArray(intakes) ? intakes : []).map((i, n) => ({ i, n, k: intakeOrderKey(i, today) }))
+  rows.sort((a, b) => (a.k.key === null) - (b.k.key === null) || (a.k.key && b.k.key && a.k.key.localeCompare(b.k.key)) || a.n - b.n)
+  return rows.map(({ i, k }) => ({ ...i, shown: k.inferredYear ? `${MON[k.month - 1]} ${k.year}` : intakeText(i) }))
+}
 export const deliveryText = m => DELIVERY[m] || NOT_RECORDED
 export { durationText }
 
