@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const m = fs.readFileSync('supabase/migrations/20261208042000_cf247_s1483_portal_search_v2.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261209041000_cf247_s1483_portal_search_v2.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 
 test('v2 sits beside v1: v1 guarded and unchanged, the Portal stays on v1, grants as v1', () => {
