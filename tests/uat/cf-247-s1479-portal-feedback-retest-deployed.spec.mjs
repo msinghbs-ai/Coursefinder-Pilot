@@ -135,46 +135,79 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
 })
 
 test.describe('Portal feedback read-back of the register courses @deployed', () => {
-  test.describe.configure({ timeout: 900_000 })
+  test.describe.configure({ timeout: 1_200_000 })
 
-  test('Both items: per-course evidence (fees, intakes, campuses, academic entry, link) with the Portal display rules', async ({ page }, info) => {
+  test('Both items: per-course evidence (fees, intakes, campuses, academic entry for Nepal, link) with the Portal display rules', async ({ page }, info) => {
     test.skip(info.project.name === 'chromium-mobile', 'read-back evidence is captured once, at desktop width; the 412 px checks are the phone blocks')
+    // the Portal's own public address, publishable key and the person's session, reused for the provider read (never printed)
+    let api = null
+    page.on('request', (req) => { const m = /^(https:\/\/[^/]+)\/rest\/v1\/rpc\//.exec(req.url()); const h = req.headers(); if (m && h.apikey && /^Bearer /.test(h.authorization || '')) api = { base: m[1], headers: { apikey: h.apikey, authorization: h.authorization, 'content-type': 'application/json' } } })
     await signedIn(page)
+    await expect.poll(() => api !== null, { timeout: 30_000 }).toBe(true)
+    const providerIds = {}
     const out = []
+    let found = 0
     for (const c of COURSES) {
-      await search(page, c.title)
-      // a course that is only a near miss sits in the collapsed "Not exact matches" group (D-PUX-6): open it so its card can be read
-      const alt = page.locator('details.altbox').first()
-      if (await alt.count() && !(await alt.evaluate(d => d.open))) await alt.locator('summary').click()
-      const cards = page.locator('article.card.course:visible').filter({ hasText: new RegExp(c.provider, 'i') })
-      const n = await cards.count()
-      let card = null
-      for (let i = 0; i < n && !card; i++) {
-        const t = (await cards.nth(i).locator('h3').innerText()).trim()
-        if (t.toLowerCase() === c.title.toLowerCase() || (c.code && (await cards.nth(i).innerText()).includes(c.code))) card = cards.nth(i)
+      if (!providerIds[c.provider]) {
+        const r = await page.request.post(`${api.base}/rest/v1/rpc/portal_providers_v1`, { headers: api.headers, data: { p_args: { q: c.provider, page: 0 } } })
+        const body = r.status() === 200 ? await r.json() : {}
+        const items = (body.items || []).filter(p => new RegExp(`(^|[\\s(])${c.provider}`, 'i').test(p.name))
+        providerIds[c.provider] = items.map(p => ({ id: p.id, name: p.name }))
       }
-      if (!card && n) card = cards.first()
-      if (!card) { out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title}: NOT FOUND by title search`); continue }
+      const provs = providerIds[c.provider]
+      let card = null, where = '', closest = []
+      for (const pv of provs) {
+        lastQ = null
+        const answered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_course_search_v[12]\b/.test(r.url()) && (r.request().postData() || '').includes(pv.id), { timeout: 60_000 })
+        await page.keyboard.press('Escape').catch(() => {})
+        await page.goto(`${PORTAL}/#/courses?${new URLSearchParams({ q: c.title, provider: pv.id, providerName: pv.name })}`)
+        await answered
+        await expect(page.locator('article.card.course, .empty, .relax').first()).toBeVisible({ timeout: 45_000 })
+        const alt = page.locator('details.altbox').first()
+        if (await alt.count() && !(await alt.evaluate(d => d.open))) await alt.locator('summary').click()
+        const cards = page.locator('article.card.course:visible')
+        const n = await cards.count()
+        for (let i = 0; i < n && !card; i++) {
+          const t = (await cards.nth(i).locator('h3').innerText()).trim()
+          const text = await cards.nth(i).innerText()
+          if (t.toLowerCase() === c.title.toLowerCase() || (c.code && text.includes(c.code))) { card = cards.nth(i); where = pv.name }
+          else if (closest.length < 3) closest.push(t)
+        }
+        if (card) break
+      }
+      if (!card) { out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title}: NOT FOUND (providers matched: ${provs.map(p => p.name).join(' / ') || 'none'}; closest titles: ${closest.join(' | ') || 'none'})`); continue }
+      found++
       const inAlt = await card.evaluate(e => Boolean(e.closest('details.altbox')))
       await card.getByRole('button', { name: 'Course details' }).click()
       const region = page.locator('[role="region"][aria-label="Course details"]').last()
       await expect(region).toBeVisible({ timeout: 30_000 })
       await expect(region.locator('section.d-sec').first()).toBeVisible({ timeout: 30_000 })
-      const sec = async title => (await region.locator('section.d-sec', { has: page.locator('h4', { hasText: title }) }).innerText().catch(() => '')).replace(/\s+/g, ' ').replace(new RegExp(`^${title}\\s*`), '').trim()
-      const fees = await sec('Fees'), intakes = await sec('Intakes and deadlines'), campuses = await sec('Campuses and delivery'), entry = await sec('Academic entry requirements')
+      const secLoc = title => region.locator('section.d-sec', { has: page.locator('h4', { hasText: title }) })
+      const sec = async title => (await secLoc(title).innerText().catch(() => '')).replace(/\s+/g, ' ').replace(new RegExp(`^${title}\\s*`), '').trim()
+      // academic entry for a Nepal student (the reporters' market): choose Nepal in Course details (a browser preference, nothing saved on the server)
+      const country = secLoc('Academic entry requirements').locator('select').first()
+      const nepal = await country.locator('option', { hasText: /^Nepal$/ }).first().getAttribute('value').catch(() => null)
+      let entry = ''
+      if (nepal) {
+        const loaded = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_entry_matrix_v1\b/.test(r.url()), { timeout: 45_000 }).catch(() => null)
+        await country.selectOption(nepal)
+        await loaded
+        await expect(secLoc('Academic entry requirements').getByText(/^Loading the requirements/)).toHaveCount(0, { timeout: 30_000 })
+        entry = (await sec('Academic entry requirements')).replace(/Student’s country of education.*?(?=[A-Z][a-z]+ has no|For students|Provider|Course requirement|Every country|$)/s, '').slice(0, 320)
+      }
+      const fees = await sec('Fees'), intakes = await sec('Intakes and deadlines'), campuses = await sec('Campuses and delivery')
       const codeLine = (await region.innerText()).match(/\b\d{6}[A-Z]\b/)?.[0] || ''
       const link = await region.getByRole('link', { name: /official course page/i }).getAttribute('href').catch(() => '')
-      // the Portal's own display rules (not the values): an amount is per year with its year or basis; intakes in date order; the link is absolute
+      // the Portal's own display rules (not the values): an amount is per year with its basis; intakes in date order; the link is absolute
       if (/A\$|\$\s?\d/.test(fees)) expect(fees, `${c.ref}: the fee says per year`).toMatch(/per year/)
-      const keys = (await region.locator('section.d-sec', { has: page.locator('h4', { hasText: 'Intakes and deadlines' }) }).locator('li > strong').allInnerTexts()).map(monthKey).filter(k => k !== null)
+      const keys = (await secLoc('Intakes and deadlines').locator('li > strong').allInnerTexts()).map(monthKey).filter(k => k !== null)
       expect(keys, `${c.ref}: intakes in date order`).toEqual([...keys].sort((a, b) => a - b))
       if (link) expect(link, `${c.ref}: the course link is absolute`).toMatch(/^https?:\/\//)
-      out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title} (${codeLine || 'no code shown'})${inAlt ? ' [found as a near miss]' : ''}\n  fees: ${fees.slice(0, 220)}\n  intakes: ${intakes.slice(0, 200)}\n  campuses: ${campuses.slice(0, 200)}\n  academic entry: ${entry.slice(0, 220)}\n  link: ${link || 'none'}`)
+      out.push(`${c.ref} [${c.items.join(', ')}] ${where} — ${c.title} (${codeLine || 'no code shown'})${inAlt ? ' [found as a near miss]' : ''}\n  fees: ${fees.replace(/^One annual tuition fee:.*?together\.\s*/, '').slice(0, 200)}\n  intakes: ${intakes.slice(0, 200)}\n  campuses: ${campuses.slice(0, 200)}\n  academic entry (Nepal): ${entry || 'Nepal not offered in the list'}\n  link: ${link || 'none'}`)
       await page.keyboard.press('Escape')
     }
     await evidence(info, 'readback-both-items', out.join('\n'))
-    const found = out.filter(l => !/NOT FOUND/.test(l.split('\n')[0])).length
-    console.log(`[s1479] read-back: ${found} of ${COURSES.length} courses found`)
+    console.log(`[s1479] read-back: ${found} of ${COURSES.length} courses found by provider and exact title or code`)
   })
 })
 

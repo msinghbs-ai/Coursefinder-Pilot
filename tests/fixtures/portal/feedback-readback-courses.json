@@ -3,7 +3,7 @@
  "courses": [
   {
    "ref": "FB-9.C01",
-   "provider": "Kaplan",
+   "provider": "Kaplan Business School",
    "title": "Master of Business Administration (Tourism and Hospitality Leadership)",
    "items": [
     "FB-9.C01-01",
@@ -15,7 +15,7 @@
   },
   {
    "ref": "FB-9.C02",
-   "provider": "Charles Sturt",
+   "provider": "Charles Sturt University",
    "title": "Master of Information Technology",
    "items": [
     "FB-9.C02-02",
@@ -34,7 +34,7 @@
   },
   {
    "ref": "FB-9.C04",
-   "provider": "Southern Cross",
+   "provider": "Southern Cross University",
    "title": "Bachelor of Information Technology",
    "items": [
     "FB-9.C04-01",
@@ -54,7 +54,7 @@
   },
   {
    "ref": "FB-9.C06",
-   "provider": "Newcastle",
+   "provider": "University of Newcastle",
    "title": "Master of Social Work (Qualifying)",
    "items": [
     "FB-9.C06-01",
@@ -74,7 +74,7 @@
   },
   {
    "ref": "FB-9.C08",
-   "provider": "James Cook",
+   "provider": "James Cook University",
    "title": "Master of Information Technology",
    "items": [
     "FB-9.C08-01",
@@ -85,7 +85,7 @@
   },
   {
    "ref": "FB-9.C09",
-   "provider": "Sunshine Coast",
+   "provider": "University of the Sunshine Coast",
    "title": "Bachelor of Information and Communications Technology",
    "items": [
     "FB-9.C09-01",
@@ -95,7 +95,7 @@
   },
   {
    "ref": "FB-9.C10",
-   "provider": "Southern Cross",
+   "provider": "Southern Cross University",
    "title": "Bachelor of Nursing",
    "items": [
     "FB-9.C10-01",
@@ -105,7 +105,7 @@
   },
   {
    "ref": "FB-9.C11",
-   "provider": "Newcastle",
+   "provider": "University of Newcastle",
    "title": "Master of Public Health (Health Management and Policy)",
    "items": [
     "FB-9.C11-01",
@@ -115,7 +115,7 @@
   },
   {
    "ref": "FB-9.C12",
-   "provider": "Kaplan",
+   "provider": "Kaplan Business School",
    "title": "Master of Business Analytics",
    "items": [
     "FB-9.C12-01",
@@ -162,7 +162,7 @@
   },
   {
    "ref": "FB-9.C17",
-   "provider": "James Cook",
+   "provider": "James Cook University",
    "title": "Bachelor of Information Technology",
    "items": [
     "FB-9.C17-01",
@@ -173,7 +173,7 @@
   },
   {
    "ref": "FB-9.C18",
-   "provider": "Sunshine Coast",
+   "provider": "University of the Sunshine Coast",
    "title": "Master of Cyber Security and Forensics",
    "items": [
     "FB-9.C18-01",
@@ -183,7 +183,7 @@
   },
   {
    "ref": "FB-9.C19",
-   "provider": "Southern Cross",
+   "provider": "Southern Cross University",
    "title": "Master of Business in Global Hotel Leadership",
    "items": [
     "FB-9.C19-01",
@@ -194,7 +194,7 @@
   },
   {
    "ref": "FB-9.C20",
-   "provider": "Tasmania",
+   "provider": "University of Tasmania",
    "title": "Bachelor of Information and Communication Technology (Honours)",
    "items": [
     "FB-9.C20-01",
@@ -204,7 +204,7 @@
   },
   {
    "ref": "FB-7.C01",
-   "provider": "Technology Sydney",
+   "provider": "University of Technology Sydney",
    "title": "Master of Data Science and Innovation",
    "code": "084268K",
    "items": [
@@ -213,7 +213,7 @@
   },
   {
    "ref": "FB-7.C02",
-   "provider": "Charles Darwin",
+   "provider": "Charles Darwin University",
    "title": "Bachelor of Information Technology",
    "code": "003847F",
    "items": [
@@ -231,7 +231,7 @@
   },
   {
    "ref": "FB-7.C04",
-   "provider": "Federation",
+   "provider": "Federation University",
    "title": "Bachelor of Business",
    "code": "106613A",
    "items": [
@@ -240,7 +240,7 @@
   },
   {
    "ref": "FB-7.C05",
-   "provider": "Technology Sydney",
+   "provider": "University of Technology Sydney",
    "title": "Master of Information Technology",
    "code": "084256C",
    "items": [
@@ -250,7 +250,7 @@
   },
   {
    "ref": "FB-7.C06",
-   "provider": "Federation",
+   "provider": "Federation University",
    "title": "Bachelor of Nursing",
    "code": "088144A",
    "items": [
@@ -292,7 +292,7 @@
   },
   {
    "ref": "FB-7.C11",
-   "provider": "Charles Darwin",
+   "provider": "Charles Darwin University",
    "title": "Master of Environmental Management",
    "code": "075071J",
    "items": [
