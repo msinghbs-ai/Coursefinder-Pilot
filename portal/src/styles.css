@@ -257,3 +257,5 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 .altbox { border:1px dashed var(--line); border-radius:12px; padding:.6rem .8rem; background:var(--card) }
 .altbox > summary { cursor:pointer; display:flex; gap:.6rem; align-items:center; list-style:none }
 .altbox[open] > summary { margin-bottom:.6rem }
+/* s1475: Clear history with a confirm step (S7c) */
+.clear-history { margin-top:.6rem } .clear-history .confirm { margin-top:.4rem } .clear-history .confirm p { margin:0 0 .5rem }
