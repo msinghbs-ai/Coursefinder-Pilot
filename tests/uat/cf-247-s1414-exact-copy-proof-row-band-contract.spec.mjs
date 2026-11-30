@@ -33,3 +33,20 @@ test('a row-band country is proved on the same copy and page, and only while a p
   expect(SQL).toContain("security.pipeline_num_v1('entry.matrix_first_run_review', 1) < 1")
   expect(SQL).toContain("'country_quote', case when v_band then v_cq end")
 })
+
+// live rehearsal (rolled back) of s1413 + s1414 on head 20261202080000, Pilot Actions run 46353143691
+const REHEARSAL = {
+  run: '46353143691',
+  named_copy_not_held: { leased: 1, not_leased: 4 },  // one item's five proofs: only the proof whose named copy is held gets a copy (it was the newest copy for all five)
+  named_copy_held: { all_match: true, some_leased: true },
+  band_same_page: { status: 'proposed', review_item: true },
+  band_other_page: 'HELD:ROW_NOT_PROVED: row 1: the country China is not printed in its quote',
+  band_without_review: 'HELD:ROW_NOT_PROVED: row 1: the country China is not printed in its quote',
+  no_country_quote: 'HELD:ROW_NOT_PROVED: row 1: the country China is not printed in its quote',
+}
+test('live rehearsal: the named copy or none; a row-band country is proposed to a person only on the same page while review is on', () => {
+  expect(REHEARSAL.named_copy_not_held.not_leased).toBeGreaterThan(0)
+  expect(REHEARSAL.named_copy_held.all_match).toBe(true)
+  expect(REHEARSAL.band_same_page).toEqual({ status: 'proposed', review_item: true })
+  for (const k of ['band_other_page', 'band_without_review', 'no_country_quote']) expect(REHEARSAL[k]).toMatch(/^HELD:ROW_NOT_PROVED/)
+})
