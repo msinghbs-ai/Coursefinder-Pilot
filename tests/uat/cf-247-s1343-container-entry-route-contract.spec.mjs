@@ -7,7 +7,7 @@ const ix = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
 const sql = fs.readFileSync('supabase/migrations/20261201033000_cf247_s1343_container_entry_route.sql', 'utf8')
 
 test('the entry reader asks the gate first, sends a signed copy, and uses only hash-matched pages; anything else reads here as before', () => {
-  expect(ix).toContain('const WORKER = "coverage-sweep-worker-v1.0.78"')
+  expect(ix).toContain('const WORKER = "coverage-sweep-worker-v1.0.79"')
   const h = ix.slice(ix.indexOf('const burstEntryPages = async'), ix.indexOf('const robots = new Map'))
   expect(h.indexOf('p_action: "gate"')).toBeLessThan(h.indexOf('await fetch('))
   expect(h).toContain('route: "entry_matrix"')
@@ -19,10 +19,12 @@ test('the entry reader asks the gate first, sends a signed copy, and uses only h
 
 test('the routed pages go through the same table reader and scope retry, cut to the read\'s own page cap', () => {
   const st = ix.slice(ix.indexOf('const storedText = async'), ix.indexOf('const storedText = async') + 4000)
-  expect(st).toContain('const routed = await burstEntryPages(path, b).catch(() => null);')
+  // s1497: the container's pages come through entryPdfPages (kept pages for the same stored bytes first, then burstEntryPages)
+  expect(st).toContain('const ep = await entryPdfPages(path, b).catch(() => ({ pages: null, via: null })), routed = ep.pages;')
+  expect(ix).toMatch(/const entryPdfPages = async[\s\S]{0,600}?await burstEntryPages\(storagePath, bytes\)/)
   expect(st).toContain('routed.filter((q: any) => Number(q?.p) >= 1 && Number(q.p) <= pdfMaxPages)')
   expect(st).toContain('return pdfPages(doc, OPS, pdfMaxPages)')
-  expect(st.indexOf('const routed')).toBeLessThan(st.indexOf('t = pdfTables(pages)'))
+  expect(st.indexOf('routed = ep.pages')).toBeLessThan(st.indexOf('t = pdfTables(pages)'))
   expect(st).toContain('entryTablePageScope(pages)')
 })
 
