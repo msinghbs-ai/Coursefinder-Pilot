@@ -4,6 +4,8 @@ import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { initials } from '../lib/format.js'
 import { EXAMPLE_PROMPTS } from '../copy.js'
+import { instantText, displayZone, tzLabel } from '../lib/time.js'  // s1471 S6a
+import { rpc } from '../lib/api.js'
 
 const key = id => `studysearch-portal-recent:${id || 'anon'}`
 function readRecent(id) { try { const v = JSON.parse(localStorage.getItem(key(id)) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
@@ -42,13 +44,14 @@ export default function Dashboard({ name, access, userId }) {
     redraw(n => n + 1)
     location.hash = `#/courses?q=${encodeURIComponent(q)}`
   }
-  const today = new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Melbourne' }).format(new Date())
+  const today = instantText(new Date(), displayZone(), 'weekday')  // s1471 (S6a, FB-8A.01): the person's own date
 
   return (
     <div className="stack-lg">
       <div className="page-head">
         <h1>{greeting()}{name ? `, ${name}` : ''}</h1>
         <p className="muted">{access.label} · {today}</p>
+        <TimezoneNote />
       </div>
       <section className="hero" aria-labelledby="find-h">
         <h2 id="find-h">Describe the course you want</h2>
@@ -90,5 +93,29 @@ export default function Dashboard({ name, access, userId }) {
         </aside>
       </div>
     </div>
+  )
+}
+
+// s1471 (S6a): "Times shown in Kathmandu time · Change"; the list is the database's (portal_timezones_v1), the choice is saved on the server
+function TimezoneNote() {
+  const { timezone, timezoneSource, setTimezone } = usePortal()
+  const [open, setOpen] = useState(false)
+  const [zones, setZones] = useState(null)
+  const [err, setErr] = useState('')
+  if (!timezone) return null
+  const label = tzLabel(timezone)
+  function show() { setOpen(true); if (!zones) rpc('portal_timezones_v1').then(z => setZones(Array.isArray(z) ? z : [])).catch(e => setErr(e.message)) }
+  function choose(v) { setTimezone(v).then(() => { setOpen(false); setErr('') }).catch(e => setErr(e.message)) }
+  return (
+    <p className="muted small tz-note">
+      Times shown in {label.split(',')[0]}{timezoneSource === 'default' ? ' (default)' : ''} · <button type="button" className="textlink" onClick={show}>Change</button>
+      {open && (
+        <select aria-label="Display time zone" value={timezoneSource === 'user' ? timezone : ''} onChange={e => choose(e.target.value)}>
+          <option value="">Use the default</option>
+          {(zones || []).map(z => <option key={z.name} value={z.name}>{z.name.replace(/_/g, ' ')} (UTC{z.utc_offset})</option>)}
+        </select>
+      )}
+      {err && <span role="alert"> {err}</span>}
+    </p>
   )
 }
