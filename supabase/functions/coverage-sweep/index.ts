@@ -3343,7 +3343,10 @@ async function handle(req: Request): Promise<Response> {
                 const plan = nativeL3Plan(stored.pdfPages as any, Number(bud?.max_pages) || 6, nativeL3Countries(await countryRefs()), Number(bud?.min_table_lines) || 0);  // s1415: entry-table pages only
                 nl3 = { plan: plan.reason, pages: plan.pages, country_pages: plan.country_pages ?? null, budget: { on: bud?.on === true, room_usd: bud?.room_usd ?? null } };
                 if (plan.send && bud?.on === true && Date.now() - t0 >= BUDGET_MS - 60000) {  // s1494: no minute left for the read: back to the queue (no try spent), never held unread
-                  await rec({ p_error: "time budget", p_cost: c1 }); tally.native_l3_later = (tally.native_l3_later || 0) + 1; return;
+                  // explicit, retryable deferral: the run goes back to the queue (state queued, lease released, no try spent when nothing was spent), and the
+                  // run history keeps why; it is never held unread. The reader runs as a Supabase Edge Function: there is no container binding to hand it to.
+                  await rec({ p_error: "time budget", p_cost: c1, p_result: { deferred: "deferred_budget_headroom", code: "WORKER_HEADROOM_LT_60S", remaining_ms: Math.max(0, BUDGET_MS - (Date.now() - t0)), min_headroom_ms: 60000, worker: WORKER, native_l3_read: { ...nl3, deferred: "deferred_budget_headroom" } } });
+                  tally.native_l3_later = (tally.native_l3_later || 0) + 1; return;
                 }
                 if (plan.send && bud?.on === true && Date.now() - t0 < BUDGET_MS - 60000) {  // fixed: leave a minute of the call for the read and the record
                   const r = await cascadeFetch(fetch, { models: it.models, deadline: t0 + BUDGET_MS - 30000, service: "entry_matrices", source: "native_l3", source_id: it.run_id }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
