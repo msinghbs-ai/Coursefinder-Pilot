@@ -106,40 +106,51 @@ export function nativeL3Validate(pages: PdfPage[], gate: NativeL3Gate[], rows: N
   return { kept, dropped };
 }
 
-// the kept rows as one GDAM candidate for the native entrypoint. security.gdam_entry_matrix_admit_v1 needs each row's country, qualification and minimum
+// the kept rows as GDAM candidates for the native entrypoint. security.gdam_entry_matrix_admit_v1 needs each row's country, qualification and minimum
 // printed in the row's own proved quote, so the proof quote runs from the start of the printed line (the row label) to the end of the row quote, at most
-// 300 characters. A row whose country is printed only on another line of its ruled row cannot be proved that way: it is held out of the candidate and
-// returned in held_band (never submitted with a weaker proof). The study level is proved by the row line when it prints it, otherwise by the page line
+// 300 characters. A row whose country is printed only on another line of its ruled row (nativeL3RowBand) goes to a second candidate, band: its own
+// quote plus country_quote_index, the country's line, both named on the same PDF page; the database accepts that only from s1414 on (same stored copy,
+// same page, and a person decides), and the caller submits band only when the live adapter reads country_quote_index. A row that fits neither (a quote
+// over 300 characters) is returned in held_band, never submitted. The study level is proved by the row line when it prints it, otherwise by the page line
 // that does (level_quote_index).
 export const NATIVE_L3_QUOTE_MAX = 300;  // fixed: the structured intake's quote bound
 export function nativeL3Candidate(src: { provider_id: string; source_url: string; content_hash: string }, pages: PdfPage[], kept: NativeL3Kept[], opt: { complete?: boolean; edition?: string | null; key?: string } = {}) {
-  const proof: { final_url: string; quote: string; sha256: string; locator: string }[] = [];
-  const at = (quote: string, page: number) => {
-    let i = proof.findIndex((p) => p.quote === quote);
-    if (i < 0) { proof.push({ final_url: src.source_url, quote, sha256: src.content_hash, locator: `PDF page ${page}` }); i = proof.length - 1 }
-    return i;
+  const build = () => {
+    const proof: { final_url: string; quote: string; sha256: string; locator: string }[] = [];
+    const at = (quote: string, page: number) => {
+      let i = proof.findIndex((p) => p.quote === quote && p.locator === `PDF page ${page}`);
+      if (i < 0) { proof.push({ final_url: src.source_url, quote, sha256: src.content_hash, locator: `PDF page ${page}` }); i = proof.length - 1 }
+      return i;
+    };
+    return { proof, at, rows: [] as Record<string, unknown>[] };
   };
+  const line = build(), band = build();
   const held_band: { row: NativeL3Kept; reason: string }[] = [];
-  const rows: Record<string, unknown>[] = [];
+  const level = (c: ReturnType<typeof build>, quote: string, k: NativeL3Kept) => {
+    if (fold(quote).includes(fold(k.study_level))) return {};
+    const pl = nativeL3Lines(pages.find((p) => p.p === k.page)!).find((l) => fold(l).includes(fold(k.study_level)));
+    return pl && pl.length <= NATIVE_L3_QUOTE_MAX ? { level_quote_index: c.at(pl, k.page) } : {};
+  };
+  const base = (k: NativeL3Kept) => ({ country_code: k.country_code.toUpperCase(), ...(k.country_label ? { country_name: k.country_label } : {}), qualification_name: k.qualification_name,
+                                      study_level: k.study_level, min_grade: k.min_grade, min_value: k.min_value ?? null, grade_scale: k.grade_scale || "none" });
   for (const k of kept) {
-    if (k.country_line && k.country_line !== k.line) { held_band.push({ row: k, reason: "country_on_another_line_of_the_row" }); continue }
-    const fl = k.line, fq = clean(k.quote);
+    const fq = clean(k.quote);
+    if (k.country_line && k.country_line !== k.line) {
+      if (fq.length > NATIVE_L3_QUOTE_MAX || k.country_line.length > NATIVE_L3_QUOTE_MAX) { held_band.push({ row: k, reason: "row_quote_over_300_characters" }); continue }
+      band.rows.push({ ...base(k), quote_index: band.at(fq, k.page), country_quote_index: band.at(k.country_line, k.page), ...level(band, fq, k) });
+      held_band.push({ row: k, reason: "country_on_another_line_of_the_row" });
+      continue;
+    }
+    const fl = k.line;
     const lo = fl.toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ").indexOf(fq.toLowerCase().replace(/,/g, " ").replace(/\s+/g, " "));
     const quote = k.country_line === k.line && lo >= 0 ? clean(fl.slice(0, lo + fq.length)) : fq;
     if (quote.length > NATIVE_L3_QUOTE_MAX) { held_band.push({ row: k, reason: "row_quote_over_300_characters" }); continue }
-    const qi = at(quote, k.page);
-    let li: number | undefined;
-    if (!fold(quote).includes(fold(k.study_level))) {
-      const pl = nativeL3Lines(pages.find((p) => p.p === k.page)!).find((l) => fold(l).includes(fold(k.study_level)));
-      if (pl && pl.length <= NATIVE_L3_QUOTE_MAX) li = at(pl, k.page);
-    }
-    rows.push({ country_code: k.country_code.toUpperCase(), ...(k.country_label ? { country_name: k.country_label } : {}), qualification_name: k.qualification_name,
-                study_level: k.study_level, min_grade: k.min_grade, min_value: k.min_value ?? null, grade_scale: k.grade_scale || "none", quote_index: qi,
-                ...(li != null ? { level_quote_index: li } : {}) });
+    line.rows.push({ ...base(k), quote_index: line.at(quote, k.page), ...level(line, quote, k) });
   }
-  return { candidate: { domain: "aer", scope: "provider_minimum", provider_id: src.provider_id, provisional_key: opt.key || `${NATIVE_L3_VERSION}:${src.content_hash.slice(0, 16)}`,
-                        facts: { source_url: src.source_url, complete: opt.complete === true, edition: opt.edition ?? null, rows, reader: NATIVE_L3_VERSION }, proof },
-           held_band };
+  const cand = (c: ReturnType<typeof build>, suffix: string) => ({ domain: "aer", scope: "provider_minimum", provider_id: src.provider_id,
+    provisional_key: opt.key || `${NATIVE_L3_VERSION}:${src.content_hash.slice(0, 16)}${suffix}`,
+    facts: { source_url: src.source_url, complete: opt.complete === true, edition: opt.edition ?? null, rows: c.rows, reader: NATIVE_L3_VERSION }, proof: c.proof });
+  return { candidate: cand(line, ""), band: cand(band, ":band"), held_band };
 }
 
 // ---- s1411 worker step (PC-20261130-1406-ALL-LANES): what the worker sends and how it turns the model's answer into a candidate ----

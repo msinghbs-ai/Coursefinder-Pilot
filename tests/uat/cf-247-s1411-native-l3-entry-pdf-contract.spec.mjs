@@ -71,6 +71,21 @@ test('the candidate proves each row on the stored original, from the row label, 
   expect(held_band.map((h) => [h.row.country_code, h.reason])).toEqual([['CN', 'country_on_another_line_of_the_row']])
 })
 
+test('a row whose country is on another line of its ruled row goes to the band candidate: its own quote and the country line, same page', async () => {
+  const L = await load('supabase/functions/coverage-sweep/native-l3.ts', 'nl3d')
+  const pages = L.nativeL3Pages(TAFE.export.pages[0].pages), g = L.nativeL3PageGate(pages)
+  const v = L.nativeL3Validate(pages, g, [row({ country_code: 'CN', qualification_name: 'Senior Middle 3 (Gao San)', study_level: 'Higher Education', min_grade: '70% average', min_value: 70, quote: 'Senior Middle 3 (Gao San) with 70% average' })], C)
+  const { candidate, band } = L.nativeL3Candidate({ provider_id: 'p', source_url: TAFE.url, content_hash: TAFE.content_hash }, pages, v.kept)
+  expect(candidate.facts.rows.length).toBe(0)
+  expect(band.provisional_key.endsWith(':band')).toBe(true)
+  expect(band.facts.rows.length).toBe(1)
+  const r0 = band.facts.rows[0]
+  expect(band.proof[r0.quote_index].quote).toBe('Senior Middle 3 (Gao San) with 70% average')
+  expect(band.proof[r0.country_quote_index].quote).toMatch(/^China /)
+  expect(band.proof[r0.quote_index].locator).toBe(band.proof[r0.country_quote_index].locator)
+  expect(band.proof[r0.quote_index].locator).toMatch(/^PDF page \d+$/)
+})
+
 test('the module is pure: no network, no model call, no database write', () => {
   const src = fs.readFileSync('supabase/functions/coverage-sweep/native-l3.ts', 'utf8')
   expect(src).not.toMatch(/\bfetch\(|\.rpc\(|openrouter|Deno\.env|from\(["']/i)
@@ -88,7 +103,11 @@ test('the release registers one native L3 caller that only the database can run,
   expect(sql).toContain("$c$select security.native_l3_entry_pdf_v1()$c$")
   expect(sql).not.toMatch(/cron\.schedule|create table/i)
   // the candidate is bound to the run, never to what the worker wrote
-  expect(sql).toContain("'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id, 'provisional_key', 'native-l3-v1:' || r.id::text || ':' || left(r.content_hash, 16),")
+  expect(sql).toContain("'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id, 'provisional_key', v_key,")
+  expect(sql).toContain("v_key := 'native-l3-v1:' || r.id::text || ':' || left(r.content_hash, 16) || case when k = 'native_l3_band' then ':band' else '' end;")
+  // the band candidate goes only to an adapter that proves a row-band country (s1414), so it can never hold the line candidate
+  expect(sql).toContain("v_band_on boolean := position('country_quote_index' in pg_get_functiondef('security.gdam_entry_matrix_admit_v1(uuid,jsonb)'::regprocedure)) > 0;")
+  expect(sql).toContain("continue when k = 'native_l3_band' and not v_band_on;")
   expect(sql).toContain("last.e->>'reason' like 'held_unparsed: native L3 candidate%'")  // a held_unparsed run is failed by the writer, never read or paid for again
   // the spend check: the platform's day cap and native L3's share, read before every model call
   expect(sql).toContain("security.pipeline_num_v1('budgets.paid_daily_cap_usd', 5)")
@@ -147,6 +166,6 @@ test('worker step: wired only at the held PDF, after the spend check, with fence
   expect(blk).toContain('source: "native_l3"')
   expect(blk).toContain('text: fenceSourceText(plan.text), note: NATIVE_L3_NOTE')
   expect(blk).toContain('p_error: `held_unparsed: native L3 candidate:')
-  expect(blk).toContain('native_l3: fin.candidate')
+  expect(blk).toContain('native_l3: fin.candidate, native_l3_band: fin.band')
   expect(blk).not.toMatch(/p_result: \{ rows: fin|svc_structured_intake|native_intake_submit/)
 })

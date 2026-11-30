@@ -74,10 +74,13 @@ comment on function public.svc_native_l3_budget_v1() is 'CF-247 s1411: native L3
 
 create or replace function security.native_l3_entry_pdf_v1()
 returns jsonb language plpgsql volatile security definer set search_path to '' as $f$
--- CF-247 s1411: registered caller of native module native-l3-entry-pdf (see the migration header)
+-- CF-247 s1411: registered caller of native module native-l3-entry-pdf (see the migration header). Each held read gives at most two candidates: native_l3
+-- (rows proved on their own printed line) and native_l3_band (rows whose country is printed on another line of their ruled row); band is submitted only
+-- when the live matrix adapter proves a row-band country (s1414, country_quote_index), so it can never hold the line candidate.
 declare
   v_lim int := greatest(1, security.pipeline_num_v1('batch.native_l3_entry_pdf', 5)::int);
-  r record; c jsonb; v_items jsonb := '[]'::jsonb; v_runs uuid[] := '{}'; v_skip jsonb := '[]'::jsonb; v_res jsonb;
+  v_band_on boolean := position('country_quote_index' in pg_get_functiondef('security.gdam_entry_matrix_admit_v1(uuid,jsonb)'::regprocedure)) > 0;
+  r record; c jsonb; k text; v_key text; v_items jsonb := '[]'::jsonb; v_runs uuid[] := '{}'; v_skip jsonb := '[]'::jsonb; v_res jsonb;
 begin
   for r in
     select m.id, m.provider_id, m.content_hash, s.url, s.content_hash as source_hash, last.e
@@ -86,36 +89,40 @@ begin
       cross join lateral (select x.e from jsonb_array_elements(coalesce(m.previous_results, '[]'::jsonb)) with ordinality x(e, o) order by x.o desc limit 1) last
      where m.state = 'failed'
        and last.e->>'reason' like 'held_unparsed: native L3 candidate%'
-       and jsonb_typeof(last.e->'result'->'native_l3') = 'object'
+       and (jsonb_typeof(last.e->'result'->'native_l3') = 'object' or jsonb_typeof(last.e->'result'->'native_l3_band') = 'object')
        and m.content_hash is not null
-       -- one submission for each run and stored copy: the key is bound to the run, never taken from what the worker wrote
-       and not exists (select 1 from pipeline.structured_intake_items i
-                        where i.submitter = 'native-l3-entry-pdf' and i.candidate_key = 'native-l3-v1:' || m.id::text || ':' || left(m.content_hash, 16))
+       -- one submission for each run, stored copy and kind: the key is bound to the run, never taken from what the worker wrote
+       and (not exists (select 1 from pipeline.structured_intake_items i where i.submitter = 'native-l3-entry-pdf' and i.candidate_key = 'native-l3-v1:' || m.id::text || ':' || left(m.content_hash, 16))
+            or (v_band_on and not exists (select 1 from pipeline.structured_intake_items i where i.submitter = 'native-l3-entry-pdf' and i.candidate_key = 'native-l3-v1:' || m.id::text || ':' || left(m.content_hash, 16) || ':band')))
      order by m.updated_at
      limit v_lim
   loop
-    c := r.e->'result'->'native_l3';
     -- the stored copy the worker read must still be the source's current copy; otherwise the source is re-read, not submitted
-    if r.content_hash is null or r.content_hash is distinct from r.source_hash then
+    if r.content_hash is distinct from r.source_hash then
       v_skip := v_skip || jsonb_build_array(jsonb_build_object('run', r.id, 'reason', 'stored copy changed since the read')); continue;
     end if;
-    if jsonb_typeof(c->'proof') <> 'array' or jsonb_array_length(c->'proof') = 0 or jsonb_typeof(c->'facts'->'rows') <> 'array' then
-      v_skip := v_skip || jsonb_build_array(jsonb_build_object('run', r.id, 'reason', 'no rows or no proof')); continue;
-    end if;
-    c := c || jsonb_build_object(
-      'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id, 'provisional_key', 'native-l3-v1:' || r.id::text || ':' || left(r.content_hash, 16),
-      'facts', (c->'facts') || jsonb_build_object('source_url', r.url, 'reader', 'native-l3-v1', 'entry_matrix_run', r.id),
-      'proof', (select jsonb_agg(p || jsonb_build_object('final_url', r.url, 'sha256', r.content_hash) order by y.o)
-                  from jsonb_array_elements(c->'proof') with ordinality y(p, o)));
-    v_items := v_items || jsonb_build_array(c);
-    v_runs := v_runs || r.id;
+    foreach k in array array['native_l3', 'native_l3_band'] loop
+      c := r.e->'result'->k;
+      v_key := 'native-l3-v1:' || r.id::text || ':' || left(r.content_hash, 16) || case when k = 'native_l3_band' then ':band' else '' end;
+      continue when jsonb_typeof(c) is distinct from 'object' or jsonb_typeof(c->'facts'->'rows') <> 'array' or jsonb_array_length(c->'facts'->'rows') = 0
+                 or jsonb_typeof(c->'proof') <> 'array' or jsonb_array_length(c->'proof') = 0;
+      continue when k = 'native_l3_band' and not v_band_on;
+      continue when exists (select 1 from pipeline.structured_intake_items i where i.submitter = 'native-l3-entry-pdf' and i.candidate_key = v_key);
+      c := c || jsonb_build_object(
+        'domain', 'aer', 'scope', 'provider_minimum', 'provider_id', r.provider_id, 'provisional_key', v_key,
+        'facts', (c->'facts') || jsonb_build_object('source_url', r.url, 'reader', 'native-l3-v1', 'entry_matrix_run', r.id),
+        'proof', (select jsonb_agg(p || jsonb_build_object('final_url', r.url, 'sha256', r.content_hash) order by y.o)
+                    from jsonb_array_elements(c->'proof') with ordinality y(p, o)));
+      v_items := v_items || jsonb_build_array(c);
+      v_runs := v_runs || r.id;
+    end loop;
   end loop;
   if jsonb_array_length(v_items) = 0 then
-    return jsonb_build_object('submitted', 0, 'skipped', v_skip);
+    return jsonb_build_object('submitted', 0, 'band_on', v_band_on, 'skipped', v_skip);
   end if;
   v_res := security.native_intake_submit_v1('native-l3-entry-pdf',
              'native-l3-entry-pdf:' || to_char(now() at time zone 'Australia/Melbourne', 'YYYYMMDD"T"HH24MI'), v_items);
-  return jsonb_build_object('submitted', jsonb_array_length(v_items), 'runs', to_jsonb(v_runs), 'skipped', v_skip, 'intake', v_res);
+  return jsonb_build_object('submitted', jsonb_array_length(v_items), 'band_on', v_band_on, 'runs', to_jsonb(v_runs), 'skipped', v_skip, 'intake', v_res);
 end $f$;
 revoke all on function security.native_l3_entry_pdf_v1() from public, anon, authenticated, service_role;
 comment on function security.native_l3_entry_pdf_v1() is 'CF-247 s1411 (DW-04.N2): registered caller of native module native-l3-entry-pdf. Submits held native L3 entry-matrix reads (pipeline.entry_matrix_runs, last held result native_l3) bound to their run''s provider, registered source URL and stored copy hash through security.native_intake_submit_v1; skips a read whose stored copy has changed. Never admits or publishes; the intake verifier, gdam_entry_matrix_admit_v1 and svc_entry_matrix_record decide.';

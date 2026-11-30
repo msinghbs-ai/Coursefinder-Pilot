@@ -3352,9 +3352,10 @@ async function handle(req: Request): Promise<Response> {
                   const fin = nativeL3Finish({ provider_id: it.provider_id, source_url: it.url, content_hash: String(it.content_hash || "") }, stored.pdfPages as any, plan,
                                              JSON.parse(String(d?.choices?.[0]?.message?.content || "{}")), nativeL3Countries(await countryRefs()));
                   nl3 = { ...nl3, model: sentModel(d, it.model), answered: fin.answered, kept: fin.kept, dropped: fin.dropped, held_band: fin.held_band.map((h) => ({ reason: h.reason, country_code: h.row.country_code, quote: h.row.quote.slice(0, 160) })), cost_usd: c1 };
-                  if ((fin.candidate.facts.rows as unknown[]).length > 0) {
-                    await rec({ p_error: `held_unparsed: native L3 candidate: ${(fin.candidate.facts.rows as unknown[]).length} rows printed on their page; submitted to the governed intake (PDF ${stored.pdf.reason})`.slice(0, 400),
-                                p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, reader: NATIVE_L3_VERSION, native_l3: fin.candidate, native_l3_read: nl3, pdf_scope: stored.scopeDiag },
+                  const nLine = (fin.candidate.facts.rows as unknown[]).length, nBand = (fin.band.facts.rows as unknown[]).length;
+                  if (nLine + nBand > 0) {  // band: rows whose country is on another line of the ruled row (submitted by the caller once the adapter reads it, s1414)
+                    await rec({ p_error: `held_unparsed: native L3 candidate: ${nLine} rows printed on their line, ${nBand} on their ruled row; submitted to the governed intake (PDF ${stored.pdf.reason})`.slice(0, 400),
+                                p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, reader: NATIVE_L3_VERSION, native_l3: fin.candidate, native_l3_band: fin.band, native_l3_read: nl3, pdf_scope: stored.scopeDiag },
                                 p_cost: c1 });
                     tally.native_l3_candidate = (tally.native_l3_candidate || 0) + 1; return;
                   }
