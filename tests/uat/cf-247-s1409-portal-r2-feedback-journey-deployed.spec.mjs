@@ -22,7 +22,6 @@ async function portalSignIn(page) {
 }
 
 test.describe('Portal rank-2 feedback journey on the live Portal @deployed', () => {
-  test.describe.configure({ mode: 'serial' })
 
   test('the rank-2 Counsellor identity signs in to the Portal and reaches Courses', async ({ page }) => {
     await portalSignIn(page)
@@ -37,12 +36,16 @@ test.describe('Portal rank-2 feedback journey on the live Portal @deployed', () 
       await expect(card.first()).toBeVisible({ timeout: 60_000 })
       // open each matching card until the one with this course code is found (a title can repeat across providers)
       let found = false
+      const seen = []
       const n = await card.count()
       for (let i = 0; i < n && !found; i++) {
         await card.nth(i).getByRole('button', { name: 'Course details' }).click()
         const region = page.locator('[role="region"][aria-label="Course details"]').last()
         await expect(region).toBeVisible({ timeout: 30_000 })
-        if ((await region.innerText()).includes(c.code)) {
+        // Course details loads after the drawer opens: wait for this course's code, or for the drawer to settle on another course
+        const hasCode = await region.getByText(c.code, { exact: false }).first().waitFor({ timeout: 20_000 }).then(() => true).catch(() => false)
+        seen.push(((await card.nth(i).innerText()).split('\n').slice(0, 3).join(' | ')) + (hasCode ? ' [code found]' : ''))
+        if (hasCode) {
           found = true
           const english = region.locator('section.d-sec', { has: page.locator('h4', { hasText: 'English language requirements' }) })
           const text = (await english.innerText().catch(() => '')).replace(/\s+/g, ' ')
@@ -55,7 +58,8 @@ test.describe('Portal rank-2 feedback journey on the live Portal @deployed', () 
           await page.keyboard.press('Escape')
         }
       }
-      expect(found, `${c.id}: a card for ${c.code} is found by "${c.query}"`).toBe(true)
+      await info.attach(`${c.id}-cards`, { body: seen.join('\n'), contentType: 'text/plain' })
+      expect(found, `${c.id}: a card for ${c.code} is found by "${c.query}" (cards opened: ${seen.join(' || ')})`).toBe(true)
     })
   }
 })
