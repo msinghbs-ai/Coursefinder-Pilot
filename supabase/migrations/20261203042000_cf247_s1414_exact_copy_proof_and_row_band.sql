@@ -35,12 +35,12 @@ begin
   d := pg_get_functiondef('security.gdam_entry_matrix_admit_v1(uuid,jsonb)'::regprocedure);
   if md5(d) <> 'b13651dcb691aea885e5fbdd8f497ac6' then raise exception 'CF-247 s1414: gdam_entry_matrix_admit_v1 is not the s1403 definition this edit was written against'; end if;
   v_old := $o$q record; h record; n int := 0;$o$;
-  v_new := $o$q record; h record; c record; v_band boolean := false; v_ci int; n int := 0;$o$;
+  v_new := $o$q record; h record; v_cq text; v_cev uuid; v_band boolean := false; v_ci int; n int := 0;$o$;
   if (length(d) - length(replace(d, v_old, ''))) / length(v_old) <> 1 then raise exception 'CF-247 s1414: adapter declarations not found exactly once'; end if;
   n := replace(d, v_old, v_new);
   v_old := $o$    n := n + 1;
 $o$;
-  v_new := $o$    n := n + 1; v_band := false;
+  v_new := $o$    n := n + 1; v_band := false; v_cq := null; v_cev := null;
 $o$;
   if (length(n) - length(replace(n, v_old, ''))) / length(v_old) <> 1 then raise exception 'CF-247 s1414: adapter row counter not found exactly once'; end if;
   n := replace(n, v_old, v_new);
@@ -48,11 +48,11 @@ $o$;
     end if;$o$;
   v_new := $o$      -- s1414: or printed on another line of the same ruled row, proved on the same stored copy and named on the same PDF page (a person decides)
       v_ci := nullif(x->>'country_quote_index', '')::int;
-      if v_ci is not null then select * into c from security.gdam_proof_v1(i.candidate, p_proofs, v_ci); end if;
-      if v_ci is null or c.quote is null or c.evidence_id <> v_ev
+      if v_ci is not null then select g.quote, g.evidence_id into v_cq, v_cev from security.gdam_proof_v1(i.candidate, p_proofs, v_ci) g; end if;
+      if v_ci is null or v_cq is null or v_cev is distinct from v_ev
          or coalesce(i.candidate->'proof'->v_ci->>'locator', '') !~* '^\s*PDF page [0-9]+\s*$'
          or i.candidate->'proof'->v_ci->>'locator' is distinct from i.candidate->'proof'->(coalesce((x->>'quote_index')::int, -1))->>'locator'
-         or not (security.gdam_printed_v1(c.quote, v_cname) or security.gdam_printed_v1(c.quote, x->>'country_name')
+         or not (security.gdam_printed_v1(v_cq, v_cname) or security.gdam_printed_v1(v_cq, x->>'country_name')
                  and exists (select 1 from ref.countries k where k.iso_alpha2 = v_cc and (lower(k.official_name) = lower(x->>'country_name') or lower(k.name) = lower(x->>'country_name'))))
          or security.pipeline_num_v1('entry.matrix_first_run_review', 1) < 1 then
         held := format('row %s: the country %s is not printed in its quote', n, v_cname); exit;
@@ -62,14 +62,14 @@ $o$;
   if (length(n) - length(replace(n, v_old, ''))) / length(v_old) <> 1 then raise exception 'CF-247 s1414: adapter country check not found exactly once'; end if;
   n := replace(n, v_old, v_new);
   v_old := $o$'quote', q.quote, 'confidence', v_conf));$o$;
-  v_new := $o$'quote', q.quote, 'confidence', v_conf, 'country_quote', case when v_band then c.quote end));$o$;
+  v_new := $o$'quote', q.quote, 'confidence', v_conf, 'country_quote', case when v_band then v_cq end));$o$;
   if (length(n) - length(replace(n, v_old, ''))) / length(v_old) <> 1 then raise exception 'CF-247 s1414: adapter row object not found exactly once'; end if;
   execute replace(n, v_old, v_new);
 end $w$;
 
 do $p$ declare l text := pg_get_functiondef('security.structured_intake_next_v1()'::regprocedure); a text := pg_get_functiondef('security.gdam_entry_matrix_admit_v1(uuid,jsonb)'::regprocedure); begin
   if position($o$e.content_hash = q.p->>'sha256'$o$ in l) = 0 or position($o$'sha256', nullif(q.p->>'sha256', '')$o$ in l) = 0 then raise exception 'post-check: the lease does not pick the named copy'; end if;
-  if position('country_quote_index' in a) = 0 or position($o$'country_quote', case when v_band then c.quote end$o$ in a) = 0 then raise exception 'post-check: the adapter does not prove a row-band country'; end if;
+  if position('country_quote_index' in a) = 0 or position($o$'country_quote', case when v_band then v_cq end$o$ in a) = 0 then raise exception 'post-check: the adapter does not prove a row-band country'; end if;
   if pg_catalog.has_function_privilege('anon', 'security.gdam_entry_matrix_admit_v1(uuid,jsonb)'::regprocedure, 'execute')
      or pg_catalog.has_function_privilege('authenticated', 'security.structured_intake_next_v1()'::regprocedure, 'execute') then
     raise exception 'post-check: a client role can execute an edited function';

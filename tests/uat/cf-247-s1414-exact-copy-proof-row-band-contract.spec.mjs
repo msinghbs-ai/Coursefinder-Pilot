@@ -26,9 +26,10 @@ test('the worker never reads a named page directly and refuses a copy whose hash
 
 test('a row-band country is proved on the same copy and page, and only while a person decides every matrix proposal', () => {
   expect(SQL).toContain("md5(d) <> 'b13651dcb691aea885e5fbdd8f497ac6'")
-  expect(SQL).toContain('c.evidence_id <> v_ev')
+  expect(SQL).toContain('v_cev is distinct from v_ev')
+  expect(SQL).not.toMatch(/\bc record\b|\bc\.quote\b/)  // a record never assigned for a row without a country quote raised 55000 (rehearsal 46352926486)
   expect(SQL).toContain("coalesce(i.candidate->'proof'->v_ci->>'locator', '') !~* '^\\s*PDF page [0-9]+\\s*$'")
   expect(SQL).toContain("i.candidate->'proof'->v_ci->>'locator' is distinct from i.candidate->'proof'->(coalesce((x->>'quote_index')::int, -1))->>'locator'")
   expect(SQL).toContain("security.pipeline_num_v1('entry.matrix_first_run_review', 1) < 1")
-  expect(SQL).toContain("'country_quote', case when v_band then c.quote end")
+  expect(SQL).toContain("'country_quote', case when v_band then v_cq end")
 })
