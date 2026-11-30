@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { usePortal } from '../lib/portal.jsx'
 import { useCourseDetail } from '../lib/courseDetail.js'
 import { rpc } from '../lib/api.js'
-import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
+import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
 import { dateText, stateShort, money, NOT_RECORDED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
 import { Pill, Select, MarketOptions, PinCountry } from './ui.jsx'
@@ -33,7 +33,7 @@ export function CourseDetails({ id, courseId }) {
 }
 
 function Body({ body, market, markets, priority, setMarket }) {
-  const campuses = body.campuses || [], fees = body.fees || [], intakes = body.intakes || []
+  const campuses = body.campuses || [], fees = body.fees || [], intakes = orderIntakes(body.intakes || [])  // s1472 (FB-8A.04): date order
   const english = (body.english_requirements || []).map(englishLine)
   const outcomes = body.career_outcomes || []
   const primary = body.primary_fee || (body.annual_tuition ? { per_year: body.annual_tuition.amount, currency: body.annual_tuition.currency } : null)
@@ -70,7 +70,7 @@ function Body({ body, market, markets, priority, setMarket }) {
 
       <Section title="Intakes and deadlines">
         {intakes.length === 0 ? <None what="No upcoming intake recorded" /> : <ul className="d-list">{intakes.map((i, n) => (
-          <li key={n}><strong>{intakeText(i)}</strong>
+          <li key={n}><strong>{i.shown}</strong>
             <span className="muted">{i.start_date ? `starts ${dateText(i.start_date, 'day')}` : 'start date not recorded'} · {i.application_deadline ? `apply by ${dateText(i.application_deadline, 'day')}` : 'deadline not recorded'}{i.campus ? ` · ${i.campus}` : ''}</span></li>
         ))}</ul>}
       </Section>

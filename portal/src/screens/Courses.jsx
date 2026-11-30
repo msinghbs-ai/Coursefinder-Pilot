@@ -3,18 +3,20 @@ import { rpc } from '../lib/api.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
-import { dateText, placeText } from '../lib/format.js'
-import { lengthOrBlank, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
+import { placeText } from '../lib/format.js'
+import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, orderIntakes } from '../lib/courseDetailFormat.js'
 import { PageHead, StudyInBar, Pill, ViewToggle, RegBadge, IntlBadge, ProviderLine, DescSnippet } from '../components/ui.jsx'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
+import { SEARCH_HELP } from '../copy.js'
+import { searchFunction, normaliseReply, chipLabel, unresolvedText, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
 
 // Plain-English course search. The search itself is catalogue.portal_course_search_v1 (S1-Build), called through
 // public.portal_course_search_v1(p_args jsonb). Until it is live this screen says so and never crashes. The response shape is
 // in the portal design document ("Course search contract"). A value the function leaves out is "Not recorded", never a guess.
-const FN = 'portal_course_search_v1'
+const FN = 'portal_course_search_v1'  // s1474: the rollback default; the Portal setting search_function_version chooses v2 (lib/search.js)
 
 const readList = (params, key, fallback) => { try { const v = JSON.parse(params.get(key) || ''); return Array.isArray(v) ? v : fallback } catch { return fallback } }
 function writeHash(q, parts) {
@@ -23,6 +25,7 @@ function writeHash(q, parts) {
   if (parts.provider) { u.set('provider', parts.provider); if (parts.providerName) u.set('providerName', parts.providerName) }
   if (parts.drop?.length) u.set('drop', JSON.stringify(parts.drop))
   if (parts.relax?.length) u.set('relax', JSON.stringify(parts.relax))
+  if (parts.sort) u.set('sort', parts.sort)
   location.hash = `#/courses${u.toString() ? `?${u}` : ''}`
 }
 
@@ -38,7 +41,7 @@ function normaliseRelaxations(r) {
 function facts(c) {
   const place = placeText(c)  // s1275: the city, or "Multiple campuses" when no one campus can be named
   const intakes = Array.isArray(c.intakes) && c.intakes.length ? c.intakes : c.next_intake ? [c.next_intake] : []
-  const intake = intakes.map(i => i.label || dateText(i.start_date, 'day')).filter(Boolean)[0] || ''
+  const intake = orderIntakes(intakes).map(i => i.label || i.start_date ? i.shown : '').filter(Boolean)[0] || ''  // s1472 (FB-8A.04): the earliest intake
   return { place, intake, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
 }
 
@@ -104,13 +107,15 @@ function Results({ items, view, near, onOpen, openId, saveFor }) {
 }
 
 export default function Courses({ params, access }) {
-  const { studyIn, view, setView } = usePortal()
+  const { studyIn, view, setView, settings } = usePortal()
+  const fn = searchFunction(settings) === SEARCH_V2 ? SEARCH_V2 : FN
   const [openCourse, setOpenCourse] = useState(null)
   const q = params.get('q') || ''
   const provider = params.get('provider') || ''
   const providerName = params.get('providerName') || ''
   const drop = useMemo(() => readList(params, 'drop', []), [params])
   const relax = useMemo(() => readList(params, 'relax', []), [params])
+  const sort = params.get('sort') || ''
   const [text, setText] = useState(q)
   const [state, setState] = useState({ loading: false, error: '', unavailable: false, data: null })
   const canSave = access.kind === 'counsellor'
@@ -122,22 +127,25 @@ export default function Courses({ params, access }) {
     if (!ready) { setState({ loading: false, error: '', unavailable: false, data: null }); return undefined }
     let live = true
     setState(s => ({ ...s, loading: true, error: '' }))
-    rpc(FN, { p_args: { q, countries: studyIn ? [studyIn] : [], provider_id: provider || null, removed: drop, relax } })
+    const sortArg = fn === SEARCH_V2 && sort ? { sort } : {}  // v1 takes no sort
+    rpc(fn, { p_args: { q, countries: studyIn ? [studyIn] : [], provider_id: provider || null, removed: drop, relax, ...sortArg } })
       .then(data => { if (live) setState({ loading: false, error: '', unavailable: false, data }) })
       .catch(e => { if (live) setState({ loading: false, error: e.message, unavailable: e.kind === 'missing', data: null }) })
     return () => { live = false }
-  }, [ready, q, provider, studyIn, drop, relax])
+  }, [ready, q, provider, studyIn, drop, relax, fn, sort])
 
   const d = state.data
-  const chips = Array.isArray(d?.understood) ? d.understood : []
-  const exact = Array.isArray(d?.exact) ? d.exact : []
-  const near = Array.isArray(d?.near_misses) ? d.near_misses : []
+  const r = normaliseReply(d, fn)  // s1474: one view of a v1 or v2 reply
+  const chips = r ? r.understood : []
+  const exact = r ? r.exact : []
+  const near = r ? r.alternatives : []
   const relaxations = normaliseRelaxations(d)
-  const submit = e => { e.preventDefault(); writeHash(text.trim(), { provider, providerName, drop: [], relax: [] }) }
-  const removeChip = key => writeHash(q, { provider, providerName, drop: [...new Set([...drop, key])], relax })
-  const clearAll = () => writeHash(q, { provider, providerName, drop: chips.filter(c => c.removable).map(c => c.key), relax })
-  const applyRelax = r => writeHash(q, { provider, providerName, drop, relax: [...relax.filter(x => x.key !== r.key), { key: r.key, to: r.to }] })
-  const clearProvider = () => writeHash(q, { drop, relax })
+  const submit = e => { e.preventDefault(); writeHash(text.trim(), { provider, providerName, drop: [], relax: [], sort }) }
+  const removeChip = key => writeHash(q, { provider, providerName, drop: [...new Set([...drop, key])], relax, sort })
+  const clearAll = () => writeHash(q, { provider, providerName, drop: chips.filter(c => c.removable).map(c => c.key), relax, sort })
+  const applyRelax = x => writeHash(q, { provider, providerName, drop, relax: [...relax.filter(y => y.key !== x.key), { key: x.key, to: x.to }], sort })
+  const chooseSort = code => writeHash(q, { provider, providerName, drop, relax, sort: code })
+  const clearProvider = () => writeHash(q, { drop, relax, sort })
   const saveFor = c => ({ canSave, saved: saved.ids.has(c.course_id), busy: saved.busy === c.course_id, onToggle: saved.toggle })
 
   return (
@@ -151,13 +159,14 @@ export default function Courses({ params, access }) {
           <input aria-label="Describe the course you want" placeholder="For example: Bachelor of Nursing in Melbourne under $40,000 per year" value={text} onChange={e => setText(e.target.value)} />
           <button className="btn accent">Search</button>
         </form>
+        <p className="muted small search-help">{SEARCH_HELP}</p>
         {(provider || chips.length > 0) && (
           <div className="understood">
             <span className="understood-k">Understood as</span>
             {provider && <span className="chip-x">Provider: {providerName || 'chosen provider'}<button type="button" aria-label="Remove the provider filter" onClick={clearProvider}>×</button></span>}
             {chips.map(c => (
-              <span key={c.key} className={`chip-x${c.kind === 'topic' ? ' topic' : ''}`}>
-                {c.label}
+              <span key={c.key} className={`chip-x${c.kind === 'topic' || c.kind === 'ranking' ? ' topic' : ''}`}>
+                {chipLabel(c)}
                 {c.removable !== false && <button type="button" aria-label={`Remove ${c.label}`} onClick={() => removeChip(c.key)}>×</button>}
               </span>
             ))}
@@ -168,6 +177,18 @@ export default function Courses({ params, access }) {
 
       {!ready && <div className="empty"><strong>Describe the course you want.</strong><p className="muted">Name a level, a place, a budget or a topic, for example “Master of Data Science in Sydney”.</p></div>}
       {ready && state.loading && <p className="muted" role="status">Searching…</p>}
+      {r && !state.loading && r.removedKinds.length > 0 && <p className="notice" role="status">{PERSONAL_DETAILS_NOTICE}</p>}
+      {r && !state.loading && r.unresolved.map((u, n) => unresolvedText(u) && <p key={n} className="notice" role="status">{unresolvedText(u)}</p>)}
+      {r && !state.loading && (r.statement || r.sorts.length > 0) && (
+        <div className="statement-row">
+          {r.statement ? <p className="statement">{r.statement}</p> : <span />}
+          {r.sorts.length > 0 && (
+            <label className="sort">Sort <select aria-label="Sort" value={sort || r.sort || r.sorts[0].code} onChange={e => chooseSort(e.target.value)}>
+              {r.sorts.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
+            </select></label>
+          )}
+        </div>
+      )}
       {ready && state.unavailable && (
         <div className="notice" role="status">
           <strong>Course search is not switched on yet.</strong>
@@ -190,17 +211,19 @@ export default function Courses({ params, access }) {
           )}
           {(exact.length > 0 || near.length > 0) && (
             <div className="count-row">
-              {exact.length > 0 ? <p className="count"><strong>{exact.length.toLocaleString('en-AU')}</strong>{Number(d.total) > exact.length ? ` of ${Number(d.total).toLocaleString('en-AU')}` : ''} {exact.length === 1 ? 'course' : 'courses'} ranked by meaning</p> : <span />}
+              {exact.length > 0 ? <p className="count"><strong>{exact.length.toLocaleString('en-AU')}</strong>{r.exactTotal > exact.length ? ` of ${r.exactTotal.toLocaleString('en-AU')}` : ''} {exact.length === 1 ? 'course matches' : 'courses match'} every filter{r.version === 'v1' ? ', ranked by meaning' : ''}</p> : <span />}
               <ViewToggle value={view} onChange={setView} />
             </div>
           )}
-          {Number(d.total) > exact.length && exact.length > 0 && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}
+          {r.exactTotal > exact.length && exact.length > 0 && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}
           <Results items={exact} view={view} onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
           {near.length > 0 && (
-            <>
-              <div className="count-row"><p className="count"><strong>{near.length}</strong> near {near.length === 1 ? 'miss' : 'misses'}</p><Pill tone="amber">Not exact matches</Pill></div>
-              <Results items={near.map(n => { const c = n.course || n; return { ...c, miss_text: n.miss_text || c.miss_text || (n.misses ? `Misses: ${(chips.find(x => x.key === n.misses) || {}).label || n.misses}` : '') } })} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
-            </>
+            // s1474 (D-PUX-6): alternatives are always labelled, kept apart from exact matches and collapsed unless the setting says otherwise;
+            // each says which of the person's filters it misses
+            <details className="altbox" open={r.alternativesOpen}>
+              <summary><span className="count"><strong>{r.alternativesTotal}</strong> not exact {r.alternativesTotal === 1 ? 'match' : 'matches'}</span> <Pill tone="amber">Not exact matches</Pill></summary>
+              <Results items={near} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
+            </details>
           )}
           {exact.length === 0 && near.length === 0 && relaxations.length === 0 && <div className="empty"><strong>No courses found.</strong><p className="muted">Try fewer words, or remove a filter above.</p></div>}
         </>
