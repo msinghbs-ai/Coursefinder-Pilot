@@ -1,0 +1,303 @@
+{
+ "source": "S1-Portal-UX-Search s1479 (SS-Programme-Control 1 Dec 2026 06:08, complete Portal feedback delivery): the register's Both items whose Portal side is a read-back of one course (feedback register 1JSyVwTMXLUE5SHZj-a5Iza4mmo5ZhtDtfEuIcnjhLgQ, reviewed 30 Nov 2026). Provider is a word of the provider name to pick the right card; code is the national course code where the register gives one. Read-only evidence; the values are the data owners' to correct.",
+ "courses": [
+  {
+   "ref": "FB-9.C01",
+   "provider": "Kaplan Business School",
+   "title": "Master of Business Administration (Tourism and Hospitality Leadership)",
+   "items": [
+    "FB-9.C01-01",
+    "FB-9.C01-02",
+    "FB-9.C01-03",
+    "FB-9.C01-04",
+    "FB-9.C01-06"
+   ]
+  },
+  {
+   "ref": "FB-9.C02",
+   "provider": "Charles Sturt University",
+   "title": "Master of Information Technology",
+   "items": [
+    "FB-9.C02-02",
+    "FB-9.C02-03",
+    "FB-9.C02-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C03",
+   "provider": "Melbourne Institute of Technology",
+   "title": "Master of Business Research",
+   "items": [
+    "FB-9.C03-01",
+    "FB-9.C03-03"
+   ]
+  },
+  {
+   "ref": "FB-9.C04",
+   "provider": "Southern Cross University",
+   "title": "Bachelor of Information Technology",
+   "items": [
+    "FB-9.C04-01",
+    "FB-9.C04-02",
+    "FB-9.C04-03",
+    "FB-9.C04-05"
+   ]
+  },
+  {
+   "ref": "FB-9.C05",
+   "provider": "Victoria University",
+   "title": "Bachelor of Information Technology",
+   "items": [
+    "FB-9.C05-01",
+    "FB-9.C05-02"
+   ]
+  },
+  {
+   "ref": "FB-9.C06",
+   "provider": "University of Newcastle",
+   "title": "Master of Social Work (Qualifying)",
+   "items": [
+    "FB-9.C06-01",
+    "FB-9.C06-02",
+    "FB-9.C06-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C07",
+   "provider": "Adelaide University",
+   "title": "Master of Data Science",
+   "items": [
+    "FB-9.C07-01",
+    "FB-9.C07-02",
+    "FB-9.C07-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C08",
+   "provider": "James Cook University",
+   "title": "Master of Information Technology",
+   "items": [
+    "FB-9.C08-01",
+    "FB-9.C08-02",
+    "FB-9.C08-03",
+    "FB-9.C08-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C09",
+   "provider": "University of the Sunshine Coast",
+   "title": "Bachelor of Information and Communications Technology",
+   "items": [
+    "FB-9.C09-01",
+    "FB-9.C09-02",
+    "FB-9.C09-03"
+   ]
+  },
+  {
+   "ref": "FB-9.C10",
+   "provider": "Southern Cross University",
+   "title": "Bachelor of Nursing",
+   "items": [
+    "FB-9.C10-01",
+    "FB-9.C10-02",
+    "FB-9.C10-03"
+   ]
+  },
+  {
+   "ref": "FB-9.C11",
+   "provider": "University of Newcastle",
+   "title": "Master of Public Health (Health Management and Policy)",
+   "items": [
+    "FB-9.C11-01",
+    "FB-9.C11-02",
+    "FB-9.C11-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C12",
+   "provider": "Kaplan Business School",
+   "title": "Master of Business Analytics",
+   "items": [
+    "FB-9.C12-01",
+    "FB-9.C12-02"
+   ]
+  },
+  {
+   "ref": "FB-9.C13",
+   "provider": "Victoria University",
+   "title": "Bachelor of Data Science",
+   "items": [
+    "FB-9.C13-01",
+    "FB-9.C13-02"
+   ]
+  },
+  {
+   "ref": "FB-9.C14",
+   "provider": "Engineering Institute of Technology",
+   "title": "Master of Engineering (Electrical Systems)",
+   "items": [
+    "FB-9.C14-01",
+    "FB-9.C14-02",
+    "FB-9.C14-03"
+   ]
+  },
+  {
+   "ref": "FB-9.C15",
+   "provider": "La Trobe University",
+   "title": "Bachelor of Business Analytics",
+   "items": [
+    "FB-9.C15-01",
+    "FB-9.C15-03"
+   ]
+  },
+  {
+   "ref": "FB-9.C16",
+   "provider": "Melbourne Institute of Technology",
+   "title": "Bachelor of Business (Business Analytics)",
+   "items": [
+    "FB-9.C16-01",
+    "FB-9.C16-02",
+    "FB-9.C16-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C17",
+   "provider": "James Cook University",
+   "title": "Bachelor of Information Technology",
+   "items": [
+    "FB-9.C17-01",
+    "FB-9.C17-02",
+    "FB-9.C17-03",
+    "FB-9.C17-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C18",
+   "provider": "University of the Sunshine Coast",
+   "title": "Master of Cyber Security and Forensics",
+   "items": [
+    "FB-9.C18-01",
+    "FB-9.C18-02",
+    "FB-9.C18-04"
+   ]
+  },
+  {
+   "ref": "FB-9.C19",
+   "provider": "Southern Cross University",
+   "title": "Master of Business in Global Hotel Leadership",
+   "items": [
+    "FB-9.C19-01",
+    "FB-9.C19-02",
+    "FB-9.C19-03",
+    "FB-9.C19-05"
+   ]
+  },
+  {
+   "ref": "FB-9.C20",
+   "provider": "University of Tasmania",
+   "title": "Bachelor of Information and Communication Technology (Honours)",
+   "items": [
+    "FB-9.C20-01",
+    "FB-9.C20-02",
+    "FB-9.C20-03"
+   ]
+  },
+  {
+   "ref": "FB-7.C01",
+   "provider": "University of Technology Sydney",
+   "title": "Master of Data Science and Innovation",
+   "code": "084268K",
+   "items": [
+    "FB-7.C01-01"
+   ]
+  },
+  {
+   "ref": "FB-7.C02",
+   "provider": "Charles Darwin University",
+   "title": "Bachelor of Information Technology",
+   "code": "003847F",
+   "items": [
+    "FB-7.C02-01"
+   ]
+  },
+  {
+   "ref": "FB-7.C03",
+   "provider": "La Trobe University",
+   "title": "Bachelor of Health Sciences",
+   "code": "062598G",
+   "items": [
+    "FB-7.C03-01"
+   ]
+  },
+  {
+   "ref": "FB-7.C04",
+   "provider": "Federation University",
+   "title": "Bachelor of Business",
+   "code": "106613A",
+   "items": [
+    "FB-7.C04-01"
+   ]
+  },
+  {
+   "ref": "FB-7.C05",
+   "provider": "University of Technology Sydney",
+   "title": "Master of Information Technology",
+   "code": "084256C",
+   "items": [
+    "FB-7.C05-01",
+    "FB-7.C05-05"
+   ]
+  },
+  {
+   "ref": "FB-7.C06",
+   "provider": "Federation University",
+   "title": "Bachelor of Nursing",
+   "code": "088144A",
+   "items": [
+    "FB-7.C06-01"
+   ]
+  },
+  {
+   "ref": "FB-7.C07",
+   "provider": "La Trobe College",
+   "title": "Diploma of Information Technology",
+   "code": "076109C",
+   "items": [
+    "FB-7.C07-01",
+    "FB-7.C07-02",
+    "FB-7.C07-03"
+   ]
+  },
+  {
+   "ref": "FB-7.C08",
+   "provider": "SAIBT",
+   "title": "Diploma of Health Science",
+   "code": "081518K",
+   "items": [
+    "FB-7.C08-01",
+    "FB-7.C08-03",
+    "FB-7.C08-04"
+   ]
+  },
+  {
+   "ref": "FB-7.C09",
+   "provider": "La Trobe University",
+   "title": "Master of Data Science",
+   "code": "092396B",
+   "items": [
+    "FB-7.C09-01",
+    "FB-7.C09-04",
+    "FB-7.C09-05"
+   ]
+  },
+  {
+   "ref": "FB-7.C11",
+   "provider": "Charles Darwin University",
+   "title": "Master of Environmental Management",
+   "code": "075071J",
+   "items": [
+    "FB-7.C11-01"
+   ]
+  }
+ ]
+}

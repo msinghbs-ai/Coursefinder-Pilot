@@ -1,4 +1,4 @@
-// Guards: CF-247 s1476 and s1477 (PC-20261130-WEEKEND-24X7-DELIVERY; S1-Portal-UX-Search design §4.5 and §18.3, D-PUX-5 and D-PUX-6; S1-Portal-Admin-Config §24.7 S6c and §24.8 S7c): in a real browser, with the Portal's own source served locally and every Supabase call answered by synthetic data (mocked browser, no network, no live data), the Courses screen calls portal_course_search_v2 only when the Portal setting says v2, otherwise v1 (rollback); shows the statement, the sort, the spelling correction, the S6c line, and the collapsed, grouped "Not exact matches" with "Does not meet" lines; and fits 1440 px and 412 px with no horizontal overflow. s1477: v2 exact matches are paged by the server (offset) with Show more, and an unclear word is offered as the database's candidate choices that rewrite only that word.
+// Guards: CF-247 s1476, s1477 and s1479 FB-4A.11 (PC-20261130-WEEKEND-24X7-DELIVERY; S1-Portal-UX-Search design §4.5 and §18.3, D-PUX-5 and D-PUX-6; S1-Portal-Admin-Config §24.7 S6c and §24.8 S7c): in a real browser, with the Portal's own source served locally and every Supabase call answered by synthetic data (mocked browser, no network, no live data), the Courses screen calls portal_course_search_v2 only when the Portal setting says v2, otherwise v1 (rollback); shows the statement, the sort, the spelling correction, the S6c line, and the collapsed, grouped "Not exact matches" with "Does not meet" lines; and fits 1440 px and 412 px with no horizontal overflow. s1477: v2 exact matches are paged by the server (offset) with Show more, and an unclear word is offered as the database's candidate choices that rewrite only that word.
 import { test, expect } from '@playwright/test'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -18,7 +18,7 @@ const V2 = {
     { key: 'budget', label: 'Under A$40,000 a year', kind: 'constraint', removable: true },
     { key: 'topic', label: 'Ranks by: practical', kind: 'ranking', removable: true }],
   unresolved: [],
-  exact: [card('e1', 'Bachelor of Nursing'), card('e2', 'Bachelor of Nursing (Pre-registration)')],
+  exact: [card('e1', 'Bachelor of Nursing', { met: ['programme', 'city', 'budget'] }), card('e2', 'Bachelor of Nursing (Pre-registration)')],
   exact_total: 2,
   alternatives: [
     { course: card('a1', 'Bachelor of Nursing (Graduate Entry)'), unmet: [{ key: 'budget', text: 'A$42,500 a year, over A$40,000' }], group: 'budget' },
@@ -82,6 +82,8 @@ test.describe('mocked browser: Portal search v2 screen (synthetic data)', () => 
     expect(search.map((c) => c.name)).toEqual(['portal_course_search_v2'])
     expect(search[0].body.p_args.sort).toBe('fee_asc')
     await expect(page.getByText('Sydney (you typed Sydne)')).toBeVisible()
+    // s1479 (FB-4A.11): an exact card says which filters it meets, in the chips' words
+    await expect(page.locator('article.card.course').first().locator('p.why')).toHaveText('Matches: Bachelor of Nursing · Sydney · Under A$40,000 a year')
     // the helper line on the dark search panel is readable (contrast at least 4.5:1 against the panel)
     const ratio = await page.locator('section.hero p.search-help').evaluate((el) => {
       const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number)

@@ -87,4 +87,7 @@ export const stateShort = code => String(code || '').replace(/^[A-Z]{2}-/, '')
 
 // s1275: where a course is taught. A course with campuses in several cities and no primary campus is sent with place_label ("Multiple campuses",
 // or "Multiple campuses (VIC)"); the card says that instead of leaving the place blank. A campus is never guessed.
-export const placeText = (c, sep = ' · ', cityFirst = false) => c?.place_label || (cityFirst ? [c?.city, stateShort(c?.state_code)] : [stateShort(c?.state_code), c?.city]).filter(Boolean).join(sep)
+// s1479 (FB-3.5-01, found by the read-back: "VIC · MELBOURNE", "VIC · CHIRNSIDE PARK"): a city held in capitals is shown in title case; a city held
+// in mixed case (McKinnon, Port Melbourne) is shown exactly as held
+export const cityText = t => { const s = String(t || '').trim(); return s && s === s.toUpperCase() && /[A-Z]{2}/.test(s) ? s.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_, a, b) => a + b.toUpperCase()) : s }
+export const placeText = (c, sep = ' · ', cityFirst = false) => c?.place_label || (cityFirst ? [cityText(c?.city), stateShort(c?.state_code)] : [stateShort(c?.state_code), cityText(c?.city)]).filter(Boolean).join(sep)

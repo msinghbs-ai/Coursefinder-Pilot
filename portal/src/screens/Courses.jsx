@@ -78,6 +78,7 @@ function CourseCard({ c, near, onOpen, openId, ...save }) {
       </div>
       {f.fee && <p className="fee-line"><strong>{f.fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span></p>}
       {Array.isArray(c.why) && c.why.length > 0 && <p className="why"><strong>Why it matched:</strong> {c.why.join(' · ')}</p>}
+      {!near && Array.isArray(c.metLabels) && c.metLabels.length > 0 && <p className="why"><strong>Matches:</strong> {c.metLabels.join(' · ')}</p>}
       {near && Array.isArray(c.unmet) && c.unmet.length > 0 && <ul className="unmet">{c.unmet.map(u => <li key={u}>Does not meet: {u}</li>)}</ul>}
       <div className="actions">
         <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
