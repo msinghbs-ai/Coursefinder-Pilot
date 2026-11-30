@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const m = fs.readFileSync('supabase/migrations/20261202020000_cf247_s1403_gdam_matrix_scholarship_adapters.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261202040000_cf247_s1403_gdam_matrix_scholarship_adapters.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 const fx = JSON.parse(fs.readFileSync('tests/fixtures/gdam/s1403-adapter-outcomes.json', 'utf8'))
 const byCase = Object.fromEntries(fx.cases.map((c) => [c.case, c]))

@@ -4,7 +4,9 @@
 --   security.structured_intake_record_v1: a proved aer candidate of scope provider_minimum goes to security.gdam_entry_matrix_admit_v1 (the existing matrix
 --     writer, Layer 4 and the matrix machine rules decide); a proved scholarship candidate goes to security.gdam_scholarship_admit_v1 (the existing lifecycle
 --     writer decides; it replaces the HELD:SCHOLARSHIP hold). Exact-course aer and the other domains are unchanged. Publication stays with the Platform Admin.
--- Each edit replaces one exact text of the live definition and refuses to run when the definition is not the one it was written against.
+-- Each edit replaces one exact text of the live definition and refuses to run when the definition is not the one it was written against: the submit
+-- definition after S1-Build's s1398 native identity boundary (md5 463ecf2a; its native-* guard is untouched, so a native module still submits only through
+-- security.native_intake_submit_v1) and the record definition unchanged since s1388 (md5 0fbc262b).
 -- Replaces: the HELD:SCHOLARSHIP hold of security.structured_intake_record_v1; the course requirement for provider_minimum academic entry candidates
 -- Retires: nothing
 -- Consumer API: no frozen object changes.
@@ -14,7 +16,7 @@ declare d text; n text; v_old text; v_new text;
 begin
   -- 1 submit: a provider entry matrix names no course
   d := pg_get_functiondef('security.structured_intake_submit_v1(text,text,jsonb,text)'::regprocedure);
-  if md5(d) <> '91d1cd199322d252317872ceb53e0a1f' then raise exception 'CF-247 s1410: structured_intake_submit_v1 is not the definition this edit was written against'; end if;
+  if md5(d) <> '463ecf2aa87104dbf2b8759342e4e8e6' then raise exception 'CF-247 s1410: structured_intake_submit_v1 is not the definition this edit was written against'; end if;
   v_old := $o$if v_err is null and v_dom = 'aer' and v_cid is null then v_err := 'an academic entry candidate names its course'; end if;$o$;
   v_new := $o$if v_err is null and v_dom = 'aer' and v_cid is null and v_scope <> 'provider_minimum' then v_err := 'an academic entry candidate names its course (a provider entry matrix is scope provider_minimum)'; end if;  -- s1410$o$;
   if (length(d) - length(replace(d, v_old, ''))) / length(v_old) <> 1 then raise exception 'CF-247 s1410: submit edit point not found exactly once'; end if;

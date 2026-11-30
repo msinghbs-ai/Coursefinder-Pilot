@@ -2,12 +2,12 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const m = fs.readFileSync('supabase/migrations/20261202030000_cf247_s1410_gdam_matrix_scholarship_wiring.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261202041000_cf247_s1410_gdam_matrix_scholarship_wiring.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 const fx = JSON.parse(fs.readFileSync('tests/fixtures/gdam/s1410-wiring-e2e.json', 'utf8'))
 
 test('two md5-guarded exact-text edits of the live shared functions and nothing else', () => {
-  expect(code).toContain("if md5(d) <> '91d1cd199322d252317872ceb53e0a1f' then raise exception 'CF-247 s1410: structured_intake_submit_v1")
+  expect(code).toContain("if md5(d) <> '463ecf2aa87104dbf2b8759342e4e8e6' then raise exception 'CF-247 s1410: structured_intake_submit_v1")
   expect(code).toContain("if md5(d) <> '0fbc262b7afd65237df4c203b846d069' then raise exception 'CF-247 s1410: structured_intake_record_v1")
   expect(code).toContain("if (length(d) - length(replace(d, v_old, ''))) / length(v_old) <> 1 then raise exception 'CF-247 s1410: submit edit point not found exactly once'")
   expect(code).toContain("if v_old not like '%HELD:SCHOLARSHIP%' or length(v_old) > 1500 then raise exception")
