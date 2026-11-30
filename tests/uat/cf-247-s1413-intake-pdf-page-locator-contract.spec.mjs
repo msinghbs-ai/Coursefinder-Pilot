@@ -56,8 +56,8 @@ test('the release edits only the lease, guarded on the live definition, with a G
   expect(sql).not.toMatch(/cron\.schedule|create table/i)
 })
 
-// live rehearsal (rolled back) on head 20261202031000, Pilot Actions run 46338555407
-const REHEARSAL = { run: '46338555407', bound: 8, max_pages: 40, lease_keys: ['fetch_on', 'items', 'min_quote_chars', 'pdf_locator_pages_max', 'pdf_max_pages'], locator_in_lease: true }
+// live rehearsal (rolled back) on head 20261202080000, Pilot Actions run 46351175745 (first rehearsal 46338555407 on head 20261202031000)
+const REHEARSAL = { run: '46351175745', next_md5_after: '85016543fee809e3df286456d3778904', bound: 8, max_pages: 40, lease_keys: ['fetch_on', 'items', 'min_quote_chars', 'pdf_locator_pages_max', 'pdf_max_pages'], locator_in_lease: true }
 test('live rehearsal: the lease carries the locator and the bound, and pdf_max_pages stays 40', () => {
   expect(REHEARSAL.locator_in_lease).toBe(true)
   expect(REHEARSAL.bound).toBe(8)
