@@ -1,3 +1,4 @@
+// Guards: Admin #1168 SCH-FU-04 / F-SCH — programme-specific scholarship row identity and benefit isolation, explicit international eligibility, ambiguous/unavailable row rejection and existing label-reader opt-in (synthetic regression, not stored-source acceptance).
 // Proposed s1236; Admin #1168. Synthetic HTML structure reconstructed from the official WITT page;
 // not the immutable stored capture. Controller must qualify against evidence 0071e251-23a7-436d-b446-2ed042c2bdca before release.
 import { test, expect } from '@playwright/test'
