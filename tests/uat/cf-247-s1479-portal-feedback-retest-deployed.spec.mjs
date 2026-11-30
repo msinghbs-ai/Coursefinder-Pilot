@@ -6,9 +6,11 @@ import path from 'node:path'
 
 const PORTAL = (process.env.UAT_PORTAL_URL || 'https://studysearch-portal.techm.workers.dev').replace(/\/$/, '')
 const COURSES = JSON.parse(fs.readFileSync('tests/fixtures/portal/feedback-readback-courses.json', 'utf8')).courses
+let lastQ = null
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 async function signedIn(page, to = 'courses') {
+  lastQ = null
   const email = process.env.UAT_R2_EMAIL?.trim(), password = process.env.UAT_R2_PASSWORD
   if (!email || !password) throw new Error('Missing UAT_R2_EMAIL/UAT_R2_PASSWORD. Configure repository Actions secrets SS_UATR2_Email and SS_UATR2_PWD.')
   await page.goto(`${PORTAL}/#/${to}`)
@@ -31,6 +33,9 @@ function evidence(info, name, body) {
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 const cardTitles = async page => (await page.locator('article.card.course h3').allInnerTexts()).map(t => t.trim())
 async function search(page, q) {
+  await page.keyboard.press('Escape').catch(() => {})
+  if (q === lastQ && page.url().includes('#/courses')) return   // the same words as the last search: its cards are already on the screen
+  lastQ = q
   // wait for this search's own answer, so cards from the previous search are never read
   const answered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_course_search_v[12]\b/.test(r.url()) && (r.request().postData() || '').includes(JSON.stringify(q).slice(1, -1)), { timeout: 60_000 })
   await page.keyboard.press('Escape').catch(() => {})
