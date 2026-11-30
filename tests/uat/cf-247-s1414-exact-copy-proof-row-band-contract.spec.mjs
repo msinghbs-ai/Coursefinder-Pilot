@@ -36,7 +36,7 @@ test('a row-band country is proved on the same copy and page, and only while a p
 
 // live rehearsal (rolled back) of s1413 + s1414 on head 20261202080000, Pilot Actions run 46353143691
 const REHEARSAL = {
-  run: '46353143691',
+  run: '46364176479', previous_run: '46353143691',  // s1414 alone at 20261204042000 on live head 20261203041200 (s1413 live)
   named_copy_not_held: { leased: 1, not_leased: 4 },  // one item's five proofs: only the proof whose named copy is held gets a copy (it was the newest copy for all five)
   named_copy_held: { all_match: true, some_leased: true },
   band_same_page: { status: 'proposed', review_item: true },
