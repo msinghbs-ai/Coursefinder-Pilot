@@ -40,16 +40,22 @@ as $function$
 declare
   m pipeline.native_intake_modules%rowtype;
   v_item pipeline.layer4_review_items%rowtype;
-  v_ctx text; v_caller text; v_p regprocedure; v_lock_field text; v_newer uuid; r jsonb;
+  v_ctx text; v_frames text[]; v_caller text; v_p regprocedure; v_lock_field text; v_newer uuid; r jsonb;
 begin
   -- identity: never from the API; the caller is a registered, enabled native Layer 4 module (server call stack)
   if nullif(current_setting('request.jwt.claims', true), '') is not null or nullif(current_setting('request.jwt.claim.role', true), '') is not null then
     raise exception 'NATIVE_REFUSED: a governed Layer 4 decision never comes through the API' using errcode = '42501';
   end if;
   get diagnostics v_ctx = pg_context;
-  v_caller := split_part(v_ctx, E'\n', 2);
+  -- the call stack names each PL/pgSQL frame as "PL/pgSQL function <regprocedure> line <n> at <statement>"; the frames in between (the
+  -- assignment or statement text the caller used) are skipped, so the first function frame after this one is the caller
+  v_frames := array(select f[1] from regexp_matches(v_ctx, E'(?:^|\n)PL/pgSQL function ([^\n]+?) line [0-9]+ at ', 'g') f);
+  if coalesce(v_frames[1], '') <> 'security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)' then
+    raise exception 'NATIVE_REFUSED: the call stack could not be read' using errcode = '42501';
+  end if;
+  v_caller := v_frames[2];
   select * into m from pipeline.native_intake_modules x
-   where x.layer = 'l4' and x.enabled and 'l4_decision' = any (x.domains) and v_caller like ('PL/pgSQL function ' || x.caller_proc || ' line %')
+   where x.layer = 'l4' and x.enabled and 'l4_decision' = any (x.domains) and x.caller_proc = v_caller
    limit 1;
   if not found then
     raise exception 'NATIVE_REFUSED: % is not an enabled native Layer 4 module', coalesce(nullif(v_caller, ''), 'a direct call') using errcode = '42501';

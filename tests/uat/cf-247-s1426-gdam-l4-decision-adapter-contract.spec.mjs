@@ -10,7 +10,9 @@ test('identity: never the API; the caller is an enabled native l4 module read fr
   expect(mig).toContain("to_regclass('pipeline.native_intake_modules') is null")
   expect(mig).toMatch(/current_setting\('request\.jwt\.claims', true\)/)
   expect(mig).toContain('get diagnostics v_ctx = pg_context;')
-  expect(mig).toMatch(/x\.layer = 'l4' and x\.enabled and 'l4_decision' = any \(x\.domains\) and v_caller like \('PL\/pgSQL function ' \|\| x\.caller_proc \|\| ' line %'\)/)
+  expect(mig).toContain("regexp_matches(v_ctx, E'(?:^|\\n)PL/pgSQL function ([^\\n]+?) line [0-9]+ at ', 'g')")
+  expect(mig).toContain("coalesce(v_frames[1], '') <> 'security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)'")
+  expect(mig).toMatch(/x\.layer = 'l4' and x\.enabled and 'l4_decision' = any \(x\.domains\) and x\.caller_proc = v_caller/)
   expect(mig).toMatch(/must be a SECURITY DEFINER function in schema security that no client role may execute/)
 })
 
