@@ -17,8 +17,10 @@
 
 do $g$
 begin
-  if to_regclass('pipeline.native_intake_modules') is null or to_regprocedure('security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb)') is null then
-    raise exception 'CF-247 s1427: needs s1398 (native module register) and s1426 (GDAM Layer 4 adapter)';
+  -- s1426 (the adapter this module calls) is released with this change, in version order before it; each file is also dry-run on its own, so
+  -- only the s1398 register is required here (the call resolves at run time)
+  if to_regclass('pipeline.native_intake_modules') is null then
+    raise exception 'CF-247 s1427: needs s1398 (native module register)';
   end if;
   if md5(pg_get_functiondef('security.system_actor_id()'::regprocedure)) <> '17746202ae8014e5096d77803932a51b' then
     raise exception 'CF-247 s1427: security.system_actor_id is not the expected live definition (md5 17746202)';
