@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..')
-const mig = fs.readFileSync(path.join(root, 'supabase/migrations/20261202020000_cf247_s1425_gdam_l1_regulatory_admission.sql'), 'utf8')
+const mig = fs.readFileSync(path.join(root, 'supabase/migrations/20261202050000_cf247_s1425_gdam_l1_regulatory_admission.sql'), 'utf8')
 const body = mig.slice(mig.indexOf('create function security.layer1_regulatory_admit_v1'), mig.indexOf('comment on function security.layer1_regulatory_admit_v1'))
 
 test('the entrypoint is replaced only from its read definition and keeps its signature and service-role check', () => {

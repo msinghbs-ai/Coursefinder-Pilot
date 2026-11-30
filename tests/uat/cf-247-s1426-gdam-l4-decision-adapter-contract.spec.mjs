@@ -1,21 +1,27 @@
-// Guards: CF-247 s1426 (PC-20261130-NATIVE-GDAM DW-03.N1): the native GDAM Layer 4 decision adapter requires route and module provenance, refuses approval over a manual lock or a newer pending item, never re-decides a decided item, calls the unchanged Layer 4 writer, records the provenance and is not an API entrypoint
+// Guards: CF-247 s1426 (PC-20261130-NATIVE-GDAM / S2-RM-END-TO-END DW-03.N1): the native GDAM Layer 4 decision adapter accepts only an enabled native l4 module proved from the server call stack (never the API), refuses approval over a manual lock or a newer pending item, never re-decides a decided item, calls the unchanged Layer 4 writer, records module and provenance and is not an API entrypoint
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..')
-const mig = fs.readFileSync(path.join(root, 'supabase/migrations/20261202021000_cf247_s1426_gdam_l4_decision_adapter.sql'), 'utf8')
+const mig = fs.readFileSync(path.join(root, 'supabase/migrations/20261202051000_cf247_s1426_gdam_l4_decision_adapter.sql'), 'utf8')
 
-test('provenance is required and recorded with the decision', () => {
-  expect(mig).toContain('HELD:NO_PROVENANCE')
+test('identity: never the API; the caller is an enabled native l4 module read from the call stack and the module register', () => {
+  expect(mig).toContain("to_regclass('pipeline.native_intake_modules') is null")
+  expect(mig).toMatch(/current_setting\('request\.jwt\.claims', true\)/)
+  expect(mig).toContain('get diagnostics v_ctx = pg_context;')
+  expect(mig).toMatch(/x\.layer = 'l4' and x\.enabled and 'l4_decision' = any \(x\.domains\) and v_caller like \('PL\/pgSQL function ' \|\| x\.caller_proc \|\| ' line %'\)/)
+  expect(mig).toMatch(/must be a SECURITY DEFINER function in schema security that no client role may execute/)
+})
+
+test('provenance comes from the register and is recorded with the decision', () => {
   expect(mig).toMatch(/insert into pipeline\.admin_control_events \(area, action, target, detail, actor\)\s+values \('gdam', 'l4_decision', 'pipeline\.layer4_decisions'/)
-  expect(mig).toContain("'route', v_route, 'module', v_module")
-  expect(mig).toMatch(/auth\.uid\(\)\);/)
+  expect(mig).toContain("'route', 'native', 'module', m.module_key, 'caller', m.caller_proc")
 })
 
 test('locks, newer items and decided items are protected; the Layer 4 writer is called unchanged', () => {
   for (const h of ['HELD:DECIDED_FINAL', 'HELD:MANUAL_LOCK', 'HELD:NEWER_ITEM']) expect(mig).toContain(h)
-  expect(mig).toContain("when 'official_course_url' then 'official_url'")
+  expect(mig).toContain("'55353f1903c97b268255c8c1e4f5ca6f'")
   expect(mig).toContain('r := security.layer4_review_decide_impl(p_review_item_id, p_action, p_reason, p_final_value);')
   expect(mig).toMatch(/post-check: the Layer 4 writer changed/)
   expect(mig).not.toMatch(/delete from pipeline\.manual_locks|manual_lock_set|insert into pipeline\.manual_locks/i)

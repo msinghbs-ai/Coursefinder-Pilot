@@ -1,24 +1,31 @@
--- CF-247 s1426 (30 Nov 2026, S2-RM-Design; Platform Admin 11:40 AEDT, PC-20261130-NATIVE-GDAM DW-03.N1, globalED PIM v7.0): the native GDAM Layer 4
--- decision adapter. A governed decision reaches the existing Layer 4 writer (security.layer4_review_decide_impl, unchanged: its curator and
--- Platform Admin authority, its field dispatch to the domain writers and its pipeline.layer4_decisions audit) only through
--- security.gdam_l4_decision_admit_v1, which adds the native provenance and protected supersession:
---   * provenance: the calling route and module are required and recorded with the decision in pipeline.admin_control_events (area gdam), with the
---     item, decision, evidence, actor and the writer's result;
+-- CF-247 s1426 (30 Nov 2026, S2-RM-Design; Platform Admin 11:40 and 12:11 AEDT, PC-20261130-NATIVE-GDAM / S2-RM-END-TO-END DW-03.N1; S1-Build
+-- shared-function claim accepted 12:30 AEDT, admin #1293 comment 7265916633): the native GDAM Layer 4 decision adapter. A governed decision reaches the
+-- existing Layer 4 writer (security.layer4_review_decide_impl, unchanged: its curator and Platform Admin authority, its field dispatch to the domain
+-- writers and its pipeline.layer4_decisions audit) only through security.gdam_l4_decision_admit_v1, which adds native identity, provenance and
+-- protected supersession:
+--   * identity (DW-19.N1 boundary, s1398): no API call (request.jwt claims or role set) is accepted; the function that called the adapter, read from
+--     the server's own call stack, must be the registered caller of an enabled native module of layer l4 with domain l4_decision in
+--     pipeline.native_intake_modules, a SECURITY DEFINER function in schema security that no client role may execute. The module is taken from that
+--     register, never from what the caller states;
+--   * provenance: the module, its caller function and the caller's own provenance (rule, evidence) are recorded with the decision in
+--     pipeline.admin_control_events (area gdam), with the item, decision, evidence, actor and the writer's result;
 --   * manual locks win: an approving decision on a field a person has locked (official URL, English, intakes, tuition) is refused, the lock is
 --     kept and is never removed here;
 --   * protected supersession: an approving decision on an item that a newer pending item for the same course or provider field replaces is
---     refused; a decided item (approved, edited, rejected, superseded) is never decided again (the writer refuses it);
---   * the actor is the caller's own session (auth.uid()); the adapter never supplies or raises an actor.
--- Not an entrypoint: no API role may execute it (the S1 dispatcher and identity boundary, DW-19.N1, call it). No new table, job, lock or approval;
--- no existing decision is changed.
+--     refused; a decided item (approved, edited, rejected, superseded, returned) is never decided again;
+--   * the actor is the session actor (auth.uid()) the native module set; the adapter never supplies one.
+-- Needs s1398 (pipeline.native_intake_modules). No new table, job, lock or approval; no existing decision is changed.
 -- Replaces: nothing
 -- Retires: nothing
 -- Consumer API: no frozen object changes.
 
 do $g$
 begin
-  if md5(pg_get_functiondef('security.layer4_review_decide_impl(uuid,text,text,jsonb)'::regprocedure)) is null then
-    raise exception 'CF-247 s1426: security.layer4_review_decide_impl is missing';
+  if to_regclass('pipeline.native_intake_modules') is null then
+    raise exception 'CF-247 s1426: the native module register (s1398) is not applied';
+  end if;
+  if md5(pg_get_functiondef('security.layer4_review_decide_impl(uuid,text,text,jsonb)'::regprocedure)) <> '55353f1903c97b268255c8c1e4f5ca6f' then
+    raise exception 'CF-247 s1426: security.layer4_review_decide_impl is not the definition this adapter was qualified against (md5 55353f19)';
   end if;
 end $g$;
 
@@ -31,14 +38,30 @@ returns jsonb language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 as $function$
 declare
+  m pipeline.native_intake_modules%rowtype;
   v_item pipeline.layer4_review_items%rowtype;
-  v_route text := nullif(btrim(coalesce(p_provenance->>'route', '')), '');
-  v_module text := nullif(btrim(coalesce(p_provenance->>'module', '')), '');
-  v_lock_field text; v_newer uuid; r jsonb;
+  v_ctx text; v_caller text; v_p regprocedure; v_lock_field text; v_newer uuid; r jsonb;
 begin
-  if v_route is null or v_module is null or v_route !~ '^[a-z0-9][a-z0-9_.:-]{1,80}$' or v_module !~ '^[a-z0-9][a-z0-9_.:-]{1,80}$' then
-    raise exception 'HELD:NO_PROVENANCE: a governed decision names its route and module' using errcode = '22023';
+  -- identity: never from the API; the caller is a registered, enabled native Layer 4 module (server call stack)
+  if nullif(current_setting('request.jwt.claims', true), '') is not null or nullif(current_setting('request.jwt.claim.role', true), '') is not null then
+    raise exception 'NATIVE_REFUSED: a governed Layer 4 decision never comes through the API' using errcode = '42501';
   end if;
+  get diagnostics v_ctx = pg_context;
+  v_caller := split_part(v_ctx, E'\n', 2);
+  select * into m from pipeline.native_intake_modules x
+   where x.layer = 'l4' and x.enabled and 'l4_decision' = any (x.domains) and v_caller like ('PL/pgSQL function ' || x.caller_proc || ' line %')
+   limit 1;
+  if not found then
+    raise exception 'NATIVE_REFUSED: % is not an enabled native Layer 4 module', coalesce(nullif(v_caller, ''), 'a direct call') using errcode = '42501';
+  end if;
+  v_p := to_regprocedure(m.caller_proc);
+  if v_p is null or (select n.nspname from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where p.oid = v_p) <> 'security'
+     or not (select p.prosecdef from pg_catalog.pg_proc p where p.oid = v_p)
+     or exists (select 1 from unnest(array['anon', 'authenticated', 'service_role']) rl(n)
+                 where exists (select 1 from pg_catalog.pg_roles x where x.rolname = rl.n) and pg_catalog.has_function_privilege(rl.n, v_p, 'execute')) then
+    raise exception 'NATIVE_REFUSED: % must be a SECURITY DEFINER function in schema security that no client role may execute', m.caller_proc using errcode = '42501';
+  end if;
+
   select * into v_item from pipeline.layer4_review_items where id = p_review_item_id for update;
   if not found then raise exception 'review item not found'; end if;
   if v_item.status <> 'pending' then
@@ -68,14 +91,14 @@ begin
   values ('gdam', 'l4_decision', 'pipeline.layer4_decisions',
           jsonb_build_object('decision_id', r->>'decision_id', 'review_item_id', v_item.id, 'entity_type', v_item.entity_type, 'entity_id', v_item.entity_id,
                              'field_code', v_item.field_code, 'action', p_action, 'status', r->>'status', 'evidence_id', v_item.evidence_id,
-                             'route', v_route, 'module', v_module, 'provenance', p_provenance, 'result', r),
+                             'route', 'native', 'module', m.module_key, 'caller', m.caller_proc, 'provenance', coalesce(p_provenance, '{}'::jsonb), 'result', r),
           auth.uid());
-  return r || jsonb_build_object('provenance_recorded', true, 'route', v_route, 'module', v_module);
+  return r || jsonb_build_object('provenance_recorded', true, 'module', m.module_key, 'caller', m.caller_proc);
 end
 $function$;
 
 comment on function security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb) is
-  'CF-247 s1426 (GDAM DW-03.N1): native Layer 4 decision adapter. Requires route and module provenance, refuses approval over a manual lock or a newer pending item, never re-decides a decided item, calls security.layer4_review_decide_impl unchanged and records the provenance in pipeline.admin_control_events (area gdam). Not an API entrypoint.';
+  'CF-247 s1426 (GDAM DW-03.N1): native Layer 4 decision adapter. Accepts only an enabled native l4 module (pipeline.native_intake_modules, server call stack, never the API), refuses approval over a manual lock or a newer pending item, never re-decides a decided item, calls security.layer4_review_decide_impl unchanged and records the module, caller and provenance in pipeline.admin_control_events (area gdam).';
 revoke all on function security.gdam_l4_decision_admit_v1(uuid,text,text,jsonb,jsonb) from public, anon, authenticated, service_role;
 
 do $post$
