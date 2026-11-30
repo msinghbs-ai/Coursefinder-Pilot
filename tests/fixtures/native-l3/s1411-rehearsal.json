@@ -54,6 +54,7 @@
  ],
  "band_run": {
   "run": "46364179269",
+  "previous_run": "46352967237",
   "band_on": true,
   "submitted": 2,
   "band_items": 1,
@@ -61,8 +62,7 @@
    "received": 2,
    "refused": [],
    "duplicates": 0
-  },
-  "previous_run": "46352967237"
+  }
  },
  "named_copy": {
   "held_unparsed_runs": 27,
