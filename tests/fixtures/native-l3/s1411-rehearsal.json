@@ -1,7 +1,7 @@
 {
  "guards": "CF-247 s1411 PC-20261130-NATIVE-GDAM DW-04.N2",
- "run": "46360726106",
- "note": "Pilot Actions db-migration-dry-run exact-head rehearsal on probe branch s2b-s1411-head3-probe (30 Nov 2026 ~16:00 AEDT): s1411 at 20261204041100 alone on live head 20261203030000 (re-run 46360726106 after the s810 fix; first at 20261202080000), rolled back. A held native L3 read on TAFE NSW run 79797300 carries a line candidate and a band candidate, both naming a wrong provider, URL and hash. Band run: s1413 + s1414 + s1411 together, where the live adapter proves a row-band country.",
+ "run": "46363820161",
+ "note": "Exact-head rehearsal 46363820161: s1411 at 20261204041100 alone on live head 20261203041200 (s1413 live, worker v1.0.73 on main), rolled back. Band run 46364179269: s1414 (20261204042000) + s1411 on the same head. Earlier runs in previous_runs.",
  "cases": {
   "nothing_held": {
    "submitted": 0,
@@ -47,12 +47,13 @@
  },
  "previous_run": "46338192317",
  "previous_runs": [
+  "46360726106",
   "46352964876",
   "46351994440",
   "46338192317"
  ],
  "band_run": {
-  "run": "46352967237",
+  "run": "46364179269",
   "band_on": true,
   "submitted": 2,
   "band_items": 1,
@@ -60,7 +61,8 @@
    "received": 2,
    "refused": [],
    "duplicates": 0
-  }
+  },
+  "previous_run": "46352967237"
  },
  "named_copy": {
   "held_unparsed_runs": 27,
