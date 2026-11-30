@@ -56,5 +56,5 @@ test('s1375: the worker records pdf_scope in the held result, counts pages over 
   // no cap change and no new read: the page cap is still the setting, and the selection still needs the same proven reader to prove the pages together
   expect(IX).toContain('Number(q.p) <= pdfMaxPages')
   expect(IX).toContain('if (st.status === "ok") { pages = sp; t = { ...st, reason: `proven entry pages')
-  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.73";')
+  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.74";')
 })
