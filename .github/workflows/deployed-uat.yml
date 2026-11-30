@@ -335,6 +335,10 @@ jobs:
           if printf '%s\n' "$changed" | grep -qx '.github/s2-boost-live-counts-candidate'; then
             targeted=(tests/uat/cf-247-s728-pim-admin-live-counts-deployed.spec.mjs)
           fi
+          # s1409 (PC-20261130-2028-PORTAL-RECONCILE): the Portal rank-2 feedback journey runs (last, so it wins) when the Portal, its fixture or the spec change
+          if printf '%s\n' "$changed" | grep -Eq '(^portal/|^tests/fixtures/portal/feedback-ready-cases\.json$|^tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed\.spec\.mjs$)'; then
+            targeted=(tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed.spec.mjs)
+          fi
           integration=(
             tests/uat/layer2-provider-deployed.spec.mjs
             tests/uat/layer1-operations-deployed.spec.mjs
