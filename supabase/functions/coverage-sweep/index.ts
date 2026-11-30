@@ -51,7 +51,7 @@ import { deliveryQuoteFits, titleNamesLevel } from "./field-checks.ts";
 import { ADMISSION_GATE, OPENED_COPY_REQUIRED, admit, decisionRow, openCopy, type ArtifactManifest, type Decision, type GateSettings, type Reason } from "./admission-gate.ts";  // v0.97.0: pre-AI admission gate, shadow (Decision 278)
 import { BLOCK_INPUT, LEAN_SECTIONS, SECTION_DEFAULTS, blockPlain, holds, longPageWindow, selectSections } from "./lean-sections.ts";
 import { ENTRY_QUALIFY, FEE_CANDIDATE_PROMPT, INTAKE_BASELINE_PROMPT, INTAKE_CANDIDATE_PROMPT, LEAN_QUALIFY, entryJudge, feeFound, feeRequest, intakeFound, intakeRequest, quoteHeld } from "./lean-qualify.ts";
-import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted, fenceSourceText } from "./untrusted.ts";
+import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted } from "./untrusted.ts";
 import { audienceSignals } from "./audience.ts";
 import { NATIVE_L3_NOTE, NATIVE_L3_VERSION, nativeL3Countries, nativeL3Finish, nativeL3Plan } from "./native-l3.ts";  // s1411
 import { INTAKE_VERIFY, foldText, pdfPlainText, quoteOnPage } from "./intake.ts";  // s1321
@@ -3331,7 +3331,7 @@ async function handle(req: Request): Promise<Response> {
           if (stored.pdf && stored.pdf.status !== "ok" && !grid && !colEarly) {
             // s1411 (S2-Build, PC-20261130-1406-ALL-LANES, DW-04.N2): native L3. Before the PDF is held, its entry pages (native-l3.ts gate: an entry signal,
             // no programme or fee table, at most reading.native_l3_max_pages) go to the qualified entry_matrices model with the unchanged entry-matrix prompt
-            // and schema, when svc_native_l3_budget_v1 allows it (switch, the platform's day cap, native L3's share). Only rows whose quote, country,
+            // and schema (the text cleaned of hidden content by nativeL3Plan and fenced as untrusted page text), when svc_native_l3_budget_v1 allows it (switch, the platform's day cap, native L3's share). Only rows whose quote, country,
             // qualification, minimum and value with scale are printed on one line of a sent page are kept; they are recorded on the held run as a GDAM
             // candidate (result.native_l3) for the registered native caller, which submits it to the governed intake: the verifier proves each quote on
             // the stored copy, then the matrix writer and Layer 4 decide. Nothing is admitted here. A held_unparsed run is failed, so it is never paid for again.
@@ -3343,7 +3343,7 @@ async function handle(req: Request): Promise<Response> {
                 nl3 = { plan: plan.reason, pages: plan.pages, budget: { on: bud?.on === true, room_usd: bud?.room_usd ?? null } };
                 if (plan.send && bud?.on === true && Date.now() - t0 < BUDGET_MS - 60000) {  // fixed: leave a minute of the call for the read and the record
                   const r = await cascadeFetch(fetch, { models: it.models, deadline: t0 + BUDGET_MS - 30000, service: "entry_matrices", source: "native_l3", source_id: it.run_id }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-                    body: JSON.stringify(entryMatrixRequest(it.model, { provider: it.provider || "", url: it.url, text: fenceSourceText(plan.text), note: NATIVE_L3_NOTE }, Number(it.max_tokens) || 8000)), signal: AbortSignal.timeout(ENTRY_FIRST_MODEL_TIMEOUT_MS) });
+                    body: JSON.stringify(entryMatrixRequest(it.model, { provider: it.provider || "", url: it.url, text: fenceUntrusted("page text", plan.text), note: NATIVE_L3_NOTE }, Number(it.max_tokens) || 8000)), signal: AbortSignal.timeout(ENTRY_FIRST_MODEL_TIMEOUT_MS) });
                   const d = await r.json().catch(() => null);
                   c1 += Number(d?.usage?.cost || 0);
                   if (!r.ok || !d) throw Error(`HTTP ${r.status}`);

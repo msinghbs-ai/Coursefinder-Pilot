@@ -12,6 +12,7 @@
 //      through security.native_intake_submit_v1: every quote is a proof on the stored original (final_url, sha256 = the stored copy's content hash); the
 //      database proves each quote again on the stored copy before the matrix writer sees it.
 import { pdfTables, type PdfItem, type PdfPage, type PdfRule } from "./pdf.ts";
+import { stripHiddenContent } from "./untrusted.ts";  // s810: page text reaches a model only cleaned and fenced (the worker fences it)
 
 export const NATIVE_L3_VERSION = "native-l3-v1";
 
@@ -171,7 +172,9 @@ export function nativeL3Plan(pages: PdfPage[], maxPages: number): NativeL3Plan {
   const gate = nativeL3PageGate(pages), sent = gate.filter((g) => g.send).map((g) => g.p);
   if (!sent.length) return { send: false, reason: "no_entry_page", gate, pages: [], text: "" };
   if (sent.length > Math.max(1, Math.floor(maxPages))) return { send: false, reason: `entry_pages_over_bound:${sent.length}>${Math.floor(maxPages)}`, gate, pages: sent, text: "" };
-  const text = pages.filter((p) => sent.includes(p.p)).map((p) => `--- PDF page ${p.p} ---\n${nativeL3Lines(p).join("\n")}`).join("\n");
+  // the printed lines cleaned of anything a reader cannot see (comments, hidden markup, zero-width characters: stripHiddenContent, s810); the row check
+  // below still compares quotes with the raw printed lines, so cleaning can only drop a row, never let one in
+  const text = pages.filter((p) => sent.includes(p.p)).map((p) => `--- PDF page ${p.p} ---\n${nativeL3Lines(p).map((l) => stripHiddenContent(l)).filter((l) => l.trim()).join("\n")}`).join("\n");
   return { send: true, reason: "entry_pages", gate, pages: sent, text };
 }
 
