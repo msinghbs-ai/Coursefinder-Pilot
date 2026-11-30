@@ -238,7 +238,7 @@ begin
   -- 7. institution type (alias_institution_type words)
   for r in select a.key w, array(select jsonb_array_elements_text(a.value)) codes from jsonb_each(v_alias_it) a where jsonb_typeof(a.value) = 'array' order by length(a.key) desc loop
     if position(' ' || r.w || ' ' in v_t) > 0 then
-      if v_itype_key is null then v_itype_key := r.w; v_itype_from := r.w; end if;
+      if v_itype_key is null then v_itype_key := coalesce(r.codes[1], r.w); v_itype_from := r.w; end if;  -- the value is the first type code the word names (uni -> university)
       v_itypes := array(select distinct x from unnest(v_itypes || r.codes) x); v_t := replace(v_t, ' ' || r.w || ' ', ' ');
     end if;
   end loop;
