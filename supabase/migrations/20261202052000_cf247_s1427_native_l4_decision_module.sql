@@ -46,7 +46,7 @@ create function security.native_l4_decision_admit_v1(p_review_item_id uuid, p_ac
 returns jsonb language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 as $function$
-declare v_sys uuid; v_prev text; v_field text; r jsonb;
+declare v_sys uuid; v_prev text; v_field text; v_reason text; r jsonb;
 begin
   if nullif(current_setting('request.jwt.claims', true), '') is not null or nullif(current_setting('request.jwt.claim.role', true), '') is not null then
     raise exception 'NATIVE_REFUSED: the native Layer 4 module never runs through the API' using errcode = '42501';
@@ -66,8 +66,8 @@ begin
   end if;
   perform set_config('request.jwt.claim.sub', v_sys::text, true);
   begin
-    r := security.gdam_l4_decision_admit_v1(p_review_item_id, p_action,
-           format('[native-l4-decision rule %s] %s', p_rule, btrim(p_reason)), p_final_value, jsonb_build_object('rule', p_rule));
+    v_reason := format('[native-l4-decision rule %s] %s', p_rule, btrim(p_reason));
+    r := security.gdam_l4_decision_admit_v1(p_review_item_id, p_action, v_reason, p_final_value, jsonb_build_object('rule', p_rule));  -- one line: the adapter reads this frame
   exception when others then
     perform set_config('request.jwt.claim.sub', coalesce(v_prev, ''), true);
     raise;

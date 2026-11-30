@@ -24,7 +24,7 @@ test('the system automation account for one call only, restored after; only thro
   expect(mig).toContain('v_sys := security.system_actor_id();')
   expect(mig).toContain('NATIVE_REFUSED: another session actor is set')
   expect((mig.match(/perform set_config\('request\.jwt\.claim\.sub', coalesce\(v_prev, ''\), true\);/g) || []).length).toBe(2)
-  expect(mig).toContain('r := security.gdam_l4_decision_admit_v1(p_review_item_id, p_action,')
+  expect(mig).toContain("r := security.gdam_l4_decision_admit_v1(p_review_item_id, p_action, v_reason, p_final_value, jsonb_build_object('rule', p_rule));  -- one line")
   expect(mig).not.toMatch(/insert into pipeline\.layer4_decisions|layer4_review_decide_impl\(/)
   expect(mig).not.toMatch(/cron\.schedule|create table|grant execute/i)
   expect(mig).toMatch(/post-check: a Layer 4 decision was written/)
