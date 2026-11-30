@@ -337,8 +337,9 @@ jobs:
           fi
           # s1409 (PC-20261130-2028-PORTAL-RECONCILE): the Portal rank-2 feedback journey runs (last, so it wins) when the Portal, its fixture or the spec change.
           # s1473 (PC-20261130-WEEKEND-24X7-DELIVERY, S1-Portal-UX-Search): the read-only Phase 2A screen acceptance runs beside it, at 1440 px and 412 px
-          if printf '%s\n' "$changed" | grep -Eq '(^portal/|^tests/fixtures/portal/feedback-ready-cases\.json$|^tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed\.spec\.mjs$|^tests/uat/cf-247-s1473-portal-phase2a-screens-deployed\.spec\.mjs$)'; then
-            targeted=(tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed.spec.mjs tests/uat/cf-247-s1473-portal-phase2a-screens-deployed.spec.mjs)
+          # s1479 (SS-Programme-Control 1 Dec 2026 06:08): the read-only Portal feedback retest and course read-back runs beside them
+          if printf '%s\n' "$changed" | grep -Eq '(^portal/|^tests/fixtures/portal/|^tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed\.spec\.mjs$|^tests/uat/cf-247-s1473-portal-phase2a-screens-deployed\.spec\.mjs$|^tests/uat/cf-247-s1479-portal-feedback-retest-deployed\.spec\.mjs$)'; then
+            targeted=(tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed.spec.mjs tests/uat/cf-247-s1473-portal-phase2a-screens-deployed.spec.mjs tests/uat/cf-247-s1479-portal-feedback-retest-deployed.spec.mjs)
           fi
           integration=(
             tests/uat/layer2-provider-deployed.spec.mjs

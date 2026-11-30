@@ -21,7 +21,9 @@ export function normaliseReply(d, fn = SEARCH_V1) {
   if (!d || typeof d !== 'object') return null
   const v2 = fn === SEARCH_V2 && (Array.isArray(d.alternatives) || d.exact_total !== undefined || d.statement !== undefined)
   const understood = arr(d.understood)
-  const exact = arr(d.exact)
+  // s1479 (FB-4A.11): an exact v2 card says which of the person's filters it meets, in the words of the understood chips
+  const labelOf = k => (understood.find(u => u.key === k) || {}).label || ''
+  const exact = arr(d.exact).map(c => (v2 && Array.isArray(c?.met) ? { ...c, metLabels: c.met.map(k => (typeof k === 'string' ? labelOf(k) : k?.label || labelOf(k?.key))).filter(Boolean) } : c))
   let alternatives
   if (v2) {
     alternatives = arr(d.alternatives).map(a => {
