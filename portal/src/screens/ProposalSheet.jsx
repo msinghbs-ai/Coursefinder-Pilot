@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { getProposal, saveProposal } from '../lib/proposalApi.js'
-import { sheetModel, proposalPayload } from '../lib/proposals.js'
+import { sheetModel, proposalPayload, closedIntakes } from '../lib/proposals.js'
 import { initials } from '../lib/format.js'
 import { LoadState } from '../components/ui.jsx'
 
@@ -13,6 +13,7 @@ export default function ProposalSheet({ id }) {
   const [state, setState] = useState({ loading: true, error: '', unavailable: false, p: null, counsellor: null })
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState(null)
+  const [ack, setAck] = useState(false)  // s1526 (board 8G): closed intakes acknowledged for this export
 
   useEffect(() => {
     let live = true
@@ -23,6 +24,7 @@ export default function ProposalSheet({ id }) {
   }, [id])
 
   const m = useMemo(() => (state.p ? sheetModel(state.p) : null), [state.p])
+  const closed = useMemo(() => (state.p ? closedIntakes(state.p) : []), [state.p])
 
   const markSent = async () => {
     setBusy(true); setNote(null)
@@ -40,22 +42,45 @@ export default function ProposalSheet({ id }) {
   const p = state.p
   const sendable = p.status === 'draft' || p.status === 'ready'
   const c = m.counsellor
+  const f = m.footer
+  const land = m.template.orientation === 'landscape'
+  const blocked = closed.length > 0 && !ack
+  // s1526 (boards 7 and 8): the brand bar, the disclaimer and the counsellor contact repeat on every page
+  const PageFoot = () => (
+    <footer className="sheet-pagefoot">
+      <p className="sheet-disclaimer">{m.disclaimer} {m.disclaimerCommon}</p>
+      {f && (f.name || f.email || f.phone) && <p className="sheet-contact"><strong>{f.name}</strong>{[f.email, f.phone].filter(Boolean).map(x => ` · ${x}`).join('')}</p>}
+    </footer>
+  )
   return (
     <div className="stack-lg sheet-wrap">
       <div className="sheet-toolbar no-print">
         <a className="backlink" href={`#/proposals/${p.id}`}>← Back to the proposal</a>
+        {closed.length > 0 && (
+          <div className="notice before-export" role="alert">
+            <strong>Before you export</strong>
+            <p>{closed.length === 1 ? 'This course’s next intake is closed' : `${closed.length} courses have a closed next intake`}: {closed.map(x => `${x.title}${x.intake ? ` (${x.intake})` : ''}`).join('; ')}.</p>
+            <p>Switch to another course or intake in the proposal, or confirm that the student should see it as it is.</p>
+            <div className="actions">
+              <a className="btn small" href={`#/proposals/${p.id}`}>Open the proposal to switch</a>
+              <label className="check"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> Show it as it is</label>
+            </div>
+          </div>
+        )}
         <div className="actions">
-          <button type="button" className="btn primary" onClick={() => window.print()}>Save as PDF / Print</button>
+          <button type="button" className="btn primary" disabled={blocked} title={blocked ? 'Switch or confirm the closed intake first' : undefined} onClick={() => window.print()}>Save as PDF / Print</button>
           {sendable && <button type="button" className="btn" disabled={busy} onClick={markSent}>Mark as sent</button>}
         </div>
-        <p className="muted small">In the print window, choose “Save as PDF” as the printer. The sheet shows the saved version {p.version}{p.status === 'sent' ? ' (already sent)' : ''}.</p>
+        <p className="muted small">In the print window, choose “Save as PDF” as the printer. {m.template.name}{m.template.detail ? ` (${m.template.detail.toLowerCase()})` : ''}. The sheet shows the saved version {p.version}{p.status === 'sent' ? ' (already sent)' : ''}.</p>
         {note && <div className={`notice ${note.tone}`} role="status">{note.text}</div>}
       </div>
 
-      <div className="sheet" aria-label="Student proposal sheet">
+      {/* s1526: the page orientation follows the template (A landscape, B portrait) */}
+      <style>{`@media print { @page { size: A4 ${land ? 'landscape' : 'portrait'}; } }`}</style>
+      <div className={`sheet tpl-${m.template.code || 'standard'}${land ? ' land' : ' port'}`} aria-label="Student proposal sheet">
         <section className="sheet-page">
-          <header className="sheet-head">
-            <span className="sheet-brand">StudySearch</span>
+          <header className="sheet-head brand-bar">
+            <span className="sheet-brand">Study Square</span>
             <span className="sheet-small">Prepared {m.prepared}{m.asAt ? ` · Details as at ${m.asAt}` : ''}</span>
           </header>
           <h1>{m.heading}</h1>
@@ -85,10 +110,11 @@ export default function ProposalSheet({ id }) {
               </article>
             ))}
           </div>
-          <p className="sheet-foot">Fees and dates are published by each provider and can change. Confirm with the provider before you apply.</p>
+          <PageFoot />
         </section>
 
         <section className="sheet-page">
+          <header className="sheet-head brand-bar"><span className="sheet-brand">Study Square</span><span className="sheet-small">{m.heading}</span></header>
           <h1>Your next steps</h1>
           <ol className="sheet-steps">
             {m.steps.map(s => (
@@ -106,10 +132,10 @@ export default function ProposalSheet({ id }) {
             <div className="sheet-counsellor">
               <span className="logo-tile" aria-hidden="true">{initials(c.name)}</span>
               <div><strong>{c.name}</strong>{c.title ? `, ${c.title}` : ''}<p>Your counsellor for every step. Questions about any provider, fee or date, ask before you pay anything.</p>
-                <p className="sheet-small">{[c.phone, c.email, c.office].filter(Boolean).join(' · ')}</p></div>
+                <p className="sheet-small">{[f?.phone || c.phone, c.email, f?.branch || c.office].filter(Boolean).join(' · ')}</p></div>
             </div>
           )}
-          <p className="sheet-foot">Prepared {m.prepared} from provider information. This is guidance, not an offer of a place.</p>
+          <PageFoot />
         </section>
       </div>
     </div>

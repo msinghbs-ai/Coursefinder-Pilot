@@ -31,7 +31,33 @@ export function blankProposal(defaults = {}) {
     courses: [], steps: Array.isArray(defaults.steps) ? defaults.steps.map(s => ({ ...s })) : [],
     documents: Array.isArray(defaults.documents) ? [...defaults.documents] : [],
     message_to_student: '', internal_note: '',
+    // s1526 (Mockup v2 boards 4 to 8G): a general proposal names no student; the PDF template is a code of the portal setting pdf_templates
+    kind: 'personalised', pdf_template: defaults.pdf_template || '', pdf_templates: Array.isArray(defaults.pdf_templates) ? defaults.pdf_templates : [],
   }
+}
+
+// s1526: a saved proposal with no given name is a general proposal
+export const proposalKind = p => (p?.kind === 'general' || p?.kind === 'personalised' ? p.kind : 'personalised')
+export const kindFromSaved = p => (String(p?.student?.given_name || '').trim() ? 'personalised' : 'general')
+
+// s1526: the templates offered come from the database (portal setting pdf_templates); these are only the words shown for the known codes
+const TEMPLATE_WORDS = {
+  a: { name: 'Template A', detail: 'Landscape, courses side by side', orientation: 'landscape' },
+  b: { name: 'Template B', detail: 'Portrait, one course after another in detail', orientation: 'portrait' },
+}
+export function templateInfo(code) {
+  const c = String(code || '').toLowerCase()
+  return { code: c, ...(TEMPLATE_WORDS[c] || { name: c ? `Template ${c.toUpperCase()}` : 'Standard', detail: '', orientation: 'portrait' }) }
+}
+
+// s1526 (board 8G "Before you export"): courses whose next intake is closed must be switched or acknowledged before the PDF
+export const closedIntakes = p => (p?.courses || []).filter(c => c.snapshot?.next_intake?.status === 'closed').map((c, i) => ({ courseId: c.course_id, title: c.snapshot?.title || `Course ${i + 1}`, intake: c.snapshot?.next_intake?.label || '' }))
+
+// s1526 (D-PUX-3): the PDF footer: counsellor name and email always, then the branch phone, else the counsellor's work phone
+export function footerContact(c) {
+  if (!c) return null
+  const phone = c.footer_phone || c.branch_phone || c.phone || ''
+  return { name: c.name || '', email: c.email || '', phone, branch: c.branch_name || '', phoneSource: c.footer_phone_source || (phone ? 'work' : 'none') }
 }
 
 // A saved course, a search result or a basket entry becomes one proposal course. The database builds the stored snapshot on
@@ -78,6 +104,7 @@ const trim = v => (typeof v === 'string' ? v.trim() : v)
 export function proposalPayload(p) {
   const student = {}
   for (const k of STUDENT_KEYS) student[k] = trim(p.student?.[k] ?? '')
+  if (proposalKind(p) === 'general') { student.given_name = ''; student.family_initial = '' }  // s1526: a general proposal names no student
   return {
     title: trim(p.title) || defaultTitle(p),
     status: p.status || 'draft',
@@ -89,9 +116,10 @@ export function proposalPayload(p) {
     internal_note: trim(p.internal_note || ''),
   }
 }
-export const isDirty = (saved, draft) => JSON.stringify(proposalPayload(saved)) !== JSON.stringify(proposalPayload(draft))
+export const isDirty = (saved, draft) => JSON.stringify(proposalPayload(saved)) !== JSON.stringify(proposalPayload(draft)) || (saved.pdf_template || '') !== (draft.pdf_template || '')
 
 export function defaultTitle(p) {
+  if (proposalKind(p) === 'general') return 'Study options'
   const s = p.student || {}
   const who = [trim(s.given_name), trim(s.family_initial) ? `${String(trim(s.family_initial)).replace(/\.$/, '')}.` : ''].filter(Boolean).join(' ')
   return who ? `${who}: study options` : 'Study options'
@@ -100,7 +128,7 @@ export function defaultTitle(p) {
 // Problems to fix before saving, in plain words. Limits come from the database with the proposal; none is written here.
 export function validateProposal(p, limits = {}) {
   const out = []
-  if (!trim(p.student?.given_name)) out.push('Add the student’s given name.')
+  if (proposalKind(p) === 'personalised' && !trim(p.student?.given_name)) out.push('Add the student’s given name, or make this a general proposal.')
   const initial = trim(p.student?.family_initial)
   if (initial && String(initial).replace(/\.$/, '').length > 1) out.push('The family name initial is one letter only. No full family name is stored.')
   const cap = (value, max, what) => { if (Number(max) > 0 && String(value || '').length > Number(max)) out.push(`${what} is longer than ${Number(max).toLocaleString('en-AU')} characters.`) }
@@ -177,8 +205,9 @@ export function sheetCourse(c, n) {
 const OWNER = { student: 'you', counsellor: 'your counsellor' }
 export function sheetModel(p, now = new Date()) {
   const s = p.student || {}
+  const general = !trim(s.given_name)
   const given = trim(s.given_name) || 'you'
-  const who = [trim(s.given_name), trim(s.family_initial) ? `${String(trim(s.family_initial)).replace(/\.$/, '')}.` : ''].filter(Boolean).join(' ')
+  const who = general ? '' : [trim(s.given_name), trim(s.family_initial) ? `${String(trim(s.family_initial)).replace(/\.$/, '')}.` : ''].filter(Boolean).join(' ')
   const courses = (p.courses || []).map((c, n) => sheetCourse(c, n))
   // s1355: the budget has no currency field; with none stated it takes the one currency the shortlisted fees share, and shows the figure alone when they differ or none is held (no country's currency is assumed).
   const feeCurrencies = [...new Set((p.courses || []).map(c => String(c.snapshot?.fee?.currency || '').toUpperCase()).filter(Boolean))]
@@ -192,7 +221,15 @@ export function sheetModel(p, now = new Date()) {
   for (const c of courses) if (c.startDate) dates.push({ when: dateText(c.startDate, 'day'), what: `course ${c.n} starts`, sort: c.startDate })
   dates.sort((a, b) => String(a.sort).localeCompare(String(b.sort)))
   return {
-    heading: `Study options for ${given}`,
+    heading: general ? 'Study options' : `Study options for ${given}`,
+    // s1526 (board 7): the disclaimer on every page, with the general or the personalised sentence
+    general,
+    disclaimer: general
+      ? 'This is a general overview of published course information. It is not an assessment of any student’s eligibility.'
+      : `Prepared for ${given} from the details shared with your counsellor. It is guidance, not an offer of a place or an assessment by any provider.`,
+    disclaimerCommon: 'Fees, intakes and entry requirements are published by each provider and can change. Confirm with the provider before you apply or pay.',
+    template: templateInfo(p.pdf_template || (Array.isArray(p.pdf_templates) ? p.pdf_templates[0] : '') || ''),
+    footer: footerContact(p.counsellor),
     prepared: dateText(now.toISOString(), 'day'),
     asAt: p.details_checked_at ? dateText(p.details_checked_at, 'day') : null,
     student: {
