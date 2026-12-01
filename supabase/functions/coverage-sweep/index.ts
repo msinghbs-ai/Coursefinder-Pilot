@@ -101,7 +101,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.82"; // v1.0.82 (1 Dec 2026, CF-247 s1512, S1-Build, Platform Admin 18:50 AEDT): mode burst_read takes a domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes) for the gate's domain switch and yield breaker, and keeps the container's positioned pages beside the stored copy (the s1497 content-addressed name) for the domain's own reader; nothing else changes.
+const WORKER = "coverage-sweep-worker-v1.0.83"; // v1.0.83 (2 Dec 2026, CF-247 s1528, S1-Build; Platform Admin 05:2x "Auto collect use firecrawl and store it. If not present then use monogram"): logo_find reads a home page the direct read could not use (refused, empty, or no usable logo) once through Firecrawl (rendered rawHtml, purpose logo_find, within svc_fc_spend) when the database allows it (logo.firecrawl_fallback); the logo found is checked and stored as before; nothing else changes.
+// WORKER = "coverage-sweep-worker-v1.0.82"; // v1.0.82 (1 Dec 2026, CF-247 s1512, S1-Build, Platform Admin 18:50 AEDT): mode burst_read takes a domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes) for the gate's domain switch and yield breaker, and keeps the container's positioned pages beside the stored copy (the s1497 content-addressed name) for the domain's own reader; nothing else changes.
 // WORKER = "coverage-sweep-worker-v1.0.81"; // v1.0.81 (1 Dec 2026, CF-247 s1503, S1-Build): native_l3_course_read reads a held copy of the linked entry-requirements page first (Charter Tier 1), a direct read only with none
 // WORKER = "coverage-sweep-worker-v1.0.80"; // v1.0.80 (1 Dec 2026, CF-247 s1501, S1-Build, Platform Admin 12:06 option b): mode native_l3_course_read, native module native-l3-course-page (a bound course page's linked entry-requirements page read once directly, $0, then by the course-entry reader)
 // WORKER = "coverage-sweep-worker-v1.0.79"; // v1.0.79 (1 Dec 2026, CF-247 s1497, S1-Build, Platform Admin 07:29): a PDF entry read reuses the container's pages kept under the stored bytes' SHA-256, so a read deferred for time is not re-parsed. Was:
@@ -1015,7 +1016,7 @@ async function handle(req: Request): Promise<Response> {
     // (header logo image, declared logo, SVG icon, touch icon), type checked from the bytes, size checked, SVG only when it is a plain
     // drawing; stored in provider-assets and attached by the database only when the provider still has no logo. Not found is flagged.
     if (mode === "logo_find") {
-      const next: { items: { provider_id: string; name: string; website: string; country: string }[]; min_pixels: number } = await rpc("svc_logo_find_next", { p_limit: Math.min(Number(body.limit || 0), 40) });
+      const next: { items: { provider_id: string; name: string; website: string; country: string }[]; min_pixels: number; firecrawl_fallback?: boolean } = await rpc("svc_logo_find_next", { p_limit: Math.min(Number(body.limit || 0), 40) });
       const minPx = Number(next?.min_pixels || 0);
       const out: unknown[] = [];
       const privateHost = (h: string) => /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1|\[?f[cd])/i.test(h) || h.endsWith(".local");
@@ -1044,22 +1045,35 @@ async function handle(req: Request): Promise<Response> {
           if (Date.now() - t0 > BUDGET_MS) { await record("failed", "run out of time; tried again next run"); return }
           let site: URL; try { site = new URL(/^https?:/i.test(p.website) ? p.website : "https://" + p.website) } catch { await record("not_found", "website address not valid"); return }
           const home = await readDirect(site.origin + "/");
-          if (!home.html) { await record("not_found", `home page not read (${home.status}${home.http ? " " + home.http : ""})`, { page: home.finalUrl }); out.push({ provider_id: p.provider_id, status: "not_found" }); return }
-          const cands = logoCandidates(home.html, home.finalUrl || site.origin + "/", p.name).slice(0, 4);
-          for (const cand of cands) {
-            const img = await getImage(cand.url);
-            if ("error" in img) { tried.push({ url: cand.url, method: cand.method, result: String(img.error) }); continue }
-            const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", img.bytes))).map((x) => x.toString(16).padStart(2, "0")).join("");
-            const ext = img.mime === "image/svg+xml" ? "svg" : img.mime === "image/png" ? "png" : img.mime === "image/webp" ? "webp" : "jpg";
-            const path = `providers/${p.provider_id}/logo/auto/${sha}.${ext}`;
-            const up = await c.storage.from("provider-assets").upload(path, img.bytes, { contentType: img.mime, upsert: true, cacheControl: "31536000" });
-            if (up.error) { tried.push({ url: cand.url, method: cand.method, result: "store failed: " + up.error.message }); continue }
-            tried.push({ url: cand.url, method: cand.method, result: "stored" });
-            const res = await record("found", null, { method: cand.method, path, mime: img.mime, sha, width: img.width, height: img.height, url: img.finalUrl, page: home.finalUrl });
-            out.push({ provider_id: p.provider_id, status: res?.status, method: cand.method, url: img.finalUrl }); return;
+          // v1.0.83 (s1528): the logo candidates of a page, tried in order; the first image that passes the checks is stored
+          const tryCands = async (html: string, pageUrl: string, via: string) => {
+            const cands = logoCandidates(html, pageUrl, p.name).slice(0, 4);
+            for (const cand of cands) {
+              const img = await getImage(cand.url);
+              if ("error" in img) { tried.push({ url: cand.url, method: `${via}:${cand.method}`, result: String(img.error) }); continue }
+              const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", img.bytes))).map((x) => x.toString(16).padStart(2, "0")).join("");
+              const ext = img.mime === "image/svg+xml" ? "svg" : img.mime === "image/png" ? "png" : img.mime === "image/webp" ? "webp" : "jpg";
+              const path = `providers/${p.provider_id}/logo/auto/${sha}.${ext}`;
+              const up = await c.storage.from("provider-assets").upload(path, img.bytes, { contentType: img.mime, upsert: true, cacheControl: "31536000" });
+              if (up.error) { tried.push({ url: cand.url, method: `${via}:${cand.method}`, result: "store failed: " + up.error.message }); continue }
+              tried.push({ url: cand.url, method: `${via}:${cand.method}`, result: "stored" });
+              const res = await record("found", null, { method: via === "direct" ? cand.method : `${cand.method} (firecrawl)`, path, mime: img.mime, sha, width: img.width, height: img.height, url: img.finalUrl, page: pageUrl });
+              out.push({ provider_id: p.provider_id, status: res?.status, method: cand.method, via, url: img.finalUrl }); return { stored: true, count: cands.length };
+            }
+            return { stored: false, count: cands.length };
+          };
+          let direct = { stored: false, count: 0 };
+          if (home.html) { direct = await tryCands(home.html, home.finalUrl || site.origin + "/", "direct"); if (direct.stored) return }
+          // v1.0.83 (s1528): one rendered read through Firecrawl when the direct read gave no usable logo (setting logo.firecrawl_fallback)
+          let fcCount = 0;
+          if (next?.firecrawl_fallback && Date.now() - t0 < BUDGET_MS && (await useFc("logo_find", p.provider_id, site.origin + "/", true))) {
+            const sc = await fcx.scrape({ proxy: FC_PROXY, url: site.origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500 }, { use_case: "logo_find", provider_id: p.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
+            if (sc.html) { const got = await tryCands(sc.html, sc.finalUrl || site.origin + "/", "firecrawl"); if (got.stored) return; fcCount = got.count }
+            else tried.push({ url: site.origin + "/", method: "firecrawl", result: String(sc.rec?.error || "no page") });
           }
-          await record("not_found", cands.length ? "logo images on the home page could not be used" : "no logo on the home page", { page: home.finalUrl });
-          out.push({ provider_id: p.provider_id, status: "not_found", candidates: cands.length });
+          if (!home.html && !fcCount) { await record("not_found", `home page not read (${home.status}${home.http ? " " + home.http : ""})`, { page: home.finalUrl }); out.push({ provider_id: p.provider_id, status: "not_found" }); return }
+          await record("not_found", direct.count + fcCount ? "logo images on the home page could not be used" : "no logo on the home page", { page: home.finalUrl });
+          out.push({ provider_id: p.provider_id, status: "not_found", candidates: direct.count + fcCount });
         } catch (e) { await record("failed", e instanceof Error ? e.message.slice(0, 200) : String(e)).catch(() => null); out.push({ provider_id: p.provider_id, status: "failed" }) }
       });
       return j({ ok: true, mode, providers: out, ms: Date.now() - t0, workerVersion: WORKER });

@@ -1,65 +1,52 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { usePortal } from '../lib/portal.jsx'
-import { useDialog } from './DetailDrawer.jsx'
 import { MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
 
-// s1480 (S2-Portal-UI; Mockup v2 boards 1, 1b, 2 and 2b as revised by V3-03/V3-03c, approved by the Platform Admin 1 Dec 2026 21:20):
-// the student-country strip on Courses. It shows the active student's country of education, or says the search is general, and opens a
-// panel (a drawer on a desktop, a bottom sheet on a phone) to choose it: the quick-select chips first (pins, then the priority countries),
-// then every country A to Z. It is the same student country Course details and Entry Requirements use (usePortal market), so changing it
-// here changes it there. It holds the country only: no name, qualification or result is asked for or kept (privacy gate; G2 is held).
-export function StudentStrip() {
+// s1480 (S2-Portal-UI) introduced the student-country strip and its right-hand drawer; s1527 replaces both with the floating panel below.
+
+// s1527 (S1 consolidated prompt Step 1.2; Mockup v2 board P2): the collapsible floating Student Profile. Collapsed it is one chip in the
+// sticky search bar; expanded it floats over the results (a bottom sheet on a phone) without moving them or opening a full-height drawer.
+// The pinned and priority countries (portal setting priority_source_countries: India, Nepal) come first. Expanding, collapsing, changing
+// or removing the country never clears the search, the shortlist or a draft proposal: it changes only the student country (usePortal market).
+export function StudentProfileChip() {
   const { market, setMarket, markets, priority } = usePortal()
   const [open, setOpen] = useState(false)
-  const box = useRef(null), closer = useRef(null)
-  const close = () => setOpen(false)
-  useDialog(open ? 'student-country' : null, close, box, closer)
+  const panel = useRef(null), chip = useRef(null)
   const name = market ? (markets.find(m => m.code === market)?.name || market) : ''
+  useEffect(() => {
+    if (!open) return undefined
+    panel.current?.querySelector('button, select')?.focus()
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); chip.current?.focus() } }
+    const onDown = e => { if (panel.current && !panel.current.contains(e.target) && !chip.current?.contains(e.target)) setOpen(false) }
+    addEventListener('keydown', onKey, true); addEventListener('mousedown', onDown)
+    return () => { removeEventListener('keydown', onKey, true); removeEventListener('mousedown', onDown) }
+  }, [open])
   return (
-    <>
-      <section className={`student-strip${market ? ' on' : ''}`} aria-label="Student profile">
-        {market ? (
-          <p className="ss-text"><strong>Student profile:</strong> <span className="ss-chip">Country of education: {name}</span>
-            <span className="muted small ss-note">Entry requirements in Course details are shown for {name}.</span></p>
-        ) : (
-          <p className="ss-text"><strong>No student profile</strong> <span className="muted ss-note">General search: published requirements only, no individual assessment.</span></p>
-        )}
-        <span className="actions ss-actions">
-          <button type="button" className="btn small" aria-haspopup="dialog" onClick={() => setOpen(true)}>{market ? 'Change country' : '+ Add student country'}</button>
-          {market && <button type="button" className="btn small ghost ss-remove" onClick={() => setMarket('')}>Remove</button>}
-        </span>
-      </section>
+    <span className="sp-wrap">
+      <button type="button" ref={chip} className={`sp-chip${market ? ' on' : ''}`} aria-expanded={open} aria-controls="student-profile-panel" onClick={() => setOpen(o => !o)}>
+        <span aria-hidden="true">👤</span> {market ? `Student: ${name}` : 'Student profile'} <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+      </button>
       {open && (
-        <div className="drawer-backdrop ss-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close() }}>
-          <aside className="drawer ss-panel" role="dialog" aria-modal="true" aria-labelledby="ss-title" ref={box}>
-            <header className="drawer-head">
-              <div className="drawer-top">
-                <h2 id="ss-title">Student profile (optional)</h2>
-                <button type="button" className="btn drawer-close" ref={closer} onClick={close} aria-label="Close student profile">×</button>
-              </div>
-              <p className="muted small">Removing it keeps your search, saved courses and proposal. Only the country is kept, never the student’s name or results.</p>
-            </header>
-            <div className="drawer-body stack">
-              <div>
-                <p className="field-label">Country of education</p>
-                <QuickCountries markets={markets} priority={priority} value={market} onPick={setMarket} label="Country of education, quick select" />
-                <p className="muted small">Order: your pinned countries, then the countries set by the Platform Admin. Every country is in the list below.</p>
-              </div>
-              <label className="field"><span className="field-label">Show all countries (A to Z)</span>
-                <select value={market} onChange={e => setMarket(e.target.value)}>
-                  <option value="">Not chosen (general search)</option>
-                  <MarketOptions markets={markets} priority={priority} />
-                </select>
-              </label>
-              <PinCountry code={market} />
-              <div className="actions">
-                <button type="button" className="btn primary" onClick={close}>{market ? `Use ${name}` : 'Done'}</button>
-                {market && <button type="button" className="btn ghost ss-remove" onClick={() => { setMarket(''); close() }}>Remove profile</button>}
-              </div>
-            </div>
-          </aside>
+        <div className="sp-float" id="student-profile-panel" role="dialog" aria-modal="false" aria-labelledby="sp-title" ref={panel}>
+          <div className="sp-head"><strong id="sp-title">Student profile</strong>
+            <button type="button" className="btn small" onClick={() => { setOpen(false); chip.current?.focus() }}>— Collapse</button></div>
+          <p className="muted small">{market ? `Entry requirements and the match % use ${name}.` : 'General search: published requirements only, no individual assessment.'} Only the country is kept, never the student’s name or results.</p>
+          <p className="field-label">Student’s country</p>
+          <QuickCountries markets={markets} priority={priority} value={market} onPick={setMarket} label="Student country, quick select" />
+          <label className="field"><span className="field-label">All countries (A to Z)</span>
+            <select value={market} onChange={e => setMarket(e.target.value)}>
+              <option value="">Not chosen (general search)</option>
+              <MarketOptions markets={markets} priority={priority} />
+            </select>
+          </label>
+          <PinCountry code={market} />
+          <div className="actions">
+            <button type="button" className="btn primary" onClick={() => { setOpen(false); chip.current?.focus() }}>{market ? `Use ${name}` : 'Done'}</button>
+            {market && <button type="button" className="btn ghost ss-remove" onClick={() => setMarket('')}>Remove profile</button>}
+          </div>
+          <p className="muted small">Changing or removing keeps your results, shortlist and draft proposals.</p>
         </div>
       )}
-    </>
+    </span>
   )
 }

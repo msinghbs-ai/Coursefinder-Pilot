@@ -12,6 +12,7 @@ import { DetailsButton } from '../components/CourseDetails.jsx'
 import { compareStore } from '../lib/compare.js'
 import { useCourseDetails } from '../lib/courseDetail.js'
 import { entryForMarket, entryLine, englishLine } from '../lib/courseDetailFormat.js'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 const DELIVERY = { on_campus: 'On campus', online: 'Online', blended: 'Blended', on_campus_and_online: 'On campus and online' }
 
@@ -124,7 +125,7 @@ export default function Saved() {
                   <header className="course-head">
                     <div className="saved-row">
                       {tick(c)}
-                      <span className="logo-tile" aria-hidden="true">{initials(c.provider_name)}</span>
+                      <ProviderLogo courseId={c.course_id} name={c.provider_name} />
                       <div className="saved-main">
                         <div className="title-row"><h3>{c.title}</h3><RegBadge r={c.regulator} /></div>
                         <ProviderLine name={c.provider_name} />
@@ -153,7 +154,7 @@ export default function Saved() {
                 <table className="compare">
                   <thead><tr><th scope="col" className="corner">Compare</th>{chosen.map(c => (
                     <th scope="col" key={c.course_id}>
-                      <span className="logo-tile sm" aria-hidden="true">{initials(c.provider_name)}</span><span>{c.title}<small>{c.provider_name}</small></span>
+                      <ProviderLogo courseId={c.course_id} name={c.provider_name} size="sm" /><span>{c.title}<small>{c.provider_name}</small></span>
                       <button type="button" className="btn small compare-out" aria-label={`Take ${c.title} out of the comparison`} onClick={() => flip(c.course_id)}>Take out</button>
                     </th>
                   ))}</tr></thead>

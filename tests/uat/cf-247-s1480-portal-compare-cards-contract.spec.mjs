@@ -56,16 +56,16 @@ test('Course details: campus cities go through cityText; card buttons pinned to 
   expect(css).toMatch(/\.compare tbody th, \.compare thead th\.corner \{ position:sticky; left:0/)
 })
 
-test('Mockup v2 G1: the strip reads the shared student country, opens a dialog with the quick-select chips and the A to Z list, and keeps no personal details', () => {
+// s1527 (S1 consolidated prompt Step 1.2) replaced the strip and its drawer with the collapsible floating Student Profile; the G1 rules hold.
+test('Mockup v2 G1: the student profile reads the shared student country, opens with the quick-select chips and the A to Z list, and keeps no personal details', () => {
   const src = read('portal/src/components/StudentStrip.jsx')
   expect(src).toMatch(/const \{ market, setMarket, markets, priority \} = usePortal\(\)/)
-  expect(src).toMatch(/useDialog\(open \? 'student-country' : null, close, box, closer\)/)
-  expect(src).toMatch(/role="dialog" aria-modal="true" aria-labelledby="ss-title"/)
+  expect(src).toMatch(/role="dialog" aria-modal="false" aria-labelledby="sp-title"/)
   expect(src).toMatch(/<QuickCountries markets=\{markets\} priority=\{priority\} value=\{market\} onPick=\{setMarket\}/)
   expect(src).toMatch(/<MarketOptions markets=\{markets\} priority=\{priority\} \/>/)
   expect(src).toMatch(/General search: published requirements only, no individual assessment\./)
   expect(src).not.toMatch(/<input|rpc\(|localStorage|sessionStorage/)          // country only: no name, qualification or result field, nothing stored here
-  expect(read('portal/src/screens/Courses.jsx')).toMatch(/<\/section>\n\s*<StudentStrip \/>/)
+  expect(read('portal/src/screens/Courses.jsx')).toMatch(/<div className="fs-right"><StudentProfileChip \/>/)
   const ui = read('portal/src/components/ui.jsx')
   expect(ui).toMatch(/export function QuickCountries\(\{ markets, priority, value, onPick/)
   expect(ui).toMatch(/const \{ pinned \} = orderMarkets\(markets, priority\)/)       // the database order (s1471), nothing written in
@@ -80,13 +80,13 @@ test('Mockup v2 G4, G7, G9, G10, G11, G13, G16, G21: the result band, the card a
   expect(src).toMatch(/<div className="statement-row result-band">/)
   expect(src).not.toMatch(/className="count-row"/)                                   // one band, not a second count line
   expect(src).toMatch(/\{\(exact\.length > 0 \|\| near\.length > 0\) && <ViewToggle value=\{view\} onChange=\{setView\} \/>\}/)
-  expect(src).toMatch(/<span className="logo-tile sm" aria-hidden="true">\{initials\(c\.provider_name\)\}<\/span>/)
+  expect(src).toMatch(/<ProviderLogo courseId=\{c\.course_id\} name=\{c\.provider_name\} size="sm" \/>/)   // s1527: the real logo, initials as the fallback
   expect(src).toMatch(/cardPlace: placeText\(c, ', ', true\)/)
   expect(src).toMatch(/const shown = orderIntakes\(intakes\)/)
   expect(src).toMatch(/\{f\.intakeCount > 1 \? 'Intakes' : 'Intake'\}: \{f\.intakeLine\}/)
   expect(src).toMatch(/<ul className="meets" aria-label="Matches">/)
   expect(src).not.toMatch(/<div className="badges">/)                                  // the availability note sits in the tag row
-  expect(read('portal/src/components/DetailDrawer.jsx')).toMatch(/className="drawer-title"><span className="logo-tile sm"/)
+  expect(read('portal/src/components/DetailDrawer.jsx')).toMatch(/className="drawer-title"><ProviderLogo courseId=\{course\.course_id\}/)
   const saved = read('portal/src/screens/Saved.jsx')
   expect(saved).toMatch(/const detailOf = useCourseDetails\(chosen\.map\(c => c\.course_id\)\)/)
   expect(saved).toMatch(/'English \(published\)', c => fromDetail\(c, englishCell\)/)
@@ -159,33 +159,37 @@ test.describe('mocked browser: s1480 student-country strip', () => {
     expect(prefsCalls.some(a => Object.keys(a).length === 0)).toBe(true)                 // the read-back call carries nothing
   })
 
-  test('desktop: general line, the drawer with Nepal and India first, the chosen country on the strip and in Course details, Remove', async ({ page }) => {
+  test('desktop: general line, the floating profile with Nepal and India first, the chosen country on the chip and in Course details, Remove', async ({ page }) => {
     await portal(page)
     await page.goto(`${base}/#/courses?q=${encodeURIComponent('Bachelor of Nursing Sydney')}`)
     await expect(page.locator('p.statement')).toHaveText('2 Bachelor of Nursing courses in Sydney.', { timeout: 30_000 })
-    const strip = page.getByRole('region', { name: 'Student profile' })
-    await expect(strip).toContainText('No student profile')
+    const chip = page.locator('button.sp-chip')
+    await expect(chip).toHaveText(/Student profile/)
     const first = page.locator('article.card.course').first()
     await expect(first.locator('.tags')).toContainText('Sydney, NSW')
     await expect(first.locator('.tags')).toContainText('Intakes: Mar 2027 · Jul 2027 · Nov 2027')
     await expect(first.getByRole('list', { name: 'Matches' }).locator('li')).toHaveText(['Bachelor of Nursing', 'Sydney'])
-    await strip.getByRole('button', { name: '+ Add student country' }).click()
-    const panel = page.getByRole('dialog', { name: 'Student profile (optional)' })
+    await chip.click()
+    const panel = page.getByRole('dialog', { name: 'Student profile' })
+    await expect(panel).toContainText('General search: published requirements only, no individual assessment.')
     await expect(panel.locator('.qc-chip')).toHaveText(['Nepal', 'India'])          // portal_context_v1 order
     await expect(panel.locator('input')).toHaveCount(0)                            // no name or result field
     await panel.getByRole('button', { name: 'India', exact: true }).click()
     await expect(panel.getByRole('button', { name: 'India', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
-    await expect(strip).toContainText('Country of education: India')
+    await expect(chip).toHaveText(/Student: India/)
+    await expect(page.locator('p.statement')).toHaveText('2 Bachelor of Nursing courses in Sydney.')   // the results stay
     await page.getByRole('button', { name: 'Course details' }).first().click()
     const drawer = page.getByRole('dialog', { name: 'Bachelor of Nursing' })
     await expect(drawer.getByRole('button', { name: 'India', exact: true })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
     await drawer.getByRole('button', { name: 'Nepal', exact: true }).click()
     await page.keyboard.press('Escape')
-    await expect(strip).toContainText('Country of education: Nepal')
-    await strip.getByRole('button', { name: 'Remove' }).click()
-    await expect(strip).toContainText('No student profile')
+    await expect(chip).toHaveText(/Student: Nepal/)
+    await chip.click()
+    await page.getByRole('dialog', { name: 'Student profile' }).getByRole('button', { name: 'Remove profile' }).click()
+    await expect(chip).toHaveText(/Student profile/)
+    await expect(page.locator('article.card.course')).toHaveCount(2)
     expect(await noOverflow(page)).toBe(true)
     await page.screenshot({ path: 'uat-artifacts/s1480-desktop-strip.png', fullPage: true })
   })
@@ -216,15 +220,15 @@ test.describe('mocked browser: s1480 student-country strip at phone width @respo
       })
       await page.goto(`${b}/#/courses?q=${encodeURIComponent('Bachelor of Nursing Sydney')}`)
       await expect(page.locator('p.statement')).toBeVisible({ timeout: 30_000 })
-      await page.getByRole('button', { name: '+ Add student country' }).click()
-      const panel = page.getByRole('dialog', { name: 'Student profile (optional)' })
+      await page.locator('button.sp-chip').click()
+      const panel = page.getByRole('dialog', { name: 'Student profile' })
       await expect(panel.locator('.qc-chip')).toHaveText(['India', 'Nepal'])      // no context read: the priority setting's order
       const box = await panel.boundingBox()
       expect(Math.round(box.y + box.height)).toBeGreaterThanOrEqual(page.viewportSize().height - 2)   // anchored to the bottom
       expect(Math.round(box.width)).toBe(412)
       await panel.getByRole('button', { name: 'Nepal', exact: true }).click()
       await panel.getByRole('button', { name: 'Use Nepal' }).click()
-      await expect(page.getByRole('region', { name: 'Student profile' })).toContainText('Country of education: Nepal')
+      await expect(page.locator('button.sp-chip')).toHaveText(/Student: Nepal/)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
       await page.screenshot({ path: 'uat-artifacts/s1480-phone-strip.png', fullPage: true })
     } finally { await srv.close() }
@@ -233,9 +237,11 @@ test.describe('mocked browser: s1480 student-country strip at phone width @respo
 
 test('Mockup v2 shell: Study Square logo, themes from the portal setting and saved on the server, the menu count and the Dashboard tasks', async () => {
   const shell = read('portal/src/screens/Shell.jsx')
-  expect(shell).toMatch(/<img src="\/brand\/study-square-logo\.png" alt="Study Square, International Education Advisors"/)
+  // s1529: the logo is the portal setting brand_logo_url, the Study Square file until a Platform Admin changes it
+  expect(shell).toMatch(/: '\/brand\/study-square-logo\.png'/)
+  expect(shell).toMatch(/<img src=\{src\} alt="Study Square, International Education Advisors"/)
   expect(fs.existsSync('portal/public/brand/study-square-logo.png')).toBe(true)
-  expect(shell).toMatch(/<div className="shell" data-theme=\{theme \|\| undefined\}>/)
+  expect(shell).toMatch(/<div className="shell" data-theme=\{theme \|\| undefined\} style=\{style\}>/)   // s1529: the brand colours as a style
   expect(shell).toMatch(/\{themes\.map\(code => <option key=\{code\} value=\{code\}>\{themeLabel\(code\)\}<\/option>\)\}/)   // the database's list, not one in the code
   expect(shell).toMatch(/\{n\.count === 'saved' && <SavedCount \/>\}/)
   const portal = read('portal/src/lib/portal.jsx')

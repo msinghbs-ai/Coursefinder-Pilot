@@ -127,4 +127,8 @@ export const DescSnippet = ({ c }) => (c && typeof c.description_snippet === 'st
 export const IntlBadge = ({ c }) => (c && c.open_to_international === null ? <Pill tone="amber">Check international availability</Pill> : null)
 
 // s1222: the national course register code (CRICOS, NZQA, MTCU) as a badge beside the course title.
-export const RegBadge = ({ r }) => (r && r.code ? <span className="reg-badge" title={`${r.label} course code`}>{r.label} {r.code}</span> : null)
+export const RegBadge = ({ r }) => {
+  const { settings } = usePortal()  // s1529: the portal setting cricos_badges (Settings › Portal UI & Branding)
+  if (settings?.cricos_badges === false) return null
+  return r && r.code ? <span className="reg-badge" title={`${r.label} course code`}>{r.label} {r.code}</span> : null
+}

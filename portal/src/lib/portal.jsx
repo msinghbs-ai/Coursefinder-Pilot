@@ -40,7 +40,10 @@ export function PortalProvider({ userId, children }) {
     return r
   }), [])
 
-  const destinations = state.lookups.destinations || []
+  // s1529: the Platform Admin's destination tabs (portal setting destination_tabs, in order); none listed = every destination the data holds
+  const tabCodes = Array.isArray(state.settings?.destination_tabs) ? state.settings.destination_tabs : []
+  const allDest = state.lookups.destinations || []
+  const destinations = tabCodes.length ? tabCodes.map(c => allDest.find(d => d.code === c)).filter(Boolean) : allDest
   // A saved destination that is no longer live falls back to All.
   const studyIn = destinations.some(d => d.code === prefs.studyIn) ? prefs.studyIn : ''
 
@@ -51,7 +54,8 @@ export function PortalProvider({ userId, children }) {
   const pins = Array.isArray(qs?.pinned_student_countries) ? qs.pinned_student_countries : []
   const togglePin = useCallback(code => savePrefs({ pinned_student_countries: pins.includes(code) ? pins.filter(c => c !== code) : [...pins, code] }), [pins, savePrefs])
   const timezone = state.context?.display?.timezone || null
-  const view = prefs.view === 'list' ? 'list' : 'cards'
+  // s1529: the person's own choice, else the portal setting default_view
+  const view = prefs.view === 'list' || prefs.view === 'cards' ? prefs.view : (state.settings?.default_view === 'list' ? 'list' : 'cards')
   // s1480 (Mockup v2): the person's saved theme, else the first in the portal setting "themes" (the database default)
   const themes = state.looks?.themes || []
   const theme = state.context?.display?.theme || state.looks?.theme || themes[0] || null

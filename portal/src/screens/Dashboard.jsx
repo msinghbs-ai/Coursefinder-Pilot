@@ -6,6 +6,7 @@ import { initials } from '../lib/format.js'
 import { EXAMPLE_PROMPTS, SEARCH_HELP, CLEAR_CONFIRM, clearedText } from '../copy.js'
 import { instantText, displayZone, tzLabel } from '../lib/time.js'  // s1471 S6a
 import { rpc } from '../lib/api.js'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 const key = id => `studysearch-portal-recent:${id || 'anon'}`
 function readRecent(id) { try { const v = JSON.parse(localStorage.getItem(key(id)) || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
@@ -52,7 +53,7 @@ function SavedPanel() {
       {saved.loading && <p className="muted">Loading…</p>}
       {saved.error && <p className="muted">{saved.error}</p>}
       {!saved.loading && !saved.error && shown.length === 0 && <p className="muted">Courses you save will be listed here.</p>}
-      <ul className="mini">{shown.map(c => <li key={c.course_id}><span className="logo-tile sm" aria-hidden="true">{initials(c.provider_name)}</span><span><strong>{c.title}</strong><small>{c.provider_name}</small></span></li>)}</ul>
+      <ul className="mini">{shown.map(c => <li key={c.course_id}><ProviderLogo courseId={c.course_id} name={c.provider_name} size="sm" /><span><strong>{c.title}</strong><small>{c.provider_name}</small></span></li>)}</ul>
       <a className="btn" href="#/saved">Compare saved courses</a>
     </section>
   )

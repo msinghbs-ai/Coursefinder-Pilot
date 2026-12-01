@@ -4,6 +4,7 @@ import { saveProposal } from '../lib/proposalApi.js'
 import { statusInfo, whenText } from '../lib/proposals.js'
 import { initials } from '../lib/format.js'
 import { PageHead, LoadState, ShowMore, Pill } from '../components/ui.jsx'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 // Proposals list (Mockups 09 and 10). Mine and Whole team are two scopes of the same list: every Counsellor and above sees
 // every proposal (Platform Admin, 25 Nov 10:45). Filters, search and paging run in the database.
@@ -30,7 +31,7 @@ function ProposalCard({ p, onDuplicate, busy }) {
       </header>
       {courses.length > 0 && (
         <ul className="course-chips" aria-label="Courses in this proposal">
-          {courses.map(c => <li key={c.course_id}><span className="logo-tile xs" aria-hidden="true">{initials(c.provider_name)}</span>{c.title}</li>)}
+          {courses.map(c => <li key={c.course_id}><ProviderLogo courseId={c.course_id} name={c.provider_name} size="xs" />{c.title}</li>)}
         </ul>
       )}
       {p.change_note && <p className="notice small">{p.change_note}</p>}

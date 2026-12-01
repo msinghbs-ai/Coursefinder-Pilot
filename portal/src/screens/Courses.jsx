@@ -1,18 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { rpc } from '../lib/api.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
-import { placeText, initials } from '../lib/format.js'
+import { placeText, initials, money, durationInYears } from '../lib/format.js'
 import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, orderIntakes } from '../lib/courseDetailFormat.js'
 import { PageHead, StudyInBar, Pill, ViewToggle, RegBadge, IntlBadge, ProviderLine, DescSnippet } from '../components/ui.jsx'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
-import { StudentStrip } from '../components/StudentStrip.jsx'
+import { StudentProfileChip } from '../components/StudentStrip.jsx'
+import { matchPercent, matchTitle } from '../lib/match.js'
+import { useMatchSignals } from '../lib/matchSignals.js'
+import { CompareDock } from '../components/CompareDock.jsx'
+import { compareStore } from '../lib/compare.js'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
 import { SEARCH_HELP } from '../copy.js'
 import { searchFunction, normaliseReply, chipLabel, unresolvedText, unresolvedChoices, resolveChoice, canShowMore, groupAlternatives, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 // Plain-English course search. The search itself is catalogue.portal_course_search_v1 (S1-Build), called through
 // public.portal_course_search_v1(p_args jsonb). Until it is live this screen says so and never crashes. The response shape is
@@ -50,26 +55,35 @@ function facts(c) {
   return { place, cardPlace: placeText(c, ', ', true), intake, intakeLine, intakeCount: shown.length, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
 }
 
-function SaveButtons({ c, canSave, saved, busy, onToggle }) {
+function SaveButtons({ c, canSave, saved, busy, onToggle, compared, onCompare }) {
   const [inBasket, setInBasket] = useState(() => basket.has(c.course_id))
   if (!canSave) return null
   return (
     <>
-      <button type="button" className={`btn${saved ? ' on' : ''}`} aria-pressed={saved} disabled={busy} onClick={() => onToggle(c.course_id, !saved)}>{saved ? '♥ Saved' : '♡ Save'}</button>
+      <button type="button" className={`btn${saved ? ' on' : ''}`} aria-pressed={saved} disabled={busy} onClick={() => onToggle(c.course_id, !saved)}>{saved ? '★ Shortlisted' : '☆ Shortlist'}</button>
+      {/* s1527: a shortlisted course can be ticked for the comparison here too (the same ticks as Saved courses) */}
+      {saved && onCompare && <label className="cmp-tick"><input type="checkbox" checked={Boolean(compared)} onChange={() => onCompare(c.course_id)} /> Compare</label>}
       <button type="button" className={`btn${inBasket ? ' on' : ''}`} aria-pressed={inBasket} onClick={() => { if (inBasket) basket.remove(c.course_id); else basket.add(c); setInBasket(!inBasket) }}>{inBasket ? '✓ In proposal' : '+ Add to proposal'}</button>
     </>
   )
 }
 
-function CourseCard({ c, near, onOpen, openId, ...save }) {
+// s1527 (Step 1.3): the round match % pill, right-aligned on the card and at the end of the list row
+export function MatchPill({ m }) {
+  if (!m) return null
+  return <span className={`match-pill${m.pct >= 90 ? ' hi' : ''}`} title={m.title} aria-label={m.title}>{m.pct}%</span>
+}
+
+function CourseCard({ c, near, onOpen, openId, match, focusProps, ...save }) {
   const f = facts(c)
   const score = Number(c.topic_score)
   return (
-    <article className="card course">
+    <article className="card course" {...(focusProps || {})}>
+      <MatchPill m={match} />
       {/* s1480 (Mockup v2 G7, G9, G10, G11): an initials tile beside the title, the place city first, every intake in date order, and the
           international-availability note as a tag rather than a squeezed column */}
       <header className="course-head">
-        <span className="logo-tile sm" aria-hidden="true">{initials(c.provider_name)}</span>
+        <ProviderLogo courseId={c.course_id} name={c.provider_name} size="sm" />
         <div className="course-title">
           <div className="title-row"><h3>{c.title}</h3><RegBadge r={c.regulator} /></div>
           <ProviderLine name={c.provider_name} />
@@ -83,7 +97,7 @@ function CourseCard({ c, near, onOpen, openId, ...save }) {
         {near && c.miss_text && !(Array.isArray(c.unmet) && c.unmet.length) && <Pill tone="amber">{c.miss_text}</Pill>}
         <IntlBadge c={c} />
       </div>
-      {f.fee && <p className="fee-line"><strong>{f.fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span></p>}
+      {f.fee && <FeeLine c={c} fee={f.fee} />}
       {Array.isArray(c.why) && c.why.length > 0 && <p className="why"><strong>Why it matched:</strong> {c.why.join(' · ')}</p>}
       {/* s1480 (Mockup v2 G13): one green line per filter the course meets, in the chips' words */}
       {!near && Array.isArray(c.metLabels) && c.metLabels.length > 0 && <ul className="meets" aria-label="Matches">{c.metLabels.map(l => <li key={l}>{l}</li>)}</ul>}
@@ -97,13 +111,25 @@ function CourseCard({ c, near, onOpen, openId, ...save }) {
   )
 }
 
-function Results({ items, view, near, onOpen, openId, saveFor }) {
+// s1529: the fee as the portal setting fee_display says: per year, the total for the course's length, or both
+function FeeLine({ c, fee }) {
+  const { settings } = usePortal()
+  const mode = settings?.fee_display === 'total' || settings?.fee_display === 'both' ? settings.fee_display : 'per_year'
+  const years = durationInYears(c.duration_value, c.duration_unit)
+  const amount = Number(c.fee?.amount)
+  const total = mode !== 'per_year' && years && amount > 0 && (c.fee?.basis || 'annual') === 'annual' ? money(Math.round(amount * years), c.fee?.currency) : ''
+  if (mode === 'total' && total) return <p className="fee-line"><strong>{total}</strong> <span className="muted small">in total ({fee} a year)</span></p>
+  return <p className="fee-line"><strong>{fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span>{mode === 'both' && total ? <span className="muted small"> · about {total} in total</span> : null}</p>
+}
+
+function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFor }) {
   if (view === 'list') {
     return (
       <div className="list" role="list">
         <ListHead />
         {items.map(c => { const f = facts(c); return (
           <CourseRow key={c.course_id} c={c} level={c.level} place={f.place} length={f.length} fee={f.fee ? `${f.fee}${c.fee?.year ? ` (${c.fee.year})` : ''}` : ''}
+            match={<MatchPill m={matchFor?.(c, near)} />} rowProps={focusFor?.(c)}
             lead={<>{near && c.miss_text ? <Pill tone="amber">{c.miss_text}</Pill> : null}<IntlBadge c={c} /></>}>
             <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
             <ExtLink className="btn" href={c.course_url}>Course page ↗</ExtLink>
@@ -113,11 +139,11 @@ function Results({ items, view, near, onOpen, openId, saveFor }) {
       </div>
     )
   }
-  return <div className="card-grid">{items.map(c => <CourseCard key={c.course_id} c={c} near={near} onOpen={onOpen} openId={openId} {...saveFor(c)} />)}</div>
+  return <div className="card-grid">{items.map(c => <CourseCard key={c.course_id} c={c} near={near} onOpen={onOpen} openId={openId} match={matchFor?.(c, near)} focusProps={focusFor?.(c)} {...saveFor(c)} />)}</div>
 }
 
 export default function Courses({ params, access }) {
-  const { studyIn, view, setView, settings, loading: settingsLoading } = usePortal()
+  const { studyIn, view, setView, settings, loading: settingsLoading, market, markets } = usePortal()
   const fn = searchFunction(settings) === SEARCH_V2 ? SEARCH_V2 : FN
   const [openCourse, setOpenCourse] = useState(null)
   const q = params.get('q') || ''
@@ -168,17 +194,59 @@ export default function Courses({ params, access }) {
       .catch(e => setMore(m => ({ ...m, busy: false, error: e.message })))
   }
   const clearProvider = () => writeHash(q, { drop, relax, sort })
-  const saveFor = c => ({ canSave, saved: saved.ids.has(c.course_id), busy: saved.busy === c.course_id, onToggle: saved.toggle })
+  // s1527 (Step 1.4): the comparison ticks (lib/compare.js, as on Saved courses), kept to shortlisted courses and the compare limit
+  const [picked, setPicked] = useState(() => compareStore.read())
+  const cmax = Number(saved.compareMax) || 0
+  useEffect(() => { if (!saved.loading && !saved.error) setPicked(p => compareStore.keep(p, saved.ids, cmax)) }, [saved.items, saved.loading, cmax]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { compareStore.write(picked) }, [picked])
+  const flipCompare = id => setPicked(p => compareStore.flip(p, id, cmax))
+  const saveFor = c => ({ canSave, saved: saved.ids.has(c.course_id), busy: saved.busy === c.course_id, onToggle: saved.toggle, compared: picked.includes(c.course_id), onCompare: flipCompare })
+
+  // s1527 (Step 1.3): the match % pill, unless the Portal setting match_pill is off; the student country's fit is read for the page shown
+  const pillOn = settings?.match_pill !== false
+  const shownIds = useMemo(() => [...exact, ...near].map(c => c.course_id).slice(0, Number(settings?.match_signals_max) > 0 ? Number(settings.match_signals_max) : 60), [exact, near, settings])  // 60: the setting's own default
+  const fit = useMatchSignals(pillOn ? shownIds : [], market)
+  const countryName = market ? (markets.find(m => m.code === market)?.name || market) : ''
+  const matchFor = useCallback((c, isNear) => {
+    if (!pillOn) return null
+    const pct = matchPercent(c, isNear, fit[c.course_id])
+    return { pct, title: matchTitle(pct, fit[c.course_id], countryName) }
+  }, [pillOn, fit, countryName])
+
+  // s1527 (Step 1.4): keyboard: / focuses the search, Up and Down move between results, Enter opens Course details, Esc closes it
+  const searchBox = useRef(null)
+  const order = useMemo(() => [...exact, ...near], [exact, near])
+  const [cursor, setCursor] = useState(-1)
+  useEffect(() => {
+    const onKey = e => {
+      const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+      if (e.key === '/' && !typing) { e.preventDefault(); searchBox.current?.focus(); return }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || openCourse) return
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && order.length) {
+        e.preventDefault()
+        setCursor(i => { const n = e.key === 'ArrowDown' ? Math.min(order.length - 1, i + 1) : Math.max(0, i - 1); document.getElementById(`res-${order[n].course_id}`)?.focus(); return n })
+      } else if (e.key === 'Enter' && cursor >= 0 && order[cursor] && document.activeElement?.id === `res-${order[cursor].course_id}`) {
+        e.preventDefault(); setOpenCourse(order[cursor])
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [order, cursor, openCourse])
+  const focusFor = useCallback(c => ({ id: `res-${c.course_id}`, tabIndex: -1, 'data-res': '' }), [])
 
   return (
     <div className="stack-lg">
       <PageHead title="Courses" sub="Search in plain English, then adjust the filters it found." />
-      <StudyInBar />
+      {/* s1527 (Step 1.4): one compact sticky bar: Study in, the floating student profile, and Cards/List */}
+      <div className="filter-sticky" role="region" aria-label="Search options">
+        <StudyInBar />
+        <div className="fs-right"><StudentProfileChip />{(exact.length > 0 || near.length > 0) && <ViewToggle value={view} onChange={setView} />}</div>
+      </div>
       <section className="hero" aria-labelledby="find-h">
         <h2 id="find-h">Find a course</h2>
         <p className="hero-sub">Filters come from your words and you can remove any of them. Topic words only change the order.</p>
         <form className="searchbar" onSubmit={submit}>
-          <input aria-label="Describe the course you want" placeholder="For example: Bachelor of Nursing in Melbourne under $40,000 per year" value={text} onChange={e => setText(e.target.value)} />
+          <input ref={searchBox} aria-label="Describe the course you want" aria-keyshortcuts="/" placeholder="For example: Bachelor of Nursing in Melbourne under $40,000 per year" value={text} onChange={e => setText(e.target.value)} />
           <button className="btn accent">Search</button>
         </form>
         <p className="muted small search-help">{SEARCH_HELP}</p>
@@ -196,9 +264,10 @@ export default function Courses({ params, access }) {
           </div>
         )}
       </section>
-      <StudentStrip />
 
       {!ready && <div className="empty"><strong>Describe the course you want.</strong><p className="muted">Name a level, a place, a budget or a topic, for example “Master of Data Science in Sydney”.</p></div>}
+      {/* s1529: the Portal disclaimer banner (portal settings disclaimer_banner_on / disclaimer_banner_text) */}
+      {settings?.disclaimer_banner_on === true && settings?.disclaimer_banner_text && <p className="notice disclaimer-banner" role="note">{settings.disclaimer_banner_text}</p>}
       {ready && state.loading && <p className="muted" role="status">Searching…</p>}
       {r && !state.loading && r.removedKinds.length > 0 && <p className="notice" role="status">{PERSONAL_DETAILS_NOTICE}</p>}
       {r && !state.loading && r.unresolved.map((u, n) => unresolvedText(u) && (
@@ -220,7 +289,6 @@ export default function Courses({ params, access }) {
                 {r.sorts.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
               </select></label>
             )}
-            {(exact.length > 0 || near.length > 0) && <ViewToggle value={view} onChange={setView} />}
           </div>
         </div>
       )}
@@ -245,7 +313,7 @@ export default function Courses({ params, access }) {
             </div>
           )}
           {r.exactTotal > exact.length && exact.length > 0 && !canShowMore(r, exact.length) && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}
-          <Results items={exact} view={view} onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
+          <Results items={exact} view={view} onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} matchFor={matchFor} focusFor={focusFor} />
           {canShowMore(r, exact.length) && (
             <div className="actions"><button type="button" className="btn" disabled={more.busy} onClick={showMore}>{more.busy ? 'Loading…' : `Show more (${exact.length} of ${r.exactTotal.toLocaleString('en-AU')} shown)`}</button>{more.error && <span role="alert"> {more.error}</span>}</div>
           )}
@@ -257,7 +325,7 @@ export default function Courses({ params, access }) {
               {groupAlternatives(near, r.groups).map(g => (
                 <div key={g.key || 'rest'} className="alt-group">
                   {g.label && <h3>{g.label}{g.count !== null ? ` (${g.count})` : ''}</h3>}
-                  <Results items={g.items} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} />
+                  <Results items={g.items} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} matchFor={matchFor} focusFor={focusFor} />
                 </div>
               ))}
             </details>
@@ -265,7 +333,9 @@ export default function Courses({ params, access }) {
           {exact.length === 0 && near.length === 0 && relaxations.length === 0 && <div className="empty"><strong>No courses found.</strong><p className="muted">Try fewer words, or remove a filter above.</p></div>}
         </>
       )}
+      {d && !state.loading && settings?.accuracy_notice && <p className="muted small accuracy-note">{settings.accuracy_notice}</p>}
       <DetailDrawer course={openCourse} onClose={() => setOpenCourse(null)} />
+      {canSave && <CompareDock shortlisted={saved.items.length} items={saved.items} picked={picked} onRemove={flipCompare} />}
     </div>
   )
 }
