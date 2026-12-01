@@ -26,6 +26,7 @@ import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead
 import { pdfGrids2 } from "./pdf-grid.ts";
 import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser } from "./course-entry.ts";
 import { NATIVE_COURSE_VERSION, codeLineOf, entryLinkOf } from "./native-course.ts";  // s1501
+import { stripHiddenContent } from "./untrusted.ts";  // s1501
 import type { CourseSliceOutcome } from "./course-entry.ts";
 import { AER_V2_MODE, AER_V3_CONTRACT, AER_V3_EVAL_MODE, aerV2Answer, aerV2Refs, aerV2Request, aerV2Sha256, aerV2User, aerV2Verify, aerV3Blocks, aerV3Request, aerV3User, aerV3Verify, aerV3QuoteDiag } from "./aer-v2.ts";
 import { PDF_METHOD, pdfPages, pdfTables } from "./pdf.ts"; import { entryPdfExport, isPdfCopy } from "./entry-pdf-export.ts"; import { clipRunningFooter, entryBoundedWindow, entryProvenPageRuns, entryTablePageScope } from "./entry-pdf-scope.ts"; import type { EntryRunsDiag } from "./entry-pdf-scope.ts"; import { hasPdfSignature, retryAsPdf } from "./entry-pdf-sniff.ts";
@@ -52,7 +53,7 @@ import { deliveryQuoteFits, titleNamesLevel } from "./field-checks.ts";
 import { ADMISSION_GATE, OPENED_COPY_REQUIRED, admit, decisionRow, openCopy, type ArtifactManifest, type Decision, type GateSettings, type Reason } from "./admission-gate.ts";  // v0.97.0: pre-AI admission gate, shadow (Decision 278)
 import { BLOCK_INPUT, LEAN_SECTIONS, SECTION_DEFAULTS, blockPlain, holds, longPageWindow, selectSections } from "./lean-sections.ts";
 import { ENTRY_QUALIFY, FEE_CANDIDATE_PROMPT, INTAKE_BASELINE_PROMPT, INTAKE_CANDIDATE_PROMPT, LEAN_QUALIFY, entryJudge, feeFound, feeRequest, intakeFound, intakeRequest, quoteHeld } from "./lean-qualify.ts";
-import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted, stripHiddenContent } from "./untrusted.ts";
+import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted } from "./untrusted.ts";
 import { audienceSignals } from "./audience.ts";
 import { NATIVE_L3_NOTE, NATIVE_L3_VERSION, nativeL3Countries, nativeL3Finish, nativeL3Plan } from "./native-l3.ts";  // s1411
 import { INTAKE_VERIFY, foldText, pdfExtraPages, pdfPlainText, quoteOnPage } from "./intake.ts";  // s1321; s1413 page locator
@@ -2834,57 +2835,6 @@ async function handle(req: Request): Promise<Response> {
     // public.svc_lean_qualify_record_v1; nothing is admitted, published or proposed. The database stops handing out cases at the run's
     // ceiling (reading.lean_qualify_ceiling_usd) and when a route is held (credit floor). A negative whose whole page shows a signal for
     // the field is recorded as not a negative, without a call.
-    // s1501 (S1-Build, Platform Admin 1 Dec 2026 12:06 AEDT, option b): native module native-l3-course-page, on demand for one course. The course's stored
-    // page (CRICOS-proved binding) names its entry-requirements page by a link on its own site; that page is read once directly (robots.txt, $0, no
-    // Firecrawl) and stored as evidence; the production course-entry reader (prompt course-entry-v1, the route course_entry_requirements, provider data
-    // collection denied, pinned model) reads it within svc_native_l3_budget_v1; the rows, each quote proved on that text, go to the database, whose
-    // registered caller submits them through security.native_intake_submit_v1. Nothing is admitted here: the intake verifier and Layer 4 decide.
-    if (mode === "native_l3_course_read") {
-      const tg: any = await rpc("svc_native_l3_course_target_v1", { p_course: String(body.course_id || "") });
-      if (!tg?.ok) return j({ ok: false, mode, error: tg?.error || "no target", worker: WORKER });
-      const bud: any = await rpc("svc_native_l3_budget_v1", {});
-      if (bud?.on !== true || !(Number(bud?.room_usd) > 0)) return j({ ok: false, mode, held: "HELD:BUDGET_GATE", budget: bud, worker: WORKER });
-      const route: any = tg.route || {};
-      if (route.held || !route.model) return j({ ok: false, mode, held: "HELD:ROUTE", route: { held_reason: route.held_reason ?? null }, worker: WORKER });
-      let key = Deno.env.get("OPENROUTER_API_KEY") || "";
-      if (!key) { const prof = await rpc("layer3_routing_profile_service", { p_code: AI_MATCH_PROFILE }); const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof?.id }); key = typeof data === "string" ? data : "" }
-      if (!key) return j({ ok: false, mode, error: "OpenRouter credential unavailable", worker: WORKER }, 503);
-      const page0 = await readEvidenceCopy(c, String(tg.page.storage_path));
-      const codeQuote = codeLineOf(htmlToText(page0), String(tg.course_code || ""));
-      const record = (a: Record<string, unknown>) => rpc("svc_native_l3_course_read_v1", { p_args: { course_id: tg.course_id, course_page_evidence_id: tg.page.evidence_id, worker: WORKER, reader: NATIVE_COURSE_VERSION, code_quote: codeQuote, ...a } });
-      const link = entryLinkOf(page0, String(tg.page.source_url));
-      if (!link) return j({ ok: true, mode, result: await record({ status: "no_rows", read_url: tg.page.source_url, note: "the course page names no entry-requirements page on its own site" }), worker: WORKER });
-      const d = await readDirect(link);
-      if (d.status !== "read" || !d.html) return j({ ok: true, mode, result: await record({ status: "refused", read_url: link, note: `direct read: ${d.status} (HTTP ${d.http ?? "none"})` }), worker: WORKER });
-      const finalUrl = String(d.finalUrl || link), bytes = new TextEncoder().encode(d.html), sha = await sha256(bytes), path = `layer2/native/${tg.provider_id}/${sha}.html.gz`;
-      const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
-      if (up.error) return j({ ok: false, mode, error: "storage: " + up.error.message, worker: WORKER });
-      const ev: any = await rpc("svc_native_l3_course_store_v1", { p_course: tg.course_id, p_url: finalUrl, p_storage_path: path, p_sha: sha, p_http: d.http });
-      const stripped = stripHiddenContent(d.html).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
-      const di = pageDataItems(stripped), text = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
-      const ov = Number(ws["enrich.course_entry_slice_overlap_chars"]), maxTok = wsNum("enrich.course_entry_max_tokens", 8000);
-      const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6) };  // fixed: the quote column's length, as entryRead
-      const plan = courseEntryPlan(text, { pageChars: Number(tg.page_chars) || 100000, sliceChars: wsNum("enrich.course_entry_slice_chars", 12000), maxSlices: Math.min(wsNum("enrich.course_entry_max_slices", 10), Number(bud?.max_pages) || 6),
-        overlapChars: Number.isFinite(ov) && ov >= 0 ? ov : 600 });
-      if (!plan.ok) return j({ ok: true, mode, result: await record({ status: "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha, note: `plan: ${plan.reason}` }), worker: WORKER });
-      const n = plan.slices.length, outcomes: (CourseSliceOutcome | undefined)[] = new Array(n); let cost = 0, model = String(route.model);
-      for (const s of plan.slices) {
-        if (Date.now() - t0 > BUDGET_MS - 30000) { outcomes[s.index] = { index: s.index, ok: false, error: `time budget before slice ${s.index + 1} of ${n}`, cost: 0 }; continue }  // fixed: leave time to record
-        try {
-          const r = await cascadeFetch(fetch, { models: route.models, deadline: t0 + BUDGET_MS - 25000, service: "course_entry_requirements", source: "native_l3", source_id: `${tg.course_id}:${s.index}` }, "https://openrouter.ai/api/v1/chat/completions",
-            { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(courseEntryRequest(model, courseEntryUser(String(tg.provider_name || ""), String(tg.title || ""), s, n, plan.page_chars), maxTok)), signal: AbortSignal.timeout(90000) });  // fixed: API time-out of one call
-          const a: any = await r.json().catch(() => ({})), c1 = Number(a?.usage?.cost || 0); cost += c1; if (a?.model) model = sentModel(a, model);
-          if (!r.ok) { outcomes[s.index] = { index: s.index, ok: false, error: `HTTP ${r.status}`, cost: c1 }; continue }
-          const ans = courseEntryAnswer(a, s.index, n);
-          if (!ans.ok) { outcomes[s.index] = { index: s.index, ok: false, error: ans.error, cost: c1 }; continue }
-          const sr = courseEntrySliceRows(ans.a, s.text, qo); outcomes[s.index] = { index: s.index, ok: true, rows: sr.rows, dropped: sr.dropped, cost: c1 };
-        } catch (e) { outcomes[s.index] = { index: s.index, ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 160), cost: 0 } }
-      }
-      const merged: any = courseEntryMerge(plan.slices, outcomes, plan.page_chars);
-      const result = await record({ status: merged.complete && merged.rows.length ? "read" : merged.complete ? "no_rows" : "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha,
-        model, prompt_version: COURSE_ENTRY_PROMPT_VERSION, rows: merged.rows, dropped: merged.dropped, complete: merged.complete, cost_usd: cost, note: merged.reason ?? null });
-      return j({ ok: true, mode, link, rows: merged.rows.length, complete: merged.complete, cost_usd: cost, result, worker: WORKER });
-    }
     if (mode === "lean_qualify") {
       let key = Deno.env.get("OPENROUTER_API_KEY") || "";
       if (!key) { const prof = await rpc("layer3_routing_profile_service", { p_code: AI_MATCH_PROFILE }); const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof?.id }); key = typeof data === "string" ? data : "" }
@@ -4269,6 +4219,57 @@ async function handle(req: Request): Promise<Response> {
     // quote must be printed on the stored copy of the page it names (intake.ts, exact characters, white space left out). The stored copy is reused;
     // a page with none inside the freshness period is read once directly (robots.txt respected, no Firecrawl, no model, $0) and stored as evidence.
     // The database leases the items and decides (security.structured_intake_record_v1).
+    // s1501 (S1-Build, Platform Admin 1 Dec 2026 12:06 AEDT, option b): native module native-l3-course-page, on demand for one course. The course's stored
+    // page (CRICOS-proved binding) names its entry-requirements page by a link on its own site; that page is read once directly (robots.txt, $0, no
+    // Firecrawl) and stored as evidence; the production course-entry reader (prompt course-entry-v1, the route course_entry_requirements, provider data
+    // collection denied, pinned model) reads it within svc_native_l3_budget_v1; the rows, each quote proved on that text, go to the database, whose
+    // registered caller submits them through security.native_intake_submit_v1. Nothing is admitted here: the intake verifier and Layer 4 decide.
+    if (mode === "native_l3_course_read") {
+      const tg: any = await rpc("svc_native_l3_course_target_v1", { p_course: String(body.course_id || "") });
+      if (!tg?.ok) return j({ ok: false, mode, error: tg?.error || "no target", worker: WORKER });
+      const bud: any = await rpc("svc_native_l3_budget_v1", {});
+      if (bud?.on !== true || !(Number(bud?.room_usd) > 0)) return j({ ok: false, mode, held: "HELD:BUDGET_GATE", budget: bud, worker: WORKER });
+      const route: any = tg.route || {};
+      if (route.held || !route.model) return j({ ok: false, mode, held: "HELD:ROUTE", route: { held_reason: route.held_reason ?? null }, worker: WORKER });
+      let key = Deno.env.get("OPENROUTER_API_KEY") || "";
+      if (!key) { const prof = await rpc("layer3_routing_profile_service", { p_code: AI_MATCH_PROFILE }); const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof?.id }); key = typeof data === "string" ? data : "" }
+      if (!key) return j({ ok: false, mode, error: "OpenRouter credential unavailable", worker: WORKER }, 503);
+      const page0 = await readEvidenceCopy(c, String(tg.page.storage_path));
+      const codeQuote = codeLineOf(htmlToText(page0), String(tg.course_code || ""));
+      const record = (a: Record<string, unknown>) => rpc("svc_native_l3_course_read_v1", { p_args: { course_id: tg.course_id, course_page_evidence_id: tg.page.evidence_id, worker: WORKER, reader: NATIVE_COURSE_VERSION, code_quote: codeQuote, ...a } });
+      const link = entryLinkOf(page0, String(tg.page.source_url));
+      if (!link) return j({ ok: true, mode, result: await record({ status: "no_rows", read_url: tg.page.source_url, note: "the course page names no entry-requirements page on its own site" }), worker: WORKER });
+      const d = await readDirect(link);
+      if (d.status !== "read" || !d.html) return j({ ok: true, mode, result: await record({ status: "refused", read_url: link, note: `direct read: ${d.status} (HTTP ${d.http ?? "none"})` }), worker: WORKER });
+      const finalUrl = String(d.finalUrl || link), bytes = new TextEncoder().encode(d.html), sha = await sha256(bytes), path = `layer2/native/${tg.provider_id}/${sha}.html.gz`;
+      const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
+      if (up.error) return j({ ok: false, mode, error: "storage: " + up.error.message, worker: WORKER });
+      const ev: any = await rpc("svc_native_l3_course_store_v1", { p_course: tg.course_id, p_url: finalUrl, p_storage_path: path, p_sha: sha, p_http: d.http });
+      const stripped = stripHiddenContent(d.html).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
+      const di = pageDataItems(stripped), text = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
+      const ov = Number(ws["enrich.course_entry_slice_overlap_chars"]), maxTok = wsNum("enrich.course_entry_max_tokens", 8000);
+      const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6) };  // fixed: the quote column's length, as entryRead
+      const plan = courseEntryPlan(text, { pageChars: Number(tg.page_chars) || 100000, sliceChars: wsNum("enrich.course_entry_slice_chars", 12000), maxSlices: Math.min(wsNum("enrich.course_entry_max_slices", 10), Number(bud?.max_pages) || 6),
+        overlapChars: Number.isFinite(ov) && ov >= 0 ? ov : 600 });
+      if (!plan.ok) return j({ ok: true, mode, result: await record({ status: "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha, note: `plan: ${plan.reason}` }), worker: WORKER });
+      const n = plan.slices.length, outcomes: (CourseSliceOutcome | undefined)[] = new Array(n); let cost = 0, model = String(route.model);
+      for (const s of plan.slices) {
+        if (Date.now() - t0 > BUDGET_MS - 30000) { outcomes[s.index] = { index: s.index, ok: false, error: `time budget before slice ${s.index + 1} of ${n}`, cost: 0 }; continue }  // fixed: leave time to record
+        try {
+          const r = await cascadeFetch(fetch, { models: route.models, deadline: t0 + BUDGET_MS - 25000, service: "course_entry_requirements", source: "native_l3", source_id: `${tg.course_id}:${s.index}` }, "https://openrouter.ai/api/v1/chat/completions",
+            { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(courseEntryRequest(model, courseEntryUser(String(tg.provider_name || ""), String(tg.title || ""), s, n, plan.page_chars), maxTok)), signal: AbortSignal.timeout(90000) });  // fixed: API time-out of one call
+          const a: any = await r.json().catch(() => ({})), c1 = Number(a?.usage?.cost || 0); cost += c1; if (a?.model) model = sentModel(a, model);
+          if (!r.ok) { outcomes[s.index] = { index: s.index, ok: false, error: `HTTP ${r.status}`, cost: c1 }; continue }
+          const ans = courseEntryAnswer(a, s.index, n);
+          if (!ans.ok) { outcomes[s.index] = { index: s.index, ok: false, error: ans.error, cost: c1 }; continue }
+          const sr = courseEntrySliceRows(ans.a, s.text, qo); outcomes[s.index] = { index: s.index, ok: true, rows: sr.rows, dropped: sr.dropped, cost: c1 };
+        } catch (e) { outcomes[s.index] = { index: s.index, ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 160), cost: 0 } }
+      }
+      const merged: any = courseEntryMerge(plan.slices, outcomes, plan.page_chars);
+      const result = await record({ status: merged.complete && merged.rows.length ? "read" : merged.complete ? "no_rows" : "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha,
+        model, prompt_version: COURSE_ENTRY_PROMPT_VERSION, rows: merged.rows, dropped: merged.dropped, complete: merged.complete, cost_usd: cost, note: merged.reason ?? null });
+      return j({ ok: true, mode, link, rows: merged.rows.length, complete: merged.complete, cost_usd: cost, result, worker: WORKER });
+    }
     if (mode === "intake_verify") {
       const lease = await rpc("svc_structured_intake_v1", { p_action: "next", p_args: {}, p_by: WORKER });
       const items: any[] = Array.isArray(lease?.items) ? lease.items : [];

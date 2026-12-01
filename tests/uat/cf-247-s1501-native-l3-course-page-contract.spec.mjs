@@ -7,7 +7,7 @@ import { entryLinkOf, codeLineOf } from '../../supabase/functions/coverage-sweep
 
 const MIG = fs.readFileSync('supabase/migrations/20261210050000_cf247_s1501_native_l3_course_page.sql', 'utf8')
 const IX = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
-const mode = IX.slice(IX.indexOf('if (mode === "native_l3_course_read")'), IX.indexOf('if (mode === "lean_qualify")'))
+const mode = IX.slice(IX.indexOf('if (mode === "native_l3_course_read")'), IX.indexOf('if (mode === "intake_verify")'))
 
 test('s1501: the link is the course site\'s entry-requirements page, never another site or the page itself', () => {
   const html = '<a href="/courses/x/">Entry requirements</a><a href="https://other.edu.au/entry-requirements/">Entry requirements</a>' +
