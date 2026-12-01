@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Verify release contract before deployed check
         run: npm run release:verify
       - name: Preflight governed UAT credentials

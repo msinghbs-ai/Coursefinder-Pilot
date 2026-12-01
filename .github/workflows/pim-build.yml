@@ -27,7 +27,7 @@ jobs:
           restore-keys: |
             pilot-npm-${{ runner.os }}-node22-
       - name: Install dependencies
-        run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Build
         run: npm run build
       - name: Upload built Pilot artifact
