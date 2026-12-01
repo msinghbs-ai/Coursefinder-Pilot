@@ -371,3 +371,6 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 .portal-foot { margin-top:2rem; padding-top:.8rem; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:.4rem 1rem; font-size:.82rem; color:var(--muted) } .portal-foot a { color:inherit }
 .disclaimer-banner { font-size:.88rem } .accuracy-note { margin:.2rem 0 }
 @media print { .announce, .head-links, .portal-foot { display:none !important } }
+
+/* s1530: instant keyword matches while the full search runs */
+.instant { border:1px dashed var(--line); border-radius:12px; padding:.6rem .9rem } .instant-list { list-style:none; margin:.3rem 0 0; padding:0; display:grid; gap:.3rem }

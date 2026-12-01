@@ -8,7 +8,7 @@ export function useCourseDetail(courseId, enabled) {
     if (!enabled || !courseId) return undefined
     let live = true
     setS({ loading: true, error: '', unavailable: false, gone: false, data: null })
-    rpc('portal_course_detail_v1', { p_course_id: courseId })
+    ;(prefetched(courseId) || rpc('portal_course_detail_v1', { p_course_id: courseId })).then(d => d || rpc('portal_course_detail_v1', { p_course_id: courseId }))
       .then(data => { if (live) setS({ loading: false, error: '', unavailable: false, gone: false, data }) })
       .catch(e => { if (live) setS({ loading: false, error: e.kind === 'notfound' ? '' : e.message, unavailable: e.kind === 'missing', gone: e.kind === 'notfound', data: null }) })
     return () => { live = false }
@@ -36,3 +36,11 @@ export function useCourseDetails(ids) {
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return id => kept.get(id) || { loading: true }
 }
+
+// s1530 (Step 2): Course details read ahead when the pointer rests on a course for 100 ms; useCourseDetail uses it when it is there
+const ahead = new Map()
+export function prefetchCourseDetail(id) {
+  if (!id || ahead.has(id)) return
+  ahead.set(id, rpc('portal_course_detail_v1', { p_course_id: id }).catch(() => { ahead.delete(id); return null }))
+}
+export const prefetched = id => ahead.get(id) || null
