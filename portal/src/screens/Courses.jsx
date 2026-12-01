@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { rpc } from '../lib/api.js'
+import { rpc, rpcAbortable } from '../lib/api.js'
+import { useInstantResults } from '../lib/searchIndex.js'
+import { prefetchCourseDetail } from '../lib/courseDetail.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
@@ -74,11 +76,18 @@ export function MatchPill({ m }) {
   return <span className={`match-pill${m.pct >= 90 ? ' hi' : ''}`} title={m.title} aria-label={m.title}>{m.pct}%</span>
 }
 
+// s1531 (Step 2): Course details are read ahead when the pointer rests on a course for 100 ms
+const hoverTimers = new Map()
+const aheadProps = id => ({
+  onMouseEnter: () => { hoverTimers.set(id, setTimeout(() => prefetchCourseDetail(id), 100)) },  // fixed: the prompt's 100 ms rest
+  onMouseLeave: () => { clearTimeout(hoverTimers.get(id)); hoverTimers.delete(id) },
+})
+
 function CourseCard({ c, near, onOpen, openId, match, focusProps, ...save }) {
   const f = facts(c)
   const score = Number(c.topic_score)
   return (
-    <article className="card course" {...(focusProps || {})}>
+    <article className="card course" {...(focusProps || {})} {...aheadProps(c.course_id)}>
       <MatchPill m={match} />
       {/* s1480 (Mockup v2 G7, G9, G10, G11): an initials tile beside the title, the place city first, every intake in date order, and the
           international-availability note as a tag rather than a squeezed column */}
@@ -165,13 +174,14 @@ export default function Courses({ params, access }) {
     // s1476: wait for the Portal settings, so one search goes to the search they choose (never a v1 call first, which would also skip the S6c guard)
     if (settingsLoading) return undefined
     let live = true
+    const ctrl = new AbortController()  // s1531: a newer search cancels this one on the way
     setState(s => ({ ...s, loading: true, error: '' }))
     setMore({ items: [], busy: false, error: '' })
     const sortArg = fn === SEARCH_V2 && sort ? { sort } : {}  // v1 takes no sort
-    rpc(fn, { p_args: { q, countries: studyIn ? [studyIn] : [], provider_id: provider || null, removed: drop, relax, ...sortArg } })
+    rpcAbortable(fn, { p_args: { q, countries: studyIn ? [studyIn] : [], provider_id: provider || null, removed: drop, relax, ...sortArg } }, ctrl.signal)
       .then(data => { if (live) setState({ loading: false, error: '', unavailable: false, data }) })
       .catch(e => { if (live) setState({ loading: false, error: e.message, unavailable: e.kind === 'missing', data: null }) })
-    return () => { live = false }
+    return () => { live = false; ctrl.abort() }
   }, [ready, q, provider, studyIn, drop, relax, fn, sort, settingsLoading])
 
   const d = state.data
@@ -234,6 +244,9 @@ export default function Courses({ params, access }) {
   }, [order, cursor, openCourse])
   const focusFor = useCallback(c => ({ id: `res-${c.course_id}`, tabIndex: -1, 'data-res': '' }), [])
 
+  // s1531 (Step 2): instant keyword matches from the browser's copy of the course index while the full search runs (portal.search_index_on)
+  const instant = useInstantResults(q, studyIn, ready && !provider && settings?.search_index_on !== false)
+
   return (
     <div className="stack-lg">
       <PageHead title="Courses" sub="Search in plain English, then adjust the filters it found." />
@@ -269,6 +282,15 @@ export default function Courses({ params, access }) {
       {/* s1529: the Portal disclaimer banner (portal settings disclaimer_banner_on / disclaimer_banner_text) */}
       {settings?.disclaimer_banner_on === true && settings?.disclaimer_banner_text && <p className="notice disclaimer-banner" role="note">{settings.disclaimer_banner_text}</p>}
       {ready && state.loading && <p className="muted" role="status">Searching…</p>}
+      {ready && state.loading && instant && instant.total > 0 && (
+        <section className="instant" aria-label="Instant keyword matches">
+          <p className="muted small"><strong>{instant.total.toLocaleString('en-AU')}</strong> keyword {instant.total === 1 ? 'match' : 'matches'} in {instant.ms} ms, shown while the full search ranks them</p>
+          <ul className="instant-list">{instant.items.map(c => (
+            <li key={c.course_id}><button type="button" className="link-inline" onClick={() => setOpenCourse({ course_id: c.course_id, title: c.title, provider_name: c.provider_name })} {...aheadProps(c.course_id)}>
+              <strong>{c.title}</strong></button> <span className="muted small">{c.provider_name}{c.fee ? ` · ${money(c.fee, c.currency)} a year` : ''}</span></li>
+          ))}</ul>
+        </section>
+      )}
       {r && !state.loading && r.removedKinds.length > 0 && <p className="notice" role="status">{PERSONAL_DETAILS_NOTICE}</p>}
       {r && !state.loading && r.unresolved.map((u, n) => unresolvedText(u) && (
         <div key={n} className="notice" role="status">
