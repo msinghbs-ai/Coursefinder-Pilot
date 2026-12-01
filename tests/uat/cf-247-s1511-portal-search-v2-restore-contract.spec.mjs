@@ -12,5 +12,5 @@ test('s1511: the s1505 body, checked by md5; v2 tested alone', () => {
   expect(SQL).not.toContain('portal_v2_rank (')
   expect(SQL).not.toMatch(/pg_temp\.s15\d\d_v2_before/)
   expect(SQL).toMatch(/-- Replaces: catalogue\.portal_course_search_v2 as changed by 20261210110000 \(s1509\)\n-- Retires: nothing/)
-  expect(SQL).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
+  expect(SQL.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/^\s*(drop|delete|truncate)\b/im)  // outside the function body (as s42 reads it)
 })
