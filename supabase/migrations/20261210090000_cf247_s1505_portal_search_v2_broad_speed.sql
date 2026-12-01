@@ -30,7 +30,7 @@ begin
 end $g$;
 
 create temp table s1505_before on commit drop as
-select (select count(*) from pipeline.manual_locks) locks, (select count(*) from cron.job where active) cron;
+select (select count(*) from pipeline.manual_locks) locks, (select count(*) from cron.job) cron;  -- every job, active or not: the idle guard pauses and releases jobs while this runs
 
 do $c$
 begin
@@ -130,6 +130,6 @@ declare b record; v jsonb := security.consumer_api_check_v1();
 begin
   select * into b from s1505_before;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
-  if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job where active) <> b.cron then raise exception 'post-check: locks or cron changed'; end if;
+  if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job) <> b.cron then raise exception 'post-check: locks changed or a cron job was added'; end if;
   if md5(pg_get_functiondef('public.portal_course_search_v2(jsonb)'::regprocedure)) <> '09bf8782edf7492dad4097237ec936cc' then raise exception 'post-check: the public entry point changed'; end if;
 end $post$;
