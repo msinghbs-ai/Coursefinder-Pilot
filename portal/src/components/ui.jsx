@@ -19,7 +19,7 @@ export function StudyInBar() {
         {destinations.map(d => <button key={d.code} type="button" className="spill" aria-pressed={studyIn === d.code} onClick={() => setStudyIn(d.code)}>{d.name}</button>)}
         {loading && <span className="studyin-note">Loading destinations…</span>}
       </div>
-      <span className="studyin-note">Kept across Courses, Providers and Scholarships</span>
+      <span className="studyin-note">Kept across Courses, Entry Requirements, Providers, Scholarships and Course Comparison</span>
     </div>
   )
 }
@@ -62,15 +62,49 @@ export function ShowMore({ shown, total, loading, onClick, noun }) {
 
 export const Count = ({ n, children }) => <p className="count"><strong>{Number(n).toLocaleString('en-AU')}</strong> {children}</p>
 
-// s1222: a student-country list with the priority countries first (portal.priority_source_countries), a divider, then the rest A to Z.
+// s1222, s1471 (S7a): a student-country list: the quick-select row (portal_context_v1: pins, then portal.priority_source_countries), a divider, then every
+// country A to Z with the quick-select ones also kept in their place (FB-8A.02).
 export function MarketOptions({ markets, priority }) {
-  const { pinned, rest } = orderMarkets(markets, priority)
+  const { pinned, all } = orderMarkets(markets, priority)
   return (
     <>
       {pinned.map(m => <option key={`p-${m.code}`} value={m.code}>{m.name}</option>)}
-      {pinned.length > 0 && rest.length > 0 && <option disabled value="__divider">──────────</option>}
-      {rest.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
+      {pinned.length > 0 && all.length > 0 && <option disabled value="__divider">──────────</option>}
+      {all.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
     </>
+  )
+}
+
+// s1480 (S2-Portal-UI, Mockup v2 G1 and G17; P2A-07): the quick-select countries as one row of chips, in the order portal_context_v1 gives
+// (pins, then portal.priority_source_countries: India and Nepal at release). Picking one sets the shared student country; the full A to Z list
+// stays in the dropdown beside it. Nothing here is written into the code: the countries and their order come from the database.
+export function QuickCountries({ markets, priority, value, onPick, label = 'Quick select' }) {
+  const { pinned } = orderMarkets(markets, priority)
+  if (!pinned.length) return null
+  const v = String(value || '').toUpperCase()
+  return (
+    <div className="quick-countries" role="group" aria-label={label}>
+      {pinned.map(m => (
+        <button type="button" key={m.code} className="qc-chip" aria-pressed={v === String(m.code).toUpperCase()} onClick={() => onPick(m.code)}>{m.name}</button>
+      ))}
+    </div>
+  )
+}
+
+// s1471 (S7a): pin or unpin the chosen student country (kept on the server, so it follows the person to another browser)
+export function PinCountry({ code }) {
+  const { pins, togglePin, quickMax } = usePortal()
+  const c = String(code || '').toUpperCase()
+  const [err, setErr] = React.useState('')
+  if (!c || c === '__DIVIDER' || !togglePin) return null
+  const on = (pins || []).includes(c)
+  return (
+    <span className="pin-country">
+      <button type="button" className="btn ghost small" aria-pressed={on} onClick={() => togglePin(c).then(() => setErr('')).catch(e => setErr(e.message))}>
+        {on ? 'Unpin' : 'Pin'}
+      </button>
+      {err && <span role="alert" className="muted small"> {err}{quickMax ? ` (at most ${quickMax})` : ''}</span>}
+    </span>
   )
 }
 
@@ -93,4 +127,8 @@ export const DescSnippet = ({ c }) => (c && typeof c.description_snippet === 'st
 export const IntlBadge = ({ c }) => (c && c.open_to_international === null ? <Pill tone="amber">Check international availability</Pill> : null)
 
 // s1222: the national course register code (CRICOS, NZQA, MTCU) as a badge beside the course title.
-export const RegBadge = ({ r }) => (r && r.code ? <span className="reg-badge" title={`${r.label} course code`}>{r.label} {r.code}</span> : null)
+export const RegBadge = ({ r }) => {
+  const { settings } = usePortal()  // s1529: the portal setting cricos_badges (Settings › Portal UI & Branding)
+  if (settings?.cricos_badges === false) return null
+  return r && r.code ? <span className="reg-badge" title={`${r.label} course code`}>{r.label} {r.code}</span> : null
+}

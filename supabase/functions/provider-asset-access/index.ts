@@ -34,11 +34,14 @@ Deno.serve(async(req:Request)=>{
   const authHeader=req.headers.get("authorization")||"";
   if(!authHeader.toLowerCase().startsWith("bearer "))return reply(401,{error:"authentication_required"});
 
-  let body:{provider_id?:string;stable_keys?:string[]};
+  let body:{provider_id?:string;stable_keys?:string[];course_ids?:string[];provider_ids?:string[]};
   try{body=await req.json()}catch{return reply(400,{error:"invalid_json"})}
   const providerId=String(body?.provider_id||"").trim();
   const stableKeys=Array.isArray(body?.stable_keys)?[...new Set(body.stable_keys.map(x=>String(x||"").trim()).filter(Boolean))].slice(0,100):[];
-  if(!providerId&&!stableKeys.length)return reply(400,{error:"provider_id_or_stable_keys_required"});
+  // CF-247 s1527: the Portal asks by course or provider id for a page of tiles (at most 100 ids; fixed: one page of tiles)
+  const ids=(v:unknown)=>Array.isArray(v)?[...new Set(v.map(x=>String(x||"").trim()).filter(x=>uuidRe.test(x)))].slice(0,100):[];
+  const courseIds=ids(body?.course_ids), providerIds=ids(body?.provider_ids);
+  if(!providerId&&!stableKeys.length&&!courseIds.length&&!providerIds.length)return reply(400,{error:"provider_id_or_stable_keys_required"});
   if(providerId&&!uuidRe.test(providerId))return reply(400,{error:"invalid_provider_id"});
 
   const url=Deno.env.get("SUPABASE_URL");
@@ -55,6 +58,20 @@ Deno.serve(async(req:Request)=>{
   if(Number(context?.role_rank||0)<1)return reply(403,{error:"catalogue_reader_role_required"});
 
   const serviceClient=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+
+  if(courseIds.length||providerIds.length){
+    const {data:rows,error}=await serviceClient.rpc("svc_provider_asset_access_by_ids_v1",{p_course_ids:courseIds,p_provider_ids:providerIds});
+    if(error)return reply(500,{error:"provider_asset_batch_lookup_failed"});
+    const list=Array.isArray(rows)?rows:[];
+    const paths=[...new Set(list.map((d:{storage_path?:string})=>d?.storage_path).filter(Boolean))] as string[];
+    const signedByPath=new Map<string,string|null>();
+    await mapLimit(paths,SIGNING_CONCURRENCY,async path=>{
+      const {data:signed,error:signedError}=await serviceClient.storage.from("provider-assets").createSignedUrl(path,SIGNED_URL_TTL_SECONDS);
+      signedByPath.set(path,!signedError&&signed?.signedUrl?signed.signedUrl:null);
+    });
+    const items=list.map((d:{course_id?:string;provider_id?:string;storage_path?:string;mime_type?:string})=>({course_id:d.course_id??null,provider_id:d.provider_id??null,mime_type:d.mime_type??null,url:d.storage_path?signedByPath.get(d.storage_path)??null:null}));
+    return reply(200,{items,expires_in:SIGNED_URL_TTL_SECONDS});
+  }
 
   if(stableKeys.length){
     const {data:descriptors,error}=await serviceClient.rpc("svc_provider_asset_access_descriptors",{p_stable_keys:stableKeys});

@@ -55,3 +55,86 @@ export function clipRunningFooter(pages: PdfPage[]): PdfPage[] {
     return { ...pg, items: pg.items.filter((i) => i.y > cut), rules: pg.rules.filter((r) => (r.o === "h" ? (r.y as number) > cut : r.b > cut)) };
   });
 }
+
+// CF-247 s1372 (S2-AER, PC-20261128-INSTITUTIONAL-PARALLEL-READINESS and PC-20261128-2251/2319, 28 Nov 2026): the pages of an untitled prospectus or guide that
+// carry its entry tables. Three stored PDFs read through the qualified container route (Newcastle International Prospectus 2027, UNSW College guide, NZSE 2027
+// prospectus) were held at their first marketing page ("columns of text with no drawn rules", "a table whose first row is not a header") before any entry table,
+// and none prints a "Table X - Academic Entry Requirements" title, so the s1253 scope finds nothing. This is again a page selection, not a reader:
+//   - a run starts at a page the same proven reader proves alone whose table header, or whose title lines, name entry, admission, qualification, score or
+//     country words (`read` is pdfTables, passed in so this module stays free of the reader's code);
+//   - the run takes the next page while that page draws horizontal rules and the reader proves the run and that page together (a continuation page without its own
+//     header is read under the run's header, exactly as in a whole-document read);
+//   - a page the reader holds alone, next to a run, could be the start or the rest of that table: then nothing is selected and the document stays held;
+//   - other held pages and pages with no table are left out and named, so the reason records exactly which pages were not read.
+// The caller uses it only after the whole-document read and the s1253 scope have both held, and only when the reader proves the selected pages together.
+const ENTRY_SIGNAL = /\b(entry|admission|academic requirements?|qualifications?|minimum|atar|gpa|grades?|scores?|country|countries|equivalen\w*)\b/i;
+const PROGRAMME_OR_FEE = /\b(intakes?|duration|points|cost|costs|fees?|tuition)\b/gi;  // s1376: column words of a programme or fee table
+// s1379: a programme or fee header names at least two of those words (Canterbury names four); one alone ("Minimum points", "IB points") stays an entry header
+const programmeOrFee = (header: string[]) =>
+  new Set([...header.join(" ").matchAll(PROGRAMME_OR_FEE)].map((m) => m[1].toLowerCase().replace(/s$/, ""))).size >= 2;  // fixed: two distinct words
+
+export type EntryPageRuns = { pages: number[]; runs: { first: number; last: number }[]; left_out: number[]; held_left_out: number[] };
+type Read = (ps: PdfPage[]) => { status: string; tables: { header: string[]; page?: number }[] };
+// s1375: what entryProvenPageRuns found, filled when the caller passes it (diagnostic only; the return value and every decision are unchanged)
+export type EntryRunsDiag = { outcome?: string; proven_alone?: number[]; seeds?: number[]; touching_held?: number[]; scoped_reason?: string };
+const DIAG_MAX = 40;  // fixed: diagnostic bound on listed page numbers
+
+export function entryProvenPageRuns(pages: PdfPage[], read: Read, diag?: EntryRunsDiag): EntryPageRuns | null {
+  const one = pages.map((pg) => read([pg]));
+  const draws = (pg: PdfPage) => pg.rules.some((r) => r.o === "h");  // the ruled-cells reader builds its grids from horizontal rules (VU draws no vertical ones)
+  // s1376 (S2-RM-Design diagnosis of Canterbury pages 30-31, PC-20261129-0656-DELIVERY): a programme or fee table ([Qualification, Intakes, Duration, Points, Cost per
+  // year], [Qualification, Description, Intake, Duration, Points, Tuition fees]) names "qualification" but is not an entry table, so it never starts a run; an entry
+  // table on the same page still does (VU's [Highest qualification, VU course, Level of completion, Result] stays a seed)
+  const entryTables = (i: number) => one[i].tables.filter((t) => !programmeOrFee(t.header));
+  const seed = (i: number) => one[i].status === "ok" && entryTables(i).length > 0 &&
+    (entryTables(i).some((t) => ENTRY_SIGNAL.test(t.header.join(" "))) || topLines(pages[i], 3).some((l) => ENTRY_SIGNAL.test(l)));
+  const runs: { a: number; b: number }[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    if (!seed(i)) continue;
+    let b = i;
+    while (b + 1 < pages.length && pages[b + 1].p === pages[b].p + 1 && draws(pages[b + 1])) {
+      const together = read(pages.slice(i, b + 2));
+      if (together.status !== "ok") break;
+      // s1379 (S2-AER, Platform Admin 29 Nov 2026 11:33 AEDT, Canterbury fee-table rejection on real geometry): a next page whose tables, read with the run, all
+      // carry a programme or fee header of their own (Canterbury pages 30-31 after an entry table) ends the run and is left out; a continuation page read under
+      // the run's entry header still continues it, and every other page is decided exactly as before.
+      const next = together.tables.filter((t) => t.page === pages[b + 1].p);
+      if (next.length && next.every((t) => programmeOrFee(t.header))) break;
+      b++;
+    }
+    runs.push({ a: i, b }); i = b;
+  }
+  if (diag) {
+    diag.proven_alone = pages.filter((_, k) => one[k].status === "ok" && one[k].tables.length > 0).map((q) => q.p).slice(0, DIAG_MAX);
+    diag.seeds = runs.map((r) => pages[r.a].p).slice(0, DIAG_MAX);
+  }
+  if (!runs.length) { if (diag) diag.outcome = "no_seed"; return null; }
+  for (const r of runs) {
+    const before = r.a - 1, after = r.b + 1;
+    if (before >= 0 && pages[before].p === pages[r.a].p - 1 && one[before].status === "unparsed") { if (diag) { diag.outcome = "held_page_touches_run"; diag.touching_held = [pages[before].p] } return null; }  // fail closed: a held page touches the run
+    if (after < pages.length && pages[after].p === pages[r.b].p + 1 && one[after].status === "unparsed") { if (diag) { diag.outcome = "held_page_touches_run"; diag.touching_held = [pages[after].p] } return null; }
+  }
+  if (diag) diag.outcome = "selected";
+  const kept = runs.flatMap((r) => pages.slice(r.a, r.b + 1).map((q) => q.p));
+  return { pages: kept, runs: runs.map((r) => ({ first: pages[r.a].p, last: pages[r.b].p })),
+           left_out: pages.filter((q) => !kept.includes(q.p)).map((q) => q.p), held_left_out: pages.filter((q, k) => !kept.includes(q.p) && one[k].status === "unparsed").map((q) => q.p) };
+}
+
+// CF-247 s1376 (S2-AER with S2-RM-Design, PC-20261129-0501-DELIVERY: one reader candidate, a bounded page window chosen by proof, caps unchanged). The qualified
+// container returns every page of a stored PDF (Newcastle 74 of 74, UNSW College 84 of 84 on 29 Nov) and the worker keeps only the first entry.pdf_max_pages (40); on both,
+// the s1372 selection found no entry-table page inside those 40 (outcome no_seed, recorded by s1375), so their tables lie beyond the cap. This selects the window by the
+// same proof over all the returned pages, and keeps it only when it is bounded by the same cap: no page is guessed, no cap is raised, and no more pages are read than before.
+//   - only for pages the container already returned (the local read never parses past the cap, so nothing extra is fetched or parsed for it);
+//   - the s1372 rules hold unchanged over the whole document: a run starts at an entry-table page proved alone and continues only while proved together; a held page
+//     touching a run selects nothing (Canterbury's page 29 stays a hold);
+//   - kept only when the selected pages number no more than the cap and include a page beyond it (otherwise s1372 already tried the same pages, or the window is too large).
+export function entryBoundedWindow(all: PdfPage[], cap: number, read: Read, diag?: EntryRunsDiag): EntryPageRuns | null {
+  if (!(cap > 0) || all.length <= cap) { if (diag) diag.outcome = "no_pages_over_cap"; return null; }  // s1372 already saw every page
+  const beyond = new Set(all.slice(cap).map((q) => q.p));
+  const pr = entryProvenPageRuns(all, read, diag);
+  if (!pr) return null;  // no_seed or held_page_touches_run, recorded by entryProvenPageRuns
+  if (pr.pages.length > cap) { if (diag) diag.outcome = "window_exceeds_cap"; return null; }
+  if (!pr.pages.some((p) => beyond.has(p))) { if (diag) diag.outcome = "window_inside_cap"; return null; }
+  if (diag) diag.outcome = "window_selected";
+  return pr;
+}

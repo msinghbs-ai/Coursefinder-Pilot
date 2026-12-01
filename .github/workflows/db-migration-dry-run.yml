@@ -30,19 +30,21 @@ on:
       confirm_project:
         description: "Type the Pilot project ref to confirm"
         required: true
-concurrency:
-  group: db-migration-dry-run
-  cancel-in-progress: false
+# s1404 (S1-Build, 30 Nov 2026, PC-20261130-1413-RELEASE-GATE): no concurrency group. A group keeps only one pending run and cancels the
+# rest, so hand-started rehearsals cancelled pull-request gates. Each job instead waits its turn (scripts/ci/dry-run-turn.sh): one run at a
+# time, in run-id order, and no run is ever cancelled by another.
 jobs:
   dry-run:
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'live-dry-run')
       && (github.event.action != 'labeled' || github.event.label.name == 'live-dry-run')  # s1285: another label added later does not re-run the live dry run
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50   # fixed: up to 40 minutes waiting for its turn, then the dry run itself
     permissions:
       contents: read
+      actions: read
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       REF: ${{ vars.SUPABASE_PROJECT_REF }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -50,6 +52,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Wait for this run's turn (one dry run at a time, none cancelled)
+        run: scripts/ci/dry-run-turn.sh
       - name: Pre-flight (names, order above main and the live head, transaction safety)
         run: |
           set -euo pipefail
@@ -68,11 +72,13 @@ jobs:
   rehearsal:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50   # fixed: up to 40 minutes waiting for its turn, then the dry run itself
     permissions:
       contents: read
+      actions: read
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       REF: ${{ vars.SUPABASE_PROJECT_REF }}
       PROBE: ${{ inputs.probe }}
       FILES_INPUT: ${{ inputs.files }}
@@ -81,7 +87,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Wait for this run's turn (one dry run at a time, none cancelled)
+        id: turn
+        run: |
+          if ! scripts/ci/dry-run-turn.sh; then
+            echo "::warning::Rehearsal did not get its turn within the wait limit; start it again when the queue is free"
+            echo "REHEARSAL NOT RUN: no turn within the wait limit" >> "$GITHUB_STEP_SUMMARY"; echo "go=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "go=1" >> "$GITHUB_OUTPUT"
       - name: Pre-flight and rolled-back rehearsal (a failure is reported, not raised)
+        if: steps.turn.outputs.go == '1'
         run: |
           set -uo pipefail
           if [ -z "$REF" ]; then echo "::error::Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi

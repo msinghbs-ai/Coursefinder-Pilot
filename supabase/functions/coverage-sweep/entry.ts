@@ -341,6 +341,14 @@ export function entryMatrixParsed(a: any, page: string, bandLines: EntryLineSet 
     const partsProof = !on(quote) && !!opts.quoteParts && quoteInParts(quote, opts.quoteParts.window);
     if (!on(quote) && !partsProof) { d("quote_not_on_page"); continue }
     if (ENGLISH_TEST.test(quote) && ENGLISH_TEST.test(String(x?.qualification_name || ""))) { d("english_test_row"); continue }
+    // s1440 (S2-AER, PC-20261130-1235-ALL-LANES sibling rejection; CIT Country_Equivalents run 2331fd3d): a row with no level whose quote joins two cells that each
+    // state its qualification with a requirement ("IB Diploma with Satisfactory for three subjects | IB Diploma with a minimum score of 22", one cell per level) is
+    // two rows merged into one; it cannot say which level its value belongs to, so it is dropped. The single-cell rows of the same table are kept.
+    const qn = flat(String(x?.qualification_name || ""));
+    if (qn.length >= 6 && !String(x?.study_level ?? "").trim()) {
+      const cells = new Set(quote.split(/\s*\|\s*/).map(flat).filter((c) => c.includes(qn) && c.length >= qn.length + 8));  // fixed: a requirement clause, not a label variant
+      if (cells.size > 1) { d("cells_merged"); continue }
+    }
     const scale = ENTRY_SCALES.includes(x?.grade_scale) ? x.grade_scale : "none";
     const asked = typeof x?.min_value === "number" && Number.isFinite(x.min_value) ? x.min_value : null;
     let value = asked != null && !numIn(asked, quote) && (opts.rangeLower ?? bandLines.rangeLower) ? (entryRangeLower(asked, quote) ?? asked) : asked;
@@ -351,6 +359,11 @@ export function entryMatrixParsed(a: any, page: string, bandLines: EntryLineSet 
     let valueRemoved: { reason: string; value: number } | null = null;
     if (value != null && scale === "none") { if (!keepWithoutValue) { d("value_without_scale"); continue } valueRemoved = { reason: "value_without_scale", value }; value = null }
     if (value != null && !numIn(value, quote)) { if (!keepWithoutValue) { d("value_not_in_quote"); continue } valueRemoved = { reason: "value_not_in_quote", value }; value = null }
+    // s1440 (CIT run 2331fd3d: Sri Lanka "GCE A-Levels (3 passes)" as 3 points, Papua New Guinea "4 C Grades" as 4 letter): a number printed as a count of passes,
+    // subjects or grades is how many, not a score on the row's scale, so the value is left out and the row keeps its printed minimum (recorded on the row)
+    if (value != null && new RegExp(`(^|[^0-9.])${String(value).replace(/\.0$/, "").replace(".", "\\.")}\\s*(?:[A-Z]\\s+)?(?:subject\\s+)?(?:passes|subjects|grades|credits)\\b`, "i").test(quote)) {
+      valueRemoved = { reason: "count_not_score", value }; value = null;
+    }
     const grade = x?.min_grade == null ? null : String(x.min_grade).trim() || null;
     if (grade && !flat(quote).includes(flat(grade))) { d("grade_not_in_quote"); continue }
     const Q = flat(quote), given0 = entryBandNumber(x?.benchmark_band == null ? null : String(x.benchmark_band).trim() || null, opts.bandLabelWords);

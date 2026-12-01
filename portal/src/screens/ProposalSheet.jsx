@@ -1,18 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { getProposal, saveProposal } from '../lib/proposalApi.js'
-import { sheetModel, proposalPayload } from '../lib/proposals.js'
+import { sheetModel, proposalPayload, closedIntakes } from '../lib/proposals.js'
 import { initials } from '../lib/format.js'
 import { LoadState } from '../components/ui.jsx'
+import { usePortal } from '../lib/portal.jsx'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 // The Student Proposal Sheet (Mockups 13 and 14). It is the browser's own print layout: Save as PDF / Print opens the
 // browser's print window, where "Save as PDF" makes the file. Nothing is rendered on a server, so there is no daily allowance
 // to run out and the same sheet prints from a desktop or a phone.
 // The sheet prints only what the student may see. The counsellor notes, internal labels and other students never reach it:
 // sheetModel() does not read them, and the print styles hide everything outside .sheet.
+const rowsOf = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out }
+
 export default function ProposalSheet({ id }) {
   const [state, setState] = useState({ loading: true, error: '', unavailable: false, p: null, counsellor: null })
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState(null)
+  const [ack, setAck] = useState(false)  // s1526 (board 8G): closed intakes acknowledged for this export
 
   useEffect(() => {
     let live = true
@@ -22,7 +27,14 @@ export default function ProposalSheet({ id }) {
     return () => { live = false }
   }, [id])
 
-  const m = useMemo(() => (state.p ? sheetModel(state.p) : null), [state.p])
+  const { settings } = usePortal()  // s1529: the proposal PDF disclaimer and logo from Settings › Portal UI & Branding
+  const m = useMemo(() => {
+    if (!state.p) return null
+    const x = sheetModel(state.p)
+    if (typeof settings?.proposal_pdf_disclaimer === 'string' && settings.proposal_pdf_disclaimer.trim()) x.disclaimerCommon = settings.proposal_pdf_disclaimer.trim()
+    return x
+  }, [state.p, settings])
+  const closed = useMemo(() => (state.p ? closedIntakes(state.p) : []), [state.p])
 
   const markSent = async () => {
     setBusy(true); setNote(null)
@@ -40,24 +52,55 @@ export default function ProposalSheet({ id }) {
   const p = state.p
   const sendable = p.status === 'draft' || p.status === 'ready'
   const c = m.counsellor
+  const f = m.footer
+  const land = m.template.orientation === 'landscape'
+  const blocked = closed.length > 0 && !ack
+  const perRow = Math.max(1, Math.min(m.courses.length || 1, land ? 3 : m.template.code === 'b' ? 1 : 4))  // fixed: layout, courses per printed row
+  // s1526 (boards 7 and 8): the brand bar, the disclaimer and the counsellor contact repeat on every page
+  const PageFoot = () => (
+    <footer className="sheet-pagefoot">
+      <p className="sheet-disclaimer">{m.disclaimer} {m.disclaimerCommon}</p>
+      {f && (f.name || f.email || f.phone) && <p className="sheet-contact"><strong>{f.name}</strong>{[f.email, f.phone].filter(Boolean).map(x => ` · ${x}`).join('')}</p>}
+    </footer>
+  )
+  // s1527 (Step 1.4): each sheet page is a table whose header (the brand bar) and footer (the disclaimer and the counsellor contact)
+  // the browser repeats on every printed page, so a long Template B list that runs onto page 2 and beyond keeps both
+  const Frame = ({ head, children }) => (
+    <section className="sheet-page">
+      <table className="sheet-frame" role="presentation">
+        <thead><tr><td>{head}</td></tr></thead>
+        <tfoot><tr><td><PageFoot /></td></tr></tfoot>
+        <tbody><tr><td className="sheet-body">{children}</td></tr></tbody>
+      </table>
+    </section>
+  )
   return (
     <div className="stack-lg sheet-wrap">
       <div className="sheet-toolbar no-print">
         <a className="backlink" href={`#/proposals/${p.id}`}>← Back to the proposal</a>
+        {closed.length > 0 && (
+          <div className="notice before-export" role="alert">
+            <strong>Before you export</strong>
+            <p>{closed.length === 1 ? 'This course’s next intake is closed' : `${closed.length} courses have a closed next intake`}: {closed.map(x => `${x.title}${x.intake ? ` (${x.intake})` : ''}`).join('; ')}.</p>
+            <p>Switch to another course or intake in the proposal, or confirm that the student should see it as it is.</p>
+            <div className="actions">
+              <a className="btn small" href={`#/proposals/${p.id}`}>Open the proposal to switch</a>
+              <label className="check"><input type="checkbox" checked={ack} onChange={e => setAck(e.target.checked)} /> Show it as it is</label>
+            </div>
+          </div>
+        )}
         <div className="actions">
-          <button type="button" className="btn primary" onClick={() => window.print()}>Save as PDF / Print</button>
+          <button type="button" className="btn primary" disabled={blocked} title={blocked ? 'Switch or confirm the closed intake first' : undefined} onClick={() => window.print()}>Save as PDF / Print</button>
           {sendable && <button type="button" className="btn" disabled={busy} onClick={markSent}>Mark as sent</button>}
         </div>
-        <p className="muted small">In the print window, choose “Save as PDF” as the printer. The sheet shows the saved version {p.version}{p.status === 'sent' ? ' (already sent)' : ''}.</p>
+        <p className="muted small">In the print window, choose “Save as PDF” as the printer. {m.template.name}{m.template.detail ? ` (${m.template.detail.toLowerCase()})` : ''}. The sheet shows the saved version {p.version}{p.status === 'sent' ? ' (already sent)' : ''}.</p>
         {note && <div className={`notice ${note.tone}`} role="status">{note.text}</div>}
       </div>
 
-      <div className="sheet" aria-label="Student proposal sheet">
-        <section className="sheet-page">
-          <header className="sheet-head">
-            <span className="sheet-brand">StudySearch</span>
-            <span className="sheet-small">Prepared {m.prepared}{m.asAt ? ` · Details as at ${m.asAt}` : ''}</span>
-          </header>
+      {/* s1526: the page orientation follows the template (A landscape, B portrait) */}
+      <style>{`@media print { @page { size: A4 ${land ? 'landscape' : 'portrait'}; } }`}</style>
+      <div className={`sheet tpl-${m.template.code || 'standard'}${land ? ' land' : ' port'}`} aria-label="Student proposal sheet">
+        <Frame head={<header className="sheet-head brand-bar"><span className="sheet-brand">Study Square</span><span className="sheet-small">Prepared {m.prepared}{m.asAt ? ` · Details as at ${m.asAt}` : ''}</span></header>}>
           <h1>{m.heading}</h1>
           <dl className="sheet-student">
             {m.student.who && <div><dt>Student</dt><dd>{m.student.who}{m.student.ref ? ` (${m.student.ref})` : ''}</dd></div>}
@@ -67,10 +110,12 @@ export default function ProposalSheet({ id }) {
           </dl>
           {m.message && <p className="sheet-message">{m.message}</p>}
           <h2>Your options side by side</h2>
-          <div className="sheet-courses" style={{ '--n': Math.max(1, m.courses.length) }}>
-            {m.courses.map(k => (
+          {/* s1527: courses in rows (A: three side by side; B and the standard sheet: one, or up to four side by side), each row kept on one printed page */}
+          <div className="sheet-rows">{rowsOf(m.courses, perRow).map((row, ri) => (
+          <div key={ri} className="sheet-courses sheet-row" style={{ '--n': perRow }}>
+            {row.map(k => (
               <article key={k.courseId} className="sheet-course">
-                <header><span className="sheet-num">{k.n}</span><h3>{k.title}</h3></header>
+                <header><span className="sheet-num">{k.n}</span><ProviderLogo courseId={k.courseId} name={k.provider} size="sm" /><h3>{k.title}</h3></header>
                 <dl>
                   <div><dt>Provider</dt><dd>{k.provider}</dd></div>
                   <div><dt>Campus</dt><dd>{k.campus}</dd></div>
@@ -84,11 +129,10 @@ export default function ProposalSheet({ id }) {
                 {k.why && <p className="sheet-why"><strong>Why this course:</strong> {k.why}</p>}
               </article>
             ))}
-          </div>
-          <p className="sheet-foot">Fees and dates are published by each provider and can change. Confirm with the provider before you apply.</p>
-        </section>
-
-        <section className="sheet-page">
+          </div>))}</div>
+        </Frame>
+        <div className="sheet-break" aria-hidden="true" />
+        <Frame head={<header className="sheet-head brand-bar"><span className="sheet-brand">Study Square</span><span className="sheet-small">{m.heading}</span></header>}>
           <h1>Your next steps</h1>
           <ol className="sheet-steps">
             {m.steps.map(s => (
@@ -106,11 +150,10 @@ export default function ProposalSheet({ id }) {
             <div className="sheet-counsellor">
               <span className="logo-tile" aria-hidden="true">{initials(c.name)}</span>
               <div><strong>{c.name}</strong>{c.title ? `, ${c.title}` : ''}<p>Your counsellor for every step. Questions about any provider, fee or date, ask before you pay anything.</p>
-                <p className="sheet-small">{[c.phone, c.email, c.office].filter(Boolean).join(' · ')}</p></div>
+                <p className="sheet-small">{[f?.phone || c.phone, c.email, f?.branch || c.office].filter(Boolean).join(' · ')}</p></div>
             </div>
           )}
-          <p className="sheet-foot">Prepared {m.prepared} from provider information. This is guidance, not an offer of a place.</p>
-        </section>
+        </Frame>
       </div>
     </div>
   )

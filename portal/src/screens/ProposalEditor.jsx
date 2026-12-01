@@ -5,11 +5,12 @@ import { getProposal, saveProposal, refreshProposal } from '../lib/proposalApi.j
 import { basket } from '../lib/basket.js'
 import {
   blankProposal, addCourses, moveCourse, removeCourse, proposalPayload, isDirty, validateProposal,
-  statusInfo, whenText, agoText, groupChanges, changeCount, courseFromSummary,
+  statusInfo, whenText, agoText, groupChanges, changeCount, courseFromSummary, proposalKind, kindFromSaved, templateInfo, footerContact,
 } from '../lib/proposals.js'
 import { money, durationText, durationInYears, dateText, initials, stateShort, NOT_RECORDED } from '../lib/format.js'
-import { Pill, LoadState, MarketOptions } from '../components/ui.jsx'
+import { Pill, LoadState, MarketOptions, PinCountry } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 // Proposal builder (Mockups 11 and 12). The database owns versions, the course snapshots and the live comparison; this screen
 // only edits the choices and shows what the database says. Limits and the soft-lock window arrive with the proposal (G2).
@@ -18,7 +19,40 @@ const ENTRY_TONE = { meets: 'green', short: 'amber', unknown: 'grey' }
 
 const normalise = p => {
   const base = blankProposal()
-  return { ...base, ...p, student: { ...base.student, ...(p?.student || {}) }, courses: p?.courses || [], steps: p?.steps || [], documents: p?.documents || [] }
+  return { ...base, ...p, student: { ...base.student, ...(p?.student || {}) }, courses: p?.courses || [], steps: p?.steps || [], documents: p?.documents || [],
+    kind: kindFromSaved(p), pdf_template: p?.pdf_template || '', pdf_templates: Array.isArray(p?.pdf_templates) ? p.pdf_templates : [] }
+}
+
+// s1526 (Mockup v2 boards 5 and 6): the template picker. The list is the portal setting pdf_templates, read with the proposal.
+function TemplateThumb({ code }) {
+  const t = templateInfo(code)
+  const land = t.orientation === 'landscape'
+  return (
+    <span className={`tpl-thumb ${land ? 'land' : 'port'}`} aria-hidden="true">
+      <span className="tpl-bar" />
+      {land ? <span className="tpl-cols"><i /><i /><i /></span> : <span className="tpl-rows"><i /><i /><i /></span>}
+      <span className="tpl-bar foot" />
+    </span>
+  )
+}
+
+function TemplatePicker({ list, value, onChange }) {
+  if (!list.length) return <p className="muted small">One standard layout is used. Templates appear here when the platform team switches them on.</p>
+  return (
+    <div className="tpl-picker" role="radiogroup" aria-label="PDF template">
+      {list.map(code => {
+        const t = templateInfo(code)
+        const on = (value || list[0]) === code
+        return (
+          <label key={code} className={`tpl-card${on ? ' on' : ''}`}>
+            <input type="radio" name="pdf_template" value={code} checked={on} onChange={() => onChange(code)} />
+            <TemplateThumb code={code} />
+            <span className="tpl-text"><strong>{t.name}</strong>{t.detail && <small className="muted">{t.detail}</small>}</span>
+          </label>
+        )
+      })}
+    </div>
+  )
 }
 
 function Field({ label, hint, children, wide }) {
@@ -36,7 +70,7 @@ function CourseRow({ c, n, count, changes, limits, onWhy, onMove, onRemove }) {
   return (
     <article className="card prop-course">
       <header className="prop-course-head">
-        <span className="logo-tile" aria-hidden="true">{initials(s.provider_name)}</span>
+        <ProviderLogo courseId={c.course_id} name={s.provider_name} />
         <div className="prop-course-title">
           <h3>{n + 1}. {s.title || 'Course'}</h3>
           <p className="muted small">{s.provider_name}{s.course_code ? ` · ${s.course_code}` : ''}</p>
@@ -122,7 +156,7 @@ export default function ProposalEditor({ id, params }) {
         if (!live) return
         setMeta({ limits: r.limits || {}, others: Array.isArray(r.others_recent) ? r.others_recent : [], counsellor: r.counsellor || null })
         if (isNew) {
-          const blank = blankProposal(r.defaults || {})
+          const blank = blankProposal({ ...(r.defaults || {}), pdf_template: r.pdf_template || '', pdf_templates: r.pdf_templates || [] })
           if (studyIn && !blank.student.destination) blank.student.destination = studyIn
           setSaved(blank)
           const picked = addCourses([], basket.list(), r.limits?.courses_max)
@@ -151,7 +185,7 @@ export default function ProposalEditor({ id, params }) {
     setBusy(true); setNote(null)
     try {
       const next = status ? { ...draft, status } : draft
-      const r = await saveProposal({ id: draft.id, base_version: force && conflict ? conflict.current_version : saved.version, force, proposal: proposalPayload(next) })
+      const r = await saveProposal({ id: draft.id, base_version: force && conflict ? conflict.current_version : saved.version, force, proposal: proposalPayload(next), ...(draft.pdf_template ? { pdf_template: draft.pdf_template } : {}) })
       if (r.status === 'saved_after_other_edit') { setConflict(r); return }
       if (isNew) basket.clear()
       apply(r.proposal)
@@ -255,13 +289,24 @@ export default function ProposalEditor({ id, params }) {
 
       <section className="card stack" aria-labelledby="stu-h">
         <h2 id="stu-h">1 Student</h2>
+        {/* s1526 (Mockup v2 board 4): General names no student; Personalised is prepared for one student */}
+        <div className="kind-toggle" role="radiogroup" aria-label="Proposal type">
+          {[['general', 'General', 'Published course information for anyone. No student is named on the PDF.'], ['personalised', 'Personalised', 'Prepared for one student, with their given name on the PDF.']].map(([k, label, hint]) => (
+            <label key={k} className={`kind-card${proposalKind(draft) === k ? ' on' : ''}`}>
+              <input type="radio" name="proposal_kind" value={k} checked={proposalKind(draft) === k} onChange={() => set({ kind: k })} />
+              <span><strong>{label}</strong><small className="muted">{hint}</small></span>
+            </label>
+          ))}
+        </div>
         <div className="form-grid">
           <Field label="Student reference" hint="Leave blank for a new student and one is assigned when you save. Enter an existing reference to add another proposal for the same student."><input value={draft.student.ref} onChange={e => setStudent({ ref: e.target.value })} readOnly={!isNew && Boolean(saved.student?.ref)} /></Field>
+          {proposalKind(draft) === 'personalised' && <>
           <Field label="Given name" hint="Shown on the PDF."><input value={draft.student.given_name} onChange={e => setStudent({ given_name: e.target.value })} autoComplete="off" /></Field>
           <Field label="Family name initial" hint="One letter. No full name, phone, email or passport number is stored."><input maxLength={2} value={draft.student.family_initial} onChange={e => setStudent({ family_initial: e.target.value })} autoComplete="off" /></Field>
+          </>}
           <Field label="Source country" hint="Where the student completed their schooling.">
             <select value={draft.student.source_country} onChange={e => setStudent({ source_country: e.target.value === '__divider' ? '' : e.target.value })}><option value="">Choose a country</option><MarketOptions markets={markets} priority={priority} /></select>
-          </Field>
+          <PinCountry code={draft.student.source_country} /></Field>
           <Field label="Qualification"><input value={draft.student.qualification} onChange={e => setStudent({ qualification: e.target.value })} /></Field>
           <Field label="Result"><input value={draft.student.result_text} onChange={e => setStudent({ result_text: e.target.value })} /></Field>
           <Field label="English"><input value={draft.student.english_text} onChange={e => setStudent({ english_text: e.target.value })} /></Field>
@@ -276,6 +321,14 @@ export default function ProposalEditor({ id, params }) {
           <ul className="plain ticks"><li>Side-by-side comparison</li><li>Fees and total cost</li><li>Entry and English requirements</li><li>Scholarships</li><li>Next steps and documents list</li><li>Counsellor contact details</li></ul>
           <p className="muted small">Anything not recorded prints as “Confirm with the provider”. Internal labels never appear.</p>
         </div>
+      </section>
+
+      <section className="card stack" aria-labelledby="tpl-h">
+        <h2 id="tpl-h">PDF template</h2>
+        <TemplatePicker list={draft.pdf_templates || []} value={draft.pdf_template} onChange={code => set({ pdf_template: code })} />
+        {(() => { const f = footerContact(meta.counsellor); return f && (
+          <p className="muted small">Footer on every page: {[f.name, f.email, f.phone].filter(Boolean).join(' · ') || 'your name and email'}{f.phoneSource === 'branch' ? ` (phone from ${f.branch || 'your branch'})` : f.phoneSource === 'work' ? ' (your work phone; no branch phone is set)' : ' (no phone is set)'}.</p>
+        ) })()}
       </section>
 
       <section className="stack" aria-labelledby="crs-h">

@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { usePortal, usePagedList, useDebounced } from '../lib/portal.jsx'
 import { initials, stateShort } from '../lib/format.js'
-import { PageHead, StudyInBar, PillGroup, Select, LoadState, ShowMore, Count, Pill, MarketOptions } from '../components/ui.jsx'
+import { PageHead, StudyInBar, PillGroup, Select, LoadState, ShowMore, Count, Pill, MarketOptions, PinCountry } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 const ROUTE_WORDS = {
   represented: ['green', 'Represented'], direct: ['blue', 'Direct'], not_represented: ['grey', 'Not represented'], not_recorded: ['dashed', 'Status not recorded'],
@@ -30,7 +31,7 @@ function ProviderCard({ p }) {
   return (
     <article className="card prov">
       <header className="prov-head">
-        <span className="logo-tile" aria-hidden="true">{initials(p.short_name || p.name)}</span>
+        <ProviderLogo providerId={p.id} name={p.short_name || p.name} />
         <div>
           <h3>{p.name}</h3>
           <div className="tags">
@@ -40,10 +41,8 @@ function ProviderCard({ p }) {
           </div>
         </div>
       </header>
-      <div className="route-box">
-        <Pill tone={tone === 'dashed' ? 'grey' : tone} dashed={tone === 'dashed'}>{word}</Pill>
-        <p>{routeText(p)}</p>
-      </div>
+      {/* s1527 (Step 1.4): one muted line for the provider's status; the full sentence is in the tooltip */}
+      <p className={`prov-status tone-${tone}`} title={routeText(p)}><span className="ps-dot" aria-hidden="true" /><strong>{word}</strong><span className="ps-text"> · {routeText(p)}</span></p>
       <div className="actions">
         <a className="btn primary" href={`#/courses?provider=${p.id}&providerName=${encodeURIComponent(p.name)}`}>View courses{p.course_count ? ` (${p.course_count.toLocaleString('en-AU')})` : ''}</a>
         {p.website
@@ -87,6 +86,7 @@ export default function Providers() {
             <option value="">Not chosen</option>
             <MarketOptions markets={markets} priority={priority} />
           </Select>
+          <PinCountry code={market} />
         </div>
       </section>
       <LoadState loading={list.loading && !list.items.length} error={list.error} unavailable={list.unavailable} onRetry={list.retry} what="providers" />

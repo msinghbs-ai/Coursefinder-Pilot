@@ -9,9 +9,9 @@ export const ListHead = ({ extra }) => (
   </div>
 )
 
-export function CourseRow({ c, level, place, length, fee, children, lead }) {
+export function CourseRow({ c, level, place, length, fee, children, lead, match, rowProps }) {
   return (
-    <div className="list-row" role="listitem">
+    <div className="list-row" role="listitem" {...(rowProps || {})}>
       <div className="lr-main">
         {lead}
         <div>
@@ -23,7 +23,7 @@ export function CourseRow({ c, level, place, length, fee, children, lead }) {
       <span className="lr-cell" data-k="Location">{place || ''}</span>
       <span className="lr-cell" data-k="Length">{length || ''}</span>
       <span className="lr-cell" data-k="Tuition per year">{fee || ''}</span>
-      <div className="actions lr-actions">{children}</div>
+      <div className="actions lr-actions">{children}{match}</div>
     </div>
   )
 }

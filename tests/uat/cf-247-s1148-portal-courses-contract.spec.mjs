@@ -1,4 +1,4 @@
-// Guards: StudySearch Portal lane (Platform Admin 25 Nov 2026 16:44, S1-API-Frontend-Delivery): the Courses screen follows the agreed portal_course_search_v1 contract, never invents a value, never relaxes a filter by itself, and says plainly when the search is not live yet (G2: relaxation numbers belong to the function's settings).; amended by s1222 (Atlas brief 26 Nov 2026 15:59 AEDT, portal UAT fixes: concise cards, drawer, pinned student countries)
+// Guards: StudySearch Portal lane (Platform Admin 25 Nov 2026 16:44, S1-API-Frontend-Delivery): the Courses screen follows the agreed portal_course_search_v1 contract (and, from s1474, the v2 contract when the Portal setting chooses it), never invents a value, never relaxes a filter by itself, and says plainly when the search is not live yet (G2: relaxation numbers belong to the function's settings).; amended by s1222 (Atlas brief 26 Nov 2026 15:59 AEDT, portal UAT fixes: concise cards, drawer, pinned student countries)
 // CF-247 S1148. The function is S1-Build's; this screen is built to the contract in the portal design document and does not wait for it.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -9,7 +9,10 @@ const courses = read('portal/src/screens/Courses.jsx')
 
 test('it calls the agreed function with the agreed arguments', () => {
   expect(courses).toContain("const FN = 'portal_course_search_v1'")
-  expect(courses).toMatch(/rpc\(FN, \{ p_args: \{ q, countries: studyIn \? \[studyIn\] : \[\], provider_id: provider \|\| null, removed: drop, relax \} \}\)/)
+  // amended by s1474 (D-PUX-5): the same arguments go to the search the Portal setting chooses (v1 by default, kept for rollback); only v2 takes a sort
+  // s1531: the first page goes through rpcAbortable (a newer search cancels it); the arguments are unchanged
+  expect(courses).toMatch(/rpcAbortable\(fn, \{ p_args: \{ q, countries: studyIn \? \[studyIn\] : \[\], provider_id: provider \|\| null, removed: drop, relax, \.\.\.sortArg \} \}, ctrl\.signal\)/)
+  expect(courses).toContain("const fn = searchFunction(settings) === SEARCH_V2 ? SEARCH_V2 : FN")
 })
 
 test('a function that is not live yet gives a calm message, not an error screen', () => {
@@ -40,7 +43,11 @@ test('a value the function leaves out is not shown on the card (s1222: "Not reco
 })
 
 test('the near-miss list names what each course misses and a course card has no data of its own', () => {
-  expect(courses).toMatch(/n\.misses/)
+  // amended by s1474: the v1 near-miss naming (n.misses, miss_text) moved into the shared reply view, lib/search.js, which also reads v2 unmet[]
+  const search = read('portal/src/lib/search.js')
+  expect(courses).toContain('const r = normaliseReply(d, fn)')
+  expect(search).toMatch(/n\?\.misses/)
+  expect(search).toMatch(/miss_text/)
   expect(courses).toMatch(/miss_text/)
   expect(courses).not.toMatch(/\.from\(/)
 })

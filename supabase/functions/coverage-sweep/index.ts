@@ -19,14 +19,17 @@ import { OPS_DIAGNOSE_CONTRACT, opsDiagnoseAnswer, opsDiagnoseLimit, opsDiagnose
 import { linkSearchGroups, linkSearchShareOn } from "./link-share.ts";
 import type { EntryBandLine, EntryCountryRef, EntryLineSet, EntryManifest } from "./entry.ts";
 import { ENTRY_CELL_READER, entryCellRead } from "./entry-cells.ts";
+import { scholarshipIntlNegated, scholarshipValueIsMaximum } from "./sch-audience.ts";  // s1382 (S2-Build): negation-aware audience, value ceiling
 import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-grid.ts";
-import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts";
+import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./entry-html-table.ts"; import { ENTRY_PDF_COLUMNS_READER, entryPdfColumnsRead } from "./entry-pdf-columns.ts";  // s1029: AER v2 HTML_TABLE proven-structure reader
 import { pdfGrids2 } from "./pdf-grid.ts";
 import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser } from "./course-entry.ts";
+import { NATIVE_COURSE_VERSION, codeLineOf, entryLinkOf } from "./native-course.ts";  // s1501
+import { stripHiddenContent } from "./untrusted.ts";  // s1501
 import type { CourseSliceOutcome } from "./course-entry.ts";
 import { AER_V2_MODE, AER_V3_CONTRACT, AER_V3_EVAL_MODE, aerV2Answer, aerV2Refs, aerV2Request, aerV2Sha256, aerV2User, aerV2Verify, aerV3Blocks, aerV3Request, aerV3User, aerV3Verify, aerV3QuoteDiag } from "./aer-v2.ts";
-import { PDF_METHOD, pdfPages, pdfTables } from "./pdf.ts"; import { entryPdfExport, isPdfCopy } from "./entry-pdf-export.ts"; import { clipRunningFooter, entryTablePageScope } from "./entry-pdf-scope.ts"; import { hasPdfSignature, retryAsPdf } from "./entry-pdf-sniff.ts";
+import { PDF_METHOD, pdfPages, pdfTables } from "./pdf.ts"; import { entryPdfExport, isPdfCopy } from "./entry-pdf-export.ts"; import { clipRunningFooter, entryBoundedWindow, entryProvenPageRuns, entryTablePageScope } from "./entry-pdf-scope.ts"; import type { EntryRunsDiag } from "./entry-pdf-scope.ts"; import { hasPdfSignature, retryAsPdf } from "./entry-pdf-sniff.ts";
 import { missDetail } from "./lean-miss.ts";
 import { AER_CHUNK_CONTRACTS, AER_CHUNK_INPUT, AER_CHUNK_MODE, aerChunkRequest, aerChunkTotals, aerChunkVerifier } from "./aer-chunk-smoke.ts";
 import { entryChunkGroups, entryChunkUser, entryChunks } from "./entry-chunks.ts";
@@ -38,7 +41,7 @@ import { htmlAdapterRecords, nzqaReferenceRecords } from "../_shared/cf247-regis
 import { prismsReferenceRecords, qiltReferenceRecords, xlsxAdapterRecords } from "../_shared/cf247-register-xlsx.ts";
 import { itemsAdapterRecords, itemsText } from "../_shared/cf247-register-items.ts";
 import * as caRef from "../_shared/cf247-register-ca-ref.ts";
-import { admissionCheck, awardScope, baseHost, keepScholarshipUrl, onSite, mainText, matchScholarshipPage, nameOnPage, normUrl, pageHeadings, providerTokens, scholarshipCriteria, scholarshipFacts, scholarshipListing } from "./scholarship.ts";
+import { admissionCheck, awardScope, baseHost, keepScholarshipUrl, onSite, mainText, matchScholarshipPage, nameOnPage, normUrl, pageHeadings, providerTokens, scholarshipCriteria, scholarshipFacts, scholarshipListing, listingCandidateHosts } from "./scholarship.ts";
 import { imageSize, logoCandidates, sniffMime, svgSafe } from "./logo.ts";
 import { eligibilityLinks, eligibilityOutcome, eligibilityProof, linkedPageNote } from "./eligibility.ts";
 import { RECOVERY_VARIANT, SCH_EXTRACT_CONTRACT, awardSection, checkScholarshipDetail, directReadUsable, mergeRecoveryParts, quoteSource, scholarshipExtractPartRequest, scholarshipExtractRequest, type BundlePart } from "./sch-extract.ts";
@@ -51,6 +54,9 @@ import { ADMISSION_GATE, OPENED_COPY_REQUIRED, admit, decisionRow, openCopy, typ
 import { BLOCK_INPUT, LEAN_SECTIONS, SECTION_DEFAULTS, blockPlain, holds, longPageWindow, selectSections } from "./lean-sections.ts";
 import { ENTRY_QUALIFY, FEE_CANDIDATE_PROMPT, INTAKE_BASELINE_PROMPT, INTAKE_CANDIDATE_PROMPT, LEAN_QUALIFY, entryJudge, feeFound, feeRequest, intakeFound, intakeRequest, quoteHeld } from "./lean-qualify.ts";
 import { DESCRIPTION_ANSWER_KEY, DESCRIPTION_PROMPT_VERSION, promptRequest, promptSentences, DESCRIPTION_WORKER_PROTOCOL, aboutLinks, aboutPageCheck, descriptionAnswer, descriptionClaimCheck, descriptionCostQuote, descriptionPageText, descriptionIdentitySeen, descriptionRequest, descriptionSourceIdentity, type IdentityTrace, ownHost, providerDescriptionSentences } from "./description.ts"; import { fenceUntrusted } from "./untrusted.ts";
+import { audienceSignals } from "./audience.ts";
+import { NATIVE_L3_NOTE, NATIVE_L3_VERSION, nativeL3Countries, nativeL3Finish, nativeL3Plan } from "./native-l3.ts";  // s1411
+import { INTAKE_VERIFY, foldText, pdfExtraPages, pdfPlainText, quoteOnPage } from "./intake.ts";  // s1321; s1413 page locator
 const SCH_VERSION = "scholarship-sweep-v0.7.3"; // v0.7.3 (11 Oct 2026, Platform Admin bugs 11/10-6): a "while places last" condition is not an ended scholarship; an amount the student pays (deposit, bond, fee) is never the award and a "valued at" amount counts; courses listed after "one of the following courses" are read. v0.7.2 (11 Oct 2026): course titles end at bullets (•, ⦁) and at the next capitalised word or sentence. v0.7.1 (11 Oct 2026): courses named after "excluding" are exclusions; course titles keep their bracketed specialisation; numeric dates read in the provider country's day/month order; date proofs start at their label. v0.7.0 (11 Oct 2026): application open and close dates (with rounds), study start, courses the page names, and the sentence behind each level and field. v0.6.3 (11 Oct 2026): academic-result percentages (CWA, WAM, ATAR) are not award values; the value text is a whole sentence. v0.6.2: Firecrawl cap and reserve read from Layer 2 settings; v0.6.1: // v0.6.1: numeric character references in titles decoded; // v0.6.0 (Decision 250): amounts in the provider country's currency; NZ and Canadian domestic wording
 // v0.5.4 (2 Oct 2026, Decision 212 check): a listed value ("Residency Australian Citizen, New Zealand Citizen, International
 // Student") includes international students.
@@ -95,7 +101,13 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.53"; // v1.0.53 (26 Nov 2026, CF-247 s1284, S1-Build): a course entry row that prints a minimum age (14 to 30) with no score word is a general_note with no score, not a minimum_grade (course-entry.ts entryAgeNotScore; Website v2 served "min_score 18" for an age); nothing else changes. // v1.0.52 (26 Nov 2026, CF-247 s1280, S1-Build, SS-Programme-Control 22:27 AEDT): a course entry row the model calls domestic is "all" when its own words accept an equivalent qualification and name no domestic-only route or group (course-entry.ts entryAudience; "Australian Year 12 or an equivalent qualification" is open to every applicant); nothing else changes. // v1.0.51 (26 Nov 2026, CF-247 s1253, S2-AER): the scoped read of a held PDF leaves out the running page footer when the table pages still hold (rules drawn at the same place on every page: a note between a table and the footer fell inside the table grid; Le Cordon Bleu pages 15 and 32), retry only. // v1.0.50 (26 Nov 2026, CF-247 s1253, S2-AER): read-only entry_inspect also takes geometry (the drawn rules and item heights of at most three pages) and scope_check gives the per-page proof of the table pages; nothing else changes. // v1.0.49 (26 Nov 2026, CF-247 s1253, S2-AER, Platform Admin 26 Nov 2026 18:14 AEDT: stored AER evidence inspection and shared PDF reader recovery): read-only entry_inspect takes pages ("15-33"), links (bounded official link targets of a stored page) and scope_check (what the reader makes of the whole PDF and of its table pages); entry_ai reads a PDF the whole-document read holds again on the pages that carry its academic entry tables when the same proven reader proves them (entry-pdf-scope.ts; Le Cordon Bleu Tables A and B), nothing else changes. // v1.0.48 // v1.0.48 (26 Nov 2026, CF-247 s1237, S2-Scholarship-Readers, Platform Admin 26 Nov 2026 15:15 AEDT, Global Autonomous PIM, CA Scholarships): a scholarship award value whose whole quote is a printed amount ("$165.00", "$4,000", "$1,000") is kept when that amount is printed on the evidence on its own (sch-extract.ts amountQuoteSource); the checker dropped every quote shorter than 6 letters and digits, so a correctly read amount never reached the award row (Brock, Niagara, Sheridan, BCIT and others held for no stated award value). A longer quote, an amount not printed, an amount inside a longer number and every other field are checked as before; no prompt, setting, migration or database rule changes, and no page is read again by this change. // was v1.0.47 // v1.0.47 (26 Nov 2026, CF-247 s1195, S1-Build, Platform Admin 25 Nov 2026 18:26 AEDT): the shared page converter is lean-md-v3 (lean-input.ts): an escaped tag a page prints ("&lt;br&gt;") is taken out like a real tag, so Holmesglen's escaped requirements read as words; nothing else changes and no page is read again for the new version. // was v1.0.46 // v1.0.46 (25 Nov 2026, CF-247 s1153, S2-Build, Platform Admin 17:13 AEDT): mode portal_search_embed gives courses and typed topics their meaning vectors for the portal course search (openai/text-embedding-3-small, data collection denied); nothing else changes. // was v1.0.45 // v1.0.45 (25 Nov 2026, CF-247 s1152, S1-Build, Platform Admin 25 Nov 2026 15:40 AEDT): mode lean_sections_eval also records, for a labelled line on the stored page but outside the selection, where it sits (lean-miss.ts missDetail: its lean block, signal, heading and the stored markup around it), kept in pipeline.lean_section_eval_cases.miss_detail. Diagnostic only: no selection, input, prompt, reader or admission changes. // was v1.0.44 // v1.0.44 (25 Nov 2026, CF-247 s1140, S1-Build, P0 AER preprocessing qualification): section selector lean-sections-v6: an entry condition printed as a heading brings its section; you must or will need, minimum ages, weighted average marks, approval of a coordinator, previous completion, creative submissions and portfolios are entry signals. Other fields unchanged. // v1.0.43 (25 Nov 2026, CF-247 s1135, S1-Build, P0 AER preprocessing qualification, Platform Admin 25 Nov 2026 12:01 AEDT): section selector lean-sections-v5: pathway and conditional admission sentences (may also be considered or admitted, will be considered on the basis of, provided you meet, if they have previously completed) are entry requirement signals. Other fields unchanged. // v1.0.42 (25 Nov 2026, CF-247 s1130, S1-Build, P0 AER preprocessing regression, Admin #1063): section selector lean-sections-v4: for entry requirements a sentence stating a condition of entry without the words "entry" or "requirement" (applicants must or will be required to hold, years of work experience, police, working with children or NDIS checks, auditions, AQF level, open to those who) is a signal, and such a selected block makes the selection likely. Other fields unchanged. // v1.0.41 (25 Nov 2026, CF-247 s1125, S1-Build, Platform Admin 08:16 AEDT P0 AER preprocessing, Admin #1063): with reading.course_entry_sections_on the course entry read (entryRead: scheduled, on demand, batch) sends the existing section selector's entry-requirement blocks when they show a likely signal, otherwise the whole text (course-entry.ts courseEntryInput, recorded on the read as value.input); prompt course-entry-v1 and the quote check unchanged. Mode lean_qualify gains the entry field: a labelled page on a named candidate model, baseline whole text and candidate selected text, judged with lean-qualify.ts entryJudge; nothing admitted. No route, cascade, ceiling or qualification change. // v1.0.40 (25 Nov 2026, CF-247 s1110, S1-Build, Admin #1048): an entry-matrix page whose address has no ".pdf" is read as a PDF when the server names a PDF (or no type) or sends text that starts like one, and the file's own "%PDF-" signature (first 1,024 bytes) proves it (entry-pdf-sniff.ts); it is stored whole as application/pdf like any PDF source, and a stored PDF counts toward reading.entry_pdf_per_call whatever its address. No Firecrawl, model, route or setting change. // v1.0.39 (24 Nov 2026, CF-247 s1085, S1-Build, Platform Admin 22:02 and 22:07, AER-FU-11): entry_matrices slices go through the route's qualified cascade (Mistral Small 3.2, Qwen3 30B, GPT-4.1 mini) with the run's deadline, so a timed-out slice goes to the next model instead of the run repeating; the first model of a slice has ENTRY_FIRST_MODEL_TIMEOUT_MS; failed attempts are noted in the AI call log. // v1.0.38 (24 Nov 2026, CF-247 s1037, S2-Scholarship-Readers, Platform Admin 24 Nov 2026 13:09 and 13:12 AEDT): with scholarship.label_sections_on = 1 a listing page whose awards carry no code is split into one item per award by its headings, its bold labels under a group heading, or its tier blocks (catalogue.ts labelSections, keyed S-<slug> like the s1035 heading awards and read as award sections); the s1035 heading split stays the fallback; nothing else changes. // was v1.0.37 (24 Nov 2026, CF-247 s1029, S1-RM-Design / S2-RM-Design AER v2 Batch 1; Standing Authority Charter 23 Nov 2026 item 1): a stored HTML entry table whose markup proves its structure (worded header, a country or qualification first column, a study level named by the column header or the nearest heading) is read cell by cell without the model (entry-html-table.ts through the PDF cell reader's checks, reading.entry_html_table_reader_on); while the entry_matrices route has no qualified model stored HTML pages are leased too, and a page no deterministic reader proves is held as before. // was v1.0.36 v1.0.36 (24 Nov 2026, CF-247 s1017, S1-RM-Design, Platform Admin 05:33 AEDT): a proven ruled PDF course-by-qualification grid is read without the model (entry-ruled-grid.ts, reading.entry_ruled_grid_reader_on); while the entry_matrices route has no qualified model only stored PDFs are leased and a PDF no deterministic reader proves is held. // was v1.0.35 (23 Nov 2026, CF-247 s992, S2-Build, Platform Admin 15:39 and 17:49 AEDT): a scholarship listing page is read directly first (no credit) and the direct copy is used when it gives at least one listing item or award section; otherwise the scraper as before; nothing else changes. // was v1.0.34 // v1.0.34 (20 Nov 2026, CF-247 s851, session S1-Fees-Intakes, Platform Admin 15:11 AEDT): read-only mode fid_det_read gives the international tuition fee, intake months and application closing date a batch of stored course pages state in words (fid-det-reader.ts, no model, no fetch, no write; the database records and gates the readings); nothing else changes. // v1.0.33 (20 Nov 2026, CF-247 s860/s861, session S1-Structure-Outcomes, Platform Admin 15:19 AEDT): read-only mode struct_det_read gives the duration, study load and delivery mode a batch of stored course pages state in words (struct-det-reader.ts, no model, no fetch, no write; the job struct-det-sweep records and promotes); nothing else changes. // v1.0.32 (20 Nov 2026, CF-247 s815, session S1-AER, Platform Admin 10:51 AEDT): read-only mode aer_det_read gives the academic entry qualifications a batch of stored course pages state in words (s834, 20 Nov 2026 15:08: no English test, and the other requirement lines the reader does not read) (aer-det-reader.ts, no model, no fetch, no write; the caller records shadow readings); nothing else changes. // v1.0.31 (19 Nov 2026, CF-247 s788, IQ-00053, session S1-Build, Platform Admin 23:12 AEDT): mode enrich_ai answers a claim the database could not hand out in time (svc_enrich_ai_next refused by a statement time-out, a lock time-out or a serialisation conflict) with a structured 503 {ok:false, status:"busy", retry:true}, not an uncaught 500; nothing was leased, so the next run simply claims again. Other errors and other modes unchanged. // v1.0.30 (19 Nov 2026, CF-247 S751 and S752, session S2-BOOST-AER, Platform Admin 14:25 AEDT): mode aer_chunk_smoke takes answer contract aer-matrix-chunk-answer-v2 beside v1 (one record per row and study level, its own schema name, verifier aerChunkVerifyV2), and the AER v2 chunk verifier folds Windows-1252 punctuation (raw bytes, numeric references, curly quotes and dashes) for comparison only; the shared AER v1 text converter is unchanged. Other modes unchanged. // v1.0.29 (19 Nov 2026, CF-247 S750, session S2-BOOST-AER, Platform Admin 13:05 AEDT): mode aer_chunk_smoke returns each call's own duration (call_ms, against the 90 s API time-out) and, for a row that failed a check, the row as sent with the model's own answer; inspect_only returns the matched table's row chunks with no model call and no spend. Other modes unchanged. // v1.0.28 (19 Nov 2026, CF-247 S747 after smoke run 1): mode aer_chunk_smoke finds the chosen table by its rows (count and first row) on the whole stored page, then on the exported form (title, h1 and the page's tables) the regression suite s745 certifies, and returns the input it used; run 1 refused 7 of 10 tables because table numbers on the whole page differ from the exported copy's. Other modes unchanged. // v1.0.27 (19 Nov 2026, CF-247 S747, session S2-BOOST-AER, Platform Admin 10:48 AEDT): new mode aer_chunk_smoke, the AER v2 matrix reader on the row chunker (entry-chunks.ts, S744 to S746) for the 10-table smoke test: one table of a stored entry-matrix page, rows_per_call rows a call, with a prompt version the caller reads from pipeline.ai_instruction_versions (aer-matrix-chunk-answer-v1, sha-256 checked, one pinned model); answers checked by aer-chunk-smoke.ts (row completeness, quote fidelity, minimum in quote); spend stops at the caller's max_usd (at most US$0.10); nothing admitted, proposed or recorded. Other modes unchanged. // v1.0.26 (19 Nov 2026, S2-BOOST, s723 and s726): Boost multi-field prompt boost-fields-v2 (every announced intake month; application deadlines with their intake, page check boost-fields-check-v3). v1.0.25 v1.0.25 (19 Nov 2026, S1-Courses s662, rebased onto v1.0.24 by S2-BOOST-Courses): the course description prompt is cdesc-source-grounded-v4 (course-text.ts), 1 to 2 sentences of about 180 to 360 characters on the academic focus, core skills and stated career outcomes, never intake dates, campus addresses, fees or duration; quote grounding per sentence unchanged (first built as v1.0.20 in Pilot #1314, v1.0.23 in #1335). // v1.0.24 (19 Nov 2026, S2-BOOST, s721): study load blocks split at their Domestic and International labels (boost.ts splitLabelBlocks; selectors study-load-windows-v6 and study-load-international-v3; v1.0.23 is held by the open Pilot #1314). // v1.0.22 (18 Nov 2026 22:40, S2-Courses s661 after the first live inspection): the international words of the cue name the student (international students, onshore, student visa, visa holders), not a CRICOS code or a course title; a label counts only with its study word within 160 characters. // was v1.0.21 (18 Nov 2026 22:00, S2-Courses s661, Platform Admin directive): the study load reader's international cue needs its words close together and never reads a course closed to international students as a load rule (boost.ts selectors study-load-windows-v5 and study-load-international-v2; prompt boost-study-load-v5 unchanged). v1.0.20 is the course description reader v4 (s662, PR 1314). // was v1.0.19 (18 Nov 2026, CF-247 S1-AER s674, Platform Admin 20:53): mode aer_v3_eval answers its leased run in a background task (EdgeRuntime.waitUntil) and returns 202 at once; one evaluation call may wait 180 s (was 90 s) inside a 360 s task budget (both fixed values: API time-out and the 400 s paid-plan wall clock). Prompt aer-v2-course-v3.1 is data (migration 20261118243000). Other modes unchanged. // was v1.0.18 // v1.0.18 (18 Nov 2026, CF-247 S2 - BOOST, Platform Admin 17:02): (1) read-only mode boost_sentences returns, for stored course pages named by their storage path, the sentences the study load reader takes as a statement for international students and the load each requires; no model call, no write (boost.ts boostSentenceInspection). (2) Boost multi-field page check boost-fields-check-v2 (boost-fields.ts): a description must be prose about the course, a month counts as an intake only where the quote says the course starts then, a fee's currency, year, period and whole amount must be supported. (3) mode boost_fields_replay asks the Boost fields route's one model about stored pages of courses that already hold the field and returns the checked answers beside the held values; it writes nothing. // v1.0.17 (18 Nov 2026, CF-247 S2 - BOOST, Platform Admin 14:29): study load prompt boost-study-load-v5 and selector study-load-windows-v4, a fee note (EFTSL, CSP, a fee calculated on a standard full-time load) is never sent or accepted as the study load (boost.ts FEE_NOTE). // v1.0.16 (18 Nov 2026, CF-247 S2 - BOOST, Platform Admin 07:08 decision 3 and 10:10): mode boost_fields, every Boost gap field of a stored course page in one call, staged in shadow (boost-fields.ts). // v1.0.15 (18 Nov 2026, CF-247 S2-Build, Platform Admin 10:12 "feed stored pages to Boost"): mode page_text turns stored course-page copies into the plain-text pages Boost reads (no Firecrawl, no AI). v1.0.11 (18 Nov 2026, CF-247 S2 - BOOST): mode boost_benchmark, the same study load reading asked of each named candidate model of the route boost_extract_benchmark for the same stored pages (results in pipeline.boost_benchmark_items; nothing staged or admitted); and boost_extract waits for a dispatcher tick to finish instead of skipping its run. v1.0.10 (17 Nov 2026, CF-247 S2 - BOOST, after the first live Boost results): boost.ts no longer sends, and no longer accepts as a quote, a sentence about a visa (28 of the first 29 study loads rested on a visa rule; REQ-52); selector study-load-windows-v2. v1.0.9 (17 Nov 2026, CF-247 S2 - BOOST, Platform Admin 21:18 decision 1 and 22:05): mode boost_extract, the Boost study load reading through the route boost_extract (one pinned model); result rows go to Storage staging-boost/inbound for worker-boost-bulk-ingest, shadow only until a model is qualified. v1.0.8 (17 Nov 2026): induction_map takes the stored OpenRouter credential when the environment has none, as every other model mode does. v1.0.7 (17 Nov 2026, CF-247 Wave 2, Platform Admin 20:30): mode induction_map, the Layer 1 induction field mapping for layer1-ai-induction-mapper, through route layer1_induction_map (one model, recorded by cascadeFetch). Was v1.0.6 // v1.0.6 (16 Nov 2026, CF-247, Platform Admin 16:52, AER long pages): with reading.aer_v2_long_page_sections_on = 1 an AER v3 read (benchmark and shadow) of a page longer than reading.aer_v2_page_chars sends only its entry requirement sections (lean-sections.ts longPageWindow, field entry_requirements) with the page's own block numbers, if they fit; the answer is verified against the whole page; a page is still never cut. Off (0) by default: nothing changes until it is switched on.
+const WORKER = "coverage-sweep-worker-v1.0.83"; // v1.0.83 (2 Dec 2026, CF-247 s1528, S1-Build; Platform Admin 05:2x "Auto collect use firecrawl and store it. If not present then use monogram"): logo_find reads a home page the direct read could not use (refused, empty, or no usable logo) once through Firecrawl (rendered rawHtml, purpose logo_find, within svc_fc_spend) when the database allows it (logo.firecrawl_fallback); the logo found is checked and stored as before; nothing else changes.
+// WORKER = "coverage-sweep-worker-v1.0.82"; // v1.0.82 (1 Dec 2026, CF-247 s1512, S1-Build, Platform Admin 18:50 AEDT): mode burst_read takes a domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes) for the gate's domain switch and yield breaker, and keeps the container's positioned pages beside the stored copy (the s1497 content-addressed name) for the domain's own reader; nothing else changes.
+// WORKER = "coverage-sweep-worker-v1.0.81"; // v1.0.81 (1 Dec 2026, CF-247 s1503, S1-Build): native_l3_course_read reads a held copy of the linked entry-requirements page first (Charter Tier 1), a direct read only with none
+// WORKER = "coverage-sweep-worker-v1.0.80"; // v1.0.80 (1 Dec 2026, CF-247 s1501, S1-Build, Platform Admin 12:06 option b): mode native_l3_course_read, native module native-l3-course-page (a bound course page's linked entry-requirements page read once directly, $0, then by the course-entry reader)
+// WORKER = "coverage-sweep-worker-v1.0.79"; // v1.0.79 (1 Dec 2026, CF-247 s1497, S1-Build, Platform Admin 07:29): a PDF entry read reuses the container's pages kept under the stored bytes' SHA-256, so a read deferred for time is not re-parsed. Was:
+// const WORKER = "coverage-sweep-worker-v1.0.78"; // v1.0.78 (1 Dec 2026, CF-247 s1494, S1-Build single engineering channel, GDAM P0): an entry PDF that native L3 would read (plan.send, budget on) but that reaches the read with under a minute of the call left goes back to the queue as "time budget" (no try spent) instead of being held unread; the UCOL read of 1 Dec 06:06 was lost this way. Was:
+// const WORKER = "coverage-sweep-worker-v1.0.77"; // v1.0.77 (30 Nov 2026, CF-247 s1440/s1441, S2-AER, integrated by S1-Build, PC-20261130-PILOT-PR-CLEANUP): the entry matrix reader drops a row that merges two requirement cells and leaves out a count of passes or grades as a score; the deterministic AER reader never reads a scholarship, bursary, prize or grant sentence as the entry minimum (AER_DET_VERSION unchanged: no re-read is started). // v1.0.76 (30 Nov 2026, CF-247 s1415, S2-Build, integrated by S1-Build, PC-20261130-GDAM-OPERATIONAL-PRIORITY): native L3 sends only gated pages that look like a country entry table (at least reading.native_l3_min_countries distinct countries and reading.native_l3_min_table_lines country-and-grade lines, or a continuation), and records every gated page's count. // v1.0.75 (30 Nov 2026, CF-247 s1414, S2-Build, integrated by S1-Build, PC-20261130-1636-RESUME): a structured intake proof that names a stored copy by sha256 is proved only on exactly that copy (named_copy_not_held when it is not held, stored_copy_hash_differs when the hash differs); the page is never read directly in its place. // v1.0.74 (30 Nov 2026, CF-247 s1411, S2-Build, integrated by S1-Build, PC-20261130-1636-RESUME): native L3 entry PDFs (native-l3.ts): a stored entry PDF held because no deterministic reader proves its tables has its gated entry pages read by the qualified entry_matrices model within reading.native_l3_paid_share of the day cap; only rows printed on their page are kept, recorded held for the native-l3-entry-pdf module to submit to the governed intake. // v1.0.73 (30 Nov 2026, CF-247 s1413, S2-Build, integrated by S1-Build, PC-20261130-1621-ORDERED-OUTCOME): a structured intake proof whose locator names a PDF page beyond pdf_max_pages has that page of the same stored copy read as well (at most structured_intake.pdf_locator_pages_max); the quote must still be printed on the stored copy. // v1.0.72 (30 Nov 2026, CF-247 s1405, S1-Build, PC-20261130-1407-OUTCOME): the central AI record (calendar and English policy pages) strips null characters before the jsonb record; 6 queue items had failed on "unsupported Unicode escape sequence". // v1.0.71 (29 Nov 2026, CF-247 s1382, S2-Build, integrated by S1-Build with the writer, Platform Admin 14:51 AEDT): a scholarship answer whose audience quote names international students only to exclude them ("Not valid for International students") never proves international or both (sch-audience.ts scholarshipIntlNegated), and a proven value quote that prints the amount or percentage as a ceiling ("up to the value of $500") is recorded as checks.value_is_maximum (scholarshipValueIsMaximum; a bare count or duration is never a ceiling); the database writes the maximum and never an unproven audience (migration 20261201182000); nothing else changes. was v1.0.70 // v1.0.70 (29 Nov 2026, CF-247 s1381, S2-Build, integrated by S1-Build, PC-20261129-PARALLEL-RESET and 1359): the entry cell reader splits a ruled table that pdfTables prints one line per row (a row label then every level cell, after an optional section label) into one cell line per level (entry-cells.ts entryCellRowSplit), so TAFE NSW reads without the model; a split grid whose row labels are mostly unknown (more than splitUnknownShare) or give no row still goes to the pinned model; one-cell lines are read exactly as before; nothing else changes. Numbered s1381 at integration (S2-Build branch ca772f5c named it s1380, already used by the lease settle). was v1.0.69 // v1.0.69 (29 Nov 2026, CF-247 s1376, S2-AER with S2-RM-Design, integrated by S1-Build, PC-20261129-0501-DELIVERY and 0557): a stored PDF still held after s1253 and s1372 whose container read returned pages beyond entry.pdf_max_pages is read on the window the same s1372 proof selects over all the returned pages, kept only when it is no larger than the cap and reaches past it (entry-pdf-scope.ts entryBoundedWindow; outcome recorded as pdf_scope.s1376); no page guessed, no cap raised, no extra fetch, parse or spend; a held page touching a run and a held table still select nothing; a programme or fee table (two or more of intake, duration, points, cost, fee, tuition in its header) never seeds a run, and a next page whose tables all carry such a header ends it (s1376 and s1379; Canterbury 29-31 on real geometry); s1378: a two-row header band that splits a merged header cell is one table (pdf.ts grids; TAFE NSW), body rows proven exactly as before; nothing else changes. was v1.0.68 // v1.0.68 (29 Nov 2026, CF-247 s1375, S2-RM-Design for S2-AER, PC-20261129-0203-DELIVERY): when the s1372 page selection does not select, the held run records why (pdf_scope in previous_results: pages proven alone, entry seeds, the held page touching a run, the scoped read's reason, pages left out by entry.pdf_max_pages); diagnostic only, no read decision changes. was v1.0.67 // v1.0.67 (29 Nov 2026, CF-247 s1372, S2-AER, integrated by S1-Build, PC-20261128-2353-INSTITUTIONAL-RECONCILIATION): an untitled prospectus or guide held at a marketing page is read on the pages that prove an entry table alone (entryProvenPageRuns, fail closed). was v1.0.66 // v1.0.66 (28 Nov 2026, CF-247 s1365, S2-Intakes, integrated by S1-Build, PC-20261128-CONTINUOUS-BUILD-EXECUTE): mode provider_facts_read reads only the named provider fact sources (svc_provider_facts_read_ids_v1, the claim rules of read_next), so a page added with admin_provider_central_page (a next-year academic calendar) is read on demand without the provider-facts discovery job; the read, storage, parse and proposal path is shared with mode provider_facts (readFactDocs) and unchanged; each Firecrawl call needs an open on-demand request; nothing else changes. // v1.0.65 (28 Nov 2026, CF-247 s1362, S2-AER, integrated by S1-Build, PC-20261128-CONTINUOUS-BUILD-EXECUTE): a course entry row's audience label must be supported by its own sentence: "international" needs an international, overseas or non-Australian word (not "International Baccalaureate"), "domestic" a domestic route or group; an unsupported label is "all" (course-entry.ts entryAudienceSupported; Murdoch H1287 IB 27 was labelled international); nothing else changes. // v1.0.64 (28 Nov 2026, CF-247 s1354, S1-Build, SS-Programme-Control PC-20261128-1729-DELIVERY-VERIFY): (1) the fee and scholarship readers never put a provider-default currency on evidence in another or an unknown currency: currencyFor gives AUD, NZD or CAD for AU, NZ and CA only, and null otherwise, so fee() reads no amount (currency_unknown); a scholarship lease with no currency reads no amount as a value (it.currency, never "AUD" in its place), and a bare "$" is the home currency only for a dollar currency (a GBP or EUR provider's "$5,000" is foreign); AU, NZ and CA reads are unchanged; (2) a course entry row whose quote is a condition of completing or graduating from the course and names no entry word is dropped as completion_requirement (course-entry.ts entryCompletionRequirement; Murdoch 030196A "450 hours of approved work experience ... in order to complete the requirements of the degree" was a selection task), which does not hold the read as incomplete; prompt course-entry-v1 unchanged; nothing else changes. // v1.0.63 (28 Nov 2026, CF-247 s1343, S1-Build, SS-Programme-Control 28 Nov 2026 08:39, 09:03 and 10:11 AEDT): a stored PDF the entry reader reads is parsed by the qualified Cloudflare reader when the platform's gate allows it (svc_cloudflare_reader_v1 route entry_matrix: the routing switch, one slot, the daily and monthly compute caps, a stored public source copy); the container returns the positioned pages of the same pdf.ts, and the worker keeps the pages up to its own page cap and runs the same table reader and scope retry, so the result is the one the edge read gives; any refusal, failure or hash mismatch reads the PDF here as before; nothing else changes. // v1.0.62 (28 Nov 2026, CF-247 s1333, S2-Build, SS-Programme-Control 28 Nov 2026 07:22 AEDT): the label award splitter (catalogue.ts labelSections) reads a label that names a field of an award ("Scholarship value", "Award amount", "Scholarship eligibility") as part of the award above it, and never takes a table cell as a tier (UQ College's fee tables gave 14 "awards" named by their rows); nothing else changes. // v1.0.61 (27 Nov 2026, CF-247 s1324, S1-Build, SS-Programme-Control 27 Nov 2026 22:36 AEDT Decision 2): mode burst_read sends one stored public university evidence copy, signed (HMAC-SHA256 over method, path, request id, time, slot and body hash), to the isolated Cloudflare reader studysearch-reader-burst after the platform's gate (svc_cloudflare_reader_v1: switch, one slot, daily and monthly compute caps, stored source copy only) and records the container's measures and result summary; Cloudflare receives no Supabase credential and writes nothing; nothing routes work there by itself; nothing else changes. // v1.0.60 (27 Nov 2026, CF-247 s1321, S1-Build, SS-Programme-Control 27 Nov 2026 21:08 AEDT approved exception 1): mode intake_verify proves structured candidates (pipeline.structured_intake_items) on the platform's own stored copies (intake.ts intake-quote-v1: every submitted quote must be printed on the stored copy of the page it names; a page with no stored copy inside the freshness period is read once directly, robots.txt respected, no Firecrawl, no model, $0, and stored as evidence) and the database decides (svc_structured_intake_v1 record); nothing else changes. // v1.0.59 (27 Nov 2026, CF-247 s1304, S2-Build; numbered above s1298 v1.0.58): scholarship_listing first reads the sample listing pages of proposed scholarship reader configurations from their stored copy (svc_reader_qualify_sch_next; no fetch, no model, no write) with the existing listing readers, before and after adding the hosts the page links its awards to (scholarship.ts listingCandidateHosts), and records them (svc_reader_qualify_sch_record); an active configuration adds its qualified hosts to the provider hosts of a listing read (svc_reader_config_sch_v1); nothing else changes. // v1.0.58 (27 Nov 2026, CF-247 s1298, S1-Build, design #1271 Phase B; numbered above s1303 v1.0.57, which reserved v1.0.56 for this change): read-only mode audience_inspect gives the audience and identity signals of stored course pages (audience.ts: international and domestic words, audience toggles, parameters, data attributes and paths, international links, the course code on the page, title, h1 and canonical address); no model, no fetch, no write; nothing else changes. // v1.0.57 (27 Nov 2026, CF-247 s1303, S2-Build, SS-Programme-Control 27 Nov 2026 11:27 AEDT: autonomous PIM reader lifecycle; v1.0.56 is left for S1-Build s1298, Pilot #1722): entry_ai first reads the sample pages of proposed reader configurations the database leases (svc_reader_qualify_next: stored copies, deterministic readers only, no model, no fetch) through the same entry-matrix code and records them with svc_reader_qualify_record (nothing proposed); a leased read that carries an active reader configuration applies its registered reading.entry_* overrides (reader-config.ts readerSettings, closed list) and the country its address names to the page heading, and its result names the configuration; nothing else changes. // was v1.0.55 // v1.0.55 (27 Nov 2026, CF-247 s1296, S2-AER, SS-Programme-Control 27 Nov 2026 11:27 AEDT): a course entry read drops a quote that is not on the page and names a domestic-route or cut-off word (and no international word, no "or equivalent" route) as domestic_route_statistic, which does not hold the read as incomplete (course-entry.ts entryDomesticStatistic). // v1.0.54 (27 Nov 2026, CF-247 s1293, S2-AER, SS-Programme-Control 27 Nov 2026 09:57 AEDT): a course entry row with no score and no grade whose words are a document-submission instruction ("Applicants should submit certified transcripts", "Certified copies of three most recent school reports") and that names no qualification level is a general_note, not a prior_qualification or minimum_grade (course-entry.ts entryDocumentInstruction); nothing else changes. // v1.0.53 (26 Nov 2026, CF-247 s1284, S1-Build): a course entry row that prints a minimum age (14 to 30) with no score word is a general_note with no score, not a minimum_grade (course-entry.ts entryAgeNotScore; Website v2 served "min_score 18" for an age); nothing else changes. // v1.0.52 (26 Nov 2026, CF-247 s1280, S1-Build, SS-Programme-Control 22:27 AEDT): a course entry row the model calls domestic is "all" when its own words accept an equivalent qualification and name no domestic-only route or group (course-entry.ts entryAudience; "Australian Year 12 or an equivalent qualification" is open to every applicant); nothing else changes. // v1.0.51 (26 Nov 2026, CF-247 s1253, S2-AER): the scoped read of a held PDF leaves out the running page footer when the table pages still hold (rules drawn at the same place on every page: a note between a table and the footer fell inside the table grid; Le Cordon Bleu pages 15 and 32), retry only. // v1.0.50 (26 Nov 2026, CF-247 s1253, S2-AER): read-only entry_inspect also takes geometry (the drawn rules and item heights of at most three pages) and scope_check gives the per-page proof of the table pages; nothing else changes. // v1.0.49 (26 Nov 2026, CF-247 s1253, S2-AER, Platform Admin 26 Nov 2026 18:14 AEDT: stored AER evidence inspection and shared PDF reader recovery): read-only entry_inspect takes pages ("15-33"), links (bounded official link targets of a stored page) and scope_check (what the reader makes of the whole PDF and of its table pages); entry_ai reads a PDF the whole-document read holds again on the pages that carry its academic entry tables when the same proven reader proves them (entry-pdf-scope.ts; Le Cordon Bleu Tables A and B), nothing else changes. // v1.0.48 // v1.0.48 (26 Nov 2026, CF-247 s1237, S2-Scholarship-Readers, Platform Admin 26 Nov 2026 15:15 AEDT, Global Autonomous PIM, CA Scholarships): a scholarship award value whose whole quote is a printed amount ("$165.00", "$4,000", "$1,000") is kept when that amount is printed on the evidence on its own (sch-extract.ts amountQuoteSource); the checker dropped every quote shorter than 6 letters and digits, so a correctly read amount never reached the award row (Brock, Niagara, Sheridan, BCIT and others held for no stated award value). A longer quote, an amount not printed, an amount inside a longer number and every other field are checked as before; no prompt, setting, migration or database rule changes, and no page is read again by this change. // was v1.0.47 // v1.0.47 (26 Nov 2026, CF-247 s1195, S1-Build, Platform Admin 25 Nov 2026 18:26 AEDT): the shared page converter is lean-md-v3 (lean-input.ts): an escaped tag a page prints ("&lt;br&gt;") is taken out like a real tag, so Holmesglen's escaped requirements read as words; nothing else changes and no page is read again for the new version. // was v1.0.46 // v1.0.46 (25 Nov 2026, CF-247 s1153, S2-Build, Platform Admin 17:13 AEDT): mode portal_search_embed gives courses and typed topics their meaning vectors for the portal course search (openai/text-embedding-3-small, data collection denied); nothing else changes. // was v1.0.45 // v1.0.45 (25 Nov 2026, CF-247 s1152, S1-Build, Platform Admin 25 Nov 2026 15:40 AEDT): mode lean_sections_eval also records, for a labelled line on the stored page but outside the selection, where it sits (lean-miss.ts missDetail: its lean block, signal, heading and the stored markup around it), kept in pipeline.lean_section_eval_cases.miss_detail. Diagnostic only: no selection, input, prompt, reader or admission changes. // was v1.0.44 // v1.0.44 (25 Nov 2026, CF-247 s1140, S1-Build, P0 AER preprocessing qualification): section selector lean-sections-v6: an entry condition printed as a heading brings its section; you must or will need, minimum ages, weighted average marks, approval of a coordinator, previous completion, creative submissions and portfolios are entry signals. Other fields unchanged. // v1.0.43 (25 Nov 2026, CF-247 s1135, S1-Build, P0 AER preprocessing qualification, Platform Admin 25 Nov 2026 12:01 AEDT): section selector lean-sections-v5: pathway and conditional admission sentences (may also be considered or admitted, will be considered on the basis of, provided you meet, if they have previously completed) are entry requirement signals. Other fields unchanged. // v1.0.42 (25 Nov 2026, CF-247 s1130, S1-Build, P0 AER preprocessing regression, Admin #1063): section selector lean-sections-v4: for entry requirements a sentence stating a condition of entry without the words "entry" or "requirement" (applicants must or will be required to hold, years of work experience, police, working with children or NDIS checks, auditions, AQF level, open to those who) is a signal, and such a selected block makes the selection likely. Other fields unchanged. // v1.0.41 (25 Nov 2026, CF-247 s1125, S1-Build, Platform Admin 08:16 AEDT P0 AER preprocessing, Admin #1063): with reading.course_entry_sections_on the course entry read (entryRead: scheduled, on demand, batch) sends the existing section selector's entry-requirement blocks when they show a likely signal, otherwise the whole text (course-entry.ts courseEntryInput, recorded on the read as value.input); prompt course-entry-v1 and the quote check unchanged. Mode lean_qualify gains the entry field: a labelled page on a named candidate model, baseline whole text and candidate selected text, judged with lean-qualify.ts entryJudge; nothing admitted. No route, cascade, ceiling or qualification change. // v1.0.40 (25 Nov 2026, CF-247 s1110, S1-Build, Admin #1048): an entry-matrix page whose address has no ".pdf" is read as a PDF when the server names a PDF (or no type) or sends text that starts like one, and the file's own "%PDF-" signature (first 1,024 bytes) proves it (entry-pdf-sniff.ts); it is stored whole as application/pdf like any PDF source, and a stored PDF counts toward reading.entry_pdf_per_call whatever its address. No Firecrawl, model, route or setting change. // v1.0.39 (24 Nov 2026, CF-247 s1085, S1-Build, Platform Admin 22:02 and 22:07, AER-FU-11): entry_matrices slices go through the route's qualified cascade (Mistral Small 3.2, Qwen3 30B, GPT-4.1 mini) with the run's deadline, so a timed-out slice goes to the next model instead of the run repeating; the first model of a slice has ENTRY_FIRST_MODEL_TIMEOUT_MS; failed attempts are noted in the AI call log. // v1.0.38 (24 Nov 2026, CF-247 s1037, S2-Scholarship-Readers, Platform Admin 24 Nov 2026 13:09 and 13:12 AEDT): with scholarship.label_sections_on = 1 a listing page whose awards carry no code is split into one item per award by its headings, its bold labels under a group heading, or its tier blocks (catalogue.ts labelSections, keyed S-<slug> like the s1035 heading awards and read as award sections); the s1035 heading split stays the fallback; nothing else changes. // was v1.0.37 (24 Nov 2026, CF-247 s1029, S1-RM-Design / S2-RM-Design AER v2 Batch 1; Standing Authority Charter 23 Nov 2026 item 1): a stored HTML entry table whose markup proves its structure (worded header, a country or qualification first column, a study level named by the column header or the nearest heading) is read cell by cell without the model (entry-html-table.ts through the PDF cell reader's checks, reading.entry_html_table_reader_on); while the entry_matrices route has no qualified model stored HTML pages are leased too, and a page no deterministic reader proves is held as before. // was v1.0.36 v1.0.36 (24 Nov 2026, CF-247 s1017, S1-RM-Design, Platform Admin 05:33 AEDT): a proven ruled PDF course-by-qualification grid is read without the model (entry-ruled-grid.ts, reading.entry_ruled_grid_reader_on); while the entry_matrices route has no qualified model only stored PDFs are leased and a PDF no deterministic reader proves is held. // was v1.0.35 (23 Nov 2026, CF-247 s992, S2-Build, Platform Admin 15:39 and 17:49 AEDT): a scholarship listing page is read directly first (no credit) and the direct copy is used when it gives at least one listing item or award section; otherwise the scraper as before; nothing else changes. // was v1.0.34 // v1.0.34 (20 Nov 2026, CF-247 s851, session S1-Fees-Intakes, Platform Admin 15:11 AEDT): read-only mode fid_det_read gives the international tuition fee, intake months and application closing date a batch of stored course pages state in words (fid-det-reader.ts, no model, no fetch, no write; the database records and gates the readings); nothing else changes. // v1.0.33 (20 Nov 2026, CF-247 s860/s861, session S1-Structure-Outcomes, Platform Admin 15:19 AEDT): read-only mode struct_det_read gives the duration, study load and delivery mode a batch of stored course pages state in words (struct-det-reader.ts, no model, no fetch, no write; the job struct-det-sweep records and promotes); nothing else changes. // v1.0.32 (20 Nov 2026, CF-247 s815, session S1-AER, Platform Admin 10:51 AEDT): read-only mode aer_det_read gives the academic entry qualifications a batch of stored course pages state in words (s834, 20 Nov 2026 15:08: no English test, and the other requirement lines the reader does not read) (aer-det-reader.ts, no model, no fetch, no write; the caller records shadow readings); nothing else changes. // v1.0.31 (19 Nov 2026, CF-247 s788, IQ-00053, session S1-Build, Platform Admin 23:12 AEDT): mode enrich_ai answers a claim the database could not hand out in time (svc_enrich_ai_next refused by a statement time-out, a lock time-out or a serialisation conflict) with a structured 503 {ok:false, status:"busy", retry:true}, not an uncaught 500; nothing was leased, so the next run simply claims again. Other errors and other modes unchanged. // v1.0.30 (19 Nov 2026, CF-247 S751 and S752, session S2-BOOST-AER, Platform Admin 14:25 AEDT): mode aer_chunk_smoke takes answer contract aer-matrix-chunk-answer-v2 beside v1 (one record per row and study level, its own schema name, verifier aerChunkVerifyV2), and the AER v2 chunk verifier folds Windows-1252 punctuation (raw bytes, numeric references, curly quotes and dashes) for comparison only; the shared AER v1 text converter is unchanged. Other modes unchanged. // v1.0.29 (19 Nov 2026, CF-247 S750, session S2-BOOST-AER, Platform Admin 13:05 AEDT): mode aer_chunk_smoke returns each call's own duration (call_ms, against the 90 s API time-out) and, for a row that failed a check, the row as sent with the model's own answer; inspect_only returns the matched table's row chunks with no model call and no spend. Other modes unchanged. // v1.0.28 (19 Nov 2026, CF-247 S747 after smoke run 1): mode aer_chunk_smoke finds the chosen table by its rows (count and first row) on the whole stored page, then on the exported form (title, h1 and the page's tables) the regression suite s745 certifies, and returns the input it used; run 1 refused 7 of 10 tables because table numbers on the whole page differ from the exported copy's. Other modes unchanged. // v1.0.27 (19 Nov 2026, CF-247 S747, session S2-BOOST-AER, Platform Admin 10:48 AEDT): new mode aer_chunk_smoke, the AER v2 matrix reader on the row chunker (entry-chunks.ts, S744 to S746) for the 10-table smoke test: one table of a stored entry-matrix page, rows_per_call rows a call, with a prompt version the caller reads from pipeline.ai_instruction_versions (aer-matrix-chunk-answer-v1, sha-256 checked, one pinned model); answers checked by aer-chunk-smoke.ts (row completeness, quote fidelity, minimum in quote); spend stops at the caller's max_usd (at most US$0.10); nothing admitted, proposed or recorded. Other modes unchanged. // v1.0.26 (19 Nov 2026, S2-BOOST, s723 and s726): Boost multi-field prompt boost-fields-v2 (every announced intake month; application deadlines with their intake, page check boost-fields-check-v3). v1.0.25 v1.0.25 (19 Nov 2026, S1-Courses s662, rebased onto v1.0.24 by S2-BOOST-Courses): the course description prompt is cdesc-source-grounded-v4 (course-text.ts), 1 to 2 sentences of about 180 to 360 characters on the academic focus, core skills and stated career outcomes, never intake dates, campus addresses, fees or duration; quote grounding per sentence unchanged (first built as v1.0.20 in Pilot #1314, v1.0.23 in #1335). // v1.0.24 (19 Nov 2026, S2-BOOST, s721): study load blocks split at their Domestic and International labels (boost.ts splitLabelBlocks; selectors study-load-windows-v6 and study-load-international-v3; v1.0.23 is held by the open Pilot #1314). // v1.0.22 (18 Nov 2026 22:40, S2-Courses s661 after the first live inspection): the international words of the cue name the student (international students, onshore, student visa, visa holders), not a CRICOS code or a course title; a label counts only with its study word within 160 characters. // was v1.0.21 (18 Nov 2026 22:00, S2-Courses s661, Platform Admin directive): the study load reader's international cue needs its words close together and never reads a course closed to international students as a load rule (boost.ts selectors study-load-windows-v5 and study-load-international-v2; prompt boost-study-load-v5 unchanged). v1.0.20 is the course description reader v4 (s662, PR 1314). // was v1.0.19 (18 Nov 2026, CF-247 S1-AER s674, Platform Admin 20:53): mode aer_v3_eval answers its leased run in a background task (EdgeRuntime.waitUntil) and returns 202 at once; one evaluation call may wait 180 s (was 90 s) inside a 360 s task budget (both fixed values: API time-out and the 400 s paid-plan wall clock). Prompt aer-v2-course-v3.1 is data (migration 20261118243000). Other modes unchanged. // was v1.0.18 // v1.0.18 (18 Nov 2026, CF-247 S2 - BOOST, Platform Admin 17:02): (1) read-only mode boost_sentences returns, for stored course pages named by their storage path, the sentences the study load reader takes as a statement for international students and the load each requires; no model call, no write (boost.ts boostSentenceInspection). (2) Boost multi-field page check boost-fields-check-v2 (boost-fields.ts): a description must be prose about the course, a month counts as an intake only where the quote says the course starts then, a fee's currency, year, period and whole amount must be supported. (3) mode boost_fields_replay asks the Boost fields route's one model about stored pages of courses that already hold the field and returns the checked answers beside the held values; it writes nothing. // v1.0.17 (18 Nov 2026, CF-247 S2 - BOOST, Platform Admin 14:29): study load prompt boost-study-load-v5 and selector study-load-windows-v4, a fee note (EFTSL, CSP, a fee calculated on a standard full-time load) is never sent or accepted as the study load (boost.ts FEE_NOTE). // v1.0.16 (18 Nov 2026, CF-247 S2 - BOOST, Platform Admin 07:08 decision 3 and 10:10): mode boost_fields, every Boost gap field of a stored course page in one call, staged in shadow (boost-fields.ts). // v1.0.15 (18 Nov 2026, CF-247 S2-Build, Platform Admin 10:12 "feed stored pages to Boost"): mode page_text turns stored course-page copies into the plain-text pages Boost reads (no Firecrawl, no AI). v1.0.11 (18 Nov 2026, CF-247 S2 - BOOST): mode boost_benchmark, the same study load reading asked of each named candidate model of the route boost_extract_benchmark for the same stored pages (results in pipeline.boost_benchmark_items; nothing staged or admitted); and boost_extract waits for a dispatcher tick to finish instead of skipping its run. v1.0.10 (17 Nov 2026, CF-247 S2 - BOOST, after the first live Boost results): boost.ts no longer sends, and no longer accepts as a quote, a sentence about a visa (28 of the first 29 study loads rested on a visa rule; REQ-52); selector study-load-windows-v2. v1.0.9 (17 Nov 2026, CF-247 S2 - BOOST, Platform Admin 21:18 decision 1 and 22:05): mode boost_extract, the Boost study load reading through the route boost_extract (one pinned model); result rows go to Storage staging-boost/inbound for worker-boost-bulk-ingest, shadow only until a model is qualified. v1.0.8 (17 Nov 2026): induction_map takes the stored OpenRouter credential when the environment has none, as every other model mode does. v1.0.7 (17 Nov 2026, CF-247 Wave 2, Platform Admin 20:30): mode induction_map, the Layer 1 induction field mapping for layer1-ai-induction-mapper, through route layer1_induction_map (one model, recorded by cascadeFetch). Was v1.0.6 // v1.0.6 (16 Nov 2026, CF-247, Platform Admin 16:52, AER long pages): with reading.aer_v2_long_page_sections_on = 1 an AER v3 read (benchmark and shadow) of a page longer than reading.aer_v2_page_chars sends only its entry requirement sections (lean-sections.ts longPageWindow, field entry_requirements) with the page's own block numbers, if they fit; the answer is verified against the whole page; a page is still never cut. Off (0) by default: nothing changes until it is switched on.
 // v1.0.31 (s788): database refusals that mean "busy, try again" (statement or lock time-out, serialisation or deadlock conflict)
 const BUSY_DB = /canceling statement due to (statement|lock) timeout|could not serialize access|deadlock detected|could not obtain lock/i;
 // was v1.0.5 // v1.0.5 (16 Nov 2026, CF-247, Platform Admin 12:36): (1) the course description prompt is cdesc-source-grounded-v3 (no sentence that only introduces the course); (2) the description quality retry on the next model is asked only when the first answer's check fails for a rule in enrich.cdesc_retry_rules (default quote_not_on_page, identity_margin_thin), not for copied, structural, length or opener holds; (3) every AI attempt is written to pipeline.ai_invocations as it completes (cascade.ts flushAiTrace), so a call stopped part-way (HTTP 546) keeps its paid attempts.
@@ -292,7 +304,7 @@ export function judgeScholarshipRecheck(a: any, page: string) {
   const P = flat(page);
   const on = (q: string) => { const parts = String(q || "").split(/\s*(?:\.\.\.|…)\s*/).map(flat).filter((x) => x.length >= 6); return parts.length > 0 && parts.every((x) => P.includes(x)) };
   const aq = String(a?.audience_quote || ""), vq = String(a?.value_quote || "");
-  const audienceProven = a?.audience !== "not_stated" && on(aq) && (["international", "both"].includes(a?.audience) ? INTL_WORDS.test(aq) : a?.audience === "domestic" ? DOM_WORDS.test(aq) : false);
+  const audienceProven = a?.audience !== "not_stated" && on(aq) && (["international", "both"].includes(a?.audience) ? INTL_WORDS.test(aq) && !scholarshipIntlNegated(aq) : a?.audience === "domestic" ? DOM_WORDS.test(aq) : false);  // s1382: an exclusion never proves international
   const valueProven = !!a?.value_stated && on(vq) && /\d|full tuition|tuition fees? (?:waiver|in full)|100 ?%/i.test(vq);
   const intl = audienceProven && ["international", "both"].includes(a?.audience);
   // v0.33.1: a sentence that is on the page but does not name international students (asylum seeker, housing, school-leaver awards) is
@@ -326,10 +338,14 @@ export function checkScholarshipAnswer(a: any, page: string, home: string | null
     // v0.20.2 (11 Oct 2026): the quote must itself say who it is for (a quote that is only on the page proved nothing: "open to both
     // full-time and part-time students" was read as international and domestic); international or both needs international wording,
     // domestic needs domestic wording
-    audience: a?.audience !== "not_stated" && on(a?.audience_quote) && (["international", "both"].includes(a?.audience) ? (INTL_WORDS.test(String(a?.audience_quote || "")) || foreignNamed(a?.audience_quote, home))
+    // s1382 (S2-Build, 29 Nov 2026, Kangan Mick Young): a quote that names international students only to exclude them ("Not valid for International students")
+    // never proves international or both (sch-audience.ts scholarshipIntlNegated); domestic is unchanged
+    audience: a?.audience !== "not_stated" && on(a?.audience_quote) && (["international", "both"].includes(a?.audience) ? (INTL_WORDS.test(String(a?.audience_quote || "")) || foreignNamed(a?.audience_quote, home)) && !scholarshipIntlNegated(a?.audience_quote)
       : a?.audience === "domestic" ? DOM_WORDS.test(String(a?.audience_quote || "")) : false),
     offered: a?.offered !== "not_stated" && on(a?.offered_quote),
     value: v.kind === "full_tuition" ? on(v.quote) : valueOk,
+    // s1382: the proven amount or percentage is printed as a ceiling ("up to the value of $500"); recorded for the writer (award_value_is_maximum), never inferred
+    value_is_maximum: (v.kind === "fixed_amount" || v.kind === "percentage") && valueOk && scholarshipValueIsMaximum(v.quote),
     levels: (a?.levels || []).length > 0 && on(a?.levels_quote),
     courses_found: ((a?.courses || []) as string[]).filter((x) => flat(x).length >= 6 && P.includes(flat(x))).slice(0, 80),
     courses_not_found: ((a?.courses || []) as string[]).filter((x) => !(flat(x).length >= 6 && P.includes(flat(x)))).slice(0, 40),
@@ -710,6 +726,53 @@ async function handle(req: Request): Promise<Response> {
       fcRemaining -= units; return { ok: true, why: null };
     };
     const useFc = async (purpose: string, providerId: string | null, url: string, anyProvider = false) => (await useFcWhy(purpose, providerId, url, anyProvider)).ok;
+    // v1.0.63 (s1343): the entry reader's route to the qualified Cloudflare reader (signed as in mode burst_read). It returns the positioned pages
+    // (pdf.ts pdfPages, read by the container from the same stored copy, hash checked) or null, in which case the caller reads the PDF here.
+    const burstEntryPages = async (storagePath: string, bytes: Uint8Array): Promise<any[] | null> => {
+      const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+      if (!/^https:\/\//.test(base) || key.length < 32) return null;
+      const g = await rpc("svc_cloudflare_reader_v1", { p_action: "gate", p_args: { storage_path: storagePath, route: "entry_matrix" }, p_by: WORKER + " entry_matrix" }).catch(() => null);
+      if (!g?.ok) return null;
+      const bodySha = await sha256(bytes), rid = crypto.randomUUID(), ts = Math.floor(Date.now() / 1000);
+      const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(["POST", "/process", rid, String(ts), g.slot, bodySha].join("\n"))))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      const t1 = Date.now(); let http = 0, out: any = null;
+      try {
+        const r = await fetch(base.replace(/\/+$/, "") + "/process", { method: "POST", body: bytes, signal: AbortSignal.timeout(120000),  // fixed: API time-out of one routed PDF read
+          headers: { "content-type": "application/octet-stream", "x-ss-request-id": rid, "x-ss-ts": String(ts), "x-ss-slot": g.slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig, "x-ss-source-sha256": g.content_hash } });
+        http = r.status; const t = await r.text(); try { out = JSON.parse(t) } catch { out = { error: t.slice(0, 200) } }
+      } catch (e) { out = { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }
+      const ok = http === 200 && out?.ok === true && out?.source_sha256 === g.content_hash && Array.isArray(out?.pdfPages);
+      await rpc("svc_cloudflare_reader_v1", { p_action: "record", p_args: { run_id: g.run_id, http, wall_ms: Date.now() - t1, result: { route: "entry_matrix", request_id: rid, slot: g.slot, stored_bytes: bytes.length,
+        source_sha256_match: out?.source_sha256 === g.content_hash, method: out?.method ?? null, doc_pages: out?.doc_pages ?? null, read_pages: out?.read_pages ?? null, used: ok,
+        container: out?.measured ?? null, error: ok ? null : String(out?.error ?? "not used").slice(0, 200) } }, p_by: WORKER }).catch(() => null);
+      return ok ? out.pdfPages : null;
+    };
+    // s1497 (Platform Admin 1 Dec 2026 07:29, UCOL): the container's positioned pages are kept beside the stored copy, named by the SHA-256 of the
+    // stored bytes, so a read sent back to the queue for time (s1494) is read again from those same pages instead of waking the container again
+    // (a cold start took 76.7 s of the 110 s call on 30 Nov). A kept file is used only when its recorded hash equals the stored bytes' hash; the
+    // pages are exactly what the container returned for those bytes, so the read is unchanged. $0: no model, no Firecrawl, no container.
+    const entryPagesKey = (bodySha: string) => `reader-cache/entry-pdf-pages/${bodySha}.json.gz`;  // fixed: content-addressed name of the kept pages
+    const keptEntryPages = async (bytes: Uint8Array): Promise<{ pages: any[] | null; bodySha: string }> => {
+      const bodySha = await sha256(bytes);
+      try {
+        const { data, error } = await c.storage.from("evidence").download(entryPagesKey(bodySha));
+        if (error || !data) return { pages: null, bodySha };
+        const j = JSON.parse(new TextDecoder().decode(new Uint8Array(await new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())));
+        return { pages: j?.source_sha256 === bodySha && Array.isArray(j?.pages) ? j.pages : null, bodySha };
+      } catch { return { pages: null, bodySha } }
+    };
+    const entryPdfPages = async (storagePath: string, bytes: Uint8Array): Promise<{ pages: any[] | null; via: "kept" | "container" | null }> => {
+      const kept = await keptEntryPages(bytes);
+      if (kept.pages) return { pages: kept.pages, via: "kept" };
+      const routed = await burstEntryPages(storagePath, bytes).catch(() => null);
+      if (Array.isArray(routed)) {
+        await c.storage.from("evidence").upload(entryPagesKey(kept.bodySha), await gzip(JSON.stringify({ source_sha256: kept.bodySha, storage_path: storagePath, worker: WORKER, kept_at: new Date().toISOString(), pages: routed })),
+                                                { contentType: "application/gzip", upsert: true }).catch(() => null);
+        return { pages: routed, via: "container" };
+      }
+      return { pages: null, via: null };
+    };
     const robots = new Map<string, Promise<string>>();
     const robotsFor = (u: URL) => { if (!robots.has(u.origin)) robots.set(u.origin, fetch(u.origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(8000) }).then((r) => r.ok ? r.text() : "").catch(() => "")); return robots.get(u.origin)! };
     // direct page read (robots.txt respected); no Firecrawl
@@ -953,7 +1016,7 @@ async function handle(req: Request): Promise<Response> {
     // (header logo image, declared logo, SVG icon, touch icon), type checked from the bytes, size checked, SVG only when it is a plain
     // drawing; stored in provider-assets and attached by the database only when the provider still has no logo. Not found is flagged.
     if (mode === "logo_find") {
-      const next: { items: { provider_id: string; name: string; website: string; country: string }[]; min_pixels: number } = await rpc("svc_logo_find_next", { p_limit: Math.min(Number(body.limit || 0), 40) });
+      const next: { items: { provider_id: string; name: string; website: string; country: string }[]; min_pixels: number; firecrawl_fallback?: boolean } = await rpc("svc_logo_find_next", { p_limit: Math.min(Number(body.limit || 0), 40) });
       const minPx = Number(next?.min_pixels || 0);
       const out: unknown[] = [];
       const privateHost = (h: string) => /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1|\[?f[cd])/i.test(h) || h.endsWith(".local");
@@ -982,22 +1045,35 @@ async function handle(req: Request): Promise<Response> {
           if (Date.now() - t0 > BUDGET_MS) { await record("failed", "run out of time; tried again next run"); return }
           let site: URL; try { site = new URL(/^https?:/i.test(p.website) ? p.website : "https://" + p.website) } catch { await record("not_found", "website address not valid"); return }
           const home = await readDirect(site.origin + "/");
-          if (!home.html) { await record("not_found", `home page not read (${home.status}${home.http ? " " + home.http : ""})`, { page: home.finalUrl }); out.push({ provider_id: p.provider_id, status: "not_found" }); return }
-          const cands = logoCandidates(home.html, home.finalUrl || site.origin + "/", p.name).slice(0, 4);
-          for (const cand of cands) {
-            const img = await getImage(cand.url);
-            if ("error" in img) { tried.push({ url: cand.url, method: cand.method, result: String(img.error) }); continue }
-            const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", img.bytes))).map((x) => x.toString(16).padStart(2, "0")).join("");
-            const ext = img.mime === "image/svg+xml" ? "svg" : img.mime === "image/png" ? "png" : img.mime === "image/webp" ? "webp" : "jpg";
-            const path = `providers/${p.provider_id}/logo/auto/${sha}.${ext}`;
-            const up = await c.storage.from("provider-assets").upload(path, img.bytes, { contentType: img.mime, upsert: true, cacheControl: "31536000" });
-            if (up.error) { tried.push({ url: cand.url, method: cand.method, result: "store failed: " + up.error.message }); continue }
-            tried.push({ url: cand.url, method: cand.method, result: "stored" });
-            const res = await record("found", null, { method: cand.method, path, mime: img.mime, sha, width: img.width, height: img.height, url: img.finalUrl, page: home.finalUrl });
-            out.push({ provider_id: p.provider_id, status: res?.status, method: cand.method, url: img.finalUrl }); return;
+          // v1.0.83 (s1528): the logo candidates of a page, tried in order; the first image that passes the checks is stored
+          const tryCands = async (html: string, pageUrl: string, via: string) => {
+            const cands = logoCandidates(html, pageUrl, p.name).slice(0, 4);
+            for (const cand of cands) {
+              const img = await getImage(cand.url);
+              if ("error" in img) { tried.push({ url: cand.url, method: `${via}:${cand.method}`, result: String(img.error) }); continue }
+              const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", img.bytes))).map((x) => x.toString(16).padStart(2, "0")).join("");
+              const ext = img.mime === "image/svg+xml" ? "svg" : img.mime === "image/png" ? "png" : img.mime === "image/webp" ? "webp" : "jpg";
+              const path = `providers/${p.provider_id}/logo/auto/${sha}.${ext}`;
+              const up = await c.storage.from("provider-assets").upload(path, img.bytes, { contentType: img.mime, upsert: true, cacheControl: "31536000" });
+              if (up.error) { tried.push({ url: cand.url, method: `${via}:${cand.method}`, result: "store failed: " + up.error.message }); continue }
+              tried.push({ url: cand.url, method: `${via}:${cand.method}`, result: "stored" });
+              const res = await record("found", null, { method: via === "direct" ? cand.method : `${cand.method} (firecrawl)`, path, mime: img.mime, sha, width: img.width, height: img.height, url: img.finalUrl, page: pageUrl });
+              out.push({ provider_id: p.provider_id, status: res?.status, method: cand.method, via, url: img.finalUrl }); return { stored: true, count: cands.length };
+            }
+            return { stored: false, count: cands.length };
+          };
+          let direct = { stored: false, count: 0 };
+          if (home.html) { direct = await tryCands(home.html, home.finalUrl || site.origin + "/", "direct"); if (direct.stored) return }
+          // v1.0.83 (s1528): one rendered read through Firecrawl when the direct read gave no usable logo (setting logo.firecrawl_fallback)
+          let fcCount = 0;
+          if (next?.firecrawl_fallback && Date.now() - t0 < BUDGET_MS && (await useFc("logo_find", p.provider_id, site.origin + "/", true))) {
+            const sc = await fcx.scrape({ proxy: FC_PROXY, url: site.origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500 }, { use_case: "site_check", provider_id: p.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out; the home-page read lane (its format profile); the spend purpose is logo_find
+            if (sc.html) { const got = await tryCands(sc.html, sc.finalUrl || site.origin + "/", "firecrawl"); if (got.stored) return; fcCount = got.count }
+            else tried.push({ url: site.origin + "/", method: "firecrawl", result: String(sc.rec?.error || "no page") });
           }
-          await record("not_found", cands.length ? "logo images on the home page could not be used" : "no logo on the home page", { page: home.finalUrl });
-          out.push({ provider_id: p.provider_id, status: "not_found", candidates: cands.length });
+          if (!home.html && !fcCount) { await record("not_found", `home page not read (${home.status}${home.http ? " " + home.http : ""})`, { page: home.finalUrl }); out.push({ provider_id: p.provider_id, status: "not_found" }); return }
+          await record("not_found", direct.count + fcCount ? "logo images on the home page could not be used" : "no logo on the home page", { page: home.finalUrl });
+          out.push({ provider_id: p.provider_id, status: "not_found", candidates: direct.count + fcCount });
         } catch (e) { await record("failed", e instanceof Error ? e.message.slice(0, 200) : String(e)).catch(() => null); out.push({ provider_id: p.provider_id, status: "failed" }) }
       });
       return j({ ok: true, mode, providers: out, ms: Date.now() - t0, workerVersion: WORKER });
@@ -1385,7 +1461,7 @@ async function handle(req: Request): Promise<Response> {
         }
         if (status === "read") {
           const t = titleOf(html) + " " + h1Of(html);
-          facts = { ...scholarshipFacts(html, t, it.name, it.currency || "AUD"), page_title: titleOf(html).slice(0, 200), h1: h1Of(html).slice(0, 200), final_url: finalUrl, extractor: SCH_VERSION, name_check: nc };
+          facts = { ...scholarshipFacts(html, t, it.name, it.currency || null), page_title: titleOf(html).slice(0, 200), h1: h1Of(html).slice(0, 200), final_url: finalUrl, extractor: SCH_VERSION, name_check: nc };
           if (it.url_source === "admitted") { let h = ""; try { h = new URL(it.url).hostname } catch { /* */ } (facts as any).admission = admissionCheck(html, finalUrl, [h, new URL(finalUrl).hostname]) }
           const gz = await gzip(html); sha = await sha256(new TextEncoder().encode(html));
           path = `layer2/AU/scholarships/${it.provider_id}/${it.scholarship_id}/${sha}.html.gz`;
@@ -1998,23 +2074,9 @@ async function handle(req: Request): Promise<Response> {
       return j({ ok: true, mode, workerVersion: WORKER, parser: POLICY_PARSER, docs: docs.length, tally, out });
     }
 
-    if (mode === "provider_facts") {
-      const searches: { provider_id: string; kind: string; query: string }[] = await rpc("svc_provider_facts_search_next", { p_limit: Math.min(Number(body.search_limit || 12), 40) });
-      let found = 0;
-      await pool(searches, 6, async (it) => {
-        if (Date.now() - t0 > BUDGET_MS / 2) { await rpc("svc_provider_facts_search_record", { p_provider_id: it.provider_id, p_kind: it.kind, p_http: 0, p_results: [], p_error: "time budget" }); return }
-        { const g = await useFcWhy("provider_facts_search", it.provider_id, it.query);
-          if (!g.ok) { await rpc("svc_provider_facts_search_record", { p_provider_id: it.provider_id, p_kind: it.kind, p_http: 0, p_results: [], p_error: g.why }); return } }
-        let http = 0, results: { url: string; title: string }[] = [];
-        try {
-          const sr = await fcx.search({ query: it.query, limit: wsNum("search_results_scholarship_discover", 6) }, { use_case: "provider_facts_search", provider_id: it.provider_id }, { timeoutMs: 45000, version: "v1" });  // fixed: API time-out
-          if (fcFailed(sr)) throw new Error(sr.rec.error || "search failed");
-          http = sr.http ?? 0; const d = sr.d;
-          results = Array.isArray(d?.data) ? d.data.map((x: { url?: string; title?: string }) => ({ url: String(x?.url || ""), title: String(x?.title || "") })).filter((x: { url: string }) => x.url) : [];
-        } catch { http = 0 }
-        found += Number(await rpc("svc_provider_facts_search_record", { p_provider_id: it.provider_id, p_kind: it.kind, p_http: http, p_results: results, p_error: null }) || 0);
-      });
-      const docs: { id: string; provider_id: string; kind: string; url: string; country: string; currency: string }[] = await rpc("svc_provider_facts_read_next", { p_limit: Math.min(Number(body.read_limit || 6), 20) });
+    // v1.0.66 (s1365): the provider fact read loop, shared by mode provider_facts (scheduled pick) and provider_facts_read (named sources, on demand)
+    type FactDoc = { id: string; provider_id: string; kind: string; url: string; country: string; currency: string };
+    const readFactDocs = async (docs: FactDoc[]): Promise<Record<string, number>> => {
       const tally: Record<string, number> = {};
       await pool(docs, 4, async (it) => {
         const g = Date.now() - t0 > BUDGET_MS ? { ok: false, why: "time budget" } : await useFcWhy("provider_facts_scrape", it.provider_id, it.url);
@@ -2050,7 +2112,37 @@ async function handle(req: Request): Promise<Response> {
           tally.failed = (tally.failed || 0) + 1;
         }
       });
+      return tally;
+    };
+    if (mode === "provider_facts") {
+      const searches: { provider_id: string; kind: string; query: string }[] = await rpc("svc_provider_facts_search_next", { p_limit: Math.min(Number(body.search_limit || 12), 40) });
+      let found = 0;
+      await pool(searches, 6, async (it) => {
+        if (Date.now() - t0 > BUDGET_MS / 2) { await rpc("svc_provider_facts_search_record", { p_provider_id: it.provider_id, p_kind: it.kind, p_http: 0, p_results: [], p_error: "time budget" }); return }
+        { const g = await useFcWhy("provider_facts_search", it.provider_id, it.query);
+          if (!g.ok) { await rpc("svc_provider_facts_search_record", { p_provider_id: it.provider_id, p_kind: it.kind, p_http: 0, p_results: [], p_error: g.why }); return } }
+        let http = 0, results: { url: string; title: string }[] = [];
+        try {
+          const sr = await fcx.search({ query: it.query, limit: wsNum("search_results_scholarship_discover", 6) }, { use_case: "provider_facts_search", provider_id: it.provider_id }, { timeoutMs: 45000, version: "v1" });  // fixed: API time-out
+          if (fcFailed(sr)) throw new Error(sr.rec.error || "search failed");
+          http = sr.http ?? 0; const d = sr.d;
+          results = Array.isArray(d?.data) ? d.data.map((x: { url?: string; title?: string }) => ({ url: String(x?.url || ""), title: String(x?.title || "") })).filter((x: { url: string }) => x.url) : [];
+        } catch { http = 0 }
+        found += Number(await rpc("svc_provider_facts_search_record", { p_provider_id: it.provider_id, p_kind: it.kind, p_http: http, p_results: results, p_error: null }) || 0);
+      });
+      const docs: FactDoc[] = await rpc("svc_provider_facts_read_next", { p_limit: Math.min(Number(body.read_limit || 6), 20) });
+      const tally = await readFactDocs(docs);
       return j({ ok: true, mode, workerVersion: VERSION, searched: searches.length, sources_found: found, read: docs.length, tally, ms: Date.now() - t0 });
+    }
+    // v1.0.66 (s1365): read only the named provider fact sources (for example a next-year calendar added with admin_provider_central_page);
+    // no discovery search. Each read still needs an open on-demand request covering the provider (useFcWhy), and the database claim keeps
+    // read_next's rules (svc_provider_facts_read_ids_v1). At most 20 sources a call, as mode provider_facts reads.
+    if (mode === "provider_facts_read") {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map((x: unknown) => String(x)).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 20);  // fixed: per-call cap, as read_limit
+      if (!ids.length) return j({ ok: false, mode, workerVersion: VERSION, error: "ids required" }, 400);
+      const docs: FactDoc[] = await rpc("svc_provider_facts_read_ids_v1", { p_ids: ids });
+      const tally = await readFactDocs(docs);
+      return j({ ok: true, mode, workerVersion: VERSION, asked: ids.length, read: docs.length, tally, ms: Date.now() - t0 });
     }
 
     // v0.8.0: scholarship discovery. Phase discover: a provider's own scholarship pages from its site maps (and a
@@ -2116,7 +2208,7 @@ async function handle(req: Request): Promise<Response> {
           if (pg.status === "read") {
             let host = ""; try { host = new URL(/^https?:/i.test(it.site) ? it.site : "https://" + it.site).hostname } catch { /* */ }
             const adm = admissionCheck(pg.html, pg.finalUrl, [host, ...(it.hosts || [])]);
-            facts = { ...scholarshipFacts(pg.html, titleOf(pg.html) + " " + h1Of(pg.html), adm.name || "", it.currency || "AUD"), page_title: titleOf(pg.html).slice(0, 200), h1: h1Of(pg.html).slice(0, 200), final_url: pg.finalUrl, extractor: SCH_VERSION, admission: adm };
+            facts = { ...scholarshipFacts(pg.html, titleOf(pg.html) + " " + h1Of(pg.html), adm.name || "", it.currency || null), page_title: titleOf(pg.html).slice(0, 200), h1: h1Of(pg.html).slice(0, 200), final_url: pg.finalUrl, extractor: SCH_VERSION, admission: adm };
           }
           // v0.19.2 (Platform Admin bugs 11/10-5, Fix 2): every page read keeps a stored copy (refused and too-thin pages too), so
           // each decision can be checked later; a page that would be admitted without its copy is not admitted
@@ -2201,6 +2293,26 @@ async function handle(req: Request): Promise<Response> {
       const out: unknown[] = [];
       const maxPages = wsNum("scholarship.listing_pages_max", 10), maxItems = wsNum("scholarship.listing_items_max", 80);
       const labelOpts = { labels: wsNum("scholarship.label_sections_on", 0) > 0 };  // s1037: label-and-tier award sections (a setting, G2)
+      // s1304 (reader lifecycle, scholarships): sample listing pages of proposed reader configurations are read from their stored copy only (no fetch,
+      // no model, no write): the existing listing readers with the provider's hosts, then with the hosts the page links its awards to; the database
+      // decides. An active configuration adds its qualified hosts to the provider's hosts for the read below.
+      const qsch: any[] = ((await rpc("svc_reader_qualify_sch_next", { p_limit: Math.min(Number(body.limit || 6), wsNum("scholarship.listing_max", 20)) }).catch(() => [])) || []) as any[];
+      for (const q of qsch) {
+        let res: Record<string, unknown> = {};
+        try {
+          const { data, error } = await c.storage.from("evidence").download(String(q.storage_path || "")); if (error || !data) throw Error(error?.message || "missing stored copy");
+          const b = new Uint8Array(await data.arrayBuffer());
+          const html = b[0] === 0x1f && b[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(b);
+          const base = String(q.url || ""), hosts = (q.hosts || []) as string[];
+          const n0 = scholarshipListing(html, base, hosts, maxItems).length + awardSections(html, base, labelOpts).length;
+          const cand = (q.config?.hosts_add as string[] | undefined)?.length ? q.config.hosts_add as string[] : listingCandidateHosts(html, base, hosts);
+          const after = scholarshipListing(html, base, [...hosts, ...cand], maxItems);
+          res = { items_before: n0, items_after: after.length + awardSections(html, base, labelOpts).length, hosts_added: cand, sample: after.slice(0, 5).map((x) => x.name) };
+        } catch (e) { res = { error: (e instanceof Error ? e.message : String(e)).slice(0, 300) } }
+        await rpc("svc_reader_qualify_sch_record", { p_version: q.qualify_version_id, p_listing: q.listing_id, p_result: res }).catch(() => null);
+      }
+      const schCfg: Record<string, string[]> = rows.length ? (((await rpc("svc_reader_config_sch_v1", { p_providers: [...new Set(rows.map((r) => r.provider_id))] }).catch(() => ({}))) || {}) as Record<string, string[]>) : {};
+      for (const r of rows) if (schCfg[r.provider_id]?.length) r.hosts = [...(r.hosts || []), ...schCfg[r.provider_id]];
       await pool(rows, 3, async (r) => {
         const items = new Map<string, Record<string, unknown>>();
         let url: string | null = r.next_url || r.url, pages = 0, total: number | null = null, failed = false, lastNew = 0, http: number | null = null, err: string | null = null;
@@ -2293,7 +2405,7 @@ async function handle(req: Request): Promise<Response> {
             if (it.candidate_id) {
               let facts: Record<string, unknown> | null = null;
               if (pg.status === "read") { let host = ""; try { host = new URL(finalUrl).hostname } catch { /* */ } const adm = admissionCheck(html, finalUrl, [host]);
-                facts = { ...scholarshipFacts(html, titleOf(html) + " " + h1Of(html), adm.name || "", it.currency || "AUD"), page_title: titleOf(html).slice(0, 200), h1: h1Of(html).slice(0, 200), final_url: finalUrl, extractor: SCH_VERSION, admission: adm } }
+                facts = { ...scholarshipFacts(html, titleOf(html) + " " + h1Of(html), adm.name || "", it.currency || null), page_title: titleOf(html).slice(0, 200), h1: h1Of(html).slice(0, 200), final_url: finalUrl, extractor: SCH_VERSION, admission: adm } }
               ruleFacts = { read_status: pg.status, facts };
             }
           }
@@ -2872,7 +2984,7 @@ async function handle(req: Request): Promise<Response> {
       const tally: Record<string, number> = {}; let cost = 0;
       await pool(items, 3, async (it) => {
         let usedModel = String(it.model || ""); const rec = async (x: Record<string, unknown>) => { if (isKeyLimit(x.p_error)) return keyRelease("central_ai_queue", [{ id: it.queue_id, cost: x.p_cost }]);  // v1.0.3: back to the queue
-          const res = await rpc("svc_central_ai_record", { p_queue_id: it.queue_id, p_parsed: null, p_cost: 0, p_error: null, ...x }); if (usedModel !== String(it.model || "")) await rpc("svc_ai_model_answered_v1", { p_source: "central_ai_queue", p_source_id: String(it.queue_id), p_model: usedModel }).catch(() => null); return res };
+          const res = await rpc("svc_central_ai_record", { p_queue_id: it.queue_id, p_parsed: null, p_cost: 0, p_error: null, ...noNul(x) }); /* v1.0.72 (s1405): jsonb refuses U+0000; null characters are removed before the record */ if (usedModel !== String(it.model || "")) await rpc("svc_ai_model_answered_v1", { p_source: "central_ai_queue", p_source_id: String(it.queue_id), p_model: usedModel }).catch(() => null); return res };
         if (Date.now() - t0 > BUDGET_MS - 25000) { await rec({ p_error: "time budget" }); return }
         try {
           const md = await storedHtml(it.storage_path);
@@ -3194,19 +3306,34 @@ async function handle(req: Request): Promise<Response> {
       if (!key) return j({ ok: false, mode, fetched: fetchTally, error: "OpenRouter credential unavailable", workerVersion: VERSION }, 503);
       // a stored copy may be gzip (this lane, the provider-facts lane) or plain (older course-page copies)
       const rawHtmlOf = new Map<string, string>();  // s1029: the stored page's own markup, for the HTML_TABLE reader (taken once per run, then dropped)
-      const storedText = async (path: string, mimeType: string | null, pdfMaxPages = 40, nameNumbers = false): Promise<{ text: string; lines: EntryLineSet; manifest: EntryManifest; emptyLines: string[]; pdf?: PdfResult; pdfPages?: any[]; named?: number }> => {
+      const storedText = async (path: string, mimeType: string | null, pdfMaxPages = 40, nameNumbers = false): Promise<{ text: string; lines: EntryLineSet; manifest: EntryManifest; emptyLines: string[]; pdf?: PdfResult; pdfPages?: any[]; named?: number; scopeDiag?: Record<string, unknown> }> => {
         const { data, error } = await c.storage.from("evidence").download(path); if (error || !data) throw Error(error?.message || "missing");
         const b = new Uint8Array(await data.arrayBuffer());
         // v0.50.0 (Step B): a stored PDF is rebuilt from its own drawn rules and proven (pdf.ts) before anything is read; its text is the
         // proven table lines, each cell named by its column header
         if (/pdf/i.test(String(mimeType || "")) || /\.pdf(\.gz)?$/i.test(path)) {
           const raw = b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
-          const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
-          let pages = await pdfPages(doc, OPS, pdfMaxPages), t = pdfTables(pages);
+          // v1.0.63 (s1343): the qualified Cloudflare reader parses the PDF when the gate allows it (its pages beyond this read's cap are left out, so
+          // the table reader below sees exactly what a local read gives); otherwise, or on any failure, the PDF is parsed here as before
+          const ep = await entryPdfPages(path, b).catch(() => ({ pages: null, via: null })), routed = ep.pages;  // s1497: kept pages first, then the container
+          const returned = Array.isArray(routed) ? routed.length : null;  // s1375: pages the container returned, before entry.pdf_max_pages
+          let pages = routed ? routed.filter((q: any) => Number(q?.p) >= 1 && Number(q.p) <= pdfMaxPages) : await (async () => { const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS(); return pdfPages(doc, OPS, pdfMaxPages) })(), t = pdfTables(pages);
           // s1253 (S2-AER, 26 Nov 2026): a document the whole-document read holds is read again on the pages that carry its academic entry tables (entry-pdf-scope.ts) when
           // there are such pages and they are not all of them; only a scope the same proven reader proves is used, so no read that was not held changes (Le Cordon Bleu: a numbered list on page 3 held Tables A and B)
           if (t.status !== "ok") { const sc = entryTablePageScope(pages); if (sc && (sc.first > pages[0].p || sc.last < pages[pages.length - 1].p)) { let sp = pages.filter((q) => q.p >= sc.first && q.p <= sc.last), st = pdfTables(sp); if (st.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; st = pdfTables(sp) } } if (st.status === "ok") { pages = sp; t = { ...st, reason: `scoped to pages ${sc.first}-${sc.last}` } } } }
-          return { text: t.text, lines: Object.assign([] as EntryBandLine[], { forms: t.forms }) as EntryLineSet, manifest: { status: "none", reason: "stored copy is a PDF", heading: "", entries: [], columns: [], footnotes: [] } as EntryManifest, emptyLines: [] as string[], pdf: t, pdfPages: pages };
+          // s1372 (S2-AER, 28 Nov 2026): an untitled prospectus or guide (no "Table X - Academic Entry Requirements" title) still held: the pages that prove an entry table
+          // alone are read together by the same proven reader; a held page next to one keeps the whole document held (entry-pdf-scope.ts entryProvenPageRuns)
+          // s1375 (S2-RM-Design for S2-AER, PC-20261129-0203-DELIVERY): when s1372 does not select, its outcome is recorded in the run's held result (previous_results), so
+          // the next decision rests on evidence, not another read: the pages proven alone, those with entry words, the held page that touched a run, the scoped read's reason
+          // and the pages left out by entry.pdf_max_pages. Diagnostic only: the error text (and its reader template) and every read decision are unchanged.
+          const pagesRead = pages.length, d1372: EntryRunsDiag = {};
+          if (t.status !== "ok") { const pr = entryProvenPageRuns(pages, pdfTables, d1372); if (pr && pr.pages.length < pages.length) { const sp = pages.filter((q) => pr.pages.includes(q.p)), st = pdfTables(sp); if (st.status === "ok") { pages = sp; t = { ...st, reason: `proven entry pages ${pr.runs.map((r) => r.first === r.last ? r.first : `${r.first}-${r.last}`).join(",")}; held pages left out: ${pr.held_left_out.join(",") || "none"}`.slice(0, 300) } } else { d1372.outcome = "scoped_read_held"; d1372.scoped_reason = String(st.reason || "").slice(0, 160) } } else if (pr) { d1372.outcome = "selects_every_page" } }
+          // s1376 (S2-AER, PC-20261129-0501-DELIVERY): still held and the container returned pages beyond entry.pdf_max_pages: the same s1372 selection over all the returned
+          // pages, kept only when it is bounded by the same cap and reaches past it (entry-pdf-scope.ts entryBoundedWindow); no page guessed, no cap raised, no extra fetch
+          const d1376: EntryRunsDiag = {};
+          if (t.status !== "ok" && Array.isArray(routed) && routed.length > pagesRead) { const all = routed.filter((q: any) => Number(q?.p) >= 1), pw = entryBoundedWindow(all, pdfMaxPages, pdfTables, d1376); if (pw) { const sw = all.filter((q: any) => pw.pages.includes(q.p)), sx = pdfTables(sw); if (sx.status === "ok") { pages = sw; t = { ...sx, reason: `bounded window: proven entry pages ${pw.runs.map((r) => r.first === r.last ? r.first : `${r.first}-${r.last}`).join(",")} of ${all.length} returned (cap ${pdfMaxPages})`.slice(0, 300) } } else { d1376.outcome = "window_read_held"; d1376.scoped_reason = String(sx.reason || "").slice(0, 160) } } }
+          const scopeDiag = { pages_via: ep.via, pages_returned: returned, pages_read: pagesRead, page_cap: pdfMaxPages, pages_over_cap: returned === null ? null : Math.max(0, returned - pagesRead), s1372: d1372, s1376: d1376 };
+          return { text: t.text, lines: Object.assign([] as EntryBandLine[], { forms: t.forms }) as EntryLineSet, manifest: { status: "none", reason: "stored copy is a PDF", heading: "", entries: [], columns: [], footnotes: [] } as EntryManifest, emptyLines: [] as string[], pdf: t, pdfPages: pages, scopeDiag };
         }
         const t = b[0] === 0x1f && b[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(b);
         // v0.48.1: tables as whole rows, a merged or blank row label carried down; v0.48.2: with the band each line publishes (entryTables)
@@ -3219,11 +3346,19 @@ async function handle(req: Request): Promise<Response> {
       // v0.48.4 (D2): the country reference list, read once per call when a page under the guard needs it
       let countryList: EntryCountryRef[] | null = null;
       const countryRefs = async () => countryList ??= ((await rpc("svc_entry_country_refs_v1", {})) || []) as EntryCountryRef[];
-      const items: any[] = await rpc("svc_entry_matrix_next", { p_limit: limit });
-      const tally: Record<string, number> = {}; let cost = 0, pdfTaken = 0;
+      // s1303 (reader lifecycle): the database first runs the lifecycle step and leases sample pages of proposed reader configurations (stored copies,
+      // deterministic readers only, no model: det_only); they are read by the same code below and recorded with svc_reader_qualify_record, never proposed
+      const qitems: any[] = ((await rpc("svc_reader_qualify_next", { p_limit: limit }).catch(() => [])) || []) as any[];
+      const items: any[] = [...qitems, ...((await rpc("svc_entry_matrix_next", { p_limit: limit })) || [])];
+      const tally: Record<string, number> = {}; let cost = 0, pdfTaken = 0; const wsAll = ws;
       await pool(items, 2, async (it) => {
-        const rec = (x: Record<string, unknown>) => isKeyLimit(x.p_error) ? keyRelease("entry_matrix_runs", [{ id: it.run_id, cost: x.p_cost }])  // v1.0.3: back to the queue
-          : rpc("svc_entry_matrix_record", { p_run_id: it.run_id, p_result: null, p_cost: 0, p_error: null, ...x });
+        // s1303: a reader configuration is data: overrides of registered reading.entry_* settings (readerSettings) and the country its address names
+        const ws = readerSettings(wsAll, it.reader_config);
+        const mark = (r: unknown) => it.reader_config ? { ...((r && typeof r === "object") ? r as Record<string, unknown> : {}), reader_config: { profile_version_id: it.reader_config.profile_version_id, country_hint: it.reader_config.country_hint ?? null } } : r;
+        const rec = (x: Record<string, unknown>) => it.qualify_version_id
+          ? rpc("svc_reader_qualify_record", { p_version: it.qualify_version_id, p_source: it.source_id, p_result: x.p_result ?? null, p_error: x.p_error ?? null })
+          : isKeyLimit(x.p_error) ? keyRelease("entry_matrix_runs", [{ id: it.run_id, cost: x.p_cost }])  // v1.0.3: back to the queue
+          : rpc("svc_entry_matrix_record", { p_run_id: it.run_id, p_result: null, p_cost: 0, p_error: null, ...x, ...(it.reader_config && (x.p_result || /^held_/.test(String(x.p_error || ""))) ? { p_result: mark(x.p_result) } : {}) });
         if (Date.now() - t0 > BUDGET_MS - 30000) { await rec({ p_error: "time budget" }); return }
         // v0.74.1 (12 Nov 2026, F-AER.08 production verification: UNSW's grid read was stopped by the call's CPU limit after Sydney and UQ in the same call): a call reads
         // at most reading.entry_pdf_per_call stored PDFs; a further PDF goes back to the queue without spending a try (time budget, no cost) for the next call
@@ -3231,6 +3366,8 @@ async function handle(req: Request): Promise<Response> {
         let c1 = 0;
         try {
           const stored = await storedText(it.storage_path, it.mime, Number(it.pdf_max_pages) || 40, it.completeness_required !== true), page = stored.text;
+          // s1303: a configuration whose pages print a generic heading names the page's country from its address (security.reader_country_from_slug_v1)
+          if (it.reader_config?.country_hint && stored.manifest) stored.manifest.heading = `${String(it.reader_config.country_hint)} | ${stored.manifest.heading || ""}`;
           // v0.50.0 (Step B): a PDF whose tables are not proven, or a PDF source without a stored PDF, is held before any AI read, for every
           // provider (not only those under the completeness guard); the reason names the page and the text
           // v0.73.0 (F-AER.08, reading.entry_grid_reader_on): a PDF whose tables have no drawn rules but print one aligned course-by-qualification grid per page
@@ -3238,7 +3375,48 @@ async function handle(req: Request): Promise<Response> {
           const gridAll = stored.pdf && stored.pdfPages && Number(ws["reading.entry_grid_reader_on"]) >= 1 ? pdfGrids2(stored.pdfPages) : null;
           const grid = gridAll && gridAll.status === "ok" && gridAll.tables.length > 0 ? gridAll : null;  const colEarly = stored.pdf && !grid && stored.pdfPages && Number(ws["reading.entry_ruled_grid_reader_on"]) >= 1 ? entryPdfColumnsRead(stored.pdfPages, await countryRefs(), (await qualsP)?.on && Array.isArray((await qualsP).qualifications) ? (await qualsP).qualifications : [], Number(ws["reading.entry_country_aliases_on"]) >= 1 ? entryCountryAliases(ws["reading.entry_country_aliases"]) : {}, { minRows: Number(ws["reading.entry_ruled_grid_min_rows"]) || 5 }) : null;  // s1072: the unruled column reader is tried before the PDF is held
           if (stored.pdf && stored.pdf.status !== "ok" && !grid && !colEarly) {
-            await rec({ p_error: `held_unparsed: PDF ${stored.pdf.reason}${gridAll && gridAll.status !== "ok" ? `; grid ${gridAll.reason}` : ""}`.slice(0, 400), p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, pdf: { status: stored.pdf.status, tables: stored.pdf.tables.length } } });
+            // s1411 (S2-Build, PC-20261130-1406-ALL-LANES, DW-04.N2): native L3. Before the PDF is held, its entry pages (native-l3.ts gate: an entry signal,
+            // no programme or fee table, at most reading.native_l3_max_pages) go to the qualified entry_matrices model with the unchanged entry-matrix prompt
+            // and schema (the text cleaned of hidden content by nativeL3Plan and fenced as untrusted page text), when svc_native_l3_budget_v1 allows it (switch, the platform's day cap, native L3's share). Only rows whose quote, country,
+            // qualification, minimum and value with scale are printed on one line of a sent page are kept; they are recorded on the held run as a GDAM
+            // candidate (result.native_l3) for the registered native caller, which submits it to the governed intake: the verifier proves each quote on
+            // the stored copy, then the matrix writer and Layer 4 decide. Nothing is admitted here. A held_unparsed run is failed, so it is never paid for again.
+            let nl3: Record<string, unknown> | null = null;
+            if (!it.qualify_version_id && !it.det_only && it.model && Array.isArray(stored.pdfPages) && stored.pdfPages.length) {
+              try {
+                const bud = await rpc("svc_native_l3_budget_v1", {});
+                const plan = nativeL3Plan(stored.pdfPages as any, Number(bud?.max_pages) || 6, nativeL3Countries(await countryRefs()), Number(bud?.min_table_lines) || 0);  // s1415: entry-table pages only
+                nl3 = { plan: plan.reason, pages: plan.pages, country_pages: plan.country_pages ?? null, budget: { on: bud?.on === true, room_usd: bud?.room_usd ?? null } };
+                if (plan.send && bud?.on === true && Date.now() - t0 >= BUDGET_MS - 60000) {  // s1494: no minute left for the read: back to the queue (no try spent), never held unread
+                  // explicit, retryable deferral: the run goes back to the queue (state queued, lease released, no try spent when nothing was spent), and the
+                  // run history keeps why; it is never held unread. The reader runs as a Supabase Edge Function: there is no container binding to hand it to.
+                  await rec({ p_error: "time budget", p_cost: c1, p_result: { deferred: "deferred_budget_headroom", code: "WORKER_HEADROOM_LT_60S", remaining_ms: Math.max(0, BUDGET_MS - (Date.now() - t0)), min_headroom_ms: 60000, worker: WORKER, native_l3_read: { ...nl3, deferred: "deferred_budget_headroom" } } });
+                  tally.native_l3_later = (tally.native_l3_later || 0) + 1; return;
+                }
+                if (plan.send && bud?.on === true && Date.now() - t0 < BUDGET_MS - 60000) {  // fixed: leave a minute of the call for the read and the record
+                  const r = await cascadeFetch(fetch, { models: it.models, deadline: t0 + BUDGET_MS - 30000, service: "entry_matrices", source: "native_l3", source_id: it.run_id }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+                    body: JSON.stringify(entryMatrixRequest(it.model, { provider: it.provider || "", url: it.url, text: fenceUntrusted("page text", plan.text), note: NATIVE_L3_NOTE }, Number(it.max_tokens) || 8000)), signal: AbortSignal.timeout(ENTRY_FIRST_MODEL_TIMEOUT_MS) });
+                  const d = await r.json().catch(() => null);
+                  c1 += Number(d?.usage?.cost || 0);
+                  if (!r.ok || !d) throw Error(`HTTP ${r.status}`);
+                  if (d?.model && !String(d.model).startsWith(sentModel(d, it.model))) throw Error(`returned model ${d.model}, not ${sentModel(d, it.model)}`);
+                  if (d?.choices?.[0]?.finish_reason === "length") throw Error("output_truncated");
+                  const fin = nativeL3Finish({ provider_id: it.provider_id, source_url: it.url, content_hash: String(it.content_hash || "") }, stored.pdfPages as any, plan,
+                                             JSON.parse(String(d?.choices?.[0]?.message?.content || "{}")), nativeL3Countries(await countryRefs()));
+                  nl3 = { ...nl3, model: sentModel(d, it.model), answered: fin.answered, kept: fin.kept, dropped: fin.dropped, held_band: fin.held_band.map((h) => ({ reason: h.reason, country_code: h.row.country_code, quote: h.row.quote.slice(0, 160) })), cost_usd: c1 };
+                  const nLine = (fin.candidate.facts.rows as unknown[]).length, nBand = (fin.band.facts.rows as unknown[]).length;
+                  if (nLine + nBand > 0) {  // band: rows whose country is on another line of the ruled row (submitted by the caller once the adapter reads it, s1414)
+                    await rec({ p_error: `held_unparsed: native L3 candidate: ${nLine} rows printed on their line, ${nBand} on their ruled row; submitted to the governed intake (PDF ${stored.pdf.reason})`.slice(0, 400),
+                                p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, reader: NATIVE_L3_VERSION, native_l3: fin.candidate, native_l3_band: fin.band, native_l3_read: nl3, pdf_scope: stored.scopeDiag },
+                                p_cost: c1 });
+                    tally.native_l3_candidate = (tally.native_l3_candidate || 0) + 1; return;
+                  }
+                }
+              } catch (e) { nl3 = { ...(nl3 || {}), error: String(e instanceof Error ? e.message : e).slice(0, 200), cost_usd: c1 } }
+            }
+            const heldWhy = `held_unparsed: PDF ${stored.pdf.reason}${gridAll && gridAll.status !== "ok" ? `; grid ${gridAll.reason}` : ""}`.slice(0, 400);
+            if (nl3) await rec({ p_error: heldWhy, p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, pdf: { status: stored.pdf.status, tables: stored.pdf.tables.length }, pdf_scope: stored.scopeDiag, native_l3_read: nl3 }, p_cost: c1 });  // s1411: what native L3 did, and what it cost
+            else await rec({ p_error: `held_unparsed: PDF ${stored.pdf.reason}${gridAll && gridAll.status !== "ok" ? `; grid ${gridAll.reason}` : ""}`.slice(0, 400), p_result: { rows: [], dropped: [], completeness: { status: "unparsed", reason: stored.pdf.reason }, worker: WORKER, prompt_version: ENTRY_PROMPT_VERSION, page_basis: PDF_METHOD, pdf: { status: stored.pdf.status, tables: stored.pdf.tables.length }, pdf_scope: stored.scopeDiag } });
             tally.held_unparsed = (tally.held_unparsed || 0) + 1; return;
           }
           // v0.80.0: a refused PDF's Firecrawl text (stored as text/markdown by the fetch fallback above) is read as text; any other non-PDF copy of a PDF is held
@@ -4053,6 +4231,168 @@ async function handle(req: Request): Promise<Response> {
     // v0.14.1: read chosen pages with chosen Firecrawl options (Platform Admin test of read settings and university
     // adapters). Nothing is recorded on a course: only the call log and this reply.
     // v0.15.0 (Decision 253): university adapters, tried and applied on stored pages (no Firecrawl credits).
+    // v1.0.60 (s1321): structured candidates (pipeline.structured_intake_items) are proved on the platform's own stored copies: each submitted
+    // quote must be printed on the stored copy of the page it names (intake.ts, exact characters, white space left out). The stored copy is reused;
+    // a page with none inside the freshness period is read once directly (robots.txt respected, no Firecrawl, no model, $0) and stored as evidence.
+    // The database leases the items and decides (security.structured_intake_record_v1).
+    // s1501 (S1-Build, Platform Admin 1 Dec 2026 12:06 AEDT, option b): native module native-l3-course-page, on demand for one course. The course's stored
+    // page (CRICOS-proved binding) names its entry-requirements page by a link on its own site; that page is read once directly (robots.txt, $0, no
+    // Firecrawl) and stored as evidence; the production course-entry reader (prompt course-entry-v1, the route course_entry_requirements, provider data
+    // collection denied, pinned model) reads it within svc_native_l3_budget_v1; the rows, each quote proved on that text, go to the database, whose
+    // registered caller submits them through security.native_intake_submit_v1. Nothing is admitted here: the intake verifier and Layer 4 decide.
+    if (mode === "native_l3_course_read") {
+      const tg: any = await rpc("svc_native_l3_course_target_v1", { p_course: String(body.course_id || "") });
+      if (!tg?.ok) return j({ ok: false, mode, error: tg?.error || "no target", worker: WORKER });
+      const bud: any = await rpc("svc_native_l3_budget_v1", {});
+      if (bud?.on !== true || !(Number(bud?.room_usd) > 0)) return j({ ok: false, mode, held: "HELD:BUDGET_GATE", budget: bud, worker: WORKER });
+      const route: any = tg.route || {};
+      if (route.held || !route.model) return j({ ok: false, mode, held: "HELD:ROUTE", route: { held_reason: route.held_reason ?? null }, worker: WORKER });
+      let key = Deno.env.get("OPENROUTER_API_KEY") || "";
+      if (!key) { const prof = await rpc("layer3_routing_profile_service", { p_code: AI_MATCH_PROFILE }); const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof?.id }); key = typeof data === "string" ? data : "" }
+      if (!key) return j({ ok: false, mode, error: "OpenRouter credential unavailable", worker: WORKER }, 503);
+      const page0 = await readEvidenceCopy(c, String(tg.page.storage_path));
+      const codeQuote = codeLineOf(htmlToText(page0), String(tg.course_code || ""));
+      const record = (a: Record<string, unknown>) => rpc("svc_native_l3_course_read_v1", { p_args: { course_id: tg.course_id, course_page_evidence_id: tg.page.evidence_id, worker: WORKER, reader: NATIVE_COURSE_VERSION, code_quote: codeQuote, ...a } });
+      const link = entryLinkOf(page0, String(tg.page.source_url));
+      if (!link) return j({ ok: true, mode, result: await record({ status: "no_rows", read_url: tg.page.source_url, note: "the course page names no entry-requirements page on its own site" }), worker: WORKER });
+      // s1503 (Charter Tier 1: the stored artifact first): a copy of the linked page held within aer.stale_source_days is read; only with none is the
+      // page read once directly ($0, robots.txt) and stored
+      const held: any = await rpc("svc_native_l3_course_stored_v1", { p_url: link });
+      let html = "", finalUrl = link, sha = "", ev: any = null;
+      if (held?.evidence_id && held?.storage_path) {
+        try { html = await readEvidenceCopy(c, String(held.storage_path)); finalUrl = String(held.source_url); sha = String(held.content_hash); ev = { evidence_id: held.evidence_id } } catch { html = "" }
+      }
+      if (!html) {
+        const d = await readDirect(link);
+        if (d.status !== "read" || !d.html) return j({ ok: true, mode, result: await record({ status: "refused", read_url: link, note: `direct read: ${d.status} (HTTP ${d.http ?? "none"})` }), worker: WORKER });
+        const bytes = new TextEncoder().encode(d.html), path = `layer2/native/${tg.provider_id}/${await sha256(bytes)}.html.gz`;
+        finalUrl = String(d.finalUrl || link); sha = path.slice(path.lastIndexOf("/") + 1, -8); html = d.html;
+        const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
+        if (up.error) return j({ ok: false, mode, error: "storage: " + up.error.message, worker: WORKER });
+        ev = await rpc("svc_native_l3_course_store_v1", { p_course: tg.course_id, p_url: finalUrl, p_storage_path: path, p_sha: sha, p_http: d.http });
+      }
+      const stripped = stripHiddenContent(html).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
+      const di = pageDataItems(stripped), text = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
+      const ov = Number(ws["enrich.course_entry_slice_overlap_chars"]), maxTok = wsNum("enrich.course_entry_max_tokens", 8000);
+      const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6) };  // fixed: the quote column's length, as entryRead
+      const plan = courseEntryPlan(text, { pageChars: Number(tg.page_chars) || 100000, sliceChars: wsNum("enrich.course_entry_slice_chars", 12000), maxSlices: Math.min(wsNum("enrich.course_entry_max_slices", 10), Number(bud?.max_pages) || 6),
+        overlapChars: Number.isFinite(ov) && ov >= 0 ? ov : 600 });
+      if (!plan.ok) return j({ ok: true, mode, result: await record({ status: "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha, note: `plan: ${plan.reason}` }), worker: WORKER });
+      const n = plan.slices.length, outcomes: (CourseSliceOutcome | undefined)[] = new Array(n); let cost = 0, model = String(route.model);
+      for (const s of plan.slices) {
+        if (Date.now() - t0 > BUDGET_MS - 30000) { outcomes[s.index] = { index: s.index, ok: false, error: `time budget before slice ${s.index + 1} of ${n}`, cost: 0 }; continue }  // fixed: leave time to record
+        try {
+          const r = await cascadeFetch(fetch, { models: route.models, deadline: t0 + BUDGET_MS - 25000, service: "course_entry_requirements", source: "native_l3", source_id: `${tg.course_id}:${s.index}` }, "https://openrouter.ai/api/v1/chat/completions",
+            { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(courseEntryRequest(model, courseEntryUser(String(tg.provider_name || ""), String(tg.title || ""), s, n, plan.page_chars), maxTok)), signal: AbortSignal.timeout(90000) });  // fixed: API time-out of one call
+          const a: any = await r.json().catch(() => ({})), c1 = Number(a?.usage?.cost || 0); cost += c1; if (a?.model) model = sentModel(a, model);
+          if (!r.ok) { outcomes[s.index] = { index: s.index, ok: false, error: `HTTP ${r.status}`, cost: c1 }; continue }
+          const ans = courseEntryAnswer(a, s.index, n);
+          if (!ans.ok) { outcomes[s.index] = { index: s.index, ok: false, error: ans.error, cost: c1 }; continue }
+          const sr = courseEntrySliceRows(ans.a, s.text, qo); outcomes[s.index] = { index: s.index, ok: true, rows: sr.rows, dropped: sr.dropped, cost: c1 };
+        } catch (e) { outcomes[s.index] = { index: s.index, ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 160), cost: 0 } }
+      }
+      const merged: any = courseEntryMerge(plan.slices, outcomes, plan.page_chars);
+      const result = await record({ status: merged.complete && merged.rows.length ? "read" : merged.complete ? "no_rows" : "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha,
+        model, prompt_version: COURSE_ENTRY_PROMPT_VERSION, rows: merged.rows, dropped: merged.dropped, complete: merged.complete, cost_usd: cost, note: merged.reason ?? null });
+      return j({ ok: true, mode, link, rows: merged.rows.length, complete: merged.complete, cost_usd: cost, result, worker: WORKER });
+    }
+    if (mode === "intake_verify") {
+      const lease = await rpc("svc_structured_intake_v1", { p_action: "next", p_args: {}, p_by: WORKER });
+      const items: any[] = Array.isArray(lease?.items) ? lease.items : [];
+      const copies = new Map<string, string>();
+      const fetched = new Map<string, any>();
+      const out: unknown[] = [];
+      for (const it of items) {
+        if (Date.now() - t0 > BUDGET_MS) break;  // the item stays leased and is leased again after the lease timer
+        const proofs: unknown[] = [];
+        for (const p of (Array.isArray(it.proofs) ? it.proofs : [])) {
+          // s1414 (S2-Build, PC-20261130-1406-ALL-LANES: no newest-copy substitution): a proof that names its stored copy (sha256) is proved on exactly that
+          // copy or not at all. The lease gives only the copy with that content hash; with none, the page is never read directly here (a direct read makes a
+          // new copy, the substitution this prevents), and a copy whose hash differs is refused as a second check.
+          if (p.sha256 && !p.storage_path) { proofs.push({ i: p.i, found: false, reason: "named_copy_not_held" }); continue }
+          if (p.sha256 && p.content_hash && String(p.content_hash) !== String(p.sha256)) { proofs.push({ i: p.i, found: false, reason: "stored_copy_hash_differs" }); continue }
+          if (!p.storage_path && !(Number(lease?.fetch_on) >= 1 && /^https:\/\//.test(String(p.url || "")))) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy" }); continue }
+          try {
+            // no stored copy inside the freshness period: one plain read of the page (robots.txt respected, no Firecrawl, $0), once per address in
+            // this call, stored as evidence and registered by the database; later candidates on the same page reuse it
+            if (!p.storage_path) {
+              let f = fetched.get(p.url);
+              if (f === undefined) {
+                const d = await readDirect(p.url);
+                if (d.status !== "read" || !d.html) f = { error: d.status, http: d.http };
+                else {
+                  const bytes = new TextEncoder().encode(d.html), sha = await sha256(bytes), path = `layer2/intake/${it.provider_id}/${sha}.html.gz`;
+                  const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
+                  if (up.error) f = { error: "storage: " + up.error.message, http: d.http };
+                  else f = { ...(await rpc("svc_structured_intake_v1", { p_action: "store", p_args: { item_id: it.item_id, url: p.url, final_url: d.finalUrl, storage_path: path, sha256: sha, http: d.http, mime: "text/html" }, p_by: WORKER })), storage_path: path };
+                }
+                fetched.set(p.url, f);
+              }
+              if (!f?.evidence_id) { proofs.push({ i: p.i, found: false, reason: "no_stored_copy", fetch: f?.error || "not_stored", http: f?.http ?? null }); continue }
+              p.storage_path = f.storage_path; p.evidence_id = f.evidence_id; p.mime = "text/html";
+            }
+            // s1413: pages the item's proofs on this stored copy name by locator beyond pdf_max_pages (at most pdf_locator_pages_max)
+            const extra = isPdfCopy(p.mime, p.storage_path)
+              ? pdfExtraPages((it.proofs || []).filter((x: any) => x.storage_path === p.storage_path).map((x: any) => x.locator), Number(lease?.pdf_max_pages) || 40, Number(lease?.pdf_locator_pages_max) || 0)
+              : [];
+            const copyKey = extra.length ? `${p.storage_path}#${extra.join(",")}` : p.storage_path;
+            let page = copies.get(copyKey);
+            if (page === undefined) {
+              const { data, error } = await c.storage.from("evidence").download(p.storage_path); if (error || !data) throw Error(error?.message || "missing");
+              const b = new Uint8Array(await data.arrayBuffer());
+              const raw = b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
+              let text: string;
+              if (isPdfCopy(p.mime, p.storage_path)) { const doc = await getDocumentProxy(raw); text = await pdfPlainText(doc, Number(lease?.pdf_max_pages) || 40, extra) }
+              else { const t = new TextDecoder().decode(raw); text = /<\w+[\s>]/.test(t.slice(0, 2000)) ? htmlToText(t) : t }
+              page = foldText(text); copies.set(copyKey, page);
+            }
+            const q = quoteOnPage(page, String(p.quote || ""), Number(lease?.min_quote_chars) || 8);
+            proofs.push({ i: p.i, evidence_id: p.evidence_id, found: q.found, reason: q.reason });
+          } catch (e) { proofs.push({ i: p.i, evidence_id: p.evidence_id, found: false, reason: "stored_copy_unreadable", error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }) }
+        }
+        try { out.push(await rpc("svc_structured_intake_v1", { p_action: "record", p_args: { item_id: it.item_id, proofs, verifier: INTAKE_VERIFY }, p_by: WORKER })) }
+        catch (e) { out.push({ item_id: it.item_id, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }
+      }
+      return j({ ok: true, mode, verifier: INTAKE_VERIFY, leased: items.length, results: out, worker: WORKER });
+    }
+    // v1.0.61 (s1324): one burst read on the isolated Cloudflare reader, started by hand (benchmark), after the platform's gate
+    if (mode === "burst_read") {
+      // v1.0.82 (s1512): a domain read names its domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes); the gate
+      // checks that domain's switch and yield breaker. With no domain it is a hand-started benchmark read, as before.
+      const dom = String(body.domain || "").trim();
+      const g = await rpc("svc_cloudflare_reader_v1", { p_action: "gate", p_args: dom ? { evidence_id: String(body.evidence_id || ""), route: dom } : { evidence_id: String(body.evidence_id || "") }, p_by: WORKER + (dom ? " " + dom : "") });
+      if (!g?.ok) return j({ ok: false, mode, held: g?.held || "HELD:GATE", reason: g?.reason || null, worker: WORKER });
+      const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+      const finish = async (http: number, wall: number | null, result: Record<string, unknown>) => { await rpc("svc_cloudflare_reader_v1", { p_action: "record", p_args: { run_id: g.run_id, http, wall_ms: wall, result }, p_by: WORKER }).catch(() => null) };
+      if (!/^https:\/\//.test(base) || key.length < 32) { await finish(0, null, { error: "not_configured" }); return j({ ok: false, mode, held: "HELD:NOT_CONFIGURED", worker: WORKER }) }
+      const { data, error } = await c.storage.from("evidence").download(g.storage_path);
+      if (error || !data) { await finish(0, null, { error: "stored copy unreadable" }); return j({ ok: false, mode, error: "stored copy unreadable", worker: WORKER }) }
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      const bodySha = await sha256(bytes), rid = crypto.randomUUID(), ts = Math.floor(Date.now() / 1000);
+      const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(["POST", "/process", rid, String(ts), g.slot, bodySha].join("\n"))))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      const t1 = Date.now(); let http = 0, out: any = null;
+      try {
+        const r = await fetch(base.replace(/\/+$/, "") + "/process", { method: "POST", body: bytes, signal: AbortSignal.timeout(300000),  // fixed: API time-out of one burst read
+          headers: { "content-type": "application/octet-stream", "x-ss-request-id": rid, "x-ss-ts": String(ts), "x-ss-slot": g.slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig, "x-ss-source-sha256": g.content_hash } });
+        http = r.status; const t = await r.text(); try { out = JSON.parse(t) } catch { out = { error: t.slice(0, 200) } }
+      } catch (e) { out = { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }
+      const wall = Date.now() - t1;
+      const summary = { request_id: rid, slot: g.slot, stored_bytes: bytes.length, source_sha256_match: out?.source_sha256 === g.content_hash, method: out?.method ?? null,
+        doc_pages: out?.doc_pages ?? null, read_pages: out?.read_pages ?? null, pdf_status: out?.pdf?.status ?? null, pdf_reason: String(out?.pdf?.reason ?? "").slice(0, 200),
+        tables: Array.isArray(out?.pdf?.tables) ? out.pdf.tables.length : null, table_rows: Array.isArray(out?.pdf?.tables) ? out.pdf.tables.reduce((a: number, t: any) => a + (Number(t.rows) || 0), 0) : null,
+        text_chars: typeof out?.pdf?.text === "string" ? out.pdf.text.length : null, container: out?.measured ?? null, error: out?.ok === false ? String(out?.error || "") : (out?.error ?? null) };
+      // v1.0.82 (s1512): the container's positioned pages are kept beside the stored copy under the content-addressed name the entry reader
+      // already uses (s1497), so the domain's own reader takes them from there instead of waking the container again; only when the hash matches.
+      let pagesKey: string | null = null;
+      if (http === 200 && out?.ok === true && out?.source_sha256 === g.content_hash && Array.isArray(out?.pdfPages)) {
+        const up = await c.storage.from("evidence").upload(entryPagesKey(bodySha), await gzip(JSON.stringify({ source_sha256: bodySha, storage_path: g.storage_path, worker: WORKER, domain: dom || null, kept_at: new Date().toISOString(), pages: out.pdfPages })),
+                                                         { contentType: "application/gzip", upsert: true }).catch(() => null);
+        if (up && !up.error) pagesKey = entryPagesKey(bodySha);
+      }
+      await finish(http, wall, { ...summary, domain: dom || null, pages_key: pagesKey });
+      return j({ ok: http >= 200 && http < 300, mode, http, wall_ms: wall, run_id: g.run_id, domain: dom || null, pages_key: pagesKey, summary, worker: WORKER });
+    }
     if (mode === "adapter_preview") {
       const n = await rpc("svc_adapter_preview_next", { p_preview_id: String(body.preview_id || "") });
       if (!n) return j({ error: "unknown preview", worker: WORKER }, 404);
@@ -4956,6 +5296,21 @@ async function handle(req: Request): Promise<Response> {
         } catch (e) { pages.push({ fact_source_id: it.fact_source_id, provider_id: it.provider_id, evidence_id: it.evidence_id, error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }) }
       });
       return j({ ok: true, mode, extractor: ELR_CENTRAL_VERSION, pages, ms: Date.now() - t0, worker: WORKER, workerVersion: VERSION });
+    }
+    // s1298 (S1-Build, design #1271 Phase B): read-only audience and identity signals of stored course pages (no model, no fetch, no write)
+    if (mode === "audience_inspect") {
+      const ids = (Array.isArray(body.course_ids) ? body.course_ids : []).slice(0, 20);  // fixed: diagnostic batch cap
+      const rows: { course_id: string; course_code: string | null; url: string | null; storage_path: string | null; evidence_id: string | null; captured_at: string | null }[] =
+        await rpc("svc_audience_inspect_paths_v1", { p_course_ids: ids });
+      const out: unknown[] = [];
+      for (const r of rows || []) {
+        try {
+          if (!r.storage_path) { out.push({ course_id: r.course_id, url: r.url, error: "no stored copy" }); continue }
+          const html = await readEvidenceCopy(c, String(r.storage_path));
+          out.push({ course_id: r.course_id, url: r.url, evidence_id: r.evidence_id, captured_at: r.captured_at, ...audienceSignals(html, r.course_code) });
+        } catch (e) { out.push({ course_id: r.course_id, url: r.url, error: (e instanceof Error ? e.message : String(e)).slice(0, 200) }) }
+      }
+      return j({ ok: true, mode, pages: out, worker: WORKER, workerVersion: VERSION });
     }
     if (mode === "page_text") {
       const next = await rpc("svc_page_text_next_v1", { p_limit: Math.max(1, Math.floor(Number(body.limit) || 1)) });

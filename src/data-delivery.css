@@ -126,3 +126,5 @@
   .dd .pim-domain{flex-direction:row;justify-content:flex-end}
   .dd .dd-pim a{min-height:44px;display:inline-flex;align-items:center}
 }
+/* CF-247 s1388: governed data admission (GDAM) block; long producer, batch and extractor names wrap inside their cell on any width */
+.dd [data-dd-gdam] td,.dd [data-dd-gdam] p{overflow-wrap:anywhere}

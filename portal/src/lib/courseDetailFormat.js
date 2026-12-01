@@ -1,4 +1,5 @@
 import { money, dateText, durationText, NOT_RECORDED } from './format.js'
+import { zoneDay } from './time.js'
 
 // Pure formatting for the Course details panel and the Entry Requirements screen (no network, so a spec can load it). They read what the platform holds, through portal_course_detail_v1 and
 // portal_aer_list_v1 (s1214). Nothing is calculated here: fee lines are shown as recorded and never added together, and
@@ -13,12 +14,21 @@ export const ENTRY_KIND = {
 const words = s => String(s || '').replace(/[_-]+/g, ' ').trim()
 const sentence = s => { const t = words(s); return t ? t.charAt(0).toUpperCase() + t.slice(1) : '' }
 
-export const feeLabel = f => {
+// s1355: a registered fee is labelled with the course's own register (CRICOS, NZQA, MTCU ... from `regulator.label`), never a fixed one. With no register the label says "registered" only.
+export const feeLabel = (f, regulator) => {
+  const reg = regulator && regulator.label ? ` (${regulator.label})` : ''
   if (f.fee_type === 'provider_current_tuition') return /total/i.test(f.basis || '') ? 'Tuition for the whole course (provider, indicative)' : 'Tuition per year (provider)'
-  if (f.fee_type === 'tuition') return 'Registered tuition for the whole course (CRICOS)'
-  if (f.fee_type === 'non_tuition') return 'Non-tuition fees for the whole course (CRICOS)'
-  if (f.fee_type === 'estimated_total_course_cost') return 'Estimated total course cost (CRICOS)'
+  if (f.fee_type === 'tuition') return `Registered tuition for the whole course${reg}`
+  if (f.fee_type === 'non_tuition') return `Non-tuition fees for the whole course${reg}`
+  if (f.fee_type === 'estimated_total_course_cost') return `Estimated total course cost${reg}`
   return sentence(f.fee_type) || 'Fee'
+}
+// s1356: "Lowest per year" compares annual fees only when every fee is in one currency; amounts in different currencies are never ranked against each other (no conversion is held).
+export function lowestAnnualFee(fees) {
+  const held = (fees || []).filter(f => f && Number(f.per_year) > 0)
+  if (held.length < 2) return null
+  const cur = new Set(held.map(f => String(f.currency || '').toUpperCase()))
+  return cur.size === 1 ? Math.min(...held.map(f => Number(f.per_year))) : null
 }
 export const feeIsAnnual = f => f.fee_type === 'provider_current_tuition' && !/total/i.test(f.basis || '')
 export const feeAmount = f => money(f.amount, f.currency) || NOT_RECORDED
@@ -42,11 +52,38 @@ export function englishLine(e) {
 export function outcomeValue(o) {
   const n = o.value === null || o.value === undefined || o.value === '' ? NaN : Number(o.value)
   if (!Number.isFinite(n)) return NOT_RECORDED
-  if (o.unit === 'AUD') return money(n, 'AUD')
+  if (/^[A-Z]{3}$/.test(String(o.unit || ''))) return money(n, o.unit) // s1355: any ISO currency unit (AUD, NZD, CAD, GBP ...), not AUD only
   if (o.unit === 'percent') return `${Math.round(n * 10) / 10}%`
   return String(n)
 }
 export const intakeText = i => [i.label || dateText(i.start_date, 'day'), i.year && !String(i.label || '').includes(String(i.year)) ? i.year : ''].filter(Boolean).join(' ') || NOT_RECORDED
+
+// s1472 (FB-8A.04; S1-Portal-UX-Search design §16, units U-8A04 and U-8A04b): intakes in date order. A dated intake sorts by its start date.
+// One with a month and a year (from the record or its label) sorts at the start of that month. A month-only label ("July") sorts at its next
+// occurrence counted from today in the person's display time zone: this year if the month is not yet past, otherwise next year, and it is shown
+// as "Jul 2027". No day is ever inferred. A label with no month ("Semester 1") keeps the server's order after the dated ones.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const monthOf = label => { const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i.exec(String(label || '')); return m ? MONTHS.indexOf(m[1].toLowerCase()) + 1 : null }
+const yearOf = (i) => { const y = Number(i.year) || Number((/\b(20\d{2})\b/.exec(String(i.label || '')) || [])[1]); return Number.isFinite(y) && y > 0 ? y : null }
+export function intakeOrderKey(i, today = zoneDay(new Date())) {
+  if (i && /^\d{4}-\d{2}-\d{2}/.test(String(i.start_date || ''))) return { key: String(i.start_date).slice(0, 10), inferredYear: false }
+  const month = monthOf(i?.label)
+  if (!month) return { key: null, inferredYear: false }
+  let year = yearOf(i || {}), inferredYear = false
+  if (!year) {
+    const [ty, tm] = String(today || '').split('-').map(Number)
+    if (!ty || !tm) return { key: null, inferredYear: false }
+    year = month >= tm ? ty : ty + 1
+    inferredYear = true
+  }
+  return { key: `${year}-${String(month).padStart(2, '0')}-00`, inferredYear, year, month }  // "-00": before any dated day of the same month
+}
+export function orderIntakes(intakes, today = zoneDay(new Date())) {
+  const rows = (Array.isArray(intakes) ? intakes : []).map((i, n) => ({ i, n, k: intakeOrderKey(i, today) }))
+  rows.sort((a, b) => (a.k.key === null) - (b.k.key === null) || (a.k.key && b.k.key && a.k.key.localeCompare(b.k.key)) || a.n - b.n)
+  return rows.map(({ i, k }) => ({ ...i, shown: k.inferredYear ? `${MON[k.month - 1]} ${k.year}` : intakeText(i) }))
+}
 export const deliveryText = m => DELIVERY[m] || NOT_RECORDED
 export { durationText }
 

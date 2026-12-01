@@ -1,3 +1,4 @@
+import { displayZone, zoneHour } from './time.js'  // s1471 S6a
 // Portal access (design decisions, 25 Nov 2026): Counsellor (rank 2) and above use the portal; a Viewer (rank 1) can browse
 // courses, providers and scholarships only. Anyone else, including a signed-in user with no role, sees a plain "no access" page.
 // The database enforces the same rule; this only decides what the screen shows.
@@ -26,8 +27,8 @@ export function firstName(user, context) {
   return part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ''
 }
 
-// Melbourne time, so the greeting matches the counsellors' morning.
-export function greeting(date = new Date()) {
-  const hour = Number(new Intl.DateTimeFormat('en-AU', { hour: 'numeric', hour12: false, timeZone: 'Australia/Melbourne' }).format(date)) % 24
+// s1471 (S6a, FB-8A.01): the greeting follows the person's display time zone, so a Kathmandu counsellor's morning is morning.
+export function greeting(date = new Date(), tz = displayZone()) {
+  const hour = zoneHour(date, tz)
   return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
 }

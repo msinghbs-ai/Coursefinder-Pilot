@@ -183,10 +183,61 @@ export function entryAgeNotScore(r: any, quote: string): { row: any; normalised:
     return { row: { ...r, kind: "general_note", min_entry_score: null, min_entry_score_basis: null, age_not_score: { min_entry_score: n, rule: "s1284 age is not a score" } }, normalised: true };
   return { row: r, normalised: false };
 }
+// s1293 (27 Nov 2026, CF-247, S2-AER, SS-Programme-Control "Academic entry classification"): "Applicants should submit certified transcripts of all academic
+// achievements" (115246M) and "Certified copies of three most recent school reports" (112659C) are application instructions (documents to send with an
+// application), not a qualification an applicant must hold or a grade. A prior_qualification or minimum_grade row with no score and no grade whose words are
+// a document-submission instruction and name no qualification level (Year 10 to 12, certificate, diploma, degree, AQF, honours, equivalent) is a general_note.
+// "Submit a copy of minimum Year 12 or equivalent" names a level and stays as read.
+export const ENTRY_DOC_INSTRUCTION = /\bcertified (copy|copies|transcripts?|documents?)\b|\b(submit|upload|attach|send|lodge)\b[^.]{0,50}\b(application|form|documents?|transcripts?|copies|copy|certified)\b/i;
+export const ENTRY_LEVEL_WORDS = /\b(year\s*(10|11|12)|certificate\s*(iii|iv|3|4)|diploma|bachelor|degree|aqf|honours|masters?|doctorate|equivalent)\b/i;
+export function entryDocumentInstruction(r: any, _quote: string): { row: any; normalised: boolean } {
+  const text = String(r?.description || "");  // the stated requirement; the quote is only its evidence (a row whose quote tells how to apply but whose description names a qualification is a requirement)
+  if ((r?.kind === "prior_qualification" || r?.kind === "minimum_grade") && (r?.min_entry_score == null) && !String(r?.min_grade || "").trim()
+      && ENTRY_DOC_INSTRUCTION.test(text) && !ENTRY_LEVEL_WORDS.test(text))
+    return { row: { ...r, kind: "general_note", min_entry_score: null, min_entry_score_basis: null, document_instruction: { kind: r.kind, rule: "s1293 application instruction" } }, normalised: true };
+  return { row: r, normalised: false };
+}
+// s1296 (27 Nov 2026, CF-247, S2-AER, SS-Programme-Control "Complete autonomous AER reader selection and admission"): 1,331 courses held an incomplete first read
+// (E13 drops_uncovered) and 199 of them dropped only domestic cut-off statistics ("Median 99.65", "ATAR 83 or OP 7", "Entry score range... Lowest 80.45", "2026 A levels 15.0"):
+// table cells the model joined into one quote that is not on the page, about a school-leaver route an international applicant does not use. Dropping them is right; counting them as
+// a printed requirement no row covers is not. A quote that fails the page proof, names a domestic-route or cut-off word and names no international word and no "or equivalent"
+// route (open to everyone, s1280) is dropped as domestic_route_statistic. That reason is not in entry.gate_hold_reasons, so it does not make the read incomplete; the drop
+// stays on the read with its quote. The words are the setting aer.domestic_statistic_pattern and aer.domestic_statistic_exclude (the selector reads the same words).
+export const ENTRY_DOMESTIC_STATISTIC = /\b(median|lowest|highest|cut.?off|entry score range)\b/i;
+export const ENTRY_DOMESTIC_STATISTIC_EXCLUDE = /\b(international|overseas|ielts|toefl|pte|visa|must|required?|requires|need|minimum|at least|should|eligible|apply)\b|\bor (an |any )?equivalent/i;
+export function entryDomesticStatistic(quote: string): boolean {
+  const q = String(quote || "");
+  return ENTRY_DOMESTIC_STATISTIC.test(q) && !ENTRY_DOMESTIC_STATISTIC_EXCLUDE.test(q);
+}
+// s1354 (28 Nov 2026, CF-247, SS-Programme-Control PC-20261128-1729-DELIVERY-VERIFY P0): "All students will undertake at least 450 hours of approved work
+// experience, plus complete a report outlining the experience gained, in order to complete the requirements of the degree" (Murdoch 030196A) was read as a
+// portfolio_interview entry row and served as a selection task. A condition of finishing the course is not a condition of entry. A row whose quote says it is
+// needed to complete or graduate from the course (or is done during it) and names no entry word (entry, admission, applicants, apply, selection, before
+// starting) is dropped as completion_requirement. That reason is not in entry.gate_hold_reasons, so it does not make the read incomplete; the drop stays on
+// the read with its quote. The prompt (course-entry-v1) is unchanged; this check runs on every answer.
+export const ENTRY_COMPLETION_WORDS = /\b(in order to (complete|graduate|finish)|to (complete|satisfy|fulfil|fulfill|meet) the (requirements|degree|course|program(me)?)|requirements? (of|for) (the |this |your )?(degree|course|program(me)?|award) (completion|to be (completed|awarded))|(to|before|prior to|in order to) (graduat|be awarded|qualify for the award)|graduation requirement|requirement for graduation|as (a |an )?(compulsory |mandatory )?(part|component) of (the |this |your )(degree|course|program(me)?|studies)|during (the |this |your )(degree|course|program(me)?|studies))/i;
+export const ENTRY_ADMISSION_WORDS = /\b(entry|admission|admitted|admit|applicants?|apply|application|selection|selected|eligible|eligibility|prior to (enrol|commenc|admission|starting)|before (enrol|commenc|admission|starting|you start)|to (enrol|be considered|gain entry|be admitted))/i;
+export function entryCompletionRequirement(quote: string, description = ""): boolean {
+  const q = String(quote || "");
+  return ENTRY_COMPLETION_WORDS.test(q) && !ENTRY_ADMISSION_WORDS.test(q) && !ENTRY_ADMISSION_WORDS.test(String(description || "").replace(/\b(entry|admission) requirements?\b/gi, ""));
+}
 export function entryAudience(audience: unknown, quote: string): { audience: string; normalised: boolean } {
   const a = String(audience || "all");
   if (a === "domestic" && ENTRY_EQUIVALENT_ROUTE.test(quote) && !ENTRY_DOMESTIC_ROUTE.test(quote)) return { audience: "all", normalised: true };
   return { audience: a, normalised: false };
+}
+
+// s1362 (28 Nov 2026, CF-247, S2-AER, integrated by S1-Build; PC-20261128-CONTINUOUS-BUILD-EXECUTE semantic audience guard; Murdoch H1287 030196A): an audience label is a
+// claim about the page. "international" needs the sentence to name international, overseas or non-Australian applicants; "domestic" needs it to name a domestic route or
+// group (the s1280 words). A label the sentence does not support is "all" (the page applies the line to everyone it does not exclude). IB 27 and "ATAR of 80 (adjusted or
+// unadjusted)" on Murdoch H1287 are the fixtures: the first names no international word so it is "all"; the second names ATAR, a domestic route, so it stays domestic.
+// (S2-AER's completion check of the same branch is not taken: s1354 entryCompletionRequirement already drops that row.)
+export const ENTRY_INTERNATIONAL_WORDS = /\b(international(?!\s+baccalaureate)|overseas|non[- ]australian|outside (of )?australia|offshore|ielts|toefl|pte|student visa)\b/i;
+export function entryAudienceSupported(audience: string, quote: string, description = ""): { audience: string; normalised: boolean; from?: string } {
+  const text = `${quote} ${description}`;
+  if (audience === "international" && !ENTRY_INTERNATIONAL_WORDS.test(text)) return { audience: "all", normalised: true, from: "international" };
+  if (audience === "domestic" && !ENTRY_DOMESTIC_ROUTE.test(text)) return { audience: "all", normalised: true, from: "domestic" };
+  return { audience, normalised: false };
 }
 
 // one slice's rows: a row is kept only when its quote is on that slice (so on the page)
@@ -197,11 +248,16 @@ export function courseEntrySliceRows(a: any, sliceText: string, o: CourseQuoteOp
     const q = String(r?.quote || ""), proof = proveQuote(q, P, { fragments: frag, minFragment: minF });
     if (!proof.ok) {
       const s = storeQuote(q, limit);
+      // s1296: a domestic cut-off statistic is dropped under its own reason, which does not hold the read as incomplete
+      if (entryDomesticStatistic(q)) { dropped.push({ reason: "domestic_route_statistic", kind: r?.kind, quote: s.quote, ...(s.cut ? { quote_cut: s.cut } : {}) }); continue }
       dropped.push({ reason: "quote_not_on_page", kind: r?.kind, quote: s.quote, ...(proof.detail !== "quote is not on the page" ? { detail: proof.detail } : {}), ...(s.cut ? { quote_cut: s.cut } : {}) });
       continue;
     }
-    const s = storeQuote(q, limit), aud = entryAudience(r?.audience, q), age = entryAgeNotScore(r, q);
-    rows.push({ ...age.row, audience: aud.audience, ...(aud.normalised ? { audience_normalised: { from: "domestic", rule: "s1280 equivalent route" } } : {}), quote: s.quote, description: String(r?.description || "").slice(0, 500), ...(proof.fragments > 1 ? { quote_fragments: proof.fragments } : {}), ...(s.cut ? { quote_cut: s.cut } : {}) });
+    // s1354: a condition of completing the course is not an entry requirement; dropped under its own reason, which does not hold the read as incomplete
+    if (entryCompletionRequirement(q, r?.description)) { const sc = storeQuote(q, limit); dropped.push({ reason: "completion_requirement", kind: r?.kind, quote: sc.quote, ...(sc.cut ? { quote_cut: sc.cut } : {}) }); continue }
+    const s = storeQuote(q, limit), aud0 = entryAudience(r?.audience, q), age = entryAgeNotScore(r, q), doc = entryDocumentInstruction(age.row, q);
+    const sup = entryAudienceSupported(aud0.audience, q, String(r?.description || "")), aud = { audience: sup.audience, normalised: aud0.normalised || sup.normalised, from: sup.normalised ? sup.from : "domestic", rule: sup.normalised ? "s1362 audience not on the page" : "s1280 equivalent route" };
+    rows.push({ ...doc.row, audience: aud.audience, ...(aud.normalised ? { audience_normalised: { from: aud.from, rule: aud.rule } } : {}), quote: s.quote, description: String(r?.description || "").slice(0, 500), ...(proof.fragments > 1 ? { quote_fragments: proof.fragments } : {}), ...(s.cut ? { quote_cut: s.cut } : {}) });
   }
   return { rows, dropped };
 }

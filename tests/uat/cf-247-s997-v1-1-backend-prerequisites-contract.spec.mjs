@@ -79,7 +79,7 @@ test.describe('s997 v1.1 backend reads signed in @deployed', () => {
     expect(boost.status, JSON.stringify(boost.body)).toBe(200)
     expect(boost.body.budget_cap.source_key).toBe('firecrawl.daily_budget_total')
     expect(typeof boost.body.budget_cap.dry_lane).toBe('boolean')
-    expect(boost.body.budget_cap.paid_daily_cap_usd).toBeLessThanOrEqual(5)
+    expect(boost.body.budget_cap.paid_daily_cap_usd).toBeLessThanOrEqual(25)  // s1512: Platform Admin 1 Dec 2026 18:50 AEDT, combined US$25 a day
     const saved = await rpc('saved_courses_read_v1', {})
     expect(saved.status, JSON.stringify(saved.body)).toBe(200)
     expect(Array.isArray(saved.body.items)).toBe(true)

@@ -160,6 +160,25 @@ textarea { font:inherit; padding:.7rem .8rem; border:1px solid var(--line); bord
 .sheet-steps { margin:0; padding-left:1.3rem; display:grid; gap:.7rem } .sheet-steps p { margin:.15rem 0 0; font-size:.9rem; color:var(--muted) }
 .sheet-two { display:grid; grid-template-columns:1fr 1fr; gap:1.2rem } .sheet-two ul { margin:.3rem 0; padding-left:1.1rem; display:grid; gap:.25rem }
 .sheet-counsellor { display:flex; gap:.8rem; align-items:flex-start; border-top:1px solid var(--line); padding-top:.8rem } .sheet-counsellor p { margin:.2rem 0 0 }
+.sheet-break { display:none } .sheet-rows { display:grid; gap:.8rem }
+/* s1526 (Mockup v2 boards 5 to 8G): Study Square brand bars in fixed colours, the disclaimer and counsellor contact on every page, templates A and B */
+.sheet { --ss-dark:#484445; --ss-red:#cc2034 }
+.sheet .brand-bar { background:var(--ss-dark); color:#fff; border-bottom:4px solid var(--ss-red); border-radius:8px; padding:.55rem .9rem } .sheet .brand-bar .sheet-brand { color:#fff } .sheet .brand-bar .sheet-small { color:#e6e3e4 }
+.sheet .sheet-num { background:var(--ss-red) }
+.sheet-pagefoot { margin-top:auto; border-top:3px solid var(--ss-red); padding-top:.5rem; display:grid; gap:.25rem } .sheet-pagefoot p { margin:0 }
+.sheet-disclaimer { font-size:.75rem; color:var(--muted) } .sheet-contact { font-size:.8rem; color:var(--ss-dark) }
+.sheet.port:not(.tpl-standard) .sheet-courses { grid-template-columns:1fr } .sheet.port:not(.tpl-standard) .sheet-course dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.sheet.land { max-width:none } .sheet-wrap:has(.sheet.land) { max-width:1200px }
+.tpl-picker { display:flex; flex-wrap:wrap; gap:.8rem } .tpl-card { display:flex; gap:.7rem; align-items:center; border:1px solid var(--line); border-radius:12px; padding:.7rem .9rem; cursor:pointer; min-width:240px }
+.tpl-card.on { border-color:var(--indigo); box-shadow:0 0 0 2px var(--indigo) inset } .tpl-card input { position:absolute; opacity:0; width:1px; height:1px } .tpl-card:focus-within { outline:2px solid var(--indigo); outline-offset:2px }
+.tpl-text { display:grid; gap:.1rem }
+.tpl-thumb { flex:none; display:grid; grid-template-rows:auto 1fr auto; gap:3px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:4px }
+.tpl-thumb.land { width:64px; height:46px } .tpl-thumb.port { width:46px; height:64px }
+.tpl-bar { display:block; height:5px; background:#484445; border-bottom:2px solid #cc2034 } .tpl-bar.foot { height:3px; background:#cc2034; border:0 }
+.tpl-cols { display:grid; grid-template-columns:repeat(3,1fr); gap:2px } .tpl-rows { display:grid; grid-template-rows:repeat(3,1fr); gap:2px } .tpl-cols i, .tpl-rows i { display:block; background:#e4e2e3; border-radius:1px }
+.kind-toggle { display:flex; flex-wrap:wrap; gap:.6rem } .kind-card { flex:1 1 220px; display:flex; gap:.6rem; align-items:flex-start; border:1px solid var(--line); border-radius:12px; padding:.6rem .8rem; cursor:pointer }
+.kind-card.on { border-color:var(--indigo); box-shadow:0 0 0 2px var(--indigo) inset } .kind-card span { display:grid; gap:.1rem }
+.before-export p { margin:.3rem 0 }
 @media (max-width:760px) { .sheet-page { padding:1.1rem } .sheet-courses { grid-template-columns:1fr } .sheet-two { grid-template-columns:1fr } }
 @media print {
   @page { size:A4; margin:14mm 14mm 16mm; @bottom-right { content:'Page ' counter(page) ' of ' counter(pages); font-size:8pt; color:#5b6078 } }
@@ -168,7 +187,8 @@ textarea { font:inherit; padding:.7rem .8rem; border:1px solid var(--line); bord
   .shell { display:block !important } .main, .content { max-width:none !important; padding:0 !important; margin:0 !important }
   .sheet-wrap { max-width:none }
   .sheet { gap:0 } .sheet-page { border:0; border-radius:0; padding:0; gap:.7rem; font-size:.92rem; break-after:page; page-break-after:always } .sheet-page:last-child { break-after:auto; page-break-after:auto }
-  .sheet-courses { grid-template-columns:repeat(var(--n),minmax(0,1fr)) !important } .sheet-two { grid-template-columns:1fr 1fr !important }
+  .sheet.land .sheet-courses, .sheet.tpl-standard .sheet-courses { grid-template-columns:repeat(var(--n),minmax(0,1fr)) !important } .sheet.port:not(.tpl-standard) .sheet-courses { grid-template-columns:1fr !important }
+  .sheet-pagefoot { break-inside:avoid; page-break-inside:avoid } .sheet-two { grid-template-columns:1fr 1fr !important }
   .sheet-course, .sheet-steps li, .sheet-counsellor { break-inside:avoid; page-break-inside:avoid }
   * { -webkit-print-color-adjust:exact; print-color-adjust:exact }
 }
@@ -249,3 +269,108 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 /* s1279: a long provider name keeps to two lines (full text in the tooltip and in Course details); a short description sits under the title when the platform holds one */
 .clamp-2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere; min-width:0 }
 .desc-snippet { margin:.1rem 0 .2rem; font-size:.92rem; line-height:1.4; color:var(--ink) }
+.search-help { margin:.35rem 0 0 }
+/* s1474: search statement, sort and the collapsed "Not exact matches" group */
+.statement-row { display:flex; gap:.8rem; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.statement { margin:0; font-weight:600 }
+.sort { display:flex; gap:.4rem; align-items:center; flex-direction:row; color:var(--ink) }
+.altbox { border:1px dashed var(--line); border-radius:12px; padding:.6rem .8rem; background:var(--card) }
+.altbox > summary { cursor:pointer; display:flex; gap:.6rem; align-items:center; list-style:none }
+.altbox[open] > summary { margin-bottom:.6rem }
+/* s1475: Clear history with a confirm step (S7c) */
+.clear-history { margin-top:.6rem } .clear-history .confirm { margin-top:.4rem } .clear-history .confirm p { margin:0 0 .5rem }
+.unmet { list-style:none; margin:.3rem 0 0; padding:0; color:#9b1c1c; font-size:.9rem } .alt-group h3 { font-size:1rem; margin:.4rem 0 .5rem }
+/* s1476: the helper line sits on the dark search panel, so it uses the panel's light text (it was the muted ink colour, hard to read); Show and Hide follow the group */
+.hero .search-help { color:rgba(255,255,255,.85) }
+.altbox .when-open { display:none } .altbox[open] .when-open { display:inline } .altbox[open] .when-closed { display:none }
+/* s1480 (S2-Portal-UI): card buttons line up along the bottom of each row of cards; the compare bar stays with the shortlist; the comparison keeps its row labels in view when it scrolls sideways on a phone */
+.card-grid > .card.course { display:flex; flex-direction:column; gap:.8rem } .card-grid > .card.course > .actions:last-child { margin-top:auto }
+.compare-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem 1rem } .compare-bar .actions { gap:.5rem }
+#compare-table:focus { outline:2px solid var(--indigo); outline-offset:2px }
+.compare tbody th, .compare thead th.corner { position:sticky; left:0; z-index:1; background:#fff; box-shadow:1px 0 0 var(--line) } .compare thead th.corner { background:#d8f6ee }
+.compare thead .compare-out { display:flex; margin-top:.5rem; font-weight:600 }
+/* s1480 (S2-Portal-UI, Mockup v2 alignment): student-country strip and its panel, one result band, card tile and met lines, compact card actions,
+   quick-select country chips, drawer title tile */
+.btn.ghost { background:transparent; border-color:transparent; color:var(--indigo) } .btn.ghost:hover { border-color:var(--line) }
+.student-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem 1rem; background:#fff; border:1px solid var(--line); border-left:4px solid #8d8aa8; border-radius:12px; padding:.7rem 1rem }
+.student-strip.on { border-left-color:var(--indigo) } .student-strip .ss-text { margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem }
+.ss-chip { display:inline-flex; align-items:center; padding:.2rem .7rem; border-radius:999px; background:#eceefa; color:#2d2a7a; font-weight:600; font-size:.9rem }
+.ss-actions { gap:.5rem } .ss-remove { color:#a21d58 }
+.ss-panel { width:min(460px,92vw) } .ss-panel .drawer-body { align-content:start } .ss-panel h2 { margin:0; font-size:1.2rem }
+.quick-countries { display:flex; flex-wrap:wrap; gap:.5rem; margin:.4rem 0 } .qc-chip { min-height:40px; padding:.3rem 1rem; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink); font:inherit; font-weight:600; cursor:pointer }
+.qc-chip[aria-pressed="true"] { background:#2b2950; border-color:#2b2950; color:#fff } .qc-chip:focus-visible { outline:2px solid var(--indigo); outline-offset:2px }
+.result-band { align-items:flex-end; flex-wrap:wrap; gap:.6rem 1rem } .result-band .rb-text { display:grid; gap:.15rem; min-width:0 } .result-band .rb-text p { margin:0 }
+.result-band .count.sub { font-size:.9rem; color:var(--muted) } .result-band .rb-controls { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem 1rem; margin-left:auto }
+.course-head { justify-content:flex-start; gap:.75rem } .course-head .course-title { min-width:0 }
+.meets { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:.2rem .9rem; font-size:.88rem; color:#0b6b3a; font-weight:600 } .meets li::before { content:"✓ "; }
+.card-grid > .card.course > .actions { gap:.45rem } .card-grid > .card.course > .actions .btn { min-height:38px; padding:.3rem .6rem; font-size:.85rem }
+.drawer-title { display:flex; align-items:flex-start; gap:.7rem; min-width:0 }
+.compare td > span { display:block } .compare td > span small { display:block }
+@media (max-width:600px) {
+  .ss-backdrop { align-items:flex-end } .ss-panel { width:100vw; height:auto; max-height:88vh; border-radius:16px 16px 0 0; animation:none }
+  .student-strip .ss-actions { width:100% } .student-strip .ss-actions .btn { flex:1 1 auto; justify-content:center }
+  .result-band .rb-controls { margin-left:0; width:100% } .card-grid > .card.course > .actions .btn { min-height:44px }
+  .course-head { flex-direction:row }
+}
+/* s1480 (Mockup v2): Study Square logo in the menu, colour themes (codes from the portal setting "themes"; the first is the default), the Theme control, the Course Comparison count and
+   the Dashboard task cards. A theme sets only the colour variables; the logo keeps its own colours on a white tile. */
+.shell[data-theme='studysquare'] { --indigo:#484445; --indigo-d:#2b2829; --teal:#cc2034 }
+.shell[data-theme='indigo'] { --indigo:#2d2a7a; --indigo-d:#161436; --teal:#0f8a77 }
+.shell[data-theme='ocean'] { --indigo:#0d4f6e; --indigo-d:#082f42; --teal:#c2452a }
+.shell[data-theme='forest'] { --indigo:#1f5136; --indigo-d:#123020; --teal:#9a5c00 }
+.shell[data-theme='plum'] { --indigo:#5a2a5e; --indigo-d:#341838; --teal:#b23a62 }
+.shell[data-theme='graphite'] { --indigo:#3a4150; --indigo-d:#22262f; --teal:#2a64c4 }
+.brand { gap:.45rem } .brand-logo { display:block; background:#fff; border-radius:12px; padding:.55rem .7rem; border-top:3px solid #cc2034 }
+.brand-logo img { display:block; width:100%; max-width:200px; height:auto } .brand .brand-name { font-size:.85rem; opacity:.9; font-weight:600 }
+.side a .nav-count { margin-left:auto; min-width:1.4rem; height:1.4rem; padding:0 .4rem; border-radius:999px; background:#cc2034; color:#fff; font-size:.75rem; font-weight:700; display:inline-grid; place-items:center }
+.theme-pick { display:inline-flex; align-items:center; gap:.4rem; font-size:.85rem; color:var(--muted); margin-right:auto } .theme-pick select { min-height:40px; padding:.3rem .5rem; border-radius:10px; border:1px solid var(--line); font:inherit; background:#fff }
+.task-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:.8rem }
+.task-card { display:grid; gap:.25rem; background:#fff; border:1px solid var(--line); border-radius:14px; padding:.9rem 1rem; color:var(--ink); text-decoration:none; min-height:44px }
+.task-card strong { color:var(--indigo) } .task-card span { color:var(--muted); font-size:.9rem } .task-card:hover, .task-card:focus-visible { border-color:var(--indigo) }
+@media (max-width:760px) { .brand-logo img { max-width:150px } .brand { grid-auto-flow:column; justify-content:start; align-items:center } .theme-pick span { display:none } }
+.brand .brand-logo { opacity:1 } .brand .brand-name { opacity:.9 }
+@media (max-width:640px) { .side nav a { min-width:0 } .side nav a .nav-count { flex:none } .theme-pick select { max-width:9.5rem } .top { gap:.5rem } }
+
+/* s1527 (S1 consolidated prompt, Step 1): real logos, match % pill, compact sticky filter bar, floating student profile, comparison dock,
+   one-line provider status, keyboard focus, and print frames that repeat the brand bar and footer on every page */
+.logo-tile.has-img { background:#fff; border:1px solid var(--line); padding:3px; overflow:hidden } .logo-tile.has-img img { width:100%; height:100%; object-fit:contain; display:block }
+.card.course { position:relative } .card.course .course-head { padding-right:3.4rem }
+.match-pill { flex:none; display:inline-grid; place-items:center; width:44px; height:44px; border-radius:50%; background:#484445; color:#fff; font-weight:800; font-size:.8rem; box-shadow:0 0 0 3px #e7e4e5; cursor:help }
+.match-pill.hi { background:#cc2034; box-shadow:0 0 0 3px #fbe3e6 }
+.card.course > .match-pill { position:absolute; top:.8rem; right:.8rem }
+.list-row .match-pill { width:36px; height:36px; font-size:.72rem; margin-left:.4rem }
+.filter-sticky { position:sticky; top:0; z-index:20; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; background:var(--bg, #fff); border:1px solid var(--line); border-radius:12px; padding:.35rem .6rem; box-shadow:0 4px 14px rgba(0,0,0,.05) }
+.filter-sticky .studyin { margin:0; padding:0; border:0; background:none } .filter-sticky .studyin-note { display:none }
+.filter-sticky .studyin { color:var(--ink) } .filter-sticky .spill { color:var(--ink); border-color:var(--line); background:#fff; min-height:36px; padding:.3rem .85rem } .filter-sticky .spill[aria-pressed='true'] { background:var(--indigo); color:#fff; border-color:var(--indigo) }
+.fs-right { display:flex; gap:.5rem; align-items:center }
+.sp-wrap { position:relative } .sp-chip { border:1px solid var(--line); background:#fff; border-radius:999px; padding:.35rem .8rem; font:inherit; cursor:pointer } .sp-chip.on { background:#fbe3e6; border-color:#f3b8bf; color:#7a1320; font-weight:600 }
+.sp-float { position:absolute; right:0; top:calc(100% + 8px); width:min(360px, 92vw); z-index:40; background:#fff; border:1px solid var(--line); border-radius:14px; box-shadow:0 14px 36px rgba(0,0,0,.16); padding:.9rem; display:grid; gap:.55rem }
+.sp-head { display:flex; justify-content:space-between; align-items:center; gap:.5rem } .sp-float p { margin:0 }
+@media (max-width:760px) { .sp-float { position:fixed; left:0; right:0; bottom:0; top:auto; width:auto; border-radius:18px 18px 0 0; max-height:80vh; overflow:auto } }
+.cmp-tick { display:inline-flex; gap:.3rem; align-items:center; font-size:.85rem }
+.compare-dock { position:sticky; bottom:.6rem; z-index:25; display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; background:#484445; color:#fff; border-radius:12px; padding:.6rem .9rem; box-shadow:0 10px 28px rgba(0,0,0,.2) }
+.cd-chips { display:flex; flex-wrap:wrap; gap:.4rem; flex:1 } .cd-chip { display:inline-flex; gap:.35rem; align-items:center; background:#5c5758; border-radius:999px; padding:.2rem .3rem .2rem .7rem; font-size:.82rem }
+.cd-chip small { opacity:.75 } .cd-chip button { border:0; background:transparent; color:#fff; font-size:1rem; cursor:pointer; padding:0 .3rem }
+.prov-status { margin:.2rem 0; display:flex; align-items:center; gap:.35rem; font-size:.82rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.prov-status .ps-text { overflow:hidden; text-overflow:ellipsis } .ps-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#9a9495 } .prov-status.tone-green .ps-dot { background:#1f7a4d } .prov-status.tone-amber .ps-dot { background:#a8650b }
+[data-res]:focus { outline:3px solid #cc2034; outline-offset:2px }
+.sheet-frame { width:100%; border-collapse:collapse } .sheet-frame > thead > tr > td, .sheet-frame > tfoot > tr > td, .sheet-frame > tbody > tr > td { padding:0; vertical-align:top }
+.sheet-frame > tbody > tr > td.sheet-body { padding:.8rem 0; display:block } .sheet-body > * + * { margin-top:1rem }
+@media print {
+  .filter-sticky, .compare-dock, .sp-float { display:none !important }
+  .sheet-frame > thead { display:table-header-group } .sheet-frame > tfoot { display:table-footer-group }
+  .sheet-frame > tbody > tr > td.sheet-body { display:table-cell; padding:.4rem 0 }
+  .sheet .sheet-page { display:block; break-after:auto !important; page-break-after:auto !important } .sheet-break { display:block; height:0; break-before:page; page-break-before:always } .sheet { display:block !important }
+  .sheet-pagefoot { margin-top:0 }
+  .sheet-course { break-inside:avoid }
+  .sheet-row { break-inside:avoid; page-break-inside:avoid }
+}
+/* s1529: Portal UI & Branding settings: announcement bar, header links, footer, disclaimer banner and accuracy notice */
+.announce { background:#fbe3e6; color:#5c1019; padding:.45rem 1rem; font-size:.9rem; border-bottom:1px solid #f3b8bf }
+.head-links { display:flex; gap:.8rem; margin-right:auto } .head-links a { color:var(--ink); font-size:.9rem }
+.portal-foot { margin-top:2rem; padding-top:.8rem; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:.4rem 1rem; font-size:.82rem; color:var(--muted) } .portal-foot a { color:inherit }
+.disclaimer-banner { font-size:.88rem } .accuracy-note { margin:.2rem 0 }
+@media print { .announce, .head-links, .portal-foot { display:none !important } }
+
+/* s1531: instant keyword matches while the full search runs */
+.instant { border:1px dashed var(--line); border-radius:12px; padding:.6rem .9rem } .instant-list { list-style:none; margin:.3rem 0 0; padding:0; display:grid; gap:.3rem }

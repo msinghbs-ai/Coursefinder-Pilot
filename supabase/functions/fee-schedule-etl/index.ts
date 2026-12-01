@@ -2,12 +2,24 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { parseUqTable1, parseUqTable3Minimum } from "./elp.ts";
+import { htmlRows } from "./html-rows.ts";
+import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.8.0";
+const VERSION = "fee-schedule-etl-v0.9.6";
+// v0.9.6 (s1510, Platform Admin 1 Dec 2026 17:00 AEDT): mode capture stores a registered schedule as evidence only (one plain read, robots.txt respected,
+// $0, no Firecrawl), with its SHA-256 and page count; no fee is read or written. A schedule registered captureOnly (TAFE NSW 2027 higher education, 30
+// March 2026, 19 pages, per-subject tables) is refused by dry_run and apply until its extraction is registered.
+// v0.9.5 (s1396, PC-20261130-GDAM-UNBLOCK, Platform Admin 30 Nov 2026 10:37): the Deakin 2027 International Course Guide (official PDF, its course
+// tables print "FEE 2027 annual cost") is registered for the course codes the registration names only (codes); a run naming another code is
+// refused, and a run naming none reads only the registered codes. Every other schedule is unchanged.
+// v0.9.0 (s1327, Platform Admin 28 Nov 2026 06:54, scoped exception for UNE and TAFE Queensland only): a registered schedule may be an
+// official HTML page (format "html"), read as its tables by html-rows.ts htmlRows with the same row rule; it is stored as evidence as text/html.
+// UNE 2027 course fees (annual: two full-time trimesters) and the TAFE Queensland 2027 higher education table (annual indicative) are
+// registered; TAFE Queensland's vocational tables (whole-of-course totals) are never read.
 // v0.8.0: check_documents - fetch every registered fee schedule and English table and record its SHA-256
 // (svc_provider_document_check_record); a changed document is marked for review, nothing is applied.
 // v0.7.1: English table section headers matched in upper case only ("Higher Degree by Research ..." is a program).
@@ -28,7 +40,7 @@ const VERSION = "fee-schedule-etl-v0.8.0";
 // v0.2.0: dry_run — parse a registered schedule and compare it with the catalogue (svc_fee_schedule_preview).
 // Parser rule (all registered schedules): a row holding exactly one CRICOS course code; the fee is the first
 // whole-dollar amount after that code (the annual fee for one full-time year); the title is the first cell.
-const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year: number; basis: string; label: string }> = {
+const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[]; captureOnly?: boolean }> = {
   federation_2026_commencing: { provider_cricos: "00103D", fee_year: 2026, basis: "annual",
     url: "https://federation.edu.au/__data/assets/pdf_file/0006/630951/2026_HEd_Intl_Tuition_Fee_Schedule_Commencing.pdf",
     label: "Federation University 2026 commencing international tuition fee schedule (annual fee, 1 EFTSL)" },
@@ -47,6 +59,21 @@ const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year
   wsu_pg_2027: { provider_cricos: "00917K", fee_year: 2027, basis: "annual",
     url: "https://www.westernsydney.edu.au/content/dam/digital/pdf/international/pg-intl-fees-2027.pdf",
     label: "Western Sydney University 2027 postgraduate international tuition fees (annual)" },
+  // s1396: one course only (PC-20261130-GDAM-UNBLOCK): Master of Health Management H756, CRICOS 114205F
+  deakin_2027_course_guide: { provider_cricos: "00113B", fee_year: 2027, basis: "annual", codes: ["114205F"],
+    url: "https://www.deakin.edu.au/__data/assets/pdf_file/0034/274669/deakin-international-course-guide.pdf",
+    label: "Deakin University 2027 International Course Guide (course tables: FEE 2027 annual cost)" },
+  // s1327: HTML schedules (scoped exception, Platform Admin 28 Nov 2026 06:54)
+  une_2027: { provider_cricos: "00003G", fee_year: 2027, basis: "annual", format: "html", header: /\bCRICOS\b.*\bFee\b/i, bareAmounts: true,
+    url: "https://www.une.edu.au/international/fees-and-scholarships/course-fees-2027",
+    label: "University of New England 2027 international course fees (annual: two full-time trimesters)" },
+  tafeqld_he_2027: { provider_cricos: "03020E", fee_year: 2027, basis: "annual", format: "html", header: /Cost \(annual indicative\)/i,
+    url: "https://tafeqld.edu.au/international/courses/international-pricelist",
+    label: "TAFE Queensland 2027 international higher education fees (annual indicative)" },
+  // s1510: capture only (no extraction registered): per-subject tables, domestic and international columns, course totals "Indicative Course Tuition Fees"
+  tafensw_he_2027: { provider_cricos: "00591E", fee_year: 2027, basis: "annual", captureOnly: true,
+    url: "https://cd.tafensw.edu.au/api/-/media/Files/PDFs/Fees/Higher-Education-Tuition-Fees-2027.pdf",
+    label: "TAFE NSW 2027 higher education tuition fee schedule (30 March 2026, 19 pages; capture only)" },
 };
 const ENGLISH_TABLES: Record<string, { provider_cricos: string; table1: string; table3: string; label: string }> = {
   uq_elp: { provider_cricos: "00025B", label: "The University of Queensland ELP Admission Procedure Table 1 and Table 3",
@@ -77,12 +104,25 @@ function parseRows(rows: string[]) {
   }
   return { rows: out, rejected };
 }
-const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au"];
+const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au", "une.edu.au", "tafeqld.edu.au", "deakin.edu.au", "tafensw.edu.au"];  // s1327: une, tafeqld; s1396: deakin; s1510: tafensw (capture only)
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const t = (v: unknown) => String(v ?? "").trim();
 const CRICOS = /\b\d{6}[0-9A-Z]\b/g;
 const MONEY = /\$\s?\d{1,3}(,\d{3})+(\.\d{2})?/g;
 
+// s1510: robots.txt for user-agent * (and this reader's own name): the longest matching Allow or Disallow rule decides
+function robotsDisallows(txt: string, path: string) {
+  let on = false, best = -1, deny = false;
+  for (const raw of String(txt || "").split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim(); const m = line.match(/^([a-z-]+)\s*:\s*(.*)$/i); if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === "user-agent") { on = v === "*" || /coursefinder/i.test(v); continue }
+    if (!on || (k !== "allow" && k !== "disallow") || !v) continue;
+    const rx = new RegExp("^" + v.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$/, "$"));
+    if (rx.test(path) && v.length > best) { best = v.length; deny = k === "disallow" }
+  }
+  return deny;
+}
 function allowed(u: URL) {
   return u.protocol === "https:" && HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h));
 }
@@ -130,33 +170,85 @@ Deno.serve(async (req) => {
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = t(body.mode || "inspect");
-    if (mode === "dry_run" || mode === "apply") {
+    // s1510: store a registered schedule as evidence only: one plain read (robots.txt respected, $0, no Firecrawl), no fee read or written
+    if (mode === "capture") {
       const sc = SCHEDULES[t(body.schedule)];
       if (!sc) throw Error("unknown schedule; registered: " + Object.keys(SCHEDULES).join(", "));
       const su = new URL(sc.url);
+      if (!allowed(su)) throw Error("address must be https on an allow-listed host");
+      const rb = await fetch(su.origin + "/robots.txt", { headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" }, signal: AbortSignal.timeout(8000) }).then((r) => r.ok ? r.text() : "").catch(() => "");  // fixed: robots.txt read time-out
+      if (robotsDisallows(rb, su.pathname + su.search)) throw Error("robots.txt disallows the schedule; nothing captured");
       const rr = await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
-      if (!rr.ok) throw Error(`HTTP ${rr.status}`);
+      if (!rr.ok) throw Error(`HTTP ${rr.status}; nothing captured (no other route is tried)`);
       const b = new Uint8Array(await rr.arrayBuffer());
+      const isPdf = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;  // fixed: "%PDF", the file's own signature
+      if (sc.format !== "html" && !isPdf) throw Error("the address did not answer with a PDF; nothing captured");
+      const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
+      const pages = isPdf ? (await pdfRows(b, 1)).numPages : 1;
+      const path = `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isPdf ? "pdf" : "html"}`;
+      const up = await c.storage.from("evidence").upload(path, b, { contentType: isPdf ? "application/pdf" : "text/html", upsert: true });
+      if (up.error) throw Error("evidence upload failed: " + up.error.message);
+      const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_capture_v1", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_storage_path: path,
+        p_url: rr.url || sc.url, p_sha256: sha, p_schedule: t(body.schedule), p_pages: pages, p_mime: isPdf ? "application/pdf" : "text/html" });
+      if (ce) throw Error(ce.message);
+      return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, url: rr.url || sc.url, sha256: sha, bytes: b.length, pages, storage_path: path, capture: cap, workerVersion: VERSION });
+    }
+    if (mode === "dry_run" || mode === "apply") {
+      const sc = SCHEDULES[t(body.schedule)];
+      if (!sc) throw Error("unknown schedule; registered: " + Object.keys(SCHEDULES).join(", "));
+      if (sc.captureOnly) throw Error("capture only: no extraction is registered for this schedule; use mode capture");
+      const su = new URL(sc.url);
+      const rr = await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
+      // v0.9.1 (s1334, SS-Programme-Control 28 Nov 2026 07:44 and 09:03: direct read first, then the authorised Firecrawl route): an HTML schedule whose
+      // site refuses the direct read (401, 403, 406, 429) is read once through the existing Firecrawl client, only when svc_fc_spend allows it (an open
+      // on-demand request for the provider, the monthly plan limit, never a directory site); a challenge page is never accepted (no bypass)
+      let b: Uint8Array, via = "direct";
+      if (rr.ok) b = new Uint8Array(await rr.arrayBuffer());
+      else if (sc.format === "html" && [401, 403, 406, 429].includes(rr.status)) {
+        const pid = t(body.provider_id);
+        if (!/^[0-9a-f-]{36}$/i.test(pid)) throw Error(`HTTP ${rr.status}; FIRECRAWL_NEEDS_PROVIDER ${sc.provider_cricos}`);
+        const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
+        if (!fc?.secret) throw Error(`HTTP ${rr.status}; no Firecrawl key`);
+        const { data: allowed } = await c.rpc("svc_fc_spend", { p_units: 1, p_purpose: "fee_schedule_read", p_provider_id: pid, p_url: sc.url });
+        if (allowed !== true) throw Error(`HTTP ${rr.status}; Firecrawl refused by the spend gate`);
+        const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+        const r2: any = await fcx.scrape({ proxy: "basic", url: sc.url, formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, timeout: 30000 },
+          { use_case: "fee_schedule_read", provider_id: pid }, { timeoutMs: 45000 });  // fixed: API time-out of one Firecrawl read
+        const html = String(r2?.html || "");
+        if (!html || /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i.test(html)) throw Error(`HTTP ${rr.status}; Firecrawl returned no readable page (${r2?.http ?? "no answer"})`);
+        b = new TextEncoder().encode(html); via = "firecrawl";
+      } else throw Error(`HTTP ${rr.status}`);
       const hb = await crypto.subtle.digest("SHA-256", b);
       const sha = [...new Uint8Array(hb)].map((x) => x.toString(16).padStart(2, "0")).join("");
-      const d = await pdfRows(b, 400);
-      const parsed = parseRows(d.pages.flatMap((p) => p.rows));
+      const isHtml = sc.format === "html";
+      const d: any = isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
+      if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
+      const parsedAll = parseRows(d.pages.flatMap((p) => p.rows));
+      // v0.9.0: an optional list of course codes limits the rows to those checked one by one (the rest are parked, not applied)
+      const asked = Array.isArray(body.codes) ? (body.codes as unknown[]).map((x) => t(x).toUpperCase()).filter((x) => CODE_CELL.test(x)) : null;
+      // s1396: a schedule registered for named codes reads those codes only; a run naming another code is refused
+      if (sc.codes && asked && asked.some((x) => !sc.codes!.includes(x))) throw Error("codes outside the schedule's registered codes: " + asked.filter((x) => !sc.codes!.includes(x)).join(", "));
+      const only = sc.codes ? new Set(asked && asked.length ? asked : sc.codes) : asked ? new Set(asked) : null;
+      const parsed = only ? { rows: parsedAll.rows.filter((r) => only.has(r.course_cricos)), rejected: parsedAll.rejected } : parsedAll;
+      const parked = only ? parsedAll.rows.filter((r) => !only.has(r.course_cricos)).map((r) => r.course_cricos) : [];
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
         p_rows: parsed.rows.map(({ raw, ...x }) => x) });
       if (error) throw Error(error.message);
       if (mode === "apply") {
-        if (parsed.rows.length < 10) throw Error("too few rows parsed; apply refused");
-        const path = `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.pdf`;
-        const up = await c.storage.from("evidence").upload(path, b, { contentType: "application/pdf", upsert: true });
+        if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused");
+        const path = `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isHtml ? "html" : "pdf"}`;
+        const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
         if (up.error) throw Error("evidence upload failed: " + up.error.message);
         const { data: applied, error: ae } = await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
           p_storage_path: path, p_url: sc.url, p_sha256: sha, p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
         if (ae) throw Error(ae.message);
-        return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: sha, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
-          preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
+        return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: sha, via, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
+          parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, url: sc.url, sha256: sha, bytes: b.length, numPages: d.numPages,
-        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, rejectedSample: parsed.rejected.slice(0, 8), preview, workerVersion: VERSION });
+        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via,
+        // v0.9.3: what the HTML reader saw (tables on the page, tables with the schedule's header, its first rows), so a page shape it cannot read is shown, not guessed
+        html: isHtml ? { tablesFound: d.tablesFound, tablesRead: d.numPages, rows: d.pages[0].rows.length, firstRows: d.pages[0].rows.slice(0, 6).map((r: string) => String(r).slice(0, 200)) } : undefined, workerVersion: VERSION });
     }
     if (mode === "check_documents") {
       const docs: [string, string][] = [...Object.entries(SCHEDULES).map(([k, v]) => [k, v.url] as [string, string]),
@@ -210,7 +302,7 @@ Deno.serve(async (req) => {
       }
       return j({ ok: true, mode, table: t(body.table), label: et.label, sha256: { table1: d1.sha, table3: d3.sha }, parse, preview, workerVersion: VERSION });
     }
-    if (mode !== "inspect") throw Error("supported modes: inspect, dry_run, apply, elp_dry_run, elp_apply, check_documents");
+    if (mode !== "inspect") throw Error("supported modes: inspect, capture, dry_run, apply, elp_dry_run, elp_apply, check_documents");
     const u = new URL(t(body.url));
     if (!allowed(u)) throw Error("address must be https on an allow-listed university host");
     const r = await fetch(u, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.1" } });

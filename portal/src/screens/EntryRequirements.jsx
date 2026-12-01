@@ -5,7 +5,7 @@ import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
 import { entryLine, entryForMarket, englishLine, lengthOrBlank, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
 import { placeText } from '../lib/format.js'
-import { PageHead, StudyInBar, Select, LoadState, ShowMore, Count, Pill, ViewToggle, RegBadge, MarketOptions, IntlBadge, ProviderLine } from '../components/ui.jsx'
+import { PageHead, StudyInBar, Select, LoadState, ShowMore, Count, Pill, ViewToggle, RegBadge, MarketOptions, IntlBadge, ProviderLine, PinCountry } from '../components/ui.jsx'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
@@ -118,6 +118,7 @@ export default function EntryRequirements({ access }) {
             <option value="">Not chosen</option>
             <MarketOptions markets={markets} priority={priority} />
           </Select>
+          <PinCountry code={market} />
           <Select label="Study level" value={level} onChange={setLevel}>
             <option value="">All levels</option>
             {levels.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}

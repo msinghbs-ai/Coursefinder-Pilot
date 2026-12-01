@@ -40,7 +40,7 @@ test('round 5 is opened queued with the gate unchanged; nothing is switched, qua
 })
 
 test('worker v1.0.19: the benchmark answers in a background task, 180 s a call inside 360 s; other modes keep their limits', () => {
-  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.53"')  // v1.0.38 from s1037  // v1.0.37 from s1029  // v1.0.36 from s1017  // v1.0.35 from s992  // v1.0.34 from s851  // v1.0.25 from s721
+  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.83"')  // v1.0.38 from s1037  // v1.0.37 from s1029  // v1.0.36 from s1017  // v1.0.35 from s992  // v1.0.34 from s851  // v1.0.25 from s721
   expect(IX).toContain('const AER_V3_EVAL_BUDGET_MS = 360_000;  // fixed:')
   expect(IX).toContain('const AER_V3_EVAL_CALL_MS = 180_000;  // fixed:')
   expect(IX).toContain('const BUDGET_MS = 110_000;')
@@ -83,7 +83,8 @@ test('the standing renewal runs only on the named thresholds and validators, rep
   expect(V).toContain("const pass = String(v.passed) === 'true' && Number(v.regressions_on_recheck) === 0")
   expect(V).not.toMatch(/update pipeline\.platform_toolset_settings|machine_mode['"]?\s*=|set value/i)
   expect(V).toContain("'Platform Admin standing rule 18 Nov 2026 20:53 AEDT (S1-AER s674): automatic 7-day renewal on unchanged thresholds'")
-  expect(W).toContain("- cron: '17 7 * * *'")
+  // s1402: the daily renewal runs in the database (rollup targets); the workflow has no schedule and is kept for status and a renewal by hand
+  expect(W).not.toMatch(/^\s*schedule:/m)
   for (const f of ['scripts/aer-validation-renew.mjs', 'scripts/aer-v3-replay.mjs']) expect(() => execFileSync('node', ['--check', f]), f).not.toThrow()
-  expect(W).toContain("MODE: ${{ github.event_name == 'schedule' && 'renew' || inputs.mode }}")
+  expect(W).toContain("MODE: ${{ inputs.mode }}")
 })

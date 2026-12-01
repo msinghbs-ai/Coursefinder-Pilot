@@ -85,7 +85,7 @@ jobs:
             uat-${{ runner.os }}-node22-
 
       - name: Install dependencies
-        run: npm install --ignore-scripts --prefer-offline --no-audit --no-fund
+        run: npm install --ignore-scripts --no-audit --no-fund
 
       - name: Preflight governed UAT credentials
         shell: bash
@@ -326,9 +326,21 @@ jobs:
           if printf '%s\n' "$changed" | grep -Eq '(^src/(ReportedIssues|reportFlags)\.jsx$|^supabase/migrations/.*_cf247_s1285_reported_issues_r3_layer4_view\.sql$|^tests/uat/cf-247-s1285-reported-issues-r3-deployed\.spec\.mjs$)'; then
             targeted=(tests/uat/cf-247-s1285-reported-issues-r3-deployed.spec.mjs tests/uat/cf-247-s1282-dr19-record-trace-deployed.spec.mjs)
           fi
+          # DW-20 and DW-31 remaining acceptance (Platform Admin 29 Nov 2026 17:39 AEDT, s1385): a change to page search, the guide, the menu rules or
+          # the spec, or the marker file, runs the read-only role (A7, ranks 6, 4 and 2) and measured 412 px (A8) acceptance on the live Admin
+          if printf '%s\n' "$changed" | grep -Eq '(^src/(PageSearch|PlatformGuide)\.jsx$|^src/nav-map\.js$|^tests/uat/cf-247-s1385-dw20-31-roles-and-phone-deployed\.spec\.mjs$)' || printf '%s\n' "$changed" | grep -qx '.github/dw20-31-acceptance-candidate'; then
+            targeted=(tests/uat/cf-247-s1385-dw20-31-roles-and-phone-deployed.spec.mjs)
+          fi
           # S2-BOOST-Courses (19 Nov 2026, s728): last, so it wins over blocks that also match this workflow file
           if printf '%s\n' "$changed" | grep -qx '.github/s2-boost-live-counts-candidate'; then
             targeted=(tests/uat/cf-247-s728-pim-admin-live-counts-deployed.spec.mjs)
+          fi
+          # s1409 (PC-20261130-2028-PORTAL-RECONCILE): the Portal rank-2 feedback journey runs (last, so it wins) when the Portal, its fixture or the spec change.
+          # s1473 (PC-20261130-WEEKEND-24X7-DELIVERY, S1-Portal-UX-Search): the read-only Phase 2A screen acceptance runs beside it, at 1440 px and 412 px
+          # s1478 (SS-Programme-Control 1 Dec 2026 05:49): the read-only search v2 activation readiness (fixtures v4, privacy, rollback) runs beside them
+          # s1479 (SS-Programme-Control 1 Dec 2026 06:08): the read-only Portal feedback retest and course read-back runs beside them
+          if printf '%s\n' "$changed" | grep -Eq '(^portal/|^tests/fixtures/portal/|^tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed\.spec\.mjs$|^tests/uat/cf-247-s1473-portal-phase2a-screens-deployed\.spec\.mjs$|^tests/uat/cf-247-s1478-portal-v2-readiness-deployed\.spec\.mjs$|^tests/uat/cf-247-s1479-portal-feedback-retest-deployed\.spec\.mjs$)'; then
+            targeted=(tests/uat/cf-247-s1409-portal-r2-feedback-journey-deployed.spec.mjs tests/uat/cf-247-s1473-portal-phase2a-screens-deployed.spec.mjs tests/uat/cf-247-s1478-portal-v2-readiness-deployed.spec.mjs tests/uat/cf-247-s1479-portal-feedback-retest-deployed.spec.mjs)
           fi
           integration=(
             tests/uat/layer2-provider-deployed.spec.mjs
@@ -445,6 +457,17 @@ jobs:
             playwright-report/
             test-results/
             uat-artifacts/
+
+      - name: Publish acceptance evidence to the run summary
+        if: always()
+        shell: bash
+        run: |
+          # DW-20 and DW-31 (s1385): the role, URL, measured viewport and assertions of each account, for independent verification
+          shopt -s nullglob
+          files=(uat-artifacts/dw20-31-*.md)
+          if [ "${#files[@]}" -gt 0 ]; then
+            { echo "## DW-20 and DW-31 acceptance evidence"; for f in "${files[@]}"; do echo; echo "### $(basename "$f" .md)"; cat "$f"; done; echo; echo "Screenshots and traces: the \`coursefinder-*\` artifact of this run."; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Publish deployed UAT commit statuses
         if: always()

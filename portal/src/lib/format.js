@@ -1,3 +1,4 @@
+import { displayZone } from './time.js'  // s1471 S6a
 // Plain-language formatting. A value the platform does not hold is "Not recorded"; a value the provider does not state is
 // "Not published". The two are never mixed (design decisions, 25 Nov 2026).
 export const NOT_RECORDED = 'Not recorded'
@@ -7,10 +8,12 @@ export function money(amount, currency) {
   const n = Number(amount)
   if (amount === null || amount === undefined || amount === '' || !Number.isFinite(n)) return null
   const code = String(currency || '').toUpperCase()
+  // s1355: no country's currency is assumed. A value with no stated currency shows the figure alone (never A$), so a fee is never presented in a currency the platform does not hold.
+  if (!code) return n.toLocaleString('en-AU', { maximumFractionDigits: 0 })
   try {
     // en-US so the dollar of each country is told apart (A$, NZ$, CA$).
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: code || 'AUD', maximumFractionDigits: 0 }).format(n)
-  } catch { return `${n.toLocaleString('en-AU')}${code ? ` ${code}` : ''}` }
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: code, maximumFractionDigits: 0 }).format(n)
+  } catch { return `${n.toLocaleString('en-AU')} ${code}` }
 }
 
 // Calendar facts (a year is 52 weeks or 12 months), not operational values.
@@ -46,9 +49,10 @@ const dateParts = (iso, timeZone) => {
   return Number.isNaN(d.getTime()) ? null : { d, timeZone: /^\d{4}-\d{2}-\d{2}$/.test(iso) ? 'UTC' : timeZone }
 }
 
+// s1471 (S6a): an instant follows the person's display time zone (lib/time.js); a calendar date (YYYY-MM-DD) is never converted
 export function dateText(iso, precision) {
   if (!iso) return null
-  const p = dateParts(iso, 'Australia/Melbourne')
+  const p = dateParts(iso, displayZone())
   if (!p) return null
   const fmt = opts => new Intl.DateTimeFormat('en-AU', { timeZone: p.timeZone, ...opts }).format(p.d)
   const kind = String(precision || 'day').toLowerCase()
@@ -83,4 +87,7 @@ export const stateShort = code => String(code || '').replace(/^[A-Z]{2}-/, '')
 
 // s1275: where a course is taught. A course with campuses in several cities and no primary campus is sent with place_label ("Multiple campuses",
 // or "Multiple campuses (VIC)"); the card says that instead of leaving the place blank. A campus is never guessed.
-export const placeText = (c, sep = ' · ', cityFirst = false) => c?.place_label || (cityFirst ? [c?.city, stateShort(c?.state_code)] : [stateShort(c?.state_code), c?.city]).filter(Boolean).join(sep)
+// s1479 (FB-3.5-01, found by the read-back: "VIC · MELBOURNE", "VIC · CHIRNSIDE PARK"): a city held in capitals is shown in title case; a city held
+// in mixed case (McKinnon, Port Melbourne) is shown exactly as held
+export const cityText = t => { const s = String(t || '').trim(); return s && s === s.toUpperCase() && /[A-Z]{2}/.test(s) ? s.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_, a, b) => a + b.toUpperCase()) : s }
+export const placeText = (c, sep = ' · ', cityFirst = false) => c?.place_label || (cityFirst ? [cityText(c?.city), stateShort(c?.state_code)] : [stateShort(c?.state_code), cityText(c?.city)]).filter(Boolean).join(sep)

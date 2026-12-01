@@ -1,12 +1,12 @@
-# AER automatic admission validations: daily status and renewal (CF-247 S674, session S1-AER; Platform Admin standing rule 18 Nov 2026 20:53 AEDT: "automatic 7-day
+# AER automatic admission validations: status and manual renewal (CF-247 S674, session S1-AER; Platform Admin standing rule 18 Nov 2026 20:53 AEDT: "automatic 7-day
 # validation renewal on unchanged thresholds (0.8 confidence, 8-character quote, 0 regressions) ... without pausing for manual sign-off").
-# Daily at 18:17 AEDT (07:17 UTC): renews the validation of rules aer-machine-v1 and aer-matrix-machine-v1 once the last pass is aer.validation_renew_after_days old,
+# By hand (renew): renews the validation of rules aer-machine-v1 and aer-matrix-machine-v1 once the last pass is aer.validation_renew_after_days old,
 # only on the thresholds and validator the rule names; otherwise it reports and fails, and admission falls back to shadow when the old pass lapses.
 # By hand: mode status (read only; optional "since" time for the admissions count) or renew.
 name: AER validation renewal
+# s1402 (30 Nov 2026): the daily renewal runs in the database (rollup targets aer-validation-renew-course and -matrix, security.aer_validation_renew_v1);
+# this workflow has no schedule and is kept for status and a renewal by hand.
 on:
-  schedule:
-    - cron: '17 7 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -29,7 +29,7 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       REF: ${{ vars.SUPABASE_PROJECT_REF }}
-      MODE: ${{ github.event_name == 'schedule' && 'renew' || inputs.mode }}
+      MODE: ${{ inputs.mode }}
       SINCE: ${{ inputs.since }}
     steps:
       - uses: actions/checkout@v4
