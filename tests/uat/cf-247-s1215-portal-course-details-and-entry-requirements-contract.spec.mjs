@@ -32,12 +32,13 @@ test('outside links on every screen use ExtLink: course, provider website, schol
   expect(read(`${SRC}/components/CourseDetails.jsx`)).toMatch(/<ExtLink[^>]*href=\{body\.official_url\}/)
 })
 
-test('the menu order is the brief’s, Entry Requirements is open to a Viewer, Saved courses and Proposals are Counsellor only', () => {
+test('the menu order is Mockup v2’s, Entry Requirements is open to a Viewer, Course Comparison and Proposals are Counsellor only', () => {
   const shell = read(`${SRC}/screens/Shell.jsx`)
   const nav = [...shell.slice(shell.indexOf('const NAV'), shell.indexOf(']\n', shell.indexOf('const NAV'))).matchAll(/\{ to: '([^']+)', label: '([^']+)'(, counsellor: true)?/g)]
-  expect(nav.map(m => m[2])).toEqual(['Dashboard', 'Courses', 'Entry Requirements', 'Universities & Providers', 'Scholarships', 'Saved courses', 'Proposals'])
+  // s1480: Mockup v2 board 1 (point 4) replaces the 26 Nov brief's order; Course Comparison is the saved courses screen (route /saved)
+  expect(nav.map(m => m[2])).toEqual(['Dashboard', 'Courses', 'Entry Requirements', 'Course Comparison', 'Proposals', 'Universities & Providers', 'Scholarships'])
   expect(Object.fromEntries(nav.map(m => [m[2], Boolean(m[3])]))).toEqual({
-    Dashboard: false, Courses: false, 'Entry Requirements': false, 'Universities & Providers': false, Scholarships: false, 'Saved courses': true, Proposals: true,
+    Dashboard: false, Courses: false, 'Entry Requirements': false, 'Course Comparison': true, Proposals: true, 'Universities & Providers': false, Scholarships: false,
   })
   expect(shell).toContain("here === '/entry-requirements') return <EntryRequirements access={access} />")
   expect(shell).not.toMatch(/entry-requirements[^\n]*COUNSELLOR_ONLY/)

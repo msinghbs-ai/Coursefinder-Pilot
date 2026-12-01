@@ -11,18 +11,21 @@ function readPrefs(id) { try { const v = JSON.parse(localStorage.getItem(prefsKe
 function writePrefs(id, value) { try { localStorage.setItem(prefsKey(id), JSON.stringify(value)) } catch { /* a light per-person convenience; ignored if the browser blocks storage */ } }
 
 export function PortalProvider({ userId, children }) {
-  const [state, setState] = useState({ loading: true, error: '', settings: {}, lookups: { destinations: [], markets: [] }, context: null })
+  const [state, setState] = useState({ loading: true, error: '', settings: {}, lookups: { destinations: [], markets: [] }, context: null, looks: null })
   const [prefs, setPrefs] = useState(() => readPrefs(userId))
 
   // s1471 (S6a/S7a): the person's context (display time zone, quick-select countries) comes from public.portal_context_v1. If it cannot answer (for example
   // before the database release), the Portal keeps working: instants show in UTC labelled as such, and the quick-select row is the priority setting.
   useEffect(() => {
     let live = true
-    Promise.all([rpc('portal_settings_v1'), rpc('portal_lookups_v1'), rpc('portal_context_v1').catch(() => null)])
-      .then(([settings, lookups, context]) => {
+    // s1480 (Mockup v2): the colour themes offered are the portal setting "themes" and the person's choice is kept on the server (s1210); with {}
+    // portal_prefs_save_v1 only reads them back (it writes nothing). No theme list is written into the Portal.
+    Promise.all([rpc('portal_settings_v1'), rpc('portal_lookups_v1'), rpc('portal_context_v1').catch(() => null), rpc('portal_prefs_save_v1', { p_args: {} }).catch(() => null)])
+      .then(([settings, lookups, context, looks]) => {
         if (!live) return
         setDisplayZone(context?.display?.timezone)
-        setState({ loading: false, error: '', settings: settings || {}, lookups: lookups || { destinations: [], markets: [] }, context: context || null })
+        setState({ loading: false, error: '', settings: settings || {}, lookups: lookups || { destinations: [], markets: [] }, context: context || null,
+          looks: looks ? { theme: looks.theme || null, themes: Array.isArray(looks.themes) ? looks.themes : [] } : null })
       })
       .catch(e => { if (live) setState(s => ({ ...s, loading: false, error: e.message })) })
     return () => { live = false }
@@ -49,6 +52,12 @@ export function PortalProvider({ userId, children }) {
   const togglePin = useCallback(code => savePrefs({ pinned_student_countries: pins.includes(code) ? pins.filter(c => c !== code) : [...pins, code] }), [pins, savePrefs])
   const timezone = state.context?.display?.timezone || null
   const view = prefs.view === 'list' ? 'list' : 'cards'
+  // s1480 (Mockup v2): the person's saved theme, else the first in the portal setting "themes" (the database default)
+  const themes = state.looks?.themes || []
+  const theme = state.context?.display?.theme || state.looks?.theme || themes[0] || null
+  const setTheme = useCallback(code => savePrefs({ theme: code }).then(r => setState(s => ({ ...s,
+    looks: { theme: r?.theme || code, themes: Array.isArray(r?.themes) ? r.themes : (s.looks?.themes || []) },
+    context: s.context ? { ...s.context, display: { ...s.context.display, theme: r?.theme || code } } : s.context }))), [savePrefs])
   const value = useMemo(() => ({
     ...state, destinations, markets: state.lookups.markets || [], studyIn, market: prefs.market || '',
     setStudyIn: code => update({ studyIn: code }), setMarket: code => update({ market: code === '__divider' ? '' : code }),
@@ -56,7 +65,8 @@ export function PortalProvider({ userId, children }) {
     // s1471: personal pins (server-side), the quick-select limit, the display time zone and its source, and saving them
     pins, togglePin: state.context ? togglePin : null, quickMax: qs?.max || null,
     timezone, timezoneSource: state.context?.display?.timezone_source || null, setTimezone: tz => savePrefs({ timezone: tz || '' }),
-  }), [state, destinations, studyIn, prefs.market, update, priority, view, pins, togglePin, qs, timezone, savePrefs])
+    theme, themes, setTheme,
+  }), [state, destinations, studyIn, prefs.market, update, priority, view, pins, togglePin, qs, timezone, savePrefs, theme, themes, setTheme])
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>
 }
 

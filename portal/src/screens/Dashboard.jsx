@@ -82,6 +82,13 @@ export default function Dashboard({ name, access, userId }) {
         <p className="muted">{access.label} · {today}</p>
         <TimezoneNote />
       </div>
+      {/* s1480 (Mockup v2 board 9, point 2): the first tasks; Find courses and Create proposal need no student */}
+      <nav className="task-row" aria-label="Start here">
+        <a className="task-card" href="#/courses"><strong>Find courses</strong><span>Search in plain words. No student needed.</span></a>
+        {counsellor && <a className="task-card" href="#/proposals/new"><strong>Create proposal</strong><span>Start a general proposal; attach a student profile later.</span></a>}
+        {counsellor && <a className="task-card" href="#/proposals"><strong>Resume draft proposal</strong><span>Open your proposals and carry on.</span></a>}
+        <a className="task-card" href="#/entry-requirements"><strong>Check entry requirements</strong><span>By the student’s country of education.</span></a>
+      </nav>
       <section className="hero" aria-labelledby="find-h">
         <h2 id="find-h">Describe the course you want</h2>
         <form className="searchbar" onSubmit={e => { e.preventDefault(); go(text) }}>

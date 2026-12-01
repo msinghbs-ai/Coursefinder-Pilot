@@ -19,7 +19,7 @@ export function StudyInBar() {
         {destinations.map(d => <button key={d.code} type="button" className="spill" aria-pressed={studyIn === d.code} onClick={() => setStudyIn(d.code)}>{d.name}</button>)}
         {loading && <span className="studyin-note">Loading destinations…</span>}
       </div>
-      <span className="studyin-note">Kept across Courses, Entry Requirements, Providers, Scholarships and Saved courses</span>
+      <span className="studyin-note">Kept across Courses, Entry Requirements, Providers, Scholarships and Course Comparison</span>
     </div>
   )
 }
@@ -72,6 +72,22 @@ export function MarketOptions({ markets, priority }) {
       {pinned.length > 0 && all.length > 0 && <option disabled value="__divider">──────────</option>}
       {all.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
     </>
+  )
+}
+
+// s1480 (S2-Portal-UI, Mockup v2 G1 and G17; P2A-07): the quick-select countries as one row of chips, in the order portal_context_v1 gives
+// (pins, then portal.priority_source_countries: India and Nepal at release). Picking one sets the shared student country; the full A to Z list
+// stays in the dropdown beside it. Nothing here is written into the code: the countries and their order come from the database.
+export function QuickCountries({ markets, priority, value, onPick, label = 'Quick select' }) {
+  const { pinned } = orderMarkets(markets, priority)
+  if (!pinned.length) return null
+  const v = String(value || '').toUpperCase()
+  return (
+    <div className="quick-countries" role="group" aria-label={label}>
+      {pinned.map(m => (
+        <button type="button" key={m.code} className="qc-chip" aria-pressed={v === String(m.code).toUpperCase()} onClick={() => onPick(m.code)}>{m.name}</button>
+      ))}
+    </div>
   )
 }
 

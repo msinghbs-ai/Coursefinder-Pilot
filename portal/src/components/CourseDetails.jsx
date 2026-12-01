@@ -3,9 +3,9 @@ import { usePortal } from '../lib/portal.jsx'
 import { useCourseDetail } from '../lib/courseDetail.js'
 import { rpc } from '../lib/api.js'
 import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
-import { dateText, stateShort, money, NOT_RECORDED } from '../lib/format.js'
+import { dateText, stateShort, money, cityText, NOT_RECORDED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
-import { Pill, Select, MarketOptions, PinCountry } from './ui.jsx'
+import { Pill, Select, MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
 
 // Course details (Courses, Saved courses, Entry Requirements). Since s1222 it opens in the right-hand drawer (DetailDrawer.jsx), and
 // it reads the course when it is opened. "Not recorded" is said here, inside the details, never on the concise cards.
@@ -51,9 +51,10 @@ function Body({ body, market, markets, priority, setMarket }) {
         </dl>
       </Section>
 
+      {/* s1480 (FB-3.5): a campus city stored in capitals reads in title case, as on the cards (cityText) */}
       <Section title="Campuses and delivery">
         {campuses.length === 0 ? <None /> : <ul className="d-list">{campuses.map((k, n) => (
-          <li key={k.campus_id || n}><strong>{k.name}</strong>{[k.city, stateShort(k.state_code)].filter(Boolean).length > 0 && <span className="muted">{[k.city, stateShort(k.state_code)].filter(Boolean).join(', ')}</span>}
+          <li key={k.campus_id || n}><strong>{k.name}</strong>{[k.city, stateShort(k.state_code)].filter(Boolean).length > 0 && <span className="muted">{[cityText(k.city), stateShort(k.state_code)].filter(Boolean).join(', ')}</span>}
             <div className="tags">{k.delivery_mode && <Pill>{deliveryText(k.delivery_mode)}</Pill>}{k.is_primary && <Pill tone="teal">Main campus</Pill>}</div></li>
         ))}</ul>}
         {body.open_to_international === false && <p className="muted small">This course is not open to international students.</p>}
@@ -122,6 +123,8 @@ function EntrySection({ body, market, markets, priority, setMarket, marketName }
   const provider = body.provider?.name || 'This provider'
   return (
     <Section title="Academic entry requirements" note={market ? `For students from ${marketName || 'the chosen country'}, with anything that applies to every country.` : 'Choose the student’s country of education to see the provider’s requirement for that country.'}>
+      {/* s1480 (Mockup v2 G17, P2A-07): the quick-select countries as chips above the full list; the same student country as the Courses strip */}
+      <QuickCountries markets={markets} priority={priority} value={market} onPick={setMarket} label="Student’s country of education, quick select" />
       <Select label="Student’s country of education" value={market} onChange={setMarket}>
         <option value="">Not chosen</option>
         <MarketOptions markets={markets} priority={priority} />
