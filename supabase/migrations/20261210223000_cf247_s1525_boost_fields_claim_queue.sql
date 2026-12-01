@@ -44,8 +44,7 @@ create table if not exists pipeline.boost_field_queue (
   lanes text[] not null,
   refreshed_at timestamptz not null default now()
 );
-comment on table pipeline.boost_field_queue is
-  'CF-247 s1525: the boost_fields candidates (newest own stored course page not yet read, with the gap lanes still open), written by security.boost_fields_queue_refresh_v1 every 10 minutes so the claim does not rebuild them inside the API time limit.';
+comment on table pipeline.boost_field_queue is 'CF-247 s1525: the boost_fields candidates (newest own stored course page not yet read, with the gap lanes still open), written by security.boost_fields_queue_refresh_v1 every 10 minutes so the claim does not rebuild them inside the API time limit.';
 alter table pipeline.boost_field_queue enable row level security;
 revoke all on pipeline.boost_field_queue from public, anon, authenticated;
 
@@ -104,8 +103,7 @@ begin
   return jsonb_build_object('queued', v_n, 'left_out', v_gone, 'ms', round(extract(epoch from clock_timestamp() - v_t0) * 1000));
 end $function$;
 revoke all on function security.boost_fields_queue_refresh_v1() from public, anon, authenticated;
-comment on function security.boost_fields_queue_refresh_v1() is
-  'CF-247 s1525: writes the boost_fields candidates into pipeline.boost_field_queue (rollup target boost-fields-queue, every 10 minutes).';
+comment on function security.boost_fields_queue_refresh_v1() is 'CF-247 s1525: writes the boost_fields candidates into pipeline.boost_field_queue (rollup target boost-fields-queue, every 10 minutes).';
 
 create or replace function security.boost_fields_claim_v1(p_limit integer)
  returns jsonb
