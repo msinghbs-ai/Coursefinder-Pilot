@@ -26,7 +26,7 @@ test('s1501: the worker reads once directly, within the native budget, through t
   expect(mode).toContain('HELD:BUDGET_GATE')
   expect(mode).toContain('service: "course_entry_requirements", source: "native_l3"')
   expect(mode).toContain('courseEntryRequest(model, courseEntryUser(')
-  expect(mode).toContain('stripHiddenContent(d.html)')
+  expect(mode).toContain('stripHiddenContent(html)')  // s1503: the held copy or the one direct read
   expect(mode).toContain('rpc("svc_native_l3_course_read_v1"')
   expect(mode).not.toContain('native_intake_submit_v1')
   expect(fs.readFileSync('supabase/functions/coverage-sweep/course-entry.ts', 'utf8')).toContain('data_collection: "deny"')
