@@ -1,4 +1,4 @@
-// Guards: CF-247 s1530 (S1 consolidated prompt 2 Dec 2026, Step 2; Platform Admin 05:2x: the index is for signed-in users only): the Portal keeps
+// Guards: CF-247 s1531 (S1 consolidated prompt 2 Dec 2026, Step 2; Platform Admin 05:2x: the index is for signed-in users only): the Portal keeps
 // a lean copy of the active courses by version in the browser and searches it in a Web Worker in a few milliseconds (keyword, filters, facet counts)
 // while the full search runs; a newer search cancels an older one; Course details are read ahead after a 100 ms rest.
 import { test, expect } from '@playwright/test'
@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const read = p => fs.readFileSync(p, 'utf8')
-const SQL = read('supabase/migrations/20261211003000_cf247_s1530_portal_search_index.sql')
+const SQL = read('supabase/migrations/20261211004000_cf247_s1531_portal_search_index.sql')
 
 function synthetic(n) {
   const subj = ['Nursing', 'Business', 'Information Technology', 'Data Science', 'Engineering', 'Accounting', 'Education', 'Psychology', 'Law', 'Design']
@@ -52,7 +52,7 @@ test('signed-in only, versioned, switchable; no public file; the full search is 
 })
 
 const SUPA = 'https://example.supabase.co'
-test.describe('mocked browser: s1530 instant results', () => {
+test.describe('mocked browser: s1531 instant results', () => {
   test('keyword matches show at once while the full search is slow, then the full results replace them', async ({ page }) => {
     test.setTimeout(120_000)
     process.env.VITE_SUPABASE_URL = SUPA
@@ -88,7 +88,7 @@ test.describe('mocked browser: s1530 instant results', () => {
       await expect(instant).toBeVisible({ timeout: 30_000 })
       await expect(instant).toContainText(/keyword matches in [\d.]+ ms/)
       await expect(instant.locator('li').first()).toContainText('Nursing')
-      await page.screenshot({ path: 'uat-artifacts/s1530-instant.png', fullPage: false })
+      await page.screenshot({ path: 'uat-artifacts/s1531-instant.png', fullPage: false })
       release()
       await expect(page.locator('p.statement')).toHaveText('1 course.', { timeout: 15_000 })
       await expect(instant).toHaveCount(0)

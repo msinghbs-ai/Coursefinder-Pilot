@@ -1,4 +1,4 @@
-// s1530: the word index and search behind the Portal's instant results (used by workers/searchIndex.worker.js; kept pure so it can be tested).
+// s1531: the word index and search behind the Portal's instant results (used by workers/searchIndex.worker.js; kept pure so it can be tested).
 // The snapshot comes from public.portal_search_index_v1: fields, a provider list, and one array per course.
 const STOP = new Set(['in', 'of', 'the', 'and', 'for', 'a', 'an', 'to', 'at', 'with', 'under', 'over', 'per', 'year', 'years', 'course', 'courses'])
 export const words = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 1 && !STOP.has(w))

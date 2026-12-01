@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { rpc } from './api.js'
 
-// s1530 (S1 consolidated prompt Step 2; Platform Admin 05:2x: signed-in only): the Portal's copy of the course index. The version is read first
+// s1531 (S1 consolidated prompt Step 2; Platform Admin 05:2x: signed-in only): the Portal's copy of the course index. The version is read first
 // (public.portal_search_index_version_v1); a copy of that version kept in this browser (IndexedDB) is used as it is, otherwise the snapshot is
 // read once (public.portal_search_index_v1, signed in) and kept. A Web Worker searches it. Any failure leaves the full search alone.
 const DB = 'studysearch-portal', STORE = 'kv', KEY = 'course-index'

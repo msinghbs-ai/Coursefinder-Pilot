@@ -76,7 +76,7 @@ export function MatchPill({ m }) {
   return <span className={`match-pill${m.pct >= 90 ? ' hi' : ''}`} title={m.title} aria-label={m.title}>{m.pct}%</span>
 }
 
-// s1530 (Step 2): Course details are read ahead when the pointer rests on a course for 100 ms
+// s1531 (Step 2): Course details are read ahead when the pointer rests on a course for 100 ms
 const hoverTimers = new Map()
 const aheadProps = id => ({
   onMouseEnter: () => { hoverTimers.set(id, setTimeout(() => prefetchCourseDetail(id), 100)) },  // fixed: the prompt's 100 ms rest
@@ -174,7 +174,7 @@ export default function Courses({ params, access }) {
     // s1476: wait for the Portal settings, so one search goes to the search they choose (never a v1 call first, which would also skip the S6c guard)
     if (settingsLoading) return undefined
     let live = true
-    const ctrl = new AbortController()  // s1530: a newer search cancels this one on the way
+    const ctrl = new AbortController()  // s1531: a newer search cancels this one on the way
     setState(s => ({ ...s, loading: true, error: '' }))
     setMore({ items: [], busy: false, error: '' })
     const sortArg = fn === SEARCH_V2 && sort ? { sort } : {}  // v1 takes no sort
@@ -244,7 +244,7 @@ export default function Courses({ params, access }) {
   }, [order, cursor, openCourse])
   const focusFor = useCallback(c => ({ id: `res-${c.course_id}`, tabIndex: -1, 'data-res': '' }), [])
 
-  // s1530 (Step 2): instant keyword matches from the browser's copy of the course index while the full search runs (portal.search_index_on)
+  // s1531 (Step 2): instant keyword matches from the browser's copy of the course index while the full search runs (portal.search_index_on)
   const instant = useInstantResults(q, studyIn, ready && !provider && settings?.search_index_on !== false)
 
   return (

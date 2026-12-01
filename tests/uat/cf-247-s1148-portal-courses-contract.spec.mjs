@@ -10,7 +10,7 @@ const courses = read('portal/src/screens/Courses.jsx')
 test('it calls the agreed function with the agreed arguments', () => {
   expect(courses).toContain("const FN = 'portal_course_search_v1'")
   // amended by s1474 (D-PUX-5): the same arguments go to the search the Portal setting chooses (v1 by default, kept for rollback); only v2 takes a sort
-  // s1530: the first page goes through rpcAbortable (a newer search cancels it); the arguments are unchanged
+  // s1531: the first page goes through rpcAbortable (a newer search cancels it); the arguments are unchanged
   expect(courses).toMatch(/rpcAbortable\(fn, \{ p_args: \{ q, countries: studyIn \? \[studyIn\] : \[\], provider_id: provider \|\| null, removed: drop, relax, \.\.\.sortArg \} \}, ctrl\.signal\)/)
   expect(courses).toContain("const fn = searchFunction(settings) === SEARCH_V2 ? SEARCH_V2 : FN")
 })

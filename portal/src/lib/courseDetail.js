@@ -37,7 +37,7 @@ export function useCourseDetails(ids) {
   return id => kept.get(id) || { loading: true }
 }
 
-// s1530 (Step 2): Course details read ahead when the pointer rests on a course for 100 ms; useCourseDetail uses it when it is there
+// s1531 (Step 2): Course details read ahead when the pointer rests on a course for 100 ms; useCourseDetail uses it when it is there
 const ahead = new Map()
 export function prefetchCourseDetail(id) {
   if (!id || ahead.has(id)) return

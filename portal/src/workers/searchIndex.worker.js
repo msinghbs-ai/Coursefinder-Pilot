@@ -1,4 +1,4 @@
-// s1530 (S1 consolidated prompt Step 2): the Portal's in-browser course search. It runs off the page's thread, builds a word index over the lean
+// s1531 (S1 consolidated prompt Step 2): the Portal's in-browser course search. It runs off the page's thread, builds a word index over the lean
 // course snapshot once, then answers a keyword search with filters and facet counts in a few milliseconds. Pure functions are in searchCore.js.
 import { buildIndex, searchIndex } from '../lib/searchCore.js'
 
