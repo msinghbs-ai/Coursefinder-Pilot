@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { rpc } from '../lib/api.js'
-import { THEMES } from '../lib/themes.js'
+import { themeLabel } from '../lib/themes.js'
 import { firstName } from '../lib/roles.js'
 import { PortalProvider, usePortal } from '../lib/portal.jsx'
 import Dashboard from './Dashboard.jsx'
@@ -95,20 +95,23 @@ export default function Shell({ session, context, access, loading, error, route,
   )
 }
 
-// s1480 (Mockup v2): the shell carries the person's colour theme (Study Square by default)
+// s1480 (Mockup v2): the shell carries the person's colour theme (saved on the server; the default is the first in the portal setting "themes")
 function ShellFrame({ children }) {
   const { theme } = usePortal()
-  return <div className="shell" data-theme={theme}>{children}</div>
+  return <div className="shell" data-theme={theme || undefined}>{children}</div>
 }
 
 // s1480 (Mockup v2 board 2, point 2): one Theme control instead of colour dots, so the header fits at 412 px
 function ThemePicker() {
-  const { theme, setTheme } = usePortal()
+  const { theme, themes, setTheme } = usePortal()
+  const [err, setErr] = useState('')
+  if (!themes || themes.length < 2) return null
   return (
     <label className="theme-pick"><span>Theme</span>
-      <select aria-label="Colour theme" value={theme} onChange={e => setTheme(e.target.value)}>
-        {THEMES.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}
+      <select aria-label="Colour theme" value={theme || themes[0]} onChange={e => setTheme(e.target.value).then(() => setErr('')).catch(x => setErr(x.message))}>
+        {themes.map(code => <option key={code} value={code}>{themeLabel(code)}</option>)}
       </select>
+      {err && <span role="alert" className="muted small"> {err}</span>}
     </label>
   )
 }

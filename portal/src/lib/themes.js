@@ -1,13 +1,12 @@
-// s1480 (S2-Portal-UI, Mockup v2: "A 'Study Square (logo colours)' theme is the default; the other five themes are kept and the user can still
-// change them"). Colour themes only: each sets the Portal's colour variables on the shell. The Study Square colours are sampled from the logo
-// file (red #CC2034, charcoal #484445). The choice is a light per-person convenience kept with the person's other Portal preferences.
-export const THEMES = [
-  { code: 'study-square', label: 'Study Square (logo colours)' },
-  { code: 'indigo', label: 'Indigo' },
-  { code: 'ocean', label: 'Ocean and coral' },
-  { code: 'forest', label: 'Forest and amber' },
-  { code: 'plum', label: 'Plum and rose' },
-  { code: 'graphite', label: 'Graphite and blue' },
-]
-export const DEFAULT_THEME = 'study-square'
-export const themeOf = code => (THEMES.some(t => t.code === code) ? code : DEFAULT_THEME)
+// s1480 (S2-Portal-UI, Mockup v2): the words shown for each colour theme code. Which themes are offered, and the default (the first), come from the
+// portal setting "themes" (s1210, G2); a code this file does not name is shown by its code. The Study Square theme (code "studysquare", the logo's
+// red #CC2034 and charcoal #484445) is offered and becomes the default when the setting lists it first. Codes are letters only (s1210 check).
+const LABELS = {
+  studysquare: 'Study Square (logo colours)',
+  indigo: 'Indigo',
+  ocean: 'Ocean and coral',
+  forest: 'Forest and amber',
+  plum: 'Plum and rose',
+  graphite: 'Graphite and blue',
+}
+export const themeLabel = code => LABELS[code] || String(code || '').replace(/^./, c => c.toUpperCase())

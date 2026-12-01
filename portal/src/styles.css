@@ -292,9 +292,9 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
   .result-band .rb-controls { margin-left:0; width:100% } .card-grid > .card.course > .actions .btn { min-height:44px }
   .course-head { flex-direction:row }
 }
-/* s1480 (Mockup v2): Study Square logo in the menu, colour themes (Study Square by default), the Theme control, the Course Comparison count and
+/* s1480 (Mockup v2): Study Square logo in the menu, colour themes (codes from the portal setting "themes"; the first is the default), the Theme control, the Course Comparison count and
    the Dashboard task cards. A theme sets only the colour variables; the logo keeps its own colours on a white tile. */
-.shell[data-theme='study-square'] { --indigo:#484445; --indigo-d:#2b2829; --teal:#cc2034 }
+.shell[data-theme='studysquare'] { --indigo:#484445; --indigo-d:#2b2829; --teal:#cc2034 }
 .shell[data-theme='indigo'] { --indigo:#2d2a7a; --indigo-d:#161436; --teal:#0f8a77 }
 .shell[data-theme='ocean'] { --indigo:#0d4f6e; --indigo-d:#082f42; --teal:#c2452a }
 .shell[data-theme='forest'] { --indigo:#1f5136; --indigo-d:#123020; --teal:#9a5c00 }

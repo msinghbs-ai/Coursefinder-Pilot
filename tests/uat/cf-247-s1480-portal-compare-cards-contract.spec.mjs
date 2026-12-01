@@ -1,4 +1,4 @@
-// Guards: CF-247 s1480 (S2-Portal-UI, Platform Admin Portal UI separation 1 Dec 2026, PC-20261201-NO-CI-CHURN; FB-3.3-01 "compare selections not kept"; FB-3.5-01 residual): the saved courses ticked for comparison are kept in the browser tab across screens and reloads (never sent to the server), trimmed only once the saved list has loaded, and capped by the database's compare_courses_max (G2); the comparison is reachable from the shortlist, each course can be taken out of it, and it shows the national course code; the Course details campus list shows a city stored in capitals in title case, like the cards; the card buttons sit along the bottom of each card. Mockup v2 alignment (Platform Admin via Gemini Coordination 1 Dec 2026 21:20, MOCKUP v2 GAP AUDIT & PROFILE STRIP APPROVAL; admin docs/platform/portal-ux-search/2026-12-01-mockup-v2-gap-audit.md): G1 the approved student-country strip on Courses (general-search line or the active country; a drawer on a desktop and a bottom sheet on a phone; quick-select chips in the database order, then every country A to Z; country only, never a name or result), G4 one result band, G7/G16 initials tiles, G9 the international-availability tag, G10 city first, G11 every intake in date order, G13 one green line per met filter, G15 compact card actions, G17 quick-select chips in Course details, G21 published academic entry and English rows in the comparison from the existing detail read; and the Mockup v2 app shell (user, 1 Dec 2026 21:31: Mockup v2 "is what needs to be achieved and implemented as UI"): the Study Square logo in the menu and phone header, the Study Square colour theme by default with the other five kept behind one Theme control, the v2 menu order with Course Comparison and its count, and the Dashboard task cards. Portal code only: no migration, RPC or setting changes.
+// Guards: CF-247 s1480 (S2-Portal-UI, Platform Admin Portal UI separation 1 Dec 2026, PC-20261201-NO-CI-CHURN; FB-3.3-01 "compare selections not kept"; FB-3.5-01 residual): the saved courses ticked for comparison are kept in the browser tab across screens and reloads (never sent to the server), trimmed only once the saved list has loaded, and capped by the database's compare_courses_max (G2); the comparison is reachable from the shortlist, each course can be taken out of it, and it shows the national course code; the Course details campus list shows a city stored in capitals in title case, like the cards; the card buttons sit along the bottom of each card. Mockup v2 alignment (Platform Admin via Gemini Coordination 1 Dec 2026 21:20, MOCKUP v2 GAP AUDIT & PROFILE STRIP APPROVAL; admin docs/platform/portal-ux-search/2026-12-01-mockup-v2-gap-audit.md): G1 the approved student-country strip on Courses (general-search line or the active country; a drawer on a desktop and a bottom sheet on a phone; quick-select chips in the database order, then every country A to Z; country only, never a name or result), G4 one result band, G7/G16 initials tiles, G9 the international-availability tag, G10 city first, G11 every intake in date order, G13 one green line per met filter, G15 compact card actions, G17 quick-select chips in Course details, G21 published academic entry and English rows in the comparison from the existing detail read; and the Mockup v2 app shell (user, 1 Dec 2026 21:31: Mockup v2 "is what needs to be achieved and implemented as UI"): the Study Square logo in the menu and phone header, the colour themes offered by the portal setting "themes" (s1210; the first is the default, so Study Square once the setting lists "studysquare" first) behind one Theme control, the choice saved on the server through portal_prefs_save_v1 and no theme list written into the Portal, the v2 menu order with Course Comparison and its count, and the Dashboard task cards. Portal code only: no migration, RPC or setting changes.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -127,7 +127,10 @@ test.describe('mocked browser: s1480 student-country strip', () => {
     }, ['sb-example-auth-token'])
     await page.route(`${SUPA}/**`, async (route) => {
       const m = /\/rest\/v1\/rpc\/([a-z0-9_]+)/.exec(new URL(route.request().url()).pathname)
+      let body = {}; try { body = JSON.parse(route.request().postData() || '{}') } catch { /* not JSON */ }
+      if (m && m[1] === 'portal_prefs_save_v1') prefsCalls.push(body.p_args || {})
       const reply = {
+        portal_prefs_save_v1: { theme: body.p_args?.theme || 'studysquare', themes: ['studysquare', 'indigo', 'ocean', 'forest', 'plum', 'graphite'] },
         admin_read: { authenticated: true, role_rank: 2, role: 'counsellor', email: 'counsellor@example.test' },
         portal_settings_v1: { recent_searches_shown: 5, priority_source_countries: ['IN', 'NP'], search_function_version: 'v2' },
         portal_lookups_v1: { destinations: [{ code: 'AU', name: 'Australia', providers: 3 }], markets: [{ code: 'IN', name: 'India' }, { code: 'NR', name: 'Nauru' }, { code: 'NP', name: 'Nepal' }, { code: 'NL', name: 'Netherlands' }] },
@@ -141,6 +144,20 @@ test.describe('mocked browser: s1480 student-country strip', () => {
     })
   }
   const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+  const prefsCalls = []
+
+  test('desktop: the theme is the setting\'s first (Study Square) and a change is saved on the server', async ({ page }) => {
+    await portal(page)
+    await page.goto(`${base}/#/courses?q=${encodeURIComponent('Bachelor of Nursing Sydney')}`)
+    await expect(page.locator('p.statement')).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('div.shell')).toHaveAttribute('data-theme', 'studysquare')
+    await expect(page.locator('select[aria-label="Colour theme"] option')).toHaveText(['Study Square (logo colours)', 'Indigo', 'Ocean and coral', 'Forest and amber', 'Plum and rose', 'Graphite and blue'])
+    await expect(page.locator('img[alt="Study Square, International Education Advisors"]')).toBeVisible()
+    await page.locator('select[aria-label="Colour theme"]').selectOption('indigo')
+    await expect(page.locator('div.shell')).toHaveAttribute('data-theme', 'indigo')
+    expect(prefsCalls.some(a => a.theme === 'indigo')).toBe(true)
+    expect(prefsCalls.some(a => Object.keys(a).length === 0)).toBe(true)                 // the read-back call carries nothing
+  })
 
   test('desktop: general line, the drawer with Nepal and India first, the chosen country on the strip and in Course details, Remove', async ({ page }) => {
     await portal(page)
@@ -214,20 +231,25 @@ test.describe('mocked browser: s1480 student-country strip at phone width @respo
   })
 })
 
-test('Mockup v2 shell: Study Square logo, the theme (Study Square by default, six kept, one control), the menu count and the Dashboard tasks', async () => {
+test('Mockup v2 shell: Study Square logo, themes from the portal setting and saved on the server, the menu count and the Dashboard tasks', async () => {
   const shell = read('portal/src/screens/Shell.jsx')
   expect(shell).toMatch(/<img src="\/brand\/study-square-logo\.png" alt="Study Square, International Education Advisors"/)
   expect(fs.existsSync('portal/public/brand/study-square-logo.png')).toBe(true)
-  expect(shell).toMatch(/<div className="shell" data-theme=\{theme\}>/)
-  expect(shell).toMatch(/<select aria-label="Colour theme" value=\{theme\}/)
+  expect(shell).toMatch(/<div className="shell" data-theme=\{theme \|\| undefined\}>/)
+  expect(shell).toMatch(/\{themes\.map\(code => <option key=\{code\} value=\{code\}>\{themeLabel\(code\)\}<\/option>\)\}/)   // the database's list, not one in the code
   expect(shell).toMatch(/\{n\.count === 'saved' && <SavedCount \/>\}/)
-  const { THEMES, DEFAULT_THEME, themeOf } = await import('../../portal/src/lib/themes.js')
-  expect(DEFAULT_THEME).toBe('study-square')
-  expect(THEMES.map(t => t.code)).toEqual(['study-square', 'indigo', 'ocean', 'forest', 'plum', 'graphite'])
-  expect(themeOf('nonsense')).toBe('study-square')
+  const portal = read('portal/src/lib/portal.jsx')
+  expect(portal).toMatch(/rpc\('portal_prefs_save_v1', \{ p_args: \{\} \}\)/)                       // read back with {} (writes nothing)
+  expect(portal).toMatch(/const theme = state\.context\?\.display\?\.theme \|\| state\.looks\?\.theme \|\| themes\[0\] \|\| null/)
+  expect(portal).toMatch(/savePrefs\(\{ theme: code \}\)/)                                              // saved on the server (s1210)
+  expect(portal).not.toMatch(/prefs\.theme|update\(\{ theme/)                                          // never a browser-only copy
+  const { themeLabel } = await import('../../portal/src/lib/themes.js')
+  expect(themeLabel('studysquare')).toBe('Study Square (logo colours)')
+  expect(themeLabel('sunrise')).toBe('Sunrise')                                                           // a new code the setting adds still shows
+  expect(read('portal/src/lib/themes.js')).not.toMatch(/export const THEMES|DEFAULT_THEME/)
   const css = read('portal/src/styles.css')
-  for (const t of THEMES) expect(css, t.code).toContain(`.shell[data-theme='${t.code}'] {`)
-  expect(css).toMatch(/\.shell\[data-theme='study-square'\] \{ --indigo:#484445; --indigo-d:#2b2829; --teal:#cc2034 \}/)   // sampled from the logo
+  for (const code of ['studysquare', 'indigo', 'ocean', 'forest', 'plum', 'graphite']) expect(css, code).toContain(`.shell[data-theme='${code}'] {`)
+  expect(css).toMatch(/\.shell\[data-theme='studysquare'\] \{ --indigo:#484445; --indigo-d:#2b2829; --teal:#cc2034 \}/)   // sampled from the logo
   expect(read('portal/src/lib/saved.js')).toMatch(/window\.dispatchEvent\(new Event\('portal-saved-changed'\)\)/)
   const dash = read('portal/src/screens/Dashboard.jsx')
   expect(dash).toMatch(/<nav className="task-row" aria-label="Start here">/)
