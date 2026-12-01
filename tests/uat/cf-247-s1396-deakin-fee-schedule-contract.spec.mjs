@@ -9,7 +9,7 @@ test('the Deakin schedule is registered for 114205F only, on the official host',
   expect(w).toContain('const VERSION = "fee-schedule-etl-v0.9.6";')
   expect(w).toContain('deakin_2027_course_guide: { provider_cricos: "00113B", fee_year: 2027, basis: "annual", codes: ["114205F"],')
   expect(w).toContain('url: "https://www.deakin.edu.au/__data/assets/pdf_file/0034/274669/deakin-international-course-guide.pdf",')
-  expect(w).toContain('"deakin.edu.au"];')
+  expect(w).toContain('"deakin.edu.au", "tafensw.edu.au"];')  // s1510: tafensw (capture only) follows deakin
   expect(w.match(/codes: \[/g)).toHaveLength(1)
 })
 
