@@ -23,7 +23,7 @@ begin
    where r.registration_scheme = 'cricos' and upper(r.registration_code) = upper(btrim(coalesce(p_provider_cricos, ''))) order by r.checked_at desc nulls last limit 1;
   if v_pid is null then raise exception 'INVALID_INPUT: unknown provider CRICOS code'; end if;
   if coalesce(p_url, '') !~ '^https://' or coalesce(p_sha256, '') !~ '^[0-9a-f]{64}$' or coalesce(p_mime, '') not in ('application/pdf', 'text/html')
-     or coalesce(p_storage_path, '') <> 'layer2/AU/fee-schedules/' || upper(p_provider_cricos) || '/' || p_fee_year::text || '/' || p_sha256 || case when p_mime = 'application/pdf' then '.pdf' else '.html' end then
+     or coalesce(p_storage_path, '') <> 'layer2/AU/fee-schedules/' || upper(p_provider_cricos) || '/' || p_fee_year::text || '/' || p_sha256 || (case when p_mime = 'application/pdf' then '.pdf' else '.html' end) then  -- the CASE in brackets: PL/pgSQL ends the IF condition at the first THEN otherwise
     raise exception 'INVALID_INPUT: stored copy';
   end if;
   select e.id into v_ev from pipeline.evidence_artifacts e where e.content_hash = p_sha256 and e.storage_path = p_storage_path limit 1;
