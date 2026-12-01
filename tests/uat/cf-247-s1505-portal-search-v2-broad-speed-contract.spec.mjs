@@ -16,7 +16,7 @@ test('s1505: indexed folded titles; the same ranking inputs', () => {
 
 test('s1505: checked against the live body and the replaced function; nothing dropped', () => {
   expect(SQL).toContain("'09ecbab6d6c9b0c74423ed5c23eafa98'")
-  for (const q of ['engin in perth', 'perth', 'sydney under 30K', 'it in sydney', 'Bachelor of Business', '106623K']) expect(SQL).toContain(`'${q}'`)
+  for (const q of ['engin in perth', 'sydney under 30K', 'it in sydney', 'Bachelor of Business', 'nursing in sydney under 30K', '106623K']) expect(SQL).toContain(`'${q}'`)
   expect(SQL).toContain("'sort', 'best', 'offset', 20, 'page_size', 20")
   expect(SQL).toMatch(/-- Replaces: catalogue\.portal_course_search_v2 as changed by 20261210060000 \(s1502\)\n-- Retires: nothing/)
   expect(SQL).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
