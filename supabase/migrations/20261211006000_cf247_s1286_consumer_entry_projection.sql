@@ -26,7 +26,10 @@
 --   so no country equivalence, eligibility or threshold is inferred.
 -- G1: no job. G2: no setting. G3: no frozen object's definition changes (the payload is a helper they read); the served values change, so the gate above
 -- applies. Locks and cron checked. Nothing dropped or deleted.
--- Replaces: security.entry_course_payload_v1 (md5 691bbba7); security.entry_resolve_v1 (md5 69bbc05f). Retires: nothing.
+-- Rebased 2 Dec 2026 (S1 addendum P0, SS-Programme-Control 10:33 AEDT): renumbered above live head 20261211005000; the resolver guard is the live
+--   definition after s1387 (md5 df3fa577; its step 5 anchor line now continues "Say why a band table could not be used.", the s1286 step is inserted before it).
+--   Reproduced live 2 Dec: 4ffaae1d (UHE 114616J, "Bachelor degree GPA of 2", international, no country) resolves contact_provider for IN.
+-- Replaces: security.entry_course_payload_v1 (md5 691bbba7); security.entry_resolve_v1 (md5 df3fa577). Retires: nothing.
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
 
 create temp table s1286_guard on commit drop as select (select count(*) from pipeline.manual_locks) as locks_before;
@@ -39,7 +42,7 @@ begin
     raise exception 'guard: consumer API baseline is not 75/48 with no drift: %', v;
   end if;
   if md5(pg_get_functiondef('security.entry_course_payload_v1(uuid,text)'::regprocedure)) <> '691bbba7958ebcd35ac332879c27d341' then raise exception 'guard: entry_course_payload_v1 changed'; end if;
-  if md5(pg_get_functiondef('security.entry_resolve_v1(uuid,text)'::regprocedure)) <> '69bbc05f650191954a22af09c0c85c74' then raise exception 'guard: entry_resolve_v1 changed'; end if;
+  if md5(pg_get_functiondef('security.entry_resolve_v1(uuid,text)'::regprocedure)) <> 'df3fa577e754ba31bcdad13d1a025403' then raise exception 'guard: entry_resolve_v1 changed'; end if;  -- s1387 (sector applicability) since 27 Nov
 end $g$;
 
 do $e$
