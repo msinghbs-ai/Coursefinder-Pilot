@@ -91,7 +91,7 @@ declare d text := pg_get_functiondef('catalogue.portal_course_search_v2(jsonb)':
   end if;
   v_topic := (select string_agg(z.w, '' '' order by z.n) from (select u.w, min(u.n) n from unnest(v_left)',
 '(jsonb_build_object(''key'', ''programme'', ''label'', initcap(v_prog), ''value'', v_prog, ''kind'', ''constraint'', ''removable'', true)
-                                || case when v_prog_corr then jsonb_build_object(''from'', v_prog_from, ''corrected'', true) else ''{}''::jsonb end);  -- s1502',
+                                || case when v_prog_corr then jsonb_build_object(''from'', v_prog_from, ''corrected'', true) else ''{}''::jsonb end);',
 '  truncate pg_temp.portal_v2_pass;
   -- s1502: the courses a programme may hold (the title holds it, or close in meaning) are listed first, so only those are read
   create temp table if not exists portal_v2_prog (course_id uuid primary key) on commit drop;
