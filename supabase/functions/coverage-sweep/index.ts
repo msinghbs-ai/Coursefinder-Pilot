@@ -1067,7 +1067,7 @@ async function handle(req: Request): Promise<Response> {
           // v1.0.83 (s1528): one rendered read through Firecrawl when the direct read gave no usable logo (setting logo.firecrawl_fallback)
           let fcCount = 0;
           if (next?.firecrawl_fallback && Date.now() - t0 < BUDGET_MS && (await useFc("logo_find", p.provider_id, site.origin + "/", true))) {
-            const sc = await fcx.scrape({ proxy: FC_PROXY, url: site.origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500 }, { use_case: "logo_find", provider_id: p.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
+            const sc = await fcx.scrape({ proxy: FC_PROXY, url: site.origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500 }, { use_case: "site_check", provider_id: p.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out; the home-page read lane (its format profile); the spend purpose is logo_find
             if (sc.html) { const got = await tryCands(sc.html, sc.finalUrl || site.origin + "/", "firecrawl"); if (got.stored) return; fcCount = got.count }
             else tried.push({ url: site.origin + "/", method: "firecrawl", result: String(sc.rec?.error || "no page") });
           }
