@@ -37,7 +37,7 @@ end $pre$;
 
 -- 1. proposals without a named student
 -- The NOT NULL rule itself is relaxed by the Platform Admin's paste file (admin docs/paste/PASTE-S1523-PROPOSAL-GIVEN-NAME-OPTIONAL.sql): the deploy
--- refuses any top-level drop. Until it is pasted, a save with a blank given name is refused by the column, as today.
+-- refuses any top-level drop. Until it is pasted, a save with a blank given name is refused with the same message as today.
 
 do $r$
 declare d_save text := pg_get_functiondef('public.portal_proposal_save_v1(jsonb)'::regprocedure);
@@ -62,7 +62,7 @@ begin
   if (length(d_json) - length(replace(d_json, o_json, ''))) / length(o_json) <> 1 then raise exception 'pre-check: json name not where it was read'; end if;
   if (length(d_list) - length(replace(d_list, o_list, ''))) / length(o_list) <> 1 then raise exception 'pre-check: list name not where it was read'; end if;
   execute replace(replace(replace(replace(d_save,
-            o_raise, '-- s1523: a proposal may have no named student (general proposal); a blank given name is stored as null'),
+            o_raise, 'if v_given = '''' and exists (select 1 from information_schema.columns c where c.table_schema = ''pipeline'' and c.table_name = ''portal_proposals'' and c.column_name = ''given_name'' and c.is_nullable = ''NO'') then raise exception ''add the student''''s given name'' using errcode = ''22023''; end if;  -- s1523: a general proposal (no named student) stores a blank given name as null once the column allows it (paste file)'),
             o_ins, 'values (v_ref, nullif(v_given, ''''), v_initial,'),
             o_upd, 'given_name = nullif(v_given, ''''), family_initial = v_initial,'),
             o_lbl, 'v_p.student_ref || coalesce('' '' || v_p.given_name, '''') ||');
