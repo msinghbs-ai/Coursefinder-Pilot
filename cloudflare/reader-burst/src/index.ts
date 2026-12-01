@@ -3,7 +3,7 @@
 //   - The gateway checks a signed request before anything starts: HMAC-SHA256 over method, path, request id, time, slot and body hash,
 //     with the shared key READER_BURST_SIGNING_KEY (a Worker secret, set at deployment; the trusted caller in Supabase keeps the other copy).
 //     A wrong signature, an old time, a reused request id, an unknown slot or an oversize body is refused and no container is started.
-//   - The slot is one of the named slots in READER_SLOTS (reader-01; reader-02 only after approval). The caller reserves the slot under the
+//   - The slot is one of the named slots in READER_SLOTS (reader-01 to reader-04, s1512). The caller reserves the slot under the
 //     platform's existing lease; this Worker never derives a name from a provider or request id, and never queues or schedules work.
 //   - The container has no internet access. The caller streams the stored copy's bytes; the container proves the hash and returns the
 //     existing readers' result (supabase/functions/coverage-sweep/pdf.ts and entry-pdf-scope.ts). It writes nothing anywhere.

@@ -101,7 +101,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.81"; // v1.0.81 (1 Dec 2026, CF-247 s1503, S1-Build): native_l3_course_read reads a held copy of the linked entry-requirements page first (Charter Tier 1), a direct read only with none
+const WORKER = "coverage-sweep-worker-v1.0.82"; // v1.0.82 (1 Dec 2026, CF-247 s1512, S1-Build, Platform Admin 18:50 AEDT): mode burst_read takes a domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes) for the gate's domain switch and yield breaker, and keeps the container's positioned pages beside the stored copy (the s1497 content-addressed name) for the domain's own reader; nothing else changes.
+// WORKER = "coverage-sweep-worker-v1.0.81"; // v1.0.81 (1 Dec 2026, CF-247 s1503, S1-Build): native_l3_course_read reads a held copy of the linked entry-requirements page first (Charter Tier 1), a direct read only with none
 // WORKER = "coverage-sweep-worker-v1.0.80"; // v1.0.80 (1 Dec 2026, CF-247 s1501, S1-Build, Platform Admin 12:06 option b): mode native_l3_course_read, native module native-l3-course-page (a bound course page's linked entry-requirements page read once directly, $0, then by the course-entry reader)
 // WORKER = "coverage-sweep-worker-v1.0.79"; // v1.0.79 (1 Dec 2026, CF-247 s1497, S1-Build, Platform Admin 07:29): a PDF entry read reuses the container's pages kept under the stored bytes' SHA-256, so a read deferred for time is not re-parsed. Was:
 // const WORKER = "coverage-sweep-worker-v1.0.78"; // v1.0.78 (1 Dec 2026, CF-247 s1494, S1-Build single engineering channel, GDAM P0): an entry PDF that native L3 would read (plan.send, budget on) but that reaches the read with under a minute of the call left goes back to the queue as "time budget" (no try spent) instead of being held unread; the UCOL read of 1 Dec 06:06 was lost this way. Was:
@@ -4342,7 +4343,10 @@ async function handle(req: Request): Promise<Response> {
     }
     // v1.0.61 (s1324): one burst read on the isolated Cloudflare reader, started by hand (benchmark), after the platform's gate
     if (mode === "burst_read") {
-      const g = await rpc("svc_cloudflare_reader_v1", { p_action: "gate", p_args: { evidence_id: String(body.evidence_id || "") }, p_by: WORKER });
+      // v1.0.82 (s1512): a domain read names its domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes); the gate
+      // checks that domain's switch and yield breaker. With no domain it is a hand-started benchmark read, as before.
+      const dom = String(body.domain || "").trim();
+      const g = await rpc("svc_cloudflare_reader_v1", { p_action: "gate", p_args: dom ? { evidence_id: String(body.evidence_id || ""), route: dom } : { evidence_id: String(body.evidence_id || "") }, p_by: WORKER + (dom ? " " + dom : "") });
       if (!g?.ok) return j({ ok: false, mode, held: g?.held || "HELD:GATE", reason: g?.reason || null, worker: WORKER });
       const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
       const finish = async (http: number, wall: number | null, result: Record<string, unknown>) => { await rpc("svc_cloudflare_reader_v1", { p_action: "record", p_args: { run_id: g.run_id, http, wall_ms: wall, result }, p_by: WORKER }).catch(() => null) };
@@ -4364,8 +4368,16 @@ async function handle(req: Request): Promise<Response> {
         doc_pages: out?.doc_pages ?? null, read_pages: out?.read_pages ?? null, pdf_status: out?.pdf?.status ?? null, pdf_reason: String(out?.pdf?.reason ?? "").slice(0, 200),
         tables: Array.isArray(out?.pdf?.tables) ? out.pdf.tables.length : null, table_rows: Array.isArray(out?.pdf?.tables) ? out.pdf.tables.reduce((a: number, t: any) => a + (Number(t.rows) || 0), 0) : null,
         text_chars: typeof out?.pdf?.text === "string" ? out.pdf.text.length : null, container: out?.measured ?? null, error: out?.ok === false ? String(out?.error || "") : (out?.error ?? null) };
-      await finish(http, wall, summary);
-      return j({ ok: http >= 200 && http < 300, mode, http, wall_ms: wall, run_id: g.run_id, summary, worker: WORKER });
+      // v1.0.82 (s1512): the container's positioned pages are kept beside the stored copy under the content-addressed name the entry reader
+      // already uses (s1497), so the domain's own reader takes them from there instead of waking the container again; only when the hash matches.
+      let pagesKey: string | null = null;
+      if (http === 200 && out?.ok === true && out?.source_sha256 === g.content_hash && Array.isArray(out?.pdfPages)) {
+        const up = await c.storage.from("evidence").upload(entryPagesKey(bodySha), await gzip(JSON.stringify({ source_sha256: bodySha, storage_path: g.storage_path, worker: WORKER, domain: dom || null, kept_at: new Date().toISOString(), pages: out.pdfPages })),
+                                                         { contentType: "application/gzip", upsert: true }).catch(() => null);
+        if (up && !up.error) pagesKey = entryPagesKey(bodySha);
+      }
+      await finish(http, wall, { ...summary, domain: dom || null, pages_key: pagesKey });
+      return j({ ok: http >= 200 && http < 300, mode, http, wall_ms: wall, run_id: g.run_id, domain: dom || null, pages_key: pagesKey, summary, worker: WORKER });
     }
     if (mode === "adapter_preview") {
       const n = await rpc("svc_adapter_preview_next", { p_preview_id: String(body.preview_id || "") });

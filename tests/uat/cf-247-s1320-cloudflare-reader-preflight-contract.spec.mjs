@@ -39,7 +39,7 @@ test('the reader Worker: isolated, signature checked before any container starts
   expect(cfg.routes).toBeUndefined()
   expect(cfg.containers[0].scheduling_policy).toBe('durable_object')
   expect(cfg.containers[0].max_instances).toBeUndefined()
-  expect(cfg.vars.READER_SLOTS).toBe('reader-01')
+  expect(cfg.vars.READER_SLOTS).toBe('reader-01,reader-02,reader-03,reader-04')  // s1512: four slots (Platform Admin 1 Dec 2026 18:50 AEDT)
   expect(cfg.vars.IDLE_MS).toBe('300000')
   const src = rb('src/index.ts')
   expect(src.indexOf('same(want, sig)')).toBeLessThan(src.indexOf('getByName(slot)'))

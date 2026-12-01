@@ -44,5 +44,5 @@ test('the worker calls Cloudflare only after the gate, signs the call, sends no 
   expect(m).toContain('p_action: "record"')
   expect(bm).toContain('sleep 420')
   expect(bm).toContain('default: "751ba9e8-659f-493b-9a3e-456b9ae59b55"')
-  expect(fs.readFileSync('cloudflare/reader-burst/wrangler.jsonc', 'utf8')).toContain('"READER_SLOTS": "reader-01"')
+  expect(fs.readFileSync('cloudflare/reader-burst/wrangler.jsonc', 'utf8')).toContain('"READER_SLOTS": "reader-01,reader-02,reader-03,reader-04"')  // s1512
 })
