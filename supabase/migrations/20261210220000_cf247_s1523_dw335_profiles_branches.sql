@@ -2,8 +2,9 @@
 -- branches ... confirm address fields (street, suburb/city, state, postcode, country), keep S1-Build as sole schema/migration/RPC owner for first_name,
 -- last_name, display_name, branch, full addresses (Partner Manager branches + Subagent), Curator+ Portal Admin enforcement, and per-user/bulk
 -- reporting-button toggles"; SS-Programme-Control 23:35: "allow proposals without a student (make portal.proposals.given_name nullable)").
--- 1. Proposals without a named student: pipeline.portal_proposals.given_name may be empty (null). The save no longer refuses a blank given name; every
---    place that joins the name into a label or returns it keeps a string ('' for none).
+-- 1. Proposals without a named student: the save no longer refuses a blank given name (it stores null), and every place that joins the name into a
+--    label or returns it keeps a string ('' for none). The column's NOT NULL rule is relaxed by the Platform Admin's paste file (the deploy refuses a
+--    top-level drop): admin docs/paste/PASTE-S1523-PROPOSAL-GIVEN-NAME-OPTIONAL.sql.
 -- 2. pipeline.org_branches: Study Square offices and partner branches (street, suburb or city, state, postcode, country, phone, mobile, head office,
 --    opening soon, source page and when it was read). Seeded with the 28 offices listed under "Our Offices" on https://www.studysquare.com/contact
 --    (read 1 Dec 2026 23:40 AEDT); "Opening Soon" is kept inactive. A Curator or above adds or edits a branch (partner branches included).
@@ -16,8 +17,7 @@
 --    (a Curator or above, with a reason); every change is logged in pipeline.admin_control_events (area portal_profiles).
 -- The PDF footer contact (D-PUX-3) reads the counsellor's branch phone; with no branch it falls back to the counsellor's own work phone
 -- (pipeline.portal_user_prefs.phone).
--- G1: no job. G2: no operational value. G3: not the consumer API; 75/48 checked. Locks and cron checked. Nothing dropped or deleted (a NOT NULL rule is
--- relaxed; no data is removed).
+-- G1: no job. G2: no operational value. G3: not the consumer API; 75/48 checked. Locks and cron checked. Nothing dropped or deleted.
 -- Replaces: public.portal_proposal_save_v1 (s1522), public.portal_proposal_get_v1 (md5 0d06e89b131e485febdd24e6918fc7f9),
 --           pipeline.portal_proposal_json_v1 (s1522), public.portal_proposal_list_v1 (md5 d7a3713a63627efa4563396f4c94341e): blank given name only.
 -- Retires: nothing.
@@ -36,8 +36,8 @@ begin
 end $pre$;
 
 -- 1. proposals without a named student
-alter table pipeline.portal_proposals alter column given_name drop not null;
-comment on column pipeline.portal_proposals.given_name is 'The student''s given name; null for a general proposal with no named student (CF-247 s1523).';
+-- The NOT NULL rule itself is relaxed by the Platform Admin's paste file (admin docs/paste/PASTE-S1523-PROPOSAL-GIVEN-NAME-OPTIONAL.sql): the deploy
+-- refuses any top-level drop. Until it is pasted, a save with a blank given name is refused by the column, as today.
 
 do $r$
 declare d_save text := pg_get_functiondef('public.portal_proposal_save_v1(jsonb)'::regprocedure);
@@ -240,7 +240,6 @@ do $post$
 declare b record; v jsonb := security.consumer_api_check_v1();
 begin
   select * into b from s1523_before;
-  if (select is_nullable from information_schema.columns where table_schema = 'pipeline' and table_name = 'portal_proposals' and column_name = 'given_name') <> 'YES' then raise exception 'post-check: given_name still required'; end if;
   if (select count(*) from pipeline.org_branches where kind = 'office') <> 28 then raise exception 'post-check: % offices seeded, not 28', (select count(*) from pipeline.org_branches where kind = 'office'); end if;
   if (select count(*) from pipeline.portal_proposals) <> b.proposals then raise exception 'post-check: proposals changed'; end if;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;

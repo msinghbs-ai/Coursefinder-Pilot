@@ -8,7 +8,7 @@ const SQL = fs.readFileSync('supabase/migrations/20261210220000_cf247_s1523_dw33
 const fn = SQL.slice(SQL.indexOf('create or replace function public.admin_user_profile_v1'), SQL.indexOf('comment on function public.admin_user_profile_v1'))
 
 test('a blank given name is stored as null and every label keeps a string', () => {
-  expect(SQL).toContain('alter table pipeline.portal_proposals alter column given_name drop not null;')
+  expect(SQL).toContain('PASTE-S1523-PROPOSAL-GIVEN-NAME-OPTIONAL.sql')
   expect(SQL).toContain("o_ins, 'values (v_ref, nullif(v_given, ''''), v_initial,'")
   expect(SQL).toContain("coalesce('' '' || v_p.given_name, '''')")
   expect(SQL).toContain("md5(d_get) <> '0d06e89b131e485febdd24e6918fc7f9'")
