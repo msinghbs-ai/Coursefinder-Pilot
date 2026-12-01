@@ -4,6 +4,7 @@
 // M3 Cloudflare Containers runbook v1.0 §5.1: durable_object scheduling policy, a named image, a SQLite-backed Durable Object export.
 // Schema checked against wrangler 4.161.0 config-schema.json (ContainerApp.images, scheduling_policy "durable_object", RawConfig.exports).
 // No max_instances or instance_type here: the size is chosen at start (standard-3) and the slot cap is the platform's own lease rule.
+// s1512 (Platform Admin 1 Dec 2026 18:50 AEDT): four named slots, reader-01 to reader-04; the platform gate (cloudflare_reader.slots) decides how many run.
 {
   "name": "studysearch-reader-burst",
   "main": "src/index.ts",
@@ -19,6 +20,6 @@
   "durable_objects": { "bindings": [{ "name": "READER_CONTAINER", "class_name": "ReaderContainer" }] },
   "exports": { "ReaderContainer": { "type": "durable-object", "storage": "sqlite" } },
   // Values here mirror platform settings to be registered on approval (G2, toolset cloudflare_reader); the gateway never invents a slot.
-  "vars": { "READER_SLOTS": "reader-01", "IDLE_MS": "300000", "MAX_BODY_BYTES": "41943040", "MAX_PAGES": "400", "SIG_SKEW_S": "120" },
+  "vars": { "READER_SLOTS": "reader-01,reader-02,reader-03,reader-04", "IDLE_MS": "300000", "MAX_BODY_BYTES": "41943040", "MAX_PAGES": "400", "SIG_SKEW_S": "120" },
   "observability": { "enabled": true }
 }
