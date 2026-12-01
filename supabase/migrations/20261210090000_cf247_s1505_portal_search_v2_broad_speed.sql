@@ -9,6 +9,9 @@
 --   2. Stage 18 reads the courses whose folded title equals the typed text (index) and, for each ranking word of three or more letters, the courses
 --      whose folded title holds it (trigram index, then the same whole-word test as before); a shorter word is tested on the kept courses as before.
 --      The ranking, the exact list, the alternatives and their counts are the same, row for row (checked below against the replaced function).
+--   3. Stage 17 keeps only the courses that can be shown: a course missing more constraints than alternative_max_unmet is never read again (every
+--      later step takes unmet <= that setting), so it is no longer written to the call's table ("sydney under 30K": 9,597 of 24,008 kept). The fee
+--      of a course is worked out once (it was re-run at each of up to seven uses when a budget is set).
 -- G1: no job. G2: no value (the three-letter floor is the trigram size, fixed with the reason). G3: no consumer object (checked). Locks and cron
 -- unchanged. No spend. portal.search_function_version stays v2.
 -- Replaces: catalogue.portal_course_search_v2 as changed by 20261210060000 (s1502)
@@ -47,7 +50,11 @@ $function$v_prog text; v_prog_from text; v_prog_corr boolean := false; v_topic t
 $function$  v_qtitle := nullif(security.portal_fold_v1(v_q_raw), '');$function$,
 $function$(v_qtitle is not null and security.portal_fold_v1(z.title) = v_qtitle) desc$function$,
 $function$(select count(*) from unnest(v_words) w where (' ' || security.portal_fold_v1(s.title) || ' ') like '% ' || w || ' %')::real fts
-                            from pg_temp.portal_v2_pass s where s.unmet <= v_max_unmet) t) f) z;$function$];
+                            from pg_temp.portal_v2_pass s where s.unmet <= v_max_unmet) t) f) z;$function$,
+$function$  insert into pg_temp.portal_v2_pass (course_id, title, level_code, level_sort, fee, fee_cur, prog_ok, city_ok, state_ok, budget_ok, fee_year_ok, itype_ok, prov_ok, dur_ok, intake_ok, sim, next_start)
+  select d.course_id,$function$,
+$function$(select p.course_id from pg_temp.portal_v2_prog p));  -- s1502: the same courses as the title-or-meaning test$function$,
+$function$end fee) f  -- fixed: the fee of the requested year, the budget's currency first$function$];
         t text[] := array[
 $function$v_prog text; v_prog_from text; v_prog_corr boolean := false; v_qids uuid[] := '{}'; v_topic text;$function$,
 $function$  v_qtitle := nullif(security.portal_fold_v1(v_q_raw), '');
@@ -69,7 +76,16 @@ $function$  v_qtitle := nullif(security.portal_fold_v1(v_q_raw), '');
 $function$(z.course_id = any(v_qids)) desc$function$,
 $function$(coalesce(wh.n, 0) + case when exists (select 1 from unnest(v_words) w where length(w) < 3)
                                                       then (select count(*) from unnest(v_words) w where length(w) < 3 and (' ' || security.portal_fold_v1(s.title) || ' ') like '% ' || w || ' %') else 0 end)::real fts
-                            from pg_temp.portal_v2_pass s left join pg_temp.portal_v2_wordhit wh on wh.course_id = s.course_id where s.unmet <= v_max_unmet) t) f) z;$function$];
+                            from pg_temp.portal_v2_pass s left join pg_temp.portal_v2_wordhit wh on wh.course_id = s.course_id where s.unmet <= v_max_unmet) t) f) z;$function$,
+$function$  -- s1505 (BL-10): only a course that can be shown is kept (every later read takes unmet <= alternative_max_unmet; the same count as the update below)
+  insert into pg_temp.portal_v2_pass (course_id, title, level_code, level_sort, fee, fee_cur, prog_ok, city_ok, state_ok, budget_ok, fee_year_ok, itype_ok, prov_ok, dur_ok, intake_ok, sim, next_start)
+  select x.* from (select d.course_id,$function$,
+$function$(select p.course_id from pg_temp.portal_v2_prog p))  -- s1502: the same courses as the title-or-meaning test
+  ) x(course_id, title, level_code, level_sort, fee, fee_cur, prog_ok, city_ok, state_ok, budget_ok, fee_year_ok, itype_ok, prov_ok, dur_ok, intake_ok, sim, next_start)
+  where (case when x.prog_ok then 0 else 1 end) + (case when x.city_ok then 0 else 1 end) + (case when x.state_ok then 0 else 1 end)
+       + (case when v_budget is not null then (case when x.budget_ok and x.fee_year_ok then 0 else 1 end) else (case when x.fee_year_ok then 0 else 1 end) end) + (case when x.itype_ok then 0 else 1 end) + (case when x.prov_ok then 0 else 1 end)
+       + (case when x.dur_ok then 0 else 1 end) + (case when x.intake_ok then 0 else 1 end) <= v_max_unmet;$function$,
+$function$end fee offset 0) f  -- s1505: worked out once a course (offset 0 keeps it from being re-run at each use); fixed: the fee of the requested year, the budget's currency first$function$];
         i int;
 begin
   for i in 1 .. array_length(f, 1) loop
