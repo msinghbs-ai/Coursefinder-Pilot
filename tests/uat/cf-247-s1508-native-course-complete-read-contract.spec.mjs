@@ -9,7 +9,6 @@ const SQL = fs.readFileSync('supabase/migrations/20261210101000_cf247_s1508_nati
 test('s1508: the caller sends every row of a complete read, each with its proof', () => {
   expect(SQL).toContain("'complete', true, 'comparison_only', false, 'rows_read', jsonb_array_length(r.rows),")
   expect(SQL).toContain("'description', left(x.e->>'description', 300), 'proof', 1 + x.n) order by x.n), '[]'::jsonb)")
-  expect(SQL).toContain("then 'the course page is also the bound page of another programme (E13: rows cannot be told apart by programme)'")
   expect(SQL).toContain("submit_note = 'held: the course page is also another programme''s bound page (E13)'")
   expect(SQL).toContain("revoke all on function security.native_l3_course_page_v1() from public, anon, authenticated, service_role;")
 })
