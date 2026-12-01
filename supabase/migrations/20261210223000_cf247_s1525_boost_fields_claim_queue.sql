@@ -2,6 +2,8 @@
 -- svc_boost_fields_claim timed out (57014) on 19 of 62 boost_fields runs in 24 hours. Measured 2 Dec 2026: every claim rebuilt the whole
 -- candidate set inside the 8 s API statement limit: the newest stored page of 20,251 courses (1.5 s), the duplicate-page and
 -- already-read checks (1 s), then five gap checks on each of 4,942 unread courses (about 3 s), before a single item was picked.
+-- None of those 4,942 has an open gap today (description, delivery mode, intakes, fees and entry all held), so the claims returned nothing;
+-- a fresh empty queue now answers that in milliseconds (pipeline.boost_field_queue_state tells an empty queue from a stale one).
 -- The build now runs out of the request path: security.boost_fields_queue_refresh_v1 writes the same candidates, by the same rules,
 -- into pipeline.boost_field_queue, as a target of the existing rollup dispatcher every 10 minutes (no new cron job). The claim reads the
 -- queue when it was refreshed within boost.fields_queue_max_age_minutes, and still leaves out an item read, failed or claimed since;
@@ -47,6 +49,17 @@ create table if not exists pipeline.boost_field_queue (
 comment on table pipeline.boost_field_queue is 'CF-247 s1525: the boost_fields candidates (newest own stored course page not yet read, with the gap lanes still open), written by security.boost_fields_queue_refresh_v1 every 10 minutes so the claim does not rebuild them inside the API time limit.';
 alter table pipeline.boost_field_queue enable row level security;
 revoke all on pipeline.boost_field_queue from public, anon, authenticated;
+
+create table if not exists pipeline.boost_field_queue_state (
+  id integer primary key default 1 check (id = 1),
+  refreshed_at timestamptz,
+  queued integer not null default 0,
+  ms integer
+);
+comment on table pipeline.boost_field_queue_state is 'CF-247 s1525: when the boost_fields candidate queue was last refreshed and how many candidates it holds (an empty queue that is fresh means no work, not a stale queue).';
+alter table pipeline.boost_field_queue_state enable row level security;
+revoke all on pipeline.boost_field_queue_state from public, anon, authenticated;
+insert into pipeline.boost_field_queue_state (id) values (1) on conflict (id) do nothing;
 
 create or replace function security.boost_fields_queue_refresh_v1()
 returns jsonb
@@ -100,6 +113,7 @@ begin
   on conflict (entity_id) do update set evidence_id = excluded.evidence_id, storage_path = excluded.storage_path, source_url = excluded.source_url,
                                        title = excluded.title, cc = excluded.cc, lanes = excluded.lanes, refreshed_at = excluded.refreshed_at;
   get diagnostics v_n = row_count;
+  update pipeline.boost_field_queue_state set refreshed_at = now(), queued = v_n, ms = round(extract(epoch from clock_timestamp() - v_t0) * 1000) where id = 1;
   return jsonb_build_object('queued', v_n, 'left_out', v_gone, 'ms', round(extract(epoch from clock_timestamp() - v_t0) * 1000));
 end $function$;
 revoke all on function security.boost_fields_queue_refresh_v1() from public, anon, authenticated;
@@ -124,8 +138,9 @@ begin
   create temp table if not exists cf_bf_cand (entity_id uuid primary key, evidence_id uuid, storage_path text, source_url text, title text, cc text, lanes text[], taken boolean) on commit drop;
   truncate cf_bf_cand;
   -- s1525 (IQ-00605): read the queue refreshed out of the request path when it is fresh enough
-  select coalesce(min(q.refreshed_at) > now() - make_interval(mins => security.pipeline_num_v1('boost.fields_queue_max_age_minutes', 30)::int), false)
-    into v_fresh from pipeline.boost_field_queue q;
+  select coalesce(s.refreshed_at > now() - make_interval(mins => security.pipeline_num_v1('boost.fields_queue_max_age_minutes', 30)::int), false)
+    into v_fresh from pipeline.boost_field_queue_state s where s.id = 1;
+  v_fresh := coalesce(v_fresh, false);
   if v_fresh then
     insert into cf_bf_cand
     select q.entity_id, q.evidence_id, q.storage_path, q.source_url, q.title, q.cc,
@@ -206,7 +221,7 @@ declare b record; v jsonb := security.consumer_api_check_v1();
 begin
   select * into b from s1525_before;
   if (select count(*) from pipeline.rollup_targets where target_code = 'boost-fields-queue' and enabled and mode = 'live') <> 1 then raise exception 'post-check: target missing'; end if;
-  if (select count(*) from pipeline.boost_field_queue) = 0 then raise exception 'post-check: the queue is empty'; end if;
+  if (select count(*) from pipeline.boost_field_queue_state where refreshed_at > now() - interval '1 minute') <> 1 then raise exception 'post-check: the queue was not refreshed'; end if;  -- fixed: read-back window
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
   if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job) <> b.cron_rows then raise exception 'post-check: locks or cron rows changed'; end if;
   if (select count(*) from pipeline.layer4_review_items where status in ('approved', 'edited_approved', 'rejected')) <> b.decided then raise exception 'post-check: Layer 4 decisions changed'; end if;

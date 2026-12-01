@@ -9,6 +9,7 @@ const refresh = SQL.slice(SQL.indexOf('create or replace function security.boost
 
 test('the claim reads the fresh queue, falls back to the inline build, and still skips items read or claimed since', () => {
   expect(claim).toContain("security.pipeline_num_v1('boost.fields_queue_max_age_minutes', 30)")
+  expect(claim).toContain('from pipeline.boost_field_queue_state s where s.id = 1')
   expect(claim).toMatch(/if v_fresh then[\s\S]*from pipeline\.boost_field_queue q[\s\S]*not exists \(select 1 from pipeline\.boost_field_items x[\s\S]*else[\s\S]*with pages as/)
   expect(claim).toContain("'source', case when v_fresh then 'queue' else 'inline' end")
   expect(claim).not.toMatch(/insert into (catalogue|pipeline\.layer4)|update catalogue\./)
@@ -20,6 +21,8 @@ test('the refresh uses the same candidate rules and runs as a dispatcher target,
   expect(refresh).toContain("pg_try_advisory_xact_lock(hashtext('cf247:boost_fields_queue'))")
   expect(SQL).toContain("'*/10 * * * *', 'A', 50, true, 'live'")
   expect(SQL).toMatch(/comment on table pipeline\.boost_field_queue is/)
+  expect(SQL).toMatch(/comment on table pipeline\.boost_field_queue_state is/)
+  expect(refresh).toContain('update pipeline.boost_field_queue_state set refreshed_at = now()')
   expect(SQL).toContain("'boost.fields_queue_max_age_minutes'")
   expect(SQL).not.toMatch(/cron\.(un)?schedule|\bdrop\s+(table|function|view|column|index|schema)\b/i)
 })
