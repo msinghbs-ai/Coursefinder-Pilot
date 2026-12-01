@@ -64,7 +64,7 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
     const chips = (await page.locator('.understood .chip-x').allInnerTexts()).map(t => t.replace('×', '').trim())
     const titles = await cardTitles(page)
     expect(titles.length, 'courses returned').toBeGreaterThan(0)
-    const places = (await page.locator('article.card.course .tags .tag').allInnerTexts()).filter(t => /·|Multiple campuses/.test(t))
+    const places = (await page.locator('article.card.course .tags .tag').allInnerTexts()).filter(t => /·|, [A-Z]{2,3}$|Multiple campuses/.test(t))  // s1480 (Mockup v2 G10): cards read city first, "Melbourne, VIC"
     expect(places.length, 'state and city place labels shown').toBeGreaterThan(0)
     expect(places.some(p => /\b\d\s*\/\s*\d\b/.test(p)), 'no "2/4" region labels').toBe(false)
     expect(await noOverflow(page)).toBe(true)
