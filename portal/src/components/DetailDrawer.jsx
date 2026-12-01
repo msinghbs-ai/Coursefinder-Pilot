@@ -3,6 +3,7 @@ import { CourseDetails } from './CourseDetails.jsx'
 import { ExtLink } from './ExtLink.jsx'
 import { RegBadge } from './ui.jsx'
 import { initials } from '../lib/format.js'
+import { ProviderLogo } from './ProviderLogo.jsx'
 
 // s1222: Course details open in a right-hand drawer (a full-height sheet on a phone), so the list keeps its place. Escape, the close
 // button or the shaded area closes it; focus moves into the drawer and back to the button that opened it.
@@ -41,7 +42,7 @@ export function DetailDrawer({ course, onClose }) {
       <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={box}>
         <header className="drawer-head">
           <div className="drawer-top">
-            <div className="drawer-title"><span className="logo-tile sm" aria-hidden="true">{initials(course.provider_name)}</span>{/* s1480 G16 */}
+            <div className="drawer-title"><ProviderLogo courseId={course.course_id} name={course.provider_name} size="sm" />{/* s1480 G16 */}
               <div className="title-row"><h2 id={titleId}>{course.title}</h2><RegBadge r={course.regulator} /></div></div>
             <button type="button" className="btn drawer-close" ref={closer} onClick={onClose} aria-label="Close course details">×</button>
           </div>

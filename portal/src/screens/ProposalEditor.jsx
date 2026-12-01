@@ -10,6 +10,7 @@ import {
 import { money, durationText, durationInYears, dateText, initials, stateShort, NOT_RECORDED } from '../lib/format.js'
 import { Pill, LoadState, MarketOptions, PinCountry } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
+import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
 // Proposal builder (Mockups 11 and 12). The database owns versions, the course snapshots and the live comparison; this screen
 // only edits the choices and shows what the database says. Limits and the soft-lock window arrive with the proposal (G2).
@@ -69,7 +70,7 @@ function CourseRow({ c, n, count, changes, limits, onWhy, onMove, onRemove }) {
   return (
     <article className="card prop-course">
       <header className="prop-course-head">
-        <span className="logo-tile" aria-hidden="true">{initials(s.provider_name)}</span>
+        <ProviderLogo courseId={c.course_id} name={s.provider_name} />
         <div className="prop-course-title">
           <h3>{n + 1}. {s.title || 'Course'}</h3>
           <p className="muted small">{s.provider_name}{s.course_code ? ` · ${s.course_code}` : ''}</p>
