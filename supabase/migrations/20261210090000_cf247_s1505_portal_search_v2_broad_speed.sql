@@ -79,21 +79,40 @@ begin
   execute d;
 end $r$;
 
+-- the same answer as before, query by query (one statement each, so each comparison has the deploy's own statement time):
+-- broad, typed title, short word, programme, city, budget, code, and the best sort on its second page
+do $e$ declare args jsonb := jsonb_build_object('q', 'engin in perth', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb); a jsonb; n jsonb;
+begin a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
+  if a is distinct from n then raise exception 'post-check: "engin in perth" answers differently (exact % / %, alternatives % / %)', a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total'; end if;
+end $e$;
+do $e$ declare args jsonb := jsonb_build_object('q', 'sydney under 30K', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb); a jsonb; n jsonb;
+begin a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
+  if a is distinct from n then raise exception 'post-check: "sydney under 30K" answers differently (exact % / %, alternatives % / %)', a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total'; end if;
+end $e$;
+do $e$ declare args jsonb := jsonb_build_object('q', 'Bachelor of Business', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb); a jsonb; n jsonb;
+begin a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
+  if a is distinct from n then raise exception 'post-check: "Bachelor of Business" answers differently (exact % / %, alternatives % / %)', a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total'; end if;
+end $e$;
+do $e$ declare args jsonb := jsonb_build_object('q', 'it in sydney', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb); a jsonb; n jsonb;
+begin a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
+  if a is distinct from n then raise exception 'post-check: "it in sydney" answers differently (exact % / %, alternatives % / %)', a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total'; end if;
+end $e$;
+do $e$ declare args jsonb := jsonb_build_object('q', 'nursing in sydney under 30K', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb); a jsonb; n jsonb;
+begin a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
+  if a is distinct from n then raise exception 'post-check: "nursing in sydney under 30K" answers differently (exact % / %, alternatives % / %)', a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total'; end if;
+end $e$;
+do $e$ declare args jsonb := jsonb_build_object('q', '106623K', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb); a jsonb; n jsonb;
+begin a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
+  if a is distinct from n then raise exception 'post-check: "106623K" answers differently (exact % / %, alternatives % / %)', a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total'; end if;
+end $e$;
+do $e$ declare args jsonb := jsonb_build_object('q', 'engin in perth', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb, 'sort', 'best', 'offset', 20, 'page_size', 20);
+begin if pg_temp.s1505_v2_before(args) is distinct from catalogue.portal_course_search_v2(args) then raise exception 'post-check: best sort, second page answers differently'; end if;
+end $e$;
+
 do $post$
-declare b record; v jsonb := security.consumer_api_check_v1(); q text; a jsonb; n jsonb; args jsonb;
+declare b record; v jsonb := security.consumer_api_check_v1();
 begin
   select * into b from s1505_before;
-  -- the same answer as before, query by query: broad, typed title, short word, programme, city, budget, provider, code, sort and paging
-  -- (seven comparisons: each pair runs the replaced function too, inside the deploy's statement time)
-  foreach q in array array['engin in perth', 'sydney under 30K', 'Bachelor of Business', 'it in sydney', 'nursing in sydney under 30K', '106623K'] loop
-    args := jsonb_build_object('q', q, 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb);
-    a := pg_temp.s1505_v2_before(args); n := catalogue.portal_course_search_v2(args);
-    if a is distinct from n then
-      raise exception 'post-check: "%" answers differently (exact % / %, alternatives % / %)', q, a->>'exact_total', n->>'exact_total', a->>'alternatives_total', n->>'alternatives_total';
-    end if;
-  end loop;
-  args := jsonb_build_object('q', 'engin in perth', 'countries', jsonb_build_array('AU'), 'removed', '[]'::jsonb, 'relax', '[]'::jsonb, 'sort', 'best', 'offset', 20, 'page_size', 20);
-  if pg_temp.s1505_v2_before(args) is distinct from catalogue.portal_course_search_v2(args) then raise exception 'post-check: best sort, second page answers differently'; end if;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
   if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job where active) <> b.cron then raise exception 'post-check: locks or cron changed'; end if;
   if md5(pg_get_functiondef('public.portal_course_search_v2(jsonb)'::regprocedure)) <> '09bf8782edf7492dad4097237ec936cc' then raise exception 'post-check: the public entry point changed'; end if;
