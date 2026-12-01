@@ -5,6 +5,7 @@
 import React,{useCallback,useEffect,useMemo,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
+import{fmtDateTime}from'./lib/format.js'
 import'./settings.css'
 
 const SECTIONS=[
@@ -33,7 +34,7 @@ function Field({s,onDraft,onUpload,busy}){
  else if(CHOICES[s.key])input=<div className="pb-seg" role="group" aria-label={s.label}>{CHOICES[s.key].map(([c,l])=><button key={c} type="button" aria-pressed={v===c} onClick={()=>onDraft(s.key,c)}>{l}</button>)}</div>
  else if(s.key==='header_links'||s.key==='footer_links')input=<LinksEditor value={v} onChange={x=>onDraft(s.key,x)}/>
  else if(s.kind==='list')input=<input aria-label={s.label} value={(Array.isArray(v)?v:[]).join(', ')} onChange={e=>onDraft(s.key,e.target.value.split(',').map(x=>x.trim()).filter(Boolean))}/>
- else if(/^brand_color/.test(s.key))input=<span className="pb-colour"><input type="color" aria-label={s.label} value={String(v||'#000000')} onChange={e=>onDraft(s.key,e.target.value.toUpperCase())}/><code>{String(v)}</code></span>
+ else if(/^brand_color/.test(s.key))input=<span className="pb-colour"><input type="color" aria-label={s.label} value={String(v||'')} onChange={e=>onDraft(s.key,e.target.value.toUpperCase())}/><code>{String(v)}</code></span>
  else if(/^brand_(logo|favicon)/.test(s.key))input=<span className="pb-logo"><img src={String(v)} alt="" onError={e=>{e.currentTarget.style.visibility='hidden'}}/><input aria-label={s.label} value={String(v||'')} onChange={e=>onDraft(s.key,e.target.value)}/>
    <label className="btn small">Upload…<input type="file" accept="image/png,image/jpeg,image/webp,image/x-icon" hidden disabled={busy} onChange={e=>e.target.files?.[0]&&onUpload(s.key,e.target.files[0])}/></label></span>
  else if(String(v||'').length>60||/disclaimer|notice|footer_text/.test(s.key))input=<textarea rows={2} aria-label={s.label} value={String(v||'')} onChange={e=>onDraft(s.key,e.target.value)}/>
@@ -42,11 +43,11 @@ function Field({s,onDraft,onUpload,busy}){
 }
 
 function Preview({get}){
- const primary=get('brand_color_primary')||'#CC2034',dark=get('brand_color_dark')||'#484445'
+ const primary=get('brand_color_primary'),dark=get('brand_color_dark')  // the draft or published values; nothing written here
  const fee=get('fee_display')
  return <aside className="pb-preview" aria-label="Live mini-preview">
   <div className="pb-pv-bar" style={{background:dark,borderBottomColor:primary}}><img src={get('brand_logo_url')} alt="" /><span>Live mini-preview · draft</span></div>
-  {get('announcement_on')&&<div className="pb-pv-ann" style={{background:'#fbe3e6'}}>{get('announcement_text')}</div>}
+  {get('announcement_on')&&<div className="pb-pv-ann">{get('announcement_text')}</div>}
   <div className="pb-pv-body">
    <div className="pb-pv-tabs">{(get('destination_tabs')?.length?get('destination_tabs'):['All destinations']).map(t=><span key={t}>{t}</span>)}</div>
    <div className="pb-pv-card">{get('match_pill')&&<span className="pb-pv-pill" style={{background:primary}}>98%</span>}
@@ -88,7 +89,7 @@ export default function PortalBrandingSettings({onError}){
      {settings.filter(s=>s.section===sec.key).map(s=><Field key={s.key} s={s} onDraft={onDraft} onUpload={onUpload} busy={busy}/>)}
     </section>)}
     <section className="pb-group" aria-labelledby="pb-audit"><header><h3 id="pb-audit">Audit log</h3></header>
-     {(data.audit||[]).length===0?<p className="muted small">Nothing published from this screen yet.</p>:<ul className="pb-audit">{data.audit.map((a,i)=><li key={i}><strong>{new Date(a.at).toLocaleString('en-AU')}</strong> · {a.by} · {a.target}{a.detail?.reason?` · “${a.detail.reason}”`:''}<small>{(a.detail?.changes||[]).map(c=>c.key).join(', ')}</small></li>)}</ul>}
+     {(data.audit||[]).length===0?<p className="muted small">Nothing published from this screen yet.</p>:<ul className="pb-audit">{data.audit.map((a,i)=><li key={i}><strong>{fmtDateTime(a.at)}</strong> · {a.by} · {a.target}{a.detail?.reason?` · “${a.detail.reason}”`:''}<small>{(a.detail?.changes||[]).map(c=>c.key).join(', ')}</small></li>)}</ul>}
     </section>
    </div>
    <Preview get={get}/>
