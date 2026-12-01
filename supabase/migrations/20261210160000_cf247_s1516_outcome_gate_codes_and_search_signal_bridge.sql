@@ -132,12 +132,18 @@ revoke all on function security.search_signal_bridge_v1(integer) from public, an
 select cron.alter_job((select j.jobid from cron.job j where j.jobname = 'search-course-refresh'),
   command => 'select security.search_signal_bridge_v1(security.pipeline_num_v1(''batch.search_signal_bridge'', 200)::int); select security.search_course_refresh_drain_v1(security.pipeline_num_v1(''batch.search_course_refresh'', 300)::int)');
 
+update pipeline.automation_catalogue
+   set description = 'Every minute: first hands up to batch.search_signal_bridge queued search refresh signals (Layer 4 and machine admissions) to the queue below while it holds fewer than search.signal_bridge_max_open courses (s1516), then refreshes up to batch.search_course_refresh courses queued in search.course_refresh_requests with the scoped search refresh, when no full search refresh is running. No Firecrawl and no AI.'
+ where jobname = 'search-course-refresh';
+
 do $post$
 declare b record; v jsonb := security.consumer_api_check_v1();
 begin
   select * into b from s1516_before;
   if (select count(*) from pg_trigger where tgrelid = 'pipeline.mode_outcome_ledger'::regclass and tgname = 'mode_outcome_classify') <> 1 then raise exception 'post-check: trigger missing'; end if;
   if position('search_signal_bridge_v1' in (select command from cron.job where jobname = 'search-course-refresh')) = 0 then raise exception 'post-check: job command not extended'; end if;
+  if position('s1516' in (select description from pipeline.automation_catalogue where jobname = 'search-course-refresh')) = 0 then raise exception 'post-check: catalogue not updated'; end if;
+  if (security.search_signal_bridge_v1(0))->>'signals' is null and (security.search_signal_bridge_v1(0))->>'held' is null then raise exception 'post-check: bridge did not answer'; end if;
   if (select count(*) from pipeline.search_refresh_signals) <> b.signals then raise exception 'post-check: signals added or removed'; end if;
   if (select count(*) from pipeline.mode_outcome_ledger where run_at > now() - interval '1 day' and status >= 500 and gate_code is null) > 0 then raise exception 'post-check: a failed run has no gate code'; end if;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
