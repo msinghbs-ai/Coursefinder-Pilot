@@ -9,6 +9,7 @@ import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
+import { compareStore } from '../lib/compare.js'
 
 const DELIVERY = { on_campus: 'On campus', online: 'Online', blended: 'Blended', on_campus_and_online: 'On campus and online' }
 
@@ -29,17 +30,20 @@ function feeCells(c) {
 
 export default function Saved() {
   const saved = useSaved(true)
-  const [picked, setPicked] = useState([])
+  const [picked, setPicked] = useState(() => compareStore.read())  // s1480 (FB-3.3-01): ticks are kept in this tab across screens
   const [openCourse, setOpenCourse] = useState(null)
   const { view, setView, studyIn } = usePortal()
   const max = saved.compareMax || 0
-  useEffect(() => { setPicked(p => p.filter(id => saved.ids.has(id))) }, [saved.items]) // eslint-disable-line react-hooks/exhaustive-deps
+  // s1480: trim the kept ticks only once the saved list has loaded (an empty list while loading would clear them)
+  useEffect(() => { if (!saved.loading && !saved.error) setPicked(p => compareStore.keep(p, saved.ids, max)) }, [saved.items, saved.loading, max]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { compareStore.write(picked) }, [picked])
 
   // s1356: the Study in tabs apply here too (they were shown but did nothing): only the chosen destination's saved courses are listed, compared and put in a proposal.
   const shown = studyIn ? saved.items.filter(i => i.country_code === studyIn) : saved.items
   const chosen = shown.filter(i => picked.includes(i.course_id))
   const startProposal = () => { basket.addMany(chosen.length ? chosen : shown); location.hash = '#/proposals/new' }
-  const flip = id => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : p.length >= max ? p : [...p, id])
+  const flip = id => setPicked(p => compareStore.flip(p, id, max))
+  const showCompare = () => { const t = document.getElementById('compare-table'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.focus({ preventScroll: true }) } }
   const lowest = lowestAnnualFee(chosen.map(feeOf))
 
   const tick = c => (
@@ -56,6 +60,7 @@ export default function Saved() {
   const rows = [
     ['Tuition per year', c => { const [a, b] = feeCells(c).year; return <><strong>{a}</strong>{lowest && Number(feeOf(c)?.per_year) === lowest && <Pill tone="green">Lowest per year</Pill>}{b && <small>{b}</small>}</> }],
     ['Total course cost', c => { const [a, b] = feeCells(c).total; return <><strong>{a}</strong>{b && <small>{b}</small>}</> }],
+    ['Course code', c => <strong>{c.regulator?.code ? `${c.regulator.label} ${c.regulator.code}` : (c.course_code || NOT_RECORDED)}</strong>],  // s1480: the national course code (CRICOS, NZQA, MTCU)
     ['Duration', c => <strong>{durationText(c.duration_value, c.duration_unit)}</strong>],
     ['Level', c => <strong>{c.level || NOT_RECORDED}</strong>],
     ['Delivery', c => <strong>{DELIVERY[c.delivery_mode] || NOT_RECORDED}</strong>],
@@ -78,6 +83,16 @@ export default function Saved() {
           )}
           {saved.items.length > 0 && shown.length === 0 && <div className="empty"><strong>Nothing saved for this destination.</strong><p className="muted">Choose All to see every saved course.</p></div>}
           {saved.items.length > 0 && <div className="count-row"><span /><ViewToggle value={view} onChange={setView} /></div>}
+          {chosen.length > 0 && (
+            // s1480 (FB-3.3-01): the comparison sits under the shortlist, so the ticked count and a way to reach it stay at the top
+            <div className="notice compare-bar" role="status">
+              <span>Comparing <strong>{chosen.length}</strong> of {max}{chosen.length < 2 ? '. Tick one more to compare side by side' : ''}.</span>
+              <span className="actions">
+                <button type="button" className="btn small primary" onClick={showCompare}>See the comparison</button>
+                <button type="button" className="btn small" onClick={() => setPicked(p => p.filter(id => !chosen.some(c => c.course_id === id)))}>Clear ticks</button>
+              </span>
+            </div>
+          )}
           {view === 'list' ? (
             <div className="list" role="list">
               <ListHead />
@@ -120,13 +135,18 @@ export default function Saved() {
           {chosen.length > 0 && (
             <>
               <p className="count">Comparing <strong>{chosen.length}</strong> of {max}</p>
-              <div className="table-wrap">
+              <div className="table-wrap" id="compare-table" tabIndex={-1} aria-label="Side-by-side comparison">
                 <table className="compare">
-                  <thead><tr><th scope="col" className="corner">Compare</th>{chosen.map(c => <th scope="col" key={c.course_id}><span className="logo-tile sm" aria-hidden="true">{initials(c.provider_name)}</span><span>{c.title}<small>{c.provider_name}</small></span></th>)}</tr></thead>
+                  <thead><tr><th scope="col" className="corner">Compare</th>{chosen.map(c => (
+                    <th scope="col" key={c.course_id}>
+                      <span className="logo-tile sm" aria-hidden="true">{initials(c.provider_name)}</span><span>{c.title}<small>{c.provider_name}</small></span>
+                      <button type="button" className="btn small compare-out" aria-label={`Take ${c.title} out of the comparison`} onClick={() => flip(c.course_id)}>Take out</button>
+                    </th>
+                  ))}</tr></thead>
                   <tbody>{rows.map(([label, cell]) => <tr key={label}><th scope="row">{label}</th>{chosen.map(c => <td key={c.course_id}>{cell(c)}</td>)}</tr>)}</tbody>
                 </table>
               </div>
-              <p className="muted small">“Not recorded” means we have not captured it yet. The total is the yearly fee over the course length and is marked “about”. Entry requirements, English scores and scholarships join the comparison with the student profile in the next release.</p>
+              <p className="muted small">“Not recorded” means we have not captured it yet. The total is the yearly fee over the course length and is marked “about”. Entry requirements and English scores for the student’s country are in Course details.</p>
             </>
           )}
         </>

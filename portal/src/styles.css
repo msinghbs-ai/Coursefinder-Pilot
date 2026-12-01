@@ -263,3 +263,9 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 /* s1476: the helper line sits on the dark search panel, so it uses the panel's light text (it was the muted ink colour, hard to read); Show and Hide follow the group */
 .hero .search-help { color:rgba(255,255,255,.85) }
 .altbox .when-open { display:none } .altbox[open] .when-open { display:inline } .altbox[open] .when-closed { display:none }
+/* s1480 (S2-Portal-UI): card buttons line up along the bottom of each row of cards; the compare bar stays with the shortlist; the comparison keeps its row labels in view when it scrolls sideways on a phone */
+.card-grid > .card.course { display:flex; flex-direction:column; gap:.8rem } .card-grid > .card.course > .actions:last-child { margin-top:auto }
+.compare-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem 1rem } .compare-bar .actions { gap:.5rem }
+#compare-table:focus { outline:2px solid var(--indigo); outline-offset:2px }
+.compare tbody th, .compare thead th.corner { position:sticky; left:0; z-index:1; background:#fff; box-shadow:1px 0 0 var(--line) } .compare thead th.corner { background:#d8f6ee }
+.compare thead .compare-out { display:flex; margin-top:.5rem; font-weight:600 }
