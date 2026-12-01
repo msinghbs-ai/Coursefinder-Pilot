@@ -10,6 +10,8 @@ test('s1502: replaces the live s1499 function by checked fragments, and answers 
   expect(SQL).toMatch(/-- Replaces: catalogue\.portal_course_search_v2 as changed by 20261210030000 \(s1499\)\n-- Retires: nothing/)
   expect(SQL).toContain("raise exception 'pre-check: fragment % is not where it was read', i;")
   expect(SQL).toContain("'FUNCTION pg_temp.s1502_v2_before('")
+  expect(SQL).toContain('-- the fragments are text of the function body, dollar-quoted as function bodies are')
+  expect((SQL.match(/\$function\$/g) || []).length % 2).toBe(0)  // every fragment is a whole dollar-quoted span
   for (const q of ['nursing in sydney under 30K', 'MBA in Sydney', '106623K', 'sydney under 30K']) expect(SQL).toContain(`'${q}'`)
   expect(SQL).toContain("'nursin in sydne under 30K'")
   expect(SQL).toContain("u->>'from' = 'nursin' and (u->>'corrected')::boolean")
@@ -18,10 +20,10 @@ test('s1502: replaces the live s1499 function by checked fragments, and answers 
 })
 
 test('s1502: a programme word is corrected only to exactly one title word; otherwise it stays a ranking word', () => {
-  expect(SQL).toContain("where t.tw like v_w || ''%'' and length(t.tw) between length(v_w) + 1 and length(v_w) + 3")
-  expect(SQL).toContain("if cardinality(v_pc) <> 1 or (v_pnext is not null and v_pnext < v_pbest + 1) then v_pc := ''{}''; end if;")
+  expect(SQL).toContain("where t.tw like v_w || '%' and length(t.tw) between length(v_w) + 1 and length(v_w) + 3")
+  expect(SQL).toContain("if cardinality(v_pc) <> 1 or (v_pnext is not null and v_pnext < v_pbest + 1) then v_pc := '{}'; end if;")
   expect(SQL).toContain("v_prog := v_pc[1]; v_prog_from := v_w; v_prog_corr := true;")
-  expect(SQL).toContain("|| case when v_prog_corr then jsonb_build_object(''from'', v_prog_from, ''corrected'', true) else ''{}''::jsonb end);")
+  expect(SQL).toContain("|| case when v_prog_corr then jsonb_build_object('from', v_prog_from, 'corrected', true) else '{}'::jsonb end);")
   // the Portal shows a corrected chip as "<label> (you typed <from>)" for any chip
   expect(fs.readFileSync('portal/src/lib/search.js', 'utf8')).toContain('c?.corrected && c?.from')
 })

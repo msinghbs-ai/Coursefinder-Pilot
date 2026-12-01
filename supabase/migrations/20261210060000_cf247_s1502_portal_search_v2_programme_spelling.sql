@@ -39,30 +39,31 @@ begin
 end $c$;
 
 do $r$
+-- the fragments are text of the function body, dollar-quoted as function bodies are
 declare d text := pg_get_functiondef('catalogue.portal_course_search_v2(jsonb)'::regprocedure);
         f text[] := array[
-'v_prog text; v_prog_from text; v_topic text;',
-'  v_topic := (select string_agg(z.w, '' '' order by z.n) from (select u.w, min(u.n) n from unnest(v_left)',
-'jsonb_build_object(''key'', ''programme'', ''label'', initcap(v_prog), ''value'', v_prog, ''kind'', ''constraint'', ''removable'', true);',
-'  truncate pg_temp.portal_v2_pass;
-  insert into pg_temp.portal_v2_pass (course_id,',
-'     and (v_prog is null
-          or (d.course_title ilike ''%'' || replace(v_prog, '' '', ''%'') || ''%'')
-          or vv.sim >= v_simmin);'];
+$function$v_prog text; v_prog_from text; v_topic text;$function$,
+$function$  v_topic := (select string_agg(z.w, ' ' order by z.n) from (select u.w, min(u.n) n from unnest(v_left)$function$,
+$function$jsonb_build_object('key', 'programme', 'label', initcap(v_prog), 'value', v_prog, 'kind', 'constraint', 'removable', true);$function$,
+$function$  truncate pg_temp.portal_v2_pass;
+  insert into pg_temp.portal_v2_pass (course_id,$function$,
+$function$     and (v_prog is null
+          or (d.course_title ilike '%' || replace(v_prog, ' ', '%') || '%')
+          or vv.sim >= v_simmin);$function$];
         t text[] := array[
-'v_prog text; v_prog_from text; v_prog_corr boolean := false; v_topic text;',
-'  -- 12b. s1502: no programme found. A left word of 5 or more letters that no title holds whole is a programme word typed short or misspelt when exactly
+$function$v_prog text; v_prog_from text; v_prog_corr boolean := false; v_topic text;$function$,
+$function$  -- 12b. s1502: no programme found. A left word of 5 or more letters that no title holds whole is a programme word typed short or misspelt when exactly
   -- one title word completes it (1 to 3 more letters) or, with none, exactly one title word sharing its first four letters is nearest within the city
   -- spelling distances. Two or more candidates: the word stays a ranking word.
   if v_prog is null and cardinality(v_left) > 0 then
     foreach v_w in array v_left loop
-      continue when length(v_w) < 5 or v_w ~ ''[0-9]'' or plainto_tsquery(''english'', v_w)::text = '''';
+      continue when length(v_w) < 5 or v_w ~ '[0-9]' or plainto_tsquery('english', v_w)::text = '';
       declare v_pc text[]; v_pmax integer := case when length(v_w) >= 7 then v_d_long else v_d_short end; v_pbest integer; v_pnext integer;
       begin
         v_pc := array(select distinct t.tw
-                        from (select distinct d.course_title from search.course_documents d where d.course_title ilike ''%'' || v_w || ''%'') d
-                        cross join lateral regexp_split_to_table(security.portal_fold_v1(d.course_title), '' '') t(tw)
-                       where t.tw like v_w || ''%'' and length(t.tw) between length(v_w) + 1 and length(v_w) + 3  -- fixed: a word typed short by at most three letters
+                        from (select distinct d.course_title from search.course_documents d where d.course_title ilike '%' || v_w || '%') d
+                        cross join lateral regexp_split_to_table(security.portal_fold_v1(d.course_title), ' ') t(tw)
+                       where t.tw like v_w || '%' and length(t.tw) between length(v_w) + 1 and length(v_w) + 3  -- fixed: a word typed short by at most three letters
                        order by 1);
         if cardinality(v_pc) = 0 and v_pmax > 0 then
           create temp table if not exists portal_v2_ptypo (tw text primary key, dist integer) on commit drop;
@@ -70,15 +71,15 @@ declare d text := pg_get_functiondef('catalogue.portal_course_search_v2(jsonb)':
           insert into pg_temp.portal_v2_ptypo
           select w.tw, security.portal_edit_distance_v1(v_w, w.tw, v_pmax + 1)
             from (select distinct t.tw
-                    from (select distinct d.course_title from search.course_documents d where d.course_title ilike ''%'' || left(v_w, 4) || ''%'') d  -- fixed: the first four letters are taken as typed
-                    cross join lateral regexp_split_to_table(security.portal_fold_v1(d.course_title), '' '') t(tw)
-                   where t.tw like left(v_w, 4) || ''%'' and abs(length(t.tw) - length(v_w)) <= v_pmax) w
+                    from (select distinct d.course_title from search.course_documents d where d.course_title ilike '%' || left(v_w, 4) || '%') d  -- fixed: the first four letters are taken as typed
+                    cross join lateral regexp_split_to_table(security.portal_fold_v1(d.course_title), ' ') t(tw)
+                   where t.tw like left(v_w, 4) || '%' and abs(length(t.tw) - length(v_w)) <= v_pmax) w
           on conflict do nothing;
           select min(dist) into v_pbest from pg_temp.portal_v2_ptypo where dist <= v_pmax;
           if v_pbest is not null then
             select min(dist) into v_pnext from pg_temp.portal_v2_ptypo where dist > v_pbest;
             v_pc := array(select tw from pg_temp.portal_v2_ptypo where dist = v_pbest order by tw);
-            if cardinality(v_pc) <> 1 or (v_pnext is not null and v_pnext < v_pbest + 1) then v_pc := ''{}''; end if;
+            if cardinality(v_pc) <> 1 or (v_pnext is not null and v_pnext < v_pbest + 1) then v_pc := '{}'; end if;
           end if;
         end if;
         if cardinality(v_pc) = 1 then
@@ -89,20 +90,20 @@ declare d text := pg_get_functiondef('catalogue.portal_course_search_v2(jsonb)':
       end;
     end loop;
   end if;
-  v_topic := (select string_agg(z.w, '' '' order by z.n) from (select u.w, min(u.n) n from unnest(v_left)',
-'(jsonb_build_object(''key'', ''programme'', ''label'', initcap(v_prog), ''value'', v_prog, ''kind'', ''constraint'', ''removable'', true)
-                                || case when v_prog_corr then jsonb_build_object(''from'', v_prog_from, ''corrected'', true) else ''{}''::jsonb end);',
-'  truncate pg_temp.portal_v2_pass;
+  v_topic := (select string_agg(z.w, ' ' order by z.n) from (select u.w, min(u.n) n from unnest(v_left)$function$,
+$function$(jsonb_build_object('key', 'programme', 'label', initcap(v_prog), 'value', v_prog, 'kind', 'constraint', 'removable', true)
+                                || case when v_prog_corr then jsonb_build_object('from', v_prog_from, 'corrected', true) else '{}'::jsonb end);$function$,
+$function$  truncate pg_temp.portal_v2_pass;
   -- s1502: the courses a programme may hold (the title holds it, or close in meaning) are listed first, so only those are read
   create temp table if not exists portal_v2_prog (course_id uuid primary key) on commit drop;
   truncate pg_temp.portal_v2_prog;
   if v_prog is not null then
-    insert into pg_temp.portal_v2_prog select d.course_id from search.course_documents d where d.course_title ilike ''%'' || replace(v_prog, '' '', ''%'') || ''%'' on conflict do nothing;
+    insert into pg_temp.portal_v2_prog select d.course_id from search.course_documents d where d.course_title ilike '%' || replace(v_prog, ' ', '%') || '%' on conflict do nothing;
     insert into pg_temp.portal_v2_prog select vv.course_id from pg_temp.portal_search_vec vv where vv.sim >= v_simmin on conflict do nothing;
     analyze pg_temp.portal_v2_prog;
   end if;
-  insert into pg_temp.portal_v2_pass (course_id,',
-'     and (v_prog is null or d.course_id in (select p.course_id from pg_temp.portal_v2_prog p));  -- s1502: the same courses as the title-or-meaning test'];
+  insert into pg_temp.portal_v2_pass (course_id,$function$,
+$function$     and (v_prog is null or d.course_id in (select p.course_id from pg_temp.portal_v2_prog p));  -- s1502: the same courses as the title-or-meaning test$function$];
         i int;
 begin
   for i in 1 .. array_length(f, 1) loop
