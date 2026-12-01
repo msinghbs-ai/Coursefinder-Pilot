@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
 import { rpc } from './api.js'
 import { setDisplayZone } from './time.js'  // s1471 S6a
+import { themeOf } from './themes.js'
 
 // Settings and lookups come from the database (G2 and s930): no limit, destination or market is written into the screens.
 const PortalContext = createContext(null)
@@ -49,6 +50,7 @@ export function PortalProvider({ userId, children }) {
   const togglePin = useCallback(code => savePrefs({ pinned_student_countries: pins.includes(code) ? pins.filter(c => c !== code) : [...pins, code] }), [pins, savePrefs])
   const timezone = state.context?.display?.timezone || null
   const view = prefs.view === 'list' ? 'list' : 'cards'
+  const theme = themeOf(prefs.theme)  // s1480 (Mockup v2): Study Square by default, changeable by the person
   const value = useMemo(() => ({
     ...state, destinations, markets: state.lookups.markets || [], studyIn, market: prefs.market || '',
     setStudyIn: code => update({ studyIn: code }), setMarket: code => update({ market: code === '__divider' ? '' : code }),
@@ -56,7 +58,8 @@ export function PortalProvider({ userId, children }) {
     // s1471: personal pins (server-side), the quick-select limit, the display time zone and its source, and saving them
     pins, togglePin: state.context ? togglePin : null, quickMax: qs?.max || null,
     timezone, timezoneSource: state.context?.display?.timezone_source || null, setTimezone: tz => savePrefs({ timezone: tz || '' }),
-  }), [state, destinations, studyIn, prefs.market, update, priority, view, pins, togglePin, qs, timezone, savePrefs])
+    theme, setTheme: code => update({ theme: themeOf(code) }),
+  }), [state, destinations, studyIn, prefs.market, update, priority, view, pins, togglePin, qs, timezone, savePrefs, theme])
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>
 }
 

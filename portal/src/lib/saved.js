@@ -16,7 +16,7 @@ export function useSaved(enabled) {
   const ids = new Set(s.items.map(i => i.course_id))
   const toggle = useCallback(async (courseId, next) => {
     setBusy(courseId); setMessage('')
-    try { await rpc('portal_saved_set_v1', { p_course_id: courseId, p_saved: next }); await refresh() }
+    try { await rpc('portal_saved_set_v1', { p_course_id: courseId, p_saved: next }); await refresh(); try { window.dispatchEvent(new Event('portal-saved-changed')) } catch { /* s1480: the menu count follows */ } }
     catch (e) { setMessage(e.message) }
     finally { setBusy('') }
   }, [refresh])

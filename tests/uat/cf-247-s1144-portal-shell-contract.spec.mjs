@@ -10,12 +10,13 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
 const src = 'portal/src'
 const screens = walk(src).filter((f) => /\.(jsx|js)$/.test(f))
 
-test('the menu lists the five Release 1 screens and Saved courses is for Counsellors only', () => {
+// s1480 (Mockup v2 board 1): the saved shortlist and its comparison are named "Course Comparison" in the menu (route /saved unchanged)
+test('the menu lists the five Release 1 screens and Course Comparison (the saved courses) is for Counsellors only', () => {
   const shell = read(`${src}/screens/Shell.jsx`)
-  for (const label of ['Dashboard', 'Courses', 'Universities & Providers', 'Scholarships', 'Saved courses']) expect(shell).toContain(`label: '${label}'`)
-  expect(shell).toMatch(/Saved courses', counsellor: true/)
+  for (const label of ['Dashboard', 'Courses', 'Universities & Providers', 'Scholarships', 'Course Comparison']) expect(shell).toContain(`label: '${label}'`)
+  expect(shell).toMatch(/\{ to: '\/saved', label: 'Course Comparison', counsellor: true/)
   expect(shell).toMatch(/n\.counsellor \|\| access\.kind === 'counsellor'/)
-  expect(shell).toMatch(/Saved courses are for Counsellors/)
+  expect(shell).toMatch(/Course Comparison is for Counsellors/)
 })
 
 test('the "Study in" bar and the market list come from the live lookups, with no destination written into a screen', () => {

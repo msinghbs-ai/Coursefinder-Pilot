@@ -10,6 +10,8 @@ import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
 import { compareStore } from '../lib/compare.js'
+import { useCourseDetails } from '../lib/courseDetail.js'
+import { entryForMarket, entryLine, englishLine } from '../lib/courseDetailFormat.js'
 
 const DELIVERY = { on_campus: 'On campus', online: 'Online', blended: 'Blended', on_campus_and_online: 'On campus and online' }
 
@@ -32,7 +34,8 @@ export default function Saved() {
   const saved = useSaved(true)
   const [picked, setPicked] = useState(() => compareStore.read())  // s1480 (FB-3.3-01): ticks are kept in this tab across screens
   const [openCourse, setOpenCourse] = useState(null)
-  const { view, setView, studyIn } = usePortal()
+  const { view, setView, studyIn, market, markets } = usePortal()
+  const marketName = market ? (markets.find(m => m.code === market)?.name || market) : ''
   const max = saved.compareMax || 0
   // s1480: trim the kept ticks only once the saved list has loaded (an empty list while loading would clear them)
   useEffect(() => { if (!saved.loading && !saved.error) setPicked(p => compareStore.keep(p, saved.ids, max)) }, [saved.items, saved.loading, max]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,6 +48,15 @@ export default function Saved() {
   const flip = id => setPicked(p => compareStore.flip(p, id, max))
   const showCompare = () => { const t = document.getElementById('compare-table'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); t.focus({ preventScroll: true }) } }
   const lowest = lowestAnnualFee(chosen.map(feeOf))
+  // s1480 (Mockup v2 G21): the published academic entry and English requirements of the compared courses, from the Course details read
+  const detailOf = useCourseDetails(chosen.map(c => c.course_id))
+  const fromDetail = (c, pick) => { const d = detailOf(c.course_id); return d.loading ? <small className="muted">Loading…</small> : d.error ? <small className="muted">Not available</small> : pick(d.data || {}) }
+  const entryCell = b => { const lines = entryForMarket(b.entry_requirements || [], market).map(entryLine); return lines.length
+    ? <>{lines.slice(0, 2).map((l, n) => <span key={n}><strong>{l.grade || l.kind}</strong>{l.main && <small>{l.main}</small>}</span>)}{lines.length > 2 && <small>+{lines.length - 2} more in Course details</small>}</>
+    : <><strong>{NOT_RECORDED}</strong><small>Check with provider</small></> }
+  const englishCell = b => { const lines = (b.english_requirements || []).map(englishLine); return lines.length
+    ? <>{lines.slice(0, 2).map((l, n) => <span key={n}><strong>{l.test}{l.overall ? ` ${l.overall}` : ''}</strong>{l.parts && <small>{l.parts}</small>}</span>)}</>
+    : <><strong>{NOT_RECORDED}</strong><small>Check with provider</small></> }
 
   const tick = c => (
     <label className="check"><input type="checkbox" checked={picked.includes(c.course_id)} disabled={!picked.includes(c.course_id) && picked.length >= max} onChange={() => flip(c.course_id)} /><span className="sr">Compare {c.title}</span></label>
@@ -66,12 +78,14 @@ export default function Saved() {
     ['Delivery', c => <strong>{DELIVERY[c.delivery_mode] || NOT_RECORDED}</strong>],
     ['State and campus', c => <strong>{placeText(c) || NOT_RECORDED}</strong>],
     ['Next intake', c => c.next_intake ? <><strong>{c.next_intake.label || dateText(c.next_intake.start_date, 'day') || NOT_RECORDED}</strong>{c.next_intake.start_date && c.next_intake.label && <small>Starts {dateText(c.next_intake.start_date, 'day')}</small>}</> : <><strong>{NOT_RECORDED}</strong><small>No open intake on file</small></>],
+    [market ? `Academic entry (published, ${marketName || market})` : 'Academic entry (published)', c => fromDetail(c, entryCell)],
+    ['English (published)', c => fromDetail(c, englishCell)],
     ['Last checked', c => <strong>{dateText(c.last_verified_at) || NOT_RECORDED}</strong>],
   ]
 
   return (
     <div className="stack-lg">
-      <PageHead title="Saved courses" sub={max ? `Compare up to ${max} saved courses side by side.` : 'Your shortlist.'} />
+      <PageHead title="Course Comparison" sub={max ? `Your saved courses. Compare up to ${max} side by side.` : 'Your saved courses.'} />
       <StudyInBar />
       <LoadState loading={saved.loading} error={saved.error} onRetry={saved.refresh} what="your saved courses" />
       {saved.message && <div className="notice bad" role="alert">{saved.message} <button type="button" className="link-inline" onClick={saved.clearMessage}>Dismiss</button></div>}
@@ -121,7 +135,7 @@ export default function Saved() {
                     {!c.active && <Pill tone="amber">No longer offered</Pill>}
                     {c.active && !c.published && <Pill tone="amber">Not published</Pill>}
                     {c.level && <Pill>{c.level}</Pill>}
-                    {placeText(c) && <Pill>{placeText(c)}</Pill>}
+                    {placeText(c) && <Pill>{placeText(c, ', ', true)}</Pill>}
                     {lengthOrBlank(c.duration_value, c.duration_unit) && <Pill>{lengthOrBlank(c.duration_value, c.duration_unit)}</Pill>}
                   </div>
                   {primaryFeeAmount(feeOf(c)) && <p className="fee-line"><strong>{primaryFeeAmount(feeOf(c))}</strong> <span className="muted small">{primaryFeeNote(feeOf(c))}</span></p>}

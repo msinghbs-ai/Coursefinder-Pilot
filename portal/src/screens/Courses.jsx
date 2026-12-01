@@ -3,11 +3,12 @@ import { rpc } from '../lib/api.js'
 import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
-import { placeText } from '../lib/format.js'
+import { placeText, initials } from '../lib/format.js'
 import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, orderIntakes } from '../lib/courseDetailFormat.js'
 import { PageHead, StudyInBar, Pill, ViewToggle, RegBadge, IntlBadge, ProviderLine, DescSnippet } from '../components/ui.jsx'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
+import { StudentStrip } from '../components/StudentStrip.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
 import { SEARCH_HELP } from '../copy.js'
@@ -38,11 +39,15 @@ function normaliseRelaxations(r) {
 // s1222: a concise card. Only values the platform holds are shown ("Not recorded" stays inside Course details); the fee is the one
 // annual tuition fee (portal.primary_fee_v1); the national course code sits beside the title; the Course page link sits next to
 // Course details, which opens the right-hand drawer.
+// s1480 (Mockup v2 G11): every intake the card holds, in date order (s1472), shown as "Intakes: Mar 2027 · Jul 2027 · Nov 2027", at most this many then "+N"
+const CARD_INTAKES = 3  // fixed: a layout limit on the card, not an operational value (the full list is in Course details)
 function facts(c) {
   const place = placeText(c)  // s1275: the city, or "Multiple campuses" when no one campus can be named
   const intakes = Array.isArray(c.intakes) && c.intakes.length ? c.intakes : c.next_intake ? [c.next_intake] : []
-  const intake = orderIntakes(intakes).map(i => i.label || i.start_date ? i.shown : '').filter(Boolean)[0] || ''  // s1472 (FB-8A.04): the earliest intake
-  return { place, intake, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
+  const shown = orderIntakes(intakes).map(i => i.label || i.start_date ? i.shown : '').filter(Boolean)
+  const intake = shown[0] || ''  // s1472 (FB-8A.04): the earliest intake (the list view's column)
+  const intakeLine = shown.length ? `${shown.slice(0, CARD_INTAKES).join(' · ')}${shown.length > CARD_INTAKES ? ` +${shown.length - CARD_INTAKES}` : ''}` : ''
+  return { place, cardPlace: placeText(c, ', ', true), intake, intakeLine, intakeCount: shown.length, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
 }
 
 function SaveButtons({ c, canSave, saved, busy, onToggle }) {
@@ -61,24 +66,27 @@ function CourseCard({ c, near, onOpen, openId, ...save }) {
   const score = Number(c.topic_score)
   return (
     <article className="card course">
+      {/* s1480 (Mockup v2 G7, G9, G10, G11): an initials tile beside the title, the place city first, every intake in date order, and the
+          international-availability note as a tag rather than a squeezed column */}
       <header className="course-head">
-        <div>
+        <span className="logo-tile sm" aria-hidden="true">{initials(c.provider_name)}</span>
+        <div className="course-title">
           <div className="title-row"><h3>{c.title}</h3><RegBadge r={c.regulator} /></div>
           <ProviderLine name={c.provider_name} />
-        </div>
-        <div className="badges">
-          {c.topic_match && <Pill tone="teal">Topic match{Number.isFinite(score) && score > 0 ? ` ${Math.round(score <= 1 ? score * 100 : score)}%` : ''}</Pill>}
-          {near && c.miss_text && !(Array.isArray(c.unmet) && c.unmet.length) && <Pill tone="amber">{c.miss_text}</Pill>}
-          <IntlBadge c={c} />
         </div>
       </header>
       <DescSnippet c={c} />
       <div className="tags">
-        {c.level && <Pill>{c.level}</Pill>}{f.place && <Pill>{f.place}</Pill>}{f.length && <Pill>{f.length}</Pill>}{f.intake && <Pill tone="blue">Next intake {f.intake}</Pill>}
+        {c.level && <Pill>{c.level}</Pill>}{f.cardPlace && <Pill>{f.cardPlace}</Pill>}{f.length && <Pill>{f.length}</Pill>}
+        {f.intakeLine && <Pill tone="blue">{f.intakeCount > 1 ? 'Intakes' : 'Intake'}: {f.intakeLine}</Pill>}
+        {c.topic_match && <Pill tone="teal">Topic match{Number.isFinite(score) && score > 0 ? ` ${Math.round(score <= 1 ? score * 100 : score)}%` : ''}</Pill>}
+        {near && c.miss_text && !(Array.isArray(c.unmet) && c.unmet.length) && <Pill tone="amber">{c.miss_text}</Pill>}
+        <IntlBadge c={c} />
       </div>
       {f.fee && <p className="fee-line"><strong>{f.fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span></p>}
       {Array.isArray(c.why) && c.why.length > 0 && <p className="why"><strong>Why it matched:</strong> {c.why.join(' · ')}</p>}
-      {!near && Array.isArray(c.metLabels) && c.metLabels.length > 0 && <p className="why"><strong>Matches:</strong> {c.metLabels.join(' · ')}</p>}
+      {/* s1480 (Mockup v2 G13): one green line per filter the course meets, in the chips' words */}
+      {!near && Array.isArray(c.metLabels) && c.metLabels.length > 0 && <ul className="meets" aria-label="Matches">{c.metLabels.map(l => <li key={l}>{l}</li>)}</ul>}
       {near && Array.isArray(c.unmet) && c.unmet.length > 0 && <ul className="unmet">{c.unmet.map(u => <li key={u}>Does not meet: {u}</li>)}</ul>}
       <div className="actions">
         <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
@@ -188,6 +196,7 @@ export default function Courses({ params, access }) {
           </div>
         )}
       </section>
+      <StudentStrip />
 
       {!ready && <div className="empty"><strong>Describe the course you want.</strong><p className="muted">Name a level, a place, a budget or a topic, for example “Master of Data Science in Sydney”.</p></div>}
       {ready && state.loading && <p className="muted" role="status">Searching…</p>}
@@ -198,14 +207,21 @@ export default function Courses({ params, access }) {
           {unresolvedChoices(u).length > 0 && <div className="actions">{unresolvedChoices(u).map(c => <button type="button" key={c.value} className="btn small" onClick={() => choose(u, c.value)}>{c.label}</button>)}</div>}
         </div>
       ))}
-      {r && !state.loading && (r.statement || r.sorts.length > 0) && (
-        <div className="statement-row">
-          {r.statement ? <p className="statement">{r.statement}</p> : <span />}
-          {r.sorts.length > 0 && (
-            <label className="sort">Sort <select aria-label="Sort" value={sort || r.sort || r.sorts[0].code} onChange={e => chooseSort(e.target.value)}>
-              {r.sorts.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
-            </select></label>
-          )}
+      {/* s1480 (Mockup v2 G4): one result band: the statement (and the match count under it), Sort and Cards/List together */}
+      {r && !state.loading && (r.statement || r.sorts.length > 0 || exact.length > 0 || near.length > 0) && (
+        <div className="statement-row result-band">
+          <div className="rb-text">
+            {r.statement && <p className="statement">{r.statement}</p>}
+            {exact.length > 0 && <p className={`count${r.statement ? ' sub' : ''}`}><strong>{exact.length.toLocaleString('en-AU')}</strong>{r.exactTotal > exact.length ? ` of ${r.exactTotal.toLocaleString('en-AU')}` : ''} {exact.length === 1 ? 'course matches' : 'courses match'} every filter{r.version === 'v1' || r.ranking === 'meaning' ? ', ranked by meaning' : ''}</p>}
+          </div>
+          <div className="rb-controls">
+            {r.sorts.length > 0 && (
+              <label className="sort">Sort <select aria-label="Sort" value={sort || r.sort || r.sorts[0].code} onChange={e => chooseSort(e.target.value)}>
+                {r.sorts.map(o => <option key={o.code} value={o.code}>{o.label}</option>)}
+              </select></label>
+            )}
+            {(exact.length > 0 || near.length > 0) && <ViewToggle value={view} onChange={setView} />}
+          </div>
         </div>
       )}
       {ready && state.unavailable && (
@@ -226,12 +242,6 @@ export default function Courses({ params, access }) {
               <p>{d.relax_text || 'Nothing matches all of the filters above. Here is what you can change, and what each change would show.'}</p>
               {relaxations.length > 0 && <div className="actions">{relaxations.map((r, n) => <button type="button" key={`${r.key}-${r.to}`} className={n === 0 ? 'btn primary' : 'btn'} onClick={() => applyRelax(r)}>{r.label}{Number.isFinite(Number(r.would_return)) ? ` · shows ${r.would_return} ${Number(r.would_return) === 1 ? 'course' : 'courses'}` : ''}</button>)}</div>}
               {relaxations.some(r => r.note) && <p className="small">{relaxations.find(r => r.note).note} Nothing changes until you choose.</p>}
-            </div>
-          )}
-          {(exact.length > 0 || near.length > 0) && (
-            <div className="count-row">
-              {exact.length > 0 ? <p className="count"><strong>{exact.length.toLocaleString('en-AU')}</strong>{r.exactTotal > exact.length ? ` of ${r.exactTotal.toLocaleString('en-AU')}` : ''} {exact.length === 1 ? 'course matches' : 'courses match'} every filter{r.version === 'v1' || r.ranking === 'meaning' ? ', ranked by meaning' : ''}</p> : <span />}
-              <ViewToggle value={view} onChange={setView} />
             </div>
           )}
           {r.exactTotal > exact.length && exact.length > 0 && !canShowMore(r, exact.length) && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}

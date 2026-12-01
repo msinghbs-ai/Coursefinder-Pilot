@@ -39,7 +39,9 @@ test('Course details and the course card read the ordered list', () => {
   const details = read(`${SRC}/components/CourseDetails.jsx`)
   expect(details).toContain('intakes = orderIntakes(body.intakes || [])')
   expect(details).toContain('<li key={n}><strong>{i.shown}</strong>')
-  expect(read(`${SRC}/screens/Courses.jsx`)).toContain('const intake = orderIntakes(intakes)')
+  // s1480 (Mockup v2 G11): the card lists every intake from the same ordered list; the earliest is still its first entry
+  expect(read(`${SRC}/screens/Courses.jsx`)).toContain('const shown = orderIntakes(intakes)')
+  expect(read(`${SRC}/screens/Courses.jsx`)).toContain("const intake = shown[0] || ''")
 })
 
 test('S6c screen part: the fixed helper line sits under both course search boxes (Dashboard and Courses)', async () => {

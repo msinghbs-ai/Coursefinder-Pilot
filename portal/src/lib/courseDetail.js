@@ -15,3 +15,24 @@ export function useCourseDetail(courseId, enabled) {
   }, [courseId, enabled])
   return s
 }
+
+// s1480 (Mockup v2 G21): the Course details read for the few courses ticked for comparison (at most compare_courses_max), so the comparison can
+// show the published academic entry and English requirements. Each course is read once per page load and kept; nothing new is asked of the server.
+const kept = new Map()
+export function useCourseDetails(ids) {
+  const key = (ids || []).join(',')
+  const [, bump] = useState(0)
+  useEffect(() => {
+    let live = true
+    for (const id of ids || []) {
+      if (kept.has(id)) continue
+      kept.set(id, { loading: true })
+      rpc('portal_course_detail_v1', { p_course_id: id })
+        .then(data => { kept.set(id, { data }) })
+        .catch(e => { kept.set(id, { error: e.message || 'Not available' }) })
+        .finally(() => { if (live) bump(n => n + 1) })
+    }
+    return () => { live = false }
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return id => kept.get(id) || { loading: true }
+}
