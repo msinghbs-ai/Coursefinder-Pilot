@@ -27,6 +27,7 @@ import { pdfGrids2 } from "./pdf-grid.ts";
 import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser } from "./course-entry.ts";
 import { NATIVE_COURSE_VERSION, codeLineOf, entryLinkOf } from "./native-course.ts";  // s1501
 import { stripHiddenContent } from "./untrusted.ts";  // s1501
+import { classifyDroppedQuote, QUOTE_CLASSES } from "./aer-quote-classify.ts";  // s1487
 import type { CourseSliceOutcome } from "./course-entry.ts";
 import { AER_V2_MODE, AER_V3_CONTRACT, AER_V3_EVAL_MODE, aerV2Answer, aerV2Refs, aerV2Request, aerV2Sha256, aerV2User, aerV2Verify, aerV3Blocks, aerV3Request, aerV3User, aerV3Verify, aerV3QuoteDiag } from "./aer-v2.ts";
 import { PDF_METHOD, pdfPages, pdfTables } from "./pdf.ts"; import { entryPdfExport, isPdfCopy } from "./entry-pdf-export.ts"; import { clipRunningFooter, entryBoundedWindow, entryProvenPageRuns, entryTablePageScope } from "./entry-pdf-scope.ts"; import type { EntryRunsDiag } from "./entry-pdf-scope.ts"; import { hasPdfSignature, retryAsPdf } from "./entry-pdf-sniff.ts";
@@ -102,7 +103,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.85"; // v1.0.85 (2 Dec 2026, CF-247 s1535, S1-Build; first live probe run 15:00 AEDT): intake_evidence_probe reads a month as a start period only when it is a capitalised name beside an intake word (intake-offering-v1.1: "may" and dates such as "1 January 2027" were read as periods); a refused Firecrawl spend is resource_blocked (tried again later), not a budget block; the reply counts "claimed" so the ledger counts done once; nothing else changes.
+const WORKER = "coverage-sweep-worker-v1.0.86"; // v1.0.86 (2 Dec 2026, CF-247 s1487, S2-Build, AER Priority 2 dropped printed requirements): new read-only mode aer_quote_classify classifies the quotes refused course reads dropped as quote_not_on_page against the stored copy each read used (aer-quote-classify.ts: on the page text, ellipsis fragments in order, a removed block, near words, not on the page); it writes nothing, asks no model and fetches nothing; nothing else changes.
+// was WORKER = "coverage-sweep-worker-v1.0.85"; // v1.0.85 (2 Dec 2026, CF-247 s1535, S1-Build; first live probe run 15:00 AEDT): intake_evidence_probe reads a month as a start period only when it is a capitalised name beside an intake word (intake-offering-v1.1: "may" and dates such as "1 January 2027" were read as periods); a refused Firecrawl spend is resource_blocked (tried again later), not a budget block; the reply counts "claimed" so the ledger counts done once; nothing else changes.
 // const WORKER = "coverage-sweep-worker-v1.0.84"; // v1.0.84 (2 Dec 2026, CF-247 s1533 and s1534, S1-Build; Platform Admin 2 Dec 2026 14:00 AEDT): (1) new mode intake_evidence_probe (intake-offering.ts intake-offering-v1): for each provider the database leases from the missing-intakes evidence queue (svc_intake_evidence_next_v1, fenced), the stored provider documents are read first ($0) for a provider-wide start pattern with an explicit scope, then, only for a Firecrawl tier 0 or 1 provider within the day's intake_evidence credits, one search of its own site and at most two scrapes (stored as evidence); the result, reason code and spend go to svc_intake_evidence_record_v1, which proposes the rule for the Platform Admin; no AI; (2) fee_ai, provider_description and enrich_ai start no new item after reading.worker_soft_stop_ms (55,000 ms); nothing else changes.
 // const WORKER = "coverage-sweep-worker-v1.0.83"; // v1.0.83 (2 Dec 2026, CF-247 s1528, S1-Build; Platform Admin 05:2x "Auto collect use firecrawl and store it. If not present then use monogram"): logo_find reads a home page the direct read could not use (refused, empty, or no usable logo) once through Firecrawl (rendered rawHtml, purpose logo_find, within svc_fc_spend) when the database allows it (logo.firecrawl_fallback); the logo found is checked and stored as before; nothing else changes.
 // WORKER = "coverage-sweep-worker-v1.0.82"; // v1.0.82 (1 Dec 2026, CF-247 s1512, S1-Build, Platform Admin 18:50 AEDT): mode burst_read takes a domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes) for the gate's domain switch and yield breaker, and keeps the container's positioned pages beside the stored copy (the s1497 content-addressed name) for the domain's own reader; nothing else changes.
@@ -3257,6 +3259,36 @@ async function handle(req: Request): Promise<Response> {
       });
       return j({ ok: true, mode, extractor: STRUCT_DET_VERSION, pages: out, ms: Date.now() - t0, worker: WORKER, workerVersion: VERSION });
     }
+    if (mode === "aer_quote_classify") {
+      // s1487: read-only. One page of refused course reads (svc_aer_quote_drop_items_v1, keyset by item id), each dropped quote_not_on_page quote classified
+      // against the stored copy the read used, with the reader's own text (hidden content, nav, header and footer removed) and the copy's whole text
+      const limit = Math.min(Math.max(Number(body.limit) || 20, 1), 60);  // fixed: diagnostic batch cap
+      const items: { item_id: number; course_id: string; storage_path: string | null; drops: string[] }[] = await rpc("svc_aer_quote_drop_items_v1", { p_limit: limit, p_after: Number(body.after) || 0 });
+      const o = { minFragment: wsNum("reading.course_entry_fragment_min_chars", 6), nearShare: 0.85 };  // fixed: diagnostic share for a paraphrase
+      const drops: Record<string, number> = Object.fromEntries(QUOTE_CLASSES.map((k) => [k, 0])), itemsBy: Record<string, number> = { ...drops };
+      const samples: Record<string, { item_id: number; quote: string; detail?: string }[]> = Object.fromEntries(QUOTE_CLASSES.map((k) => [k, []]));
+      let allProvable = 0, noCopy = 0, failed = 0, last = 0;
+      for (const it of items) {
+        last = Math.max(last, Number(it.item_id));
+        if (!it.storage_path) { noCopy++; continue }
+        try {
+          const raw = await readEvidenceCopy(c, String(it.storage_path));
+          const stripped = stripHiddenContent(raw).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
+          const di = pageDataItems(stripped), readerText = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
+          const dr = pageDataItems(raw), fullText = (dr ? `Page data fields:\n${dr}\n\n` : "") + htmlToText(raw);
+          const seen = new Set<string>(); let provable = (it.drops || []).length > 0;
+          for (const q of it.drops || []) {
+            const r = classifyDroppedQuote(q, readerText, fullText, o);
+            drops[r.class]++; seen.add(r.class);
+            if (r.class !== "on_page_text" && r.class !== "ellipsis_in_order") provable = false;
+            if (samples[r.class].length < 4) samples[r.class].push({ item_id: it.item_id, quote: String(q).slice(0, 160), ...(r.detail ? { detail: r.detail } : {}) });  // fixed: diagnostic sample size
+          }
+          for (const k of seen) itemsBy[k]++;
+          if (provable) allProvable++;
+        } catch { failed++ }
+      }
+      return j({ ok: true, mode, items: items.length, next_after: last || null, drops, items_by_class: itemsBy, items_all_provable: allProvable, no_copy: noCopy, failed, samples, worker: WORKER });
+    }
     if (mode === "entry_inspect") {
       const ids = (Array.isArray(body.source_ids) ? body.source_ids : []).slice(0, 12);  // fixed: diagnostic batch cap
       const rows: { source_id: string; url: string; storage_path: string | null; mime: string | null; content_hash: string | null }[] = await rpc("svc_entry_matrix_inspect_paths", { p_source_ids: ids });
@@ -5421,7 +5453,7 @@ async function handle(req: Request): Promise<Response> {
       });
       return j({ ok: true, mode, items: items.length, tally, ms: Date.now() - t0, workerVersion: WORKER });
     }
-    return j({ ok: false, error: "supported modes: aer_det_read, struct_det_read, elr_det_read, elr_central_read, page_text, credential_read, site_check, fee_ai, discover, read, central_find, ai_match, reidentify, directory_capture, id_qualify, openrouter_key, reference_capture, site_hint_verify, find_site, reextract, tuition_handoff, link_search, provider_facts, provider_facts_inspect, provider_facts_parse, scholarship_read, scholarship_discover, scholarship_reextract, scholarship_inspect, scholarship_listing, scholarship_ai, central_ai, entry_ai, entry_inspect, openrouter_balance", workerVersion: VERSION }, 422);
+    return j({ ok: false, error: "supported modes: aer_quote_classify, aer_det_read, struct_det_read, elr_det_read, elr_central_read, page_text, credential_read, site_check, fee_ai, discover, read, central_find, ai_match, reidentify, directory_capture, id_qualify, openrouter_key, reference_capture, site_hint_verify, find_site, reextract, tuition_handoff, link_search, provider_facts, provider_facts_inspect, provider_facts_parse, scholarship_read, scholarship_discover, scholarship_reextract, scholarship_inspect, scholarship_listing, scholarship_ai, central_ai, entry_ai, entry_inspect, openrouter_balance", workerVersion: VERSION }, 422);
   } catch (e) {
     return j({ ok: false, error: e instanceof Error ? e.message : String(e), workerVersion: VERSION }, 500);
   }
