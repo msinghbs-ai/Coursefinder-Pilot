@@ -1,0 +1,49 @@
+# AER quote_not_on_page classes: read-only run (CF-247 s1488, S2-Build; Platform Admin prompt 2 Dec 2026 20:13 AEDT, "Reader, Parser & Row-Rule Fixes", reason 1).
+# Asks the coverage-sweep worker's read-only mode aer_quote_classify (s1487) for every refused course read with a quote_not_on_page drop, page by page, and adds
+# up the classes (on the page text, ellipsis fragments in order, removed block, near words, not on the page). No model call, no web fetch, no write.
+name: AER quote classes (read only)
+on:
+  workflow_dispatch:
+    inputs:
+      page_size:
+        description: "Refused reads per worker call (1 to 60)"
+        required: true
+        default: "40"
+      max_pages:
+        description: "Most worker calls (1 to 200)"
+        required: true
+        default: "40"
+concurrency:
+  group: aer-quote-classify
+  cancel-in-progress: false
+jobs:
+  classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Classify the dropped quotes
+        env:
+          IN_SIZE: ${{ inputs.page_size }}
+          IN_PAGES: ${{ inputs.max_pages }}
+        run: node scripts/aer-quote-classify.mjs "$IN_SIZE" "$IN_PAGES"
+      - name: Print the result to the log
+        if: ${{ always() }}
+        run: |
+          if [ -f out/aer-quote-classify.json ]; then
+            gzip -9 -c out/aer-quote-classify.json | base64 -w 3000 | sed 's/^/AERQC:/'
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: aer-quote-classify
+          path: out/
+          if-no-files-found: ignore
