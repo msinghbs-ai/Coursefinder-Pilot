@@ -164,7 +164,21 @@ export function storeQuote(q: string, limit: number): { quote: string; cut: { ch
   if (!out) out = t.slice(0, max);
   return { quote: out, cut: { chars: t.length, kept: out.length } };
 }
-export type CourseQuoteOptions = { quoteChars?: number; fragments?: boolean; minFragment?: number };
+export type CourseQuoteOptions = { quoteChars?: number; fragments?: boolean; minFragment?: number; nonRequirement?: RegExp[] };
+
+// s1491 (2 Dec 2026, CF-247, S2-Build; prompt 20:30 AEDT reason 4 "not entry requirements"): the database check (security.course_entry_read_check_v1) refuses a
+// corrected read that keeps a row matching the setting entry.nonrequirement_patterns ("is designed for", "equips graduates", LANTITE, "if you have qualifications
+// from another country"); 29 refused courses at 2 Dec 2026 20:45 AEDT, every flagged quote such a line. The reader now drops a kept row matching the same setting
+// under its own reason, not_requirement, which is not in entry.gate_hold_reasons: the drop is recorded and shown, and the read is not refused for it. The
+// patterns are the database's (PostgreSQL ~*, \m and \M word edges); a pattern JavaScript cannot compile is left out, never guessed.
+export function entryNonRequirementPatterns(v: unknown): RegExp[] {
+  const out: RegExp[] = [];
+  for (const p of Array.isArray(v) ? v : []) {
+    const t = String(p ?? "").trim(); if (!t) continue;
+    try { out.push(new RegExp(t.replace(/\\m|\\M/g, "\\b"), "i")) } catch { /* left out: not a JavaScript pattern */ }
+  }
+  return out;
+}
 
 // s1280 (26 Nov 2026, CF-247, SS-Programme-Control 22:27 AEDT, first autonomous AER cycle): the prompt calls a sentence "domestic" when it names
 // an Australian school-leaver route, and the model read "Australian Year 12 or an equivalent qualification" as one (121558M, 121594G, 121475C,
@@ -266,6 +280,8 @@ export function courseEntrySliceRows(a: any, sliceText: string, o: CourseQuoteOp
     // s1485: a domestic cut-off statistic whose quote IS on the page ("2026 Lowest Selection Rank 95.0", "Median rank to receive an offer") is the same
     // school-leaver statistic s1296 drops when its quote is not on the page: dropped under domestic_route_statistic, which does not hold the read as incomplete
     if (entryDomesticStatistic(q)) { const sd = storeQuote(q, limit); dropped.push({ reason: "domestic_route_statistic", kind: r?.kind, quote: sd.quote, ...(sd.cut ? { quote_cut: sd.cut } : {}) }); continue }
+    // s1491: a line the setting entry.nonrequirement_patterns names as not an entry requirement; dropped under its own reason, which does not hold the read as incomplete
+    if ((o.nonRequirement || []).some((re) => re.test(q))) { const sn = storeQuote(q, limit); dropped.push({ reason: "not_requirement", kind: r?.kind, quote: sn.quote, ...(sn.cut ? { quote_cut: sn.cut } : {}) }); continue }
     // s1354: a condition of completing the course is not an entry requirement; dropped under its own reason, which does not hold the read as incomplete
     if (entryCompletionRequirement(q, r?.description)) { const sc = storeQuote(q, limit); dropped.push({ reason: "completion_requirement", kind: r?.kind, quote: sc.quote, ...(sc.cut ? { quote_cut: sc.cut } : {}) }); continue }
     const s = storeQuote(q, limit), aud0 = entryAudience(r?.audience, q), age = entryAgeNotScore(r, q), doc = entryDocumentInstruction(age.row, q);
