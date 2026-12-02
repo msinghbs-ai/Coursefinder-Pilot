@@ -374,3 +374,22 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 
 /* s1531: instant keyword matches while the full search runs */
 .instant { border:1px dashed var(--line); border-radius:12px; padding:.6rem .9rem } .instant-list { list-style:none; margin:.3rem 0 0; padding:0; display:grid; gap:.3rem }
+
+/* s1534 (S1-Build consolidated prompt 2 Dec 2026 §2.3): the pill is labelled "Search relevance"; the entry evidence is its own badge; at 412 px
+   the card title keeps clear of the pill */
+.match-wrap { display:inline-grid; justify-items:center; gap:.15rem; flex:none }
+.match-cap { font-size:.62rem; line-height:1.1; color:var(--muted, #5b5b66); text-align:center; max-width:64px; font-weight:600 }
+.card.course > .match-wrap { position:absolute; top:.8rem; right:.8rem }
+.card.course > .match-wrap > .match-pill { position:static }
+.card.course .course-head { padding-right:72px }
+.list-row .match-wrap { margin-left:.4rem }
+.list-row .match-cap { display:none }
+.entry-line { display:flex; flex-wrap:wrap; gap:.4rem }
+.entry-badge { display:inline-flex; align-items:center; border-radius:999px; padding:.15rem .55rem; font-size:.75rem; font-weight:700; border:1px solid currentColor; white-space:normal }
+.entry-badge.ok { color:#0f6b3a; background:#e8f6ee }
+.entry-badge.check { color:#7a4b00; background:#fff4de }
+.list-row .entry-badge { margin-left:.4rem; font-size:.7rem }
+@media (max-width: 480px) {
+  .card.course .course-head { padding-right:64px }
+  .match-cap { max-width:56px }
+}

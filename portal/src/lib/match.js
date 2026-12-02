@@ -18,6 +18,20 @@ export function matchPercent(c, near, fitOutcome) {
   return Math.max(1, Math.min(99, Math.round(v)))
 }
 
+// s1534 (S1-Build consolidated prompt 2 Dec 2026 14:00 §2.3): the pill is labelled "Search relevance" and shows the search's own relevance only;
+// the student country's entry evidence is a separate badge (entryEvidence), so a published rule never reads as a higher match.
+export function searchRelevance(c, near) {
+  return Math.max(1, Math.min(99, Math.round(relevance(c, near))))
+}
+export function relevanceTitle(pct) {
+  return `Search relevance ${pct}%: how well the course fits the search words and filters. A guide for ranking, not an eligibility assessment.`
+}
+export function entryEvidence(fitOutcome, countryName) {
+  if (!fitOutcome || !countryName) return null
+  if (fitOutcome === 'contact_provider') return { tone: 'check', text: `Entry: check with provider · ${countryName}`, title: `No published entry rule for students from ${countryName}: confirm with the provider.` }
+  return { tone: 'ok', text: `Entry rule published · ${countryName}`, title: `The provider publishes an academic entry rule that applies to students from ${countryName}. Open Course details for the rule and its source.` }
+}
+
 export function matchTitle(pct, fitOutcome, countryName) {
   const fit = fitOutcome === 'contact_provider' ? `${countryName}: confirm the entry rule with the provider`
     : fitOutcome ? `${countryName}: the provider publishes an entry rule` : ''

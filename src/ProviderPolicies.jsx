@@ -10,6 +10,7 @@
 // (public.admin_provider_policy_decide_bulk); approving one document closes the university's other waiting documents of the
 // same family: English groups and defaults are separate, and calendars close other waiting calendars.
 import React,{useEffect,useState}from'react'
+import OfferingRules from'./OfferingRules'
 import{CalendarDays,Check,ExternalLink,Languages,RefreshCw,X}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{Button,Loading,SectionTitle,StatusChip}from'./ui-kit'
@@ -85,7 +86,7 @@ export default function ProviderPolicies({country='',provider=null}={}){
         const{error:e2}=await supabase.rpc('admin_provider_policy_decide',{p_id:x.id,p_action:'reject',p_note:'Replaced by the months entered on the Academic calendars list'});if(e2)throw e2
       }else{const{error}=await supabase.rpc('admin_provider_policy_decide',{p_id:x.id,p_action:'approve',p_note:null});if(error)throw error}
       setSel(new Set());await load()}catch(e){setErr(errText(e))}finally{setBusy(false)}}
-  const load=async(k=kind)=>{setErr('');try{const{data:d,error}=await supabase.rpc('admin_provider_policies_read',{p_kind:k,p_id:null});if(error)throw error;setData(d)
+  const load=async(k=kind)=>{setErr('');if(k==='intake_offering'){setData({});return}try{const{data:d,error}=await supabase.rpc('admin_provider_policies_read',{p_kind:k,p_id:null});if(error)throw error;setData(d)
       if(k==='intake_calendar'){const{data:h,error:e2}=await supabase.rpc('admin_semester_intakes_read');if(e2)throw e2;setByHand(h)}}catch(e){setErr(errText(e))}}
   useEffect(()=>{setData(null);setOpen(null);setSel(new Set());setNote('');load(kind)},[kind])
   const decide=async(x,action)=>{
@@ -105,6 +106,16 @@ export default function ProviderPolicies({country='',provider=null}={}){
       const sk=r?.skipped||[]
       setNote(`${action==='approve'?'Approved':'Rejected'} ${fmtNumber(r?.done||0)}.${sk.length?` Not ${action==='approve'?'approved':'rejected'}: ${fmtNumber(sk.length)} (${[...new Set(sk.map(x=>x.reason))].join('; ')}).`:''}`)
       setSel(new Set());await load()}catch(e){setErr(errText(e))}finally{setBusy(false)}}
+  // CF-247 s1534: university-wide course start rules (missing intakes Step 1 v3) are read and decided by their own view
+  if(kind==='intake_offering')return <section className="m-panel fs-panel" data-provider-policies>
+    <SectionTitle icon={CalendarDays} title="Course start rules" subtitle="When each university says its courses start, read from its own site. A Platform Admin approves each rule; approval adds intakes only to courses in scope that have none."/>
+    <div className="pp-kind" role="group" aria-label="Document type">
+      <Button compact variant={kind==='english_policy'?'primary':undefined} aria-pressed={kind==='english_policy'} onClick={()=>setKind('english_policy')}><Languages size={13}/>English policies</Button>
+      <Button compact variant={kind==='intake_calendar'?'primary':undefined} aria-pressed={kind==='intake_calendar'} onClick={()=>setKind('intake_calendar')}><CalendarDays size={13}/>Academic calendars</Button>
+      <Button compact variant={kind==='intake_offering'?'primary':undefined} aria-pressed={kind==='intake_offering'} onClick={()=>setKind('intake_offering')}><CalendarDays size={13}/>Course start rules</Button>
+    </div>
+    <OfferingRules country={country} provider={provider}/>
+  </section>
   if(!data)return <section className="m-panel fs-panel" data-provider-policies>{err?<p className="fr-error" role="alert">{err}</p>:<Loading label="Loading policies…"/>}</section>
   const t=data.totals||{},can=Boolean(data.can_decide)&&!busy
   const proposed=new Set((data.proposals||[]).filter(x=>x.status==='proposed').map(x=>x.provider_id))
@@ -124,8 +135,9 @@ export default function ProviderPolicies({country='',provider=null}={}){
       subtitle={english?'Each university\'s English language policy, read from its own site and parsed by rule first, with an AI check for pages the rules cannot read. A Platform Admin approves each one; approval gives its default score to undergraduate and postgraduate coursework courses that have none, and holds back research degrees, double degrees and courses the policy names. A policy that gives scores by faculty or course group reaches courses only after a Platform Admin also binds each group.':'When each study period (Semester 1, Trimester 2, Term 3) starts at each university, read from its academic calendar. It is used for one thing only: a course page that gives its start as a study period ("starts in Semester 1") rather than a month is turned into that month. A course\'s start months still come from its own page; a calendar never adds a start to a course whose page does not name one. A Platform Admin approves each calendar. A university whose calendar page gave no months is listed too, with its intakes to enter by hand.'}
       action={<Button compact onClick={()=>load()} disabled={busy}><RefreshCw size={14}/>Refresh</Button>}/>
     <div className="pp-kind" role="group" aria-label="Document type">
-      <Button compact variant={english?'primary':undefined} aria-pressed={english} onClick={()=>setKind('english_policy')}><Languages size={13}/>English policies</Button>
-      <Button compact variant={!english?'primary':undefined} aria-pressed={!english} onClick={()=>setKind('intake_calendar')}><CalendarDays size={13}/>Academic calendars</Button>
+      <Button compact variant={kind==='english_policy'?'primary':undefined} aria-pressed={kind==='english_policy'} onClick={()=>setKind('english_policy')}><Languages size={13}/>English policies</Button>
+      <Button compact variant={kind==='intake_calendar'?'primary':undefined} aria-pressed={kind==='intake_calendar'} onClick={()=>setKind('intake_calendar')}><CalendarDays size={13}/>Academic calendars</Button>
+      <Button compact variant={kind==='intake_offering'?'primary':undefined} aria-pressed={kind==='intake_offering'} onClick={()=>setKind('intake_offering')}><CalendarDays size={13}/>Course start rules</Button>
     </div>
     {err&&<p className="fr-error" role="alert">{err}</p>}
     {english&&<EnglishStatus can={Boolean(data.can_decide)}/>}
