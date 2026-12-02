@@ -160,7 +160,7 @@ begin
         from pipeline.admission_rule_runs x where x.started_at > now() - make_interval(hours => v_hours) and x.finished_at is not null and x.status <> 'shadow_due') u
      where not exists (select 1 from pipeline.process_run_outcomes o where o.run_kind = u.k and o.run_id = u.id)
      order by u.started_at limit v_batch),
-  rid as (select r.*, case when btrim(coalesce(r.result, '')) ~ '^[0-9]+$' then btrim(r.result)::bigint end req from runs r),
+  rid as (select rr.*, case when btrim(coalesce(rr.result, '')) ~ '^[0-9]+$' then btrim(rr.result)::bigint end req from runs rr),
   resp as (select d.*, h.status_code, security.try_jsonb_v1(h.content::text) body, (h.id is not null) got
              from rid d left join net._http_response h on h.id = d.req),
   pick as (
