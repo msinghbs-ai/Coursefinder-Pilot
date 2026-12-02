@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const m = fs.readFileSync('supabase/migrations/20261212047000_cf247_s1489_aer_row_limits_six_universities.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261212053000_cf247_s1489_aer_row_limits_six_universities.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 
 test('exactly the six are raised; EIT and Ara stay at 7; guarded by the live value', () => {
