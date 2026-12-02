@@ -24,7 +24,7 @@ import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-
 import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./entry-html-table.ts"; import { ENTRY_PDF_COLUMNS_READER, entryPdfColumnsRead } from "./entry-pdf-columns.ts";  // s1029: AER v2 HTML_TABLE proven-structure reader
 import { pdfGrids2 } from "./pdf-grid.ts";
-import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser } from "./course-entry.ts";
+import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser, entryNonRequirementPatterns } from "./course-entry.ts";
 import { NATIVE_COURSE_VERSION, codeLineOf, entryLinkOf } from "./native-course.ts";  // s1501
 import { stripHiddenContent } from "./untrusted.ts";  // s1501
 import { classifyDroppedQuote, QUOTE_CLASSES } from "./aer-quote-classify.ts";  // s1487
@@ -2958,7 +2958,7 @@ async function handle(req: Request): Promise<Response> {
             const whole = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(raw.replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " "));
             const ein = entryInputOf(raw, di, whole), goldRows = Array.isArray(it.gold) ? it.gold : [];
             const ov = Number(ws["enrich.course_entry_slice_overlap_chars"]), maxTok = wsNum("enrich.course_entry_max_tokens", 8000);
-            const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6) };  // fixed: the quote column's length, as entryRead
+            const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6), nonRequirement: entryNonRequirementPatterns(ws["entry.nonrequirement_patterns"]) };  // fixed: the quote column's length, as entryRead
             Object.assign(row, { qualify: ENTRY_QUALIFY, input: ein.input, base_chars: whole.length, cand_chars: ein.text.length, model_code: it.model_code ?? null, gold_source: it.gold_source ?? null });
             const readArm = async (arm: string, text: string) => {
               const a: any = { prompt: COURSE_ENTRY_PROMPT_VERSION, chars: text.length };
@@ -4006,7 +4006,7 @@ async function handle(req: Request): Promise<Response> {
         // v0.59.11 (8 Nov 2026, CF-247 AER reader quality): the longest quote kept (enrich.course_entry_quote_chars, never above the 300-character column), a quote joined
         // from fragments proven fragment by fragment (switch reading.course_quote_fragments_on, ships off; each at least reading.course_entry_fragment_min_chars)
         const quoteOpts = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1,  // fixed: catalogue.course_entry_requirements.quote is at most 300 characters
-                            minFragment: wsNum("reading.course_entry_fragment_min_chars", 6) };
+                            minFragment: wsNum("reading.course_entry_fragment_min_chars", 6), nonRequirement: entryNonRequirementPatterns(ws["entry.nonrequirement_patterns"]) };  // s1491
         const outcomes: (CourseSliceOutcome | undefined)[] = new Array(n); const used = new Set<string>();  // the models that answered the slices
         let stop = false;  // a failed slice stops the slices not yet started (the read is held whole anyway)
         await pool(plan.slices, Math.max(1, Math.min(wsNum("enrich.course_entry_slice_concurrency", 4), 12)), async (s) => {  // fixed: the setting's upper bound (enrich.course_entry_slice_concurrency)
@@ -4361,7 +4361,7 @@ async function handle(req: Request): Promise<Response> {
       const stripped = stripHiddenContent(html).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
       const di = pageDataItems(stripped), text = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
       const ov = Number(ws["enrich.course_entry_slice_overlap_chars"]), maxTok = wsNum("enrich.course_entry_max_tokens", 8000);
-      const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6) };  // fixed: the quote column's length, as entryRead
+      const qo = { quoteChars: Math.min(300, wsNum("enrich.course_entry_quote_chars", 300)), fragments: Number(ws["reading.course_quote_fragments_on"]) >= 1, minFragment: wsNum("reading.course_entry_fragment_min_chars", 6), nonRequirement: entryNonRequirementPatterns(ws["entry.nonrequirement_patterns"]) };  // fixed: the quote column's length, as entryRead
       const plan = courseEntryPlan(text, { pageChars: Number(tg.page_chars) || 100000, sliceChars: wsNum("enrich.course_entry_slice_chars", 12000), maxSlices: Math.min(wsNum("enrich.course_entry_max_slices", 10), Number(bud?.max_pages) || 6),
         overlapChars: Number.isFinite(ov) && ov >= 0 ? ov : 600 });
       if (!plan.ok) return j({ ok: true, mode, result: await record({ status: "refused", read_url: finalUrl, read_evidence_id: ev?.evidence_id ?? null, read_sha256: sha, note: `plan: ${plan.reason}` }), worker: WORKER });
