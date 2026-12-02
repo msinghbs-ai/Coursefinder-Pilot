@@ -26,7 +26,7 @@ test('md5-guarded live definitions, one-place replacements, and the behaviour th
   expect(code).toContain("raise exception 'post-check: view added twice'")
   expect(code).toContain("raise exception 'post-check: fragment not kept'")
   expect(code).toContain("raise exception 'post-check: an address outside the setting changed'")
-  expect(code).toContain("public.ui_course_detail('61fe4af1-1f3a-41bd-a66b-566098e0dc3f')->>'course_url') is distinct from u || '?student=international&type=international'")
+  expect(code).toContain("'''course_url'', security\\.course_link_international_view_v1\\(coalesce\\(', 'g')) <> 1 then")
   expect(code).toContain("raise exception 'post-check: consumer API drift %'")
   expect(m).toMatch(/^-- Replaces: nothing/m)
   expect(m).toMatch(/^-- Retires: nothing/m)

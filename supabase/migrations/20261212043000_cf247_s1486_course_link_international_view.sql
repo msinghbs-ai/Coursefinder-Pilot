@@ -94,8 +94,8 @@ begin
      or security.course_link_international_view_v1(null) is not null then raise exception 'post-check: an address outside the setting changed'; end if;
   if (select count(*) from regexp_matches(pg_get_functiondef('search.refresh_course_enrichment_core_v1(boolean)'::regprocedure), 'course_link_international_view_v1\(lk\.url\)', 'g')) <> 1
      or (select count(*) from regexp_matches(pg_get_functiondef('search.refresh_course_enrichment_core_scoped_v1(uuid[],boolean)'::regprocedure), 'course_link_international_view_v1\(lk\.url\)', 'g')) <> 1
-     or (public.ui_course_detail('61fe4af1-1f3a-41bd-a66b-566098e0dc3f')->>'course_url') is distinct from u || '?student=international&type=international' then
-    raise exception 'post-check: a served link is not in the international view: %', public.ui_course_detail('61fe4af1-1f3a-41bd-a66b-566098e0dc3f')->>'course_url';
+     or (select count(*) from regexp_matches(pg_get_functiondef('public.ui_course_detail(uuid)'::regprocedure), '''course_url'', security\.course_link_international_view_v1\(coalesce\(', 'g')) <> 1 then
+    raise exception 'post-check: a served link is not read through the international view';  -- ui_course_detail is role-gated (null outside a signed-in session), so its text is checked
   end if;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
   if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job where active) <> b.cron then raise exception 'post-check: locks or cron changed'; end if;
