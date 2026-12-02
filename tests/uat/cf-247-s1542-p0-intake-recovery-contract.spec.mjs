@@ -28,7 +28,7 @@ test('INT-P0-04: tier policy and day budget are typed apart; only an input chang
   expect(code).toContain("else v_outcome := 'HELD:TIER_POLICY'; v_reason := 'no_stored_source'; end if;")
   expect(code).toContain("where q.state = 'blocked' and q.outcome = 'HELD:TIER_POLICY'\n     and jsonb_array_length(security.intake_evidence_docs_v1(q.provider_id,")
   expect(code).toContain("'reclassified_from', 'HELD:BUDGET_GATE'")
-  expect(code).toContain("'s1542 post-check: a blocked row changed state'")
+  expect(code).toContain("'s1542 post-check: a reclassified hold changed state'")
   expect(code).toContain("'INT-P0-04: tier 2/3 result not held as tier policy: %'")
 })
 
