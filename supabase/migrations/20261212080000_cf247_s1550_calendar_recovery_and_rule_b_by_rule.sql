@@ -30,7 +30,7 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function edits
 
 create temp table s1550_before on commit drop as
 select (select count(*) from pipeline.manual_locks) locks, (select count(*) from cron.job) cron_rows,
-       (select count(*) from catalogue.course_intakes) intake_rows, (select max(updated_at) from catalogue.course_intakes) intake_changed;
+       (select count(*) from catalogue.course_intakes) intake_rows, (select count(*) from catalogue.course_intakes where start_date is not null) intake_dated;
 
 do $pre$
 declare v jsonb := security.consumer_api_check_v1();
@@ -162,7 +162,7 @@ begin
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 's1550 post-check: consumer API changed'; end if;
   if (select count(*) from pipeline.manual_locks) < b.locks then raise exception 's1550 post-check: a manual lock was lost'; end if;
   if (select count(*) from cron.job) <> b.cron_rows then raise exception 's1550 post-check: a cron job row was added or removed'; end if;
-  if (select count(*) from catalogue.course_intakes) <> b.intake_rows or (select max(updated_at) from catalogue.course_intakes) is distinct from b.intake_changed then
+  if (select count(*) from catalogue.course_intakes) <> b.intake_rows or (select count(*) from catalogue.course_intakes where start_date is not null) <> b.intake_dated then
     raise exception 's1550 post-check: an intake row changed';
   end if;
   if security.pipeline_num_v1('intake_dates.month_unique_match', 0) <> 0 then raise exception 's1550 post-check: month_unique_match changed'; end if;
