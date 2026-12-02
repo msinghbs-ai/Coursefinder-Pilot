@@ -23,5 +23,5 @@ test('the entry PDF read takes its pages from the new path and records where the
   expect(IX).toContain('const ep = await entryPdfPages(path, b).catch(() => ({ pages: null, via: null })), routed = ep.pages;')
   expect(IX).not.toMatch(/const routed = await burstEntryPages\(path, b\)/)
   expect(IX).toContain('const scopeDiag = { pages_via: ep.via, pages_returned: returned,')
-  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.85"')
+  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.86"')
 })
