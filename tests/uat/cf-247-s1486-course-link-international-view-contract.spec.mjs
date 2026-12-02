@@ -5,11 +5,13 @@ import fs from 'node:fs'
 const m = fs.readFileSync('supabase/migrations/20261212043000_cf247_s1486_course_link_international_view.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 
-test('the view is a setting (G2): one UTS row, host|path prefix|query, not a value in the function', () => {
-  expect(code).toContain(`'list', '["www.uts.edu.au|/courses/|student=international&type=international"]'::jsonb,`)
+test('the view is a setting (G2): one row per provider whose own site publishes its international view, not a value in the function; Swinburne not guessed', () => {
+  expect(code).toContain(`'list', '["www.uts.edu.au|/courses/|student=international&type=international", "www.uow.edu.au|/study/courses/|students=international", "study.unimelb.edu.au|/find/courses/|residency=international", "www.wgtn.ac.nz|/explore/|international=true", "www.acu.edu.au|/course/|type=International"]'::jsonb,`)
+  expect(code).not.toMatch(/"www\.swinburne\.edu\.au\|/)
+  expect(code).toContain("raise exception 'post-check: a provider view is not as seeded';")
   expect(code).toContain("from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'course_link.international_views'), '[]'::jsonb)) r")
   const fn = code.slice(code.indexOf('create or replace function security.course_link_international_view_v1'), code.indexOf('comment on function security.course_link_international_view_v1'))
-  expect(fn).not.toMatch(/uts|student=/i)
+  expect(fn).not.toMatch(/uts|unimelb|uow|wgtn|acu|student=|residency=/i)
 })
 
 test('served, not stored: the projection and the Portal drawer read the link through the view; no stored link is written', () => {

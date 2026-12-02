@@ -15,6 +15,11 @@
 --   * public.ui_course_detail (the Portal course drawer's "Provider course page", admin_read course_detail) serves course_url through it.
 -- Both edits are exact one-place text replacements of the live definitions, each md5-guarded. The affected courses are re-projected in this change
 -- (live on deploy) and a full projection refresh is requested; the post-check reads the Website answer for 084256C.
+-- Platform Admin 18:24 AEDT: other providers open the domestic page too. Each provider's own international view is seeded only where the provider's
+-- own site publishes it in links the sweep admitted (live 2 Dec 2026 18:25 AEDT): Wollongong ?students=international (5 admitted, 249 bare),
+-- Melbourne ?residency=international (6 admitted, 171 bare), Wellington ?international=true (18 admitted, 133 bare), ACU ?type=International (1 admitted,
+-- 107 bare). Monash already stores ?international=true on all 333 links. Swinburne (235 links) publishes no such form in any admitted link; it is not
+-- guessed and is added as a setting row once its international view is read from its site.
 -- Not changed: the 12 UTS official links that are not /courses/ pages (handbook, info-pack forms, a current-student page, Study Online), the one UTS
 -- link with no audience, any stored URL, any lock. G1: no job. G2: the views are a setting. G3: 75/48 with no drift, checked after. No spend.
 -- Replaces: nothing
@@ -38,8 +43,8 @@ create temp table s1486_before on commit drop as
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
   ('pipeline', 'course_link.international_views', 'Official link: provider international page views',
    'One row per provider site whose course pages open in a domestic view by default: "host|path prefix|query". A served official link on that host and path gets the query added (the provider''s own international view), unless it already carries it. The stored link is not changed.',
-   'list', '["www.uts.edu.au|/courses/|student=international&type=international"]'::jsonb,
-   null, null, 'rows', 608, 'Official link', 'security.course_link_international_view_v1 (search projection official_course_url; Portal course drawer)', 'CF-247 s1486 FB-7.C05-05 UTS link shows domestic')
+   'list', '["www.uts.edu.au|/courses/|student=international&type=international", "www.uow.edu.au|/study/courses/|students=international", "study.unimelb.edu.au|/find/courses/|residency=international", "www.wgtn.ac.nz|/explore/|international=true", "www.acu.edu.au|/course/|type=International"]'::jsonb,
+   null, null, 'rows', 608, 'Official link', 'security.course_link_international_view_v1 (search projection official_course_url; Portal course drawer)', 'CF-247 s1486 FB-7.C05-05 UTS link shows domestic; Platform Admin 18:24 other providers')
 on conflict do nothing;
 
 create or replace function security.course_link_international_view_v1(p_url text)
@@ -105,7 +110,13 @@ begin
      or (public.website_v2_course('084256C')::jsonb->'item'->>'official_url') is distinct from u || '?student=international&type=international' then
     raise exception 'post-check: the Website does not serve the UTS international view: %', public.website_v2_course('084256C')::jsonb->'item'->>'official_url';
   end if;
-  if (select count(*) from search.course_documents d where d.official_course_url like 'https://www.swinburne.edu.au/%student=international%') <> 0 then raise exception 'post-check: a site outside the setting changed'; end if;
+  if (select count(*) from search.course_documents d where d.official_course_url like 'https://www.swinburne.edu.au/%' and d.official_course_url like '%?%') <> 0 then raise exception 'post-check: a site outside the setting changed'; end if;
+  if security.course_link_international_view_v1('https://study.unimelb.edu.au/find/courses/graduate/master-of-design-and-production/') <> 'https://study.unimelb.edu.au/find/courses/graduate/master-of-design-and-production/?residency=international'
+     or security.course_link_international_view_v1('https://www.wgtn.ac.nz/explore/x/about?programme=y') <> 'https://www.wgtn.ac.nz/explore/x/about?programme=y&international=true'
+     or security.course_link_international_view_v1('https://www.acu.edu.au/course/master-of-philosophy?type=International') <> 'https://www.acu.edu.au/course/master-of-philosophy?type=International'
+     or security.course_link_international_view_v1('https://www.monash.edu/study/course/0069?international=true') <> 'https://www.monash.edu/study/course/0069?international=true' then
+    raise exception 'post-check: a provider view is not as seeded';
+  end if;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
   if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job where active) <> b.cron then raise exception 'post-check: locks or cron changed'; end if;
   if (select md5(string_agg(l.id::text || l.url || coalesce(l.status, ''), '|' order by l.id)) from catalogue.course_links l) is distinct from b.links then raise exception 'post-check: a stored link changed'; end if;
