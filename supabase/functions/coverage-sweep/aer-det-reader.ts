@@ -103,6 +103,10 @@ const RULES: Rule[] = [
   { key: "bachelor_gpa", re: /\b(?:bachelor|honours|undergraduate|first degree)\b[^.\n]{0,140}?\b(?:GPA|grade point average|GPA of)\b[^.\n]{0,40}?\b(\d(?:\.\d{1,2})?)\b(?:\s*(?:out of|\/)\s*(\d(?:\.\d)?))?/i, make: (m) => { const v = N(m[1]); const sc = m[2] ? N(m[2]) : null; return inRange(v, 1, 10) && (sc === null || [4, 5, 7, 10].includes(sc)) ? { gpa: v, scale: sc } : null } },
 ]
 
+// s1485: cut-off statistics and adjustment factors (never an entry minimum unless the sentence states one)
+export const DET_STATISTIC = /\b(?:median|lowest|highest|cut.?off|adjustment factors?)\b/i
+export const DET_STATED = /\b(?:minimum|at least|required?|requires|must)\b/i
+
 // every reading on the page text; a reading is kept only when its quote is found in the text unchanged (the quote check) and states the qualification with a value
 export function detRead(text: string, options: { scoped?: boolean } = {}): DetReading[] {
   const seen = new Set<string>(), out: DetReading[] = []
@@ -136,6 +140,10 @@ export function detRead(text: string, options: { scoped?: boolean } = {}): DetRe
       // s1441 (S2-AER, PC-20261130-1621-ORDERED-OUTCOME; Newcastle 0100472 e40af1f6, 095149D 9446f6a9, 41 proposed rows): a figure in a sentence that offers a
       // scholarship, bursary, prize or grant ("base ATAR of 95+? You could be eligible for a $5,000 scholarship") is that award's condition, never the course's entry minimum
       if (/\b(?:scholarships?|bursar(?:y|ies)|prizes?|grants?)\b/i.test(q)) continue
+      // s1485 (S2-Build, AER Priority 2 all_rows_held: 132 of 152 held rows were such lines): a last-year cut-off statistic ("Median rank to receive an offer ATAR 86.67",
+      // "the lowest ATAR to receive an offer into this course was 68.25") or an adjustment-factor offer ("a Murdoch RISE adjustment factor of up to 10.00 points") is
+      // not the course's entry minimum; a sentence that states a minimum, a requirement or what an applicant must have is read as before
+      if (DET_STATISTIC.test(q) && !DET_STATED.test(q)) continue
       // v1.4 (s1009): the quote carries the value it gives (never a value read from words outside its own quote)
       const vals = Object.entries(value).filter(([k, v]) => k !== "basis" && (typeof v === "number" || typeof v === "string")).map(([, v]) => String(v))
       if (vals.length && !vals.some((v) => q.includes(v))) continue

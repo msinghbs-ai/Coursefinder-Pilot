@@ -240,6 +240,16 @@ export function entryAudienceSupported(audience: string, quote: string, descript
   return { audience, normalised: false };
 }
 
+// s1485 (2 Dec 2026, CF-247, S2-Build, AER Priority 2 audience scoping; gridlock assessment v3): a row the model labels "all" whose own sentence names a domestic
+// school-leaver route ("Selection rank 77.00", "VCE units 3 and 4 ... study score of 25") is a domestic row; stored for everyone it held 103 corrected reads
+// (security.course_entry_read_check_v1 audience). The words are the database check's own (entry.domestic_audience_words: domestic, ATAR, VCE, VTAC, selection
+// rank). A sentence that also names an international route or accepts "or equivalent" (s1280) stays "all": that route is open to every applicant.
+export const ENTRY_CHECK_DOMESTIC_WORDS = /\b(domestic|atar|vce|vtac|selection rank)\b/i;
+export function entryDomesticRouteNamed(audience: string, quote: string): { audience: string; normalised: boolean } {
+  if (audience === "all" && ENTRY_CHECK_DOMESTIC_WORDS.test(quote) && !ENTRY_EQUIVALENT_ROUTE.test(quote) && !ENTRY_INTERNATIONAL_WORDS.test(quote)) return { audience: "domestic", normalised: true };
+  return { audience, normalised: false };
+}
+
 // one slice's rows: a row is kept only when its quote is on that slice (so on the page)
 export function courseEntrySliceRows(a: any, sliceText: string, o: CourseQuoteOptions = {}): { rows: any[]; dropped: any[] } {
   const P = flat(sliceText), rows: any[] = [], dropped: any[] = [];
@@ -253,10 +263,15 @@ export function courseEntrySliceRows(a: any, sliceText: string, o: CourseQuoteOp
       dropped.push({ reason: "quote_not_on_page", kind: r?.kind, quote: s.quote, ...(proof.detail !== "quote is not on the page" ? { detail: proof.detail } : {}), ...(s.cut ? { quote_cut: s.cut } : {}) });
       continue;
     }
+    // s1485: a domestic cut-off statistic whose quote IS on the page ("2026 Lowest Selection Rank 95.0", "Median rank to receive an offer") is the same
+    // school-leaver statistic s1296 drops when its quote is not on the page: dropped under domestic_route_statistic, which does not hold the read as incomplete
+    if (entryDomesticStatistic(q)) { const sd = storeQuote(q, limit); dropped.push({ reason: "domestic_route_statistic", kind: r?.kind, quote: sd.quote, ...(sd.cut ? { quote_cut: sd.cut } : {}) }); continue }
     // s1354: a condition of completing the course is not an entry requirement; dropped under its own reason, which does not hold the read as incomplete
     if (entryCompletionRequirement(q, r?.description)) { const sc = storeQuote(q, limit); dropped.push({ reason: "completion_requirement", kind: r?.kind, quote: sc.quote, ...(sc.cut ? { quote_cut: sc.cut } : {}) }); continue }
     const s = storeQuote(q, limit), aud0 = entryAudience(r?.audience, q), age = entryAgeNotScore(r, q), doc = entryDocumentInstruction(age.row, q);
-    const sup = entryAudienceSupported(aud0.audience, q, String(r?.description || "")), aud = { audience: sup.audience, normalised: aud0.normalised || sup.normalised, from: sup.normalised ? sup.from : "domestic", rule: sup.normalised ? "s1362 audience not on the page" : "s1280 equivalent route" };
+    const sup0 = entryAudienceSupported(aud0.audience, q, String(r?.description || "")), dom = entryDomesticRouteNamed(sup0.audience, q);
+    const sup = dom.normalised ? { audience: dom.audience, normalised: true, from: "all" } : sup0;
+    const aud = { audience: sup.audience, normalised: aud0.normalised || sup.normalised, from: sup.normalised ? sup.from : "domestic", rule: dom.normalised ? "s1485 domestic route named" : sup.normalised ? "s1362 audience not on the page" : "s1280 equivalent route" };
     rows.push({ ...doc.row, audience: aud.audience, ...(aud.normalised ? { audience_normalised: { from: aud.from, rule: aud.rule } } : {}), quote: s.quote, description: String(r?.description || "").slice(0, 500), ...(proof.fragments > 1 ? { quote_fragments: proof.fragments } : {}), ...(s.cut ? { quote_cut: s.cut } : {}) });
   }
   return { rows, dropped };
