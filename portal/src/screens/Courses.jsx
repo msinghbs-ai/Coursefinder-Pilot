@@ -11,7 +11,7 @@ import { PageHead, StudyInBar, Pill, ViewToggle, RegBadge, IntlBadge, ProviderLi
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { StudentProfileChip } from '../components/StudentStrip.jsx'
-import { matchPercent, matchTitle } from '../lib/match.js'
+import { entryEvidence, relevanceTitle, searchRelevance } from '../lib/match.js'
 import { useMatchSignals } from '../lib/matchSignals.js'
 import { CompareDock } from '../components/CompareDock.jsx'
 import { compareStore } from '../lib/compare.js'
@@ -73,7 +73,12 @@ function SaveButtons({ c, canSave, saved, busy, onToggle, compared, onCompare })
 // s1527 (Step 1.3): the round match % pill, right-aligned on the card and at the end of the list row
 export function MatchPill({ m }) {
   if (!m) return null
-  return <span className={`match-pill${m.pct >= 90 ? ' hi' : ''}`} title={m.title} aria-label={m.title}>{m.pct}%</span>
+  // s1534: labelled "Search relevance" on screen; the entry evidence is its own badge
+  return <span className="match-wrap"><span className={`match-pill${m.pct >= 90 ? ' hi' : ''}`} title={m.title} aria-label={m.title}>{m.pct}%</span><span className="match-cap" aria-hidden="true">Search relevance</span></span>
+}
+export function EntryBadge({ e }) {
+  if (!e) return null
+  return <span className={`entry-badge ${e.tone}`} title={e.title} data-entry-badge={e.tone}>{e.text}</span>
 }
 
 // s1531 (Step 2): Course details are read ahead when the pointer rests on a course for 100 ms
@@ -99,6 +104,7 @@ function CourseCard({ c, near, onOpen, openId, match, focusProps, ...save }) {
         </div>
       </header>
       <DescSnippet c={c} />
+      {match?.entry && <div className="entry-line"><EntryBadge e={match.entry} /></div>}
       <div className="tags">
         {c.level && <Pill>{c.level}</Pill>}{f.cardPlace && <Pill>{f.cardPlace}</Pill>}{f.length && <Pill>{f.length}</Pill>}
         {f.intakeLine && <Pill tone="blue">{f.intakeCount > 1 ? 'Intakes' : 'Intake'}: {f.intakeLine}</Pill>}
@@ -138,7 +144,7 @@ function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFo
         <ListHead />
         {items.map(c => { const f = facts(c); return (
           <CourseRow key={c.course_id} c={c} level={c.level} place={f.place} length={f.length} fee={f.fee ? `${f.fee}${c.fee?.year ? ` (${c.fee.year})` : ''}` : ''}
-            match={<MatchPill m={matchFor?.(c, near)} />} rowProps={focusFor?.(c)}
+            match={<><MatchPill m={matchFor?.(c, near)} /><EntryBadge e={matchFor?.(c, near)?.entry} /></>} rowProps={focusFor?.(c)}
             lead={<>{near && c.miss_text ? <Pill tone="amber">{c.miss_text}</Pill> : null}<IntlBadge c={c} /></>}>
             <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
             <ExtLink className="btn" href={c.course_url}>Course page ↗</ExtLink>
@@ -219,8 +225,8 @@ export default function Courses({ params, access }) {
   const countryName = market ? (markets.find(m => m.code === market)?.name || market) : ''
   const matchFor = useCallback((c, isNear) => {
     if (!pillOn) return null
-    const pct = matchPercent(c, isNear, fit[c.course_id])
-    return { pct, title: matchTitle(pct, fit[c.course_id], countryName) }
+    const pct = searchRelevance(c, isNear)
+    return { pct, title: relevanceTitle(pct), entry: entryEvidence(fit[c.course_id], countryName) }
   }, [pillOn, fit, countryName])
 
   // s1527 (Step 1.4): keyboard: / focuses the search, Up and Down move between results, Enter opens Course details, Esc closes it

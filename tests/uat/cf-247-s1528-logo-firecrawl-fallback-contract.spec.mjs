@@ -9,7 +9,7 @@ const SQL = fs.readFileSync('supabase/migrations/20261211001000_cf247_s1528_logo
 const mode = IX.slice(IX.indexOf('if (mode === "logo_find")'), IX.indexOf('if (mode === "flag_check")'))
 
 test('the fallback is gated by the setting and the Firecrawl spend check, and keeps the image checks', () => {
-  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.83"')
+  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.84"')
   expect(mode).toContain('if (next?.firecrawl_fallback && Date.now() - t0 < BUDGET_MS && (await useFc("logo_find", p.provider_id, site.origin + "/", true)))')
   expect(mode).toContain('formats: ["rawHtml"]')
   expect(mode).toContain('const img = await getImage(cand.url);')

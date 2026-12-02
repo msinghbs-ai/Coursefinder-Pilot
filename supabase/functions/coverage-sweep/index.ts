@@ -33,6 +33,7 @@ import { PDF_METHOD, pdfPages, pdfTables } from "./pdf.ts"; import { entryPdfExp
 import { missDetail } from "./lean-miss.ts";
 import { AER_CHUNK_CONTRACTS, AER_CHUNK_INPUT, AER_CHUNK_MODE, aerChunkRequest, aerChunkTotals, aerChunkVerifier } from "./aer-chunk-smoke.ts";
 import { entryChunkGroups, entryChunkUser, entryChunks } from "./entry-chunks.ts";
+import { evidenceLocation, offeringStatements } from "./intake-offering.ts";
 import type { PdfResult } from "./pdf.ts";
 import { getDocumentProxy, getResolvedPDFJS } from "npm:unpdf@0.12.1";
 import { adapterOutput, builderRequest, jsonLeaves, mainJsonScript, proposalAdapter, textBlocks } from "./builder.ts"; import { inductionAnswerLimit, inductionInput, inductionRequest, readInductionAnswer, INDUCTION_PROMPT_VERSION } from "./induction.ts"; import { boostAnswerLimit, boostFlat, boostResultLine, boostSectionChars, boostParallel, boostStudyLoadRequest, readBoostAnswer, studyLoadSections, verifyStudyLoad, boostSentenceInspection, BOOST_INSPECT_MAX_PAGES, BOOST_STUDY_LOAD_PROMPT_ID, BOOST_STUDY_LOAD_PROMPT_VERSION, BOOST_STUDY_LOAD_SYSTEM } from "./boost.ts"; import { BOOST_FIELD_LANES, BOOST_FIELDS_CHECK_VERSION, BOOST_REPLAY_MAX_PAGES, BOOST_REPLAY_QUOTE_CHARS, BOOST_FIELDS_PROMPT_ID, BOOST_FIELDS_PROMPT_VERSION, BOOST_FIELDS_SYSTEM, boostFieldSections, boostFieldsAnswerLimit, boostFieldsParallel, boostFieldsRequest, boostFieldsSectionChars, verifyBoostField, type BoostFieldVerdict } from "./boost-fields.ts";
@@ -101,7 +102,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.83"; // v1.0.83 (2 Dec 2026, CF-247 s1528, S1-Build; Platform Admin 05:2x "Auto collect use firecrawl and store it. If not present then use monogram"): logo_find reads a home page the direct read could not use (refused, empty, or no usable logo) once through Firecrawl (rendered rawHtml, purpose logo_find, within svc_fc_spend) when the database allows it (logo.firecrawl_fallback); the logo found is checked and stored as before; nothing else changes.
+const WORKER = "coverage-sweep-worker-v1.0.84"; // v1.0.84 (2 Dec 2026, CF-247 s1533 and s1534, S1-Build; Platform Admin 2 Dec 2026 14:00 AEDT): (1) new mode intake_evidence_probe (intake-offering.ts intake-offering-v1): for each provider the database leases from the missing-intakes evidence queue (svc_intake_evidence_next_v1, fenced), the stored provider documents are read first ($0) for a provider-wide start pattern with an explicit scope, then, only for a Firecrawl tier 0 or 1 provider within the day's intake_evidence credits, one search of its own site and at most two scrapes (stored as evidence); the result, reason code and spend go to svc_intake_evidence_record_v1, which proposes the rule for the Platform Admin; no AI; (2) fee_ai, provider_description and enrich_ai start no new item after reading.worker_soft_stop_ms (55,000 ms); nothing else changes.
+// const WORKER = "coverage-sweep-worker-v1.0.83"; // v1.0.83 (2 Dec 2026, CF-247 s1528, S1-Build; Platform Admin 05:2x "Auto collect use firecrawl and store it. If not present then use monogram"): logo_find reads a home page the direct read could not use (refused, empty, or no usable logo) once through Firecrawl (rendered rawHtml, purpose logo_find, within svc_fc_spend) when the database allows it (logo.firecrawl_fallback); the logo found is checked and stored as before; nothing else changes.
 // WORKER = "coverage-sweep-worker-v1.0.82"; // v1.0.82 (1 Dec 2026, CF-247 s1512, S1-Build, Platform Admin 18:50 AEDT): mode burst_read takes a domain (aer, fees, course_descriptions, provider_descriptions, scholarships, intakes) for the gate's domain switch and yield breaker, and keeps the container's positioned pages beside the stored copy (the s1497 content-addressed name) for the domain's own reader; nothing else changes.
 // WORKER = "coverage-sweep-worker-v1.0.81"; // v1.0.81 (1 Dec 2026, CF-247 s1503, S1-Build): native_l3_course_read reads a held copy of the linked entry-requirements page first (Charter Tier 1), a direct read only with none
 // WORKER = "coverage-sweep-worker-v1.0.80"; // v1.0.80 (1 Dec 2026, CF-247 s1501, S1-Build, Platform Admin 12:06 option b): mode native_l3_course_read, native module native-l3-course-page (a bound course page's linked entry-requirements page read once directly, $0, then by the course-entry reader)
@@ -606,6 +608,9 @@ async function handle(req: Request): Promise<Response> {
     // setting cannot be read.
     const ws: Record<string, unknown> = (await rpc("svc_worker_settings_v1", {}).catch(() => ({}))) || {};
     const wsNum = (k: string, d: number) => { const n = Number(ws[k]); return Number.isFinite(n) && n > 0 ? n : d; };
+    // v1.0.84 (s1533, design section 7.3): fee_ai, provider_description and enrich_ai start no new item after the soft stop (55,000 ms default),
+    // so each call settles well inside the 120 s limits; calls already started keep their own deadline.
+    const SOFT_STOP_MS = Math.min(BUDGET_MS - 25000, wsNum("reading.worker_soft_stop_ms", 55000));
     // v1.0.0 (Platform Admin 15 Nov 2026 00:23): readers take Firecrawl's own markdown of a stored page when it was kept (<name>.md.gz, worker
     // v0.99.0 on) and setting reading.markdown_input is 1; otherwise, and whenever the markdown file is missing or unreadable, the stored HTML is
     // converted as before (lean-md-v2 / mainText). Ships off: switching it on is the Platform Admin's step.
@@ -2114,6 +2119,85 @@ async function handle(req: Request): Promise<Response> {
       });
       return tally;
     };
+    // v1.0.84 (s1534): the missing-intakes evidence probe. Stage A reads the provider's stored documents ($0); stage B, only for a Firecrawl
+    // tier 0 or 1 provider the database allows (paid_allowed), searches its own site once and scrapes at most two of its pages; every page is
+    // stored as evidence first. The database (svc_intake_evidence_record_v1) completes the lease only under its fencing generation.
+    if (mode === "intake_evidence_probe") {
+      const nx = await rpc("svc_intake_evidence_next_v1", { p_worker: WORKER });
+      const items: any[] = Array.isArray(nx?.items) ? nx.items : [];
+      const tally: Record<string, number> = {};
+      let done = 0, failed = 0;
+      for (const it of items) {
+        const t1 = Date.now();
+        const pages: Record<string, unknown>[] = [], statements: Record<string, unknown>[] = [], unscoped: Record<string, unknown>[] = [];
+        let loc = "unknown", credits = 0, reason = "no_source", outcome = "location_not_found", err: string | null = null, artefact: string | null = null, docsRead = 0;
+        const take = (md: string, url: string, title: string, sha: string | null) => {
+          const r = offeringStatements(md);
+          for (const s of r.statements) statements.push({ ...s, url, title, sha256: sha });
+          for (const u of r.unscoped.slice(0, 5)) unscoped.push({ ...u, url });  // fixed: diagnostic sample per page
+          if (r.statements.length || r.unscoped.length) { loc = evidenceLocation(url, title); artefact = artefact || url }
+        };
+        try {
+          for (const d of (Array.isArray(it.docs) ? it.docs : [])) {
+            if (Date.now() - t0 > SOFT_STOP_MS) { reason = "zero_progress_stall"; break }
+            try {
+              const md = await readEvidenceCopy(c, String(d.storage_path));
+              docsRead++;
+              pages.push({ url: d.url, via: "stored", evidence_id: d.evidence_id, storage_path: d.storage_path, sha256: d.sha256 });
+              take(md, String(d.url), "", d.sha256 ? String(d.sha256) : null);
+            } catch { tally.stored_copy_missing = (tally.stored_copy_missing || 0) + 1 }
+          }
+          let host = "";
+          try { host = it.website ? new URL(String(it.website)).hostname.replace(/^www\./, "") : "" } catch { host = "" }
+          if (!statements.length && it.paid_allowed && !host) reason = "identity_unresolved";
+          if (!statements.length && it.paid_allowed && host && Date.now() - t0 < SOFT_STOP_MS - 20000) {
+            await rpc("svc_intake_evidence_heartbeat_v1", { p_provider_id: it.provider_id, p_fencing: it.fencing });
+            const query = `site:${host} international students intakes start dates semester`;
+            const g = await useFcWhy("provider_facts_search", it.provider_id, query);
+            if (!g.ok) { reason = /robots/i.test(String(g.why)) ? "robots_blocked" : "no_source"; outcome = "HELD:BUDGET_GATE"; err = String(g.why) }
+            else {
+              const sr = await fcx.search({ query, limit: 3 }, { use_case: "provider_facts_search", provider_id: it.provider_id }, { timeoutMs: 45000, version: "v1" });  // fixed: API time-out
+              credits += Number(sr?.d?.creditsUsed ?? 1) || 1;
+              if (fcFailed(sr)) { reason = Number(sr?.http) === 429 ? "http_429_or_timeout" : "no_source"; err = String(sr?.rec?.error || "search failed") }
+              else {
+                const res: { url: string; title: string }[] = (Array.isArray(sr.d?.data) ? sr.d.data : [])
+                  .map((x: any) => ({ url: String(x?.url || ""), title: String(x?.title || "") }))
+                  .filter((x: { url: string }) => { try { return new URL(x.url).hostname.replace(/^www\./, "").endsWith(host) } catch { return false } })
+                  .slice(0, 2);  // fixed: brief §7.2 B (at most two scrapes)
+                if (!res.length) reason = "no_source";
+                for (const r of res) {
+                  if (Date.now() - t0 > SOFT_STOP_MS) { reason = "zero_progress_stall"; break }
+                  const g2 = await useFcWhy("provider_facts_scrape", it.provider_id, r.url);
+                  if (!g2.ok) { reason = "no_source"; err = String(g2.why); continue }
+                  const sc = await fcx.scrape({ proxy: FC_PROXY, url: r.url, formats: ["markdown"], onlyMainContent: true }, { use_case: "provider_facts_read", provider_id: it.provider_id }, { timeoutMs: 45000 });  // fixed: API time-out
+                  credits += Number(sc?.d?.data?.metadata?.creditsUsed ?? 1) || 1;
+                  const http = Number(sc?.page_status ?? sc?.http ?? 0);
+                  if (fcFailed(sc) || !sc.accepted || String(sc.markdown || "").length < 200) {
+                    reason = http === 403 ? "http_403" : (http === 429 || /time/i.test(String(sc?.rec?.error || ""))) ? "http_429_or_timeout" : "no_source";
+                    pages.push({ url: r.url, via: "firecrawl", http }); continue;
+                  }
+                  const md = String(sc.markdown);
+                  const sha = await sha256(new TextEncoder().encode(md));
+                  let path: string | null = `layer2/${it.country || "XX"}/intake-evidence/${it.provider_id}/${sha}.md.gz`;
+                  const up = await c.storage.from("evidence").upload(path, await gzip(md), { contentType: "application/gzip", upsert: true });
+                  if (up.error) path = null;
+                  pages.push({ url: r.url, via: "firecrawl", storage_path: path, sha256: path ? sha : null, title: r.title, http });
+                  if (path) { docsRead++; take(md, r.url, r.title, sha) }
+                }
+              }
+            }
+          } else if (!statements.length && !it.paid_allowed && !docsRead) { outcome = "HELD:BUDGET_GATE"; reason = "no_source" }
+          if (statements.length) { outcome = "location_found"; reason = "proposed" }
+          else if (outcome !== "HELD:BUDGET_GATE" && docsRead > 0 && reason === "no_source") reason = "parser_miss";
+        } catch (e) { reason = "build_or_ci_error"; err = e instanceof Error ? e.message : String(e) }
+        const rec = await rpc("svc_intake_evidence_record_v1", { p_payload: {
+          provider_id: it.provider_id, fencing: it.fencing, worker: WORKER, outcome, reason_code: reason, evidence_location: loc, artefact_url: artefact,
+          pages, statements, unscoped: unscoped.slice(0, 10), docs_read: docsRead, fc_credits: credits, ms: Date.now() - t1, error: err } }).catch((e: unknown) => ({ ok: false, error: String(e) }));
+        tally[reason] = (tally[reason] || 0) + 1;
+        if (rec?.ok) done++; else failed++;
+      }
+      return j({ ok: true, mode, workerVersion: VERSION, items: items.length, done, failed, tally, ms: Date.now() - t0 });
+    }
     if (mode === "provider_facts") {
       const searches: { provider_id: string; kind: string; query: string }[] = await rpc("svc_provider_facts_search_next", { p_limit: Math.min(Number(body.search_limit || 12), 40) });
       let found = 0;
@@ -3595,7 +3679,7 @@ async function handle(req: Request): Promise<Response> {
       await pool(items, Math.max(1, Math.min(Number(body.concurrency || 2), 16)), async (it) => {  // fixed: the setting's upper bound (fees.concurrency)
         const rec = (x: Record<string, unknown>) => isKeyLimit(x.p_error) ? keyRelease("fee_reader_queue", [{ id: it.queue_id, cost: x.p_cost }])  // v1.0.3: back to the queue
           : rpc("svc_fee_ai_record", { p_queue_id: it.queue_id, p_result: null, p_cost: 0, p_error: null, ...x });
-        if (Date.now() - t0 > BUDGET_MS - 40000) { await rec({ p_error: "time budget" }); return }
+        if (Date.now() - t0 > SOFT_STOP_MS) { await rec({ p_error: "time budget" }); return }
         try {
           const md = await storedHtml(it.storage_path);
           // v0.41.0 (23 Oct 2026): a course's own page is stored as HTML; it is read as page text
@@ -3644,7 +3728,7 @@ async function handle(req: Request): Promise<Response> {
       const patterns: string[] = (w.about_patterns || []).map(String);
       const maxTokens = wsNum(DESCRIPTION_ANSWER_KEY, 1500), ors = orStats(), out: any[] = [], tally: Record<string, number> = {};
       let cost = 0;
-      const late = () => Date.now() - t0 > BUDGET_MS - 25000;
+      const late = () => Date.now() - t0 > SOFT_STOP_MS;  // s1533: the worker soft stop (reading.worker_soft_stop_ms)
       let pricingLookup: Promise<any> | null = null;
       const modelPrices = () => pricingLookup ||= (async () => {
         tally.pricing_lookups = (tally.pricing_lookups || 0) + 1;
@@ -3944,7 +4028,7 @@ async function handle(req: Request): Promise<Response> {
       };
       // v0.54.0 (W32): a failed read records its cost, shared over its items
       const fail = (ids: number[], e: unknown) => { const c1 = errorCost(e) / Math.max(1, ids.length); for (const id of ids) out.push({ item_id: id, error: (e instanceof Error ? e.message : String(e)).slice(0, 300), cost: c1 }); tally.error = (tally.error || 0) + ids.length; if (/output_truncated/.test(String((e as any)?.message || ""))) tally.held_partial = (tally.held_partial || 0) + ids.length };
-      const late = () => Date.now() - t0 > BUDGET_MS - 25000;
+      const late = () => Date.now() - t0 > SOFT_STOP_MS;  // s1533: the worker soft stop (reading.worker_soft_stop_ms)
       const strOrNull = { type: ["string", "null"] };
       // v0.23.0 (v2.15.275): how much page text the AI reads and titles per call are settings (Settings › Pipeline settings)
       const PAGE_CHARS = wsNum("enrich.page_chars", 24000), TITLE_BATCH = wsNum("enrich.title_batch", 20);

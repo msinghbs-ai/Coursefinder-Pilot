@@ -107,7 +107,9 @@ test.describe('mocked browser: s1527 Portal parity', () => {
     await page.getByRole('dialog', { name: 'Student profile' }).getByRole('button', { name: 'India', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(page.locator('button.sp-chip')).toHaveText(/Student: India/)
-    await expect(cards.first().locator('.match-pill')).toHaveText('99%')                    // published entry rule for India
+    await expect(cards.first().locator('.match-pill')).toHaveText('97%')                    // s1534: search relevance only
+    await expect(cards.first().locator('.match-cap')).toHaveText('Search relevance')
+    await expect(cards.first().locator('[data-entry-badge="ok"]')).toHaveText('Entry rule published · India')  // the entry evidence is its own badge
     await expect(page.locator('.filter-sticky')).toHaveCSS('position', 'sticky')
     // the comparison dock from a shortlisted course's Compare tick
     await cards.first().getByLabel('Compare').check()
@@ -188,6 +190,12 @@ test.describe('mocked browser: s1527 at phone width @responsive', () => {
       await page.goto(`${b}/#/courses?q=${encodeURIComponent('Bachelor of Nursing')}`)
       await expect(page.locator('p.statement')).toBeVisible({ timeout: 30_000 })
       await expect(page.locator('article.card.course .match-pill').first()).toBeVisible()
+      // s1534: at 412 px the pill and its "Search relevance" label never overlap the course title
+      const overlap = await page.evaluate(() => [...document.querySelectorAll('article.card.course')].some(card => {
+        const p = card.querySelector('.match-wrap')?.getBoundingClientRect(), t = card.querySelector('.course-title')?.getBoundingClientRect()
+        return p && t && p.left < t.right && t.left < p.right && p.top < t.bottom && t.top < p.bottom
+      }))
+      expect(overlap).toBe(false)
       await page.locator('button.sp-chip').click()
       const panel = page.getByRole('dialog', { name: 'Student profile' })
       const box = await panel.boundingBox()
