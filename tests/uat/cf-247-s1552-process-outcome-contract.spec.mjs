@@ -22,7 +22,7 @@ test('the zero-output alert is DR-19, counts runs from a setting, names the reas
   expect(code).toContain("security.pipeline_num_v1('process.zero_output_cycles', 2)::int")
   expect(code).toContain("perform security.flag_raise_v1('process', r.code, null, 'pipeline', 'dr19_zero_output',")
   expect(code).toContain("top held reason: %s; owner: %s")
-  expect(code).toContain("perform security.flag_release_v1(f.id, 'process-outcomes', 'system', 'the process produced again'")
+  expect(code).toContain("perform security.flag_release_v1(f.id, 'process-outcomes', 'auto', 'the process produced again'")
   expect(code).toContain("security.platform_health_issue_v1('process:zero_output:'||r.code,'warning','scheduled jobs'")
   expect(code).toContain("<> 'cf60c78436770320fc738490c11921de' then")
 })

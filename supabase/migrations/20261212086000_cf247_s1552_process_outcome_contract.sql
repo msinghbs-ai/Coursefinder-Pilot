@@ -200,13 +200,13 @@ begin
       perform security.flag_raise_v1('process', r.code, null, 'pipeline', 'dr19_zero_output',
         left(format('%s examined work and produced nothing in its last %s runs; top held reason: %s; owner: %s', r.code, v_cycles,
                     coalesce(r.top_reason || ' (' || r.top_n || ')', 'none recorded'), coalesce(r.owner, 'not named')), 500),
-        'hard', 'process-outcomes', 'system',
+        'hard', 'process-outcomes', 'auto',
         jsonb_build_object('code', r.code, 'owner', r.owner, 'top_held_reason', r.top_reason, 'top_held_n', r.top_n, 'cycles', v_cycles, 'runs', r.runs),
         null, null);
       v_raised := v_raised + 1;
     elsif r.prod then
       for f in select x.id from pipeline.enrichment_flags x where x.entity = 'process' and x.entity_key = r.code and x.reason_code = 'dr19_zero_output' and x.state = 'raised' loop
-        perform security.flag_release_v1(f.id, 'process-outcomes', 'system', 'the process produced again', jsonb_build_object('code', r.code), false);
+        perform security.flag_release_v1(f.id, 'process-outcomes', 'auto', 'the process produced again', jsonb_build_object('code', r.code), false);
         v_released := v_released + 1;
       end loop;
     end if;
