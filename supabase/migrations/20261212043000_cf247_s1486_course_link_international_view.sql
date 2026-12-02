@@ -13,7 +13,8 @@
 --     (api.website_v2_course_item, website_edge_course_search_v1), Zoho and the Portal search detail (portal.course_detail_v1) serve that column, so
 --     they serve the international view with no change to any frozen object.
 --   * public.ui_course_detail (the Portal course drawer's "Provider course page", admin_read course_detail) serves course_url through it.
--- Both edits are exact one-place text replacements of the live definitions, each md5-guarded. A full projection refresh is requested.
+-- Both edits are exact one-place text replacements of the live definitions, each md5-guarded. The affected courses are re-projected in this change
+-- (live on deploy) and a full projection refresh is requested; the post-check reads the Website answer for 084256C.
 -- Not changed: the 12 UTS official links that are not /courses/ pages (handbook, info-pack forms, a current-student page, Study Online), the one UTS
 -- link with no audience, any stored URL, any lock. G1: no job. G2: the views are a setting. G3: 75/48 with no drift, checked after. No spend.
 -- Replaces: nothing
@@ -80,6 +81,9 @@ begin
 end $edit$;
 
 insert into search.refresh_requests(requested_by) values ('s1486 official links in the provider international view (UTS)');
+-- live on deploy (Immediate Live Activation): the courses on a listed site are re-projected now, not at the next refresh
+select search.refresh_course_enrichment_core_scoped_v1(array(select l.course_id from catalogue.course_links l
+         where l.link_type = 'official_course' and l.status = 'active' and security.course_link_international_view_v1(l.url) <> l.url), true);
 
 do $p$
 declare v jsonb := security.consumer_api_check_v1(); b record; u text := 'https://www.uts.edu.au/courses/master-of-information-technology';
@@ -97,6 +101,11 @@ begin
      or (select count(*) from regexp_matches(pg_get_functiondef('public.ui_course_detail(uuid)'::regprocedure), '''course_url'', security\.course_link_international_view_v1\(coalesce\(', 'g')) <> 1 then
     raise exception 'post-check: a served link is not read through the international view';  -- ui_course_detail is role-gated (null outside a signed-in session), so its text is checked
   end if;
+  if (select official_course_url from search.course_documents where course_id = '61fe4af1-1f3a-41bd-a66b-566098e0dc3f') is distinct from u || '?student=international&type=international'
+     or (public.website_v2_course('084256C')::jsonb->'item'->>'official_url') is distinct from u || '?student=international&type=international' then
+    raise exception 'post-check: the Website does not serve the UTS international view: %', public.website_v2_course('084256C')::jsonb->'item'->>'official_url';
+  end if;
+  if (select count(*) from search.course_documents d where d.official_course_url like 'https://www.swinburne.edu.au/%student=international%') <> 0 then raise exception 'post-check: a site outside the setting changed'; end if;
   if (v->>'functions')::int <> 75 or (v->>'relations')::int <> 48 or jsonb_array_length(coalesce(v->'drift', '[]'::jsonb)) <> 0 then raise exception 'post-check: consumer API drift %', v; end if;
   if (select count(*) from pipeline.manual_locks) <> b.locks or (select count(*) from cron.job where active) <> b.cron then raise exception 'post-check: locks or cron changed'; end if;
   if (select md5(string_agg(l.id::text || l.url || coalesce(l.status, ''), '|' order by l.id)) from catalogue.course_links l) is distinct from b.links then raise exception 'post-check: a stored link changed'; end if;

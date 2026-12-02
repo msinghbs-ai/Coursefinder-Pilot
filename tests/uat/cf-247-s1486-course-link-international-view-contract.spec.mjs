@@ -28,6 +28,8 @@ test('md5-guarded live definitions, one-place replacements, and the behaviour th
   expect(code).toContain("raise exception 'post-check: an address outside the setting changed'")
   expect(code).toContain("'''course_url'', security\\.course_link_international_view_v1\\(coalesce\\(', 'g')) <> 1 then")
   expect(code).toContain("raise exception 'post-check: consumer API drift %'")
+  expect(code).toContain("raise exception 'post-check: the Website does not serve the UTS international view: %'")
+  expect(code).toContain("select search.refresh_course_enrichment_core_scoped_v1(array(select l.course_id from catalogue.course_links l")
   expect(m).toMatch(/^-- Replaces: nothing/m)
   expect(m).toMatch(/^-- Retires: nothing/m)
 })
