@@ -8,15 +8,19 @@ const code = M.split('\n').filter(l => !l.trimStart().startsWith('--')).join('\n
 const IX = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
 const AU = fs.readFileSync('supabase/functions/coverage-sweep/audience.ts', 'utf8')
 
-test('signal and proof are separate columns; proof defaults to unknown and only a qualified recipe may change it', () => {
-  expect(code).toContain('add column audience_signal text,')
-  expect(code).toContain("add column audience_proof text not null default 'unknown';")
-  expect(code).toContain("check (audience_signal is null or audience_signal in ('international', 'domestic', 'toggle', 'mixed', 'none')) not valid")
+test('signal and proof are separate columns keyed by evidence row; proof defaults to unknown and only a qualified recipe may change it', () => {
+  expect(code).toContain('create table if not exists pipeline.evidence_audience_signals (')
+  expect(code).toContain("audience_proof text not null default 'unknown' check (audience_proof in ('unknown', 'international', 'shared', 'domestic'))")
+  expect(code).toContain("audience_signal text check (audience_signal is null or audience_signal in ('international', 'domestic', 'toggle', 'mixed', 'none'))")
   expect(code).toContain("coalesce(current_setting('audience.proof_writer', true), '') <> 'qualified_recipe'")
-  expect(code).toContain('before insert or update of audience_proof on pipeline.evidence_artifacts')
+  expect(code).toContain('before insert or update of audience_proof on pipeline.evidence_audience_signals')
+  expect(code).toContain('comment on table pipeline.evidence_audience_signals is')
+  // no lock on the busy evidence table: it is neither altered nor referenced by a foreign key
+  expect(code).not.toMatch(/alter table pipeline\.evidence_artifacts|references pipeline\.evidence_artifacts/)
   // the record function writes the signal columns only
   const rec = code.slice(code.indexOf('create or replace function public.svc_audience_stamp_record_v1'), code.indexOf('revoke all on function public.svc_audience_stamp_next_v1'))
-  expect(rec).not.toMatch(/audience_proof\s*=/)
+  expect(rec).toContain('on conflict (evidence_id) do update')
+  expect(rec).not.toMatch(/audience_proof/)
 })
 
 test('the lane runs on the existing dispatcher with a setting for its size: no new cron job', () => {

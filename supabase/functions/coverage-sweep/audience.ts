@@ -1,7 +1,7 @@
 // CF-247 s1298 (S1-Build; design coursefinder-admin #1271 Phase B, SS-Programme-Control 27 Nov 2026 12:08 AEDT): read-only audience and identity signals of a
 // stored course page. Deterministic, no model, no fetch, no write. A signal is evidence for qualifying a provider template rule; it is never an admission by itself.
 
-// s1540 (capture-once R1+R2, Platform Admin decision 1A, 2 Dec 2026): the version stamped beside every signal on an evidence row; change it whenever
+// s1540 (capture-once R1+R2, Platform Admin decision 1A, 2 Dec 2026): the version recorded with every signal (pipeline.evidence_audience_signals); change it whenever
 // a pattern below changes, so the back-fill lane stamps every capture again. A signal is for prioritising only; it is never audience proof.
 export const AUDIENCE_DETECTOR_VERSION = "audience-signals-s1298-v1";
 

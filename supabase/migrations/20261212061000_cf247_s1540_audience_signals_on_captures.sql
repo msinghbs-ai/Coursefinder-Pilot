@@ -5,52 +5,46 @@
 -- Replaces: nothing (the s1298 audience_inspect diagnostic stays as the 20-course read-only view).
 -- Retires: nothing.
 --
--- R1. pipeline.evidence_artifacts gains the signal (audience_signal: international, domestic, toggle, mixed or none), its markers
---     (audience_signals), the detector version and the time it was stamped. audience_proof is a separate column that stays 'unknown':
---     a guard trigger refuses any other value unless the writer is a qualified recipe (R3, a separate Platform Admin activation step).
---     A signal is for prioritising only. Nothing here reads it to admit, approve, withdraw or publish anything.
+-- R1. Each stored capture gets its DETECTED audience signal (audience_signal: international, domestic, toggle, mixed or none), its markers
+--     (audience_signals), the detector version and the time it was stamped, in pipeline.evidence_audience_signals: one row per evidence row,
+--     keyed by its id. audience_proof is a separate column that stays 'unknown': a guard trigger refuses any other value unless the writer is
+--     a qualified recipe (R3, a separate Platform Admin activation step). A signal is for prioritising only. Nothing here reads it to admit,
+--     approve, withdraw or publish anything.
+--     Why beside the evidence row and not as columns on it: adding a column needs an exclusive lock on pipeline.evidence_artifacts, and the
+--     rollup-scheduler reads that table back to back (runs of 10 to 153 s every minute, sampled 2 Dec 2026 22:39 to 22:48 AEDT). Three
+--     rolled-back rehearsals of the column version timed out on that lock; a longer lock wait would queue every evidence write behind it.
+--     The keyed table takes no lock on pipeline.evidence_artifacts. It has no foreign key for the same reason (a foreign key locks the
+--     referenced table); its rows are written only with ids read from pipeline.evidence_artifacts.
 -- R2. Lane audience-stamp on the existing lane dispatcher (no new cron): coverage-sweep mode audience_stamp (worker v1.0.87) reads a
 --     bounded batch of stored course-page copies (setting batch.audience_stamp) and records the signal. It stamps the stored captures
 --     (31,406 at 2 Dec 2026 22:50 AEDT) and then each new capture. No fetch, no model, US$0.
 -- security.audience_stamp_report_v1() counts captures by country and signal; not yet stamped and failed reads are counted as unknown.
--- pipeline.evidence_artifacts is not part of the frozen consumer API (G3: 75 functions / 48 relations unchanged).
+-- No frozen consumer API object is touched (G3: 75 functions / 48 relations unchanged); pipeline.evidence_artifacts is not changed.
 
-set local lock_timeout = '5s';  -- fixed: lock wait for the column add
-
-do $$
-begin
-  if exists (select 1 from information_schema.columns where table_schema = 'pipeline' and table_name = 'evidence_artifacts' and column_name like 'audience%') then
-    raise exception 's1540: pipeline.evidence_artifacts already has audience columns';
-  end if;
-end $$;
+set local lock_timeout = '5s';  -- fixed: lock wait for the guard reads
 
 -- 0. setting (G2)
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
   ('pipeline', 'batch.audience_stamp', 'Audience stamp: stored copies a run',
-   'How many stored course-page copies one run of the audience-stamp lane reads to record the detected audience signal on the evidence row (no Firecrawl, no AI). A signal is never audience proof.',
+   'How many stored course-page copies one run of the audience-stamp lane reads to record the detected audience signal beside its evidence row (no Firecrawl, no AI). A signal is never audience proof.',
    'number', to_jsonb(300), 1, 1000, 'pages', 1241, 'Batch sizes', 'lane audience-stamp (coverage-sweep mode audience_stamp)',
    'CF-247 s1540 (capture-once retrofit R2, Platform Admin decision 1A, 2 Dec 2026)')
 on conflict do nothing;
 
--- 1. R1: signal columns and the proof column on the evidence row
-alter table pipeline.evidence_artifacts
-  add column audience_signal text,
-  add column audience_signals jsonb,
-  add column audience_detector_version text,
-  add column audience_signal_at timestamptz,
-  add column audience_proof text not null default 'unknown';
+-- 1. R1: the signal and the proof, keyed by evidence row
+create table if not exists pipeline.evidence_audience_signals (
+  evidence_id uuid primary key,
+  audience_signal text check (audience_signal is null or audience_signal in ('international', 'domestic', 'toggle', 'mixed', 'none')),
+  audience_signals jsonb,
+  detector_version text not null,
+  signal_at timestamptz not null default now(),
+  audience_proof text not null default 'unknown' check (audience_proof in ('unknown', 'international', 'shared', 'domestic'))
+);
+alter table pipeline.evidence_audience_signals enable row level security;
+revoke all on table pipeline.evidence_audience_signals from public, anon, authenticated;
 
-alter table pipeline.evidence_artifacts
-  add constraint evidence_artifacts_audience_signal_check check (audience_signal is null or audience_signal in ('international', 'domestic', 'toggle', 'mixed', 'none')) not valid,
-  add constraint evidence_artifacts_audience_proof_check check (audience_proof in ('unknown', 'international', 'shared', 'domestic')) not valid;
-alter table pipeline.evidence_artifacts validate constraint evidence_artifacts_audience_signal_check;
-alter table pipeline.evidence_artifacts validate constraint evidence_artifacts_audience_proof_check;
-
-comment on column pipeline.evidence_artifacts.audience_signal is 'CF-247 s1540: the audience view DETECTED on this stored capture (international, domestic, toggle, mixed, none) by the detector in audience_detector_version. For prioritising only; never audience proof and never a reason to admit.';
-comment on column pipeline.evidence_artifacts.audience_signals is 'CF-247 s1540: the markers behind audience_signal (word counts, toggle labels, parameters, data attributes, paths, international links, course code on page), or {"error": ...} when the stored copy could not be read.';
-comment on column pipeline.evidence_artifacts.audience_detector_version is 'CF-247 s1540: version of the deterministic detector (coverage-sweep audience.ts AUDIENCE_DETECTOR_VERSION) that wrote audience_signal; a new version is stamped again by lane audience-stamp.';
-comment on column pipeline.evidence_artifacts.audience_signal_at is 'CF-247 s1540: when audience_signal was recorded.';
-comment on column pipeline.evidence_artifacts.audience_proof is 'CF-247 s1540: VERIFIED audience of this capture. Stays unknown unless a qualified recipe''s positive marker and domestic negative control pass on this capture (R3, a separate Platform Admin activation); the trigger evidence_artifacts_audience_proof_guard refuses any other writer.';
+comment on table pipeline.evidence_audience_signals is 'CF-247 s1540 (capture-once R1, Platform Admin decision 1A, 2 Dec 2026): one row per stored capture (pipeline.evidence_artifacts.id). audience_signal is the audience view DETECTED on the stored copy by the deterministic detector in detector_version: for prioritising only, never proof and never a reason to admit. audience_proof is the VERIFIED audience: unknown unless a qualified recipe''s positive marker and domestic negative control pass on the capture (R3); trigger evidence_audience_proof_guard refuses any other writer. Written by lane audience-stamp (coverage-sweep mode audience_stamp).';
+comment on column pipeline.evidence_audience_signals.audience_signals is 'CF-247 s1540: the markers behind audience_signal (word counts, toggle labels, parameters, data attributes, paths, international links, course code on page), or {"error": ...} when the stored copy could not be read (audience_signal null).';
 
 create or replace function security.evidence_audience_proof_guard_v1()
 returns trigger
@@ -66,7 +60,7 @@ begin
   return new;
 end $function$;
 
-create trigger evidence_artifacts_audience_proof_guard before insert or update of audience_proof on pipeline.evidence_artifacts
+create trigger evidence_audience_proof_guard before insert or update of audience_proof on pipeline.evidence_audience_signals
   for each row execute function security.evidence_audience_proof_guard_v1();
 
 -- 2. R2: the lane's two service-role functions
@@ -86,9 +80,10 @@ begin
               from pipeline.coverage_course_pages g
               join pipeline.evidence_artifacts e on e.id = g.evidence_id
               join catalogue.courses c on c.id = g.course_id
+              left join pipeline.evidence_audience_signals a on a.evidence_id = e.id
              where e.storage_path is not null
-               and e.audience_detector_version is distinct from p_detector_version
-             order by e.audience_signal_at nulls first, e.id
+               and a.detector_version is distinct from p_detector_version
+             order by a.signal_at nulls first, e.id
              limit v_lim) z), '[]'::jsonb));
 end $function$;
 
@@ -104,14 +99,15 @@ begin
   if p_error is null and (p_view is null or p_view not in ('international', 'domestic', 'toggle', 'mixed', 'none')) then
     raise exception 'INVALID_INPUT: audience signal must be international, domestic, toggle, mixed or none';
   end if;
+  if not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence_id) then return false; end if;
   -- the signal columns only; audience_proof is never written here
-  update pipeline.evidence_artifacts
-     set audience_signal = case when p_error is null then p_view end,
-         audience_signals = case when p_error is null then p_signals else jsonb_build_object('error', left(p_error, 300)) end,
-         audience_detector_version = p_detector_version,
-         audience_signal_at = now()
-   where id = p_evidence_id;
-  return found;
+  insert into pipeline.evidence_audience_signals as a (evidence_id, audience_signal, audience_signals, detector_version, signal_at)
+  values (p_evidence_id, case when p_error is null then p_view end,
+          case when p_error is null then p_signals else jsonb_build_object('error', left(p_error, 300)) end, p_detector_version, now())
+  on conflict (evidence_id) do update
+     set audience_signal = excluded.audience_signal, audience_signals = excluded.audience_signals,
+         detector_version = excluded.detector_version, signal_at = excluded.signal_at;
+  return true;
 end $function$;
 
 revoke all on function public.svc_audience_stamp_next_v1(integer, text) from public, anon, authenticated;
@@ -128,15 +124,16 @@ set search_path to ''
 as $function$
   with cap as (
     select coalesce(k.iso_alpha2, '??') country,
-           case when e.audience_signal is not null then e.audience_signal
-                when e.audience_detector_version is not null then 'unknown_unreadable'
+           case when a.audience_signal is not null then a.audience_signal
+                when a.evidence_id is not null then 'unknown_unreadable'
                 else 'unknown_not_stamped' end sig,
-           e.audience_proof proof
+           coalesce(a.audience_proof, 'unknown') proof
       from pipeline.coverage_course_pages g
       join pipeline.evidence_artifacts e on e.id = g.evidence_id
       join catalogue.courses c on c.id = g.course_id and c.lifecycle_status = 'active'
       left join catalogue.providers p on p.id = c.provider_id
       left join ref.countries k on k.id = p.country_id
+      left join pipeline.evidence_audience_signals a on a.evidence_id = e.id
      where e.storage_path is not null)
   select jsonb_build_object(
     'at', now(),
@@ -166,12 +163,9 @@ begin
   if (select count(*) from pipeline.field_execution_registry where lane_code = 'audience-stamp' and enabled and mode = 'live') <> 1 then
     raise exception 's1540 post-check: lane audience-stamp is not registered live';
   end if;
-  if exists (select 1 from pipeline.evidence_artifacts where audience_proof <> 'unknown') then
-    raise exception 's1540 post-check: an evidence row has audience proof';
-  end if;
   -- the guard refuses a proof write without a qualified recipe (rolled back)
   begin
-    update pipeline.evidence_artifacts set audience_proof = 'international' where id = (select id from pipeline.evidence_artifacts limit 1);
+    insert into pipeline.evidence_audience_signals (evidence_id, detector_version, audience_proof) values (gen_random_uuid(), 's1540-post-check', 'international');
     raise exception 's1540 post-check: proof guard did not refuse';
   exception when insufficient_privilege then null;
   end;
