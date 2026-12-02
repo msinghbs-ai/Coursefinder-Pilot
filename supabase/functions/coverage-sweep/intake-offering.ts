@@ -2,7 +2,7 @@
 // deterministic reading of a provider-wide course start pattern ("Most undergraduate courses for international students start in Semester 1
 // and Semester 2"). A statement is proposed only with an explicit scope: at least one study level group and an audience. Nothing here guesses a
 // date: the periods are the labels as printed, and the approved academic calendar dates them later (Intake Rule B, charter item 4).
-export const INTAKE_OFFERING_PARSER = "intake-offering-v1";
+export const INTAKE_OFFERING_PARSER = "intake-offering-v1.1";  // s1535: months only beside an intake word, case-sensitive
 
 export type OfferingStatement = {
   quote: string; periods: string[]; levels: ("undergraduate" | "postgraduate" | "all")[];
@@ -35,9 +35,12 @@ export function periodsOf(s: string): string[] {
     }
   }
   if (!out.length) {
-    // "February and July intakes": months only when the sentence names an intake or a start with them
-    const months = MONTHS.filter((mo) => new RegExp(`\\b${mo}\\b`, "i").test(s));
-    if (months.length && /\b(intakes?|start(?:s|ing)?|commenc\w*|entry)\b/i.test(s)) for (const mo of months) out.push(mo);
+    // s1535: a month is a period only as a capitalised name right beside an intake word ("February and July intakes", "a July intake",
+    // "start in February"); "may", a date ("1 January 2027") or a month elsewhere in the sentence is not one
+    const M = MONTHS.join("|");
+    const lists = [...s.matchAll(new RegExp(`\\b((?:${M})(?:\\s*(?:,|and|&|or)\\s*(?:${M}))*)\\s+(?:intakes?|entry|starts?)\\b`, "g")),
+                   ...s.matchAll(new RegExp(`\\b(?:start|commence|begin)\\w*\\s+in\\s+((?:${M})(?:\\s*(?:,|and|&|or)\\s*(?:${M}))*)\\b`, "g"))];
+    for (const m of lists) for (const mo of MONTHS) if (new RegExp(`\\b${mo}\\b`).test(m[1]) && !out.includes(mo)) out.push(mo);
   }
   return out;
 }
