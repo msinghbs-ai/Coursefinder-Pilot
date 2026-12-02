@@ -16,5 +16,5 @@ test('s1494: a native read with no time left is requeued, not held', () => {
   expect(tail).not.toMatch(/held_unparsed/);
   // the read itself still needs the minute, and the requeue comes first
   expect(IX.indexOf('Date.now() - t0 >= BUDGET_MS - 60000')).toBeLessThan(IX.indexOf('Date.now() - t0 < BUDGET_MS - 60000'));
-  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.84"');
+  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.85"');
 });
