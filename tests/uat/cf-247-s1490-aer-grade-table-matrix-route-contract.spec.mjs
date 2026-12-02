@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const m = fs.readFileSync('supabase/migrations/20261212049000_cf247_s1490_aer_grade_table_matrix_route.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261212055000_cf247_s1490_aer_grade_table_matrix_route.sql', 'utf8')
 const code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 
 test('the candidate rule: over the row limit and mostly minimum grades (a setting), first read pending, stored HTML copy, no hand lock, not routed', () => {
