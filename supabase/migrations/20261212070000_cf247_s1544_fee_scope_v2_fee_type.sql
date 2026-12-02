@@ -60,7 +60,7 @@ begin
   return null;
 end $function$;
 
--- 2 and 3. backfill v2 for active fee rows, and seed the missing next-year provider tuition scope
+-- 2. backfill v2 for active fee rows (the seed of step 3 is migration 20261212070500, so each runs inside the 60 s dry-run limit)
 insert into pipeline.entity_completeness (entity_type, entity_id, domain, scope_key, scope_version, scope_payload, country_id, target_mask, applicability_known_mask, applicable_mask,
                                           verified_mask, fresh_mask, dirty_mask, ready_mask, locked_mask, revision, last_evaluated_revision, next_evaluate_at, next_freshness_at, provenance_ref)
 select 'course', g.course_id, 'fees', security.mdg_scope_key_v1(g.scope), 2, g.scope, g.country_id, 7, 7, 7, g.vm, g.vm, 0,
@@ -77,15 +77,7 @@ select 'course', g.course_id, 'fees', security.mdg_scope_key_v1(g.scope), 2, g.s
       from catalogue.course_fees f join catalogue.courses c on c.id = f.course_id and c.lifecycle_status = 'active' join catalogue.providers p on p.id = c.provider_id
      where f.status = 'active'
      group by f.course_id, p.country_id, f.fee_type, f.audience, f.fee_year, f.currency_code, f.basis
-    union all
-    select c.id, p.country_id,
-           security.mdg_fee_scope_v2('provider_current_tuition', 'international', extract(year from (now() at time zone 'Australia/Melbourne'))::int + 1, null, null), 0,  -- fixed: next Melbourne year
-           exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = c.id and m.field in ('tuition', 'all')),
-           'seed:s1544 next-year provider tuition missing'
-      from catalogue.courses c join catalogue.providers p on p.id = c.provider_id
-     where c.lifecycle_status = 'active' and coalesce(c.open_to_international, false)
-       and not exists (select 1 from catalogue.course_fees f where f.course_id = c.id and f.status = 'active' and f.fee_type = 'provider_current_tuition'
-                          and f.audience = 'international' and f.fee_year = extract(year from (now() at time zone 'Australia/Melbourne'))::int + 1)) g
+) g
 on conflict do nothing;  -- a row the capture trigger already wrote is newer and is kept
 
 -- 4. the v1 rows leave the evaluation schedule (kept, not deleted)
@@ -114,12 +106,12 @@ begin
     from pipeline.entity_completeness e
    where e.domain = 'fees' and e.scope_version = 2 and e.scope_payload->>'fee_type' = 'provider_current_tuition'
      and e.scope_payload->>'audience' = 'international' and (e.scope_payload->>'fee_year')::int = v_y;
-  if v_cov < 1 or v_miss < 1 then raise exception 's1544 post-check: next-year provider tuition scopes not seeded (covered %, missing %)', v_cov, v_miss; end if;
+  if v_cov < 1 then raise exception 's1544 post-check: next-year provider tuition scopes not backfilled (covered %)', v_cov; end if;
   select count(*) into v_reg from pipeline.entity_completeness e
    where e.domain = 'fees' and e.scope_version = 2 and e.scope_payload->>'fee_type' in ('tuition', 'non_tuition', 'estimated_total_course_cost');
   if v_reg < 1 then raise exception 's1544 post-check: regulatory totals have no scope of their own'; end if;
   if exists (select 1 from pipeline.entity_completeness e where e.domain = 'fees' and coalesce(e.scope_payload->>'v', '1') = '1' and (e.dirty_mask <> 0 or e.next_evaluate_at is not null)) then
     raise exception 's1544 post-check: a v1 fee scope is still scheduled';
   end if;
-  raise notice 's1544: next-year provider tuition scopes: covered %, missing %; regulatory scopes %', v_cov, v_miss, v_reg;
+  raise notice 's1544: next-year provider tuition scopes covered %; regulatory scopes %', v_cov, v_reg;
 end $post$;
