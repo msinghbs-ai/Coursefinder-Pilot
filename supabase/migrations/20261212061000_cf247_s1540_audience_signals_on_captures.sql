@@ -59,7 +59,7 @@ set search_path to ''
 as $function$
 begin
   -- s1540 (decision 1A): a detected signal never becomes proof. Only a qualified recipe (R3) sets audience.proof_writer for its own transaction.
-  if new.audience_proof is distinct from case when tg_op = 'INSERT' then 'unknown' else old.audience_proof end
+  if new.audience_proof is distinct from (case when tg_op = 'INSERT' then 'unknown' else old.audience_proof end)
      and coalesce(current_setting('audience.proof_writer', true), '') <> 'qualified_recipe' then
     raise exception 'AUDIENCE_PROOF_REFUSED: audience proof is set only by a qualified recipe (s1540)' using errcode = '42501';
   end if;
