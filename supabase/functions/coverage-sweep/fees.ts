@@ -22,7 +22,7 @@ Rules:
 - full_time_load: the number of the same units or points the page itself says is one full-time year (for example "a full-time load is 48 units of credit", "8 units per year"); null when the page does not say. Never copy it from the country line.
 - course_years: the course length in years when the page states it (for example "1 year full-time" is 1, "18 months" is 1.5); otherwise null.
 - whole_course: true when the page says the amount is for the whole course or programme (total, full course fee, fee to complete the degree); false when it is a yearly, per-term or per-unit amount; null when unclear.
-- audience: international or domestic, from the page's heading or column. If the page is only for international students, every row is international.
+- audience: international or domestic only when the heading, column or label of the row's own section says so (for example "International students" or "Domestic students"), or the page states it is only for international students; otherwise not_stated. Never assume international.
 - quote: copy the words of the row from the page exactly, including the amount, so it can be found on the page.
 - course_id: the id of the one course in the given course list that this row's fee is for (same qualification; a subject row belongs to its qualification's course when the list has no separate course for the subject). Use null when no course in the list fits. match_confidence 0 to 1: how sure the match is.
 - Do not invent rows, amounts or years. Leave out notes, deposits, levies, insurance, living costs and one-off charges (application, audit, confirmation, enrolment, registration, acceptance, commitment or graduation fees): only tuition is a fee row.
@@ -44,7 +44,7 @@ const fees_schema = {
         // the database makes the yearly figure from these (security.fee_reader_yearly_v1) and holds an unclear one for a person
         units_kind: { type: ["string", "null"], enum: ["units", "credit_points", null] }, full_time_load: { type: ["number", "null"] },
         course_years: { type: ["number", "null"] }, whole_course: { type: ["boolean", "null"] },
-        audience: { type: "string", enum: ["international", "domestic"] }, fee_year: { type: ["integer", "null"] },
+        audience: { type: "string", enum: ["international", "domestic", "not_stated"] }, fee_year: { type: ["integer", "null"] },
         quote: { type: "string" }, course_id: { type: ["string", "null"] }, match_confidence: { type: "number" } } } },
     more_fee_pages: { type: "array", items: { type: "string" } },
     page_notes: { type: "string" },
