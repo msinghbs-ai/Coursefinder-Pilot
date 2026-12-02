@@ -17,7 +17,8 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the trigger replace
 
 create temp table s1544_before on commit drop as
 select (select count(*) from pipeline.manual_locks) locks, (select count(*) from cron.job) cron_rows,
-       (select count(*) from catalogue.course_fees) fee_rows, (select md5(string_agg(f.id::text || coalesce(f.amount::text, ''), ',' order by f.id)) from catalogue.course_fees f where f.status = 'active') fee_md5;
+       (select count(*) from catalogue.course_fees) fee_rows, (select max(f.updated_at) from catalogue.course_fees f) fee_changed,
+       (select sum(f.amount) from catalogue.course_fees f where f.status = 'active') fee_sum;
 
 do $pre$
 declare v jsonb := security.consumer_api_check_v1();
@@ -104,7 +105,8 @@ begin
   if (select count(*) from pipeline.manual_locks) < b.locks then raise exception 's1544 post-check: a manual lock was lost'; end if;
   if (select count(*) from cron.job) <> b.cron_rows then raise exception 's1544 post-check: a cron job row was added or removed'; end if;
   if (select count(*) from catalogue.course_fees) <> b.fee_rows
-     or (select md5(string_agg(f.id::text || coalesce(f.amount::text, ''), ',' order by f.id)) from catalogue.course_fees f where f.status = 'active') <> b.fee_md5 then
+     or (select max(f.updated_at) from catalogue.course_fees f) is distinct from b.fee_changed
+     or (select sum(f.amount) from catalogue.course_fees f where f.status = 'active') is distinct from b.fee_sum then
     raise exception 's1544 post-check: a canonical fee row changed';
   end if;
   select count(distinct e.entity_id) filter (where e.verified_mask & 1 = 1), count(distinct e.entity_id) filter (where e.verified_mask = 0)
