@@ -3258,36 +3258,6 @@ async function handle(req: Request): Promise<Response> {
       });
       return j({ ok: true, mode, extractor: STRUCT_DET_VERSION, pages: out, ms: Date.now() - t0, worker: WORKER, workerVersion: VERSION });
     }
-    if (mode === "aer_quote_classify") {
-      // s1487: read-only. One page of refused course reads (svc_aer_quote_drop_items_v1, keyset by item id), each dropped quote_not_on_page quote classified
-      // against the stored copy the read used, with the reader's own text (hidden content, nav, header and footer removed) and the copy's whole text
-      const limit = Math.min(Math.max(Number(body.limit) || 20, 1), 60);  // fixed: diagnostic batch cap
-      const items: { item_id: number; course_id: string; storage_path: string | null; drops: string[] }[] = await rpc("svc_aer_quote_drop_items_v1", { p_limit: limit, p_after: Number(body.after) || 0 });
-      const o = { minFragment: wsNum("reading.course_entry_fragment_min_chars", 6), nearShare: 0.85 };  // fixed: diagnostic share for a paraphrase
-      const drops: Record<string, number> = Object.fromEntries(QUOTE_CLASSES.map((k) => [k, 0])), itemsBy: Record<string, number> = { ...drops };
-      const samples: Record<string, { item_id: number; quote: string; detail?: string }[]> = Object.fromEntries(QUOTE_CLASSES.map((k) => [k, []]));
-      let allProvable = 0, noCopy = 0, failed = 0, last = 0;
-      for (const it of items) {
-        last = Math.max(last, Number(it.item_id));
-        if (!it.storage_path) { noCopy++; continue }
-        try {
-          const raw = await readEvidenceCopy(c, String(it.storage_path));
-          const stripped = stripHiddenContent(raw).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
-          const di = pageDataItems(stripped), readerText = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
-          const dr = pageDataItems(raw), fullText = (dr ? `Page data fields:\n${dr}\n\n` : "") + htmlToText(raw);
-          const seen = new Set<string>(); let provable = (it.drops || []).length > 0;
-          for (const q of it.drops || []) {
-            const r = classifyDroppedQuote(q, readerText, fullText, o);
-            drops[r.class]++; seen.add(r.class);
-            if (r.class !== "on_page_text" && r.class !== "ellipsis_in_order") provable = false;
-            if (samples[r.class].length < 4) samples[r.class].push({ item_id: it.item_id, quote: String(q).slice(0, 160), ...(r.detail ? { detail: r.detail } : {}) });  // fixed: diagnostic sample size
-          }
-          for (const k of seen) itemsBy[k]++;
-          if (provable) allProvable++;
-        } catch { failed++ }
-      }
-      return j({ ok: true, mode, items: items.length, next_after: last || null, drops, items_by_class: itemsBy, items_all_provable: allProvable, no_copy: noCopy, failed, samples, worker: WORKER });
-    }
     if (mode === "entry_inspect") {
       const ids = (Array.isArray(body.source_ids) ? body.source_ids : []).slice(0, 12);  // fixed: diagnostic batch cap
       const rows: { source_id: string; url: string; storage_path: string | null; mime: string | null; content_hash: string | null }[] = await rpc("svc_entry_matrix_inspect_paths", { p_source_ids: ids });
@@ -5451,6 +5421,36 @@ async function handle(req: Request): Promise<Response> {
         }
       });
       return j({ ok: true, mode, items: items.length, tally, ms: Date.now() - t0, workerVersion: WORKER });
+    }
+    if (mode === "aer_quote_classify") {
+      // s1487: read-only. One page of refused course reads (svc_aer_quote_drop_items_v1, keyset by item id), each dropped quote_not_on_page quote classified
+      // against the stored copy the read used, with the reader's own text (hidden content, nav, header and footer removed) and the copy's whole text
+      const limit = Math.min(Math.max(Number(body.limit) || 20, 1), 60);  // fixed: diagnostic batch cap
+      const items: { item_id: number; course_id: string; storage_path: string | null; drops: string[] }[] = await rpc("svc_aer_quote_drop_items_v1", { p_limit: limit, p_after: Number(body.after) || 0 });
+      const o = { minFragment: wsNum("reading.course_entry_fragment_min_chars", 6), nearShare: 0.85 };  // fixed: diagnostic share for a paraphrase
+      const drops: Record<string, number> = Object.fromEntries(QUOTE_CLASSES.map((k) => [k, 0])), itemsBy: Record<string, number> = { ...drops };
+      const samples: Record<string, { item_id: number; quote: string; detail?: string }[]> = Object.fromEntries(QUOTE_CLASSES.map((k) => [k, []]));
+      let allProvable = 0, noCopy = 0, failed = 0, last = 0;
+      for (const it of items) {
+        last = Math.max(last, Number(it.item_id));
+        if (!it.storage_path) { noCopy++; continue }
+        try {
+          const raw = await readEvidenceCopy(c, String(it.storage_path));
+          const stripped = stripHiddenContent(raw).replace(/<(nav|header|footer)\b[\s\S]*?<\/\1>/gi, " ");
+          const di = pageDataItems(stripped), readerText = (di ? `Page data fields:\n${di}\n\n` : "") + htmlToText(stripped);
+          const dr = pageDataItems(raw), fullText = (dr ? `Page data fields:\n${dr}\n\n` : "") + htmlToText(raw);
+          const seen = new Set<string>(); let provable = (it.drops || []).length > 0;
+          for (const q of it.drops || []) {
+            const r = classifyDroppedQuote(q, readerText, fullText, o);
+            drops[r.class]++; seen.add(r.class);
+            if (r.class !== "on_page_text" && r.class !== "ellipsis_in_order") provable = false;
+            if (samples[r.class].length < 4) samples[r.class].push({ item_id: it.item_id, quote: String(q).slice(0, 160), ...(r.detail ? { detail: r.detail } : {}) });  // fixed: diagnostic sample size
+          }
+          for (const k of seen) itemsBy[k]++;
+          if (provable) allProvable++;
+        } catch { failed++ }
+      }
+      return j({ ok: true, mode, items: items.length, next_after: last || null, drops, items_by_class: itemsBy, items_all_provable: allProvable, no_copy: noCopy, failed, samples, worker: WORKER });
     }
     return j({ ok: false, error: "supported modes: aer_quote_classify, aer_det_read, struct_det_read, elr_det_read, elr_central_read, page_text, credential_read, site_check, fee_ai, discover, read, central_find, ai_match, reidentify, directory_capture, id_qualify, openrouter_key, reference_capture, site_hint_verify, find_site, reextract, tuition_handoff, link_search, provider_facts, provider_facts_inspect, provider_facts_parse, scholarship_read, scholarship_discover, scholarship_reextract, scholarship_inspect, scholarship_listing, scholarship_ai, central_ai, entry_ai, entry_inspect, openrouter_balance", workerVersion: VERSION }, 422);
   } catch (e) {

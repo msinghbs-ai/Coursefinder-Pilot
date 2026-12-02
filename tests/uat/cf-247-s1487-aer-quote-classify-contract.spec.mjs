@@ -23,7 +23,7 @@ test('ellipsis fragments must be in order and long enough; a fragment out of ord
 
 test('read-only: the mode writes nothing, asks no model, fetches nothing; the service read is service-role only', () => {
   const src = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
-  const mode = src.slice(src.indexOf('if (mode === "aer_quote_classify") {'), src.indexOf('if (mode === "entry_inspect") {'))
+  const mode = src.slice(src.indexOf('if (mode === "aer_quote_classify") {'), src.indexOf('return j({ ok: false, error: "supported modes: aer_quote_classify,'))
   expect(mode).toContain('await rpc("svc_aer_quote_drop_items_v1", { p_limit: limit, p_after: Number(body.after) || 0 })')
   expect(mode).toContain('const raw = await readEvidenceCopy(c, String(it.storage_path));')
   expect(mode).not.toMatch(/\.upload\(|\.insert\(|\.update\(|openrouter|fetch\(|firecrawl|rpc\("svc_(?!aer_quote_drop_items_v1)/i)
