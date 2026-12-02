@@ -27,7 +27,7 @@ test('a non-requirement line is dropped as not_requirement (not a hold reason); 
 test('the worker passes the setting at every course read; the settings read gains one key, md5-guarded', () => {
   const ix = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
   expect(ix.match(/nonRequirement: entryNonRequirementPatterns\(ws\["entry\.nonrequirement_patterns"\]\)/g)).toHaveLength(3)
-  const m = fs.readFileSync('supabase/migrations/20261212051000_cf247_s1491_worker_reads_nonrequirement_patterns.sql', 'utf8')
+  const m = fs.readFileSync('supabase/migrations/20261212057000_cf247_s1491_worker_reads_nonrequirement_patterns.sql', 'utf8')
   expect(m).toContain("if md5(v_def) <> '328f0fae93ee68297e1f45f1ea5e427f' then")
   expect(m).toContain("or (s.toolset_key = ''pipeline'' and s.key = ''entry.nonrequirement_patterns''));")
   expect(m).toContain("raise exception 'post-check: the worker does not read entry.nonrequirement_patterns'")
