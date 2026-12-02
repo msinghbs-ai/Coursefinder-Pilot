@@ -13,7 +13,7 @@ test('the bind gives way only for a page that never read successfully, behind an
 })
 
 test('stale searches settle on the page that reads with confirmed identity; stuck ones are rebound through the same bind and logged', () => {
-  expect(code).toContain("set state = 'verified', bound_url = g.url, done_at = now()")
+  expect(code).toContain("set state = 'verified', bound_url = pick.url, done_at = now()")
   expect(code).toContain('and g.identity_basis is not null and g.evidence_id is not null')
   expect(code).toContain('and not security.page_refused_v1(x.course_id, x.bound_url)')
   expect(code).toContain('for update of g skip locked;')
