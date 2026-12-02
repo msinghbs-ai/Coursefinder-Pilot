@@ -1,10 +1,10 @@
 -- CF-247 s1286 (S1-Build; SS-Programme-Control 27 Nov 2026 00:08 AEDT, "Production reliability and consumer integrity", item 2; defects found by the
 -- s1176b consumer read-back sample, Pilot #1699).
--- HELD: this changes what Website v2, Website v3 and Zoho v2 serve for academic entry. It merges only after the Platform Admin approves it and the
--- Wix and Zoho developers are told (G3 consumer communication gate). Until then the pull request stays a draft and unlabelled.
+-- This changes what Website v2, Website v3 and Zoho v2 serve for academic entry. Gate met: the Platform Admin approved it (D9) and confirmed the
+-- Wix and Zoho developers were told (G3 consumer communication gate).
 -- Consumer API change approved: Platform Admin, decision D9, 27 Nov 2026 (coursefinder-admin #1207 comment 7203709925): the three scoped corrections, with
 --   safeguards (country-specific evidence keeps precedence; no inferred country equivalence; contextual, pathway or duration wording is not made a requirement;
---   response compatibility and G3 kept). Wix and Zoho developer notice: sent <date, by> (to be recorded before merge).
+--   response compatibility and G3 kept). Wix and Zoho developer notice: sent; confirmed by the Platform Admin in this session on 2 Dec 2026 about 11:00 AEDT.
 -- Defects (read live 27 Nov 2026 00:20 AEDT):
 --   1. A domestic-only row is served to international readers: 103424H (IN) serves "Equivalent to Australian Year 12." (audience domestic) in
 --      requirements_note on Website v2, Zoho v2 and the v3 international read.
