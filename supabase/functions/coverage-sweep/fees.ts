@@ -15,6 +15,7 @@ export type FeeItem = {
 export const FEE_AI_PROMPT = `You read one tuition fee page of a tertiary education provider and return every fee row on it, exactly as published.
 Rules:
 - One row per fee shown: the qualification (e.g. "Bachelor of Science"), the subject or major if the fee is for one subject, the level if stated, the amount (amount_min; amount_max only when the page gives a range), the currency, the unit and the fee year.
+- fee_year: the year the row's own words give. A note on the row itself (for example "*2026 fees" or "2026 fee; 2027 fees are TBA") overrides the year of the page or document heading; never move a row to the heading's year when its own note names another year. null when no year applies to the row.
 - unit: per_year (a yearly or annual fee, a fee per EFTS or full-time year), per_credit, per_point (NZ points), per_term (semester, trimester or term), per_course (whole programme), or unknown.
 - An amount printed for a number of points or credits, such as "$19,929.84 (for 60 points)" or "$27,300 (60 points)", is the fee for those points, NOT a fee per point: use per_year when the points are a full-time year, otherwise per_course, and give that number as units_covered. Use per_point or per_credit only when the page says per point, per credit or per paper.
 - units_covered: the number of points or credits the amount is for, when the page states it next to the amount; otherwise null.

@@ -38,7 +38,7 @@ test('the worker mode reads stored copies only and never writes proof', () => {
   expect(block).toContain('rpc("svc_audience_stamp_record_v1"')
   expect(block).toContain('readEvidenceCopy(c, String(it.storage_path))')
   expect(block).not.toMatch(/fetchPage|firecrawl|fcx\.|useFc|openrouter|cascadeFetch|\.upload\(|audience_proof/i)
-  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.88"')
+  expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.89"')
 })
 
 test('the report counts unknown apart and the post-check proves the guard', () => {
