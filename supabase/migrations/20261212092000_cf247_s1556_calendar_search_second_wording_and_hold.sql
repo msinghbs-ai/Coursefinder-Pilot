@@ -64,7 +64,7 @@ select pg_temp.s1556_edit('public.svc_provider_facts_search_next(integer)'::regp
     $n$and (s.state = 'queued' or (s.state = 'sent' and s.sent_at < now() - interval '20 minutes' and s.attempts < security.pipeline_num_v1('retry.provider_facts_attempts', 3))
             -- s1556: a search held as "no published calendar" is taken again after its revisit time, from the first wording
             or (s.state = 'none' and s.hold_reason is not null and s.revisit_after <= now()))$n$,
-    $n$order by (s.kind <> 'fee_schedule'), not security.provider_in_focus_country_v1(s.provider_id), s.queued_at, s.provider_id limit  -- s1556: focus countries first$n$,
+    $n$order by (s.kind <> 'fee_schedule'), not security.provider_in_focus_country_v1(s.provider_id), s.queued_at, s.provider_id /* s1556: focus countries first */ limit$n$,
     $n$update pipeline.provider_fact_search s set state = 'sent', sent_at = now(), attempts = s.attempts + 1,
            wording_try = case when s.state = 'none' then 1 else s.wording_try end, hold_reason = null, hold_trigger = null, revisit_after = null,  -- s1556$n$,
     $n$else replace(replace(coalesce(case when s.wording_try >= 2 and s.state <> 'none' then nullif(security.toolset_setting('firecrawl', 'calendar_search_query_second') #>> '{}', '') end,  -- s1556: second wording

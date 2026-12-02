@@ -23,7 +23,7 @@ test('one retry with the second wording, then a typed hold with a new-season rev
 
 test('the search picks the second wording on the second try and focus countries first', () => {
   expect(code).toContain("case when s.wording_try >= 2 and s.state <> 'none' then nullif(security.toolset_setting('firecrawl', 'calendar_search_query_second') #>> '{}', '') end")
-  expect(code).toContain("order by (s.kind <> 'fee_schedule'), not security.provider_in_focus_country_v1(s.provider_id), s.queued_at, s.provider_id limit")
+  expect(code).toContain("order by (s.kind <> 'fee_schedule'), not security.provider_in_focus_country_v1(s.provider_id), s.queued_at, s.provider_id /* s1556: focus countries first */ limit")
 })
 
 test('md5-guarded edits; new columns beside, nothing dropped or deleted; no new cron', () => {
