@@ -97,11 +97,10 @@ begin
   return jsonb_build_object('ok', true, 'proposals', v_props);
 end $function$;
 
--- the providers blocked only because a spend was refused go back to the queue
+-- the tier 0 and 1 providers the v1.0.84 worker blocked after a refused spend go back to the queue
 update pipeline.provider_intake_evidence_queue q
    set state = 'queued', outcome = 'resource_blocked', next_eligible_at = null, updated_at = now()
- where q.state = 'blocked' and q.outcome = 'HELD:BUDGET_GATE' and security.fc_provider_tier_v1(q.provider_id) in (0, 1)
-   and exists (select 1 from pipeline.intake_evidence_runs r where r.provider_id = q.provider_id and r.detail->>'error' = 'credits_refused');
+ where q.state = 'blocked' and q.outcome = 'HELD:BUDGET_GATE' and security.fc_provider_tier_v1(q.provider_id) in (0, 1);  -- a tier 0 or 1 provider is never budget-blocked (brief §5.6)
 
 do $post$
 declare b record; v jsonb := security.consumer_api_check_v1();
