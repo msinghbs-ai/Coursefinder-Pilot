@@ -56,7 +56,7 @@ begin
   if position('''firecrawl'', ''calendar_search_query''' in d) = 0 or position('central.calendar_search_query''' in d) > 0 then
     raise exception 's1553 post-check: the function does not read firecrawl.calendar_search_query';
   end if;
-  if md5(d) <> 'S1553_TARGET_MD5' then raise exception 's1553 post-check: the live definition is not the repository definition (md5 %)', md5(d); end if;
+  if md5(d) <> '178b4fdb5e3b31fb32379906ee8bdff5' then raise exception 's1553 post-check: the live definition is not the repository definition (md5 %)', md5(d); end if;
   if (select value #>> '{}' from pipeline.platform_toolset_settings where toolset_key = 'firecrawl' and key = 'calendar_search_query') is null then
     raise exception 's1553 post-check: the Firecrawl setting is missing';
   end if;
