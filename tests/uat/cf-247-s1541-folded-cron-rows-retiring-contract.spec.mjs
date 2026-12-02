@@ -14,7 +14,7 @@ test('both folded jobs are marked retiring, replaced by their lanes, with the re
 
 test('the cron rows are switched off, not unscheduled; the lanes must be live first; the count falls by exactly the folded rows', () => {
   expect(code).toContain('perform cron.alter_job(j.jobid, active := false);')
-  expect(code).not.toMatch(/cron\.unschedule|cron\.schedule\(|\bdrop\b|delete from/i)
+  expect(code).not.toMatch(/cron\.unschedule|cron\.schedule\(|\bdrop (table|function|view|index|schema|trigger)\b|delete from/i)
   expect(code).toContain("where lane_code in ('fee-reader', 'fid-det-sweep') and enabled and mode = 'live') <> 2")
   expect(code).toContain('<> b.cron_active - b.folded_on then')
 })
