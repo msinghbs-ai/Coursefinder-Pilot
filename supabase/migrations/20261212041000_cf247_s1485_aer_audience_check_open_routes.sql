@@ -26,7 +26,7 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
   ('pipeline', 'entry.open_audience_words', 'AER: words that make a route open to every applicant',
    'A kept entry row whose quote names a domestic route word (entry.domestic_audience_words) is not counted as a domestic row stored for everyone when its quote also matches one of these patterns (an international route, or an equivalent qualification accepted).',
    'list', '["\\minternational\\M(?!\\s+baccalaureate)", "\\moverseas\\M", "\\mnon[- ]australian\\M", "\\mIELTS\\M", "\\mTOEFL\\M", "\\mPTE\\M", "student visa", "\\mor (an |any )?equivalent\\M"]'::jsonb,
-   null, null, null, null, 'AER', 'security.course_entry_read_check_v1 (audience)', 'CF-247 s1485 AER Priority 2 audience scoping (gridlock assessment v3)')
+   null, null, 'patterns', 937, 'Entry requirements', 'security.course_entry_read_check_v1 (audience)', 'CF-247 s1485 AER Priority 2 audience scoping (gridlock assessment v3)')
 on conflict do nothing;
 
 create or replace function security.course_entry_read_check_v1(p_rows jsonb, p_dropped jsonb)
