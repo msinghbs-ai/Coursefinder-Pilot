@@ -29,12 +29,15 @@ begin
 end $ed$;
 
 -- clear 1: the course already has a page that reads with its identity confirmed; the search candidate is stale
-with s as (
-  update pipeline.course_link_search x
-     set state = 'verified', bound_url = g.url, done_at = now()
-    from pipeline.coverage_course_pages g
-   where x.state = 'found' and g.course_id = x.course_id and g.status = 'bound' and g.read_status = 'read'
+-- rows held by a running job (the re-capture is updating pages now) are skipped, never waited for: they stay "found" and are listed by the post-check
+with pick as (
+  select x.course_id, g.url from pipeline.course_link_search x join pipeline.coverage_course_pages g on g.course_id = x.course_id
+   where x.state = 'found' and g.status = 'bound' and g.read_status = 'read'
      and g.identity_basis is not null and g.evidence_id is not null and g.url is distinct from x.bound_url
+   for update of x skip locked),
+s as (
+  update pipeline.course_link_search x set state = 'verified', bound_url = pick.url, done_at = now()
+    from pick where x.course_id = pick.course_id
   returning x.course_id)
 select count(*) from s;
 
@@ -44,7 +47,8 @@ select x.course_id, x.provider_id, g.url old_url, x.bound_url new_url, x.stage
   from pipeline.course_link_search x join pipeline.coverage_course_pages g on g.course_id = x.course_id
  where x.state = 'found' and x.bound_url is not null and g.url is distinct from x.bound_url and g.status = 'bound'
    and g.evidence_id is null and g.read_status in ('fetch_failed', 'blocked', 'robots_disallowed', 'not_html', 'too_thin')
-   and not security.page_refused_v1(x.course_id, x.bound_url);
+   and not security.page_refused_v1(x.course_id, x.bound_url)
+ for update of g skip locked;
 
 select security.course_link_bind_v1(r.course_id, r.provider_id, r.new_url, r.stage || '_search') from s1558_rebind r;
 
