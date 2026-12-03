@@ -10,6 +10,13 @@
 -- Retires: nothing.
 -- No cron, job or switch; nothing is activated by this change. Nothing dropped or deleted. Consumer APIs untouched.
 
+-- the immutable-row guard s1594 also defines (the same body; each migration stands on its own in the dry run)
+create or replace function security.mdg_immutable_trg_v1() returns trigger language plpgsql set search_path to '' as $g$
+begin
+  raise exception 'IMMUTABLE: % rows are never changed or removed', tg_table_name using errcode = '42501';
+end $g$;
+revoke all on function security.mdg_immutable_trg_v1() from public, anon, authenticated;
+
 -- 5.5 governed fee admission of a reader job
 create or replace function security.reader_job_admit_fees_governed_v1(p_job uuid, p_owner text default null)
 returns jsonb language plpgsql security definer set search_path to '' as $f$
