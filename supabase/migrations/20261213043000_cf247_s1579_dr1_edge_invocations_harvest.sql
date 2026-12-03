@@ -1,8 +1,7 @@
 -- CF-247 s1579 (S1-Build, 3 Dec 2026). DR-1 Step 2 a to c (Platform Admin direction 16:21 AEDT): durable leased work rows for edge work, run-id
 -- correlation and a response harvest every minute, with a per-function alert on runtime kills shown on the ops pulse.
 -- Replaces: pipeline.svc_pilot_submit_nonce (adds the x-run-id header and a durable pipeline.edge_invocations row with lease and attempt);
---           security.ops_pulse_refresh_v1 (one in-place addition: the edge_runtime section); the run_kind and source checks of
---           pipeline.process_run_outcomes (widened, in one statement each, to take edge invocations).
+--           security.ops_pulse_refresh_v1 (one in-place addition: the edge_runtime section).
 -- Retires: nothing (pipeline.edge_request_log, the 50,000-slot ring, is kept beside the durable rows). Only functions marked retry_on_kill
 --          (coverage-sweep) are retried; a pilot or temporary function never is, so no Firecrawl call is repeated by a retry it did not ask for.
 --
@@ -13,7 +12,9 @@
 --   minute) reads each answer before it is gone: 2xx completed (or failed when the body says ok false), 546 or "CPU Time exceeded" or
 --   WORKER_RESOURCE_LIMIT killed_by_runtime, 504 idle_timeout, other failed, and no answer past the lease killed_by_runtime (no item stays running
 --   past its lease, C35). A killed or idle call with a stored body and attempts left is retried after edge.retry_backoff_seconds, doubling; a body
---   carrying a one-time token is not retried (abandoned). Each outcome is written to process_run_outcomes (run_kind edge). A function with
+--   carrying a one-time token is not retried (abandoned). The outcome is kept on the durable row (process_run_outcomes keeps lane and rule runs; its
+--   run_kind check admits only those, and widening it is a drop and re-add, so that is a paste file, not this migration). The same job also runs
+--   security.process_outcomes_collect_v1 every minute, so lane and rule answers are read inside their ~6 h window. A function with
 --   edge.cpu_alert_count kills in the last hour raises a hard flag edge_runtime_killed (released when an hour passes clean).
 --   pipeline.edge_runtime_kills_v1 joins each kill to its lane or rule run by request id (C34).
 -- One job added (edge-response-harvest), catalogued (G1); active jobs 10 to 11 (cap 140). Nothing dropped or deleted.
@@ -93,9 +94,6 @@ begin
   return v_id;
 end $function$;
 
-alter table pipeline.process_run_outcomes drop constraint process_run_outcomes_run_kind_check, add constraint process_run_outcomes_run_kind_check check (run_kind = any (array['lane', 'rule', 'edge']));
-alter table pipeline.process_run_outcomes drop constraint process_run_outcomes_source_check, add constraint process_run_outcomes_source_check check (source = any (array['result', 'worker_response', 'missing', 'edge_harvest']));
-
 create or replace function security.edge_invocations_harvest_v1(p_limit int default 500) returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
 declare v_n int := 0; v_retry int := 0; v_raised int := 0; v_released int := 0; r record; v_max int; v_back int; f record;
@@ -118,12 +116,6 @@ begin
              else 'killed_by_runtime' end,
            detail = case when not r.got then 'no answer past the lease' else left(coalesce(r.error_msg, substring(r.content from 1 for 300)), 300) end
      where i.request_id = r.request_id;
-    insert into pipeline.process_run_outcomes (run_kind, run_id, code, started_at, request_id, http_status, source, examined, produced, produced_kind, held_by_reason, refused, failed, raw)
-    select 'edge', i.request_id, i.function_name || coalesce(':' || i.mode, ''), i.sent_at, i.request_id, i.http_status, 'edge_harvest',
-           (security.try_jsonb_v1(r.content)->>'examined')::numeric, 0, null, '{}'::jsonb, 0, case when i.state = 'completed' then 0 else 1 end,
-           jsonb_build_object('state', i.state, 'detail', i.detail, 'attempt', i.attempt, 'run_id', i.run_id)
-      from pipeline.edge_invocations i where i.request_id = r.request_id
-    on conflict (run_kind, run_id) do nothing;
     v_n := v_n + 1;
   end loop;
   -- 2 retries: a killed or idle call with a stored body and attempts left; a body with a one-time token is abandoned
