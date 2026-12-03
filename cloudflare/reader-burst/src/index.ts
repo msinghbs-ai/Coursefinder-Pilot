@@ -11,7 +11,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
-  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string };
+  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string };
 // s1575 (D8, Platform Admin 3 Dec 2026 14:36): asynchronous batch jobs. POST /jobs (signed manifest: job id, route, reader version, settings snapshot,
 // items with evidence id, content SHA-256 and a short-lived read-only signed storage URL for that one object) starts a job in the slot's Durable Object,
 // which runs it in chunks with alarms and checkpoints after every item; GET /jobs/<id> (signed) gives its status. Results go back through a signed
@@ -19,6 +19,7 @@ type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_B
 // internet and no credential: the Durable Object fetches the one signed object and hands the bytes over.
 
 const PORT = 8080;            // fixed: the container's internal server port
+const DELIVERY_TRIES = 20;    // fixed (s1586): a result callback is retried this many times (5 s apart) before the item is reported lost; a delivery guard
 const READY_TRIES = 30;       // fixed: readiness polls after start (each 1 s), a start guard, not an operational value
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const refuse = (code: number, error: string, rid = "") => Response.json({ ok: false, error, request_id: rid }, { status: code });
@@ -154,10 +155,13 @@ export class ReaderContainer extends DurableObject<Env> {
     return Response.json({ ok: true, job_id: id, state: j[0].state, active_ms: j[0].active_ms, items: c });
   }
 
-  private async readItem(m: any, it: any): Promise<{ evidence_id: string; status: string; output?: unknown; error?: string; wall_ms: number }> {
+  // s1586: every result names the evidence's content sha256 and the reader build, the parts of its identity the container knows
+  private ident(it: any): { sha256: string; reader_build: string } { return { sha256: String(it.sha256 || ""), reader_build: String(this.env.READER_BUILD || "unknown") } }
+
+  private async readItem(m: any, it: any): Promise<{ evidence_id: string; status: string; output?: unknown; error?: string; wall_ms: number; sha256?: string; reader_build?: string }> {
     const t0 = Date.now();
     const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
-    if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0 };
+    if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0, ...this.ident(it) };
     const bytes = await src.arrayBuffer();
     this.starting ??= this.ready(Number(this.env.IDLE_MS)).finally(() => { this.starting = null });
     await this.starting;
@@ -175,7 +179,7 @@ export class ReaderContainer extends DurableObject<Env> {
         body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
     }
     const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));
-    return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0 };
+    return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0, ...this.ident(it) };
   }
 
   async alarm(): Promise<void> {
@@ -189,12 +193,16 @@ export class ReaderContainer extends DurableObject<Env> {
       for (const d of due) {
         if (Date.now() - t0 > chunk) break;
         const it = m.items[d.idx];
-        const res = await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0 }));
-        try {
-          await this.callback("results", j.id, { results: [res] });
-          this.ctx.storage.sql.exec("update items set state = 'done' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every item
-        } catch {
-          this.ctx.storage.sql.exec("update items set tries = tries + 1, state = case when tries + 1 >= 3 then 'lost' else 'due' end where job = ? and idx = ?", j.id, d.idx);  // a lost callback leaves it due
+        const res = await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) }));
+        // s1586: durable acknowledgement. The item is checkpointed only when the platform's answer names it as held; a refused or lost callback
+        // leaves it due and the chunk is retried 5 s later (the platform records a resent item once). A job the platform no longer runs stops here.
+        const ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
+        if (ack?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); return }
+        if (ack?.ok === true && Array.isArray(ack.acked) && ack.acked.includes(it.evidence_id)) {
+          this.ctx.storage.sql.exec("update items set state = 'done' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every acknowledged item
+        } else {
+          this.ctx.storage.sql.exec("update items set tries = tries + 1, state = case when tries + 1 >= ? then 'lost' else 'due' end where job = ? and idx = ?", DELIVERY_TRIES, j.id, d.idx);
+          throw new Error("DELIVERY_RETRY");  // to the retry below: the next chunk starts in 5 s
         }
       }
       this.ctx.storage.sql.exec("update jobs set active_ms = active_ms + ? where id = ?", Date.now() - t0, j.id);

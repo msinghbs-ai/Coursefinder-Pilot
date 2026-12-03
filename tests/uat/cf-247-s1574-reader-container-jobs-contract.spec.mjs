@@ -24,8 +24,9 @@ test('the gate: route switches off, caps, yield breaker, slots by setting, claim
 })
 
 test('jobs: checkpoint after every item, a lost callback leaves the item due, a restart resumes, idempotent results', () => {
-  expect(GW).toContain('this.ctx.storage.sql.exec("update items set state = \'done\' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every item')
-  expect(GW).toContain("// a lost callback leaves it due")
+  // s1586: the checkpoint now waits for a durable acknowledgement (guarded in cf-247-s1586-reader-p0-contract.spec.mjs); a lost callback still leaves the item due
+  expect(GW).toContain('this.ctx.storage.sql.exec("update items set state = \'done\' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every acknowledged item')
+  expect(GW).toContain("a refused or lost callback\n        // leaves it due")
   expect(GW).toContain('if (known.length) return Response.json({ ok: true, job_id: m.job_id, state: known[0].state, repeat: true });  // idempotent per job id')
   expect(GW).toContain('await this.ctx.storage.setAlarm(Date.now() + 100); return')
   expect(SQL).toContain('on conflict (evidence_id, route, reader_version) do nothing;')
