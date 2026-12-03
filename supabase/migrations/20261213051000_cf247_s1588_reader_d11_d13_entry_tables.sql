@@ -12,7 +12,7 @@ do $pre$
 begin
   if md5(pg_get_functiondef('security.uni_adapter_mapping_check_v1(jsonb)'::regprocedure)) <> 'c0f86cd5fccd3155fb3d0af9f913e5bc' then
     raise exception 's1588 pre-check: uni_adapter_mapping_check_v1 is not the expected definition'; end if;
-  if md5(pg_get_functiondef('security.reader_job_open_v2(uuid,text,integer,text,text,text,text)'::regprocedure)) <> 'OPEN_V2_MD5' then
+  if md5(pg_get_functiondef('security.reader_job_open_v2(uuid,text,integer,text,text,text,text)'::regprocedure)) <> '82982b40d815f1f4d50e0c6b40c04ec9' then
     raise exception 's1588 pre-check: reader_job_open_v2 is not the expected definition (md5 %)',
       md5(pg_get_functiondef('security.reader_job_open_v2(uuid,text,integer,text,text,text,text)'::regprocedure)); end if;
   if to_regprocedure('public.svc_entry_matrix_record(uuid,jsonb,numeric,text)') is null then raise exception 's1588 pre-check: svc_entry_matrix_record is missing'; end if;
