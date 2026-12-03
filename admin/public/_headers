@@ -1,0 +1,17 @@
+# StudySearch Admin (s1700, D38): browser security headers, same rules as the current Admin (s810) and the Portal. Fixed safety rules, no operational value.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://fxcwkweaxjtknorudmwp.supabase.co wss://fxcwkweaxjtknorudmwp.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  X-Robots-Tag: noindex
+
+# Same cache rules as the Portal (s1203): the page is always re-checked after a deploy; hashed /assets/* are cached for a year. Fixed rules.
+/
+  Cache-Control: no-cache, must-revalidate
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
