@@ -31,14 +31,16 @@ export function rx(pattern: string | undefined | null, flags = "i"): RegExp | nu
 // s1581 (SS-Pilot finding, 3 Dec 17:55): one text preparation for the edge engine, the reader container and the pilot. A table row becomes one line
 // (its cells joined by single spaces, whatever block tags sit inside a cell); row breaks, paragraphs and list items keep their line breaks; a
 // markdown table row ("| a | b |") becomes "a b" and its rule line is dropped; ** emphasis is removed; entities are decoded.
-export const TEXT_PREP = "text-prep-v2"
+export const TEXT_PREP = "text-prep-v3"
 const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", quot: '"', "#39": "'", apos: "'", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "–", mdash: "—", lt: "<", gt: ">", dollar: "$", "#36": "$" }
 export function prepareText(htmlOrMd: string): string {
   const flat = (x: string) => x.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
   let s = String(htmlOrMd || "").replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ")
   s = s.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_m, row: string) => "\n" + flat(row) + "\n")
   s = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h[1-6]|section|article|table|ul|ol|dt|dd|header|footer|nav)>/gi, "\n").replace(/<[^>]+>/g, " ")
-  s = s.replace(/&(#?[a-z0-9]+);/gi, (m, e: string) => ENTITIES[e.toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCharCode(Number(e.slice(1))) : m))
+  s = s.replace(/&(#?[a-z0-9]+);/gi, (m, e: string) => ENTITIES[e.toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCodePoint(Number(e.slice(1))) : /^#x[0-9a-f]+$/i.test(e) ? String.fromCodePoint(parseInt(e.slice(2), 16)) : m))
+  // s1584: a non-breaking or other Unicode space is a space and a zero-width mark is nothing, so a mapping's "Session 1" matches "Session&nbsp;1"
+  s = s.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/g, " ").replace(/[\u200b-\u200d\u2060\ufeff]/g, "")
   s = s.split("\n").map((l) => /^\s*\|.*\|\s*$/.test(l) ? (/^\s*\|[\s:|-]+\|\s*$/.test(l) ? "" : l.replace(/\s*\|\s*/g, " ").trim()) : l).join("\n")
   return s.replace(/\*\*/g, "").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim()
 }
@@ -172,7 +174,8 @@ export function readIntakesV2(text: string, m: Mapping, year: number): { rows: I
     if (!re) { bad.push(p.kind); continue }
     for (const r of text.matchAll(re)) {
       const g = r.groups || {}
-      const campus = (g.campus ?? r[3] ?? "").trim()
+      // s1584: a pattern with named groups gives its campus only by name (a dated pattern's third group is the day, not a campus)
+      const campus = (r.groups ? (g.campus ?? "") : (r[3] ?? "")).trim()
       if (campus && skip.has(campus.toLowerCase())) continue
       if (campus && keep.size && !keep.has(campus.toLowerCase())) continue
       const y = Number(g.year ?? year)
