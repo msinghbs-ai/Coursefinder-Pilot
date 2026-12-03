@@ -64,7 +64,8 @@ jobs:
           live="$(scripts/ci/live-migration-head.sh)"
           echo "Live migration head: $live" | tee -a "$GITHUB_STEP_SUMMARY"
           mapfile -t LIST < <(git diff --no-renames --name-only --diff-filter=A "$BASE_SHA" "$HEAD_SHA" -- 'supabase/migrations/*.sql' | xargs -r -n1 basename | sort)
-          node scripts/ci/migration-preflight.mjs --base "$BASE_SHA" --live-head "$live" "${LIST[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          applied="$(scripts/ci/applied-versions.sh "${LIST[@]}")"  # s1591: parity files (applied live first, byte for byte)
+          node scripts/ci/migration-preflight.mjs --base "$BASE_SHA" --live-head "$live" --applied "$applied" "${LIST[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Dry run each new migration
         run: |
           set -euo pipefail
@@ -113,7 +114,8 @@ jobs:
           IFS=',' read -ra RAW <<< "$FILES_INPUT"; LIST=(); for r in "${RAW[@]}"; do LIST+=("$(echo "$r" | xargs)"); done
           live="$(scripts/ci/live-migration-head.sh)" || live=""
           echo "Live migration head: ${live:-unknown}" | tee -a "$GITHUB_STEP_SUMMARY"
-          if ! node scripts/ci/migration-preflight.mjs --base origin/main ${live:+--live-head "$live"} "${LIST[@]}" | tee -a "$GITHUB_STEP_SUMMARY"; then
+          applied="$(scripts/ci/applied-versions.sh "${LIST[@]}")" || applied=""  # s1591: parity files
+          if ! node scripts/ci/migration-preflight.mjs --base origin/main ${live:+--live-head "$live"} --applied "$applied" "${LIST[@]}" | tee -a "$GITHUB_STEP_SUMMARY"; then
             echo "::warning::Rehearsal pre-flight failed (see the summary); fix the file before its pull request"
             echo "REHEARSAL PRE-FLIGHT FAILED" >> "$GITHUB_STEP_SUMMARY"; exit 0
           fi

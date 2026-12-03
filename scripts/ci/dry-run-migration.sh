@@ -15,6 +15,13 @@ outside=$(perl -0777 -pe 's/(\$[A-Za-z_]*\$).*?\1//gs' "$f")
 if grep -nEi '^\s*(begin|commit|rollback|end)\s*;' <<< "$outside"; then echo "::error::Refused: $FILE ends or opens its own transaction"; exit 1; fi
 if grep -nEi '\bconcurrently\b' "$f"; then echo "::error::Refused: $FILE uses CONCURRENTLY, which cannot run in the dry run's transaction"; exit 1; fi
 if grep -q 'cf_dryrun' "$f"; then echo "::error::Refused: $FILE contains the dry run's marker"; exit 1; fi
+# s1591 (WP0 repo parity): a version already in the live history is not rehearsed: equal recorded statements pass as parity, a different file fails
+had=$(scripts/ci/applied-versions.sh "$FILE" | cut -d: -f2)
+if [ -n "$had" ]; then
+  want=$(md5sum < "$f" | cut -c1-32)
+  if [ "$had" = "$want" ]; then echo "::notice::$FILE is already applied live with the same md5 (${want:0:8}): repository parity, nothing to rehearse"; echo "$FILE: parity (already applied, md5 ${want:0:8})" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; exit 0; fi
+  echo "::error::$FILE is already applied (version ${FILE:0:14}) with a different md5 ($had, file $want)"; exit 1
+fi
 probe="${PROBE:-}"
 [ -n "$probe" ] || probe="'no probe'"
 # s980: the probe is a read-back, not part of the migration. It runs through EXECUTE inside its own block, so a mistake in it (a wrong name, a
