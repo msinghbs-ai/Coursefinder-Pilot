@@ -15,7 +15,7 @@ export function useControlState() {
         setS({ state: Object.fromEntries(rows.map(o => [o.name, o.state])), live: true })
       })
       // Not released yet: controls show. Released but failing: controls hide until it answers (never show a control the register can't vouch for).
-      .catch(e => { if (live) setS({ state: e?.kind === 'missing' ? null : {}, live: false }) })
+      .catch(e => { if (live) setS({ state: e?.kind === 'missing' ? null : 'unavailable', live: false }) })
     return () => { live = false }
   }, [])
   return s
