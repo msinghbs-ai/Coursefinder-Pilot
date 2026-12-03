@@ -33,11 +33,11 @@ test('4b: a run is governed, bounded and parks the university', () => {
 
 test('4b worker: stored capture first, every fetch reserved and settled once, a refused storage write fails the course (C31)', () => {
   expect(W).toContain('if (mode === "ondemand_engine") {')
-  expect(W).toContain('if (it.storage_path) { try { text = plainText(await readEvidenceCopy(c, String(it.storage_path))) }')
+  expect(W).toContain('if (it.storage_path) { try { raw = await readEvidenceCopy(c, String(it.storage_path)); text = plainText(raw) }')
   expect(W).toContain('await rpc("svc_spend_reserve_v1", {')
   expect(W).toContain('await rpc("svc_spend_settle_v1", { p_key: key, p_actual: used,')
   expect(W).toContain('if (up.error || upMd.error) { bump("failed:storage_refused"); continue }')
-  expect(W).toContain('if (String(it.course_code || "").toUpperCase() !== code) { bump("held:cricos_differs"); continue }')
+  expect(W).toContain('if (!codes.includes(code)) { bump("held:cricos_differs"); continue }')
 })
 
 test('4c: fee-schedule-etl reads its schedules from data; the code list is retired', () => {
@@ -88,8 +88,8 @@ test('the Murdoch trial certificate is scoped, deterministic, admit_fee only and
   expect(MAP).toContain("array['official_course_page'], array['admit_fee'], now(), now() + interval '6 hours'")
 })
 
-test('worker v1.0.91: the version and the regenerated prompt file agree; engine scrapes log as course_read with the run id', () => {
-  expect(W).toContain('const WORKER = "coverage-sweep-worker-v1.0.91";')
-  expect(JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8')).worker).toBe('coverage-sweep-worker-v1.0.91')
+test('worker v1.0.92: the version and the regenerated prompt file agree; engine scrapes log as course_read with the run id', () => {
+  expect(W).toContain('const WORKER = "coverage-sweep-worker-v1.0.92";')
+  expect(JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8')).worker).toBe('coverage-sweep-worker-v1.0.92')
   expect(W).toContain('{ use_case: "course_read", run_id: runId,')
 })
