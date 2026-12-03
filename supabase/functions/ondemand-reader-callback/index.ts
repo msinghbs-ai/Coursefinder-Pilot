@@ -1,4 +1,4 @@
-// ondemand-reader-callback (CF-247 s1574/s1575, S1-Build, 3 Dec 2026; Platform Admin direction 14:36 AEDT, decision D8: reader container batch jobs).
+// ondemand-reader-callback (CF-247 s1574/s1575/s1577, S1-Build, 3 Dec 2026; Platform Admin direction 14:36 AEDT, decision D8: reader container batch jobs).
 // 1. Platform call (POST with a one-time x-cf-run-nonce, from security.reader_job_dispatch_v1): {"action": "dispatch", route, evidence_ids, settings,
 //    reader_version, requested_by, reason}. The gate opens the job (public.svc_reader_job_open_v1: container on, ondemand route switches, caps, yield
 //    breaker, slot, resource claim); for each stored object one read-only signed URL is made (it expires on its own); the manifest is signed with
@@ -10,7 +10,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "ondemand-reader-callback-v1.0.0";
+const VERSION = "ondemand-reader-callback-v1.1.0";  // v1.1.0 (s1577, DR-1): submissions name their job id; items name their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -40,14 +40,18 @@ Deno.serve(async (req) => {
       const { data: items, error: ie } = await c.rpc("svc_reader_job_items_v1", { p_evidence: ids });
       if (ie) return j({ error: "ITEMS" }, 500);
       const settingsSha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(b.settings || {}))));
-      const { data: g, error: ge } = await c.rpc("svc_reader_job_open_v1", { p_route: String(b.route), p_items: (items || []).length, p_reader_version: String(b.reader_version),
-        p_settings_sha256: settingsSha, p_requested_by: String(b.requested_by), p_reason: String(b.reason) });
+      // s1577 (DR-1): a submission names its job id first (svc_ondemand_submit_v1); the open is idempotent per job id and has no gate but the kill switch
+      const openArgs = { p_route: String(b.route), p_items: (items || []).length, p_reader_version: String(b.reader_version),
+        p_settings_sha256: settingsSha, p_requested_by: String(b.requested_by), p_reason: String(b.reason) };
+      const { data: g, error: ge } = /^[0-9a-f-]{36}$/.test(String(b.job_id || ""))
+        ? await c.rpc("svc_reader_job_open_v2", { p_job: String(b.job_id), ...openArgs })
+        : await c.rpc("svc_reader_job_open_v1", openArgs);
       if (ge || g?.state !== "open") return j({ ok: false, refused: g?.refused || "GATE", workerVersion: VERSION }, 200);
       const signed = [];
       for (const it of items || []) {
         const s = await c.storage.from("evidence").createSignedUrl(String(it.storage_path), URL_TTL_S);
         if (s.error || !s.data?.signedUrl) continue;
-        signed.push({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, url: s.data.signedUrl });
+        signed.push({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, url: s.data.signedUrl });
       }
       const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha, items: signed });
       const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";

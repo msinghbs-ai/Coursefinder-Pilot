@@ -155,7 +155,8 @@ export class ReaderContainer extends DurableObject<Env> {
       const b64 = btoa(bin);
       const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
       r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
-        body: JSON.stringify({ mapping: m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
+        // s1577 (DR-1): a job may carry one mapping per university (settings.mappings, keyed by the item's provider_id)
+        body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
     }
     const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));
     return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0 };
