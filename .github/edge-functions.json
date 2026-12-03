@@ -55,6 +55,7 @@
     "layer1-register-etl": true,
     "layer2-provider-control": true,
     "layer3-provider-control": true,
+    "ondemand-crawl": false,
     "platform-environment-control": false,
     "prisms-au-etl": false,
     "provider-asset-access": true,

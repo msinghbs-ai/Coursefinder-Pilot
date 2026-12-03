@@ -30,7 +30,8 @@ function same(a: string, b: string): boolean {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (req.method !== "POST" || url.pathname !== "/process") return refuse(404, "NOT_FOUND");
+    // s1571: two signed routes: /process (stored PDF) and /fields-v1 (stored page capture read with a university mapping, domain ondemand)
+    if (req.method !== "POST" || !["/process", "/fields-v1"].includes(url.pathname)) return refuse(404, "NOT_FOUND");
     const rid = req.headers.get("x-ss-request-id") || "", ts = Number(req.headers.get("x-ss-ts") || 0), slot = req.headers.get("x-ss-slot") || "";
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
     if (!env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
@@ -44,7 +45,7 @@ export default {
     const body = await req.arrayBuffer();
     if (body.byteLength !== len || hex(await crypto.subtle.digest("SHA-256", body)) !== bodySha) return refuse(400, "BODY_HASH", rid);
     // only now is the slot's Durable Object (and so its container) reached
-    return env.READER_CONTAINER.getByName(slot).process(rid, body, req.headers.get("x-ss-source-sha256") || "", Number(env.MAX_PAGES), Number(env.IDLE_MS));
+    return env.READER_CONTAINER.getByName(slot).process(rid, body, req.headers.get("x-ss-source-sha256") || "", Number(env.MAX_PAGES), Number(env.IDLE_MS), url.pathname);
   },
 };
 
@@ -68,7 +69,7 @@ export class ReaderContainer extends DurableObject<Env> {
     throw new Error("CONTAINER_NOT_READY");
   }
 
-  async process(rid: string, body: ArrayBuffer, sourceSha: string, maxPages: number, idleMs: number): Promise<Response> {
+  async process(rid: string, body: ArrayBuffer, sourceSha: string, maxPages: number, idleMs: number, route = "/process"): Promise<Response> {
     if (!/^[0-9a-f]{64}$/.test(sourceSha)) return refuse(400, "SOURCE_HASH", rid);
     const seen = this.ctx.storage.sql.exec("select 1 from seen where rid = ?", rid).toArray();
     if (seen.length) return refuse(409, "REPLAYED", rid);
@@ -79,7 +80,7 @@ export class ReaderContainer extends DurableObject<Env> {
     try {
       this.starting ??= this.ready(idleMs).finally(() => { this.starting = null });
       await this.starting;
-      const r = await this.ctx.container!.getTcpPort(PORT).fetch("http://reader/process", {
+      const r = await this.ctx.container!.getTcpPort(PORT).fetch("http://reader" + (route === "/fields-v1" ? "/fields-v1" : "/process"), {
         method: "POST", body, headers: { "x-ss-request-id": rid, "x-ss-source-sha256": sourceSha, "x-ss-max-pages": String(maxPages) },
       });
       return new Response(r.body, { status: r.status, headers: { "content-type": "application/json" } });

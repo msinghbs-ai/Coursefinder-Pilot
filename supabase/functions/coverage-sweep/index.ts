@@ -24,6 +24,7 @@ import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-
 import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./entry-html-table.ts"; import { ENTRY_PDF_COLUMNS_READER, entryPdfColumnsRead } from "./entry-pdf-columns.ts";  // s1029: AER v2 HTML_TABLE proven-structure reader
 import { pdfGrids2 } from "./pdf-grid.ts";
+import { courseYears, plainText, readCricos, readFee } from "./ondemand.ts";  // s1569
 import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser, entryNonRequirementPatterns } from "./course-entry.ts";
 import { NATIVE_COURSE_VERSION, codeLineOf, entryLinkOf } from "./native-course.ts";  // s1501
 import { stripHiddenContent } from "./untrusted.ts";  // s1501
@@ -103,7 +104,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.89"; // v1.0.89 (3 Dec 2026, CF-247 s1549, S1-Build; overnight build Track W F6): the fee page reader takes a row's year from the row's own note (for example "*2026 fees"), which overrides the page or document heading year. Nothing else changes.
+const WORKER = "coverage-sweep-worker-v1.0.91"; // v1.0.91 (3 Dec 2026, CF-247 s1569, S1-Build; Platform Admin direction 13:15, Stage 4b): new mode ondemand_engine runs one bounded, self-chaining, metered and gated OnDemand engine call for one university: it confirms its dispatch receipt, reads each course's stored capture first ($0) with the university's qualified mapping (ondemand.ts: year-anchored patterns, C32), fetches a page only when no stored copy gives the fee and only after reserving its worst case (svc_spend_reserve_v1; settled once with the credits Firecrawl reports), stores a fetched page before reading it (a refused storage write fails that course, C31), heartbeats the run's fence, admits rows through svc_ondemand_admit_v1 (native GDAM writer, C26-C30) and finishes or chains through svc_ondemand_finish_v1. Other modes unchanged.
+// const WORKER = "coverage-sweep-worker-v1.0.89"; // v1.0.89 (3 Dec 2026, CF-247 s1549, S1-Build; overnight build Track W F6): the fee page reader takes a row's year from the row's own note (for example "*2026 fees"), which overrides the page or document heading year. Nothing else changes.
 // const WORKER = "coverage-sweep-worker-v1.0.88"; // v1.0.88 (3 Dec 2026, CF-247 s1545, S1-Build; overnight build Track W F2): the fee page reader answers an audience only when the row's own section states it; otherwise not_stated (schema enum international, domestic, not_stated), which the database holds as audience_unproven and never admits. Nothing else changes.
 // const WORKER = "coverage-sweep-worker-v1.0.87"; // v1.0.87 (2 Dec 2026, CF-247 s1540, S1-Build; capture-once retrofit R1+R2, Platform Admin decision 1A): new mode audience_stamp reads stored course-page copies and records the detected audience signal (international, domestic, toggle, mixed or none), its markers and the detector version beside its evidence row (pipeline.evidence_audience_signals, through svc_audience_stamp_record_v1). It fetches nothing, asks no model and admits nothing; a signal is never audience proof. Nothing else changes.
 // const WORKER = "coverage-sweep-worker-v1.0.86"; // v1.0.86 (2 Dec 2026, CF-247 s1485 and s1487, S2-Build; released by S1-Build at the Platform Admin's request 19:25 AEDT): (1) s1485 (AER Priority 2, PR-A): the course reader labels an all-audience row that names only a domestic school-leaver route (ATAR, VCE, VTAC, selection rank) as domestic and drops a kept cut-off statistic as domestic_route_statistic; the deterministic reader does not read median, lowest or highest offer ranks, cut-offs or adjustment factors as an entry minimum unless the sentence states one; (2) s1487 (PR-B): new read-only mode aer_quote_classify classifies each quote_not_on_page drop of a refused corrected read against the stored copy (on_page_text, ellipsis_in_order, removed_block, near_words, not_on_page); it writes nothing, asks no model and fetches nothing; nothing else changes.
@@ -4531,6 +4533,71 @@ async function handle(req: Request): Promise<Response> {
     // with a full-page screenshot; the page is kept (evidence bucket), the screenshot is kept (adapter-captures bucket) and
     // the page is shown as text blocks and page-data values. Propose: the pinned preferred model proposes the adapter from
     // the Platform Admin's marks and comments, and its output is worked out on the samples. Nothing is saved to the adapter.
+    if (mode === "ondemand_engine") {
+      // s1569: one engine call; everything it may do is bounded by the run (calls, credits) and this call's soft stop
+      const runId = String(body.run_id || ""), receipt = String(body.receipt_id || ""), token = String(body.token || "");
+      const conf: any = await rpc("svc_mdg_dispatch_confirm_v1", { p_receipt: receipt, p_token: token }).catch((e) => ({ ok: false, code: String(e?.message || e) }));
+      if (!conf?.ok) return j({ ok: false, mode, error: conf?.code || "receipt", worker: WORKER }, 409);
+      const WORST = wsNum("ondemand.scrape_worst_credits", 5);  // the reservation per page fetch (stealth proxy worst case)
+      const tally: Record<string, number> = {};
+      const bump = (k: string, n = 1) => { tally[k] = (tally[k] || 0) + n };
+      let more = false, err: string | null = null, examined = 0;
+      try {
+        while (Date.now() - t0 < SOFT_STOP_MS) {
+          const nx: any = await rpc("svc_ondemand_next_v1", { p_run: runId, p_token: token, p_limit: wsNum("ondemand.batch", 20) });
+          const items: any[] = Array.isArray(nx?.items) ? nx.items : [];
+          if (!items.length) { more = false; break }
+          more = true;
+          await rpc("svc_ondemand_heartbeat_v1", { p_run: runId, p_token: token });
+          const rows: any[] = []; let credits = 0; let last: string | null = null; let stopped = false;
+          for (const it of items) {
+            if (Date.now() - t0 > SOFT_STOP_MS) { stopped = true; break }
+            last = String(it.course_id); examined++;
+            if (!it.fenced) { bump("held:fenced_out"); continue }
+            let text = "", from = "stored";
+            if (it.storage_path) { try { text = plainText(await readEvidenceCopy(c, String(it.storage_path))) } catch { text = "" } }
+            let fee = text ? readFee(text, nx.mapping, Number(nx.fee_year)) : null;
+            if (!fee && it.url && fc?.secret && Number(nx.credits_left) - credits >= WORST) {
+              const key = `ondemand:${runId}:${it.course_id}`;
+              const rs: any = await rpc("svc_spend_reserve_v1", { p_key: key, p_units: WORST, p_purpose: "ondemand_engine", p_provider_id: nx.provider_id, p_url: String(it.url),
+                                                                 p_on_demand_request: nx.request_id, p_owner: `ondemand:${runId}` });
+              if (rs?.reserved && !rs?.repeat) {
+                const sc = await fcx.scrape({ proxy: FC_PROXY, url: String(it.url), formats: ["rawHtml", "markdown"], onlyMainContent: false, waitFor: 3000, timeout: 60000 },
+                                            { use_case: "course_read", run_id: runId, provider_id: nx.provider_id, course_id: it.course_id, url: String(it.url), fresh: true }, { timeoutMs: 90000, estimate: WORST });  // fixed: API time-out
+                const used = sc.rec?.credits_used ?? null;
+                await rpc("svc_spend_settle_v1", { p_key: key, p_actual: used, p_outcome: sc.html ? "page" : String(sc.rec?.error || "no page").slice(0, 150) });
+                credits += used ?? WORST; bump("fetched");
+                if (sc.html) {
+                  // capture once: stored before it is read; a refused storage write fails this course's step (C31)
+                  const path = `layer2/AU/ondemand/${nx.provider_id}/${runId}/${it.course_id}.html.gz`;
+                  const up = await c.storage.from("evidence").upload(path, await gzip(sc.html), { contentType: "application/gzip", upsert: true });
+                  const upMd = sc.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(sc.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
+                  if (up.error || upMd.error) { bump("failed:storage_refused"); continue }
+                  text = plainText(sc.html); from = "fetched:" + path;
+                  fee = readFee(text, nx.mapping, Number(nx.fee_year));
+                } else bump("held:no_page");
+              } else bump("held:spend_" + String(rs?.refusal || (rs?.repeat ? "repeat" : "refused")));
+            }
+            if (!fee) { bump(text ? "held:no_fee_block" : "held:no_stored_copy"); continue }
+            const code = readCricos(text, nx.mapping);
+            if (!code) { bump("held:no_cricos_on_page"); continue }
+            if (String(it.course_code || "").toUpperCase() !== code) { bump("held:cricos_differs"); continue }
+            const period = String(nx.mapping?.fee?.period || "year");
+            rows.push({ course_id: it.course_id, fee_year: Number(nx.fee_year), amount: fee.amount, period, course_years: courseYears(it.duration_value, it.duration_unit),
+                        periods_per_year: nx.mapping?.fee?.periods_per_year ?? null, currency_code: "AUD", source_id: nx.source_id,
+                        evidence_id: from === "stored" ? it.evidence_id : null, row_text: fee.quote,
+                        source_fee_key: `${code.toLowerCase()}:international:${nx.fee_year}:${period}:page`,
+                        notes: `OnDemand engine run ${runId}: ${from === "stored" ? "stored capture" : from}; quote: ${fee.quote}`.slice(0, 900) });
+          }
+          const ad: any = await rpc("svc_ondemand_admit_v1", { p_run: runId, p_token: token, p_rows: rows, p_cursor: last, p_credits: credits, p_counts: tally });
+          for (const k of Object.keys(tally)) delete tally[k];
+          if (ad?.counts) for (const [k, n] of Object.entries(ad.counts)) bump("admit:" + k, Number(n) || 0);
+          if (stopped || Number(nx.credits_left) - credits <= 0) break;
+        }
+      } catch (e) { err = String((e as Error)?.message || e).slice(0, 300) }
+      const fin: any = await rpc("svc_ondemand_finish_v1", { p_run: runId, p_token: token, p_more: more, p_error: err }).catch((e) => ({ error: String(e?.message || e) }));
+      return j({ ok: !err, mode, run_id: runId, examined, more, finish: fin, error: err, worker: WORKER });
+    }
     if (mode === "adapter_capture") {
       if (!fc?.secret) return j({ error: "no Firecrawl key", worker: WORKER }, 500);
       const dr = await rpc("svc_adapter_draft_get", { p_draft_id: String(body.draft_id || "") });

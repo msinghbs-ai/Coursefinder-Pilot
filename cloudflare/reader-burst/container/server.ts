@@ -7,6 +7,7 @@
 import { getDocumentProxy, getResolvedPDFJS } from "npm:unpdf@0.12.1";
 import { pdfPages, pdfTables, PDF_METHOD } from "./reader/pdf.ts";
 import { clipRunningFooter, entryTablePageScope } from "./reader/entry-pdf-scope.ts";
+import { plainText, readCricos, readFee, readIntakes } from "./reader/ondemand.ts";  // s1571: the OnDemand readers, copied byte for byte
 
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -23,6 +24,22 @@ async function gunzipCapped(b: Uint8Array): Promise<Uint8Array> {
 Deno.serve({ port: 8080 }, async (req) => {
   const url = new URL(req.url);
   if (req.method === "GET" && url.pathname === "/health") return out(200, { ok: true, method: PDF_METHOD });
+  // s1571 (OnDemand engine, domain ondemand): /fields-v1 reads one stored page capture (gzip HTML or markdown) with a university's mapping and returns
+  // the fee, CRICOS code and intakes the mapping's year-anchored patterns find. Body: {"mapping": {...}, "fee_year": 2027, "capture": "<base64 gzip>"};
+  // x-ss-source-sha256 is the SHA-256 of the inflated capture. It fetches nothing and writes nothing.
+  if (req.method === "POST" && url.pathname === "/fields-v1") {
+    const rid = req.headers.get("x-ss-request-id") || "", want = req.headers.get("x-ss-source-sha256") || "";
+    try {
+      const j = await req.json();
+      const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
+      const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
+      if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
+      const text = plainText(new TextDecoder().decode(raw)), year = Number(j.fee_year);
+      return out(200, { ok: true, request_id: rid, fee: readFee(text, j.mapping || {}, year), cricos: readCricos(text, j.mapping || {}), intakes: readIntakes(text, j.mapping || {}, year) });
+    } catch (e) {
+      return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
+    }
+  }
   if (req.method !== "POST" || url.pathname !== "/process") return out(404, { ok: false, error: "NOT_FOUND" });
   const rid = req.headers.get("x-ss-request-id") || "", want = req.headers.get("x-ss-source-sha256") || "", maxPages = Number(req.headers.get("x-ss-max-pages") || 0);
   const t0 = performance.now();

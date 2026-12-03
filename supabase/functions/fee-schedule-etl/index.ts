@@ -9,7 +9,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.6";
+const VERSION = "fee-schedule-etl-v0.9.7";
 // v0.9.6 (s1510, Platform Admin 1 Dec 2026 17:00 AEDT): mode capture stores a registered schedule as evidence only (one plain read, robots.txt respected,
 // $0, no Firecrawl), with its SHA-256 and page count; no fee is read or written. A schedule registered captureOnly (TAFE NSW 2027 higher education, 30
 // March 2026, 19 pages, per-subject tables) is refused by dry_run and apply until its extraction is registered.
@@ -40,41 +40,20 @@ const VERSION = "fee-schedule-etl-v0.9.6";
 // v0.2.0: dry_run — parse a registered schedule and compare it with the catalogue (svc_fee_schedule_preview).
 // Parser rule (all registered schedules): a row holding exactly one CRICOS course code; the fee is the first
 // whole-dollar amount after that code (the annual fee for one full-time year); the title is the first cell.
-const SCHEDULES: Record<string, { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[]; captureOnly?: boolean }> = {
-  federation_2026_commencing: { provider_cricos: "00103D", fee_year: 2026, basis: "annual",
-    url: "https://federation.edu.au/__data/assets/pdf_file/0006/630951/2026_HEd_Intl_Tuition_Fee_Schedule_Commencing.pdf",
-    label: "Federation University 2026 commencing international tuition fee schedule (annual fee, 1 EFTSL)" },
-  wsu_ug_2027: { provider_cricos: "00917K", fee_year: 2027, basis: "annual",
-    url: "https://www.westernsydney.edu.au/content/dam/digital/pdf/international/ug-intl-fees-2027.pdf",
-    label: "Western Sydney University 2027 undergraduate international tuition fees (annual)" },
-  cdu_2026: { provider_cricos: "00300K", fee_year: 2026, basis: "annual",
-    url: "https://www.cdu.edu.au/files/2025-08/2026-he-international-annual-tuition-fees.pdf",
-    label: "Charles Darwin University 2026 higher education international annual tuition fees" },
-  swinburne_ug_2027: { provider_cricos: "00111D", fee_year: 2027, basis: "annual",
-    url: "https://www.swinburne.edu.au/downloads/Undergraduate-Course-Fees-2027-International.pdf",
-    label: "Swinburne University of Technology 2027 international undergraduate course fees (per year)" },
-  swinburne_pg_2027: { provider_cricos: "00111D", fee_year: 2027, basis: "annual",
-    url: "https://www.swinburne.edu.au/downloads/Postgraduate-Course-Fees-2027-International.pdf",
-    label: "Swinburne University of Technology 2027 international postgraduate course fees (per year)" },
-  wsu_pg_2027: { provider_cricos: "00917K", fee_year: 2027, basis: "annual",
-    url: "https://www.westernsydney.edu.au/content/dam/digital/pdf/international/pg-intl-fees-2027.pdf",
-    label: "Western Sydney University 2027 postgraduate international tuition fees (annual)" },
-  // s1396: one course only (PC-20261130-GDAM-UNBLOCK): Master of Health Management H756, CRICOS 114205F
-  deakin_2027_course_guide: { provider_cricos: "00113B", fee_year: 2027, basis: "annual", codes: ["114205F"],
-    url: "https://www.deakin.edu.au/__data/assets/pdf_file/0034/274669/deakin-international-course-guide.pdf",
-    label: "Deakin University 2027 International Course Guide (course tables: FEE 2027 annual cost)" },
-  // s1327: HTML schedules (scoped exception, Platform Admin 28 Nov 2026 06:54)
-  une_2027: { provider_cricos: "00003G", fee_year: 2027, basis: "annual", format: "html", header: /\bCRICOS\b.*\bFee\b/i, bareAmounts: true,
-    url: "https://www.une.edu.au/international/fees-and-scholarships/course-fees-2027",
-    label: "University of New England 2027 international course fees (annual: two full-time trimesters)" },
-  tafeqld_he_2027: { provider_cricos: "03020E", fee_year: 2027, basis: "annual", format: "html", header: /Cost \(annual indicative\)/i,
-    url: "https://tafeqld.edu.au/international/courses/international-pricelist",
-    label: "TAFE Queensland 2027 international higher education fees (annual indicative)" },
-  // s1510: capture only (no extraction registered): per-subject tables, domestic and international columns, course totals "Indicative Course Tuition Fees"
-  tafensw_he_2027: { provider_cricos: "00591E", fee_year: 2027, basis: "annual", captureOnly: true,
-    url: "https://cd.tafensw.edu.au/api/-/media/Files/PDFs/Fees/Higher-Education-Tuition-Fees-2027.pdf",
-    label: "TAFE NSW 2027 higher education tuition fee schedule (30 March 2026, 19 pages; capture only)" },
-};
+// v0.9.7 (3 Dec 2026, CF-247 s1570, S1-Build; Platform Admin direction 13:15, Stage 4c): the registered schedules are data
+// (pipeline.fee_schedule_registrations, read per request through public.svc_fee_schedule_registrations_v1); the list once written here is retired.
+// A registration's header pattern is stored as text and compiled here; a held registration is not handed over, so it cannot run.
+type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[]; captureOnly?: boolean };
+let SCHEDULES: Record<string, Schedule> = {};
+function schedulesFrom(rows: Record<string, any> | null): Record<string, Schedule> {
+  const out: Record<string, Schedule> = {};
+  for (const [k, v] of Object.entries(rows || {})) {
+    out[k] = { provider_cricos: String(v.provider_cricos), url: String(v.url), fee_year: Number(v.fee_year), basis: String(v.basis), label: String(v.label),
+               ...(v.format === "html" ? { format: "html" as const } : {}), ...(v.header ? { header: new RegExp(String(v.header), "i") } : {}),
+               ...(v.bareAmounts ? { bareAmounts: true } : {}), ...(Array.isArray(v.codes) ? { codes: v.codes.map(String) } : {}), ...(v.captureOnly ? { captureOnly: true } : {}) };
+  }
+  return out;
+}
 const ENGLISH_TABLES: Record<string, { provider_cricos: string; table1: string; table3: string; label: string }> = {
   uq_elp: { provider_cricos: "00025B", label: "The University of Queensland ELP Admission Procedure Table 1 and Table 3",
     table1: "https://policies.uq.edu.au/download.php?associated=1&id=170", table3: "https://policies.uq.edu.au/download.php?associated=1&id=172" },
@@ -170,6 +149,7 @@ Deno.serve(async (req) => {
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = t(body.mode || "inspect");
+    { const { data: reg, error: re } = await c.rpc("svc_fee_schedule_registrations_v1", {}); if (re) throw Error("schedule register: " + re.message); SCHEDULES = schedulesFrom(reg) }  // s1570
     // s1510: store a registered schedule as evidence only: one plain read (robots.txt respected, $0, no Firecrawl), no fee read or written
     if (mode === "capture") {
       const sc = SCHEDULES[t(body.schedule)];

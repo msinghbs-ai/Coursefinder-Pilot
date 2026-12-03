@@ -14,6 +14,6 @@ test('the reader takes the row year from the row note, which overrides the headi
 test('the worker version moves to v1.0.89 and the prompt file is regenerated from the source', () => {
   expect(IX).toContain('const WORKER = "coverage-sweep-worker-v1.0.89";')
   const P = JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8'))
-  expect(P.worker).toBe('coverage-sweep-worker-v1.0.89')
+  expect(P.worker).toMatch(/^coverage-sweep-worker-v1\.0\.(89|9[0-9])$/)  // s1569: the newest bump pins the exact version
   expect(JSON.stringify(P)).toContain('overrides the year of the page or document heading')
 })
