@@ -52,7 +52,7 @@ test('the reader Worker: isolated, signature checked before any container starts
 
 test('the container reuses the existing reader modules byte for byte, is offline and writes nothing', () => {
   const df = rb('container/Dockerfile'), srv = rb('container/server.ts')
-  expect(df).toContain('COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts ./reader/')
+  expect(df).toContain('COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts supabase/functions/coverage-sweep/ondemand.ts ./reader/')
   expect(df).toMatch(/^FROM --platform=linux\/amd64 denoland\/deno:debian-\d+\.\d+\.\d+$/m)
   expect(df).toContain('USER deno')
   expect(df).toContain('--cached-only')

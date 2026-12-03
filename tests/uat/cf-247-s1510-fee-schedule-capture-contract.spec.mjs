@@ -8,13 +8,13 @@ const SQL = fs.readFileSync('supabase/migrations/20261210111000_cf247_s1510_fee_
 const cap = W.slice(W.indexOf('if (mode === "capture") {'), W.indexOf('if (mode === "dry_run" || mode === "apply") {'))
 
 test('s1510: capture reads once, respects robots.txt, never spends and never writes fees', () => {
-  expect(W).toContain('const VERSION = "fee-schedule-etl-v0.9.6";')
+  expect(W).toContain('const VERSION = "fee-schedule-etl-v0.9.7";')
   expect(cap).toContain('if (robotsDisallows(rb, su.pathname + su.search)) throw Error("robots.txt disallows the schedule; nothing captured");')
   expect(cap).not.toMatch(/fcClient|svc_fc_spend|firecrawl/i)
   expect(cap).not.toMatch(/svc_fee_schedule_apply|svc_fee_schedule_preview/)
   expect(cap).toContain('c.rpc("svc_fee_schedule_capture_v1"')
   expect(W).toContain('if (sc.captureOnly) throw Error("capture only: no extraction is registered for this schedule; use mode capture");')
-  expect(W).toContain('url: "https://cd.tafensw.edu.au/api/-/media/Files/PDFs/Fees/Higher-Education-Tuition-Fees-2027.pdf",')
+  expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8')).toContain("('tafensw_he_2027', '00591E', 'https://cd.tafensw.edu.au/api/-/media/Files/PDFs/Fees/Higher-Education-Tuition-Fees-2027.pdf', 2027, 'annual',")  // s1570
 })
 
 test('s1510: the capture is registered as evidence only', () => {

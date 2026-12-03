@@ -6,11 +6,11 @@ const w = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8'
 const m = fs.readFileSync('supabase/migrations/20261202005000_cf247_s1396_deakin_2027_fee_schedule.sql', 'utf8')
 
 test('the Deakin schedule is registered for 114205F only, on the official host', () => {
-  expect(w).toContain('const VERSION = "fee-schedule-etl-v0.9.6";')
-  expect(w).toContain('deakin_2027_course_guide: { provider_cricos: "00113B", fee_year: 2027, basis: "annual", codes: ["114205F"],')
-  expect(w).toContain('url: "https://www.deakin.edu.au/__data/assets/pdf_file/0034/274669/deakin-international-course-guide.pdf",')
+  expect(w).toContain('const VERSION = "fee-schedule-etl-v0.9.7";')
+  expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8')).toContain("('deakin_2027_course_guide', '00113B', 'https://www.deakin.edu.au/__data/assets/pdf_file/0034/274669/deakin-international-course-guide.pdf', 2027, 'annual',")  // s1570: the register is data
+  expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8')).toContain("null, null, false, array['114205F'], false")
   expect(w).toContain('"deakin.edu.au", "tafensw.edu.au"];')  // s1510: tafensw (capture only) follows deakin
-  expect(w.match(/codes: \[/g)).toHaveLength(1)
+  expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8').match(/array\['/g)).toHaveLength(1)  // s1570: the register rows
 })
 
 test('a run naming another code is refused; a run naming none reads the registered code only', () => {
