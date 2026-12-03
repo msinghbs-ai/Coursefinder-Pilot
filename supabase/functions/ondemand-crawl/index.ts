@@ -37,7 +37,7 @@ async function gzip(s: string) {
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get("x-run-id"), fn: "ondemand-crawl" }));  // s1579 (DR-1): x-run-id first, so a runtime kill (546) joins to its run
   if (req.method !== "POST") return j({ error: "POST_REQUIRED", workerVersion: VERSION }, 405);
   const c = svc();
   const raw = new Uint8Array(await req.arrayBuffer());

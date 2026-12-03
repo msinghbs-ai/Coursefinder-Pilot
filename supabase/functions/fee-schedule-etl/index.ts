@@ -140,7 +140,7 @@ async function pdfRows(bytes: Uint8Array, maxPages: number) {
   return { numPages: pdf.numPages, pages };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get("x-run-id"), fn: "fee-schedule-etl" }));  // s1579 (DR-1): x-run-id first, so a runtime kill (546) joins to its run
   if (req.method !== "POST") return j({ error: "POST required", workerVersion: VERSION }, 405);
   const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   try {
