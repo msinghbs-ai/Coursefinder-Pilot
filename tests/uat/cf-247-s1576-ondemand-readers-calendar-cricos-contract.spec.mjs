@@ -1,0 +1,31 @@
+// Guards: CF-247 s1576 (D8 acceptance finding, Platform Admin direction 3 Dec 2026 14:36 AEDT): calendar-v1 reads week-grid calendars that print the date
+// before the period ("22-Feb-2027 Semester 1 Week 1", Murdoch 2027), and fields-v1 reads a course's CRICOS code the same way as the OnDemand engine
+// (readCricosCodes: mapping pattern, cricos meta tag, label window), so the container and the edge engine agree.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+test('calendar-v1.1.0 reads the Murdoch 2027 week grid to the five period starts', async () => {
+  const cal = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand-calendar.ts').href)
+  expect(cal.CALENDAR_V1).toBe('calendar-v1.1.0')
+  const t = ['22-Feb-2027 Semester 1 Week 1 Week 7 Week 8', '26-Jul-2027 Semester 2 Week 1 Assessment', '11-Jan-2027 Week 8 Trimester 1 Week 1',
+    '03-May-2027 Week 11 Trimester 2 Week 1 May Trimester (TM) Week 1', '23-Aug-2027 Week 5 Trimester 3 Week 1 September', '01-Mar-2027 Week 2 Semester 1 Week 2'].join('\n')
+  expect(cal.readCalendar(t, 2027, []).map((x) => [x.period, x.date])).toEqual([
+    ['Semester 1', '2027-02-22'], ['Semester 2', '2027-07-26'], ['Trimester 1', '2027-01-11'], ['Trimester 2', '2027-05-03'], ['Trimester 3', '2027-08-23']])
+  // the earlier form still reads
+  expect(cal.readCalendar('Semester 1 commences Monday 22 February 2027', 2027, [])).toEqual([
+    { period: 'Semester 1', campus: null, date: '2027-02-22', quote: 'Semester 1 commences Monday 22 February 2027' }])
+  // a date of another year is never read (C32)
+  expect(cal.readCalendar('22-Feb-2026 Semester 1 Week 1', 2027, [])).toEqual([])
+})
+
+test('fields-v1 reads the CRICOS code as the engine does, from the page markup too', async () => {
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  const m = { patterns: { cricos: 'CRICOS code[^0-9]{0,40}([0-9]{6}[A-Za-z])' } }
+  const raw = '<meta name="cricos" content="119111E"><dt>CRICOS code <span title="The Commonwealth Register of Institutions and Courses for Overseas Students">i</span></dt><dd>119111E</dd>'
+  const f = od.readFields(od.plainText(raw), m, 2027, null, raw)
+  expect(f.cricos).toBe('119111E')
+  expect(f.cricos_codes).toEqual(['119111E'])
+  const S = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
+  expect(S).toContain('...readFields(text, j.mapping || {}, year, j.url || null, page)')
+})
