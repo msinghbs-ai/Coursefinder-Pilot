@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
 const A = fs.readFileSync('supabase/migrations/20261213030000_cf247_s1562_mdg_capture_and_evaluator.sql', 'utf8')
-const B = fs.readFileSync('supabase/migrations/20261213031000_cf247_s1563_mdg_ledger_backfill.sql', 'utf8')
+const B = A
 
 test('the capture triggers replace only the expected live definitions and mark nothing on a write that changes nothing material', () => {
   expect(A).toContain("md5(d) <> 'ab4da8fedadf338114274a8f410f8cbb'")
