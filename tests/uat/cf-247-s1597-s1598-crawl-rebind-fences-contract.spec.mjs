@@ -29,6 +29,13 @@ test('D34: six fence triggers on the AER, scholarship and description tables; st
   expect(B).toContain("create or replace function security.mdg_governed_begin_v2")
 })
 
+test('D35: VU 02475D renamed by display name only; nothing deleted or merged', () => {
+  const C = fs.readFileSync('supabase/migrations/20261213064000_cf247_s1599_d35_vu_02475d_display_name.sql', 'utf8')
+  expect(C).toContain("display_name = 'Victoria University (Sydney and Brisbane)'")
+  expect(C).not.toMatch(/canonical_name\s*=/)
+  expect(C).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
+})
+
 test('neither migration drops, deletes, schedules or touches the consumer API', () => {
   for (const m of [A, B]) {
     expect(m).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
