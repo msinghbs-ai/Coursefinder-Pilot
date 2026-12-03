@@ -21,6 +21,7 @@ create or replace function security.mdg_fee_scope_v3(p_fee_type text, p_audience
 language sql immutable set search_path = '' as $fn$
   select jsonb_build_object('v', 3, 'fee_type', p_fee_type, 'audience', p_audience, 'fee_year', p_year);
 $fn$;
+revoke all on function security.mdg_fee_scope_v3(text, text, integer) from public, anon, authenticated;
 comment on function security.mdg_fee_scope_v3(text, text, integer) is 'CF-247 s1562: fee completeness scope v3 (fee type, audience, fee year); amount, currency and basis are the field bits.';
 
 -- 2. masks, computed one way for the evaluator; the backfill computes the same set-based and the equality fixture compares them
@@ -45,6 +46,7 @@ begin
                                                                         and r.field_code in ('provider_current_tuition', 'provider_current_tuition_validation')) then 7 else 0 end;
   return next;
 end $fn$;
+revoke all on function security.mdg_fee_masks_v3(uuid, text, text, integer) from public, anon, authenticated;
 comment on function security.mdg_fee_masks_v3(uuid, text, text, integer) is 'CF-247 s1562: fee completeness masks for one scope v3 key (bits: amount 1, currency 2, basis 4) from the canonical rows, locks and Layer 4.';
 
 create or replace function security.mdg_intake_masks_v1(p_course uuid)
@@ -64,6 +66,7 @@ begin
   l4 := case when exists (select 1 from pipeline.layer4_review_items r where r.entity_id = p_course and r.status = 'pending' and r.field_code like '%intake%') then 3 else 0 end;
   return next;
 end $fn$;
+revoke all on function security.mdg_intake_masks_v1(uuid) from public, anon, authenticated;
 comment on function security.mdg_intake_masks_v1(uuid) is 'CF-247 s1562: intake completeness masks for one course (bits: intake label 1, future start date 2) from the canonical rows, locks and Layer 4.';
 
 -- 3. settle v2: same revision CAS as v1, and sets ready, locked and Layer 4 masks
@@ -262,6 +265,7 @@ begin
                                             'source:' || new.evidence_id::text);
   return null;
 end $fn$;
+revoke all on function security.mdg_source_capture_trg_v1() from public, anon, authenticated;
 comment on function security.mdg_source_capture_trg_v1() is 'CF-247 s1562: new stored evidence on a bound course page marks the course''s next-year international tuition and its intakes dirty (two bounded upserts).';
 create or replace trigger coverage_course_pages_mdg_source after update of evidence_id on pipeline.coverage_course_pages
   for each row execute function security.mdg_source_capture_trg_v1();
