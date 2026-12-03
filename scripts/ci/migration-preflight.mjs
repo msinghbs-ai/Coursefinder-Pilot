@@ -15,16 +15,18 @@
 //      or "alter table ... drop"; the Platform Admin pastes those). Pilot #1604 passed the dry run and was refused at deploy for this.
 // Prints one line per finding; exits 1 when any check fails, 0 otherwise ("no new migrations" is a pass).
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
+import fs from 'node:fs'
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 const DIR = 'supabase/migrations';
 const NAME = /^(\d{14})_[a-z0-9_]+\.sql$/;
 const args = process.argv.slice(2);
-let base = null, liveHead = null; const files = [];
+let base = null, liveHead = null, applied = ''; const files = [];  // s1591: --applied <version:md5,...> from scripts/ci/applied-versions.sh
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--base') base = args[++i];
   else if (args[i] === '--live-head') liveHead = args[++i];
+  else if (args[i] === '--applied') applied = args[++i] || '';
   else files.push(path.basename(args[i]));
 }
 if (!base) { console.error('migration-preflight: --base <git ref> is required'); process.exit(2); }
@@ -39,6 +41,10 @@ const newSet = new Set(list);
 const baseMax = baseFiles.filter((f) => !newSet.has(f)).map((f) => f.slice(0, 14)).sort().pop() || '0';
 const floor = [baseMax, liveHead && /^\d{14}$/.test(liveHead) ? liveHead : '0'].sort().pop();
 const problems = []; const seen = new Map();
+// s1591 (WP0 repo parity): a migration already applied live whose recorded statements equal the file byte for byte is a parity file: it is not
+// above the head by nature, and the deploy skips it (UR-13). A different file under an applied version is refused.
+const appliedMd5 = new Map(applied.split(',').filter(Boolean).map((x) => x.split(':')));
+const parity = []
 for (const f of [...list].sort()) {
   const m = NAME.exec(f);
   if (!m) { problems.push(`${f}: name is not <14 digits>_<lower_snake>.sql`); continue; }
@@ -47,6 +53,11 @@ for (const f of [...list].sort()) {
   const v = m[1];
   if (seen.has(v)) problems.push(`${f}: version ${v} is also used by ${seen.get(v)}`);
   seen.set(v, f);
+  if (appliedMd5.has(v)) {
+    const md5 = crypto.createHash('md5').update(fs.readFileSync(p)).digest('hex')
+    if (md5 === appliedMd5.get(v)) { parity.push(f); continue }
+    problems.push(`${f}: version ${v} is already applied live with a different md5 (${appliedMd5.get(v)}, file ${md5}); keep the applied file and issue a new migration`); continue
+  }
   if (v <= floor) problems.push(`${f}: version ${v} is not above the head ${floor} (main ${baseMax}${liveHead ? `, live ${liveHead}` : ''}); renumber it`);
   const sql = fs.readFileSync(p, 'utf8');
   if (!/Replaces:/.test(sql) || !/Retires:/.test(sql)) problems.push(`${f}: missing a "Replaces:" or "Retires:" line (Decision 260)`);
@@ -59,4 +70,5 @@ for (const f of [...list].sort()) {
 }
 for (const p of problems) console.log(`migration-preflight: FAIL ${p}`);
 if (problems.length) process.exit(1);
+if (parity.length) console.log(`migration-preflight: parity (already applied live, byte for byte): ${parity.join(', ')}`);
 console.log(`migration-preflight: ${list.length} new migration(s) pass (above ${floor}): ${list.join(', ')}`);
