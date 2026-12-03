@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const SQL = fs.readFileSync('supabase/migrations/20261213051000_cf247_s1588_reader_d11_d13_entry_tables.sql', 'utf8')
+const SQL = fs.readFileSync('supabase/migrations/20261213053000_cf247_s1588_reader_d11_d13_entry_tables.sql', 'utf8')
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
 const GW = fs.readFileSync('cloudflare/reader-burst/src/index.ts', 'utf8')
 const DF = fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')

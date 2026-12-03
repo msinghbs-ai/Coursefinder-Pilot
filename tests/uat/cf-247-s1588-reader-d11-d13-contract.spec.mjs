@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
-const M = fs.readFileSync('supabase/migrations/20261213051000_cf247_s1588_reader_d11_d13_entry_tables.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213053000_cf247_s1588_reader_d11_d13_entry_tables.sql', 'utf8')
 const base = { page_view: { type: 'none' }, discovery: { method: 'map' }, identity: { rule: 'title' } }
 
 test('D11: month intakes take the URL year and a calendar date; a 2026 page gives nothing for 2027', () => {
