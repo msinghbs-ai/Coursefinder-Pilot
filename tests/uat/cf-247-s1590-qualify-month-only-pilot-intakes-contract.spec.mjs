@@ -9,6 +9,7 @@ test('month comparison only for month-only pilot pages; the year comparison is k
   expect(M).toContain("'4002161ed4ad40e28a6594230c905b50'")
   expect(M).toContain("not exists (select 1 from jsonb_array_elements(f0.pv->'intakes') z0 where nullif(z0->>'year', '') is not null)) pm")
   expect(M).toContain("extract(month from nullif(z->>'date', '')::date)::int")
+  expect(M).toContain("coalesce(case when z->>'kind' = 'month' then array_position(")
   expect(M.match(/where nullif\(z->>'year', ''\)::int = v_year and not/g)?.length).toBe(2)
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
 })

@@ -2,7 +2,8 @@
 -- The pilot's parse records some universities' intakes as months with no year or date (Swinburne "March", Adelaide "February"), while the reader
 -- reads dated rows or D11 page-year rows ("Semester 1, 2027-02-22"). Compared as period|year the two can never agree, so every page counted as
 -- "mapping only". From s1590 a page whose pilot intakes all lack a year is compared by start month: the pilot's months against the months of the
--- reader's rows for the target year (from each row's date, or the month its quote names). Pages whose pilot intakes carry a year are compared as before.
+-- reader's rows for the target year (a month row by the month the page names, which a calendar date can differ from; any other row by its date, or
+-- the month its quote names). Pages whose pilot intakes carry a year are compared as before.
 -- Replaces: security.uni_adapter_mapping_qualify_v1 (the intake comparison only; in place, md5-checked).
 -- Retires: nothing.
 -- No cron, job or switch. Nothing dropped or deleted.
@@ -23,7 +24,8 @@ declare d text := pg_get_functiondef('security.uni_adapter_mapping_qualify_v1(uu
           from f)$o$;
   n text := $n$  i as (select f.evidence_id,
                case when f.pm then  -- s1590: pilot months without a year: compare start months for the target year
-                 (select coalesce(array_agg(q.m order by q.m), '{}') from (select distinct 'm' || lpad(coalesce(extract(month from nullif(z->>'date', '')::date)::int,
+                 (select coalesce(array_agg(q.m order by q.m), '{}') from (select distinct 'm' || lpad(coalesce(case when z->>'kind' = 'month' then array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],
+                          lower(left(coalesce(z->>'quote', ''), 3))) end, extract(month from nullif(z->>'date', '')::date)::int,
                           array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'], lower(left(coalesce(z->>'quote', ''), 3))))::text, 2, '0') m
                     from jsonb_array_elements(coalesce(f.o->'intakes', '[]'::jsonb)) z where (z->>'year')::int = v_year) q where q.m is not null)
                else
