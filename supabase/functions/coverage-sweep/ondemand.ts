@@ -217,12 +217,36 @@ export function feeRangeRefused(text: string, m: Mapping, year: number): boolean
   return /^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
 }
 
-export function readIelts(text: string): { overall: number; lowest_band: number | null; quote: string } | null {
-  const r = /IELTS[^.\n]{0,80}?(?:overall|minimum)?[^0-9\n]{0,20}([4-9](?:\.[05])?)[^.\n]{0,80}?(?:no (?:band|individual band|sub-?score)[^0-9\n]{0,30}(?:less|lower|below) than|minimum (?:of )?|each band[^0-9\n]{0,20}|with no band below)\s*([4-9](?:\.[05])?)?/i.exec(text)
-  if (!r) return null
-  const overall = Number(r[1]), lowest = r[2] ? Number(r[2]) : null
-  if (!(overall >= 4 && overall <= 9) || (lowest !== null && lowest > overall)) return null
-  return { overall, lowest_band: lowest, quote: r[0].replace(/\s+/g, " ").slice(0, 200) }
+// s1588 (SS-Pilot F5: the s1575 reader found IELTS on 1 of 687 AU pages, because its lowest-band clause was required): read the IELTS overall score
+// from the page's own words in three layouts: "overall 6.5" / "6.5 overall score" / "minimum of 6.5", a table row (the label, then the overall and
+// the four bands), and a band list (Listening 6.0, Reading 6.0, ...). Each band named on the page is kept; the lowest band is the smallest named one,
+// or the page's "no band below" figure. Values outside 4 to 9, or a band above the overall, are refused.
+const BAND = "([4-9](?:\\.[05])?)"
+export function readIelts(text: string): { overall: number; lowest_band: number | null; bands?: Record<string, number>; quote: string } | null {
+  for (const at of text.matchAll(/IELTS(?![- ]?(?:Life Skills|UKVI General))/gi)) {
+    const raw0 = text.slice(at.index!, at.index! + 240).split("\n").slice(0, 3).join(" ")  // fixed: the words that follow the label
+    const cut = raw0.slice(5).search(/\b(TOEFL|PTE|Pearson|Cambridge|Duolingo|OET|CAE|C1 Advanced)\b/i)  // the next test's scores are not IELTS bands
+    const win = cut >= 0 ? raw0.slice(0, cut + 5) : raw0
+    if (/\bIELTS\s+(?:test|centre|preparation|course)s?\b/i.test(win.slice(0, 30))) continue
+    let overall: number | null = null, lowest: number | null = null
+    const bands: Record<string, number> = {}
+    const row = new RegExp(`^IELTS(?:\\s*\\(?(?:Academic|Indicator)\\)?)?(?:\\s+UKVI)?\\s*:?\\s*${BAND}\\s+${BAND}\\s+${BAND}\\s+${BAND}\\s+${BAND}\\b`, "i").exec(win)
+    if (row) {
+      overall = Number(row[1]); const b = [2, 3, 4, 5].map((k) => Number(row[k])); lowest = Math.min(...b)
+    } else {
+      const o = new RegExp(`overall(?:\\s+band)?(?:\\s+score)?(?:\\s+of)?\\s*:?\\s*${BAND}\\b|\\b${BAND}\\s*(?:\\(?\\s*)?overall|minimum(?:\\s+overall)?(?:\\s+score)?(?:\\s+of)?\\s*${BAND}\\s+overall|IELTS(?:\\s*\\(?Academic\\)?)?\\s*:?\\s*${BAND}\\s*(?:\\(|,|;|$|\\s+with|\\s+and)`, "i").exec(win)
+      if (!o) continue
+      overall = Number(o[1] ?? o[2] ?? o[3] ?? o[4])
+      for (const b of win.matchAll(new RegExp(`\\b(listening|reading|writing|speaking)\\s*:?\\s*(?:of\\s*)?${BAND}\\b`, "gi"))) bands[b[1].toLowerCase()] = Number(b[2])
+      const nb = new RegExp(`(?:no (?:band|individual band|sub-?score|component)[^0-9]{0,30}(?:less|lower|below)(?: than)?|with no band below|(?:minimum|at least) ${BAND} in (?:each|all|every) (?:band|component|sub-?test)|each (?:band|component|sub-?test)[^0-9]{0,20}|in each (?:band|component)[^0-9]{0,10}|minimum band scores? of)\\s*${BAND}?`, "i").exec(win)
+      const vals = Object.values(bands)
+      lowest = nb ? Number(nb[1] ?? nb[2]) : vals.length === 4 ? Math.min(...vals) : null
+      if (lowest !== null && !Number.isFinite(lowest)) lowest = null
+    }
+    if (!(overall! >= 4 && overall! <= 9) || (lowest !== null && lowest > overall!)) continue
+    return { overall: overall!, lowest_band: lowest, ...(Object.keys(bands).length ? { bands } : {}), quote: win.replace(/\s+/g, " ").slice(0, 200) }
+  }
+  return null
 }
 
 export function readDelivery(text: string): string[] {

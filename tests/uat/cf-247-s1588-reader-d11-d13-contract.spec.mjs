@@ -57,3 +57,12 @@ test('the mapping check takes the vocabulary only with a year_context; route and
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
   expect(fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')).toContain('readFeeScoped(raw, text, nx.mapping, Number(nx.fee_year))')
 })
+
+test('F5: IELTS reads in the overall-first, table-row and band-list layouts; other tests and test-centre text are not read', () => {
+  const r = (t) => od.readIelts(t)
+  expect(r('English language requirements IELTS Academic: overall 6.5, writing 6.0 TOEFL iBT (0-120): overall 79, writing 21')).toMatchObject({ overall: 6.5, lowest_band: null, bands: { writing: 6 } })
+  expect(r('IELTS (Academic) : 6.5 Overall score, with minimum band scores: Listening 6.0, Reading 6.0, Writing 6.0 and Speaking 6.0 or Pearson Test')).toMatchObject({ overall: 6.5, lowest_band: 6 })
+  expect(r('Test Overall Listening Reading Writing Speaking\nIELTS (Academic) 6.5 6.0 6.0 6.0 6.0')).toMatchObject({ overall: 6.5, lowest_band: 6 })
+  expect(r('An IELTS overall band of 7.0 and no individual band below 6.5')).toMatchObject({ overall: 7, lowest_band: 6.5 })
+  expect(r('IELTS test centre on campus. Book your IELTS test.')).toBeNull()
+})
