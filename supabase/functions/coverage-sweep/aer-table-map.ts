@@ -18,7 +18,7 @@ export const AER_TABLE_MAP_READER = "aer-table-map-v1";
 
 export type AerTableMapping = {
   reader?: string; shape: "label_by_level" | "band_ladder";
-  table?: { index?: number; header_contains?: string[] };                // which table: its position on the page, or words its header row prints
+  table?: { index?: number; header_contains?: string[]; all?: boolean }; // which table: its position on the page, or words its header row prints; all: every match
   label_column?: number;                                                 // label_by_level: the column that names the country, board or qualification
   levels?: { header_contains: string; study_level: string }[];           // label_by_level: which columns, and the study level each one is
   country?: { from: "url_slug" | "fixed"; code?: string };               // band_ladder: the country the page is about
@@ -53,17 +53,17 @@ export function aerTableMappingProblem(m: unknown): string | null {
   return "shape is label_by_level or band_ladder";
 }
 
-function pickTable(html: string, m: AerTableMapping): { index: number; grid: string[][]; th: boolean[] } | null {
+function pickTables(html: string, m: AerTableMapping): { index: number; grid: string[][]; th: boolean[] }[] {
   const tables = String(html || "").match(/<table\b[\s\S]*?<\/table>/gi) || [];
-  const want = (m.table?.header_contains || []).map(low).filter(Boolean);
+  const want = (m.table?.header_contains || []).map(low).filter(Boolean), out: { index: number; grid: string[][]; th: boolean[] }[] = [];
   for (let i = 0; i < tables.length; i++) {
     if (m.table?.index != null && m.table.index !== i) continue;
     const g = htmlTableGrid(tables[i]);
     if (!g.grid.length) continue;
     const head = low(g.grid.slice(0, 2).flat().join(" "));
-    if (want.every((w) => head.includes(w))) return { index: i, ...g };
+    if (want.every((w) => head.includes(w))) { out.push({ index: i, ...g }); if (!m.table?.all) break }
   }
-  return null;
+  return out;
 }
 
 // the header row: the first row whose cells name every mapped column (label_by_level) or both mapped columns (band_ladder)
@@ -96,17 +96,18 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
   const out: AerTableMapRead = { reader: AER_TABLE_MAP_READER, answer: { rows: [] }, text: "", dropped: [], table: null, reason: null, stats: {} };
   const problem = aerTableMappingProblem(m);
   if (problem) { out.reason = `mapping refused: ${problem}`; return out }
-  const t = pickTable(html, m);
-  if (!t) { out.reason = "no table matches the mapping"; return out }
-  out.table = t.index;
+  const ts = pickTables(html, m);
+  if (!ts.length) { out.reason = "no table matches the mapping"; return out }
+  out.table = ts[0].index; out.stats.tables = ts.length;
   const idx = entryCellCountryIndex(refs, aliases), lines: string[] = [], aud = m.audience || "international";
   const add = (line: string) => { lines.push(line); return line };
+  for (const t of ts) {
   if (m.shape === "label_by_level") {
     const hr = headerRow(t.grid, m.levels!.map((l) => l.header_contains));
-    if (hr < 0) { out.reason = "the header row does not name every mapped level"; return out }
+    if (hr < 0) { out.reason = "the header row does not name every mapped level"; continue }
     const head = t.grid[hr], lc = m.label_column ?? 0, labelHead = clean(head[lc]) || "Country";
     const cols = m.levels!.map((l) => ({ ...l, col: head.findIndex((c, j) => j !== lc && low(c).includes(low(l.header_contains))) }));
-    if (cols.some((c) => c.col < 0)) { out.reason = "a mapped level has no column"; return out }
+    if (cols.some((c) => c.col < 0)) { out.reason = "a mapped level has no column"; continue }
     for (let r = hr + 1; r < t.grid.length; r++) {
       const row = t.grid[r], label = clean(row[lc]);
       if (!label || row.every((c, j) => j === lc || !clean(c))) continue;
@@ -129,9 +130,9 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
     }
   } else {
     const hr = headerRow(t.grid, [m.band_header!, m.value_header!]);
-    if (hr < 0) { out.reason = "the header row does not name the rank and score columns"; return out }
+    if (hr < 0) { out.reason = "the header row does not name the rank and score columns"; continue }
     const head = t.grid[hr], bc = head.findIndex((c) => low(c).includes(low(m.band_header))), vc = head.findIndex((c, j) => j !== bc && low(c).includes(low(m.value_header)));
-    if (bc < 0 || vc < 0) { out.reason = "the rank or score column is missing"; return out }
+    if (bc < 0 || vc < 0) { out.reason = "the rank or score column is missing"; continue }
     const cc = m.country!.from === "fixed" ? String(m.country!.code) : aerCountryFromSlug(url, idx);
     if (!cc) { out.reason = "the page address names no country"; return out }
     const qual = clean(((html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || "").replace(/<[^>]+>/g, " ").replace(/&amp;/gi, "&").replace(/&nbsp;|&#160;/gi, " "));
@@ -149,6 +150,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
         conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, band_column: clean(head[bc]), ...(range ? { range: val } : {}) },
         quote: line.slice(0, 300) });
     }
+  }
   }
   out.text = lines.join("\n");
   out.stats.rows = out.answer.rows.length; out.stats.dropped = out.dropped.length; out.stats.lines = lines.length;
