@@ -14,7 +14,8 @@ test('deployment is by hand, checks the token reaches Techm only before anything
   expect(dep).toContain('if [ "$n" != 1 ] || [ "$name" != "Techm" ]; then echo "::error::HELD:TOKEN_SCOPE')
   expect(dep.indexOf('HELD:TOKEN_SCOPE')).toBeLessThan(dep.indexOf('wrangler@4.161.0 deploy'))
   expect(dep).toContain('working-directory: cloudflare/reader-burst')
-  expect(dep.match(/wrangler@4\.161\.0 deploy[^\n]*/g)).toEqual(['wrangler@4.161.0 deploy --config wrangler.jsonc 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25'])
+  // s1586: the deploy also gives the Worker its reader build (the commit), part of every job result's identity
+  expect(dep.match(/wrangler@4\.161\.0 deploy[^\n]*/g)).toEqual(['wrangler@4.161.0 deploy --config wrangler.jsonc --var "READER_BUILD:${GITHUB_SHA:0:12}" 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25'])
   expect(JSON.parse(fs.readFileSync('wrangler.jsonc', 'utf8')).name).toBe('coursefinder-pilot')
 })
 
