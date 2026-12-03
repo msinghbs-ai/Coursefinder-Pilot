@@ -88,8 +88,8 @@ test('the Murdoch trial certificate is scoped, deterministic, admit_fee only and
   expect(MAP).toContain("array['official_course_page'], array['admit_fee'], now(), now() + interval '6 hours'")
 })
 
-test('worker v1.0.92: the version and the regenerated prompt file agree; engine scrapes log as course_read with the run id', () => {
-  expect(W).toContain('const WORKER = "coverage-sweep-worker-v1.0.92";')
-  expect(JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8')).worker).toBe('coverage-sweep-worker-v1.0.92')
+test('worker v1.0.93: the version and the regenerated prompt file agree; engine scrapes log as course_read with the run id', () => {
+  expect(W).toContain('const WORKER = "coverage-sweep-worker-v1.0.93";')
+  expect(JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8')).worker).toBe('coverage-sweep-worker-v1.0.93')
   expect(W).toContain('{ use_case: "course_read", run_id: runId,')
 })

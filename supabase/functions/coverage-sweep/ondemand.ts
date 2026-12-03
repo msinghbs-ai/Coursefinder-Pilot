@@ -3,12 +3,17 @@
 // names its year (C32); a pattern that does not is refused here as well as in the database check. No network, no AI.
 
 export type Mapping = {
-  patterns?: Record<string, string>
+  patterns?: Record<string, string> & { intakes?: IntakePattern[] }
   page_view?: { type?: string; marker?: string }
   fee?: { period?: string; periods_per_year?: number }
   intake_locations?: { keep?: string[]; skip?: string[] }
   calendar?: { year?: number; periods?: Record<string, string> }
 }
+
+// s1581: a university's intake patterns, by kind (the pilot's four): dated (the page prints the day, month and year), row (a period, its
+// year and a campus on one line), named (a named session with its year). Named groups: period, num, day, month, year, campus. A month-only
+// pattern waits for the Platform Admin's decision on dating a month from the official calendar (C32 / Rule B) and is refused by the check.
+export type IntakePattern = { kind: "dated" | "row" | "named"; re: string; period?: string }
 
 export function yearize(pattern: string, year: number): string {
   return pattern.replaceAll("{year}", String(year)).replaceAll("{next_year}", String(year + 1))
@@ -18,13 +23,21 @@ export function anchored(pattern: string | undefined): boolean {
   return !!pattern && /\{year\}|\{next_year\}|20[0-9]{2}/.test(pattern)
 }
 
-export function plainText(htmlOrMd: string): string {
-  return htmlOrMd
-    .replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h[1-6]|section)>/gi, "\n").replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#36;|&dollar;/g, "$")
-    .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim()
+// s1581 (SS-Pilot finding, 3 Dec 17:55): one text preparation for the edge engine, the reader container and the pilot. A table row becomes one line
+// (its cells joined by single spaces, whatever block tags sit inside a cell); row breaks, paragraphs and list items keep their line breaks; a
+// markdown table row ("| a | b |") becomes "a b" and its rule line is dropped; ** emphasis is removed; entities are decoded.
+export const TEXT_PREP = "text-prep-v2"
+const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", quot: '"', "#39": "'", apos: "'", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "–", mdash: "—", lt: "<", gt: ">", dollar: "$", "#36": "$" }
+export function prepareText(htmlOrMd: string): string {
+  const flat = (x: string) => x.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+  let s = String(htmlOrMd || "").replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ")
+  s = s.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_m, row: string) => "\n" + flat(row) + "\n")
+  s = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h[1-6]|section|article|table|ul|ol|dt|dd|header|footer|nav)>/gi, "\n").replace(/<[^>]+>/g, " ")
+  s = s.replace(/&(#?[a-z0-9]+);/gi, (m, e: string) => ENTITIES[e.toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCharCode(Number(e.slice(1))) : m))
+  s = s.split("\n").map((l) => /^\s*\|.*\|\s*$/.test(l) ? (/^\s*\|[\s:|-]+\|\s*$/.test(l) ? "" : l.replace(/\s*\|\s*/g, " ").trim()) : l).join("\n")
+  return s.replace(/\*\*/g, "").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim()
 }
+export const plainText = prepareText  // the name the callers already use
 
 export function readCricos(text: string, m: Mapping): string | null {
   const p = m.patterns?.cricos
@@ -73,24 +86,6 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   const amount = Number(String(r[1] || "").replace(/,/g, ""))
   if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return null  // fixed: a tuition figure outside this range is a misread, not a fee
   return { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300) }
-}
-
-export function readIntakes(text: string, m: Mapping, year: number): { period: string; location: string; date: string | null; quote: string }[] {
-  const p = m.patterns?.intake
-  if (!anchored(p)) return []  // C32
-  const keep = new Set((m.intake_locations?.keep || []).map((s) => s.toLowerCase()))
-  const out: { period: string; location: string; date: string | null; quote: string }[] = []
-  const seen = new Set<string>()
-  for (const r of text.matchAll(new RegExp(yearize(p!, year), "gi"))) {
-    const period = `${r[1]} ${r[2]}`, location = r[3] || ""
-    if (keep.size && !keep.has(location.toLowerCase())) continue
-    const key = `${period}|${location}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    const date = m.calendar?.year === year ? (m.calendar?.periods?.[period] ?? null) : null  // Rule B: a date only from the official calendar
-    out.push({ period, location, date, quote: r[0].replace(/\s+/g, " ").slice(0, 200) })
-  }
-  return out
 }
 
 export function courseYears(value: number | null | undefined, unit: string | null | undefined): number | null {
@@ -153,22 +148,69 @@ export function officialLink(url: string | null | undefined, m: { url_pattern?: 
   return new RegExp(m.url_pattern, "i").test(url) ? url : null
 }
 
+export type IntakeRow = { period: string; campus: string; date: string | null; year: number; kind: string; quote: string }
+// s1581: every intake pattern of the mapping (the legacy single pattern too); each row keeps the words it was read from; a page date is used only
+// when the page prints the day, month and year (dated); a row or named session takes its date only from the university's official calendar (Rule B)
+export function readIntakesV2(text: string, m: Mapping, year: number): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match"; month_only_seen: boolean } {
+  const pats: IntakePattern[] = [...(m.patterns?.intakes || [])]
+  if (m.patterns?.intake) pats.push({ kind: "row", re: m.patterns.intake })
+  const usable = pats.filter((p) => ["dated", "row", "named"].includes(p.kind) && anchored(p.re))  // C32
+  const monthOnly = /\b(start dates?|intakes?|commencing)\b[^\n]{0,80}?\b(January|February|March|April|May|June|July|August|September|October|November|December)\b(?![^\n]{0,12}\b20\d\d)/i.test(text)
+  if (!usable.length) return { rows: [], status: "no_intake_pattern", month_only_seen: monthOnly }
+  const keep = new Set((m.intake_locations?.keep || []).map((x) => x.toLowerCase()))
+  const skip = new Set((m.intake_locations?.skip || []).map((x) => x.toLowerCase()))
+  const rows: IntakeRow[] = [], seen = new Set<string>()
+  for (const p of usable) {
+    for (const r of text.matchAll(new RegExp(yearize(p.re, year), "gi"))) {
+      const g = r.groups || {}
+      const campus = (g.campus ?? r[3] ?? "").trim()
+      if (campus && skip.has(campus.toLowerCase())) continue
+      if (campus && keep.size && !keep.has(campus.toLowerCase())) continue
+      const y = Number(g.year ?? year)
+      if (y !== year && y !== year + 1) continue  // C32: only the anchored years
+      const period = (p.period ?? (g.period ? `${g.period}${g.num ? " " + g.num : ""}` : `${r[1] ?? ""} ${r[2] ?? ""}`)).replace(/\s+/g, " ").trim()
+      let date: string | null = null
+      if (p.kind === "dated" && g.day && g.month) {
+        const mo = MONTH_NO[String(g.month).slice(0, 3).toLowerCase()]
+        if (mo) date = `${y}-${String(mo).padStart(2, "0")}-${String(Number(g.day)).padStart(2, "0")}`
+      } else if (m.calendar?.year === y) date = m.calendar?.periods?.[period] ?? null  // Rule B: a date only from the official calendar
+      const key = `${period}|${campus}|${y}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push({ period, campus, date, year: y, kind: p.kind, quote: r[0].replace(/\s+/g, " ").slice(0, 200) })
+    }
+  }
+  return { rows, status: rows.length ? "read" : "no_match", month_only_seen: monthOnly }
+}
+const MONTH_NO: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
+export function readIntakes(text: string, m: Mapping, year: number): { period: string; location: string; date: string | null; quote: string }[] {
+  return readIntakesV2(text, m, year).rows.map((x) => ({ period: x.period, location: x.campus, date: x.date, quote: x.quote }))
+}
 export function readIntakeRows(text: string, m: Mapping, year: number): { period: string; campus: string; date: string | null; quote: string }[] {
-  return readIntakes(text, m, year).map((x) => ({ period: x.period, campus: x.location, date: x.date, quote: x.quote }))
+  return readIntakesV2(text, m, year).rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, quote: x.quote }))
 }
 
 // one entry point for the fields-v1 route (edge engine and container run the same code)
 export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
   const intl = internationalView(text, m)
-  const range = feeRangeRefused(text, m, year)
+  const hasFee = anchored(m.patterns?.fee)
+  const range = hasFee && feeRangeRefused(text, m, year)
+  const fee = hasFee && intl && !range ? (() => { const f = readFee(text, m, year); return f ? { ...f, year } : null })() : null
+  const intakes = readIntakesV2(text, m, year)
+  // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
+  const feeStatus = !hasFee ? "no_fee_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
   return {
+    text_prep: TEXT_PREP,
     international_view: intl,
-    fee: intl && !range ? (() => { const f = readFee(text, m, year); return f ? { ...f, year } : null })() : null,
-    fee_refused: range ? "fee_range" : (!intl ? "not_international_view" : null),
+    fee,
+    fee_status: feeStatus,
+    fee_refused: feeStatus === "read" || feeStatus === "no_match" ? null : feeStatus,
     fee_period: m.fee?.period ?? null,
     cricos: readCricosCodes(raw, text, m)[0] ?? null,  // s1576: the same identity read as the engine (pattern, meta tag, label window)
     cricos_codes: readCricosCodes(raw, text, m),
-    intakes: readIntakeRows(text, m, year),
+    intakes: intakes.rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, year: x.year, kind: x.kind, quote: x.quote })),
+    intake_status: intakes.status,
+    intake_month_only_seen: intakes.month_only_seen,  // month-only wording on the page: dating it waits for the Platform Admin (C32 / Rule B)
     ielts: readIelts(text),
     delivery: readDelivery(text),
     closing_date: readClosingDate(text, year),
