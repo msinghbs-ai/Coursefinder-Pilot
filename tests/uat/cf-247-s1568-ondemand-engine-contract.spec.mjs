@@ -68,7 +68,7 @@ test('4d: the reader container gains the ondemand domain and a signed /fields-v1
   expect(G).toContain("'intakes', 'ondemand'];")
   expect(G).toContain("'cloudflare_reader.route_ondemand', 'Reader container: OnDemand route'")
   expect(G).toContain("'number', to_jsonb(0), 0, 1, 'switch'")
-  expect(GW).toContain('!["/process", "/fields-v1"].includes(url.pathname)')
+  expect(GW).toContain('!["/process", "/fields-v1", "/jobs"].includes(url.pathname)')
   expect(SV).toContain('if (req.method === "POST" && url.pathname === "/fields-v1") {')
   expect(SV).toContain('return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });')
 })

@@ -39,7 +39,7 @@ test('the reader Worker: isolated, signature checked before any container starts
   expect(cfg.routes).toBeUndefined()
   expect(cfg.containers[0].scheduling_policy).toBe('durable_object')
   expect(cfg.containers[0].max_instances).toBeUndefined()
-  expect(cfg.vars.READER_SLOTS).toBe('reader-01,reader-02,reader-03,reader-04')  // s1512: four slots (Platform Admin 1 Dec 2026 18:50 AEDT)
+  expect(cfg.vars.READER_SLOTS).toBe('reader-01,reader-02,reader-03,reader-04,reader-05,reader-06,reader-07,reader-08,reader-09,reader-10,reader-11,reader-12,reader-13,reader-14,reader-15,reader-16')  // s1574 (D8, Platform Admin 3 Dec 14:36): the gateway lists 16; setting cloudflare_reader.slots decides how many are used
   expect(cfg.vars.IDLE_MS).toBe('300000')
   const src = rb('src/index.ts')
   expect(src.indexOf('same(want, sig)')).toBeLessThan(src.indexOf('getByName(slot)'))
@@ -52,7 +52,7 @@ test('the reader Worker: isolated, signature checked before any container starts
 
 test('the container reuses the existing reader modules byte for byte, is offline and writes nothing', () => {
   const df = rb('container/Dockerfile'), srv = rb('container/server.ts')
-  expect(df).toContain('COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts supabase/functions/coverage-sweep/ondemand.ts ./reader/')
+  expect(df).toContain('COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts supabase/functions/coverage-sweep/ondemand.ts supabase/functions/coverage-sweep/ondemand-calendar.ts ./reader/')
   expect(df).toMatch(/^FROM --platform=linux\/amd64 denoland\/deno:debian-\d+\.\d+\.\d+$/m)
   expect(df).toContain('USER deno')
   expect(df).toContain('--cached-only')

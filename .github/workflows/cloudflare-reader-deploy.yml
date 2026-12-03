@@ -69,12 +69,14 @@ jobs:
         run: |
           set -eu
           key=$(openssl rand -hex 32); echo "::add-mask::$key"
+          cbk=$(openssl rand -hex 32); echo "::add-mask::$cbk"   # s1575 (D8): the job callback key, a second key in both places
           printf '%s' "$key" | npx --yes wrangler@4.161.0 secret put READER_BURST_SIGNING_KEY --config wrangler.jsonc >/dev/null 2>&1 || { echo "::error::wrangler secret put failed"; exit 1; }
-          body=$(jq -nc --arg k "$key" --arg u "$URL_OUT" '[{name:"READER_BURST_SIGNING_KEY",value:$k},{name:"READER_BURST_URL",value:$u}]')
+          printf '%s' "$cbk" | npx --yes wrangler@4.161.0 secret put READER_CALLBACK_KEY --config wrangler.jsonc >/dev/null 2>&1 || { echo "::error::wrangler secret put failed"; exit 1; }
+          body=$(jq -nc --arg k "$key" --arg u "$URL_OUT" --arg c "$cbk" '[{name:"READER_BURST_SIGNING_KEY",value:$k},{name:"READER_BURST_URL",value:$u},{name:"READER_CALLBACK_KEY",value:$c}]')
           code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H 'Content-Type: application/json' \
                  "https://api.supabase.com/v1/projects/$REF/secrets" --data-binary @- <<<"$body")
-          unset key body
-          echo "- Supabase edge secrets READER_BURST_URL and READER_BURST_SIGNING_KEY: HTTP $code" | tee -a "$GITHUB_STEP_SUMMARY"
+          unset key cbk body
+          echo "- Supabase edge secrets READER_BURST_URL, READER_BURST_SIGNING_KEY and READER_CALLBACK_KEY: HTTP $code" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$code" = 200 ] || [ "$code" = 201 ] || exit 1
       - name: Refusal before boot (no signature, wrong signature)
         env:

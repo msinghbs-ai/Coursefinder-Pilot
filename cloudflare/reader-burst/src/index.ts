@@ -10,7 +10,13 @@
 //   - Durable Object SQLite state holds only replay ids for this instance, never platform work.
 import { DurableObject } from "cloudflare:workers";
 
-type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string };
+type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
+  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string };
+// s1575 (D8, Platform Admin 3 Dec 2026 14:36): asynchronous batch jobs. POST /jobs (signed manifest: job id, route, reader version, settings snapshot,
+// items with evidence id, content SHA-256 and a short-lived read-only signed storage URL for that one object) starts a job in the slot's Durable Object,
+// which runs it in chunks with alarms and checkpoints after every item; GET /jobs/<id> (signed) gives its status. Results go back through a signed
+// callback (ondemand-reader-callback); an item is done only when the callback accepted it, so a lost callback leaves it due. The container still has no
+// internet and no credential: the Durable Object fetches the one signed object and hands the bytes over.
 
 const PORT = 8080;            // fixed: the container's internal server port
 const READY_TRIES = 30;       // fixed: readiness polls after start (each 1 s), a start guard, not an operational value
@@ -31,20 +37,24 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     // s1571: two signed routes: /process (stored PDF) and /fields-v1 (stored page capture read with a university mapping, domain ondemand)
-    if (req.method !== "POST" || !["/process", "/fields-v1"].includes(url.pathname)) return refuse(404, "NOT_FOUND");
+    // s1575: and /jobs (POST a job manifest) and /jobs/<id> (GET its status), signed the same way (a GET signs the hash of an empty body)
+    const isStatus = req.method === "GET" && /^\/jobs\/[0-9a-f-]{36}$/.test(url.pathname);
+    if (!isStatus && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
     const rid = req.headers.get("x-ss-request-id") || "", ts = Number(req.headers.get("x-ss-ts") || 0), slot = req.headers.get("x-ss-slot") || "";
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
     if (!env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
     if (!/^[0-9a-f-]{36}$/.test(rid) || !/^[0-9a-f]{64}$/.test(bodySha) || !/^[0-9a-f]{64}$/.test(sig)) return refuse(401, "UNAUTHENTICATED", rid);
     if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > Number(env.SIG_SKEW_S)) return refuse(401, "UNAUTHENTICATED", rid);
     if (!env.READER_SLOTS.split(",").map((s) => s.trim()).includes(slot)) return refuse(403, "SLOT_NOT_PERMITTED", rid);
-    const want = await hmac(env.READER_BURST_SIGNING_KEY, ["POST", url.pathname, rid, String(ts), slot, bodySha].join("\n"));
+    const want = await hmac(env.READER_BURST_SIGNING_KEY, [req.method === "GET" ? "GET" : "POST", url.pathname, rid, String(ts), slot, bodySha].join("\n"));
     if (!same(want, sig)) return refuse(401, "UNAUTHENTICATED", rid);
     const len = Number(req.headers.get("content-length") || 0);
-    if (!len || len > Number(env.MAX_BODY_BYTES)) return refuse(413, "BODY_SIZE", rid);
+    if (!isStatus && (!len || len > Number(env.MAX_BODY_BYTES))) return refuse(413, "BODY_SIZE", rid);  // a status GET has no body
     const body = await req.arrayBuffer();
     if (body.byteLength !== len || hex(await crypto.subtle.digest("SHA-256", body)) !== bodySha) return refuse(400, "BODY_HASH", rid);
     // only now is the slot's Durable Object (and so its container) reached
+    if (isStatus) return env.READER_CONTAINER.getByName(slot).jobStatus(url.pathname.split("/")[2]);
+    if (url.pathname === "/jobs") return env.READER_CONTAINER.getByName(slot).startJob(rid, body);
     return env.READER_CONTAINER.getByName(slot).process(rid, body, req.headers.get("x-ss-source-sha256") || "", Number(env.MAX_PAGES), Number(env.IDLE_MS), url.pathname);
   },
 };
@@ -55,7 +65,12 @@ export class ReaderContainer extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => { ctx.storage.sql.exec("create table if not exists seen (rid text primary key, at integer not null)") });
+    ctx.blockConcurrencyWhile(async () => {
+      ctx.storage.sql.exec("create table if not exists seen (rid text primary key, at integer not null)");
+      // s1575: the job checkpoint lives here (instance state of this slot only); the platform record is pipeline.reader_jobs and reader_job_results
+      ctx.storage.sql.exec("create table if not exists jobs (id text primary key, manifest text not null, state text not null, started integer not null, active_ms integer not null default 0)");
+      ctx.storage.sql.exec("create table if not exists items (job text not null, idx integer not null, state text not null, tries integer not null default 0, primary key (job, idx))");
+    });
   }
 
   private async ready(idleMs: number): Promise<void> {
@@ -88,6 +103,91 @@ export class ReaderContainer extends DurableObject<Env> {
       return refuse(502, String((e as Error).message || "CONTAINER_ERROR").slice(0, 80), rid);
     } finally {
       this.busy = false;
+    }
+  }
+
+  // ---- s1575 batch jobs -------------------------------------------------------------------------------------------------------------------------
+  private async callback(action: string, job: string, payload: unknown): Promise<any> {
+    const url = this.env.READER_CALLBACK_URL || "", key = this.env.READER_CALLBACK_KEY || "";
+    if (!url || !key) throw new Error("CALLBACK_NOT_CONFIGURED");
+    const body = JSON.stringify({ action, job_id: job, ...(payload as object) }), ts = Math.floor(Date.now() / 1000);
+    const bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+    const sig = await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n"));
+    const r = await fetch(url, { method: "POST", body, headers: { "content-type": "application/json", "x-ss-job": job, "x-ss-ts": String(ts), "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
+    if (!r.ok) throw new Error(`CALLBACK_HTTP_${r.status}`);
+    return r.json();
+  }
+
+  async startJob(rid: string, body: ArrayBuffer): Promise<Response> {
+    let m: any;
+    try { m = JSON.parse(new TextDecoder().decode(body)) } catch { return refuse(400, "MANIFEST", rid) }
+    if (!/^[0-9a-f-]{36}$/.test(String(m?.job_id || "")) || !Array.isArray(m?.items) || !m.items.length) return refuse(400, "MANIFEST", rid);
+    const known = this.ctx.storage.sql.exec("select state from jobs where id = ?", m.job_id).toArray();
+    if (known.length) return Response.json({ ok: true, job_id: m.job_id, state: known[0].state, repeat: true });  // idempotent per job id
+    if (this.ctx.storage.sql.exec("select 1 from jobs where state = 'running'").toArray().length) return refuse(409, "SLOT_BUSY", rid);
+    this.ctx.storage.sql.exec("insert into jobs (id, manifest, state, started) values (?, ?, 'running', ?)", m.job_id, JSON.stringify(m), Date.now());
+    m.items.forEach((_: unknown, i: number) => this.ctx.storage.sql.exec("insert into items (job, idx, state) values (?, ?, 'due')", m.job_id, i));
+    await this.ctx.storage.setAlarm(Date.now() + 100);
+    return Response.json({ ok: true, job_id: m.job_id, state: "running", items: m.items.length }, { status: 202 });
+  }
+
+  async jobStatus(id: string): Promise<Response> {
+    const j = this.ctx.storage.sql.exec("select state, started, active_ms from jobs where id = ?", id).toArray();
+    if (!j.length) return refuse(404, "NOT_FOUND");
+    const c = Object.fromEntries(this.ctx.storage.sql.exec("select state, count(*) n from items where job = ? group by state", id).toArray().map((r: any) => [r.state, r.n]));
+    return Response.json({ ok: true, job_id: id, state: j[0].state, active_ms: j[0].active_ms, items: c });
+  }
+
+  private async readItem(m: any, it: any): Promise<{ evidence_id: string; status: string; output?: unknown; error?: string; wall_ms: number }> {
+    const t0 = Date.now();
+    const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
+    if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0 };
+    const bytes = await src.arrayBuffer();
+    this.starting ??= this.ready(Number(this.env.IDLE_MS)).finally(() => { this.starting = null });
+    await this.starting;
+    const port = this.ctx.container!.getTcpPort(PORT);
+    let r: Response;
+    if (m.route === "pdf_tables") {
+      r = await port.fetch("http://reader/process", { method: "POST", body: bytes, headers: { "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256, "x-ss-max-pages": String(this.env.MAX_PAGES) } });
+    } else {
+      const u8 = new Uint8Array(bytes); let bin = "";
+      for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode(...u8.subarray(i, i + 32768));  // fixed: chunked, so a large capture never overflows the stack
+      const b64 = btoa(bin);
+      const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
+      r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
+        body: JSON.stringify({ mapping: m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
+    }
+    const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));
+    return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0 };
+  }
+
+  async alarm(): Promise<void> {
+    const j: any = this.ctx.storage.sql.exec("select id, manifest, active_ms from jobs where state = 'running' limit 1").toArray()[0];
+    if (!j) return;
+    const m = JSON.parse(j.manifest), t0 = Date.now(), chunk = Number(this.env.JOB_CHUNK_MS || 25000);
+    try {
+      const hb = await this.callback("heartbeat", j.id, {});
+      if (hb?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); await this.callback("finish", j.id, { ok: false, wall_ms: j.active_ms, physical_stopped: true }).catch(() => null); return }
+      const due = this.ctx.storage.sql.exec("select idx, tries from items where job = ? and state = 'due' order by idx", j.id).toArray() as any[];
+      for (const d of due) {
+        if (Date.now() - t0 > chunk) break;
+        const it = m.items[d.idx];
+        const res = await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0 }));
+        try {
+          await this.callback("results", j.id, { results: [res] });
+          this.ctx.storage.sql.exec("update items set state = 'done' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every item
+        } catch {
+          this.ctx.storage.sql.exec("update items set tries = tries + 1, state = case when tries + 1 >= 3 then 'lost' else 'due' end where job = ? and idx = ?", j.id, d.idx);  // a lost callback leaves it due
+        }
+      }
+      this.ctx.storage.sql.exec("update jobs set active_ms = active_ms + ? where id = ?", Date.now() - t0, j.id);
+      const left = (this.ctx.storage.sql.exec("select count(*) n from items where job = ? and state = 'due'", j.id).toArray()[0] as any).n;
+      if (left > 0) { await this.ctx.storage.setAlarm(Date.now() + 100); return }
+      const active = (this.ctx.storage.sql.exec("select active_ms from jobs where id = ?", j.id).toArray()[0] as any).active_ms;
+      await this.callback("finish", j.id, { ok: true, wall_ms: active, physical_stopped: true });
+      this.ctx.storage.sql.exec("update jobs set state = 'done' where id = ?", j.id);
+    } catch {
+      await this.ctx.storage.setAlarm(Date.now() + 5000);  // fixed: retry a failed chunk after 5 s; items already done are never repeated
     }
   }
 }
