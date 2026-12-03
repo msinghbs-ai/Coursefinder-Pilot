@@ -89,7 +89,7 @@ test('the Murdoch trial certificate is scoped, deterministic, admit_fee only and
 })
 
 test('worker v1.0.93: the version and the regenerated prompt file agree; engine scrapes log as course_read with the run id', () => {
-  expect(W).toContain('const WORKER = "coverage-sweep-worker-v1.0.93";')
-  expect(JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8')).worker).toBe('coverage-sweep-worker-v1.0.93')
+  expect(W).toContain('const WORKER = "coverage-sweep-worker-v1.0.94";')
+  expect(JSON.parse(fs.readFileSync('docs/platform/ai-prompts.json', 'utf8')).worker).toBe('coverage-sweep-worker-v1.0.94')
   expect(W).toContain('{ use_case: "course_read", run_id: runId,')
 })

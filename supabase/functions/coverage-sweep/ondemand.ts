@@ -4,16 +4,97 @@
 
 export type Mapping = {
   patterns?: Record<string, string> & { intakes?: IntakePattern[] }
-  page_view?: { type?: string; marker?: string }
-  fee?: { period?: string; periods_per_year?: number }
+  // s1588 (SS-Pilot B2, Swinburne): html_scope selects the international fee block by its markup (".course-fees.international") before text preparation
+  page_view?: { type?: string; marker?: string; html_scope?: string }
+  // s1588: year_from_page (D13); period_by_label (SS-Pilot B3, Sydney): the fee's own label decides its period, the nearest matching label wins
+  fee?: { period?: string; periods_per_year?: number; year_from_page?: boolean; period_by_label?: { re: string; period: string }[] }
   intake_locations?: { keep?: string[]; skip?: string[] }
-  calendar?: { year?: number; periods?: Record<string, string> }
+  calendar?: { year?: number; periods?: Record<string, string>; months?: Record<string, string | string[]>; scope?: { campuses?: string[]; levels?: string[]; offerings?: string[] } }
+  // s1588 (D11, Platform Admin 3 Dec 19:16): the page's own statement of its course-entry year (its text or its URL). Inherited by the intake section
+  // only; never taken from the fee year. Every entry names {year} (C32).
+  year_context?: { source: "text" | "url"; re: string }[]
 }
 
 // s1581: a university's intake patterns, by kind (the pilot's four): dated (the page prints the day, month and year), row (a period, its
 // year and a campus on one line), named (a named session with its year). Named groups: period, num, day, month, year, campus. A month-only
 // pattern waits for the Platform Admin's decision on dating a month from the official calendar (C32 / Rule B) and is refused by the check.
-export type IntakePattern = { kind: "dated" | "row" | "named"; re: string; period?: string }
+export type IntakePattern = { kind: "dated" | "row" | "named" | "session" | "month"; re: string; period?: string }
+// s1588 (D11): "session" (a teaching period with no year on its line) and "month" (a month only) take their year from the page's own
+// year_context, never from the fee year. A date comes only from the official calendar (Rule B): a session by its period name, a month by
+// calendar.months when exactly one period starts that month. The row carries calendar.scope; the writer dates it only for a course proven inside it.
+export function pageYear(text: string, url: string | null | undefined, m: Mapping, year: number): { year: number; quote: string } | null {
+  for (const c of m.year_context || []) {
+    if (!anchored(c.re)) continue  // C32
+    for (const y of [year, year + 1]) {
+      const r = rx(yearize(c.re, y))?.exec(c.source === "url" ? String(url || "") : text)
+      if (r) return { year: y, quote: (c.source === "url" ? "URL: " : "") + r[0].replace(/\s+/g, " ").slice(0, 160) }
+    }
+  }
+  return null
+}
+// s1588 (D13, Platform Admin 3 Dec 20:22): every year the page's own year_context proves, so a conflict can be held
+export function pageYears(text: string, url: string | null | undefined, m: Mapping, year: number): number[] {
+  const out = new Set<number>()
+  for (const c of m.year_context || []) {
+    if (!anchored(c.re)) continue
+    for (const y of [year - 1, year, year + 1]) if (rx(yearize(c.re, y))?.test(c.source === "url" ? String(url || "") : text)) out.add(y)
+  }
+  return [...out]
+}
+// s1588 (D13): a fee with no year beside it takes the page's own year, only when the mapping says so (fee.year_from_page), the page proves exactly
+// one year through year_context, it is the target year, and no other year sits in the fee block. Otherwise held: year_conflict or no_page_year.
+export function readFeePageYear(text: string, url: string | null | undefined, m: Mapping, year: number): { status: string; fee?: { amount: number; quote: string; year: number; year_basis: string; year_quote: string; index: number } } {
+  const p = m.patterns?.fee_page_year
+  if (!p || !m.fee?.year_from_page) return { status: "no_fee_pattern" }
+  const ys = pageYears(text, url, m, year)
+  if (!ys.length) return { status: "no_page_year" }
+  if (ys.length > 1 || ys[0] !== year) return { status: "year_conflict" }
+  const re = rx(p)
+  if (!re) return { status: "bad_pattern" }
+  const r = re.exec(text)
+  if (!r) return { status: "no_match" }
+  const block = text.slice(Math.max(0, r.index - 160), r.index + r[0].length + 40)  // fixed: the fee block around the figure
+  if ([...block.matchAll(/\b(20[0-9]{2})\b/g)].some((x) => Number(x[1]) !== year)) return { status: "year_conflict" }
+  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
+  const amount = Number(String(r[1] || "").replace(/,/g, ""))
+  if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return { status: "no_match" }
+  return { status: "read", fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), year, year_basis: "page", year_quote: pageYear(text, url, m, year)?.quote ?? "", index: r.index } }
+}
+
+// s1588 (SS-Pilot B2): the part of the stored markup a simple class selector names ("tag.a.b" or ".a.b"), balanced on its own tag. Text scanning, not
+// a DOM parser (DR-1: no DOM parsing on Edge). Null when the page has no such element.
+export function scopeHtml(raw: string, selector: string | undefined): string | null {
+  const sel = /^([a-z][a-z0-9]*)?((?:\.[A-Za-z0-9_-]+)+)$/.exec(String(selector || "").trim())
+  if (!sel) return null
+  const want = sel[1]?.toLowerCase(), classes = sel[2].split(".").filter(Boolean)
+  for (const o of raw.matchAll(/<([a-z][a-z0-9]*)\b([^>]*)>/gi)) {
+    const tag = o[1].toLowerCase()
+    if (want && tag !== want) continue
+    const cls = (/\bclass\s*=\s*["']([^"']*)["']/i.exec(o[2])?.[1] || "").split(/\s+/)
+    if (!classes.every((c) => cls.includes(c))) continue
+    const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi"); re.lastIndex = o.index! + o[0].length
+    let depth = 1, mm: RegExpExecArray | null
+    while ((mm = re.exec(raw))) { if (mm[1]) { if (--depth === 0) return raw.slice(o.index!, mm.index + mm[0].length) } else if (!mm[0].endsWith("/>")) depth++ }
+    return raw.slice(o.index!)
+  }
+  return null
+}
+
+// s1588 (SS-Pilot B3): the period the fee's own label states, from the mapping's period_by_label rules; the label nearest the figure wins
+export function periodByLabel(text: string, index: number, length: number, m: Mapping): { period: string; quote: string } | null {
+  const rules = m.fee?.period_by_label || []
+  const from = Math.max(0, index - 200), win = text.slice(from, index + length + 200)  // fixed: the label window around the figure
+  let best: { period: string; quote: string; d: number } | null = null
+  for (const r of rules) {
+    const re = rx(r.re, "gi")
+    if (!re) continue
+    for (const x of win.matchAll(re)) {
+      const at = from + x.index!, d = at < index ? index - (at + x[0].length) : at - (index + length)
+      if (!best || Math.max(0, d) < best.d) best = { period: r.period, quote: x[0].replace(/\s+/g, " ").slice(0, 160), d: Math.max(0, d) }
+    }
+  }
+  return best ? { period: best.period, quote: best.quote } : null
+}
 
 export function yearize(pattern: string, year: number): string {
   return pattern.replaceAll("{year}", String(year)).replaceAll("{next_year}", String(year + 1))
@@ -76,7 +157,7 @@ export function readCricosCodes(raw: string, text: string, m: Mapping, window = 
 }
 
 // The fee block runs from the fee pattern's start to fee_block_end (when set), so a figure from another block is never read
-export function readFee(text: string, m: Mapping, year: number): { amount: number; quote: string } | null {
+export function readFee(text: string, m: Mapping, year: number): { amount: number; quote: string; index: number } | null {
   const p = m.patterns?.fee
   if (!anchored(p)) return null  // C32
   const re = rx(yearize(p!, year))
@@ -93,7 +174,15 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return null
   const amount = Number(String(r[1] || "").replace(/,/g, ""))
   if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return null  // fixed: a tuition figure outside this range is a misread, not a fee
-  return { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300) }
+  return { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), index: r0.index + r.index }
+}
+
+// s1588: the edge engine's fee read honours the mapping's html_scope (the international block by its markup); the text it read from is returned for
+// the period label
+export function readFeeScoped(raw: string, text: string, m: Mapping, year: number): { amount: number; quote: string; index: number; text: string } | null {
+  const t = m.page_view?.html_scope ? (() => { const sc = scopeHtml(raw, m.page_view!.html_scope); return sc ? prepareText(sc) : "" })() : text
+  const f = t ? readFee(t, m, year) : null
+  return f ? { ...f, text: t } : null
 }
 
 export function courseYears(value: number | null | undefined, unit: string | null | undefined): number | null {
@@ -157,13 +246,14 @@ export function officialLink(url: string | null | undefined, m: { url_pattern?: 
   return rx(m.url_pattern)?.test(url) ? url : null
 }
 
-export type IntakeRow = { period: string; campus: string; date: string | null; year: number; kind: string; quote: string }
+export type IntakeRow = { period: string; campus: string; date: string | null; year: number; kind: string; quote: string; year_basis?: string; year_quote?: string; calendar_scope?: unknown }
 // s1581: every intake pattern of the mapping (the legacy single pattern too); each row keeps the words it was read from; a page date is used only
 // when the page prints the day, month and year (dated); a row or named session takes its date only from the university's official calendar (Rule B)
-export function readIntakesV2(text: string, m: Mapping, year: number): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match" | "bad_pattern"; month_only_seen: boolean } {
+export function readIntakesV2(text: string, m: Mapping, year: number, url?: string | null): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match" | "bad_pattern"; month_only_seen: boolean } {
   const pats: IntakePattern[] = [...(m.patterns?.intakes || [])]
   if (m.patterns?.intake) pats.push({ kind: "row", re: m.patterns.intake })
-  const usable = pats.filter((p) => ["dated", "row", "named"].includes(p.kind) && anchored(p.re))  // C32
+  const py = pageYear(text, url, m, year)  // s1588 (D11)
+  const usable = pats.filter((p) => (["dated", "row", "named"].includes(p.kind) && anchored(p.re)) || (["session", "month"].includes(p.kind) && !!py))  // C32 / D11
   const monthOnly = /\b(start dates?|intakes?|commencing)\b[^\n]{0,80}?\b(January|February|March|April|May|June|July|August|September|October|November|December)\b(?![^\n]{0,12}\b20\d\d)/i.test(text)
   if (!usable.length) return { rows: [], status: "no_intake_pattern", month_only_seen: monthOnly }
   const keep = new Set((m.intake_locations?.keep || []).map((x) => x.toLowerCase()))
@@ -178,18 +268,25 @@ export function readIntakesV2(text: string, m: Mapping, year: number): { rows: I
       const campus = (r.groups ? (g.campus ?? "") : (r[3] ?? "")).trim()
       if (campus && skip.has(campus.toLowerCase())) continue
       if (campus && keep.size && !keep.has(campus.toLowerCase())) continue
-      const y = Number(g.year ?? year)
+      const inherited = p.kind === "session" || p.kind === "month"  // D11: the year comes from the page's own year_context
+      const y = inherited ? py!.year : Number(g.year ?? year)
       if (y !== year && y !== year + 1) continue  // C32: only the anchored years
-      const period = (p.period ?? (g.period ? `${g.period}${g.num ? " " + g.num : ""}` : `${r[1] ?? ""} ${r[2] ?? ""}`)).replace(/\s+/g, " ").trim()
+      let period = (p.period ?? (g.period ? `${g.period}${g.num ? " " + g.num : ""}` : `${r[1] ?? ""} ${r[2] ?? ""}`)).replace(/\s+/g, " ").trim()
       let date: string | null = null
-      if (p.kind === "dated" && g.day && g.month) {
+      if (p.kind === "month") {
+        const mon = String(g.month || "").replace(/^./, (c) => c.toUpperCase())
+        const target = m.calendar?.months?.[mon]
+        period = typeof target === "string" ? target : mon  // several periods start that month: ambiguous, so no date
+        if (typeof target === "string" && m.calendar?.year === y) date = m.calendar?.periods?.[target] ?? null
+      } else if (p.kind === "dated" && g.day && g.month) {
         const mo = MONTH_NO[String(g.month).slice(0, 3).toLowerCase()]
         if (mo) date = `${y}-${String(mo).padStart(2, "0")}-${String(Number(g.day)).padStart(2, "0")}`
       } else if (m.calendar?.year === y) date = m.calendar?.periods?.[period] ?? null  // Rule B: a date only from the official calendar
       const key = `${period}|${campus}|${y}`
       if (seen.has(key)) continue
       seen.add(key)
-      rows.push({ period, campus, date, year: y, kind: p.kind, quote: r[0].replace(/\s+/g, " ").slice(0, 200) })
+      rows.push({ period, campus, date, year: y, kind: p.kind, quote: r[0].replace(/\s+/g, " ").slice(0, 200),
+        ...(inherited ? { year_basis: "page", year_quote: py!.quote, calendar_scope: m.calendar?.scope ?? null } : {}) })
     }
   }
   return { rows, status: rows.length ? "read" : bad.length === usable.length ? "bad_pattern" : "no_match", month_only_seen: monthOnly }
@@ -204,24 +301,41 @@ export function readIntakeRows(text: string, m: Mapping, year: number): { period
 
 // one entry point for the fields-v1 route (edge engine and container run the same code)
 export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
-  const intl = internationalView(text, m, year)
+  // s1588 (SS-Pilot B2): a mapping that names the international fee block by its markup reads the fee from that block only; without the block
+  // the fee is held (not_international_view), never read from the page's first (domestic) block
+  const scoped = m.page_view?.html_scope ? scopeHtml(raw, m.page_view.html_scope) : null
+  const feeText = m.page_view?.html_scope ? (scoped ? prepareText(scoped) : "") : text
+  const intl = m.page_view?.html_scope ? !!scoped : internationalView(text, m, year)
   const hasFee = anchored(m.patterns?.fee)
   const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
-  const range = hasFee && feeRangeRefused(text, m, year)
-  const fee = hasFee && intl && !range ? (() => { const f = readFee(text, m, year); return f ? { ...f, year } : null })() : null
-  const intakes = readIntakesV2(text, m, year)
+  const range = hasFee && feeRangeRefused(feeText, m, year)
+  let fee: any = hasFee && intl && !range ? (() => { const f = readFee(feeText, m, year); return f ? { ...f, year } : null })() : null
+  const intakes = readIntakesV2(text, m, year, url)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
-  const feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
+  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
+  if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year
+    const pf = readFeePageYear(feeText, url, m, year)
+    feeStatus = pf.status === "read" && !intl ? "not_international_view" : pf.status
+    fee = feeStatus === "read" ? pf.fee : null
+  }
+  // s1588 (SS-Pilot B3): the fee's own label decides its period; a fee whose label matches no rule is held (no_period)
+  let feePeriod = m.fee?.period ?? null
+  if (fee && m.fee?.period_by_label?.length) {
+    const lp = periodByLabel(feeText, fee.index ?? 0, String(fee.quote || "").length, m)
+    if (lp) { feePeriod = lp.period; fee = { ...fee, period: lp.period, period_quote: lp.quote } } else { feeStatus = "no_period"; fee = null }
+  }
+  if (fee) { const { index: _i, ...rest } = fee; fee = rest }
   return {
     text_prep: TEXT_PREP,
     international_view: intl,
     fee,
     fee_status: feeStatus,
     fee_refused: feeStatus === "read" || feeStatus === "no_match" ? null : feeStatus,
-    fee_period: m.fee?.period ?? null,
+    fee_period: feePeriod,
     cricos: readCricosCodes(raw, text, m)[0] ?? null,  // s1576: the same identity read as the engine (pattern, meta tag, label window)
     cricos_codes: readCricosCodes(raw, text, m),
-    intakes: intakes.rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, year: x.year, kind: x.kind, quote: x.quote })),
+    intakes: intakes.rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, year: x.year, kind: x.kind, quote: x.quote,
+      ...(x.year_basis ? { year_basis: x.year_basis, year_quote: x.year_quote, calendar_scope: x.calendar_scope } : {}) })),
     intake_status: intakes.status,
     intake_month_only_seen: intakes.month_only_seen,  // month-only wording on the page: dating it waits for the Platform Admin (C32 / Rule B)
     ielts: readIelts(text),
