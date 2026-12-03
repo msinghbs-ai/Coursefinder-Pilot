@@ -22,6 +22,11 @@ export function yearize(pattern: string, year: number): string {
 export function anchored(pattern: string | undefined): boolean {
   return !!pattern && /\{year\}|\{next_year\}|20[0-9]{2}/.test(pattern)
 }
+// s1583: a mapping's pattern is data; one that does not compile is reported (bad_pattern), never a crash of the whole item
+export function rx(pattern: string | undefined | null, flags = "i"): RegExp | null {
+  if (!pattern) return null
+  try { return new RegExp(pattern, flags) } catch { return null }
+}
 
 // s1581 (SS-Pilot finding, 3 Dec 17:55): one text preparation for the edge engine, the reader container and the pilot. A table row becomes one line
 // (its cells joined by single spaces, whatever block tags sit inside a cell); row breaks, paragraphs and list items keep their line breaks; a
@@ -42,7 +47,7 @@ export const plainText = prepareText  // the name the callers already use
 export function readCricos(text: string, m: Mapping): string | null {
   const p = m.patterns?.cricos
   if (!p) return null
-  const r = new RegExp(p, "i").exec(text)
+  const r = rx(p)?.exec(text)
   const code = r?.[1]?.toUpperCase() || null
   return code && /^[0-9]{6}[A-Z]$/.test(code) ? code : null
 }
@@ -72,12 +77,13 @@ export function readCricosCodes(raw: string, text: string, m: Mapping, window = 
 export function readFee(text: string, m: Mapping, year: number): { amount: number; quote: string } | null {
   const p = m.patterns?.fee
   if (!anchored(p)) return null  // C32
-  const re = new RegExp(yearize(p!, year), "i")
+  const re = rx(yearize(p!, year))
+  if (!re) return null  // s1583: bad_pattern is reported by readFields
   const r0 = re.exec(text)
   if (!r0) return null
   let scope = text.slice(r0.index)
   const end = m.patterns?.fee_block_end
-  if (end) { const cut = scope.search(new RegExp(end, "i")); if (cut > 0) scope = scope.slice(0, cut) }
+  const endRe = rx(end); if (endRe) { const cut = scope.search(endRe); if (cut > 0) scope = scope.slice(0, cut) }
   const r = re.exec(scope)  // the year's figure must lie inside the block
   if (!r) return null
   // L43 (C33): a range ("A$18,150 - $21,500", "18,150 to 21,500") is never one value
@@ -103,18 +109,19 @@ export function courseYears(value: number | null | undefined, unit: string | nul
 // D8 fields-v1 (s1575): the rest of the fields a mapped course page carries, each from the page's own words
 
 // the international view: the mapping's marker (or "international") must sit within the fee block, not a domestic or CSP block
-export function internationalView(text: string, m: Mapping): boolean {
+export function internationalView(text: string, m: Mapping, year?: number): boolean {
   if (m.page_view?.type === "none" || m.page_view?.type === "intl_url") return /international/i.test(text)
-  const mark = m.page_view?.marker || "international"
-  const fee = m.patterns?.fee ? new RegExp(m.patterns.fee.split("[")[0], "i").exec(text) : null
+  const mark = rx(m.page_view?.marker || "international")
+  // s1583: the fee block is found with the whole (year-filled) fee pattern; cutting the pattern at its first "[" made an invalid expression
+  const fee = m.patterns?.fee && year ? rx(yearize(m.patterns.fee, year))?.exec(text) ?? null : null
   const around = fee ? text.slice(Math.max(0, fee.index - 200), fee.index + 400) : text.slice(0, 4000)
-  return new RegExp(mark, "i").test(around) && !/\b(domestic|commonwealth supported|CSP)\b[^.]{0,40}\bfee\b/i.test(around.slice(0, 120))
+  return !!mark && mark.test(around) && !/\b(domestic|commonwealth supported|CSP)\b[^.]{0,40}\bfee\b/i.test(around.slice(0, 120))
 }
 
 export function feeRangeRefused(text: string, m: Mapping, year: number): boolean {
   const p = m.patterns?.fee
   if (!anchored(p)) return false
-  const re = new RegExp(yearize(p!, year), "i"), r = re.exec(text)
+  const r = rx(yearize(p!, year))?.exec(text)
   if (!r) return false
   return /^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
 }
@@ -145,13 +152,13 @@ export function readClosingDate(text: string, year: number): { date: string; quo
 
 export function officialLink(url: string | null | undefined, m: { url_pattern?: string }): string | null {
   if (!url || !m.url_pattern) return null
-  return new RegExp(m.url_pattern, "i").test(url) ? url : null
+  return rx(m.url_pattern)?.test(url) ? url : null
 }
 
 export type IntakeRow = { period: string; campus: string; date: string | null; year: number; kind: string; quote: string }
 // s1581: every intake pattern of the mapping (the legacy single pattern too); each row keeps the words it was read from; a page date is used only
 // when the page prints the day, month and year (dated); a row or named session takes its date only from the university's official calendar (Rule B)
-export function readIntakesV2(text: string, m: Mapping, year: number): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match"; month_only_seen: boolean } {
+export function readIntakesV2(text: string, m: Mapping, year: number): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match" | "bad_pattern"; month_only_seen: boolean } {
   const pats: IntakePattern[] = [...(m.patterns?.intakes || [])]
   if (m.patterns?.intake) pats.push({ kind: "row", re: m.patterns.intake })
   const usable = pats.filter((p) => ["dated", "row", "named"].includes(p.kind) && anchored(p.re))  // C32
@@ -159,9 +166,11 @@ export function readIntakesV2(text: string, m: Mapping, year: number): { rows: I
   if (!usable.length) return { rows: [], status: "no_intake_pattern", month_only_seen: monthOnly }
   const keep = new Set((m.intake_locations?.keep || []).map((x) => x.toLowerCase()))
   const skip = new Set((m.intake_locations?.skip || []).map((x) => x.toLowerCase()))
-  const rows: IntakeRow[] = [], seen = new Set<string>()
+  const rows: IntakeRow[] = [], seen = new Set<string>(), bad: string[] = []
   for (const p of usable) {
-    for (const r of text.matchAll(new RegExp(yearize(p.re, year), "gi"))) {
+    const re = rx(yearize(p.re, year), "gi")
+    if (!re) { bad.push(p.kind); continue }
+    for (const r of text.matchAll(re)) {
       const g = r.groups || {}
       const campus = (g.campus ?? r[3] ?? "").trim()
       if (campus && skip.has(campus.toLowerCase())) continue
@@ -180,7 +189,7 @@ export function readIntakesV2(text: string, m: Mapping, year: number): { rows: I
       rows.push({ period, campus, date, year: y, kind: p.kind, quote: r[0].replace(/\s+/g, " ").slice(0, 200) })
     }
   }
-  return { rows, status: rows.length ? "read" : "no_match", month_only_seen: monthOnly }
+  return { rows, status: rows.length ? "read" : bad.length === usable.length ? "bad_pattern" : "no_match", month_only_seen: monthOnly }
 }
 const MONTH_NO: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
 export function readIntakes(text: string, m: Mapping, year: number): { period: string; location: string; date: string | null; quote: string }[] {
@@ -192,13 +201,14 @@ export function readIntakeRows(text: string, m: Mapping, year: number): { period
 
 // one entry point for the fields-v1 route (edge engine and container run the same code)
 export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
-  const intl = internationalView(text, m)
+  const intl = internationalView(text, m, year)
   const hasFee = anchored(m.patterns?.fee)
+  const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
   const range = hasFee && feeRangeRefused(text, m, year)
   const fee = hasFee && intl && !range ? (() => { const f = readFee(text, m, year); return f ? { ...f, year } : null })() : null
   const intakes = readIntakesV2(text, m, year)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
-  const feeStatus = !hasFee ? "no_fee_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
+  const feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
   return {
     text_prep: TEXT_PREP,
     international_view: intl,
