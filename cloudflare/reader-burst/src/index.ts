@@ -173,7 +173,15 @@ export class ReaderContainer extends DurableObject<Env> {
       const u8 = new Uint8Array(bytes); let bin = "";
       for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode(...u8.subarray(i, i + 32768));  // fixed: chunked, so a large capture never overflows the stack
       const b64 = btoa(bin);
-      if (m.route === "entry_tables_v1") {
+      if (m.route === "page_meta_v1" || m.route === "description_v1") {
+        // s1592 (D26, D21): page-meta-v1 takes the item's university mapping (patterns.codes); description-v1 its description block and the
+        // course or provider context the job snapshot carries (settings.ctx_by_evidence)
+        const um = (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {};
+        const body = m.route === "page_meta_v1" ? { mapping: um, url: it.page_url || null, capture: b64 }
+          : { mapping: um?.description || m.settings?.description || {}, ctx: m.settings?.ctx_by_evidence?.[it.evidence_id] || {}, capture: b64 };
+        r = await port.fetch(`http://reader/${m.route === "page_meta_v1" ? "page-meta-v1" : "description-v1"}`, { method: "POST",
+          headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 }, body: JSON.stringify(body) });
+      } else if (m.route === "entry_tables_v1") {
         // s1590 (AER pilot, integrated in s1588): one stored provider entry page; the mapping is keyed by the item's evidence id
         // (settings.mappings_by_evidence), the reference lists and parse options are the job's settings snapshot
         const ev = m.settings?.mappings_by_evidence?.[it.evidence_id] || null;
@@ -205,7 +213,10 @@ export class ReaderContainer extends DurableObject<Env> {
         const res = await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) }));
         // s1586: durable acknowledgement. The item is checkpointed only when the platform's answer names it as held; a refused or lost callback
         // leaves it due and the chunk is retried 5 s later (the platform records a resent item once). A job the platform no longer runs stops here.
-        const ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
+        let ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
+        // s1592 (WP1.4): a planned lost callback. An S1 fault-test job (settings.test_fault.drop_first_acks, at most 5, set only by the platform for
+        // a pilot tag starting "s1-fault") discards the platform's first answer for its first items, as if the reply were lost on the way back
+        if (d.tries === 0 && d.idx < Math.min(5, Number(m.settings?.test_fault?.drop_first_acks || 0))) ack = null;
         if (ack?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); return }
         if (ack?.ok === true && Array.isArray(ack.acked) && ack.acked.includes(it.evidence_id)) {
           this.ctx.storage.sql.exec("update items set state = 'done' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every acknowledged item

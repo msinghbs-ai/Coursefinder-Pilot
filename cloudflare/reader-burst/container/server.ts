@@ -9,6 +9,9 @@ import { pdfPages, pdfTables, PDF_METHOD } from "./reader/pdf.ts";
 import { clipRunningFooter, entryTablePageScope } from "./reader/entry-pdf-scope.ts";
 import { plainText, readFields } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte
 import { CALENDAR_V1, readCalendar } from "./reader/ondemand-calendar.ts";  // s1575: calendar-v1
+// s1592 (D26, D21): page-meta-v1 and description-v1, copied byte for byte
+import { readPageMeta } from "./reader/page-meta.ts";
+import { readDescription } from "./reader/ondemand-description.ts";
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./reader/entry-html-table.ts";
@@ -42,6 +45,21 @@ Deno.serve({ port: 8080 }, async (req) => {
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const page = new TextDecoder().decode(raw), text = plainText(page), year = Number(j.fee_year);
       return out(200, { ok: true, request_id: rid, ...readFields(text, j.mapping || {}, year, j.url || null, page) });  // s1576: markup for the cricos meta tag
+    } catch (e) {
+      return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
+    }
+  }
+  // s1592 (D26): /page-meta-v1 reads one stored page's title, h1, codes and same-host links with offsets; (D21) /description-v1 reads its overview passage
+  if (req.method === "POST" && (url.pathname === "/page-meta-v1" || url.pathname === "/description-v1")) {
+    const rid = req.headers.get("x-ss-request-id") || "", want = req.headers.get("x-ss-source-sha256") || "";
+    try {
+      const j = await req.json();
+      const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
+      const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
+      if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
+      const page = new TextDecoder().decode(raw);
+      if (url.pathname === "/page-meta-v1") return out(200, { ok: true, request_id: rid, ...readPageMeta(page, j.url || null, j.mapping || {}) });
+      return out(200, { ok: true, request_id: rid, ...(await readDescription(page, j.mapping || {}, j.ctx || {})) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
