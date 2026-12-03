@@ -34,6 +34,27 @@ export function readCricos(text: string, m: Mapping): string | null {
   return code && /^[0-9]{6}[A-Z]$/.test(code) ? code : null
 }
 
+// s1575 (Murdoch trial finding): every CRICOS code a page gives for itself, in order: the mapping's own pattern, the page's cricos meta tag
+// (<meta name="cricos" content="…">, read from the stored markup), and any code within `window` characters after a CRICOS label in the page's
+// text (help text or an icon can sit between the label and the code). A page that lists several codes gives them all; the caller proves identity
+// only when the course's own code is among them.
+export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400): string[] {
+  const out: string[] = []
+  const add = (s: string | undefined | null) => { const c = String(s || "").toUpperCase(); if (/^[0-9]{6}[A-Z]$/.test(c) && !out.includes(c)) out.push(c) }
+  add(readCricos(text, m))
+  for (const mt of raw.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = mt[0]
+    if (/\b(name|property)\s*=\s*["'][^"']*cricos[^"']*["']/i.test(tag)) add((/\bcontent\s*=\s*["']\s*([0-9]{6}[A-Za-z])\s*["']/i.exec(tag) || [])[1])
+  }
+  const w = Math.max(40, Math.min(2000, Math.floor(window) || 400))
+  for (const lb of text.matchAll(/CRICOS(?! ?provider)/gi)) {
+    const span = text.slice(lb.index! + lb[0].length, lb.index! + lb[0].length + w)
+    const hit = /(?<![0-9A-Za-z])([0-9]{6}[A-Za-z])(?![0-9A-Za-z])/.exec(span)
+    if (hit) add(hit[1])
+  }
+  return out
+}
+
 // The fee block runs from the fee pattern's start to fee_block_end (when set), so a figure from another block is never read
 export function readFee(text: string, m: Mapping, year: number): { amount: number; quote: string } | null {
   const p = m.patterns?.fee
