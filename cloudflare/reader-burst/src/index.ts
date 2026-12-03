@@ -213,7 +213,10 @@ export class ReaderContainer extends DurableObject<Env> {
         const res = await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) }));
         // s1586: durable acknowledgement. The item is checkpointed only when the platform's answer names it as held; a refused or lost callback
         // leaves it due and the chunk is retried 5 s later (the platform records a resent item once). A job the platform no longer runs stops here.
-        const ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
+        let ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
+        // s1592 (WP1.4): a planned lost callback. An S1 fault-test job (settings.test_fault.drop_first_acks, at most 5, set only by the platform for
+        // a pilot tag starting "s1-fault") discards the platform's first answer for its first items, as if the reply were lost on the way back
+        if (d.tries === 0 && d.idx < Math.min(5, Number(m.settings?.test_fault?.drop_first_acks || 0))) ack = null;
         if (ack?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); return }
         if (ack?.ok === true && Array.isArray(ack.acked) && ack.acked.includes(it.evidence_id)) {
           this.ctx.storage.sql.exec("update items set state = 'done' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every acknowledged item

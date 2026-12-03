@@ -129,4 +129,7 @@ test('both routes reach the container through the gateway and the submit; nothin
   expect(M).toContain("'entry_tables_v1', 'page_meta_v1', 'description_v1')")
   expect(M).toContain("'ctx_by_evidence'")
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
+  expect(GW).toContain('m.settings?.test_fault?.drop_first_acks')
+  expect(GW).toMatch(/d\.tries === 0 && d\.idx < Math\.min\(5,/)
+  expect(M).toContain("like 's1-fault%'")
 })

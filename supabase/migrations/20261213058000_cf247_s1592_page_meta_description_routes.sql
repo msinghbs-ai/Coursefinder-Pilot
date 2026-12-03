@@ -6,6 +6,7 @@
 -- Replaces: the route lists of security.reader_job_open_v2 (md5 8d2cef46…) and public.svc_ondemand_submit_v1 (md5 ad03621d…), in place;
 --           svc_ondemand_submit_v1 also selects course pages for description_v1 as for fields_v1 and snapshots each item's context
 --           (settings.ctx_by_evidence: the course title and code, or the provider's name forms; the first part of a register name split on ";").
+--           WP1.4: a fault-test job (pilot tag "s1-fault…") may ask the gateway to discard its first answers (settings.test_fault, 1 to 5 items).
 -- Retires: nothing.
 -- No cron, job or switch. Nothing dropped or deleted.
 
@@ -42,6 +43,14 @@ begin
         from pipeline.evidence_artifacts e left join catalogue.courses c on c.id = e.entity_id
         left join catalogue.providers p on p.id = coalesce(c.provider_id, e.entity_id, case when e.metadata->>'provider_id' ~ '^[0-9a-f-]{36}$' then (e.metadata->>'provider_id')::uuid end)
        where e.id = any (v_ids)));
+  end if;
+$n$ || o);
+  -- s1592 (WP1.4): an S1 fault-test job (pilot tag "s1-fault…") may carry mapping.test_fault.drop_first_acks (1 to 5): the gateway then discards its
+  -- first answer for that many items, to prove a lost callback is retried and recorded once. No other job can carry it.
+  o := $o$  -- s1592 (D21): description_v1 carries each item's context$o$;
+  if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception '%submit fault', procedure_fail; end if;
+  d := replace(d, o, $n$  if coalesce(p_pilot_tag, '') like 's1-fault%' and coalesce(p_mapping->'test_fault'->>'drop_first_acks', '') ~ '^[1-5]$' then
+    v_settings := v_settings || jsonb_build_object('test_fault', jsonb_build_object('drop_first_acks', (p_mapping->'test_fault'->>'drop_first_acks')::int));
   end if;
 $n$ || o);
   execute d;
