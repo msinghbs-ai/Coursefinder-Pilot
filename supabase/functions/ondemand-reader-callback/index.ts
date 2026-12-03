@@ -10,7 +10,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "ondemand-reader-callback-v1.1.0";  // v1.1.0 (s1577, DR-1): submissions name their job id; items name their university
+const VERSION = "ondemand-reader-callback-v1.2.0";  // v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -35,6 +35,17 @@ Deno.serve(async (req) => {
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+      if (b.action === "restart") {
+        // s1580 (DR-1, C36): a forced restart of a running job's slot, signed like a status read; the job resumes from its checkpoint
+        const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+        const job = String(b.job_id || ""), slot = String(b.slot || "");
+        if (!base || !key || !/^[0-9a-f-]{36}$/.test(job) || !/^reader-[0-9]{2}$/.test(slot)) return j({ ok: false, error: "BAD_RESTART" }, 400);
+        const body = "{}", ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body))), path = `/jobs/${job}/restart`;
+        const sig = await hmac(key, ["POST", path, job, String(ts), slot, bodySha].join("\n"));
+        const r = await fetch(base.replace(/\/$/, "") + path, { method: "POST", body, headers: { "content-type": "application/json", "x-ss-request-id": job, "x-ss-ts": String(ts),
+          "x-ss-slot": slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
+        return j({ ok: r.ok, gateway: r.status, answer: await r.json().catch(() => null), workerVersion: VERSION }, r.ok ? 202 : 502);
+      }
       if (b.action !== "dispatch") return j({ error: "UNKNOWN_ACTION" }, 400);
       const ids: string[] = (b.evidence_ids || []).map(String);
       const { data: items, error: ie } = await c.rpc("svc_reader_job_items_v1", { p_evidence: ids });
