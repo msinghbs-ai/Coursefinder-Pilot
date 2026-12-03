@@ -4563,7 +4563,7 @@ async function handle(req: Request): Promise<Response> {
                                                                  p_on_demand_request: nx.request_id, p_owner: `ondemand:${runId}` });
               if (rs?.reserved && !rs?.repeat) {
                 const sc = await fcx.scrape({ proxy: FC_PROXY, url: String(it.url), formats: ["rawHtml", "markdown"], onlyMainContent: false, waitFor: 3000, timeout: 60000 },
-                                            { use_case: "ondemand_engine", provider_id: nx.provider_id, course_id: it.course_id, url: String(it.url), fresh: true }, { timeoutMs: 90000, estimate: WORST });  // fixed: API time-out
+                                            { use_case: "course_read", run_id: runId, provider_id: nx.provider_id, course_id: it.course_id, url: String(it.url), fresh: true }, { timeoutMs: 90000, estimate: WORST });  // fixed: API time-out
                 const used = sc.rec?.credits_used ?? null;
                 await rpc("svc_spend_settle_v1", { p_key: key, p_actual: used, p_outcome: sc.html ? "page" : String(sc.rec?.error || "no page").slice(0, 150) });
                 credits += used ?? WORST; bump("fetched");
