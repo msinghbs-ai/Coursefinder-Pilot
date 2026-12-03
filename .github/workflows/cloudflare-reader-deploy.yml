@@ -80,12 +80,13 @@ jobs:
         run: |
           set -eu
           docker info --format 'Docker {{.ServerVersion}}' | tee -a "$GITHUB_STEP_SUMMARY"
-          npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25
+          # s1586: the reader build (this commit) is given to the Worker; every job result carries it as part of its identity
+          npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc --var "READER_BUILD:${GITHUB_SHA:0:12}" 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25
           url=$(grep -oE 'https://studysearch-reader-burst\.[a-z0-9-]+\.workers\.dev' /tmp/deploy.log | head -1)
           [ -n "$url" ] || { echo "::error::no workers.dev address in the deploy output"; exit 1; }
           ver=$(grep -oiE 'Current Version ID: [0-9a-f-]+' /tmp/deploy.log | head -1 || true)
           echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "- Deployed: $url ${ver}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "- Deployed: $url ${ver}; reader build ${GITHUB_SHA:0:12}" | tee -a "$GITHUB_STEP_SUMMARY"
           rm -f /tmp/deploy.log
       - name: Refusal before boot (no signature, wrong signature)
         env:

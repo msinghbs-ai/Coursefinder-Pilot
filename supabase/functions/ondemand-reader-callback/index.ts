@@ -10,7 +10,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "ondemand-reader-callback-v1.2.0";  // v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.3.0";  // v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -45,6 +45,18 @@ Deno.serve(async (req) => {
         const r = await fetch(base.replace(/\/$/, "") + path, { method: "POST", body, headers: { "content-type": "application/json", "x-ss-request-id": job, "x-ss-ts": String(ts),
           "x-ss-slot": slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
         return j({ ok: r.ok, gateway: r.status, answer: await r.json().catch(() => null), workerVersion: VERSION }, r.ok ? 202 : 502);
+      }
+      if (b.action === "probe") {
+        // s1586 (v7.2 P0): a stopped job's worker claim is cleared only by the gateway's own signed status answer for that job on its slot
+        const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+        const job = String(b.job_id || ""), slot = String(b.slot || "");
+        if (!base || !key || !/^[0-9a-f-]{36}$/.test(job) || !/^reader-[0-9]{2}$/.test(slot)) return j({ ok: false, error: "BAD_PROBE" }, 400);
+        const ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new Uint8Array())), path = `/jobs/${job}`;
+        const sig = await hmac(key, ["GET", path, job, String(ts), slot, bodySha].join("\n"));
+        const r = await fetch(base.replace(/\/$/, "") + path, { method: "GET", headers: { "x-ss-request-id": job, "x-ss-ts": String(ts), "x-ss-slot": slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
+        const answer = await r.json().catch(() => ({}));
+        const { data, error } = await c.rpc("svc_reader_job_stop_proof_v1", { p_job: job, p_http: r.status, p_answer: answer });
+        return j({ ok: !error && !!data?.ok, gateway: r.status, answer, proof: data, workerVersion: VERSION }, 200);
       }
       if (b.action !== "dispatch") return j({ error: "UNKNOWN_ACTION" }, 400);
       const ids: string[] = (b.evidence_ids || []).map(String);
