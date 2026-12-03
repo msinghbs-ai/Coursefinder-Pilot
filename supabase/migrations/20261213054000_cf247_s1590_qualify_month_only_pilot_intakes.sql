@@ -24,14 +24,14 @@ declare d text := pg_get_functiondef('security.uni_adapter_mapping_qualify_v1(uu
   n text := $n$  i as (select f.evidence_id,
                case when f.pm then  -- s1590: pilot months without a year: compare start months for the target year
                  (select coalesce(array_agg(q.m order by q.m), '{}') from (select distinct 'm' || lpad(coalesce(extract(month from nullif(z->>'date', '')::date)::int,
-                          array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'], lower(left(coalesce(z->>'quote', ''), 3)))))::text, 2, '0') m
+                          array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'], lower(left(coalesce(z->>'quote', ''), 3))))::text, 2, '0') m
                     from jsonb_array_elements(coalesce(f.o->'intakes', '[]'::jsonb)) z where (z->>'year')::int = v_year) q where q.m is not null)
                else
                (select coalesce(array_agg(distinct (z->>'period') || '|' || (z->>'year') order by (z->>'period') || '|' || (z->>'year')), '{}') from jsonb_array_elements(coalesce(f.o->'intakes', '[]'::jsonb)) z
                  where (z->>'year')::int = v_year) end ci,
                case when f.pm then
                  (select coalesce(array_agg(q.m order by q.m), '{}') from (select distinct 'm' || lpad(coalesce(nullif(z->>'month', '')::int,
-                          array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'], lower(left(coalesce(z->>'label', ''), 3)))))::text, 2, '0') m
+                          array_position(array['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'], lower(left(coalesce(z->>'label', ''), 3))))::text, 2, '0') m
                     from jsonb_array_elements(coalesce(f.pv->'intakes', '[]'::jsonb)) z where not (lower(coalesce(z->>'location', '')) = any (v_skip))) q where q.m is not null)
                else
                (select coalesce(array_agg(distinct (z->>'label') || '|' || (z->>'year') order by (z->>'label') || '|' || (z->>'year')), '{}') from jsonb_array_elements(coalesce(f.pv->'intakes', '[]'::jsonb)) z
