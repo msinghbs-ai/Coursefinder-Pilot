@@ -80,7 +80,9 @@ test('every control is registered against the formalised object it drives, and h
   expect(controlVisible('mapping.activate', pim, null)).toBe(false)
   expect(controlVisible('mapping.activate', pa, { 'security.mapping_module_activate_v1': 'active' })).toBe(true)
   expect(controlVisible('mapping.activate', pa, { 'security.mapping_module_activate_v1': 'retiring' })).toBe(false)
-  expect(controlVisible('mapping.activate', pa, {})).toBe(false)
+  expect(controlVisible('mapping.activate', pa, { 'security.mapping_module_activate_v1': 'retired' })).toBe(false)
+  expect(controlVisible('mapping.activate', pa, 'unavailable')).toBe(false)
+  expect(controlVisible('mapping.activate', pa, {})).toBe(true)
   expect(controlledObjects()).toEqual(expect.arrayContaining(['security.mapping_module_activate_v1', 'security.mapping_module_rollback_v1']))
   // every control the screens render is in the register
   for (const f of sources()) for (const m of read(f).matchAll(/data-control="([^"]+)"/g)) expect(CONTROLS.map((c) => c.id), f).toContain(m[1])

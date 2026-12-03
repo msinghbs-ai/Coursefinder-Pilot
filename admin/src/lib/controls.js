@@ -15,11 +15,15 @@ export const CONTROLS = [
 export const controlById = id => CONTROLS.find(c => c.id === id) || null
 export const controlledObjects = () => [...new Set(CONTROLS.map(c => c.drives.name))]
 
-// stateByObject: { 'security.mapping_module_activate_v1': 'active' | 'retiring' | 'retired' } from C5, or null while C5 is not live.
-// While C5 is not live the control shows (the server-side role check is the safeguard); once it is live, anything not 'active' hides it.
+// stateByObject: { 'security.mapping_module_activate_v1': 'active' | 'retiring' | 'retired' | 'unregistered' } from C5; null while C5 is not
+// released (controls show; the server-side role check is the safeguard); 'unavailable' when C5 is released but did not answer (controls hide).
+// A retiring or retired object hides its control. An object missing from the component register shows its control (that is a register gap
+// for S1 to close, not a retirement).
+export const RETIRED_STATES = ['retiring', 'retired']
 export function controlVisible(id, access, stateByObject) {
   const c = controlById(id)
   if (!c || !access?.allowed || Number(access.rank) < c.minRank) return false
-  if (!stateByObject) return true
-  return stateByObject[c.drives.name] === 'active'
+  if (stateByObject === null || stateByObject === undefined) return true
+  if (stateByObject === 'unavailable') return false
+  return !RETIRED_STATES.includes(stateByObject[c.drives.name])
 }
