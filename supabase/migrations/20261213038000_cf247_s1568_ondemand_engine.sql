@@ -357,8 +357,17 @@ comment on function public.svc_ondemand_heartbeat_v1(uuid, text) is 'CF-247 s156
 
 create or replace function public.svc_ondemand_admit_v1(p_run uuid, p_token text, p_rows jsonb, p_cursor uuid, p_credits numeric, p_counts jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
-declare r pipeline.ondemand_runs%rowtype := security.ondemand_run_auth_v1(p_run, p_token); a jsonb; v_rows jsonb; k text; v_counts jsonb;
+declare r pipeline.ondemand_runs%rowtype := security.ondemand_run_auth_v1(p_run, p_token); a jsonb; v_rows jsonb; k text; v_counts jsonb; v_cap jsonb;
 begin
+  -- C11: producer authority is checked again at every write; a certificate revoked or expired since the start writes nothing (the evidence is kept)
+  v_cap := security.mdg_capability_check_v1((select p.country_id from catalogue.providers p where p.id = r.provider_id), 'ondemand', 'mapping:v' || r.mapping_version,
+                                            'provider:' || r.provider_id::text);
+  if v_cap->>'mode' = 'OFF' or not coalesce(v_cap->'allowed_actions', '[]'::jsonb) ? 'admit_fee' then
+    update pipeline.ondemand_runs set cursor = coalesce(p_cursor, cursor), credits_used = credits_used + greatest(0, coalesce(p_credits, 0)),
+           counts = jsonb_set(counts, '{held:capability}', to_jsonb(coalesce((counts->>'held:capability')::int, 0) + jsonb_array_length(coalesce(p_rows, '[]'::jsonb))))
+     where id = p_run;
+    return jsonb_build_object('rows', '[]'::jsonb, 'counts', jsonb_build_object('held:capability', jsonb_array_length(coalesce(p_rows, '[]'::jsonb))), 'capability', v_cap);
+  end if;
   -- only courses this run holds the fence of are written; the others are counted as fenced out
   select coalesce(jsonb_agg(x), '[]'::jsonb) into v_rows from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) x
    where (r.fence->'claims') ? security.mdg_fence_key_v1((x->>'course_id')::uuid, 'fees');

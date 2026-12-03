@@ -28,6 +28,7 @@ test('4b: a run is governed, bounded and parks the university', () => {
   expect(RUN).toContain('r.calls < r.max_calls and r.credits_used < r.credit_cap')
   expect(RUN).toContain('parked_until = case when p_error is null then security.ondemand_next_window_v1(v_map) end')
   expect(RUN).toContain('security.native_fee_admit_v1(v_rows, r.fence,')
+  expect(RUN).toContain('-- C11: producer authority is checked again at every write')
 })
 
 test('4b worker: stored capture first, every fetch reserved and settled once, a refused storage write fails the course (C31)', () => {
@@ -52,8 +53,11 @@ test('nothing switched on, nothing dropped', () => {
     expect(s).toMatch(/^-- Replaces: /m)
     expect(s).toMatch(/^-- Retires: /m)
     expect(s).not.toMatch(/cron\.(schedule|alter_job)|^\s*(delete from|drop )/im)
-    expect(s).not.toMatch(/(insert into|update) pipeline\.(admission_rules|automation_catalogue|country_lane_capability)/)
+    expect(s).not.toMatch(/(insert into|update) pipeline\.(admission_rules|automation_catalogue)/)
   }
+  // the only certificate written is the scoped, six-hour Murdoch trial certificate (asserted below)
+  expect(MAP.match(/insert into pipeline\.country_lane_capability/g)).toHaveLength(1)
+  for (const s of [REG]) expect(s).not.toMatch(/pipeline\.country_lane_capability/)
 })
 
 test('4d: the reader container gains the ondemand domain and a signed /fields-v1 route, switched off until activation', () => {
