@@ -4,6 +4,7 @@
 
 export type Mapping = {
   patterns?: Record<string, string>
+  page_view?: { type?: string; marker?: string }
   fee?: { period?: string; periods_per_year?: number }
   intake_locations?: { keep?: string[]; skip?: string[] }
   calendar?: { year?: number; periods?: Record<string, string> }
@@ -45,6 +46,9 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   if (end) { const cut = scope.search(new RegExp(end, "i")); if (cut > 0) scope = scope.slice(0, cut) }
   const r = re.exec(scope)  // the year's figure must lie inside the block
   if (!r) return null
+  // L43 (C33): a range ("A$18,150 - $21,500", "18,150 to 21,500") is never one value
+  const tail = scope.slice(r.index + r[0].length, r.index + r[0].length + 24)
+  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return null
   const amount = Number(String(r[1] || "").replace(/,/g, ""))
   if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return null  // fixed: a tuition figure outside this range is a misread, not a fee
   return { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300) }
@@ -78,4 +82,74 @@ export function courseYears(value: number | null | undefined, unit: string | nul
   if (u.startsWith("semester") || u.startsWith("session")) return v / 2
   if (u.startsWith("trimester")) return v / 3
   return null
+}
+
+// D8 fields-v1 (s1575): the rest of the fields a mapped course page carries, each from the page's own words
+
+// the international view: the mapping's marker (or "international") must sit within the fee block, not a domestic or CSP block
+export function internationalView(text: string, m: Mapping): boolean {
+  if (m.page_view?.type === "none" || m.page_view?.type === "intl_url") return /international/i.test(text)
+  const mark = m.page_view?.marker || "international"
+  const fee = m.patterns?.fee ? new RegExp(m.patterns.fee.split("[")[0], "i").exec(text) : null
+  const around = fee ? text.slice(Math.max(0, fee.index - 200), fee.index + 400) : text.slice(0, 4000)
+  return new RegExp(mark, "i").test(around) && !/\b(domestic|commonwealth supported|CSP)\b[^.]{0,40}\bfee\b/i.test(around.slice(0, 120))
+}
+
+export function feeRangeRefused(text: string, m: Mapping, year: number): boolean {
+  const p = m.patterns?.fee
+  if (!anchored(p)) return false
+  const re = new RegExp(yearize(p!, year), "i"), r = re.exec(text)
+  if (!r) return false
+  return /^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
+}
+
+export function readIelts(text: string): { overall: number; lowest_band: number | null; quote: string } | null {
+  const r = /IELTS[^.\n]{0,80}?(?:overall|minimum)?[^0-9\n]{0,20}([4-9](?:\.[05])?)[^.\n]{0,80}?(?:no (?:band|individual band|sub-?score)[^0-9\n]{0,30}(?:less|lower|below) than|minimum (?:of )?|each band[^0-9\n]{0,20}|with no band below)\s*([4-9](?:\.[05])?)?/i.exec(text)
+  if (!r) return null
+  const overall = Number(r[1]), lowest = r[2] ? Number(r[2]) : null
+  if (!(overall >= 4 && overall <= 9) || (lowest !== null && lowest > overall)) return null
+  return { overall, lowest_band: lowest, quote: r[0].replace(/\s+/g, " ").slice(0, 200) }
+}
+
+export function readDelivery(text: string): string[] {
+  const out = new Set<string>()
+  if (/\b(on campus|on-campus|face[- ]to[- ]face)\b/i.test(text)) out.add("on_campus")
+  if (/\b(online|distance|external)\b[^.\n]{0,30}\b(study|delivery|mode|learning)\b/i.test(text)) out.add("online")
+  if (/\b(blended|mixed mode|multi-?modal)\b/i.test(text)) out.add("blended")
+  return [...out]
+}
+
+const MONTHS: Record<string, number> = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 }
+export function readClosingDate(text: string, year: number): { date: string; quote: string } | null {
+  const r = new RegExp(`(applications? (?:close|closing date|deadline)[^.\\n]{0,40}?)(\\d{1,2}) (January|February|March|April|May|June|July|August|September|October|November|December) (${year - 1}|${year})`, "i").exec(text)
+  if (!r) return null  // a day is never inferred from a month (Rule B)
+  const mo = MONTHS[r[3].toLowerCase()], d = Number(r[2])
+  return { date: `${r[4]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, quote: r[0].replace(/\s+/g, " ").slice(0, 200) }
+}
+
+export function officialLink(url: string | null | undefined, m: { url_pattern?: string }): string | null {
+  if (!url || !m.url_pattern) return null
+  return new RegExp(m.url_pattern, "i").test(url) ? url : null
+}
+
+export function readIntakeRows(text: string, m: Mapping, year: number): { period: string; campus: string; date: string | null; quote: string }[] {
+  return readIntakes(text, m, year).map((x) => ({ period: x.period, campus: x.location, date: x.date, quote: x.quote }))
+}
+
+// one entry point for the fields-v1 route (edge engine and container run the same code)
+export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null) {
+  const intl = internationalView(text, m)
+  const range = feeRangeRefused(text, m, year)
+  return {
+    international_view: intl,
+    fee: intl && !range ? (() => { const f = readFee(text, m, year); return f ? { ...f, year } : null })() : null,
+    fee_refused: range ? "fee_range" : (!intl ? "not_international_view" : null),
+    fee_period: m.fee?.period ?? null,
+    cricos: readCricos(text, m),
+    intakes: readIntakeRows(text, m, year),
+    ielts: readIelts(text),
+    delivery: readDelivery(text),
+    closing_date: readClosingDate(text, year),
+    official_link: officialLink(url, m),
+  }
 }

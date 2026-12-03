@@ -14,7 +14,7 @@ test('the approved limits are set and their ranges stop exactly there', () => {
   expect(sql).toContain("('cloudflare_reader.monthly_usd_cap', 100::numeric), ('cloudflare_reader.slots', 4::numeric)")
   expect(sql).toContain('set value = to_jsonb(r.v), max_value = r.v')
   expect(sql).toContain("'toolsets', 'setting', 'pipeline.' || r.k")
-  expect(wr).toContain('"READER_SLOTS": "reader-01,reader-02,reader-03,reader-04"')
+  expect(wr).toContain('"READER_SLOTS": "reader-01,reader-02,reader-03,reader-04,reader-05,reader-06,reader-07,reader-08,reader-09,reader-10,reader-11,reader-12,reader-13,reader-14,reader-15,reader-16"')
 })
 
 test('six domain routes, each a setting, and a yield breaker of US$1.50 or 25 runs', () => {

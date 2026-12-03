@@ -7,7 +7,8 @@
 import { getDocumentProxy, getResolvedPDFJS } from "npm:unpdf@0.12.1";
 import { pdfPages, pdfTables, PDF_METHOD } from "./reader/pdf.ts";
 import { clipRunningFooter, entryTablePageScope } from "./reader/entry-pdf-scope.ts";
-import { plainText, readCricos, readFee, readIntakes } from "./reader/ondemand.ts";  // s1571: the OnDemand readers, copied byte for byte
+import { plainText, readFields } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte
+import { CALENDAR_V1, readCalendar } from "./reader/ondemand-calendar.ts";  // s1575: calendar-v1
 
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -35,7 +36,20 @@ Deno.serve({ port: 8080 }, async (req) => {
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const text = plainText(new TextDecoder().decode(raw)), year = Number(j.fee_year);
-      return out(200, { ok: true, request_id: rid, fee: readFee(text, j.mapping || {}, year), cricos: readCricos(text, j.mapping || {}), intakes: readIntakes(text, j.mapping || {}, year) });
+      return out(200, { ok: true, request_id: rid, ...readFields(text, j.mapping || {}, year, j.url || null) });
+    } catch (e) {
+      return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
+    }
+  }
+  // s1575 (D8): /calendar-v1 reads an academic calendar capture (HTML or markdown) into period start dates per campus, each with its quote (L44, L45)
+  if (req.method === "POST" && url.pathname === "/calendar-v1") {
+    const rid = req.headers.get("x-ss-request-id") || "", want = req.headers.get("x-ss-source-sha256") || "";
+    try {
+      const j = await req.json();
+      const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
+      const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
+      if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
+      return out(200, { ok: true, request_id: rid, reader: CALENDAR_V1, rows: readCalendar(plainText(new TextDecoder().decode(raw)), Number(j.fee_year), (j.campuses || []).map(String)) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }

@@ -1,0 +1,80 @@
+// ondemand-reader-callback (CF-247 s1574/s1575, S1-Build, 3 Dec 2026; Platform Admin direction 14:36 AEDT, decision D8: reader container batch jobs).
+// 1. Platform call (POST with a one-time x-cf-run-nonce, from security.reader_job_dispatch_v1): {"action": "dispatch", route, evidence_ids, settings,
+//    reader_version, requested_by, reason}. The gate opens the job (public.svc_reader_job_open_v1: container on, ondemand route switches, caps, yield
+//    breaker, slot, resource claim); for each stored object one read-only signed URL is made (it expires on its own); the manifest is signed with
+//    READER_BURST_SIGNING_KEY exactly as burst_read signs /process, and posted to the gateway's /jobs.
+// 2. Container callbacks (POST signed by the slot's Durable Object with READER_CALLBACK_KEY: HMAC-SHA256 over method, path, job id, time and body hash,
+//    constant-time compare, 300 s skew): results (public.svc_reader_job_results_v1: once per evidence, route and reader version), heartbeat
+//    (public.svc_reader_job_heartbeat_v1: the kill switch, the route switch or a stale claim answer stop) and finish (public.svc_reader_job_finish_v1).
+// Results are never canonical: the trusted caller admits through GDAM. Errors to callers carry fixed codes only.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+
+const VERSION = "ondemand-reader-callback-v1.0.0";
+const SKEW_S = 300;               // fixed: callback signature time window
+const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
+const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function hmac(key: string, msg: string) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+export function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return j({ error: "POST_REQUIRED", workerVersion: VERSION }, 405);
+  const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const raw = new Uint8Array(await req.arrayBuffer());
+  try {
+    const nonce = (req.headers.get("x-cf-run-nonce") || "").trim();
+    if (nonce) {
+      const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
+      if (!ok) return j({ error: "UNAUTHORISED" }, 401);
+      const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+      if (b.action !== "dispatch") return j({ error: "UNKNOWN_ACTION" }, 400);
+      const ids: string[] = (b.evidence_ids || []).map(String);
+      const { data: items, error: ie } = await c.rpc("svc_reader_job_items_v1", { p_evidence: ids });
+      if (ie) return j({ error: "ITEMS" }, 500);
+      const settingsSha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(b.settings || {}))));
+      const { data: g, error: ge } = await c.rpc("svc_reader_job_open_v1", { p_route: String(b.route), p_items: (items || []).length, p_reader_version: String(b.reader_version),
+        p_settings_sha256: settingsSha, p_requested_by: String(b.requested_by), p_reason: String(b.reason) });
+      if (ge || g?.state !== "open") return j({ ok: false, refused: g?.refused || "GATE", workerVersion: VERSION }, 200);
+      const signed = [];
+      for (const it of items || []) {
+        const s = await c.storage.from("evidence").createSignedUrl(String(it.storage_path), URL_TTL_S);
+        if (s.error || !s.data?.signedUrl) continue;
+        signed.push({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, url: s.data.signedUrl });
+      }
+      const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha, items: signed });
+      const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+      if (!base || !key) return j({ ok: false, error: "NOT_CONFIGURED" }, 503);
+      const ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(manifest)));
+      const sig = await hmac(key, ["POST", "/jobs", g.job_id, String(ts), g.slot, bodySha].join("\n"));
+      const r = await fetch(base.replace(/\/$/, "") + "/jobs", { method: "POST", body: manifest, headers: { "content-type": "application/json", "x-ss-request-id": g.job_id,
+        "x-ss-ts": String(ts), "x-ss-slot": g.slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
+      if (!r.ok) await c.rpc("svc_reader_job_finish_v1", { p_job: g.job_id, p_ok: false, p_wall_ms: 0, p_physical_stopped: true });
+      return j({ ok: r.ok, job_id: g.job_id, slot: g.slot, items: signed.length, gateway: r.status, workerVersion: VERSION }, r.ok ? 202 : 502);
+    }
+    // a callback from the container's Durable Object
+    const job = req.headers.get("x-ss-job") || "", ts = Number(req.headers.get("x-ss-ts") || 0);
+    const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
+    const key = Deno.env.get("READER_CALLBACK_KEY") || "";
+    if (!key || !/^[0-9a-f-]{36}$/.test(job) || !/^[0-9a-f]{64}$/.test(sig) || !Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > SKEW_S) return j({ error: "UNAUTHORISED" }, 401);
+    if (hex(await crypto.subtle.digest("SHA-256", raw)) !== bodySha) return j({ error: "BODY_HASH" }, 400);
+    if (!safeEqual(await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n")), sig)) return j({ error: "UNAUTHORISED" }, 401);
+    const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+    if (b.action === "results") { const { data, error } = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: b.results || [] }); return error ? j({ error: "RESULTS" }, 500) : j(data) }
+    if (b.action === "heartbeat") { const { data, error } = await c.rpc("svc_reader_job_heartbeat_v1", { p_job: job }); return error ? j({ error: "HEARTBEAT" }, 500) : j(data) }
+    if (b.action === "finish") {
+      const { data, error } = await c.rpc("svc_reader_job_finish_v1", { p_job: job, p_ok: !!b.ok, p_wall_ms: Number(b.wall_ms) || 0, p_physical_stopped: b.physical_stopped !== false });
+      return error ? j({ error: "FINISH" }, 500) : j(data);
+    }
+    return j({ error: "UNKNOWN_ACTION" }, 400);
+  } catch {
+    return j({ error: "FAILED", workerVersion: VERSION }, 500);
+  }
+});
