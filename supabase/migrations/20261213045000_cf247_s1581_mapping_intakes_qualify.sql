@@ -1,6 +1,7 @@
 -- CF-247 s1581 (S1-Build, 3 Dec 2026). Mapping intake patterns by kind, and qualification of a mapping against the pilot's parsed evidence
 -- (SS-Pilot finding 17:55: fields-v1 read 0 intakes; ONDEMAND workflow v1.2 §23.2).
--- Replaces: security.uni_adapter_mapping_check_v1 (also checks patterns.intakes, the pilot's kinds dated, row and named; refuses a month-only kind).
+-- Replaces: security.uni_adapter_mapping_check_v1 (also checks patterns.intakes, the pilot's kinds dated, row and named; refuses a month-only kind;
+--           each error literal is typed text, so a failing check reports its error instead of raising "malformed array literal").
 -- Retires: nothing.
 --
 --   A mapping may carry patterns.intakes: [{kind, re, period?}], kind dated (the page prints day, month and year), row (a period, its year and a
@@ -32,29 +33,29 @@ language plpgsql stable set search_path = '' as $fn$
 declare v_err text[] := '{}'; k text; v text; x jsonb;
 begin
   if p is null or jsonb_typeof(p) <> 'object' then return jsonb_build_object('ok', false, 'errors', jsonb_build_array('mapping is not an object')); end if;
-  if coalesce(p->'page_view'->>'type', '') not in ('none', 'intl_url', 'query', 'cookie', 'local_storage', 'click', 'not_found') then v_err := v_err || 'page_view.type'; end if;
-  if coalesce(p->'discovery'->>'method', '') not in ('map', 'constructed', 'catalogue', 'crawl', 'schedule') then v_err := v_err || 'discovery.method'; end if;
-  if coalesce(p->'identity'->>'rule', '') not in ('cricos_on_page', 'cricos_schedule', 'cricos_or_title', 'title') then v_err := v_err || 'identity.rule'; end if;
+  if coalesce(p->'page_view'->>'type', '') not in ('none', 'intl_url', 'query', 'cookie', 'local_storage', 'click', 'not_found') then v_err := v_err || 'page_view.type'::text; end if;
+  if coalesce(p->'discovery'->>'method', '') not in ('map', 'constructed', 'catalogue', 'crawl', 'schedule') then v_err := v_err || 'discovery.method'::text; end if;
+  if coalesce(p->'identity'->>'rule', '') not in ('cricos_on_page', 'cricos_schedule', 'cricos_or_title', 'title') then v_err := v_err || 'identity.rule'::text; end if;
   for k, v in select y.key, y.value #>> '{}' from jsonb_each(coalesce(p->'patterns', '{}'::jsonb)) y where y.key in ('fee', 'fee_year_block', 'intake') loop
     if not security.pattern_year_anchored_v1(v) then v_err := v_err || ('patterns.' || k || ' is not anchored to its year (C32)'); end if;  -- C32
   end loop;
   -- s1581: intake patterns by kind
   if p->'patterns' ? 'intakes' then
-    if jsonb_typeof(p->'patterns'->'intakes') <> 'array' then v_err := v_err || 'patterns.intakes is not a list';
+    if jsonb_typeof(p->'patterns'->'intakes') <> 'array' then v_err := v_err || 'patterns.intakes is not a list'::text;
     else
       for x in select * from jsonb_array_elements(p->'patterns'->'intakes') loop
-        if x->>'kind' = 'month' then v_err := v_err || 'patterns.intakes: a month-only pattern waits for the Platform Admin decision (C32 / Rule B)';
-        elsif coalesce(x->>'kind', '') not in ('dated', 'row', 'named') then v_err := v_err || 'patterns.intakes: kind is dated, row or named';
+        if x->>'kind' = 'month' then v_err := v_err || 'patterns.intakes: a month-only pattern waits for the Platform Admin decision (C32 / Rule B)'::text;
+        elsif coalesce(x->>'kind', '') not in ('dated', 'row', 'named') then v_err := v_err || 'patterns.intakes: kind is dated, row or named'::text;
         elsif not security.pattern_year_anchored_v1(x->>'re') then v_err := v_err || ('patterns.intakes (' || (x->>'kind') || ') is not anchored to its year (C32)');
         end if;
       end loop;
     end if;
   end if;
   if p ? 'fee' then
-    if coalesce(p->'fee'->>'period', '') not in ('session', 'semester', 'trimester', 'term', 'year', 'first_year', 'total') then v_err := v_err || 'fee.period'; end if;
-    if p->'fee'->>'period' in ('session', 'semester', 'trimester', 'term') and coalesce((p->'fee'->>'periods_per_year')::numeric, 0) <= 0 then v_err := v_err || 'fee.periods_per_year'; end if;
+    if coalesce(p->'fee'->>'period', '') not in ('session', 'semester', 'trimester', 'term', 'year', 'first_year', 'total') then v_err := v_err || 'fee.period'::text; end if;
+    if p->'fee'->>'period' in ('session', 'semester', 'trimester', 'term') and coalesce((p->'fee'->>'periods_per_year')::numeric, 0) <= 0 then v_err := v_err || 'fee.periods_per_year'::text; end if;
   end if;
-  if p->'fee_schedule' is not null and not coalesce((p->'fee_schedule'->>'skip_vet')::boolean, false) then v_err := v_err || 'fee_schedule.skip_vet must be true (C27)'; end if;
+  if p->'fee_schedule' is not null and not coalesce((p->'fee_schedule'->>'skip_vet')::boolean, false) then v_err := v_err || 'fee_schedule.skip_vet must be true (C27)'::text; end if;
   return jsonb_build_object('ok', cardinality(v_err) = 0, 'errors', to_jsonb(v_err));
 end $fn$;
 comment on function security.uni_adapter_mapping_check_v1(jsonb) is 'CF-247 s1568, s1581: check an OnDemand mapping (shape, year-anchored patterns C32 incl. intake kinds dated/row/named, month-only refused pending decision, known fee period C26, VET skip C27).';
