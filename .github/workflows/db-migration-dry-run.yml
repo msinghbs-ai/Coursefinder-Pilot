@@ -54,6 +54,9 @@ jobs:
           fetch-depth: 0
       - name: Wait for this run's turn (one dry run at a time, none cancelled)
         run: scripts/ci/dry-run-turn.sh
+      - name: Load gate (no dry run while the database is under load; s1561)
+        run: |
+          if ! scripts/ci/load-gate.sh job; then echo "::error::Dry run not started: the database load gate is red (see the summary). Re-run when it is green."; exit 1; fi
       - name: Pre-flight (names, order above main and the live head, transaction safety)
         run: |
           set -euo pipefail
@@ -95,8 +98,14 @@ jobs:
             echo "REHEARSAL NOT RUN: no turn within the wait limit" >> "$GITHUB_STEP_SUMMARY"; echo "go=0" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "go=1" >> "$GITHUB_OUTPUT"
-      - name: Pre-flight and rolled-back rehearsal (a failure is reported, not raised)
+      - name: Load gate (no rehearsal while the database is under load or a bulk re-capture runs; s1561)
+        id: gate
         if: steps.turn.outputs.go == '1'
+        run: |
+          if scripts/ci/load-gate.sh rehearsal; then echo "go=1" >> "$GITHUB_OUTPUT"; else
+            echo "::warning::Rehearsal not run: the database load gate is red"; echo "REHEARSAL NOT RUN: load gate red" >> "$GITHUB_STEP_SUMMARY"; echo "go=0" >> "$GITHUB_OUTPUT"; fi
+      - name: Pre-flight and rolled-back rehearsal (a failure is reported, not raised)
+        if: steps.turn.outputs.go == '1' && steps.gate.outputs.go == '1'
         run: |
           set -uo pipefail
           if [ -z "$REF" ]; then echo "::error::Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
