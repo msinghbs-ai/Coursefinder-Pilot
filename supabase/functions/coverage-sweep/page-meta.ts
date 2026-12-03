@@ -21,7 +21,7 @@ export type PageMeta = {
 const ENT: Record<string, string> = { nbsp: " ", amp: "&", quot: '"', "#39": "'", apos: "'", lt: "<", gt: ">", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘" }
 const dec = (s: string) => s.replace(/&(#?[a-z0-9]+);/gi, (m, e: string) => ENT[e.toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCodePoint(Number(e.slice(1))) : /^#x[0-9a-f]+$/i.test(e) ? String.fromCodePoint(parseInt(e.slice(2), 16)) : m))
 const flat = (s: string) => dec(s.replace(/<[^>]+>/g, " ")).replace(/[\s ]+/g, " ").trim()
-export const DEFAULT_CODES: CodePattern[] = [{ kind: "cricos", re: "(?<![0-9A-Za-z])([0-9]{6}[A-Z])(?![0-9A-Za-z])" }]
+export const DEFAULT_CODES: CodePattern[] = [{ kind: "cricos", re: "(?<![0-9A-Za-z.,])([0-9]{6}[A-Z])(?![0-9A-Za-z])" }]
 const MAX_LINKS = 500  // fixed: links returned per page (the total is reported)
 
 export function hostOf(u: string | null | undefined): string | null {
@@ -33,8 +33,10 @@ export function readPageMeta(raw: string, pageUrl: string | null | undefined, m:
   const host = hostOf(pageUrl)
   const t = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(page)
   const h1 = [...page.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)].map((x) => ({ text: flat(x[1]), offset: x.index! })).filter((x) => x.text)
-  // codes are read from the visible markup only (scripts and styles removed by blanking, so offsets still point into the stored page)
-  const visible = page.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, (s) => " ".repeat(s.length))
+  // codes are read from the page's visible text only: scripts, styles, inline SVG drawings and every tag (with its attributes) are blanked,
+  // so offsets still point into the stored page (s1597: SVG path numbers such as "0.305288Z" were read as codes)
+  const visible = page.replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, (s) => " ".repeat(s.length))
+                      .replace(/<[^>]*>/g, (s) => " ".repeat(s.length))
   const pats = (m.patterns?.codes?.length ? m.patterns.codes : DEFAULT_CODES)
   const codes: PageMeta["codes"] = [], seen = new Set<string>()
   for (const p of pats) {

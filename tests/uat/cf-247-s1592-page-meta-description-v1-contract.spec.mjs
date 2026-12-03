@@ -37,6 +37,14 @@ const ADEL = `<html><head><title>Bachelor of Teaching (Early Childhood Education
 <p>Graduates can seek accreditation as early childhood teachers with the relevant authority.</p>
 <h2>Key features</h2><p>Small classes.</p></main><footer>CRICOS Provider 00123M</footer></body></html>`
 
+test('page-meta-v1 (s1597): numbers inside an SVG drawing, a tag attribute or a decimal are never codes', () => {
+  const raw = '<html><body><svg viewBox="0 0 2 2"><path d="M0.292787 0.305288Z" fill="black"></path></svg><a data-x="123456A" href="/a">x</a><p>Total 1.305288Z and CRICOS 098765B</p></body></html>'
+  const r = pm.readPageMeta(raw, 'https://www.example.edu/x')
+  expect(r.codes.map((c) => c.code)).toEqual(['098765B'])
+  expect(raw.slice(r.codes[0].offset, r.codes[0].offset + 7)).toBe('098765B')
+  expect(pm.readPageMeta('<svg><path d="M0.305288Z"/></svg><p>Admissions</p>', 'https://a.example/').codes_status).toBe('no_code')
+})
+
 test('description-v1: reads the overview section, drops the fee sentence and the call to action, stops at the next heading', async () => {
   const r = await readDescription(ADEL, { start: ['^Why .+\\?$'] }, { title: 'Bachelor of Teaching (Early Childhood Education)' })
   expect(r.status).toBe('read')
