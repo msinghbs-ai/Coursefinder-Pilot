@@ -1,0 +1,115 @@
+// Guards: D38 new lightweight Admin UI (Platform Admin 4 Dec 2026 10:21; SS-Admin-UI start pack §3): separate Worker studysearch-admin in admin/, same sign-in and roles, public key only, no legacy controls, purpose-built reads
+// CF-247 s1700: the new Admin is its own app and Worker in admin/, beside the current Admin (repository root) and the Portal (portal/), and changes neither.
+// It reads only small purpose-built RPCs (never the heavy admin_read operations), registers every control against the formalised object it drives,
+// and leaves every role decision to the database as well as the screen.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const read = (p) => fs.readFileSync(p, 'utf8')
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+const sources = () => walk('admin/src').filter((f) => /\.(jsx?|css)$/.test(f))
+
+test('the new Admin is a separate Worker; the current Admin and the Portal are untouched', () => {
+  const admin = JSON.parse(strip(read('admin/wrangler.jsonc')))
+  expect(admin.name).toBe('studysearch-admin')
+  expect(admin.assets.not_found_handling).toBe('single-page-application')
+  expect(JSON.parse(strip(read('wrangler.jsonc'))).name).toBe('coursefinder-pilot')
+  expect(JSON.parse(strip(read('portal/wrangler.jsonc'))).name).toBe('studysearch-portal')
+  expect(JSON.parse(read('admin/package.json')).name).toBe('studysearch-admin')
+  for (const lock of ['admin/package-lock.json', 'package-lock.json', 'portal/package-lock.json']) expect(fs.existsSync(lock), `never create ${lock}`).toBe(false)
+})
+
+test('the browser holds only the publishable key and the Supabase address', () => {
+  for (const f of walk('admin').filter((f) => /\.(jsx?|html|jsonc?|css)$/.test(f) && !f.endsWith('package.json'))) {
+    const text = read(f)
+    expect(text, f).not.toMatch(/service[_-]?role/i)
+    expect(text, f).not.toMatch(/SUPABASE_SERVICE|sb_secret_[A-Za-z0-9]/)
+    expect(text, f).not.toMatch(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/)
+    expect(text, f).not.toContain('coursefinder-demo')
+  }
+  const client = read('admin/src/lib/supabase.js')
+  expect(client).toContain('VITE_SUPABASE_PUBLISHABLE_KEY')
+  expect(client).not.toContain('VITE_SUPABASE_ANON_KEY')
+})
+
+test('access follows the database role rank; actions are the Platform Admin\'s', async () => {
+  const { adminAccess, canSee, ADMIN_ENTRY_RANK, PIM_ADMIN_RANK, PLATFORM_ADMIN_RANK } = await import('../../admin/src/lib/access.js')
+  expect([ADMIN_ENTRY_RANK, PIM_ADMIN_RANK, PLATFORM_ADMIN_RANK]).toEqual([3, 5, 6])
+  expect(adminAccess(null).allowed).toBe(false)
+  expect(adminAccess({ authenticated: false, role_rank: 6 }).allowed).toBe(false)
+  expect(adminAccess({ authenticated: true, role: 'counsellor', role_rank: 2 }).allowed).toBe(false)
+  expect(adminAccess({ authenticated: true, role: 'curator', role_rank: 3 })).toMatchObject({ allowed: true, isPlatformAdmin: false })
+  expect(adminAccess({ authenticated: true, role: 'pim_admin', role_rank: 5 })).toMatchObject({ allowed: true, label: 'PIM Admin', isPlatformAdmin: false })
+  expect(adminAccess({ authenticated: true, role: 'platform_admin', role_rank: 6 })).toMatchObject({ allowed: true, isPlatformAdmin: true })
+  expect(canSee(adminAccess({ authenticated: true, role_rank: 3 }), PIM_ADMIN_RANK)).toBe(false)
+})
+
+test('the 12 control-plane screens are registered in order, each with its own small read', async () => {
+  const { SCREENS } = await import('../../admin/src/lib/screens.js')
+  expect(SCREENS.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  expect(new Set(SCREENS.map((s) => s.path)).size).toBe(12)
+  expect(SCREENS.map((s) => s.label)).toEqual(['Home', 'Countries', 'Universities and mappings', 'Sources and editions', 'Routes and builds', 'Rules',
+    'Layer 4 inbox', 'Maintenance and freshness', 'Consumers', 'Jobs, burst and spend', 'AI routes', 'Owners and approvals'])
+  for (const s of SCREENS.filter((s) => s.state !== 'planned')) {
+    expect(s.reads.length, s.id).toBeGreaterThan(0)
+    expect(s.contract, s.id).toMatch(/^C\d+$/)
+    for (const r of s.reads) expect(r, `${s.id} must not use the heavy admin_read`).not.toBe('admin_read')
+  }
+})
+
+test('no screen calls the heavy admin_read operations; only the sign-in context read uses it', () => {
+  for (const f of sources()) {
+    const hits = (read(f).match(/['"]admin_read['"]/g) || []).length
+    if (f.endsWith(path.join('lib', 'supabase.js'))) expect(read(f)).toContain("p_operation: 'context'")
+    else expect(hits, f).toBe(0)
+  }
+})
+
+test('every control is registered against the formalised object it drives, and hides when that object retires', async () => {
+  const { CONTROLS, controlVisible, controlledObjects } = await import('../../admin/src/lib/controls.js')
+  expect(CONTROLS.length).toBeGreaterThan(0)
+  for (const c of CONTROLS) {
+    expect(c.drives.name, c.id).toMatch(/^[a-z_]+\.[a-z0-9_]+$/)
+    expect(c.formalisedBy, c.id).toMatch(/^D\d+$/)
+    expect(c.via.rpc, c.id).toMatch(/^[a-z0-9_]+$/)
+  }
+  const pa = { allowed: true, rank: 6 }, pim = { allowed: true, rank: 5 }
+  expect(controlVisible('mapping.activate', pa, null)).toBe(true)
+  expect(controlVisible('mapping.activate', pim, null)).toBe(false)
+  expect(controlVisible('mapping.activate', pa, { 'security.mapping_module_activate_v1': 'active' })).toBe(true)
+  expect(controlVisible('mapping.activate', pa, { 'security.mapping_module_activate_v1': 'retiring' })).toBe(false)
+  expect(controlVisible('mapping.activate', pa, {})).toBe(false)
+  expect(controlledObjects()).toEqual(expect.arrayContaining(['security.mapping_module_activate_v1', 'security.mapping_module_rollback_v1']))
+  // every control the screens render is in the register
+  for (const f of sources()) for (const m of read(f).matchAll(/data-control="([^"]+)"/g)) expect(CONTROLS.map((c) => c.id), f).toContain(m[1])
+})
+
+test('display rules: writers, qualification facts, job labels and progress', async () => {
+  const mv = await import('../../admin/src/lib/mappingView.js')
+  expect(mv.writerLabel('mapping:v5')).toBe('Mapping v5')
+  expect(mv.writerLabel('legacy_adapter')).toBe('Legacy adapter')
+  expect(mv.writerTone('none')).toBe('muted')
+  const facts = mv.qualificationFacts({ check: { ok: true, errors: [] }, against_pilot: { passed: true, fee_agree: 230, fee_pilot_read: 252, fee_disagree: 0, pages: 265 } })
+  expect(facts.find((f) => f.label === 'Against the pilot read').value).toBe('Passed')
+  expect(facts.find((f) => f.label === 'Fees agree').value).toContain('230 of 252')
+  expect(mv.reasonOk('  ok ')).toBe(false)
+  expect(mv.reasonOk('D33 cycle 2 instruction')).toBe(true)
+  const jv = await import('../../admin/src/lib/jobView.js')
+  expect(jv.parseLabel('description-v1@5dd3c90bb595:desc-batch3')).toEqual({ route: 'description-v1', build: '5dd3c90bb595', chat: 'desc', purpose: 'batch3' })
+  expect(jv.parseLabel('fields-v1').route).toBe('fields-v1')
+  expect(jv.parseLabel('page-meta-v1:desc-diag-latrobe')).toMatchObject({ route: 'page-meta-v1', build: '', chat: 'desc' })
+  expect(jv.parseLabel('fields-v1@s1588:fi-uow-identity-v1')).toMatchObject({ build: 's1588', chat: 'fi', purpose: 'uow-identity-v1' })
+  expect(jv.tagChat('s1-stage6-c1-20261204')).toBe('s1')
+  expect(jv.tagChat(null)).toBe('')
+  expect(jv.progress({ items: 450, items_done: 356, items_failed: 0 }).share).toBeCloseTo(356 / 450)
+  expect(jv.progress({ items: 0 }).share).toBe(0)
+})
+
+test('the stale-chunk guard and the browser headers match the current Admin and the Portal', () => {
+  expect(read('admin/src/lib/chunkReload.js')).toBe(read('src/lib/chunkReload.js'))
+  const headers = read('admin/public/_headers')
+  for (const h of ['Content-Security-Policy', 'Strict-Transport-Security', 'X-Frame-Options: DENY', 'X-Content-Type-Options: nosniff', "frame-ancestors 'none'"]) expect(headers).toContain(h)
+  expect(headers).toContain('https://fxcwkweaxjtknorudmwp.supabase.co')
+})
