@@ -169,10 +169,19 @@ export class ReaderContainer extends DurableObject<Env> {
       const u8 = new Uint8Array(bytes); let bin = "";
       for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode(...u8.subarray(i, i + 32768));  // fixed: chunked, so a large capture never overflows the stack
       const b64 = btoa(bin);
+      if (m.route === "entry_tables_v1") {
+        // s1590 (AER pilot): one stored provider entry page; the mapping is keyed by the item's evidence id (settings.mappings_by_evidence), the
+        // reference lists and parse options are the job's settings snapshot
+        const ev = m.settings?.mappings_by_evidence?.[it.evidence_id] || null;
+        r = await port.fetch("http://reader/entry-tables-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
+          body: JSON.stringify({ mapping: ev?.mapping || null, mapping_version: ev?.version || null, url: it.page_url || null, provider_country: ev?.provider_country || null,
+                                 refs: m.settings?.refs || [], quals: m.settings?.quals || [], aliases: m.settings?.aliases || {}, opts: m.settings?.opts || {}, capture: b64 }) });
+      } else {
       const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
       r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
         // s1577 (DR-1): a job may carry one mapping per university (settings.mappings, keyed by the item's provider_id)
         body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
+      }
     }
     const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));
     return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0 };

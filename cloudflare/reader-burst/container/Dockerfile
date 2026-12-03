@@ -5,6 +5,8 @@
 FROM --platform=linux/amd64 denoland/deno:debian-2.1.4
 WORKDIR /app
 COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts supabase/functions/coverage-sweep/ondemand.ts supabase/functions/coverage-sweep/ondemand-calendar.ts ./reader/
+# s1590: the AER table readers (route entry_tables_v1), byte for byte
+COPY supabase/functions/coverage-sweep/entry.ts supabase/functions/coverage-sweep/entry-cells.ts supabase/functions/coverage-sweep/entry-html-table.ts supabase/functions/coverage-sweep/aer-table-map.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 RUN deno cache --allow-import server.ts && chown -R deno:deno /app
 USER deno
