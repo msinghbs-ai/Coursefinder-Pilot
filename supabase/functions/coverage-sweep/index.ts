@@ -552,7 +552,7 @@ export function parseFeeRows(md: string) {
 // call time and the answer body, from which the database counts items, successes and failures and keeps the tally. A call with no mode
 // (a refused nonce, a non-POST) is not a worker call and writes nothing. The report never changes the answer: it is sent after it is built
 // and any failure to write it is ignored.
-Deno.serve(async (req) => {
+Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get("x-run-id"), fn: "coverage-sweep" }));  // s1579 (DR-1): x-run-id first, so a runtime kill (546) joins to its run
   const tStart = Date.now();
   const modeOf = await req.clone().json().then((b) => String(b?.mode || "")).catch(() => "");
   resetKeyStop();  // v1.0.3: a key limit refusal stops the rest of the worker call that met it
