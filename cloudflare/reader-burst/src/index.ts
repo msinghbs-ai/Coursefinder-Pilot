@@ -39,7 +39,10 @@ export default {
     // s1571: two signed routes: /process (stored PDF) and /fields-v1 (stored page capture read with a university mapping, domain ondemand)
     // s1575: and /jobs (POST a job manifest) and /jobs/<id> (GET its status), signed the same way (a GET signs the hash of an empty body)
     const isStatus = req.method === "GET" && /^\/jobs\/[0-9a-f-]{36}$/.test(url.pathname);
-    if (!isStatus && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
+    // s1580 (DR-1, C36): POST /jobs/<id>/restart, signed the same way: kills the slot's container and resets its Durable Object; the job resumes
+    // from its checkpoint at the next alarm
+    const isRestart = req.method === "POST" && /^\/jobs\/[0-9a-f-]{36}\/restart$/.test(url.pathname);
+    if (!isStatus && !isRestart && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
     const rid = req.headers.get("x-ss-request-id") || "", ts = Number(req.headers.get("x-ss-ts") || 0), slot = req.headers.get("x-ss-slot") || "";
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
     if (!env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
@@ -54,6 +57,7 @@ export default {
     if (body.byteLength !== len || hex(await crypto.subtle.digest("SHA-256", body)) !== bodySha) return refuse(400, "BODY_HASH", rid);
     // only now is the slot's Durable Object (and so its container) reached
     if (isStatus) return env.READER_CONTAINER.getByName(slot).jobStatus(url.pathname.split("/")[2]);
+    if (isRestart) return env.READER_CONTAINER.getByName(slot).restartJob(url.pathname.split("/")[2]);
     if (url.pathname === "/jobs") return env.READER_CONTAINER.getByName(slot).startJob(rid, body);
     return env.READER_CONTAINER.getByName(slot).process(rid, body, req.headers.get("x-ss-source-sha256") || "", Number(env.MAX_PAGES), Number(env.IDLE_MS), url.pathname);
   },
@@ -129,6 +133,18 @@ export class ReaderContainer extends DurableObject<Env> {
     m.items.forEach((_: unknown, i: number) => this.ctx.storage.sql.exec("insert into items (job, idx, state) values (?, ?, 'due')", m.job_id, i));
     await this.ctx.storage.setAlarm(Date.now() + 100);
     return Response.json({ ok: true, job_id: m.job_id, state: "running", items: m.items.length }, { status: 202 });
+  }
+
+  // s1580 (DR-1, C36): a forced restart, as a crash would do it: the container process is destroyed and the Durable Object instance reset; the
+  // checkpoint (jobs, items) and the alarm are kept in storage, so the job resumes at the next alarm and no done item is read again
+  async restartJob(id: string): Promise<Response> {
+    const j = this.ctx.storage.sql.exec("select state from jobs where id = ?", id).toArray();
+    if (!j.length) return refuse(404, "NOT_FOUND");
+    const done = (this.ctx.storage.sql.exec("select count(*) n from items where job = ? and state = 'done'", id).toArray()[0] as any).n;
+    await this.ctx.storage.setAlarm(Date.now() + 2000);  // fixed: the resume point after the reset
+    try { if (this.ctx.container?.running) await this.ctx.container.destroy("forced restart") } catch { /* already stopped */ }
+    setTimeout(() => this.ctx.abort("forced restart (s1580)"), 50);  // fixed: let this answer leave first
+    return Response.json({ ok: true, job_id: id, state: j[0].state, done_before: done, restart: "container destroyed; instance reset" }, { status: 202 });
   }
 
   async jobStatus(id: string): Promise<Response> {
