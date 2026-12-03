@@ -173,7 +173,15 @@ export class ReaderContainer extends DurableObject<Env> {
       const u8 = new Uint8Array(bytes); let bin = "";
       for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode(...u8.subarray(i, i + 32768));  // fixed: chunked, so a large capture never overflows the stack
       const b64 = btoa(bin);
-      if (m.route === "entry_tables_v1") {
+      if (m.route === "page_meta_v1" || m.route === "description_v1") {
+        // s1592 (D26, D21): page-meta-v1 takes the item's university mapping (patterns.codes); description-v1 its description block and the
+        // course or provider context the job snapshot carries (settings.ctx_by_evidence)
+        const um = (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {};
+        const body = m.route === "page_meta_v1" ? { mapping: um, url: it.page_url || null, capture: b64 }
+          : { mapping: um?.description || m.settings?.description || {}, ctx: m.settings?.ctx_by_evidence?.[it.evidence_id] || {}, capture: b64 };
+        r = await port.fetch(`http://reader/${m.route === "page_meta_v1" ? "page-meta-v1" : "description-v1"}`, { method: "POST",
+          headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 }, body: JSON.stringify(body) });
+      } else if (m.route === "entry_tables_v1") {
         // s1590 (AER pilot, integrated in s1588): one stored provider entry page; the mapping is keyed by the item's evidence id
         // (settings.mappings_by_evidence), the reference lists and parse options are the job's settings snapshot
         const ev = m.settings?.mappings_by_evidence?.[it.evidence_id] || null;
