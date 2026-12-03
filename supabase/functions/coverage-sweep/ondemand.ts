@@ -158,7 +158,7 @@ export function readIntakeRows(text: string, m: Mapping, year: number): { period
 }
 
 // one entry point for the fields-v1 route (edge engine and container run the same code)
-export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null) {
+export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
   const intl = internationalView(text, m)
   const range = feeRangeRefused(text, m, year)
   return {
@@ -166,7 +166,8 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
     fee: intl && !range ? (() => { const f = readFee(text, m, year); return f ? { ...f, year } : null })() : null,
     fee_refused: range ? "fee_range" : (!intl ? "not_international_view" : null),
     fee_period: m.fee?.period ?? null,
-    cricos: readCricos(text, m),
+    cricos: readCricosCodes(raw, text, m)[0] ?? null,  // s1576: the same identity read as the engine (pattern, meta tag, label window)
+    cricos_codes: readCricosCodes(raw, text, m),
     intakes: readIntakeRows(text, m, year),
     ielts: readIelts(text),
     delivery: readDelivery(text),
