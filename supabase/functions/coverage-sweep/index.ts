@@ -24,7 +24,7 @@ import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-
 import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./entry-html-table.ts"; import { ENTRY_PDF_COLUMNS_READER, entryPdfColumnsRead } from "./entry-pdf-columns.ts";  // s1029: AER v2 HTML_TABLE proven-structure reader
 import { pdfGrids2 } from "./pdf-grid.ts";
-import { courseYears, plainText, readCricosCodes, readFee } from "./ondemand.ts";  // s1569, s1575
+import { courseYears, periodByLabel, plainText, readCricosCodes, readFeeScoped } from "./ondemand.ts";  // s1569, s1575, s1588
 import { COURSE_ENTRY_PROMPT_VERSION, courseEntryAnswer, courseEntryInput, courseEntryMerge, courseEntryPlan, courseEntryRequest, courseEntrySliceRows, courseEntryUser, entryNonRequirementPatterns } from "./course-entry.ts";
 import { NATIVE_COURSE_VERSION, codeLineOf, entryLinkOf } from "./native-course.ts";  // s1501
 import { stripHiddenContent } from "./untrusted.ts";  // s1501
@@ -104,7 +104,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.93"; // v1.0.93 (3 Dec 2026, CF-247 s1581, S1-Build; SS-Pilot finding 17:55): ondemand.ts prepareText (text-prep-v2) is the one text preparation for the edge engine and the reader container: a table row is one line, its cells joined by single spaces; readFields says why nothing was read (fee_status, intake_status) and reads intake patterns by kind (dated, row, named).
+const WORKER = "coverage-sweep-worker-v1.0.94"; // v1.0.94 (3 Dec 2026, CF-247 s1588, S1-Build; consolidated handover 21:10): ondemand.ts D11 (page-stated year for session and month intakes), D13 (fee year from the page), html_scope (international fee block by markup) and period_by_label (the fee label decides the period); the engine fee read honours html_scope and period_by_label.
+// const WORKER = "coverage-sweep-worker-v1.0.93"; // v1.0.93 (3 Dec 2026, CF-247 s1581, S1-Build; SS-Pilot finding 17:55): ondemand.ts prepareText (text-prep-v2) is the one text preparation for the edge engine and the reader container: a table row is one line, its cells joined by single spaces; readFields says why nothing was read (fee_status, intake_status) and reads intake patterns by kind (dated, row, named).
 // const WORKER = "coverage-sweep-worker-v1.0.92"; // v1.0.92 (3 Dec 2026, CF-247 s1575, S1-Build; Murdoch trial finding): ondemand_engine fetches only bound pages that match the mapping's url_pattern (others are held as url_outside_mapping, no spend), reads every CRICOS code a page gives for itself (mapping pattern, cricos meta tag, a code within ondemand.cricos_window_chars after a CRICOS label) and sends the course's own code, page address and stored copy with each row so svc_ondemand_admit_v1 records the page identity read C28 accepts.
 // const WORKER = "coverage-sweep-worker-v1.0.91"; // v1.0.91 (3 Dec 2026, CF-247 s1569, S1-Build; Platform Admin direction 13:15, Stage 4b): new mode ondemand_engine runs one bounded, self-chaining, metered and gated OnDemand engine call for one university: it confirms its dispatch receipt, reads each course's stored capture first ($0) with the university's qualified mapping (ondemand.ts: year-anchored patterns, C32), fetches a page only when no stored copy gives the fee and only after reserving its worst case (svc_spend_reserve_v1; settled once with the credits Firecrawl reports), stores a fetched page before reading it (a refused storage write fails that course, C31), heartbeats the run's fence, admits rows through svc_ondemand_admit_v1 (native GDAM writer, C26-C30) and finishes or chains through svc_ondemand_finish_v1. Other modes unchanged.
 // const WORKER = "coverage-sweep-worker-v1.0.89"; // v1.0.89 (3 Dec 2026, CF-247 s1549, S1-Build; overnight build Track W F6): the fee page reader takes a row's year from the row's own note (for example "*2026 fees"), which overrides the page or document heading year. Nothing else changes.
@@ -4558,7 +4559,7 @@ async function handle(req: Request): Promise<Response> {
             if (!it.fenced) { bump("held:fenced_out"); continue }
             let text = "", raw = "", from = "stored", pagePath = it.storage_path ? String(it.storage_path) : "";
             if (it.storage_path) { try { raw = await readEvidenceCopy(c, String(it.storage_path)); text = plainText(raw) } catch { text = ""; raw = "" } }
-            let fee = text ? readFee(text, nx.mapping, Number(nx.fee_year)) : null;
+            let fee = text ? readFeeScoped(raw, text, nx.mapping, Number(nx.fee_year)) : null;  // s1588: html_scope
             // s1575: only the university's own course pages (the mapping's url_pattern) are fetched; any other bound page is held without spend
             if (!fee && it.url && !it.in_pattern) { bump("held:url_outside_mapping"); continue }
             if (!fee && it.url && fc?.secret && Number(nx.credits_left) - credits >= WORST) {
@@ -4578,7 +4579,7 @@ async function handle(req: Request): Promise<Response> {
                   const upMd = sc.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(sc.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
                   if (up.error || upMd.error) { bump("failed:storage_refused"); continue }
                   raw = sc.html; text = plainText(sc.html); from = "fetched:" + path; pagePath = path;
-                  fee = readFee(text, nx.mapping, Number(nx.fee_year));
+                  fee = readFeeScoped(raw, text, nx.mapping, Number(nx.fee_year));
                 } else bump("held:no_page");
               } else bump("held:spend_" + String(rs?.refusal || (rs?.repeat ? "repeat" : "refused")));
             }
@@ -4588,7 +4589,10 @@ async function handle(req: Request): Promise<Response> {
             if (!codes.length) { bump("held:no_cricos_on_page"); continue }
             const code = String(it.course_code || "").toUpperCase();
             if (!codes.includes(code)) { bump("held:cricos_differs"); continue }
-            const period = String(nx.mapping?.fee?.period || "year");
+            // s1588 (SS-Pilot B3): a mapping with period_by_label takes the period from the fee's own label; no matching label holds the fee
+            const lp = nx.mapping?.fee?.period_by_label?.length ? periodByLabel(fee.text || "", fee.index ?? 0, String(fee.quote || "").length, nx.mapping) : null;
+            if (nx.mapping?.fee?.period_by_label?.length && !lp) { bump("held:no_period"); continue }
+            const period = String(lp?.period || nx.mapping?.fee?.period || "year");
             rows.push({ course_id: it.course_id, fee_year: Number(nx.fee_year), amount: fee.amount, period, course_years: courseYears(it.duration_value, it.duration_unit),
                         periods_per_year: nx.mapping?.fee?.periods_per_year ?? null, currency_code: "AUD", source_id: nx.source_id,
                         evidence_id: from === "stored" ? it.evidence_id : null, row_text: fee.quote,
