@@ -1,0 +1,49 @@
+# Rolled-back integration tests under supabase/tests (CF-247 s1623, S2-Dev-C; COORD-20261204-121 (3)).
+# Started by hand only (workflow_dispatch): the named migrations not yet applied (optional) and then the test run in one transaction on the Pilot
+# (repository variable SUPABASE_PROJECT_REF) that always ends in an exception, so nothing is kept (scripts/ci/db-test.sh). Its runs take turns
+# (scripts/ci/dry-run-turn.sh over this workflow) and the rehearsal load gate keeps it out of bulk work. There is no push or pull request trigger.
+
+name: Database integration test (rolled back)
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Test file under supabase/tests"
+        required: true
+      migrations:
+        description: "Optional comma-separated migration files under supabase/migrations to run first, in this order"
+        required: false
+        default: ""
+      confirm_project:
+        description: "Type the Pilot project ref to confirm"
+        required: true
+jobs:
+  db-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50   # fixed: up to 40 minutes waiting for the dry-run turn, then the test itself
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      TEST_INPUT: ${{ inputs.test }}
+      MIGRATIONS_INPUT: ${{ inputs.migrations }}
+      CONFIRM: ${{ inputs.confirm_project }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for the dry-run turn (one database run at a time)
+        env:
+          DRY_RUN_WORKFLOW: db-integration-test.yml
+        run: scripts/ci/dry-run-turn.sh
+      - name: Load gate (no test while the database is under load or a bulk re-capture runs)
+        run: |
+          if ! scripts/ci/load-gate.sh rehearsal; then echo "::error::Test not run: the database load gate is red"; exit 1; fi
+      - name: Rolled-back integration test
+        run: |
+          set -euo pipefail
+          if [ -z "$REF" ]; then echo "::error::Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
+          if [ "$CONFIRM" != "$REF" ]; then echo "::error::Refused: the typed project ref does not match the Pilot"; exit 1; fi
+          LIST=(); if [ -n "$MIGRATIONS_INPUT" ]; then IFS=',' read -ra RAW <<< "$MIGRATIONS_INPUT"; for r in "${RAW[@]}"; do LIST+=("$(echo "$r" | xargs)"); done; fi
+          scripts/ci/db-test.sh "$(echo "$TEST_INPUT" | xargs)" "${LIST[@]}"
