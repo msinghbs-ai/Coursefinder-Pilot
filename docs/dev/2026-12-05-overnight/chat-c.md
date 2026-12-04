@@ -183,6 +183,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Old inbox: COORD-20261205-081 (switch to the s1627 mailbox) and COORD-20261205-089 (after PR-C/D/E merge: preflight, pre-checks, merge #1942 on green); marked read (events 90735, 90736). New inbox: COORD-20261205-090 (admin #1607 merged, admin main 00db4f83; Dev-B GO for #1943, #1944, #1946 in order; #1942 after them). DEVC-20261205-012 posted in the new mailbox (id 3). None of the three merged yet; #1942 clean at 903bb1ab.
 
+### Day block 14, 10:23 AEDT
+
+- New inbox: COORD-20261205-091 (s1628 #1952, 078600, merges before PR-C; #1942 last, no change). #1952 touches no s1623 object. DEVC-20261205-013 posted: s1628 changes the reader container, so the Platform Admin's build confirmation is best made after its redeploy and a canary on it, with the five requalifications on that build. #1943, #1944, #1946 not merged; #1942 clean at 903bb1ab.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
