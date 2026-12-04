@@ -26,7 +26,7 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 | # | Item | Spec / migration | PR | Head | State |
 |---|---|---|---|---|---|
-| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f848dac2 | #1942 | 903bb1abd957 | finalised against merged PR-A; rehearsed (47421352802); CI re-running; waits for PR-B to PR-E and the record (C35) |
+| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f848dac2 | #1942 | 903bb1abd957 | finalised against merged PR-A; rehearsed (47421352802); 15 checks green incl. dry-run gate; waits for PR-B to PR-E and the record (C35) |
 | 2 | Finalise against PR-A/PR-B: PR-A done (receipts read `reader_job_receipts_v1`, day block 4); PR-B #1949 contract aligned, re-check when merged | | | | PR-A done; PR-B pending |
 | 3 | Post-merge: integration fixture `supabase/tests/s1623_cycle_a_readiness.sql` through `db-integration-test.yml`; live read-back | | | | after merge |
 
@@ -136,9 +136,15 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Finalised against PR-A: rebased on main e7aad5b; `mdg_cycle_c23_receipts_v1` now selects from `pipeline.reader_job_receipts_v1` (pre-checked, with `reader_job_items.receipt`), exposing results_unfenced and claim_refused; a cycle job with no receipt row stays incomplete; admitted rows use `i.receipt` directly; the receipts summary adds results_unfenced. Head 903bb1abd957, migration md5 f848dac2. Guards pass (s1623 7/7, s1618 7/7, s42, s57, s980, s120); preflight passes above 20261213077000. Rehearsal run 47421352802 passed and rolled back on the live head 077000 (6 proposals, 10 blockers, none_confirmed). Run 47421272875 rehearsed the old head by mistake before the push landed (no effect).
 - COORD-20261205-029: admin record rebuilt directly on a fresh clone of admin main 403c65db (s1618 C43, s1619, s1624, s1620, s1621, s1622 present). Patch md5 f8d1edfa, `git am` clean on 403c65d; same text in all four runsheet files (md5 6f3e94da); register Total 1376 / 5973 / 5838 (1375 / 5966 / 5831 plus 1 spec and 7 tests).
 
+### Day block 5, 08:02 AEDT
+
+- #1942: all 15 checks green on 903bb1ab, including the dry-run gate.
+- Admin main moved to b115a68 (one more record in the same append positions; register Total 1376 / 5971 / 5836); the f8d1edfa patch no longer applied. Rebuilt with `/home/claude/tools/s1623rec/build.py` (same blocks): `admin-record-s1623.patch` md5 73b4ee39, `git am` clean on b115a68; four runsheet files md5 6f3e94da; Total 1377 / 5978 / 5843.
+- Not merged yet: PR-B #1949 (7dbbae9d), s1625 #1948 (2bc6340c), PR-C #1943, PR-D #1944, PR-E #1946; new #1950 (PA-046, workflow and spec only, no migration): no overlap with s1623. Pilot main e7aad5b1.
+
 ## Admin record (C35): for the Platform Admin to commit
 
-`admin-records/admin-record-s1623.patch` (md5 f8d1edfa, rebuilt 07:55 on admin main 403c65db): one commit; `git am` clean on 403c65d. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 6f3e94da), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status line (above s1624's), `docs/platform/TEST-REGISTER.md` (Total 1376 / 5973 / 5838). Quotes head 903bb1ab and migration md5 f848dac2.
+`admin-records/admin-record-s1623.patch` (md5 73b4ee39, rebuilt 08:02 on admin main b115a68): one commit; `git am` clean on b115a68. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 6f3e94da), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status line (above s1624's), `docs/platform/TEST-REGISTER.md` (Total 1377 / 5978 / 5843). Quotes head 903bb1ab and migration md5 f848dac2.
 
 ## Handoff (plan §9 format, 07:55 AEDT)
 
@@ -158,7 +164,7 @@ Objects and files changed:
   tests/uat/cf-247-s1623-cycle-a-readiness-evidence-contract.spec.mjs (7 tests)
 Migration name: 20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql (md5 f848dac2)
 Contracts or assumptions used: plan §3 (job states; refresh + read-back evidence; additive binding keys); PR-A reader_job_receipts_v1 as merged (#1941, live 20261213077000; read directly, pre-checked); PR-B report.c23 written at admission (#1949, ac765eea, not yet merged); pre-checks: uni_adapter_mapping_qualify_v1 md5 39c453a5..., uni_adapter_mapping_save_v1 md5 373bdbf6... (read, not replaced); no function of A or B replaced or called
-Tests actually executed: the s1623 spec (7), the s1618 spec (7) and the guards s42, s57, s980, s120, s616, s69, s6 through a local stand-in for the test runner (Playwright and the frontend packages are not installable in this session); s32 except its one browser test; migration preflight; CI on dc731b9b (15 checks green); CI on 903bb1ab re-running after the push; three live rolled-back rehearsals
+Tests actually executed: the s1623 spec (7), the s1618 spec (7) and the guards s42, s57, s980, s120, s616, s69, s6 through a local stand-in for the test runner (Playwright and the frontend packages are not installable in this session); s32 except its one browser test; migration preflight; CI on dc731b9b (15 checks green); CI on 903bb1ab 15 checks green incl. dry-run gate; three live rolled-back rehearsals
 Observed test results: all executed tests passed; rehearsals passed (latest, on live head 077000: none_confirmed; 6 proposals; ready false; 10 blockers; receipts view carries results_unfenced and claim_refused)
 Concurrency and failure cases covered: confirm refuses a bad build, a build no finished job ran, an empty reason; a Settings change without confirmation is reported and not used; clearing the pin; one live confirmation at a time; a job with no recorded build binds nothing; binding is additive; guard and C23 kept apart; saved pack matches its sha256. These are in the integration fixture, which has NOT run yet (its workflow is dispatchable only once on main)
 Rollback/rehearsal evidence: runs 47339314632 (md5 c1d6173c), 47346010559 (md5 f8e851a2) and 47421352802 (md5 f848dac2, live head 077000), passed and rolled back; nothing kept. After merge no data is changed; new objects would be removed by a paste file if ever needed (no drop by migration)
@@ -166,5 +172,5 @@ Deployed or merely implemented: implemented and rehearsed; not merged; not deplo
 Runtime-verified or still unproven: unproven at runtime (a rolled-back rehearsal is not runtime proof); after merge: live read-back and the integration fixture run
 Known unresolved issues: Cycle A not ready: no build confirmed; none of the five tested on d1e088d9900c (Sydney, ANU, Adelaide on 9ceffa9b193d; Curtin's job no build; Murdoch no tested job). The test register row was added by hand (the generator needs packages not installable here).
 Production or activation changes: None
-Next permitted action: after PR-B #1949, PR-C, PR-D and PR-E are merged in order (and s1625 #1948 if it lands first): keep #1942 rebased, re-run pre-checks, rehearse; reissue the s1623 record only if admin main moves under it (now: md5 f8d1edfa on 403c65db); once committed (C35), merge on green, read back live, run db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
+Next permitted action: after PR-B #1949, PR-C, PR-D and PR-E are merged in order (and s1625 #1948 if it lands first): keep #1942 rebased, re-run pre-checks, rehearse; reissue the s1623 record only if admin main moves under it (now: md5 73b4ee39 on b115a68); once committed (C35), merge on green, read back live, run db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
 ```
