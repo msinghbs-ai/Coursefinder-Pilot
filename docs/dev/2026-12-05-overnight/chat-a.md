@@ -141,3 +141,8 @@ Head 20261213076000 (075000 and 076000 live); results 72fdc7e7, finish 8da15c2c,
 - 08:32 s1626 #1950 merged aa836f3c; delete run 47430928970 deleted all six tmp-* functions; the live list holds none.
 - s1625 lag: website median 16 s (max 58 s), Zoho median 77 s (max 117 s); a 117-course batch rebuilt in one run each.
 - s1627 relay mailbox: Pilot #1951 (e7c743b5, migration 20261213084000 md5 73acf3ea), rehearsal 47431313705 8/8; record admin-records/admin-record-s1627.patch (on admin 5151aae, md5 72b5a7c7). Merges after PR-C to PR-F.
+
+## Mailbox (Platform Admin 08:45): this chat's code is BUILD
+- Start of every turn, and on "check mailbox": read unread rows in pipeline.admin_control_events (area 'relay', action 'relay_message', detail->'to' ? 'BUILD', no relay_read row by BUILD for that msg_id), act in order, skip MSG ids already acted on, mark each read (action 'relay_read', detail msg_id + by 'BUILD').
+- Post every relay to COORD there too (action 'relay_message', detail from 'BUILD', to ["COORD"], msg_id, re, body) as well as in chat. Relay rows are messages, not data writes. Switch to pipeline.chat_relays when COORD says (after s1627 #1951).
+- 08:46: inbox read (COORD-054, 055, both already acted on) and marked read (89579, 89580); S2-20261205-007 posted (89583).
