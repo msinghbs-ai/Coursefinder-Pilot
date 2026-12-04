@@ -13,16 +13,19 @@
 //   min_chars / max_chars: passage length window (defaults 80 / 1200); whole sentences only, never cut mid-sentence
 //   kind:        "course" (default) | "provider"
 
+import { headingList } from "./page-meta.ts"
+
 export const DESCRIPTION_V1 = "description-v1"
 
 export type DescriptionMapping = {
   start?: string[]; end?: string[]; html_scope?: string; fallback?: "meta" | "lead" | "none"
   min_chars?: number; max_chars?: number; kind?: "course" | "provider"
+  defaults?: boolean  // s1603: false = the mapping's own start patterns only, no default headings
 }
 export type DescriptionContext = { title?: string | null; codes?: string[]; provider_names?: string[] }
 export type DescriptionResult = {
   reader: string
-  status: "read" | "read_meta" | "no_section" | "too_short" | "too_long" | "not_course_page" | "identity_fail" | "bad_pattern"
+  status: "read" | "read_meta" | "no_section" | "too_short" | "too_long" | "not_course_page" | "identity_fail" | "bad_pattern" | "refused"
   passage: string | null
   sentences: { text: string; start: number; end: number }[]
   heading: string | null
@@ -33,6 +36,7 @@ export type DescriptionResult = {
   title_similarity: number | null
   passage_sha256?: string
   text_prep: string
+  headings: { text: string; level: number }[]  // s1603: the page's h1-h3, the same list page-meta-v1 returns
 }
 
 // Default overview headings seen on AU course pages (Adelaide "Why <degree>?", "Overview", "Course overview", "About this course" …).
@@ -40,13 +44,12 @@ export type DescriptionResult = {
 export const DEFAULT_START = [
   "^(course |program(me)? |degree )?overview$",
   "^about (this|the) (course|degree|program(me)?)$",
-  "^why (study|choose) .{0,80}$",
-  "^why .{3,120}\\?$",
+  "^why (study|choose) .{0,80}$",  // s1603 (h): the open "^why …?$" default was dropped: it caught a policy paragraph on 45 UniSC pages
   "^(course|program(me)?) (description|summary|introduction)$",
   "^introduction$",
   "^what you('|’)?ll (study|learn)$",
 ]
-const NOT_COURSE = /\b(course|page|program(me)?) (was )?not found\b|\b404\b|\bno longer (offered|available)\b|\bsearch results\b/i
+const NOT_COURSE = /\b(course|page|program(me)?) (was )?not found\b|\b404\b|\bno longer (offered|available)\b|\bsearch results\b|\bfind a course\b/i  // s1603: a "Find a course" search page is not a course page
 const CTA = /^(apply( now| today)?|enquire( now)?|download( the)? (brochure|guide)|read more|learn more|find out more|register (now|your interest)|book (a|your) .{0,30}|chat (with|to) us|share( this)?|print( this page)?|back to top|skip to .*)$/i
 // Never part of a description (fees, visas, money, rankings, outcomes promises): the same topics the legacy refused-word lists hold back
 const REFUSED = /\b(fees?|tuition|visa|visas|scholarships?|bursar(y|ies)|loans?|ranked|ranking|rankings|rated|qs|times higher|salary|salaries|employment rate|guaranteed?|atar|selection rank)\b|\$\s?\d/i
@@ -63,14 +66,16 @@ export function pageMeta(raw: string): { title: string | null; meta: string | nu
 }
 
 // Heading-aware text: the same block breaks as text-prep-v2, with each h1–h4 (HTML) or #–#### (markdown) recorded at its offset
-export function prepareWithHeadings(page: string, scope?: string): { text: string; heads: { level: number; text: string; at: number }[] } {
-  let s = String(page || "")
+export function prepareWithHeadings(page: string, scope?: string): { text: string; heads: { level: number; text: string; at: number }[]; items: number[] } {
+  // s1603 (f, from SS-Pilot-Descriptions): NUL is reserved for the heading markers below; a NUL already in the page is dropped (Postgres jsonb refuses \u0000)
+  let s = String(page || "").replace(/\u0000/g, "")
   const isHtml = /<\/?(html|body|div|p|h[1-6])\b/i.test(s)
   if (isHtml) {
     if (scope && /^[a-z][a-z0-9-]*$/i.test(scope)) { const m = new RegExp(`<${scope}\\b[^>]*>([\\s\\S]*?)</${scope}>`, "i").exec(s); if (m) s = m[1] }
     s = s.replace(/<(script|style|noscript|svg|template|nav|header|footer|form|button)\b[\s\S]*?<\/\1>/gi, " ")
     s = s.replace(/<h([1-4])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, l: string, inner: string) => `\n\u0000H${l}\u0000${flat(inner)}\n`)
-    s = s.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_m, row: string) => "\n" + flat(row) + "\n")
+    s = s.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_m, row: string) => "\n" + flat(row.replace(/\u0000H[1-4]\u0000/g, " ")) + "\n")  // a heading inside a table row loses its marker
+    s = s.replace(/<li\b[^>]*>/gi, "\n\u0002")  // s1603: list items are marked, so a dropped item can take its lead-in with it
     s = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|section|article|table|ul|ol|dt|dd)>/gi, "\n").replace(/<[^>]+>/g, " ")
     s = dec(s)
   } else {
@@ -79,12 +84,16 @@ export function prepareWithHeadings(page: string, scope?: string): { text: strin
   }
   s = s.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim()
   const heads: { level: number; text: string; at: number }[] = []
+  const items: number[] = []
   let text = ""
-  for (const line of s.split("\n")) {
+  for (let line of s.split("\n")) {
+    if (line.startsWith("\u0002")) { line = line.slice(1).trim(); if (line) items.push(text.length) }
+    line = line.replace(/\u0002/g, "")
     const h = /^\u0000H([1-4])\u0000(.*)$/.exec(line)
-    if (h) { heads.push({ level: Number(h[1]), text: h[2].trim(), at: text.length }); text += h[2].trim() + "\n" } else text += line + "\n"
+    if (h) { const ht = h[2].replace(/\u0000/g, "").trim(); heads.push({ level: Number(h[1]), text: ht, at: text.length }); text += ht + "\n" }
+    else text += line.replace(/\u0000H[1-4]\u0000/g, " ").replace(/\u0000/g, "") + "\n"
   }
-  return { text, heads }
+  return { text, heads, items }
 }
 
 const words = (s: string) => new Set(String(s || "").toLowerCase().replace(/\([^)]*\)/g, " ").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !["the", "and", "with", "for", "university", "course", "degree"].includes(w)))
@@ -93,7 +102,7 @@ export function titleSimilarity(a: string | null | undefined, b: string | null |
   const x = words(a), y = words(b)
   if (!x.size || !y.size) return null
   let n = 0; for (const w of x) if (y.has(w)) n++
-  return Math.round((n / Math.min(x.size, y.size)) * 100) / 100
+  return Math.round((2 * n / (x.size + y.size)) * 100) / 100  // s1603 (g): symmetric, so a short title inside a longer one is not a full match
 }
 
 // whole sentences, with offsets into the prepared text
@@ -116,9 +125,11 @@ export async function sha256(s: string): Promise<string> {
 export async function readDescription(page: string, m: DescriptionMapping = {}, ctx: DescriptionContext = {}): Promise<DescriptionResult> {
   const min = Math.max(40, Number(m.min_chars ?? 80)), max = Math.min(4000, Math.max(min, Number(m.max_chars ?? 1200)))
   const meta = pageMeta(page)
-  const { text, heads } = prepareWithHeadings(page, m.html_scope)
+  const { text, heads, items } = prepareWithHeadings(page, m.html_scope)
+  const itemAt = new Set(items)
+  const headings = headingList(page)
   const base = (over: Partial<DescriptionResult>): DescriptionResult => ({ reader: DESCRIPTION_V1, status: "no_section", passage: null, sentences: [], heading: null, next_heading: null,
-    source: null, dropped: [], page_title: meta.h1 || meta.title, title_similarity: null, text_prep: "text-prep-v2+headings", ...over })
+    source: null, dropped: [], page_title: meta.h1 || meta.title, title_similarity: null, text_prep: "text-prep-v2+headings", headings, ...over })
 
   // gate 1: a real course page (a "Course not found" or search page is never read, however it was bound)
   const head = `${meta.title || ""} ${meta.h1 || ""} ${text.slice(0, 600)}`
@@ -131,29 +142,44 @@ export async function readDescription(page: string, m: DescriptionMapping = {}, 
     return base({ status: "identity_fail" })
 
   // the section: the mapping's start patterns first, then the defaults
-  const starts = [...(m.start || []), ...DEFAULT_START].map((p) => ({ p, re: rx(p) }))
+  const starts = [...(m.start || []), ...(m.defaults === false ? [] : DEFAULT_START)].map((p) => ({ p, re: rx(p) }))
   if (starts.some((s) => !s.re) || (m.end || []).some((p) => !rx(p))) return base({ status: "bad_pattern", title_similarity: sim })
   let hi = -1
   for (const s of starts) { hi = heads.findIndex((h) => s.re!.test(h.text)); if (hi >= 0) break }
   const dropped: { text: string; why: string }[] = []
   const take = (block: string, at: number, source: "section" | "meta", heading: string | null, nextHeading: string | null): DescriptionResult => {
-    const kept: { text: string; start: number; end: number }[] = []
-    for (const line of block.split("\n").reduce<{ s: string; at: number }[]>((acc, l) => { acc.push({ s: l, at: (acc.length ? acc[acc.length - 1].at + acc[acc.length - 1].s.length + 1 : at) }); return acc }, [])) {
+    const lines = block.split("\n").reduce<{ s: string; at: number }[]>((acc, l) => { acc.push({ s: l, at: (acc.length ? acc[acc.length - 1].at + acc[acc.length - 1].s.length + 1 : at) }); return acc }, [])
+      .filter((x) => x.s.trim()).map((x) => ({ ...x, item: itemAt.has(x.at), kept: [] as { text: string; start: number; end: number }[], lost: false }))
+    for (const line of lines) {
       const l = line.s.trim()
-      if (!l) continue
-      if (CTA.test(l)) { dropped.push({ text: l, why: "call_to_action" }); continue }
-      if (l.length < 20) { dropped.push({ text: l, why: "short_line" }); continue }
+      if (CTA.test(l)) { dropped.push({ text: l, why: "call_to_action" }); line.lost = true; continue }
+      if (l.length < 20) { dropped.push({ text: l, why: "short_line" }); line.lost = true; continue }
       for (const s of sentencesOf(line.s, line.at)) {
-        if (REFUSED.test(s.text)) { dropped.push({ text: s.text, why: "refused_topic" }); continue }
-        if (!/[.!?]["”’)]?$/.test(s.text)) { dropped.push({ text: s.text, why: "not_a_sentence" }); continue }
-        kept.push(s)
+        if (REFUSED.test(s.text)) { dropped.push({ text: s.text, why: "refused_topic" }); line.lost = true; continue }
+        if (!/[.!?]["”’)]?$/.test(s.text)) { dropped.push({ text: s.text, why: "not_a_sentence" }); line.lost = true; continue }
+        line.kept.push(s)
       }
     }
+    // s1603: when items of a list were dropped, the list's lead-in line goes too, and so does a single surviving item
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].item || (i > 0 && lines[i - 1].item)) continue
+      let j = i; while (j < lines.length && lines[j].item) j++
+      const run = lines.slice(i, j)
+      if (run.some((x) => x.lost)) {
+        const lead = i > 0 && !lines[i - 1].item ? lines[i - 1] : null
+        if (lead) { for (const s of lead.kept) dropped.push({ text: s.text, why: "list_lead_in" }); lead.kept = [] }
+        const left = run.filter((x) => x.kept.length)
+        if (left.length === 1) { for (const s of left[0].kept) dropped.push({ text: s.text, why: "single_list_item" }); left[0].kept = [] }
+      }
+      i = j - 1
+    }
+    const kept = lines.flatMap((x) => x.kept)
     // whole sentences from the start of the section, up to max
     const out: typeof kept = []; let len = 0
     for (const s of kept) { const add = (out.length ? 1 : 0) + s.text.length; if (len + add > max) break; out.push(s); len += add }
     if (!out.length && kept.length) return base({ status: "too_long", heading, next_heading: nextHeading, source, dropped, title_similarity: sim })
     const passage = out.map((s) => s.text).join(" ")
+    if (/^credit points\b/i.test(passage)) return base({ status: "refused", heading, next_heading: nextHeading, source, dropped: [...dropped, { text: out[0].text, why: "credit_points" }], title_similarity: sim })  // s1603
     if (passage.length < min) return base({ status: "too_short", passage: passage || null, sentences: out, heading, next_heading: nextHeading, source, dropped, title_similarity: sim })
     return base({ status: source === "section" ? "read" : "read_meta", passage, sentences: out, heading, next_heading: nextHeading, source, dropped, title_similarity: sim })
   }
@@ -185,8 +211,13 @@ export async function readDescription(page: string, m: DescriptionMapping = {}, 
 }
 
 // job-level: the same passage on more than `limit` courses of one university is boilerplate, never a course description
-export function boilerplate(results: { provider_id: string; passage_sha256?: string | null }[], limit = 2): Set<string> {
-  const n = new Map<string, number>()
-  for (const r of results) if (r.passage_sha256) { const k = `${r.provider_id}|${r.passage_sha256}`; n.set(k, (n.get(k) || 0) + 1) }
-  return new Set([...n].filter(([, c]) => c > limit).map(([k]) => k.split("|")[1]))
+// s1603: courses that share one canonical title (the same degree listed twice, for example per campus) count once
+export function boilerplate(results: { provider_id: string; passage_sha256?: string | null; title?: string | null }[], limit = 2): Set<string> {
+  const n = new Map<string, Set<string>>()
+  for (const [i, r] of results.entries()) if (r.passage_sha256) {
+    const k = `${r.provider_id}|${r.passage_sha256}`
+    const t = r.title ? String(r.title).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() : `#${i}`
+    n.set(k, (n.get(k) || new Set()).add(t))
+  }
+  return new Set([...n].filter(([, c]) => c.size > limit).map(([k]) => k.split("|")[1]))
 }

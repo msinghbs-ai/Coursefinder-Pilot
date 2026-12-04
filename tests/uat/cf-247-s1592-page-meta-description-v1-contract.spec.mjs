@@ -24,6 +24,8 @@ test('page-meta-v1: title, h1, codes and same-host links with offsets; no code i
   expect(pm.readPageMeta('<p>x</p>', 'https://a.example/', { patterns: { codes: [{ kind: 'x', re: '(unclosed' }] } }).codes_status).toBe('bad_pattern')
 })
 
+// s1603 (h): the open "Why …?" heading is no longer a default; Adelaide's mapping names it
+const ADEL_MAP = { start: ['^why .{3,120}\\?$'] }
 const ADEL = `<html><head><title>Bachelor of Teaching (Early Childhood Education) | Example University</title>
 <meta name="description" content="Study early childhood teaching at Example University."></head><body>
 <nav><a>Home</a><a>Study</a></nav><main>
@@ -58,7 +60,7 @@ test('description-v1: reads the overview section, drops the fee sentence and the
 })
 
 test('description-v1: sentence offsets point at the exact words in the prepared text', async () => {
-  const r = await readDescription(ADEL, {}, { title: 'Bachelor of Teaching (Early Childhood Education)' })
+  const r = await readDescription(ADEL, ADEL_MAP, { title: 'Bachelor of Teaching (Early Childhood Education)' })
   const { text } = prepareWithHeadings(ADEL)
   for (const s of r.sentences) expect(text.slice(s.start, s.end)).toBe(s.text)
 })
@@ -77,9 +79,9 @@ test("description-v1: falls back to the page's own meta description when no over
 
 test('description-v1: a page for another course is refused unless its own code is printed', async () => {
   const p = ADEL.replace(/Bachelor of Teaching \(Early Childhood Education\)/g, 'Master of Engineering (Civil)')
-  expect((await readDescription(p, {}, { title: 'Bachelor of Nursing' })).status).toBe('identity_fail')
+  expect((await readDescription(p, ADEL_MAP, { title: 'Bachelor of Nursing' })).status).toBe('identity_fail')
   const withCode = p.replace('Small classes.', 'CRICOS code 012345A')
-  expect((await readDescription(withCode, {}, { title: 'Bachelor of Nursing', codes: ['012345A'] })).status).toBe('read')
+  expect((await readDescription(withCode, ADEL_MAP, { title: 'Bachelor of Nursing', codes: ['012345A'] })).status).toBe('read')
 })
 
 test('description-v1: a first sentence longer than the maximum is held as too_long, never cut', async () => {
@@ -113,7 +115,7 @@ test("description-v1: provider About page: identity by the provider's name", asy
 test('description-v1: boilerplate is the same passage on more than two courses of one university; title similarity ignores filler words', () => {
   const s = boilerplate([{ provider_id: 'u', passage_sha256: 'a' }, { provider_id: 'u', passage_sha256: 'a' }, { provider_id: 'u', passage_sha256: 'a' }, { provider_id: 'u', passage_sha256: 'b' }])
   expect([...s]).toEqual(['a'])
-  expect(titleSimilarity('Bachelor of Nursing', 'Bachelor of Nursing | Example University')).toBe(1)
+  expect(titleSimilarity('Bachelor of Nursing', 'Bachelor of Nursing | Example University')).toBe(0.8)  // s1603 (g): symmetric
 })
 
 test('description-v1: lead fallback for an About page with no section headings (Avondale-like)', async () => {
