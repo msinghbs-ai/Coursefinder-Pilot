@@ -10,7 +10,8 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.9";  // v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
+const VERSION = "fee-schedule-etl-v0.9.10";  // v0.9.10 (s1613): "AUD $x" cells read as amounts (Deakin guide)
+// v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
 // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
 // v0.9.9 (s1608, Platform Admin 4 Dec 2026 16:46 (3), FI-20261204-019 (4)): when the site refuses the direct read (401, 403, 406, 429) and the request
 // names a stored capture (storage_path), the schedule is read from that capture before any paid route: the capture must be an evidence row taken
@@ -67,7 +68,8 @@ const ENGLISH_TABLES: Record<string, { provider_cricos: string; table1: string; 
     table1: "https://policies.uq.edu.au/download.php?associated=1&id=170", table3: "https://policies.uq.edu.au/download.php?associated=1&id=172" },
 };
 const CODE_CELL = /^\d{6}[0-9A-Z]$/;
-const FEE_CELL = /^(?:A|AU)?\$\s?(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.00)?(?:\s*\/\s*(?:year|yr|annum))?$/i;
+// s1613 (Platform Admin 4 Dec 19:40 (4)): "AUD $46,800" (Deakin international course guide) is an amount too: AUD, with or without a space before $
+const FEE_CELL = /^(?:A|AU|AUD)?\s?\$\s?(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.00)?(?:\s*\/\s*(?:year|yr|annum))?$/i;
 function parseRows(rows: string[]) {
   const out: { course_cricos: string; title: string; amount: number; raw: string }[] = [];
   const rejected: string[] = [];
