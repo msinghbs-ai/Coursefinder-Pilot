@@ -8,11 +8,11 @@ import Mappings from './Mappings.jsx'
 import Jobs from './Jobs.jsx'
 import PortalSettings from './PortalSettings.jsx'
 import Users from './Users.jsx'
-import SignIn from './SignIn.jsx'
+import SignInEmail from './SignInEmail.jsx'
 import Branches from './Branches.jsx'
 import Requests from './Requests.jsx'
 
-const BUILT = { mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users, 'sign-in': SignIn, branches: Branches, requests: Requests }
+const BUILT = { mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users, 'sign-in': SignInEmail, branches: Branches, requests: Requests }
 
 export default function Shell({ session, access, loading, error, route, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false)
