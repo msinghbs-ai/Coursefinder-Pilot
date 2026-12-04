@@ -26,8 +26,8 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 | # | Item | Spec / migration | PR | Head | State |
 |---|---|---|---|---|---|
-| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f848dac2 | #1942 | 903bb1abd957 | finalised against merged PR-A; rehearsed (47421352802); 15 checks green incl. dry-run gate; waits for PR-B to PR-E and the record (C35) |
-| 2 | Finalise against PR-A/PR-B: PR-A done (receipts read `reader_job_receipts_v1`, day block 4); PR-B #1949 contract aligned, re-check when merged | | | | PR-A done; PR-B pending |
+| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f848dac2 | #1942 | 903bb1abd957 | finalised; record committed (5151aae, C35 met); rehearsed on live 078000 (47430487419); 15 checks green; merges after PR-E #1946 |
+| 2 | Finalise against PR-A/PR-B | | | | done: PR-A (day block 4), PR-B checked live and rehearsed (day block 7) |
 | 3 | Post-merge: integration fixture `supabase/tests/s1623_cycle_a_readiness.sql` through `db-integration-test.yml`; live read-back | | | | after merge |
 
 ## Block log
@@ -146,11 +146,18 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - s1625 #1948 merged (21:10 UTC) as 20261213077500; Pilot main 2a439814; live head 077500; s1623 pre-checks still match; 0 cycles; 2 reader jobs open (pilot work; relevant only to PR-A/PR-B deploys). #1942 has no conflict with main and preflight passes above 077500; not rebased now (a new head would change the record's quoted head), rebase batched with PR-B's merge. Admin main still b115a68, record md5 73b4ee39 stands. Waiting: PR-B #1949, PR-C #1943, PR-D #1944, PR-E #1946, #1950.
 
-## Admin record (C35): for the Platform Admin to commit
+### Day block 7, 08:37 to 08:45 AEDT (COORD-20261205-052, -055)
 
-`admin-records/admin-record-s1623.patch` (md5 73b4ee39, rebuilt 08:02 on admin main b115a68): one commit; `git am` clean on b115a68. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 6f3e94da), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status line (above s1624's), `docs/platform/TEST-REGISTER.md` (Total 1377 / 5978 / 5843). Quotes head 903bb1ab and migration md5 f848dac2.
+- Merged: PR-B #1949 (21:31 UTC, 20261213078000) and #1950 (PA-046). Live: PR-B's `mdg_cycle_admit_v1` (md5 8f425294…) writes `report.c23` with `passed`, the shape `agrees_with_controller` reads; s1623 pre-checks still match; 0 cycles; 1 reader job open.
+- Admin records committed: admin main 5151aae (admin #1605) carries the s1623 record; checked byte for byte against admin-record-s1623.patch: CURRENT-STATE block identical in all four files (38726312), cycle plan §6, status line and register row identical; Total 1378 / 5982 / 5847. C35 met for #1942 (COORD-055).
+- Not rebased, on purpose: the committed record quotes head 903bb1ab (COORD-055: "head matching the record"). #1942 has no conflict with main aa836f3c and preflight passes above 078000. Rehearsal run 47430487419 of head 903bb1ab passed and rolled back on the live head 078000 (md5 f848dac2; ready false; 10 blockers; admit writes c23).
+- Next: merge #1942 on green after PR-E #1946 merges (S2-Dev-B), then live read-back and the integration fixture.
 
-## Handoff (plan §9 format, 07:55 AEDT)
+## Admin record (C35)
+
+**Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
+
+## Handoff (plan §9 format, 08:45 AEDT)
 
 ```
 PR: Pilot #1942 (PR-F), head 903bb1abd957 (rebased on main e7aad5b after PR-A merged), label live-dry-run
@@ -167,14 +174,14 @@ Objects and files changed:
   scripts/ci/db-test.sh, .github/workflows/db-integration-test.yml (hand-started, rolled back)
   tests/uat/cf-247-s1623-cycle-a-readiness-evidence-contract.spec.mjs (7 tests)
 Migration name: 20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql (md5 f848dac2)
-Contracts or assumptions used: plan §3 (job states; refresh + read-back evidence; additive binding keys); PR-A reader_job_receipts_v1 as merged (#1941, live 20261213077000; read directly, pre-checked); PR-B report.c23 written at admission (#1949, ac765eea, not yet merged); pre-checks: uni_adapter_mapping_qualify_v1 md5 39c453a5..., uni_adapter_mapping_save_v1 md5 373bdbf6... (read, not replaced); no function of A or B replaced or called
+Contracts or assumptions used: plan §3 (job states; refresh + read-back evidence; additive binding keys); PR-A reader_job_receipts_v1 as merged (#1941, live 20261213077000; read directly, pre-checked); PR-B report.c23 written at admission (#1949 merged, live 20261213078000; admit md5 8f425294…); pre-checks: uni_adapter_mapping_qualify_v1 md5 39c453a5..., uni_adapter_mapping_save_v1 md5 373bdbf6... (read, not replaced); no function of A or B replaced or called
 Tests actually executed: the s1623 spec (7), the s1618 spec (7) and the guards s42, s57, s980, s120, s616, s69, s6 through a local stand-in for the test runner (Playwright and the frontend packages are not installable in this session); s32 except its one browser test; migration preflight; CI on dc731b9b (15 checks green); CI on 903bb1ab 15 checks green incl. dry-run gate; three live rolled-back rehearsals
 Observed test results: all executed tests passed; rehearsals passed (latest, on live head 077000: none_confirmed; 6 proposals; ready false; 10 blockers; receipts view carries results_unfenced and claim_refused)
 Concurrency and failure cases covered: confirm refuses a bad build, a build no finished job ran, an empty reason; a Settings change without confirmation is reported and not used; clearing the pin; one live confirmation at a time; a job with no recorded build binds nothing; binding is additive; guard and C23 kept apart; saved pack matches its sha256. These are in the integration fixture, which has NOT run yet (its workflow is dispatchable only once on main)
-Rollback/rehearsal evidence: runs 47339314632 (md5 c1d6173c), 47346010559 (md5 f8e851a2) and 47421352802 (md5 f848dac2, live head 077000), passed and rolled back; nothing kept. After merge no data is changed; new objects would be removed by a paste file if ever needed (no drop by migration)
-Deployed or merely implemented: implemented and rehearsed; not merged; not deployed
+Rollback/rehearsal evidence: runs 47339314632 (md5 c1d6173c), 47346010559 (md5 f8e851a2), 47421352802 (md5 f848dac2, live head 077000) and 47430487419 (md5 f848dac2, head 903bb1ab, live head 078000 with PR-B), passed and rolled back; nothing kept. After merge no data is changed; new objects would be removed by a paste file if ever needed (no drop by migration)
+Deployed or merely implemented: implemented and rehearsed; admin record committed (5151aae, C35 met); not merged; not deployed
 Runtime-verified or still unproven: unproven at runtime (a rolled-back rehearsal is not runtime proof); after merge: live read-back and the integration fixture run
 Known unresolved issues: Cycle A not ready: no build confirmed; none of the five tested on d1e088d9900c (Sydney, ANU, Adelaide on 9ceffa9b193d; Curtin's job no build; Murdoch no tested job). The test register row was added by hand (the generator needs packages not installable here).
 Production or activation changes: None
-Next permitted action: after PR-B #1949, PR-C, PR-D and PR-E are merged in order (and s1625 #1948 if it lands first): keep #1942 rebased, re-run pre-checks, rehearse; reissue the s1623 record only if admin main moves under it (now: md5 73b4ee39 on b115a68); once committed (C35), merge on green, read back live, run db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
+Next permitted action: merge #1942 on green after PR-E #1946 merges, with head 903bb1ab (matching the committed record); then live read-back (migration md5 f848dac2 in the history, setting empty, six proposals, pack ready false with 10 blockers) and db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
 ```
