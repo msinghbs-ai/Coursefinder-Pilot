@@ -21,8 +21,8 @@ Chat A open PRs: #1938 (s1614), #1939 (s1616), #1940 (s1617), #1941 (PR-A s1618,
 
 | # | Item | Spec / migration | Branch | Head | State |
 |---|---|---|---|---|---|
-| C | Validator outcomes | s1620 / 20261213080000 md5 8b39a02a | s2/pr-c-validator-outcomes | 4f96cf57ceb1 (#1943) | ready to merge once 077000/078000 are merged and deployed, its record is committed (C35) and names are checked against plan §2/§3 |
-| D | Recovery and qualification harness | s1621 / 20261213081000 md5 124169ea | s2/pr-d-recovery-qualification-harness | b40eb73f98cc (#1944) | ready to merge after #1943 is merged, deployed and read back, its record committed (C35) and the plan check; its per-file dry run fails until s1620 is live (by design) |
+| C | Validator outcomes | s1620 / 20261213080000 md5 ff5b2ef6 | s2/pr-c-validator-outcomes | e8a8b2b47b00 (#1943) | ready to merge once 077000/078000 are merged and deployed, its record is committed (C35) and names are checked against plan §2/§3 |
+| D | Recovery and qualification harness | s1621 / 20261213081000 md5 8c7f1866 | s2/pr-d-recovery-qualification-harness | 974305c5 (#1944) | ready to merge after #1943 is merged, deployed and read back, its record committed (C35) and the plan check; its per-file dry run fails until s1620 is live (by design) |
 | E | Service identities behind C25 (off by default) | s1622 / 20261213082000 (reserved) | — | — | BLOCKED: identity mechanism not decidable without plan §2/§3 and the C25 text (see below) |
 
 ## Block log
@@ -100,3 +100,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 ### 03:46 wake (database clock)
 
 - No change: live head 076000; main 48e5ef9; #1941 and #1945 open; admin main b0c75ce0; no human comments on #1943/#1944. Holding; 05:45 wake stands.
+
+### 05:47 wake (database clock): routes fixed
+
+- Receipts grew to 2,571 overnight. Rehearsal 47401531568 of PR-C: newest 2,000 in 7.5 s, 0 errors, but 1,106 cannot_validate/no_route: new write labels `c44_supersede_2026` (846), `c44_uow_fee_inactive` (37), `c44_uow_rewrite` (21) on `d40_fee_write`, and `course_url_set` / `uow_course_url_fill` (202, row = the course). Lesson: write labels are coined per run; route on the stable action code (C36).
+- PR-C (e8a8b2b4, md5 ff5b2ef6): routes for `d40_fee_write` → fees, `d40_intake_write` → intakes, `course_url_set` → courses; the manual-lock check also covers compared columns (course_url has 3,016 locks). Rehearsal 47401988364: newest 2,000 in 2.4 s: valid 1,825, cannot_validate 175 (queue 165, no row 9, unregistered 1), no_route 0.
+- PR-D (974305c5, md5 8c7f1866): pre-check now validate_v1 md5 ad1fb347. Combined rehearsal 47402184765: NOT_QUALIFIED; qualify 23/23 (6fb80cf6); batch 2,000 reconciled; recheck 0; batch 571 reconciled (valid 475, cannot 91, superseded 4, invalid 1 = event 75144). All 2,571 covered: valid 2,300, cannot_validate 266, superseded 4, invalid 1.
+- Records reissued (`admin-records/*.patch`, on admin main b0c75ce0, entries identical in all four files). PR bodies updated.
