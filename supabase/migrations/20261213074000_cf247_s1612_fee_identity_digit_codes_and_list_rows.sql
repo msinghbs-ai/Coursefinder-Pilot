@@ -17,7 +17,7 @@ begin
   if md5(d) <> '367798549a4b8a4f199b5e265735dafb' then raise exception 's1612 pre-check: security.fee_source_identity_proof_v1'; end if;
   o := $o$if v_key_code !~ '^[0-9]{6}[A-Z]$' then$o$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's1612: the code pattern was not found once'; end if;
-  d := replace(d, o, $n$if v_key_code !~ '^[0-9]{6}[0-9A-Z]$' then  -- s1612: the check character is a letter or a digit$n$);
+  d := replace(d, o, $n$if v_key_code !~ '^[0-9]{6}[0-9A-Z]$' then /* s1612: the check character is a letter or a digit */$n$);
   o := $o$    return jsonb_build_object('proved', false, 'reason', 'source_not_approved');
   end if;$o$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's1612: the gate check was not found once'; end if;
