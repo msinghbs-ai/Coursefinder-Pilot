@@ -47,7 +47,11 @@ test('the reader Worker: isolated, signature checked before any container starts
   expect(src).toContain('enableInternet: false')
   expect(src).toContain('"REPLAYED"')
   expect(src).toContain('"SLOT_BUSY"')
-  expect(src).not.toMatch(/SUPABASE_[A-Z]|service_role|fetch\(\s*["'`]https:/)
+  // s1605: the one https call is the service binding to studysearch-model-gateway (no internet route; the key stays in that Worker)
+  const BOUND = 'this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat"'
+  expect(src.split(BOUND).length - 1).toBe(1)
+  expect(cfg.services).toEqual([{ binding: 'MODEL_GATEWAY', service: 'studysearch-model-gateway' }])
+  expect(src.replace(BOUND, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
 })
 
 test('the container reuses the existing reader modules byte for byte, is offline and writes nothing', () => {

@@ -21,5 +21,7 @@
   "exports": { "ReaderContainer": { "type": "durable-object", "storage": "sqlite" } },
   // Values here mirror platform settings to be registered on approval (G2, toolset cloudflare_reader); the gateway never invents a slot.
   "vars": { "READER_CALLBACK_URL": "https://fxcwkweaxjtknorudmwp.supabase.co/functions/v1/ondemand-reader-callback", "JOB_CHUNK_MS": "25000", "READER_SLOTS": "reader-01,reader-02,reader-03,reader-04,reader-05,reader-06,reader-07,reader-08,reader-09,reader-10,reader-11,reader-12,reader-13,reader-14,reader-15,reader-16", "IDLE_MS": "300000", "MAX_BODY_BYTES": "41943040", "MAX_PAGES": "400", "SIG_SKEW_S": "120" },
+  // s1605: the model gateway (one model, one prompt, daily cap); deploy studysearch-model-gateway first
+  "services": [{ "binding": "MODEL_GATEWAY", "service": "studysearch-model-gateway" }],
   "observability": { "enabled": true }
 }
