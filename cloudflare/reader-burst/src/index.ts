@@ -9,7 +9,7 @@
 //     existing readers' result (supabase/functions/coverage-sweep/pdf.ts and entry-pdf-scope.ts). It writes nothing anywhere.
 //   - Durable Object SQLite state holds only replay ids for this instance, never platform work.
 import { DurableObject } from "cloudflare:workers";
-import { SUMMARY_MODEL, summarise } from "./summary.ts";
+import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
   READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
@@ -183,7 +183,17 @@ export class ReaderContainer extends DurableObject<Env> {
     if (m.route === "description_summary_v1") {  // s1605 (P0): no page read and no container; the model is reached only through the model gateway
       const s = m.settings?.summary_by_evidence?.[it.evidence_id];
       if (!this.env.MODEL_GATEWAY) return { evidence_id: it.evidence_id, status: "failed", error: "MODEL_GATEWAY_NOT_BOUND", wall_ms: 0, ...this.ident(it) };
-      const r = await summarise(s, SUMMARY_MODEL, (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+      // s1609: the whole bound stored page, as the legacy writer read it (gzip copies unzipped); the page settings come with the job (settings.summary_page)
+      let page: { text: string; minChars: number } | undefined;
+      const sp = m.settings?.summary_page;
+      if (sp) {
+        const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
+        if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0, ...this.ident(it) };
+        const buf = new Uint8Array(await src.arrayBuffer());
+        const raw = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(buf);
+        page = { text: courseTextPage(raw, Number(sp.page_chars)), minChars: Number(sp.min_quote_chars) };
+      }
+      const r = await summarise(s, SUMMARY_MODEL, (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), page);
       return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason.slice(0, 120) }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
     }
     const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
