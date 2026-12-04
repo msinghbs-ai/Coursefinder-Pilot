@@ -114,3 +114,6 @@ Blockers: C43 claim fencing ruling (COORD-123) not received; S2 has no admin pus
 
 ### Block 10, 04:53 (database clock): waiting
 Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader jobs open or running 0. COORD-123 (C43) not in the chat; #1941 and #1945 wait. No extra wake: the fixed 05:30 wake is next, then the final relay by 06:30.
+
+### Block 11, 05:30 (database clock): fixed wake; overnight closes
+Head 20261213076000 (075000 and 076000 live); results 72fdc7e7, finish 8da15c2c, admit c3632c6b unchanged; reader jobs open or running 0; open cycles 0; active cron 13. s1614 function live, ref.languages 191 rows; s1616 function live. COORD-123 (C43) never reached this chat, so PR-A #1941 and PR-B #1945 stay unmerged and undeployed (not "ready to deploy": PR-A still needs C43 and a regenerated s1618 record). #1941 checks all green (dry-run success, label live-dry-run); #1945 checks green (draft, stacked). Chat C's s1623 admin patch applies after admin-record-s1618.patch: if the s1618 record is regenerated after C43, its order must be re-checked. Final relay S2-20261205-003 posted (the plan's S2-20261205-001; 001 was not used and 002 is taken). No further wakes booked.
