@@ -1,0 +1,434 @@
+From 75720ffbf1c81e74766bbe8c04640f7db09dee66 Mon Sep 17 00:00:00 2001
+From: "S2-Build (Claude)" <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 21:13:07 +1100
+Subject: [PATCH 1/3] s1614: one-page capture keeps the query string; D41
+ English only (design, register, record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                 | 11 +++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md      |  1 +
+ docs/platform/TEST-REGISTER.md                        |  7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md      |  6 ++++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md          | 11 +++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md              | 11 +++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md | 11 +++++++++++
+ 7 files changed, 55 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index d2e6b64..546fdba 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7600,3 +7600,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **Release:** fee-schedule-etl v0.9.10. "AUD $x" cells are read as the amount (the Deakin guide, capture c8e701c8, read 0 of 236 rows before). The trailing IELTS column is not read. No migration.
+ - **Next:** Fees & Intakes dry-runs `deakin_2027_course_guide` from the capture (`storage_path` input).
++
++### S2-Build record, 4 Dec 2026 21:05 AEDT, database clock (s1614; Platform Admin 19:40 queue (3); COORD-20261204-080 (5a), 087, 088; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1938 (head `aa330d7d`), migration `20261213075000` (md5 e923b1b1, rehearsed and rolled back: runs 47308428147, 47312206774 and 47322129042), edge function `ondemand-crawl` v1.1.0 (new `page.ts`).
++- **What changes:** `security.ondemand_page_capture_v1(provider, url, reason, via, read)` captures exactly one address on the provider's own site or a subdomain, query string kept as given (only a #fragment is dropped). It reserves `ondemand.scrape_worst_credits` first (page limit 1), reads directly first ($0, robots.txt), then one Firecrawl scrape (read `firecrawl` goes straight to it), follows no links, stores the page with its sha-256, registers the evidence row and settles at the credits used. A redirect to another address, or a page whose `<html lang>` is not English, is not stored. `public.svc_ondemand_crawl_page_v1` records a capture only at its requested address.
++- **D41 (COORD-087, 088):** an address with a language query parameter (language=, lang=, hl=, locale=) or a language path segment (the first segment, or one with a region such as zh-cn, whose language is in `ref.languages` and is not English) is recorded refused `HELD:NOT_ENGLISH` before anything is reserved or fetched. `ref.languages` (created if it does not exist; live it was empty and read by nothing) gains 191 codes (ISO 639-1 plus legacy widget codes).
++- **Rehearsal:** UWA `…/BrowseCourses?year=2027&type=I#top` became `…/BrowseCourses?year=2027&type=I`, starting, 5 reserved. Bond `?language=zh-CN` and `/zh-cn/…` were refused with nothing reserved. Bond's English requirements page was accepted. Capture function md5 c36eb457, page writer md5 221f9e75. ref.languages: 191 rows, row level security on, 0 policies, grants postgres and service_role only (as live).
++- **Not built:** a cancel route for a running crawl (not needed for one-page mode, COORD-088 (5)). Firecrawl's `DELETE /v2/crawl/{id}` makes it cheap; recorded as a follow-up with the D41 crawl change. Bond: two crawls on 4 Dec each spent 240 credits on `?language=` copies of one page.
++- **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
++- **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 0fd6047..ff05320 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 4 Dec 2026 21:05 AEDT (database clock), S2-Build: s1614 (one-page capture keeps the query string; D41 English only, refused before reserve or fetch) built and rehearsed (migration md5 e923b1b1), Pilot #1938 held for this record (C35); cycle A owned by S2-Build (COORD-080).
+ - 4 Dec 2026 20:05 AEDT (database clock), S1-Build: s1613 (fee-schedule-etl v0.9.10 reads AUD $x; Deakin guide) released.
+ - 4 Dec 2026 19:50 AEDT (database clock), S1-Build: s1612 (fee identity: digit codes and official list rows, D5/C17) released; D44 write contract posted; Deakin ETL and scholarship extraction next.
+ - 4 Dec 2026 20:55 AEDT, S1-Build: s1611 (page-meta-v1 named meta tags for ENG-011) released; D44 automatic validator next.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 2eabac0..0d12c3e 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1310 | 5738 | 5733 | 5 |
++| Regression guards (one decision or change each) | 1311 | 5747 | 5742 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1366** | **5906** | **5771** | **135** |
++| **Total** | **1367** | **5915** | **5780** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5771 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5780 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -732,6 +732,7 @@ Local suite (`--grep-invert @deployed`): 5771 tests, one run each (desktop; phon
+ | cf-247-s1611-page-meta-named-tags-contract | regression | CF-247 s1611 (Platform Admin 4 Dec 2026 18:40 (3), ENG-011 (4)): page-meta-v1 returns the page's named meta tags (name, property or itemprop with content), with offsets, optionally only the names a mapping lists, so a lane reads them from stored pages in one job | 2 / 0 | desktop | no | #1932 2026-12-04 | not run |
+ | cf-247-s1612-fee-identity-list-rows-contract | regression | CF-247 s1612 (Platform Admin 4 Dec 2026 19:40 (1); D5, ruling C17): fee identity accepts CRICOS codes whose check character is a digit, and a row of a qualified, gated official fee list keyed by the course's own code as identity on its own; every other check unchanged | 4 / 0 | desktop | no | ? ? | not run |
+ | cf-247-s1613-fee-schedule-aud-amounts-contract | regression | CF-247 s1613 (Platform Admin 4 Dec 2026 19:40 (4)): fee-schedule-etl reads "AUD $x" cells as the amount (Deakin international course guide), the first amount after the course code; trailing columns such as the IELTS score are not amounts | 2 / 0 | desktop | no | f75852d7 2026-12-04 | not run |
++| cf-247-s1614-ondemand-page-capture-contract | regression | CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address; D41: an address with a language query parameter or a language path segment is refused before anything is reserved or fetched (COORD-20261204-087, 088) | 9 / 0 | desktop | no | 31676e96 2026-12-04 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index aa02cd9..7b1d617 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -491,3 +491,9 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
+ 
+ - The Deakin international course guide (capture c8e701c8) prints its fees as "AUD $46,800", and the amount pattern did not take "AUD" with a space, so 0 of 236 rows were read. The pattern now takes A$, AU$, AUD$ and AUD $. The amount is still the first amount after the course code, so the trailing IELTS column ("6/6") is not read. fee-schedule-etl v0.9.10. No migration.
+ - Spec `cf-247-s1613-fee-schedule-aud-amounts-contract`. It reads the ETL's own parser and pattern from the source.
++
++## 35. One-page capture keeps the query string (s1614, 4 Dec 2026; Platform Admin 19:40 queue (3); COORD-20261204-080, 087, 088)
++
++- The discovery crawl keeps only the path of its root, so UWA's fee list (`https://www.fees.uwa.edu.au/Browse/BrowseCourses`, whose pages differ only by query string) was stored without the query that selects it. `security.ondemand_page_capture_v1` captures exactly one address on the provider's own site or a subdomain, with the query string kept as given. It reserves `ondemand.scrape_worst_credits` first (page limit 1) and records the capture as a `pipeline.ondemand_crawls` row (`page_url`, `page_read`). `ondemand-crawl` v1.1.0 action `page` reads directly first ($0, robots.txt), then one Firecrawl scrape through the shared client, and follows no links. A redirect to another address or a non-English page is not stored. The page is stored before it is recorded (C31), registered as an evidence row (`read_via` direct_read or firecrawl_scrape), and the reservation settles at the credits used.
++- D41: an address with a language query parameter or a language path segment is refused (`HELD:NOT_ENGLISH`) before anything is reserved or fetched; languages are read from `ref.languages`, which the migration creates if it does not exist, with row level security on and grants to service_role only as live (it had no creating migration). Postgres only, like the two crawl starts. No cron, job or new setting.
++- Spec `cf-247-s1614-ondemand-page-capture-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 124c6e9..b4ddb13 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1794,3 +1794,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **Release:** fee-schedule-etl v0.9.10. "AUD $x" cells are read as the amount (the Deakin guide, capture c8e701c8, read 0 of 236 rows before). The trailing IELTS column is not read. No migration.
+ - **Next:** Fees & Intakes dry-runs `deakin_2027_course_guide` from the capture (`storage_path` input).
++
++### S2-Build record, 4 Dec 2026 21:05 AEDT, database clock (s1614; Platform Admin 19:40 queue (3); COORD-20261204-080 (5a), 087, 088; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1938 (head `aa330d7d`), migration `20261213075000` (md5 e923b1b1, rehearsed and rolled back: runs 47308428147, 47312206774 and 47322129042), edge function `ondemand-crawl` v1.1.0 (new `page.ts`).
++- **What changes:** `security.ondemand_page_capture_v1(provider, url, reason, via, read)` captures exactly one address on the provider's own site or a subdomain, query string kept as given (only a #fragment is dropped). It reserves `ondemand.scrape_worst_credits` first (page limit 1), reads directly first ($0, robots.txt), then one Firecrawl scrape (read `firecrawl` goes straight to it), follows no links, stores the page with its sha-256, registers the evidence row and settles at the credits used. A redirect to another address, or a page whose `<html lang>` is not English, is not stored. `public.svc_ondemand_crawl_page_v1` records a capture only at its requested address.
++- **D41 (COORD-087, 088):** an address with a language query parameter (language=, lang=, hl=, locale=) or a language path segment (the first segment, or one with a region such as zh-cn, whose language is in `ref.languages` and is not English) is recorded refused `HELD:NOT_ENGLISH` before anything is reserved or fetched. `ref.languages` (created if it does not exist; live it was empty and read by nothing) gains 191 codes (ISO 639-1 plus legacy widget codes).
++- **Rehearsal:** UWA `…/BrowseCourses?year=2027&type=I#top` became `…/BrowseCourses?year=2027&type=I`, starting, 5 reserved. Bond `?language=zh-CN` and `/zh-cn/…` were refused with nothing reserved. Bond's English requirements page was accepted. Capture function md5 c36eb457, page writer md5 221f9e75. ref.languages: 191 rows, row level security on, 0 policies, grants postgres and service_role only (as live).
++- **Not built:** a cancel route for a running crawl (not needed for one-page mode, COORD-088 (5)). Firecrawl's `DELETE /v2/crawl/{id}` makes it cheap; recorded as a follow-up with the D41 crawl change. Bond: two crawls on 4 Dec each spent 240 credits on `?language=` copies of one page.
++- **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
++- **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 124c6e9..b4ddb13 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1794,3 +1794,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **Release:** fee-schedule-etl v0.9.10. "AUD $x" cells are read as the amount (the Deakin guide, capture c8e701c8, read 0 of 236 rows before). The trailing IELTS column is not read. No migration.
+ - **Next:** Fees & Intakes dry-runs `deakin_2027_course_guide` from the capture (`storage_path` input).
++
++### S2-Build record, 4 Dec 2026 21:05 AEDT, database clock (s1614; Platform Admin 19:40 queue (3); COORD-20261204-080 (5a), 087, 088; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1938 (head `aa330d7d`), migration `20261213075000` (md5 e923b1b1, rehearsed and rolled back: runs 47308428147, 47312206774 and 47322129042), edge function `ondemand-crawl` v1.1.0 (new `page.ts`).
++- **What changes:** `security.ondemand_page_capture_v1(provider, url, reason, via, read)` captures exactly one address on the provider's own site or a subdomain, query string kept as given (only a #fragment is dropped). It reserves `ondemand.scrape_worst_credits` first (page limit 1), reads directly first ($0, robots.txt), then one Firecrawl scrape (read `firecrawl` goes straight to it), follows no links, stores the page with its sha-256, registers the evidence row and settles at the credits used. A redirect to another address, or a page whose `<html lang>` is not English, is not stored. `public.svc_ondemand_crawl_page_v1` records a capture only at its requested address.
++- **D41 (COORD-087, 088):** an address with a language query parameter (language=, lang=, hl=, locale=) or a language path segment (the first segment, or one with a region such as zh-cn, whose language is in `ref.languages` and is not English) is recorded refused `HELD:NOT_ENGLISH` before anything is reserved or fetched. `ref.languages` (created if it does not exist; live it was empty and read by nothing) gains 191 codes (ISO 639-1 plus legacy widget codes).
++- **Rehearsal:** UWA `…/BrowseCourses?year=2027&type=I#top` became `…/BrowseCourses?year=2027&type=I`, starting, 5 reserved. Bond `?language=zh-CN` and `/zh-cn/…` were refused with nothing reserved. Bond's English requirements page was accepted. Capture function md5 c36eb457, page writer md5 221f9e75. ref.languages: 191 rows, row level security on, 0 policies, grants postgres and service_role only (as live).
++- **Not built:** a cancel route for a running crawl (not needed for one-page mode, COORD-088 (5)). Firecrawl's `DELETE /v2/crawl/{id}` makes it cheap; recorded as a follow-up with the D41 crawl change. Bond: two crawls on 4 Dec each spent 240 credits on `?language=` copies of one page.
++- **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
++- **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 124c6e9..b4ddb13 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1794,3 +1794,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **Release:** fee-schedule-etl v0.9.10. "AUD $x" cells are read as the amount (the Deakin guide, capture c8e701c8, read 0 of 236 rows before). The trailing IELTS column is not read. No migration.
+ - **Next:** Fees & Intakes dry-runs `deakin_2027_course_guide` from the capture (`storage_path` input).
++
++### S2-Build record, 4 Dec 2026 21:05 AEDT, database clock (s1614; Platform Admin 19:40 queue (3); COORD-20261204-080 (5a), 087, 088; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1938 (head `aa330d7d`), migration `20261213075000` (md5 e923b1b1, rehearsed and rolled back: runs 47308428147, 47312206774 and 47322129042), edge function `ondemand-crawl` v1.1.0 (new `page.ts`).
++- **What changes:** `security.ondemand_page_capture_v1(provider, url, reason, via, read)` captures exactly one address on the provider's own site or a subdomain, query string kept as given (only a #fragment is dropped). It reserves `ondemand.scrape_worst_credits` first (page limit 1), reads directly first ($0, robots.txt), then one Firecrawl scrape (read `firecrawl` goes straight to it), follows no links, stores the page with its sha-256, registers the evidence row and settles at the credits used. A redirect to another address, or a page whose `<html lang>` is not English, is not stored. `public.svc_ondemand_crawl_page_v1` records a capture only at its requested address.
++- **D41 (COORD-087, 088):** an address with a language query parameter (language=, lang=, hl=, locale=) or a language path segment (the first segment, or one with a region such as zh-cn, whose language is in `ref.languages` and is not English) is recorded refused `HELD:NOT_ENGLISH` before anything is reserved or fetched. `ref.languages` (created if it does not exist; live it was empty and read by nothing) gains 191 codes (ISO 639-1 plus legacy widget codes).
++- **Rehearsal:** UWA `…/BrowseCourses?year=2027&type=I#top` became `…/BrowseCourses?year=2027&type=I`, starting, 5 reserved. Bond `?language=zh-CN` and `/zh-cn/…` were refused with nothing reserved. Bond's English requirements page was accepted. Capture function md5 c36eb457, page writer md5 221f9e75. ref.languages: 191 rows, row level security on, 0 policies, grants postgres and service_role only (as live).
++- **Not built:** a cancel route for a running crawl (not needed for one-page mode, COORD-088 (5)). Firecrawl's `DELETE /v2/crawl/{id}` makes it cheap; recorded as a follow-up with the D41 crawl change. Bond: two crawls on 4 Dec each spent 240 credits on `?language=` copies of one page.
++- **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
++- **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
+-- 
+2.43.0
+
+
+From f42b686bf82e85b7634c5103186ffb57eade4ac6 Mon Sep 17 00:00:00 2001
+From: "S2-Build (Claude)" <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:45:47 +1100
+Subject: [PATCH 2/3] s1616: a stored page finds its university (design,
+ register, record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                  | 10 ++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md       |  1 +
+ docs/platform/TEST-REGISTER.md                         |  7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md       |  5 +++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md           | 10 ++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md | 10 ++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md  | 10 ++++++++++
+ 7 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 546fdba..50e1624 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7611,3 +7611,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
+ - **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1616; COORD-20261204-109 (1), lesson T2)
++
++- **Release (held before merge, ruling C35; merges after s1614):** Pilot #1939 (head `13d20695`), migration `20261213076000` (md5 86dc7e89, rehearsed and rolled back after s1614: run 47326705680).
++- **What changes:** `pipeline.evidence_provider_v1(entity_id, metadata, evidence_id)` gives a stored page's university from the `entity_id` course, then `metadata.provider_id` (both as before, first), then `metadata.course_id`, then its bound courses when they are one university. `public.svc_reader_job_items_v1` and `public.svc_ondemand_submit_v1` use it, so the reader attaches each university's mapping without the caller passing it.
++- **Backfill:** `entity_id` is set only where `metadata.course_id` is the page's only bound course: 22,727 pages, each recorded in `pipeline.evidence_entity_backfills` (before null, after the course). 1,039 bound pages keep `entity_id` null (several bound courses, or the binding names another course) and still find their university.
++- **Why:** 23,766 of 24,124 bound course pages had `entity_id` null and only `metadata.course_id`, so fields_v1 read them with no mapping (4 Dec: 1 fee in 1,099 pages without the mapping, 128 with it).
++- **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
++- **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
++- **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index ff05320..1b1d946 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
+ - 4 Dec 2026 21:05 AEDT (database clock), S2-Build: s1614 (one-page capture keeps the query string; D41 English only, refused before reserve or fetch) built and rehearsed (migration md5 e923b1b1), Pilot #1938 held for this record (C35); cycle A owned by S2-Build (COORD-080).
+ - 4 Dec 2026 20:05 AEDT (database clock), S1-Build: s1613 (fee-schedule-etl v0.9.10 reads AUD $x; Deakin guide) released.
+ - 4 Dec 2026 19:50 AEDT (database clock), S1-Build: s1612 (fee identity: digit codes and official list rows, D5/C17) released; D44 write contract posted; Deakin ETL and scholarship extraction next.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 0d12c3e..7de6848 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1311 | 5747 | 5742 | 5 |
++| Regression guards (one decision or change each) | 1312 | 5751 | 5746 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1367** | **5915** | **5780** | **135** |
++| **Total** | **1368** | **5919** | **5784** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5780 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5784 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -733,6 +733,7 @@ Local suite (`--grep-invert @deployed`): 5780 tests, one run each (desktop; phon
+ | cf-247-s1612-fee-identity-list-rows-contract | regression | CF-247 s1612 (Platform Admin 4 Dec 2026 19:40 (1); D5, ruling C17): fee identity accepts CRICOS codes whose check character is a digit, and a row of a qualified, gated official fee list keyed by the course's own code as identity on its own; every other check unchanged | 4 / 0 | desktop | no | ? ? | not run |
+ | cf-247-s1613-fee-schedule-aud-amounts-contract | regression | CF-247 s1613 (Platform Admin 4 Dec 2026 19:40 (4)): fee-schedule-etl reads "AUD $x" cells as the amount (Deakin international course guide), the first amount after the course code; trailing columns such as the IELTS score are not amounts | 2 / 0 | desktop | no | f75852d7 2026-12-04 | not run |
+ | cf-247-s1614-ondemand-page-capture-contract | regression | CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address; D41: an address with a language query parameter or a language path segment is refused before anything is reserved or fetched (COORD-20261204-087, 088) | 9 / 0 | desktop | no | 31676e96 2026-12-04 | not run |
++| cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 7b1d617..4333ece 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -497,3 +497,8 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
+ - The discovery crawl keeps only the path of its root, so UWA's fee list (`https://www.fees.uwa.edu.au/Browse/BrowseCourses`, whose pages differ only by query string) was stored without the query that selects it. `security.ondemand_page_capture_v1` captures exactly one address on the provider's own site or a subdomain, with the query string kept as given. It reserves `ondemand.scrape_worst_credits` first (page limit 1) and records the capture as a `pipeline.ondemand_crawls` row (`page_url`, `page_read`). `ondemand-crawl` v1.1.0 action `page` reads directly first ($0, robots.txt), then one Firecrawl scrape through the shared client, and follows no links. A redirect to another address or a non-English page is not stored. The page is stored before it is recorded (C31), registered as an evidence row (`read_via` direct_read or firecrawl_scrape), and the reservation settles at the credits used.
+ - D41: an address with a language query parameter or a language path segment is refused (`HELD:NOT_ENGLISH`) before anything is reserved or fetched; languages are read from `ref.languages`, which the migration creates if it does not exist, with row level security on and grants to service_role only as live (it had no creating migration). Postgres only, like the two crawl starts. No cron, job or new setting.
+ - Spec `cf-247-s1614-ondemand-page-capture-contract`.
++
++## 36. A stored page finds its university (s1616, 4 Dec 2026; COORD-20261204-109 (1), lesson T2)
++
++- Most stored course pages carry their course only in `metadata.course_id` (`entity_id` null), so submit and the item list found no university and the reader attached no mapping. `pipeline.evidence_provider_v1` is the one rule for a page's university: the `entity_id` course, `metadata.provider_id`, `metadata.course_id`, then the bound courses when they are one university. Submit (pilot-tag selection, the default mapping lookup, the manifest) and `svc_reader_job_items_v1` use it.
++- `entity_id` is backfilled only where `metadata.course_id` is the page's only bound course; each row is kept in `pipeline.evidence_entity_backfills`. Spec `cf-247-s1616-evidence-provider-resolve-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index b4ddb13..dd9b4b5 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1805,3 +1805,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
+ - **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1616; COORD-20261204-109 (1), lesson T2)
++
++- **Release (held before merge, ruling C35; merges after s1614):** Pilot #1939 (head `13d20695`), migration `20261213076000` (md5 86dc7e89, rehearsed and rolled back after s1614: run 47326705680).
++- **What changes:** `pipeline.evidence_provider_v1(entity_id, metadata, evidence_id)` gives a stored page's university from the `entity_id` course, then `metadata.provider_id` (both as before, first), then `metadata.course_id`, then its bound courses when they are one university. `public.svc_reader_job_items_v1` and `public.svc_ondemand_submit_v1` use it, so the reader attaches each university's mapping without the caller passing it.
++- **Backfill:** `entity_id` is set only where `metadata.course_id` is the page's only bound course: 22,727 pages, each recorded in `pipeline.evidence_entity_backfills` (before null, after the course). 1,039 bound pages keep `entity_id` null (several bound courses, or the binding names another course) and still find their university.
++- **Why:** 23,766 of 24,124 bound course pages had `entity_id` null and only `metadata.course_id`, so fields_v1 read them with no mapping (4 Dec: 1 fee in 1,099 pages without the mapping, 128 with it).
++- **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
++- **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
++- **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index b4ddb13..dd9b4b5 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1805,3 +1805,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
+ - **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1616; COORD-20261204-109 (1), lesson T2)
++
++- **Release (held before merge, ruling C35; merges after s1614):** Pilot #1939 (head `13d20695`), migration `20261213076000` (md5 86dc7e89, rehearsed and rolled back after s1614: run 47326705680).
++- **What changes:** `pipeline.evidence_provider_v1(entity_id, metadata, evidence_id)` gives a stored page's university from the `entity_id` course, then `metadata.provider_id` (both as before, first), then `metadata.course_id`, then its bound courses when they are one university. `public.svc_reader_job_items_v1` and `public.svc_ondemand_submit_v1` use it, so the reader attaches each university's mapping without the caller passing it.
++- **Backfill:** `entity_id` is set only where `metadata.course_id` is the page's only bound course: 22,727 pages, each recorded in `pipeline.evidence_entity_backfills` (before null, after the course). 1,039 bound pages keep `entity_id` null (several bound courses, or the binding names another course) and still find their university.
++- **Why:** 23,766 of 24,124 bound course pages had `entity_id` null and only `metadata.course_id`, so fields_v1 read them with no mapping (4 Dec: 1 fee in 1,099 pages without the mapping, 128 with it).
++- **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
++- **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
++- **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index b4ddb13..dd9b4b5 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1805,3 +1805,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Governance gap closed in this release:** `ref.languages` existed live with no creating migration (D43, PA-029); s1614 now creates it if it does not exist, before the seed, with row level security on and grants to service_role only as live, so a production build makes it (COORD-092 (4), 097).
+ - **Spec:** `cf-247-s1614-ondemand-page-capture-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, edge version), then Fees & Intakes and English captures through it.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1616; COORD-20261204-109 (1), lesson T2)
++
++- **Release (held before merge, ruling C35; merges after s1614):** Pilot #1939 (head `13d20695`), migration `20261213076000` (md5 86dc7e89, rehearsed and rolled back after s1614: run 47326705680).
++- **What changes:** `pipeline.evidence_provider_v1(entity_id, metadata, evidence_id)` gives a stored page's university from the `entity_id` course, then `metadata.provider_id` (both as before, first), then `metadata.course_id`, then its bound courses when they are one university. `public.svc_reader_job_items_v1` and `public.svc_ondemand_submit_v1` use it, so the reader attaches each university's mapping without the caller passing it.
++- **Backfill:** `entity_id` is set only where `metadata.course_id` is the page's only bound course: 22,727 pages, each recorded in `pipeline.evidence_entity_backfills` (before null, after the course). 1,039 bound pages keep `entity_id` null (several bound courses, or the binding names another course) and still find their university.
++- **Why:** 23,766 of 24,124 bound course pages had `entity_id` null and only `metadata.course_id`, so fields_v1 read them with no mapping (4 Dec: 1 fee in 1,099 pages without the mapping, 128 with it).
++- **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
++- **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
++- **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
+-- 
+2.43.0
+
+
+From d503fc928715c83d5abb407f1418ae0fb57c2b1a Mon Sep 17 00:00:00 2001
+From: "S2-Build (Claude)" <noreply@anthropic.com>
+Date: Fri, 4 Dec 2026 22:45:47 +1100
+Subject: [PATCH 3/3] s1617: page-meta-v1 body option (design, register,
+ record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                     | 8 ++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
+ docs/platform/TEST-REGISTER.md                            | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 5 +++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
+ 7 files changed, 42 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 50e1624..c36e619 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7621,3 +7621,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
+ - **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
+ - **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1617; COORD-20261204-103, C37 (c))
++
++- **Release (held before merge, ruling C35):** Pilot #1940 (head `bdfa36bc`). No migration. page-meta-v1 in the reader container; the container is redeployed after merge.
++- **What changes:** with `body.on` in the mapping (off by default, so current answers are unchanged), page-meta-v1 returns `body`: the main-content heading (the first h1, else h2, that is not the site's own name, the page title's last part, nor a heading in `body.skip_headings`) and the first degree line. That is the heading itself when it holds a degree, else the first body line after it that does, with the most preferred match: Bachelor/Master/Doctor of …, an abbreviation in brackets or before Program, degree or Honours, PhD, then Honours. Offsets point into the stored page. Deterministic, no model.
++- **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
++- **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
++- **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 1b1d946..e3b5759 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
+ - 4 Dec 2026 21:05 AEDT (database clock), S2-Build: s1614 (one-page capture keeps the query string; D41 English only, refused before reserve or fetch) built and rehearsed (migration md5 e923b1b1), Pilot #1938 held for this record (C35); cycle A owned by S2-Build (COORD-080).
+ - 4 Dec 2026 20:05 AEDT (database clock), S1-Build: s1613 (fee-schedule-etl v0.9.10 reads AUD $x; Deakin guide) released.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 7de6848..7c1814d 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1312 | 5751 | 5746 | 5 |
++| Regression guards (one decision or change each) | 1313 | 5756 | 5751 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1368** | **5919** | **5784** | **135** |
++| **Total** | **1369** | **5924** | **5789** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5784 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5789 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -734,6 +734,7 @@ Local suite (`--grep-invert @deployed`): 5784 tests, one run each (desktop; phon
+ | cf-247-s1613-fee-schedule-aud-amounts-contract | regression | CF-247 s1613 (Platform Admin 4 Dec 2026 19:40 (4)): fee-schedule-etl reads "AUD $x" cells as the amount (Deakin international course guide), the first amount after the course code; trailing columns such as the IELTS score are not amounts | 2 / 0 | desktop | no | f75852d7 2026-12-04 | not run |
+ | cf-247-s1614-ondemand-page-capture-contract | regression | CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address; D41: an address with a language query parameter or a language path segment is refused before anything is reserved or fetched (COORD-20261204-087, 088) | 9 / 0 | desktop | no | 31676e96 2026-12-04 | not run |
+ | cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
++| cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 4333ece..a2fcb2a 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -502,3 +502,8 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
+ 
+ - Most stored course pages carry their course only in `metadata.course_id` (`entity_id` null), so submit and the item list found no university and the reader attached no mapping. `pipeline.evidence_provider_v1` is the one rule for a page's university: the `entity_id` course, `metadata.provider_id`, `metadata.course_id`, then the bound courses when they are one university. Submit (pilot-tag selection, the default mapping lookup, the manifest) and `svc_reader_job_items_v1` use it.
+ - `entity_id` is backfilled only where `metadata.course_id` is the page's only bound course; each row is kept in `pipeline.evidence_entity_backfills`. Spec `cf-247-s1616-evidence-provider-resolve-contract`.
++
++## 37. page-meta-v1 body: main heading and first degree line (s1617, 4 Dec 2026; COORD-20261204-103, C37 (c))
++
++- A mapping option `body.on` (off by default). The main-content heading is the first h1, else h2, that is not the site's own name (the page title's last part) nor a heading listed in `body.skip_headings`. The degree line is read from that heading, else from the first body line after it that holds a degree, with patterns in order of preference (`body.degree_patterns` replaces them). Offsets point into the stored page. Deterministic, no model.
++- For Carleton admissions programme pages (banner h1 first) and Western calendar module pages (programme heading in an h2). Spec `cf-247-s1617-page-meta-body-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index dd9b4b5..39afcf9 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1815,3 +1815,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
+ - **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
+ - **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1617; COORD-20261204-103, C37 (c))
++
++- **Release (held before merge, ruling C35):** Pilot #1940 (head `bdfa36bc`). No migration. page-meta-v1 in the reader container; the container is redeployed after merge.
++- **What changes:** with `body.on` in the mapping (off by default, so current answers are unchanged), page-meta-v1 returns `body`: the main-content heading (the first h1, else h2, that is not the site's own name, the page title's last part, nor a heading in `body.skip_headings`) and the first degree line. That is the heading itself when it holds a degree, else the first body line after it that does, with the most preferred match: Bachelor/Master/Doctor of …, an abbreviation in brackets or before Program, degree or Honours, PhD, then Honours. Offsets point into the stored page. Deterministic, no model.
++- **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
++- **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
++- **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index dd9b4b5..39afcf9 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1815,3 +1815,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
+ - **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
+ - **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1617; COORD-20261204-103, C37 (c))
++
++- **Release (held before merge, ruling C35):** Pilot #1940 (head `bdfa36bc`). No migration. page-meta-v1 in the reader container; the container is redeployed after merge.
++- **What changes:** with `body.on` in the mapping (off by default, so current answers are unchanged), page-meta-v1 returns `body`: the main-content heading (the first h1, else h2, that is not the site's own name, the page title's last part, nor a heading in `body.skip_headings`) and the first degree line. That is the heading itself when it holds a degree, else the first body line after it that does, with the most preferred match: Bachelor/Master/Doctor of …, an abbreviation in brackets or before Program, degree or Honours, PhD, then Honours. Offsets point into the stored page. Deterministic, no model.
++- **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
++- **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
++- **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index dd9b4b5..39afcf9 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1815,3 +1815,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** 500 backfilled pages and 500 still-null pages: 0 without a university. md5s after: items 3625e58f, submit 24176f20, resolver 28f401aa.
+ - **Spec:** `cf-247-s1616-evidence-provider-resolve-contract` (4 tests).
+ - **Next:** after merge, live read-back (md5s, 22,727 backfill rows), then a fields_v1 yield check on a stored batch with no mapping passed.
++
++### S2-Build record, 4 Dec 2026 22:44 AEDT, database clock (s1617; COORD-20261204-103, C37 (c))
++
++- **Release (held before merge, ruling C35):** Pilot #1940 (head `bdfa36bc`). No migration. page-meta-v1 in the reader container; the container is redeployed after merge.
++- **What changes:** with `body.on` in the mapping (off by default, so current answers are unchanged), page-meta-v1 returns `body`: the main-content heading (the first h1, else h2, that is not the site's own name, the page title's last part, nor a heading in `body.skip_headings`) and the first degree line. That is the heading itself when it holds a degree, else the first body line after it that does, with the most preferred match: Bachelor/Master/Doctor of …, an abbreviation in brackets or before Program, degree or Honours, PhD, then Honours. Offsets point into the stored page. Deterministic, no model.
++- **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
++- **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
++- **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
+-- 
+2.43.0
+
