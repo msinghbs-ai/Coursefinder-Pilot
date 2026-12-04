@@ -9,12 +9,78 @@
 //    (svc_ondemand_crawl_page_v1); a refused storage write is not recorded (C31). Results expire on Firecrawl after 24 hours, so nothing is read later.
 //    crawl.completed or crawl.failed settles the reservation at the credits reported (svc_ondemand_crawl_finish_v1).
 // Parsing happens from storage in the reader container (domain ondemand). Errors to callers carry fixed codes only.
+// 3. v1.1.0 (s1614, S2-Build, 4 Dec 2026): {"action": "page", crawl_id, provider_id, url, read} (from security.ondemand_page_capture_v1) captures exactly
+//    that one address, query string kept: a direct read first ($0, robots.txt respected; read "direct_first"), then one Firecrawl scrape (read
+//    "firecrawl", or when the direct read is refused). A redirect to another address or a page in another language (D41) is not stored. The page is
+//    stored like a crawl page (C31: stored before recorded) and recorded at the requested address; the reservation settles at the credits used.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { fcClient } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
+import { robotsAllows } from "../coverage-sweep/extract.ts";
+import { pageIsEnglish, sameAddress } from "./page.ts";  // s1614
 
-const VERSION = "ondemand-crawl-v1.0.0";
+const VERSION = "ondemand-crawl-v1.1.0";
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;  // fixed: Firecrawl API time-out
+const PAGE_FC_TIMEOUT_MS = 45000;  // fixed: API time-out of one Firecrawl page read
+const DIRECT_TIMEOUT_MS = 15000;  // fixed: direct page read time-out
+const ROBOTS_TIMEOUT_MS = 8000;  // fixed: robots.txt read time-out
+const UA = "CourseFinder-Pilot/ondemand-page-1.1";
+const CHALLENGE = /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i;
+
+type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
+type Capture = { html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
+
+async function readPage(c: any, url: string, read: string, provider: string): Promise<Capture> {
+  const u = new URL(url);
+  let directError = "";
+  if (read !== "firecrawl") {
+    const robots = await fetch(u.origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) }).then((r) => r.ok ? r.text() : "").catch(() => "");
+    if (!robotsAllows(robots, u.pathname + u.search)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: "ROBOTS_DISALLOWED" };
+    try {
+      const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html" }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
+      const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
+      if (html && !CHALLENGE.test(html)) return { html, markdown: "", via: "direct", credits: 0, finalUrl: r.url || url };
+      directError = r.ok ? "DIRECT_NOT_READABLE" : `DIRECT_HTTP_${r.status}`;
+    } catch { directError = "DIRECT_FAILED" }
+  }
+  const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
+  if (!fc?.secret) return { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: directError || "NO_KEY" };
+  const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+  const r: any = await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
+    { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
+  const credits = Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
+  const html = String(r?.html || "");
+  if (!r?.accepted || !html || CHALLENGE.test(html)) return { html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: `FIRECRAWL_NOT_READABLE_${r?.code ?? "NO_ANSWER"}` };
+  return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
+}
+
+async function capturePage(c: any, b: any): Promise<Outcome> {
+  const crawl = String(b.crawl_id), provider = String(b.provider_id), url = String(b.url), read = String(b.read || "direct_first");
+  let cap: Capture;
+  try { cap = await readPage(c, url, read, provider) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  const job = `page:${crawl}:${cap.via}`;
+  // nothing read and nothing charged: the start fails and settles at 0
+  if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }
+  await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: job, p_error: null });
+  const fail = async (code: string): Promise<Outcome> => { await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: false, p_credits: cap.credits, p_refused: 1 }); return { ok: false, code, credits: cap.credits } };
+  if (cap.error) return await fail(cap.error);
+  if (!sameAddress(cap.finalUrl, url)) return await fail("REDIRECTED");  // the stored page must be the address asked for
+  if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41
+  try { return await storePage(c, cap, job, crawl, provider, url, fail) } catch { return await fail("STORE_FAILED") }
+}
+
+async function storePage(c: any, cap: Capture, job: string, crawl: string, provider: string, url: string, fail: (code: string) => Promise<Outcome>): Promise<Outcome> {
+  const sha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cap.html)));
+  const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.html.gz`;
+  const up = await c.storage.from("evidence").upload(path, await gzip(cap.html), { contentType: "application/gzip", upsert: true });
+  const upMd = cap.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(cap.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
+  if (up.error || upMd.error) return await fail("STORAGE_REFUSED");  // C31: a refused storage write is not recorded
+  const { data: rec } = await c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url, p_storage_path: path, p_sha256: sha });
+  if (!rec?.ok) return await fail(String(rec?.code || "NOT_RECORDED"));
+  await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: true, p_credits: cap.credits, p_refused: 0 });
+  return { ok: true, read_via: cap.via, credits: cap.credits, sha256: sha, storage_path: path, evidence_id: rec?.evidence_id ?? null };
+}
 
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const svc = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -47,6 +113,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-crawl", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED", workerVersion: VERSION }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+      if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
       if (b.action !== "start") return j({ error: "UNKNOWN_ACTION", workerVersion: VERSION }, 400);
       const self = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ondemand-crawl`;
       const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it

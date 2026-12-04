@@ -1,0 +1,95 @@
+// Guards: CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address
+// CF-247 s1614. supabase/migrations/20261213075000_cf247_s1614_ondemand_page_capture.sql, supabase/functions/ondemand-crawl/index.ts and page.ts
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { test, expect } from '@playwright/test'
+
+const M = fs.readFileSync('supabase/migrations/20261213075000_cf247_s1614_ondemand_page_capture.sql', 'utf8')
+const F = fs.readFileSync('supabase/functions/ondemand-crawl/index.ts', 'utf8')
+
+async function bundle(src, name) {
+  const out = path.join(os.tmpdir(), `${name}-${process.pid}.mjs`)
+  execFileSync('npx', ['esbuild', src, '--bundle', '--format=esm', '--platform=node', `--outfile=${out}`, '--log-level=error'])
+  return import(out)
+}
+
+test('the live page writer is checked first; two exact replacements, each found once; the capture function is new', () => {
+  expect(M).toContain("<> '298aec6244f0bfeaa31e83274cffec01' then")
+  expect(M).toContain("to_regprocedure('security.ondemand_page_capture_v1(uuid,text,text,text,text)') is not null")
+  expect(M.match(/was not found once'; end if;/g)).toHaveLength(2)
+})
+
+test('only the fragment is dropped: the query string is part of the address and kept to the 1,000-character limit', () => {
+  expect(M).toContain("v_url := regexp_replace(btrim(coalesce(p_url, '')), '#.*$', '');")
+  expect(M).toContain("v_url := 'https://' || v_host || coalesce(substring(v_url from '^https://[^/?#]+([/?].*)$'), '/');")
+  expect(M).toContain("if length(v_url) > 1000 then raise exception")
+  // the same normalisation, run here on UWA's list address
+  const u = 'https://WWW.Fees.uwa.edu.au/Browse/BrowseCourses?year=2027&type=I#top'.replace(/#.*$/, '')
+  const host = u.match(/^https:\/\/([^/?#]+)/)[1].toLowerCase()
+  expect('https://' + host + (u.match(/^https:\/\/[^/?#]+([/?].*)$/) || [, '/'])[1]).toBe('https://www.fees.uwa.edu.au/Browse/BrowseCourses?year=2027&type=I')
+})
+
+test('the address is on the provider\'s own site or a subdomain; the switch, a reason and one capture of an address at a time', () => {
+  expect(M).toContain("if not (v_host = v_site or v_host like '%.' || v_site) then")
+  expect(M).toContain("when security.pipeline_num_v1('ondemand.crawl_on', 0) < 1 then 'HELD:CRAWL_OFF'")
+  expect(M).toContain("c.page_url = v_url and c.state in ('starting', 'running')) then 'a capture of this address is in progress'")
+  expect(M).toContain("raise exception 'INVALID_INPUT: a reason is required'")
+  expect(M).toContain("if coalesce(p_read, '') not in ('direct_first', 'firecrawl') then")
+})
+
+test('the worst case is reserved before dispatch (page limit 1); a refused reservation dispatches nothing', () => {
+  expect(M).toContain("v_limit := greatest(ceil(security.pipeline_num_v1('ondemand.scrape_worst_credits', 5))::int, 1);")
+  const reserve = M.indexOf("security.spend_reserve_v1('ondemand-crawl:' || v_id::text, v_limit, 'ondemand_crawl', p_provider, v_url")
+  const dispatch = M.indexOf("perform pipeline.svc_pilot_submit_nonce('ondemand-crawl', jsonb_build_object('action', 'page'")
+  expect(reserve).toBeGreaterThan(0)
+  expect(dispatch).toBeGreaterThan(reserve)
+  expect(M).toContain("if v_why is not null then return jsonb_build_object('crawl_id', v_id, 'state', 'refused'")
+  expect(M).toContain("'{}'::text[], 1, v_url, p_read,")
+  expect(M).toContain('from public, anon, authenticated;  -- as the two crawl starts: postgres only')
+})
+
+test('the page writer records a capture only at its requested address and labels how it was read', () => {
+  expect(M).toContain("if r.page_url is not null and p_url is distinct from r.page_url then return jsonb_build_object('ok', false, 'code', 'NOT_THE_REQUESTED_ADDRESS'); end if;")
+  expect(M).toContain("'read_via', case when r.page_url is null then 'firecrawl_crawl' when p_job like '%:direct' then 'direct_read' else 'firecrawl_scrape' end")
+})
+
+test('edge: robots.txt, then the direct read, then one Firecrawl scrape through the shared client, in English', () => {
+  expect(F).toContain('const VERSION = "ondemand-crawl-v1.1.0";')
+  expect(F).toContain('if (b.action === "page") { const out = await capturePage(c, b);')
+  const robots = F.indexOf('if (!robotsAllows(robots, u.pathname + u.search)) return')
+  const direct = F.indexOf('const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9"')
+  const scrape = F.indexOf('await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } }')
+  expect(robots).toBeGreaterThan(0)
+  expect(direct).toBeGreaterThan(robots)
+  expect(scrape).toBeGreaterThan(direct)
+  expect(F).toContain('{ use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }')
+})
+
+test('edge: a redirect or another language is not stored; stored before recorded (C31); every exit settles the reservation', () => {
+  expect(F).toContain('if (!sameAddress(cap.finalUrl, url)) return await fail("REDIRECTED");')
+  expect(F).toContain('if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41')
+  const stored = F.indexOf('if (up.error || upMd.error) return await fail("STORAGE_REFUSED");')
+  const recorded = F.indexOf('c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url,')
+  expect(stored).toBeGreaterThan(0)
+  expect(recorded).toBeGreaterThan(stored)
+  expect(F).toContain('await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error });')
+  expect(F).toContain('p_job: job, p_ok: false, p_credits: cap.credits, p_refused: 1')
+  expect(F).toContain('p_job: job, p_ok: true, p_credits: cap.credits, p_refused: 0')
+  expect(F).toContain('catch { return await fail("STORE_FAILED") }')
+})
+
+test('the address check keeps the query string exactly; the language check reads <html lang>', async () => {
+  const { sameAddress, pageIsEnglish } = await bundle('supabase/functions/ondemand-crawl/page.ts', 's1614-page')
+  const A = 'https://www.fees.uwa.edu.au/Browse/BrowseCourses?year=2027&type=I'
+  expect(sameAddress(A, A)).toBe(true)
+  expect(sameAddress(A, 'https://WWW.fees.uwa.edu.au/Browse/BrowseCourses/?year=2027&type=I')).toBe(true)
+  expect(sameAddress(A, 'https://www.fees.uwa.edu.au/Browse/BrowseCourses')).toBe(false)
+  expect(sameAddress(A, 'https://www.fees.uwa.edu.au/Browse/BrowseCourses?type=I&year=2027')).toBe(false)
+  expect(sameAddress(A, 'https://www.fees.uwa.edu.au/Login?returnUrl=x')).toBe(false)
+  expect(sameAddress(A, 'http://www.fees.uwa.edu.au/Browse/BrowseCourses?year=2027&type=I')).toBe(false)
+  expect(pageIsEnglish('<html lang="en-AU"><body>x</body></html>')).toBe(true)
+  expect(pageIsEnglish('<html><body>x</body></html>')).toBe(true)
+  expect(pageIsEnglish('<HTML class="x" lang="zh-CN">')).toBe(false)
+})
