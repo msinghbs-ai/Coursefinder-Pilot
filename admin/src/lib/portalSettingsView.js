@@ -2,14 +2,19 @@
 // The server owns the settings, their kinds, defaults and validation; these helpers only turn values into form text and back.
 
 // Section order and names on the screen. A section the server adds later still shows, under its own code.
-export const SECTION_ORDER = ['brand', 'display', 'footer']
-export const SECTION_LABEL = { brand: 'Brand identity and header', display: 'Display', footer: 'Footer and disclaimers' }
+// The Proposal PDF settings (proposal_pdf_*) are shown together as their own card (Platform Admin 4 Dec 13:12: header, disclaimer and
+// footer of the Portal's PDF managed from the Admin). It is a screen grouping only (virtual): Reset section works on server sections, so
+// it is not offered there. Header and footer settings arrive with contract C14; today the server holds the disclaimer.
+export const SECTION_ORDER = ['brand', 'display', 'footer', 'pdf']
+export const SECTION_LABEL = { brand: 'Brand identity and header', display: 'Display', footer: 'Footer and disclaimers', pdf: 'Proposal PDF: header, disclaimer and footer' }
+export const PDF_PREFIX = 'proposal_pdf_'
+export const screenSection = s => (String(s?.key || '').startsWith(PDF_PREFIX) ? 'pdf' : (s?.section || 'other'))
 
 export function groupSettings(settings) {
   const list = Array.isArray(settings) ? settings : []
-  const codes = [...new Set(list.map(s => s.section || 'other'))]
+  const codes = [...new Set(list.map(screenSection))]
   codes.sort((a, b) => (SECTION_ORDER.indexOf(a) + 1 || 99) - (SECTION_ORDER.indexOf(b) + 1 || 99))
-  return codes.map(code => ({ code, label: SECTION_LABEL[code] || code, items: list.filter(s => (s.section || 'other') === code) }))
+  return codes.map(code => ({ code, virtual: code === 'pdf' && !list.some(s => s.section === 'pdf'), label: SECTION_LABEL[code] || code, items: list.filter(s => screenSection(s) === code) }))
 }
 
 export const isLinkList = s => s?.kind === 'list' && /_links$/.test(String(s.key || ''))

@@ -192,3 +192,23 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--code-bg); bo
 .publish-bar { position:sticky; bottom:0; display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:.6rem .8rem; box-shadow:0 -6px 18px var(--shadow) }
 @media (max-width:1100px) { .ps-layout { grid-template-columns:1fr } .ps-preview { position:static } }
 @media (max-width:760px) { .ps-row { grid-template-columns:1fr } .publish-bar { position:static } .publish-bar label { flex-basis:100% } }
+
+/* Access screens: Users & roles, Sign-in & email; Portal › Branches & teams */
+.form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:.7rem .9rem }
+.role-picker { border:1px solid var(--line); border-radius:12px; padding:.6rem .8rem; display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:.5rem .9rem; margin:0 }
+.role-picker legend { font-size:.85rem; color:var(--muted); padding:0 .3rem }
+.role-picker label.check { align-items:flex-start } .role-picker label.check input { margin-top:.25rem }
+.block { display:block } .wrap { overflow-wrap:anywhere }
+.problems { margin:0; padding:.6rem .9rem .6rem 1.8rem; background:var(--bad-bg); border:1px solid var(--bad-line); border-radius:10px; color:var(--bad); font-size:.88rem; display:grid; gap:.2rem }
+.button-row { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center }
+.radio-row { border:0; padding:0; margin:0; display:flex; flex-wrap:wrap; gap:1.2rem }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden }
+.seg button { font:inherit; border:0; background:var(--card); color:var(--ink); padding:.4rem .8rem; min-height:36px; cursor:pointer }
+.seg button.on { background:var(--brand); color:#fff }
+.chips { display:flex; flex-wrap:wrap; gap:.4rem }
+.chip { font:inherit; font-size:.8rem; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); border-radius:999px; padding:.25rem .7rem; min-height:32px; cursor:pointer }
+.code-area { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.8rem; line-height:1.45; background:var(--code-bg) }
+.tpl-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:1rem; align-items:start }
+.tpl-preview { width:100%; min-height:420px; border:1px solid var(--line); border-radius:10px; background:var(--logo-plate) }
+@media (max-width: 900px) { .tpl-layout { grid-template-columns:1fr } .tpl-preview { min-height:320px } }
+.publish-bar.static { position:static; box-shadow:none }

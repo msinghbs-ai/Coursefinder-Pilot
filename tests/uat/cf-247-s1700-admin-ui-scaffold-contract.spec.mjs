@@ -1,4 +1,4 @@
-// Guards: D38 new lightweight Admin UI (Platform Admin 4 Dec 2026 10:21; SS-Admin-UI start pack §3): separate Worker studysearch-admin in admin/, same sign-in and roles, public key only, no legacy controls, purpose-built reads
+// Guards: D38 new lightweight Admin UI (Platform Admin 4 Dec 2026 10:21; SS-Admin-UI start pack §3): separate Worker studysearch-admin in admin/, same sign-in and roles, public key only, no legacy controls, purpose-built reads; Platform Admin 4 Dec 2026 13:12: users carry a name and branch, the Proposal PDF's header, disclaimer and footer are managed from the Admin, and reported data gaps arrive in one Requests inbox
 // CF-247 s1700: the new Admin is its own app and Worker in admin/, beside the current Admin (repository root) and the Portal (portal/), and changes neither.
 // It reads only small purpose-built RPCs (never the heavy admin_read operations), registers every control against the formalised object it drives,
 // and leaves every role decision to the database as well as the screen.
@@ -48,7 +48,7 @@ test('access follows the database role rank; actions are the Platform Admin\'s',
 
 test('design v1.1: the catalogue, the control plane, the Portal and access are registered, each screen with its own small read', async () => {
   const { SCREENS, SECTIONS } = await import('../../admin/src/lib/screens.js')
-  expect(SCREENS.length).toBe(29)
+  expect(SCREENS.length).toBe(30)
   expect(new Set(SCREENS.map((s) => s.path)).size).toBe(SCREENS.length)
   expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
   for (const s of SCREENS) expect(SECTIONS, s.id).toContain(s.section)
@@ -57,7 +57,7 @@ test('design v1.1: the catalogue, the control plane, the Portal and access are r
   expect(labels('Catalogue')).toEqual(['Courses', 'Providers', 'Provider contacts', 'Scholarships', 'Entry requirements', 'Rankings & statistics', 'Destination data', 'Reference data'])
   expect(labels('Portal')).toEqual(['Portal settings & branding', 'Branches & teams'])
   expect(labels('Access')).toEqual(['Users & roles', 'Sign-in & email'])
-  for (const id of ['mappings', 'jobs', 'layer4', 'sources', 'routes', 'rules', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
+  for (const id of ['mappings', 'jobs', 'layer4', 'requests', 'sources', 'routes', 'rules', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
   for (const s of SCREENS) {
     expect(['built', 'ready', 'contract', 'planned'], s.id).toContain(s.state)
     if (s.state === 'contract') expect(s.contract, s.id).toMatch(/^C\d+$/)
@@ -140,6 +140,10 @@ test('Portal settings & branding runs on the live s1529 function: drafts, reset,
   expect(v.current(S('x', 'text', 'a', 'b'))).toBe('b')
   expect(v.drafted([S('a', 'text', 'x', 'y'), S('b', 'text', 'x', 'x'), S('c', 'text', 'x')]).map((s) => s.key)).toEqual(['a'])
   expect(v.groupSettings([S('a', 'text', 1, null, 'footer'), S('b', 'text', 1, null, 'brand'), S('c', 'text', 1, null, 'display')]).map((g) => g.code)).toEqual(['brand', 'display', 'footer'])
+  // the Proposal PDF settings show together (screen grouping only: no Reset section, which works on server sections)
+  const pdf = v.groupSettings([S('proposal_pdf_disclaimer', 'text', 'x', null, 'footer'), S('footer_text', 'text', 'y', null, 'footer')])
+  expect(pdf.map((g) => [g.code, g.virtual])).toEqual([['footer', false], ['pdf', true]])
+  expect(read('admin/src/screens/PortalSettings.jsx')).toContain('!g.virtual')
   expect(v.COLOUR_RE.test('#CC2034')).toBe(true)
   expect(v.COLOUR_RE.test('red')).toBe(false)
   const { SCREENS } = await import('../../admin/src/lib/screens.js')
@@ -170,9 +174,11 @@ test('every control is registered against the formalised object it drives, and h
   const { CONTROLS, controlVisible, controlledObjects } = await import('../../admin/src/lib/controls.js')
   expect(CONTROLS.length).toBeGreaterThan(0)
   for (const c of CONTROLS) {
-    expect(c.drives.name, c.id).toMatch(/^[a-z_]+\.[a-z0-9_]+$/)
-    expect(c.formalisedBy, c.id).toMatch(/^(D|s)\d+$/)
-    expect(c.via.rpc, c.id).toMatch(/^[a-z0-9_]+$/)
+    if (c.drives.kind === 'edge') { expect(c.drives.name, c.id).toMatch(/^[a-z0-9-]+$/); expect(c.via.edge, c.id).toBe(c.drives.name); expect(c.via.action, c.id).toMatch(/^[a-z_]+$/) }
+    else { expect(c.drives.name, c.id).toMatch(/^[a-z_]+\.[a-z0-9_]+$/); expect(c.via.rpc, c.id).toMatch(/^[a-z0-9_]+$/) }
+    // a path that is not formalised yet names the contract it waits on and is never offered
+    if (c.pending) { expect(c.formalisedBy, c.id).toBeNull(); expect(c.pending, c.id).toMatch(/^C\d+$/); expect(controlVisible(c.id, { allowed: true, rank: 6 }, null), c.id).toBe(false) }
+    else expect(c.formalisedBy, c.id).toMatch(/^(D|s)\d+$/)
   }
   const pa = { allowed: true, rank: 6 }, pim = { allowed: true, rank: 5 }
   expect(controlVisible('mapping.activate', pa, null)).toBe(true)
@@ -213,4 +219,71 @@ test('the stale-chunk guard and the browser headers match the current Admin and 
   const headers = read('admin/public/_headers')
   for (const h of ['Content-Security-Policy', 'Strict-Transport-Security', 'X-Frame-Options: DENY', 'X-Content-Type-Options: nosniff', "frame-ancestors 'none'"]) expect(headers).toContain(h)
   expect(headers).toContain('https://fxcwkweaxjtknorudmwp.supabase.co')
+})
+
+test('Access: Users & roles and Sign-in & email run on the live s568/s573 backends, Platform Admin only; name and branch wait on C13', async () => {
+  const a = await import('../../admin/src/lib/accessView.js')
+  const u = (over) => ({ id: 'u1', email: 'a@example.org', email_confirmed_at: '2026-11-01', last_sign_in_at: '2026-11-02', disabled: false, effective_role: { code: 'counsellor', rank: 2 }, roles: [{ role_code: 'counsellor', active: true }], ...over })
+  expect(a.userStatus(u())).toBe('active')
+  expect(a.userStatus(u({ email_confirmed_at: null, last_sign_in_at: null }))).toBe('invited')
+  expect(a.userStatus(u({ disabled: true }))).toBe('disabled')
+  // where each role works: Curator and above the Admin; Viewer to Partner Manager the Portal (negative ranks included)
+  expect(a.appFor({ code: 'curator', rank: 3 })).toBe('Admin')
+  expect(a.appFor({ code: 'partner_manager', rank: -1 })).toBe('Portal')
+  expect(a.appFor({ code: 'subagent', rank: -2 })).toBe('Portal')
+  expect(a.appFor({ code: 'dot_submitter', rank: 0 })).toBe('Upload endpoint')
+  // never offered on your own account, a Platform Admin or the system account (the server refuses them too)
+  expect(Object.values(a.rowActions(u({ id: 'me' }), 'me')).some(Boolean)).toBe(false)
+  expect(Object.values(a.rowActions(u({ effective_role: { code: 'platform_admin', rank: 6 } }), 'me')).some(Boolean)).toBe(false)
+  expect(Object.values(a.rowActions(u({ email: 'system@studysearch.invalid' }), 'me')).some(Boolean)).toBe(false)
+  expect(a.rowActions(u(), 'me')).toMatchObject({ roles: true, disable: true, enable: false, reset: true, resend: false, remove: true })
+  expect(a.rowActions(u({ email_confirmed_at: null, last_sign_in_at: null }), 'me')).toMatchObject({ resend: true, reset: false })
+  expect(a.inviteProblems({ email: 'x', roles: [] }).length).toBe(2)
+  expect(a.inviteProblems({ email: 'a@b.org', roles: ['curator'], mode: 'password', password: 'short' })).toEqual(['The password needs at least 12 characters.'])
+  expect(a.fullNameOf({ firstName: ' Alex ', lastName: 'Nguyen' })).toBe('Alex Nguyen')
+  expect(a.personName({ profile: { first_name: 'Alex', last_name: 'Nguyen' } })).toBe('Alex Nguyen')
+  expect(a.profileSupported({ users: [] })).toBe(false)
+  expect(a.edgeText('platform_admin_role_required')).toBe('Only the Platform Admin can manage users.')
+  const users = read('admin/src/screens/Users.jsx')
+  for (const x of ["action: 'create'", "action: 'roles'", "action: 'resend_invite'", "action: 'reset_password'", "action: 'disable'", "action: 'enable'", "action: 'delete'", "action: 'profile'", 'branch_id', 'first_name', 'last_name']) expect(users, x).toContain(x)
+  const edge = read('admin/src/lib/edge.js')
+  expect(edge).toContain("functions.invoke('admin-user-management'")
+  expect(edge).toContain('FunctionsFetchError') // refused from this address until C12: shown as not switched on yet
+  const si = await import('../../admin/src/lib/signInView.js')
+  expect(si.templateProblems('invite', { subject: 'Hi', body: 'no link' })[0]).toContain('{{link}}')
+  expect(si.templateProblems('invite', { subject: 'Hi', body: '{{link}} {{oops}}' })[0]).toContain('{{oops}}')
+  expect(si.templateProblems('recovery', { subject: 'Reset', body: '<p>{{link}}</p>' })).toEqual([])
+  expect(si.templateProblems('recovery', { subject: 'x', body: '{{link}}<script>1</script>' }).length).toBe(1)
+  expect(si.linkProblems({ site_url: 'https://x.supabase.co', guide_link: 'https://a.b' }).length).toBe(1)
+  expect(si.deliveryProblems({ email_provider: 'resend', sender_name: 'StudySearch', from_email: '' }).length).toBe(1)
+  expect(si.deliveryProblems({ email_provider: 'supabase', sender_name: 'StudySearch', from_email: '' }, 'sk_live')).toHaveLength(1)
+  expect(si.renderTemplate('<a href="{{link}}">{{user_name}}</a>', { link: 'https://x/#s', user_name: '<b>' })).toBe('<a href="https://x/#s">&lt;b&gt;</a>')
+  const sign = read('admin/src/screens/SignIn.jsx')
+  expect(sign).toContain('sandbox=""') // the preview runs no script
+  expect(sign).toContain("rpc('admin_auth_template_settings_save', { p_payload: form, p_reason:")
+  expect(sign).toContain("rpc('admin_email_delivery_save'")
+  expect(sign).not.toMatch(/key_hint[^}]*value=/) // the Resend key is write-only
+  expect(read('admin/public/_headers')).toContain('frame-src about:;') // only the srcdoc preview may frame
+  const { SCREENS } = await import('../../admin/src/lib/screens.js')
+  for (const id of ['users', 'sign-in', 'branches']) expect(SCREENS.find((s) => s.id === id), id).toMatchObject({ state: 'built', minRank: 6 })
+  const b = await import('../../admin/src/lib/branchesView.js')
+  const rows = [{ id: '1', name: 'Melbourne', country_code: 'AU', country_name: 'Australia', head_office: true }, { id: '2', name: 'Delhi', country_code: 'IN', country_name: 'India' }, { id: '3', name: 'Sydney', country_code: 'AU', country_name: 'Australia', suburb_city: 'Sydney' }]
+  expect(b.groupBranches(rows).map((g) => [g.country_code, g.items.length])).toEqual([['AU', 2], ['IN', 1]])
+  expect(b.filterBranches(rows, 'sydney').map((x) => x.id)).toEqual(['3'])
+  expect(b.branchOptions(rows)[0].label).toBe('Melbourne (Australia)')
+})
+
+test('Requests inbox (Platform Admin 4 Dec 13:12): reported data gaps, resolved by an edit or an on-demand job; built on C15, actions hidden until formalised', async () => {
+  const v = await import('../../admin/src/lib/inboxView.js')
+  expect(v.actionsFor({ status: 'open' })).toEqual(['resolve_edit', 'resolve_ondemand', 'decline', 'duplicate'])
+  expect(v.actionsFor({ status: 'in_progress' })).toEqual(['resolve_edit', 'decline'])
+  expect(v.actionsFor({ status: 'resolved' })).toEqual(['reopen'])
+  expect(v.actProblems('decline', { reason: 'no' }).length).toBe(1)
+  expect(v.actProblems('duplicate', { reason: 'same course', of_id: 'x' }).length).toBe(1)
+  expect(v.actProblems('resolve_edit', { reason: 'Fee corrected from the 2027 list' })).toEqual([])
+  const { SCREENS } = await import('../../admin/src/lib/screens.js')
+  expect(SCREENS.find((s) => s.id === 'requests')).toMatchObject({ section: 'Control plane', contract: 'C15', minRank: 6, reads: ['admin_inbox_v1'] })
+  const { controlVisible } = await import('../../admin/src/lib/controls.js')
+  expect(controlVisible('inbox.act', { allowed: true, rank: 6 }, null)).toBe(false)
+  expect(read('admin/src/screens/Requests.jsx')).toContain("rpc('admin_inbox_act_v1'")
 })
