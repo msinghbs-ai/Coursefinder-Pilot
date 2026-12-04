@@ -73,3 +73,8 @@ Findings:
 5. Open, recorded, not changed: (a) claim and generation fencing of callbacks does not exist; callbacks carry only the job id (C43, COORD-123). (b) A cycle held HELD:REVISION_UNACKNOWLEDGED because the publisher was busy is never re-checked; the acknowledgement arrives later but the cycle stays held (a step-time re-check would fix it; needs a ruling). (c) A cycle whose job was refused at open is held HELD:INCOMPLETE_RECEIPT (honest; it needs a new cycle).
 
 Stacked re-rehearsal after the fixes, run 47346115444: passed and rolled back; sweep restarted 0, exhausted [], probed 3; stop of a closed job JOB_NOT_LIVE; md5s admit ddb4a806, stop 0881a347, sweep 445b2db6. PR #1945 description and the s1619 admin record updated.
+
+### Block 4, 00:54 (database clock): waiting
+
+- Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b (unchanged); reader jobs open or running 0.
+- COORD-123 (C43) not in the chat. #1941 (PR-A) and #1945 (PR-B, draft) both wait for it; nothing else in the queue can move. Next wake in 40 minutes (also the fixed 01:30 wake).
