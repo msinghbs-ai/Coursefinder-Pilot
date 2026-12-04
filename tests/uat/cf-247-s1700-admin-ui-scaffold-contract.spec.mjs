@@ -258,7 +258,9 @@ test('Access: Users & roles and Sign-in & email run on the live s568/s573 backen
   expect(si.deliveryProblems({ email_provider: 'resend', sender_name: 'StudySearch', from_email: '' }).length).toBe(1)
   expect(si.deliveryProblems({ email_provider: 'supabase', sender_name: 'StudySearch', from_email: '' }, 'sk_live')).toHaveLength(1)
   expect(si.renderTemplate('<a href="{{link}}">{{user_name}}</a>', { link: 'https://x/#s', user_name: '<b>' })).toBe('<a href="https://x/#s">&lt;b&gt;</a>')
-  const sign = read('admin/src/screens/SignIn.jsx')
+  // the login screen (screens/SignIn.jsx) stays the password sign-in; the Access screen is its own file
+  expect(read('admin/src/screens/SignIn.jsx')).toContain('signInWithPassword')
+  const sign = read('admin/src/screens/SignInEmail.jsx')
   expect(sign).toContain('sandbox=""') // the preview runs no script
   expect(sign).toContain("rpc('admin_auth_template_settings_save', { p_payload: form, p_reason:")
   expect(sign).toContain("rpc('admin_email_delivery_save'")
