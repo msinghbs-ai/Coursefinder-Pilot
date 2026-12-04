@@ -64,6 +64,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Waiting: no PR merged (PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944 open; PR-E not opened); admin main b0c75ce; #1942 mergeable (clean), only the Workers preview comment since block 5.
 
+### Block 7, 01:17 AEDT
+
+- PR-B #1945 new head a48d9d87 (review fixes: a stop completes the receipt through finish; the sweep never stops). Its C23 judgement at admission is unchanged, so s1623's alignment holds (a stopped job with a completed receipt is complete in both). Waiting: no PR merged; PR-E not opened; admin main b0c75ce.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
