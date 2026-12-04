@@ -48,3 +48,15 @@ The container's callbacks carry only the job id (headers x-ss-job, x-ss-ts, body
 
 - If COORD-123 is in the chat: build C43 on s2-s1618-reader-job-integrity (container, ondemand-reader-callback, the three svc functions), re-rehearse, regenerate the s1618 record on b0c75ce.
 - Otherwise build PR-B s1619 (078000) on top of s2-s1618-reader-job-integrity: the four C23 criteria in mdg_cycle_admit_v1 (HELD:INCOMPLETE_RECEIPT using reader_job_receipts_v1; source outcome per cohort key; acknowledged refresh revision per admitted course; read-back and HELD:WRONG_WRITE already there), a per-job stop route, bounded automatic restart of silent jobs (a G2 setting, catalogued job).
+
+### Block 2, 00:19 to 00:27 (database clock)
+
+- Baselines at 00:19: head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b, step 17e01f5b, publish 30fe4629, restart a609b845, heartbeat 3af68537. Reader jobs open or running: 0.
+- COORD-123 (C43) not in the chat: PR-B built per plan order.
+- s1619 PR-B: admit judges the four C23 criteria (HELD:INCOMPLETE_RECEIPT before admission; HELD:SOURCE_OUTCOME_MISSING, HELD:REVISION_UNACKNOWLEDGED, HELD:WRONG_WRITE after), counts in report.c23; security.reader_job_stop_v1; security.reader_job_silent_sweep_v1 with job reader-silent-sweep (every 5 minutes, catalogued) and settings reader.silent_sweep_on, reader.silent_minutes 10, reader.silent_restarts_max 2, reader.stop_probe_batch 10.
+- The rehearsal runs each file in its own transaction, so s1619 alone fails its pre-check (s1618's view absent: run 47343134846, expected). Stacked rehearsal (both in one file, probe branch only), run 47343589001: passed and rolled back; sweep probed 3, restarted 0, stopped 0; stop of a closed job JOB_NOT_LIVE; active schedules 14.
+- Draft PR #1945, base s2-s1618-reader-job-integrity. Admin records for s1618 and s1619 on b0c75ce: `admin-records/admin-records-s1618-s1619.patch` (s1618 is regenerated after C43).
+
+### Block 3 (wake about 00:38)
+
+- C43 on PR-A if COORD-123 has arrived; otherwise the bounded adversarial review of callback, claim, generation and job-state interleavings.
