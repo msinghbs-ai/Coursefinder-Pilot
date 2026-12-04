@@ -88,3 +88,7 @@ The relay asks for "service identities behind C25, off by default; unattended wr
 Recommended once confirmed: B for authentication plus C's capability check for C25, with `validator.unattended_runs` (or the plan's name) 0, no grant to any role, and the PR-C/PR-D functions reachable only through the service entry. Needed from COORD: plan §2/§3 for PR-E and the C25 ruling text (or confirmation that C25 means the controller case), and whether s1622 may call `security.mdg_capability_check_v1`.
 - 00:29 (database clock): #1943 green on 4f96cf57 (build-and-smoke, dry-run gate, test-evidence with all 6 shards); #1944 green on b40eb73f (no dry-run: unlabelled until s1620 is live). Chat A: #1941 (PR-A, 077000) and #1945 (PR-B, 078000) open; live head 076000; none of s1620/s1621 is live.
 - Relay DEVB-20261205-001 sent early (blockers need COORD before morning). Next wakes 00:57 (block), 01:45, 03:45, 05:45: watch #1941/#1945 and the records; on merge of 077000/078000 and a committed s1620 record, re-run the PR-C gate and merge per §7 (6) only if the plan check has come back; otherwise keep holding.
+
+### Block 3 wake, 00:58 AEDT (database clock)
+
+- No change: live head 076000; main 48e5ef9 (PR-C/PR-D still on it, no rebase needed); #1941 (077000) and #1945 (078000) open; admin main still b0c75ce0 (no plan file, no C25 text, no s1620/s1621 record committed). PR-C and PR-D keep holding; PR-E stays blocked. Next wake 01:45.
