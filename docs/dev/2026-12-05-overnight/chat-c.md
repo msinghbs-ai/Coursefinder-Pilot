@@ -50,7 +50,7 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Waiting: PR-A #1941, PR-C #1943 and PR-D #1944 (new) open; PR-B and PR-E not opened; admin main still b0c75ce (s1618 and s1623 records not committed). PR-C and PR-D touch only validator objects: no overlap with s1623's pre-checked functions or objects.
 
-### Block 4, 00:39 to 00:55 AEDT
+### Block 4, 00:39 to 00:42 AEDT
 
 - PR-B opened as #1945 (s1619, 20261213078000, head b0067219). It judges C23 inside `mdg_cycle_admit_v1` from counts written to `report.c23` (receipts from `reader_job_receipts_v1`: complete when item rows equal items_total; source outcomes from `cy.sources`; revisions from the publish counts; read-back unchanged) and adds the stopped state, `reader_job_stop_v1` and the silent-job sweep.
 - Aligned s1623: the receipts view uses the same complete rule (no extra state condition); `mdg_cycle_c23_evidence_v1` shows the controller's `report.c23` and `report.stop` beside its per-row evidence, with `agrees_with_controller`. Head dc731b9b, md5 f8e851a2; guards pass; preflight passes; rehearsal run 47346010559 passed and rolled back (6 proposals, 10 blockers, no build confirmed).
