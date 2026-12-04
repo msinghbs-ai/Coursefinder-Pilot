@@ -50,7 +50,7 @@ test('(2) a new qualification gains reader_build, settings_sha256, bound_at and 
 test('(3) C23 evidence: one read-only view per criterion, read-back on both consumers, the guard kept apart', () => {
   for (const v of ['mdg_cycle_c23_receipts_v1', 'mdg_cycle_c23_sources_v1', 'mdg_cycle_c23_refresh_v1', 'mdg_cycle_admitted_rows_v1', 'mapping_qualification_binding_v1'])
     expect(M).toContain(`create view pipeline.${v} with (security_invoker = true) as`)
-  expect(M).toContain("j.id is not null and j.state = 'done' and count(i.job_id) = j.items_total complete")   // the s1618 receipt rule
+  expect(M).toContain("j.id is not null and count(i.job_id) = j.items_total complete")   // the s1618 receipt rule, as reader_job_receipts_v1 and s1619 judge it
   expect(M).toContain("count(i.job_id) filter (where to_jsonb(i)->>'receipt' = 'missing') recorded_missing")
   expect(M).toContain('and s.recorded_at >= cy.started_at')
   expect(M).toContain("r.projection_contract = 'courses'")
@@ -61,7 +61,9 @@ test('(3) C23 evidence: one read-only view per criterion, read-back on both cons
   const e = fn('security.mdg_cycle_c23_evidence_v1')
   for (const k of ["'receipts', a", "'sources', b", "'refresh', c", "'readback', d"]) expect(e).toContain(k)
   expect(e).not.toContain('guard')
-  expect(e).toContain("and cy.state in ('admitted', 'ended'));")
+  expect(e).toContain("and coalesce((d->>'pass')::boolean, false) and cy.state in ('admitted', 'ended');")
+  expect(e).toContain("'controller', jsonb_build_object('c23', cy.report->'c23', 'stop', cy.report->>'stop'),")   // s1619's own verdict, side by side
+  expect(e).toContain("(cy.report->'c23'->>'passed')::boolean is not distinct from v_all end);")
   const g = fn('security.mdg_cycle_guard_evidence_v1')
   expect(g).toContain("'pinned_to_intended', v_build is not null and v_build is not distinct from (v_ib->>'build')")
   expect(g).not.toContain('c23_evidence')

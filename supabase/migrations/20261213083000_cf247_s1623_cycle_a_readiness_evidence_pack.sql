@@ -167,10 +167,10 @@ select cj.cycle_id, cj.job_id, j.route, j.state, j.reader_build, j.items_total,
        count(i.job_id) filter (where coalesce(to_jsonb(i)->>'receipt', 'result') = 'result' and i.status <> 'ok') results_failed,
        count(i.job_id) filter (where to_jsonb(i)->>'receipt' = 'missing') recorded_missing,
        greatest(coalesce(j.items_total, 0) - count(i.job_id), 0) unaccounted,
-       j.id is not null and j.state = 'done' and count(i.job_id) = j.items_total complete
+       j.id is not null and count(i.job_id) = j.items_total complete
   from cj left join pipeline.reader_jobs j on j.id = cj.job_id left join pipeline.reader_job_items i on i.job_id = cj.job_id
  group by cj.cycle_id, cj.job_id, j.id;
-comment on view pipeline.mdg_cycle_c23_receipts_v1 is 'CF-247 s1623 (C23 a): each cycle job''s receipt under the s1618 rule (results ok and failed, recorded missing, unaccounted); complete when the job is done and its item rows equal items_total';
+comment on view pipeline.mdg_cycle_c23_receipts_v1 is 'CF-247 s1623 (C23 a): each cycle job''s receipt under the s1618 rule (results ok and failed, recorded missing, unaccounted); complete when its item rows equal items_total, as pipeline.reader_job_receipts_v1 and the s1619 controller judge it; a job id with no job row is incomplete';
 
 create view pipeline.mdg_cycle_c23_sources_v1 with (security_invoker = true) as
 select cy.id cycle_id, b.key burst_domain, c.entity_type, c.entity_id, c.domain, c.scope_key,
@@ -255,7 +255,7 @@ create or replace function security.mdg_cycle_c23_evidence_v1(p_cycle uuid)
  set search_path to ''
 as $function$
 declare cy pipeline.mdg_cycles%rowtype; v_n int := greatest(security.pipeline_num_v1('cycle.evidence_detail_max', 25)::int, 0);
-        a jsonb; b jsonb; c jsonb; d jsonb; v_rb jsonb;
+        a jsonb; b jsonb; c jsonb; d jsonb; v_rb jsonb; v_all boolean;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -294,11 +294,14 @@ begin
            'note', case when count(*) = 0 then 'nothing admitted: no value to read back' end,
            'not_showing', coalesce((select jsonb_agg(y) from (select y from jsonb_array_elements(v_rb) y where y->>'read_back' <> 'showing' limit v_n) q), '[]'::jsonb))
     into d from jsonb_array_elements(v_rb) e;
+  v_all := coalesce((a->>'pass')::boolean, false) and coalesce((b->>'pass')::boolean, false)
+           and coalesce((c->>'pass')::boolean, false) and coalesce((d->>'pass')::boolean, false) and cy.state in ('admitted', 'ended');
+  -- the controller's own verdict (s1619 writes report.c23 at admission, from counts) beside this per-row evidence
   return jsonb_build_object('cycle', p_cycle, 'state', cy.state, 'started_at', cy.started_at, 'admitted_at', cy.admitted_at, 'ended_at', cy.ended_at,
     'c23', jsonb_build_object('receipts', a, 'sources', b, 'refresh', c, 'readback', d),
-    'all_pass', coalesce((a->>'pass')::boolean, false) and coalesce((b->>'pass')::boolean, false)
-                and coalesce((c->>'pass')::boolean, false) and coalesce((d->>'pass')::boolean, false)
-                and cy.state in ('admitted', 'ended'));
+    'all_pass', v_all,
+    'controller', jsonb_build_object('c23', cy.report->'c23', 'stop', cy.report->>'stop'),
+    'agrees_with_controller', case when jsonb_typeof(cy.report->'c23') = 'object' then (cy.report->'c23'->>'passed')::boolean is not distinct from v_all end);
 end $function$;
 comment on function security.mdg_cycle_c23_evidence_v1(uuid) is 'CF-247 s1623: the four C23 criteria for one cycle (complete receipts, a source outcome per key, an acknowledged revision per admitted course, read-back on both consumers), each with its count, pass and failing rows';
 
