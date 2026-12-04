@@ -45,6 +45,9 @@ test('the read-back functions are only called, after their live definitions are 
   expect(body).toContain("'security.fee_readback_v2(uuid)'::regprocedure")
   expect(body).toContain("'security.intake_readback_v1(uuid)'::regprocedure")
   expect(body).toContain("v_cons := jsonb_build_object('class', 'readback_error', 'sqlstate', sqlstate);")
+  // a read-back is sampled per run (about 0.6 s each); a recursive check never reads back
+  expect(body).toContain("v := security.pilot_write_validate_v1(r.id, 0, v_cons_left > 0);")
+  expect(body).toContain("v_n := security.pilot_write_validate_v1(n.id, p_depth + 1, false);")
 })
 
 test('no coupling, quarantine or suspension: an outcome is an insert into its own table; no lock is taken on live rows', () => {
@@ -78,7 +81,7 @@ test('targets come from configuration; dynamic SQL names only registered tables 
 })
 
 test('sizes are settings (G2) and nothing is scheduled; execute is the owner\'s only', () => {
-  for (const k of ['validator.batch_size', 'validator.batch_size_max', 'validator.lookback_days', 'validator.revalidate_hours', 'validator.consumer_readback'])
+  for (const k of ['validator.batch_size', 'validator.batch_size_max', 'validator.lookback_days', 'validator.revalidate_hours', 'validator.consumer_readback', 'validator.consumer_readbacks_per_run'])
     expect(body).toContain(`security.pipeline_num_v1('${k}', `)
   expect(body).not.toMatch(/cron\.schedule|automation_catalogue/i)
   expect(body).toContain('security.pilot_write_outcomes_append_only_v1() from public, anon, authenticated, service_role;')

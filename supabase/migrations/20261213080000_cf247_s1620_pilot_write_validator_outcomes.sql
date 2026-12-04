@@ -11,7 +11,8 @@
 --   (c) security.pilot_write_validate_v1(event): validates one receipt now and records the outcome. It only reads the live rows (no lock on them,
 --       no trigger on the receipts), so a writer is never held by it and a receipt is never coupled to its outcome. An invalid outcome changes no
 --       data, quarantines nothing and suspends no lane.
---   (d) security.pilot_write_validate_batch_v1(limit): newest receipts first, those without an outcome in the re-validation window.
+--   (d) security.pilot_write_validate_batch_v1(limit): newest receipts first, those without an outcome in the re-validation window. Consumer
+--       read-back costs about 0.6 s a value (4 Dec), so a run reads back at most validator.consumer_readbacks_per_run valid fees or intakes.
 --   (e) security.pilot_write_outcomes_report_v1(since) and pipeline.pilot_write_outcomes_latest_v1: outcomes by state, area and reason. A receipt
 --       with no outcome is counted as not validated, never shown as an outcome.
 --   Decision order for one receipt: no resolvable target -> cannot_validate (reason); cited evidence missing or its sha-256 or storage path differs
@@ -187,7 +188,7 @@ begin
 end $function$;
 
 -- (c) validate one receipt
-create or replace function security.pilot_write_validate_v1(p_event bigint, p_depth integer default 0)
+create or replace function security.pilot_write_validate_v1(p_event bigint, p_depth integer default 0, p_consumer boolean default true)
  returns jsonb
  language plpgsql
  security definer
@@ -286,7 +287,7 @@ begin
       loop
         select * into o from pipeline.pilot_write_outcomes y where y.receipt_event_id = n.id order by y.id desc limit 1;
         if o.id is null then
-          v_n := security.pilot_write_validate_v1(n.id, p_depth + 1);
+          v_n := security.pilot_write_validate_v1(n.id, p_depth + 1, false);
           select * into o from pipeline.pilot_write_outcomes y where y.receipt_event_id = n.id order by y.id desc limit 1;
         end if;
         if o.id is not null and o.state in ('valid', 'recovered') and o.target_table = t.table_name then v_sup := n.id; exit; end if;
@@ -315,7 +316,7 @@ begin
   end if;
 
   -- consumer read-back (read only; recorded beside the state, never changes it)
-  if v_state in ('valid', 'recovered') and t.readback_fn is not null and security.pipeline_num_v1('validator.consumer_readback', 1) >= 1 then
+  if p_consumer and v_state in ('valid', 'recovered') and t.readback_fn is not null and security.pipeline_num_v1('validator.consumer_readback', 1) >= 1 then
     select format('%I.%I', ns.nspname, pr.proname) into v_fn from pg_proc pr join pg_namespace ns on ns.oid = pr.pronamespace where pr.oid = t.readback_fn;
     begin
       execute format('select %s($1::uuid)', v_fn) into v_cons using tg->>'row';
@@ -349,6 +350,7 @@ declare
                        security.pipeline_num_v1('validator.batch_size_max', 2000)::int);
   v_days int := security.pipeline_num_v1('validator.lookback_days', 14)::int;
   v_hours int := security.pipeline_num_v1('validator.revalidate_hours', 24)::int;
+  v_cons_left int := security.pipeline_num_v1('validator.consumer_readbacks_per_run', 10)::int;  -- a consumer read-back costs about 0.6 s (4 Dec)
   r record; v jsonb; v_counts jsonb := '{}'::jsonb; v_done int := 0; v_err int := 0; v_t0 timestamptz := clock_timestamp();
 begin
   for r in
@@ -360,7 +362,8 @@ begin
      limit v_limit
   loop
     begin
-      v := security.pilot_write_validate_v1(r.id);
+      v := security.pilot_write_validate_v1(r.id, 0, v_cons_left > 0);
+      if v->'consumer' is not null and jsonb_typeof(v->'consumer') = 'object' then v_cons_left := v_cons_left - 1; end if;
       v_done := v_done + 1;
       v_counts := jsonb_set(v_counts, array[coalesce(v->>'state', 'skipped')], to_jsonb(coalesce((v_counts->>coalesce(v->>'state', 'skipped'))::int, 0) + 1));
     exception when others then
@@ -420,7 +423,10 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
    'Job sizes', 'security.pilot_write_validate_batch_v1 (s1620)', 'CF-247 s1620: validator outcomes (COORD-20261204-120 PR-C)'),
   ('pipeline', 'validator.consumer_readback', 'Write validator: consumer read-back of fees and intakes',
    '1: a valid fee or intake outcome also records whether Website v3 (IN) and Zoho v3 show it (read only). 0: not read.', 'number', to_jsonb(1), 'switch', 0, 1, 1105,
-   'Job sizes', 'security.pilot_write_validate_v1 (s1620)', 'CF-247 s1620: validator outcomes (COORD-20261204-120 PR-C)')
+   'Job sizes', 'security.pilot_write_validate_v1 (s1620)', 'CF-247 s1620: validator outcomes (COORD-20261204-120 PR-C)'),
+  ('pipeline', 'validator.consumer_readbacks_per_run', 'Write validator: consumer read-backs per run',
+   'How many valid fee or intake outcomes in one validator run also read Website v3 and Zoho v3 (each read takes about half a second). The rest are recorded without it.', 'number', to_jsonb(10), 'values', 0, 500, 1106,
+   'Job sizes', 'security.pilot_write_validate_batch_v1 (s1620)', 'CF-247 s1620: rehearsal 47338921775 timed out at 1,400 receipts with every fee and intake read back')
 on conflict do nothing;
 
 -- component register (Decision 260)
@@ -434,7 +440,7 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
 on conflict (kind, name) do nothing;
 
 -- execute: owner only (service identities are s1622)
-revoke all on function security.pilot_write_receipt_target_v1(jsonb, text, text), security.pilot_write_validate_v1(bigint, integer),
+revoke all on function security.pilot_write_receipt_target_v1(jsonb, text, text), security.pilot_write_validate_v1(bigint, integer, boolean),
   security.pilot_write_validate_batch_v1(integer), security.pilot_write_outcomes_report_v1(timestamptz),
   security.pilot_write_outcomes_append_only_v1() from public, anon, authenticated, service_role;
 revoke all on pipeline.pilot_write_outcomes, pipeline.pilot_write_validator_targets, pipeline.pilot_write_validator_routes,
