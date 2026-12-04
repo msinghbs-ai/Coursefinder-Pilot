@@ -158,6 +158,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Relays to and from COORD now go through the database, code **DEVC**: read the inbox at the start of every turn (`pipeline.admin_control_events`, area relay, action relay_message, `detail->'to' ? 'DEVC'`, not yet relay_read by DEVC), act in order, mark each read (relay_read, by DEVC), and post every relay written to COORD there as well as in chat. Relay rows are messages, not data writes. Switch to `pipeline.chat_relays` when COORD says (s1627).
 - 08:47: inbox held COORD-20261205-052 and -055 (both already acted on in DEVC-20261205-008); marked read (events 89589, 89590); DEVC-20261205-008 posted (event 89591). Inbox now empty.
 
+### Day block 8, 08:52 AEDT
+
+- Inbox empty. PR-C #1943, PR-D #1944, PR-E #1946 still open; #1942 waits for PR-E. Risk raised (DEVC-20261205-009, event 90229): S2-Build's #1951 (s1627 mailbox) is migration 20261213084000, above PR-F's 083000; if it merges first, #1942 fails preflight and the dry-run gate, and renumbering would move its head off the committed record. Asked COORD to sequence #1951 after #1942.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
