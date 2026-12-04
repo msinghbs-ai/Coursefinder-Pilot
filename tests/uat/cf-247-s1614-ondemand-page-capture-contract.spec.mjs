@@ -58,6 +58,13 @@ test('D41: a language query parameter or a language path segment is refused befo
   expect(M).toContain("v_why := coalesce(v_why, case when security.pipeline_num_v1('ondemand.crawl_on', 0) < 1 then 'HELD:CRAWL_OFF'")
   expect(M).toContain("and exists (select 1 from ref.languages l where l.code = split_part(replace(s.seg, '_', '-'), '-', 1) and l.status = 'active')")
   expect(M).toContain('on conflict (code) do nothing;')
+  // the table is made before the seed, as live: RLS on, service_role only (COORD-20261204-092 (4), 097)
+  const ddl = M.indexOf("create table if not exists ref.languages (code text primary key, name text not null, status text not null default 'active');")
+  expect(ddl).toBeGreaterThan(0)
+  expect(M.indexOf('insert into ref.languages (code, name) values')).toBeGreaterThan(ddl)
+  expect(M).toContain('alter table ref.languages enable row level security;')
+  expect(M).toContain('revoke all on table ref.languages from public, anon, authenticated;')
+  expect(M).toContain('grant all on table ref.languages to service_role;')
   // the same rules, run here: Bond's ?language= copies and locale prefixes are refused; UWA's list and English pages are not
   const codes = new Set([...M.matchAll(/^ {2}\('([a-z]{2,3})', '/gm)].map((m) => m[1]))
   expect(codes.size).toBe(191)

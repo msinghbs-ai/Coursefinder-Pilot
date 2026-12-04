@@ -16,6 +16,8 @@
 -- Retires: nothing (the whole-site crawl stays for discovery).
 --   (c) ref.languages (live-only, empty, read by nothing until now) gains the ISO 639-1 codes and the legacy codes translation widgets use (iw, jw, fil,
 --       ckb, haw, hmn, ceb, yue), so the D41 check reads languages from the database, not a list in code. Existing rows are kept.
+--       The table is created here if it does not exist (live it existed with no creating migration), so a production build makes it, with row
+--       level security on and grants to service_role only, as live (COORD-20261204-097).
 -- No cron, job or new setting (reads ondemand.crawl_on and ondemand.scrape_worst_credits). Nothing dropped or deleted. Consumer APIs untouched.
 
 do $pre$
@@ -30,6 +32,10 @@ alter table pipeline.ondemand_crawls add column if not exists page_read text che
 comment on column pipeline.ondemand_crawls.page_url is 'CF-247 s1614: the one address a page capture reads, query string kept (null for a crawl)';
 comment on column pipeline.ondemand_crawls.page_read is 'CF-247 s1614: how a page capture reads: direct_first ($0 direct read, then Firecrawl) or firecrawl (null for a crawl)';
 
+create table if not exists ref.languages (code text primary key, name text not null, status text not null default 'active');  -- the live table had no creating migration (D43, PA-029)
+alter table ref.languages enable row level security;  -- production parity (COORD-20261204-097): live has RLS on and no policies
+revoke all on table ref.languages from public, anon, authenticated;  -- live grants: postgres and service_role only
+grant all on table ref.languages to service_role;
 insert into ref.languages (code, name) values
   ('aa', 'Afar'),
   ('ab', 'Abkhazian'),
