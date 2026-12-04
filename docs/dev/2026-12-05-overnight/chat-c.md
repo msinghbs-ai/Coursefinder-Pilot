@@ -26,8 +26,8 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 | # | Item | Spec / migration | PR | Head | State |
 |---|---|---|---|---|---|
-| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 c1d6173c | #1942 | 61f0ffce6675 | ready to merge: all checks green incl. dry-run gate; waits for PR-E merged and the admin record committed (C35) |
-| 2 | Finalise against PR-A/PR-B once merged (receipts view may read `pipeline.reader_job_receipts_v1` directly) | | | | waiting on #1941 and PR-B |
+| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f8e851a2 | #1942 | dc731b9b39a2 | rehearsed again (run 47346010559, passed); CI re-running on the new head; waits for PR-E merged and the admin record committed (C35) |
+| 2 | Finalise against PR-A/PR-B: aligned to PR-B #1945's contract (block 4); once PR-A merges, the receipts view reads `pipeline.reader_job_receipts_v1` directly | | | | waiting on #1941 merge |
 | 3 | Post-merge: integration fixture `supabase/tests/s1623_cycle_a_readiness.sql` through `db-integration-test.yml`; live read-back | | | | after merge |
 
 ## Block log
@@ -50,6 +50,12 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Waiting: PR-A #1941, PR-C #1943 and PR-D #1944 (new) open; PR-B and PR-E not opened; admin main still b0c75ce (s1618 and s1623 records not committed). PR-C and PR-D touch only validator objects: no overlap with s1623's pre-checked functions or objects.
 
+### Block 4, 00:39 to 00:55 AEDT
+
+- PR-B opened as #1945 (s1619, 20261213078000, head b0067219). It judges C23 inside `mdg_cycle_admit_v1` from counts written to `report.c23` (receipts from `reader_job_receipts_v1`: complete when item rows equal items_total; source outcomes from `cy.sources`; revisions from the publish counts; read-back unchanged) and adds the stopped state, `reader_job_stop_v1` and the silent-job sweep.
+- Aligned s1623: the receipts view uses the same complete rule (no extra state condition); `mdg_cycle_c23_evidence_v1` shows the controller's `report.c23` and `report.stop` beside its per-row evidence, with `agrees_with_controller`. Head dc731b9b, md5 f8e851a2; guards pass; preflight passes; rehearsal run 47346010559 passed and rolled back (6 proposals, 10 blockers, no build confirmed).
+- Admin record reissued for the new head and md5 (below). Still waiting: PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944 open; PR-E not opened; admin main b0c75ce.
+
 ## Admin record (C35): for the Platform Admin to commit
 
-`admin-records/admin-record-s1623.patch` (md5 5c79d7f8): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 1d05c01a), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
+`admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
