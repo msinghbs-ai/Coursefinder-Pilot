@@ -381,7 +381,7 @@ end $function$;
 create or replace function security.pilot_write_outcomes_report_v1(p_since timestamptz default null)
  returns jsonb
  language sql
- stable
+ volatile  -- fixed: reads outcomes written earlier in the caller's transaction (a stable read keeps the statement's first snapshot; rehearsal 47339372213)
  security definer
  set search_path to ''
 as $function$
