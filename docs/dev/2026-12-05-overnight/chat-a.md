@@ -97,3 +97,17 @@ Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader j
 
 ### Block 8, 03:30 (database clock): fixed wake, waiting
 Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader jobs open or running 0. #1938, #1939 and #1940 merged earlier (s1614, s1616, s1617). #1941 (PR-A, head 11f9ec80) open; #1945 (PR-B draft, head a48d9d87) open. COORD-123 (C43) not in the chat, so both wait. Next wake about 04:10; the fixed 05:30 wake stands.
+
+### Block 9, 04:11 (database clock): waiting; handoff drafted
+Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader jobs open or running 0. COORD-123 (C43) not in the chat. Next wake about 04:51; the fixed 05:30 wake stands.
+
+#### Handoff draft (section 9, for the 06:30 relay; refreshed at the last wake)
+| PR | Item | State | Merge or head | Migration md5 | Live read-back |
+|---|---|---|---|---|---|
+| #1938 | s1614 one-page capture (075000) | merged 12:56Z 4 Dec | 2640b2f1 | e923b1b1 | head moved to 075000; ondemand-crawl v1.1.0 deployed |
+| #1939 | s1616 evidence provider resolve (076000) | merged 13:00Z | 34960754 | 86dc7e89 | live head 20261213076000; 22,727 entity_ids backfilled, 1,039 left |
+| #1940 | s1617 page-meta body option | merged 13:04Z | 48e5ef9b | (no migration) | edge code merged; container NOT redeployed (candidate for PR-F) |
+| #1941 | PR-A s1618 reader job integrity (077000) | open, held | head 11f9ec80 | b6e16631 | not deployed; waits for C43 (COORD-123) and a regenerated s1618 record |
+| #1945 | PR-B s1619 controller completion (078000) | open draft, held | head a48d9d87 | 7e0009e7 | not deployed; stacked on PR-A; stacked rehearsal 47346115444 passed |
+
+Blockers: C43 claim fencing ruling (COORD-123) not received; S2 has no admin push (PA-045), so records go as patches. Open review questions: a cycle held for REVISION_UNACKNOWLEDGED is never re-checked (ruling needed); a refused job holds a cycle as an incomplete receipt. 616f326b's claim is still active on reader-06.
