@@ -142,6 +142,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Admin main moved to b115a68 (one more record in the same append positions; register Total 1376 / 5971 / 5836); the f8d1edfa patch no longer applied. Rebuilt with `/home/claude/tools/s1623rec/build.py` (same blocks): `admin-record-s1623.patch` md5 73b4ee39, `git am` clean on b115a68; four runsheet files md5 6f3e94da; Total 1377 / 5978 / 5843.
 - Not merged yet: PR-B #1949 (7dbbae9d), s1625 #1948 (2bc6340c), PR-C #1943, PR-D #1944, PR-E #1946; new #1950 (PA-046, workflow and spec only, no migration): no overlap with s1623. Pilot main e7aad5b1.
 
+### Day block 6, 08:20 AEDT
+
+- s1625 #1948 merged (21:10 UTC) as 20261213077500; Pilot main 2a439814; live head 077500; s1623 pre-checks still match; 0 cycles; 2 reader jobs open (pilot work; relevant only to PR-A/PR-B deploys). #1942 has no conflict with main and preflight passes above 077500; not rebased now (a new head would change the record's quoted head), rebase batched with PR-B's merge. Admin main still b115a68, record md5 73b4ee39 stands. Waiting: PR-B #1949, PR-C #1943, PR-D #1944, PR-E #1946, #1950.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 73b4ee39, rebuilt 08:02 on admin main b115a68): one commit; `git am` clean on b115a68. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 6f3e94da), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status line (above s1624's), `docs/platform/TEST-REGISTER.md` (Total 1377 / 5978 / 5843). Quotes head 903bb1ab and migration md5 f848dac2.
