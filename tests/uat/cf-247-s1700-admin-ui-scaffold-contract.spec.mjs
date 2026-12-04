@@ -104,6 +104,29 @@ test('simple menu (design v1.2): a short Frequent list per role, All screens on 
   expect(menu).toContain('aria-expanded')
 })
 
+test('light and dark mode (Platform Admin 4 Dec 11:49): chosen per person, remembered, server copy wins', async () => {
+  const p = await import('../../admin/src/lib/prefs.js')
+  expect(p.THEMES).toEqual(['light', 'dark'])
+  expect(p.resolveTheme('dark', false)).toBe('dark')
+  expect(p.resolveTheme(null, true)).toBe('dark')
+  expect(p.resolveTheme('purple', false)).toBe('light')
+  expect(p.normalisePrefs({ theme: 'x', nav: { pins: ['courses', 5], open: 'Catalogue', allOpen: 'yes' } }))
+    .toEqual({ theme: null, nav: { pins: ['courses'], open: 'Catalogue', allOpen: false } })
+  const local = { theme: 'light', nav: { pins: ['jobs'], open: 'frequent', allOpen: false } }
+  expect(p.mergePrefs(local, { theme: 'dark', nav: { pins: ['courses'], open: 'Access', allOpen: true } })).toEqual({ theme: 'dark', nav: { pins: ['courses'], open: 'Access', allOpen: true } })
+  expect(p.mergePrefs(local, null)).toEqual(local) // C11 not released: this browser's copy stands
+  expect(p.mergePrefs(local, { theme: null })).toEqual(local)
+  const css = read('admin/src/styles.css')
+  expect(css).toContain(":root[data-theme='dark']")
+  // light-only colours are variables, so dark mode covers every surface the screens use
+  const body = css.split(":root[data-theme='dark']")[1].split('}').slice(1).join('}')
+  for (const bad of ['background:#fff', '#eceefa', '#eef0f6', '#f6f6ff', '#f7f8fb', '#f0d890']) expect(body, bad).not.toContain(bad)
+  const shell = read('admin/src/screens/Shell.jsx')
+  expect(shell).toContain('<PrefsProvider')
+  expect(shell).toContain('<ThemeSwitch')
+  expect(read('admin/src/components/Prefs.jsx')).toContain("rpc('admin_prefs_v1'")
+})
+
 test('the new Admin carries the Study Square brand from the Portal setting, not a new one', () => {
   for (const f of ['admin/public/brand/study-square-logo.png', 'admin/public/brand/study-square-logo-light.png', 'admin/public/brand/study-square-mark.png']) expect(fs.existsSync(f), f).toBe(true)
   const css = read('admin/src/styles.css')

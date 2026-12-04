@@ -34,11 +34,4 @@ export const isPinned = (pins, id, visible) => frequentScreens(visible, pins, nu
 export const FREQUENT_GROUP = 'frequent'
 export const openGroup = (current, group) => (current === group ? '' : group)
 
-// A light per-person convenience kept in this browser only (pins, whether All screens shows, which group is open). Blocked storage is ignored.
-const key = userId => `studysearch-admin-nav:${userId || 'anon'}`
-export function readNav(userId) {
-  try { const v = JSON.parse(localStorage.getItem(key(userId)) || '{}'); return { pins: Array.isArray(v.pins) ? v.pins : [], allOpen: v.allOpen === true, open: typeof v.open === 'string' ? v.open : FREQUENT_GROUP } } catch { return { pins: [], allOpen: false, open: FREQUENT_GROUP } }
-}
-export function writeNav(userId, value) {
-  try { localStorage.setItem(key(userId), JSON.stringify(value)) } catch { /* ignored: storage blocked */ }
-}
+// Pins, the open group and whether All screens shows are personal settings, kept by lib/prefs.js with the theme.
