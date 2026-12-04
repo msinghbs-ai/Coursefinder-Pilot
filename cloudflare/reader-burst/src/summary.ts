@@ -12,6 +12,7 @@ export const SUMMARY_MODEL = "qwen/qwen3-30b-a3b-instruct-2507";
 const squash = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
 export async function summarise(s: any, model: string, call: (body: unknown) => Promise<Response>, page?: { text: string; minChars: number }): Promise<{ ok: boolean; reason: string; output: any }> {
   const base = { model, prompt_version: CDESC_PROMPT_VERSION, span_source: page ? "bound_page" : "passage" };
+  if (s?.refused) return { ok: false, reason: String(s.refused).slice(0, 60), output: { ...base, about_course: false, sentences: [] } };  // s1610: the submit could not find the course
   if (!s || !s.course_id || !squash(s.passage)) return { ok: false, reason: "NO_PASSAGE", output: { ...base, about_course: false, sentences: [] } };
   if (page && !squash(page.text)) return { ok: false, reason: "EMPTY_PAGE", output: { ...base, about_course: false, sentences: [] } };
   const spans = page ? cdescSpans(page.text, page.minChars) : cdescSpans(String(s.passage));
