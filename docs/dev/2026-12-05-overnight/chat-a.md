@@ -60,3 +60,16 @@ The container's callbacks carry only the job id (headers x-ss-job, x-ss-ts, body
 ### Block 3 (wake about 00:38)
 
 - C43 on PR-A if COORD-123 has arrived; otherwise the bounded adversarial review of callback, claim, generation and job-state interleavings.
+
+### Block 3, from 00:38 (database clock): bounded adversarial review (COORD-123 not in the chat)
+
+Read: container cloudflare/reader-burst/src/index.ts (alarm loop, callbacks, restart), ondemand-reader-callback (results, heartbeat, finish, probe, restart), svc_reader_job_results_v1 / heartbeat_v1 / finish_v1 / restart_v1 / stop_proof_v1, and PR-A and PR-B.
+
+Findings:
+1. FIXED (PR-B, a48d9d87). The container stops quietly when a *results* answer says stop (it sets its own state and returns, without calling finish); only a *heartbeat* stop calls finish. A dead container never calls finish either. So a job stopped by security.reader_job_stop_v1 (or by the kill switch) could keep an incomplete receipt with no missing items recorded, and its claim unsettled. reader_job_stop_v1 now runs the s1618 finish itself (missing items recorded, counts from rows, claim kept until the stop proof); the sweep's stop-proof probes then settle the claim.
+2. FIXED (PR-B). The sweep stopped a job after its restarts: beyond COORD-119's bounded restart, and it alters a pilot's job. It now only reports such jobs (`exhausted`) for a person.
+3. Holds (no change). Late or replayed result callbacks: the result is recorded once (results unique on evidence, route and version; items unique on job and evidence); a DELIVERY_LOST report after a stored result counts as repeated and does not overwrite ok. Heartbeat claim renewal and finish settle both lock the job row, so they serialise. A finish arriving after a stop keeps the job stopped. A stale container cannot outlive a restart (one Durable Object per slot; restart destroys its container); replays are bounded by the 300 s signature window and are idempotent after s1618.
+4. Holds. The manifest fence never loops: an unacknowledged foreign item is marked lost after three tries and the chunk moves on.
+5. Open, recorded, not changed: (a) claim and generation fencing of callbacks does not exist; callbacks carry only the job id (C43, COORD-123). (b) A cycle held HELD:REVISION_UNACKNOWLEDGED because the publisher was busy is never re-checked; the acknowledgement arrives later but the cycle stays held (a step-time re-check would fix it; needs a ruling). (c) A cycle whose job was refused at open is held HELD:INCOMPLETE_RECEIPT (honest; it needs a new cycle).
+
+Stacked re-rehearsal after the fixes, run 47346115444: passed and rolled back; sweep restarted 0, exhausted [], probed 3; stop of a closed job JOB_NOT_LIVE; md5s admit ddb4a806, stop 0881a347, sweep 445b2db6. PR #1945 description and the s1619 admin record updated.

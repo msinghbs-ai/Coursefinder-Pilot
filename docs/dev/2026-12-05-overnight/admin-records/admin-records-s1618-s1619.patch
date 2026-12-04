@@ -139,7 +139,7 @@ index 39afcf9..e4f3901 100644
 2.43.0
 
 
-From 51f13298203f47910de43455f0b9232a9f58b98d Mon Sep 17 00:00:00 2001
+From d96764f64ed1ab5235f5409225278a75c72ede0f Mon Sep 17 00:00:00 2001
 From: "S2-Build (Claude)" <noreply@anthropic.com>
 Date: Sat, 5 Dec 2026 00:27:52 +1100
 Subject: [PATCH 2/2] s1619: controller completion and recovery (design,
@@ -148,29 +148,30 @@ Subject: [PATCH 2/2] s1619: controller completion and recovery (design,
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
 ---
- docs/CURRENT-STATE.md                                     | 8 ++++++++
- docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
- docs/platform/TEST-REGISTER.md                            | 7 ++++---
- docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 4 ++++
- .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
- project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
- project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
- 7 files changed, 41 insertions(+), 3 deletions(-)
+ docs/CURRENT-STATE.md                                    | 9 +++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md         | 1 +
+ docs/platform/TEST-REGISTER.md                           | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md         | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md             | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md   | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md    | 9 +++++++++
+ 7 files changed, 45 insertions(+), 3 deletions(-)
 
 diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
-index 92dcff3..3051bf9 100644
+index 92dcff3..7fd4d18 100644
 --- a/docs/CURRENT-STATE.md
 +++ b/docs/CURRENT-STATE.md
-@@ -7638,3 +7638,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -7638,3 +7638,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
  - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
  - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
 +
 +### S2-Build record, 5 Dec 2026 00:27 AEDT, database clock (s1619; COORD-20261204-119 item (4), PR-B; C23)
 +
-+- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `b0067219`), migration `20261213078000` (md5 72c5f214; stacked rehearsal with s1618 passed and rolled back, run 47343589001). Rebased onto main and gated after s1618 is live.
-+- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job. `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then stops it, and probes stop proofs for closed jobs still holding a claim.
-+- **Rehearsal:** sweep restarted 0, stopped 0, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 656082d6, sweep 65c7bc42.
++- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `a48d9d87`), migration `20261213078000` (md5 7e0009e7; stacked rehearsal with s1618 passed and rolled back, runs 47343589001 and 47346115444). Rebased onto main and gated after s1618 is live.
++- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job and completes its receipt at once (s1618 finish; the claim is kept until the stop proof). `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then reports it for a person (it never stops a job), and probes stop proofs for closed jobs still holding a claim.
++- **Rehearsal:** sweep restarted 0, exhausted none, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 0881a347, sweep 445b2db6.
++- **Review (5 Dec, bounded):** a container stopped by a results answer, or a dead one, never calls finish, so stop completes the receipt itself; the sweep does not stop jobs.
 +- **Spec:** `cf-247-s1619-controller-completion-contract` (5 tests).
 +- **Next:** after s1618 is live: rebase, dry-run gate, merge when no reader job is open or running, then a 5-item canary.
 diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
@@ -186,7 +187,7 @@ index 5d612d4..a9b8cef 100644
  - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
  - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
 diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
-index 2d93c4f..56361f1 100644
+index 2d93c4f..887c7dc 100644
 --- a/docs/platform/TEST-REGISTER.md
 +++ b/docs/platform/TEST-REGISTER.md
 @@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
@@ -208,12 +209,12 @@ index 2d93c4f..56361f1 100644
  | cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
  | cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
  | cf-247-s1618-reader-job-integrity-contract | regression | CF-247 s1618 (COORD-20261204-119 item (3), PR-A): a reader job's receipt is complete: results for evidence outside the job's manifest are refused, a reused failure counts as a failure, and finish records every dispatched item without a result as failed (receipt missing) and takes its counts from the item rows, so results plus recorded failures equal items_total; repeating a finish changes nothing | 4 / 0 | desktop | no | 11f9ec80 2026-12-05 | not run |
-+| cf-247-s1619-controller-completion-contract | regression | CF-247 s1619 (COORD-20261204-119 item (4), PR-B; C23): a cycle is admitted only when every job has a complete receipt (otherwise held HELD:INCOMPLETE_RECEIPT before anything is admitted), every cohort key has a source outcome, every admitted course's refresh revision is acknowledged and read-back shows every value; one reader job can be stopped; a silent job is restarted a bounded number of times, then stopped, and closed jobs still holding a claim get a stop-proof probe | 5 / 0 | desktop | no | b0067219 2026-12-05 | not run |
++| cf-247-s1619-controller-completion-contract | regression | CF-247 s1619 (COORD-20261204-119 item (4), PR-B; C23): a cycle is admitted only when every job has a complete receipt (otherwise held HELD:INCOMPLETE_RECEIPT before anything is admitted), every cohort key has a source outcome, every admitted course's refresh revision is acknowledged and read-back shows every value; one reader job can be stopped; a silent job is restarted a bounded number of times, then reported for a person (never stopped by the sweep), a stopped job's receipt is completed at once, and closed jobs still holding a claim get a stop-proof probe | 5 / 0 | desktop | no | b0067219 2026-12-05 | not run |
  | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
  | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
  | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
 diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
-index 3be47ce..416df60 100644
+index 3be47ce..e1a5a42 100644
 --- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
 +++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
 @@ -511,3 +511,7 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
@@ -223,53 +224,56 @@ index 3be47ce..416df60 100644
 +
 +## 39. Controller completion and recovery (s1619, 5 Dec 2026; COORD-20261204-119, PR-B; C23)
 +
-+- A cycle is admitted only when every job has a complete receipt (otherwise held before anything is admitted), every cohort key has a source outcome, every admitted course's refresh revision is acknowledged, and read-back shows every value; the counts are in the cycle report. One reader job can be stopped (`security.reader_job_stop_v1`). Silent jobs are restarted a bounded number of times, then stopped, by the `reader-silent-sweep` job, which also probes stop proofs for closed jobs still holding a claim. Spec `cf-247-s1619-controller-completion-contract`.
++- A cycle is admitted only when every job has a complete receipt (otherwise held before anything is admitted), every cohort key has a source outcome, every admitted course's refresh revision is acknowledged, and read-back shows every value; the counts are in the cycle report. One reader job can be stopped (`security.reader_job_stop_v1`), which completes its receipt at once. Silent jobs are restarted a bounded number of times, then reported for a person, by the `reader-silent-sweep` job, which also probes stop proofs for closed jobs still holding a claim. Spec `cf-247-s1619-controller-completion-contract`.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-index e4f3901..90b9c3d 100644
+index e4f3901..1e3590f 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-@@ -1832,3 +1832,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
  - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
  - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
 +
 +### S2-Build record, 5 Dec 2026 00:27 AEDT, database clock (s1619; COORD-20261204-119 item (4), PR-B; C23)
 +
-+- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `b0067219`), migration `20261213078000` (md5 72c5f214; stacked rehearsal with s1618 passed and rolled back, run 47343589001). Rebased onto main and gated after s1618 is live.
-+- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job. `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then stops it, and probes stop proofs for closed jobs still holding a claim.
-+- **Rehearsal:** sweep restarted 0, stopped 0, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 656082d6, sweep 65c7bc42.
++- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `a48d9d87`), migration `20261213078000` (md5 7e0009e7; stacked rehearsal with s1618 passed and rolled back, runs 47343589001 and 47346115444). Rebased onto main and gated after s1618 is live.
++- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job and completes its receipt at once (s1618 finish; the claim is kept until the stop proof). `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then reports it for a person (it never stops a job), and probes stop proofs for closed jobs still holding a claim.
++- **Rehearsal:** sweep restarted 0, exhausted none, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 0881a347, sweep 445b2db6.
++- **Review (5 Dec, bounded):** a container stopped by a results answer, or a dead one, never calls finish, so stop completes the receipt itself; the sweep does not stop jobs.
 +- **Spec:** `cf-247-s1619-controller-completion-contract` (5 tests).
 +- **Next:** after s1618 is live: rebase, dry-run gate, merge when no reader job is open or running, then a 5-item canary.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-index e4f3901..90b9c3d 100644
+index e4f3901..1e3590f 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-@@ -1832,3 +1832,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
  - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
  - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
 +
 +### S2-Build record, 5 Dec 2026 00:27 AEDT, database clock (s1619; COORD-20261204-119 item (4), PR-B; C23)
 +
-+- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `b0067219`), migration `20261213078000` (md5 72c5f214; stacked rehearsal with s1618 passed and rolled back, run 47343589001). Rebased onto main and gated after s1618 is live.
-+- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job. `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then stops it, and probes stop proofs for closed jobs still holding a claim.
-+- **Rehearsal:** sweep restarted 0, stopped 0, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 656082d6, sweep 65c7bc42.
++- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `a48d9d87`), migration `20261213078000` (md5 7e0009e7; stacked rehearsal with s1618 passed and rolled back, runs 47343589001 and 47346115444). Rebased onto main and gated after s1618 is live.
++- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job and completes its receipt at once (s1618 finish; the claim is kept until the stop proof). `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then reports it for a person (it never stops a job), and probes stop proofs for closed jobs still holding a claim.
++- **Rehearsal:** sweep restarted 0, exhausted none, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 0881a347, sweep 445b2db6.
++- **Review (5 Dec, bounded):** a container stopped by a results answer, or a dead one, never calls finish, so stop completes the receipt itself; the sweep does not stop jobs.
 +- **Spec:** `cf-247-s1619-controller-completion-contract` (5 tests).
 +- **Next:** after s1618 is live: rebase, dry-run gate, merge when no reader job is open or running, then a 5-item canary.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-index e4f3901..90b9c3d 100644
+index e4f3901..1e3590f 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-@@ -1832,3 +1832,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
  - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
  - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
 +
 +### S2-Build record, 5 Dec 2026 00:27 AEDT, database clock (s1619; COORD-20261204-119 item (4), PR-B; C23)
 +
-+- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `b0067219`), migration `20261213078000` (md5 72c5f214; stacked rehearsal with s1618 passed and rolled back, run 47343589001). Rebased onto main and gated after s1618 is live.
-+- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job. `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then stops it, and probes stop proofs for closed jobs still holding a claim.
-+- **Rehearsal:** sweep restarted 0, stopped 0, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 656082d6, sweep 65c7bc42.
++- **Release (draft, stacked on s1618; ruling C35):** Pilot #1945 (head `a48d9d87`), migration `20261213078000` (md5 7e0009e7; stacked rehearsal with s1618 passed and rolled back, runs 47343589001 and 47346115444). Rebased onto main and gated after s1618 is live.
++- **What changes:** `security.mdg_cycle_admit_v1` judges a cycle by the four C23 criteria and records their counts in `report.c23`. An incomplete receipt (or a job id with no job) holds the cycle `HELD:INCOMPLETE_RECEIPT` before anything is admitted. A cohort key without a source outcome, an admitted course without an acknowledged revision, or a value the consumers do not show holds it after admission. `security.reader_job_stop_v1` stops one reader job and completes its receipt at once (s1618 finish; the claim is kept until the stop proof). `security.reader_job_silent_sweep_v1` (job `reader-silent-sweep`, every 5 minutes, catalogued; settings `reader.silent_sweep_on`, `reader.silent_minutes`, `reader.silent_restarts_max`, `reader.stop_probe_batch`) restarts a silent job at most twice, then reports it for a person (it never stops a job), and probes stop proofs for closed jobs still holding a claim.
++- **Rehearsal:** sweep restarted 0, exhausted none, probed 3; stopping a closed job answers JOB_NOT_LIVE; active schedules 14. md5s after: admit ddb4a806, stop 0881a347, sweep 445b2db6.
++- **Review (5 Dec, bounded):** a container stopped by a results answer, or a dead one, never calls finish, so stop completes the receipt itself; the sweep does not stop jobs.
 +- **Spec:** `cf-247-s1619-controller-completion-contract` (5 tests).
 +- **Next:** after s1618 is live: rebase, dry-run gate, merge when no reader job is open or running, then a 5-item canary.
 -- 
