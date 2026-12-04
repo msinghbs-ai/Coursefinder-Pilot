@@ -9,7 +9,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.7";
+const VERSION = "fee-schedule-etl-v0.9.8";  // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
 // v0.9.6 (s1510, Platform Admin 1 Dec 2026 17:00 AEDT): mode capture stores a registered schedule as evidence only (one plain read, robots.txt respected,
 // $0, no Firecrawl), with its SHA-256 and page count; no fee is read or written. A schedule registered captureOnly (TAFE NSW 2027 higher education, 30
 // March 2026, 19 pages, per-subject tables) is refused by dry_run and apply until its extraction is registered.
@@ -43,14 +43,15 @@ const VERSION = "fee-schedule-etl-v0.9.7";
 // v0.9.7 (3 Dec 2026, CF-247 s1570, S1-Build; Platform Admin direction 13:15, Stage 4c): the registered schedules are data
 // (pipeline.fee_schedule_registrations, read per request through public.svc_fee_schedule_registrations_v1); the list once written here is retired.
 // A registration's header pattern is stored as text and compiled here; a held registration is not handed over, so it cannot run.
-type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[]; captureOnly?: boolean };
+type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[]; captureOnly?: boolean; held?: boolean; fee_period?: string; periods_per_year?: number };
 let SCHEDULES: Record<string, Schedule> = {};
 function schedulesFrom(rows: Record<string, any> | null): Record<string, Schedule> {
   const out: Record<string, Schedule> = {};
   for (const [k, v] of Object.entries(rows || {})) {
     out[k] = { provider_cricos: String(v.provider_cricos), url: String(v.url), fee_year: Number(v.fee_year), basis: String(v.basis), label: String(v.label),
                ...(v.format === "html" ? { format: "html" as const } : {}), ...(v.header ? { header: new RegExp(String(v.header), "i") } : {}),
-               ...(v.bareAmounts ? { bareAmounts: true } : {}), ...(Array.isArray(v.codes) ? { codes: v.codes.map(String) } : {}), ...(v.captureOnly ? { captureOnly: true } : {}) };
+               ...(v.bareAmounts ? { bareAmounts: true } : {}), ...(Array.isArray(v.codes) ? { codes: v.codes.map(String) } : {}), ...(v.captureOnly ? { captureOnly: true } : {}),
+               ...(v.held ? { held: true } : {}), ...(v.fee_period ? { fee_period: String(v.fee_period) } : {}), ...(Number(v.periods_per_year) > 0 ? { periods_per_year: Number(v.periods_per_year) } : {}) };
   }
   return out;
 }
@@ -82,6 +83,26 @@ function parseRows(rows: string[]) {
     }
   }
   return { rows: out, rejected };
+}
+// s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
+//   - a fee per session, semester or trimester is annualised with the registration's periods_per_year (UoW x2 sessions, VU x2 semesters);
+//   - a row printing a range of fees ("$40,000 - $48,000") is skipped (VU 064447F): it is not one fee;
+//   - a code listed more than once with different fees is skipped entirely: research areas under one code (Wollongong 092064M) or a code
+//     printed twice with two fees (the WSU 041109C pattern) are held for a person, never guessed.
+export function scheduleRules(p: { rows: { course_cricos: string; title: string; amount: number; raw: string }[]; rejected: string[] },
+                              sc: { fee_period?: string; periods_per_year?: number }) {
+  const RANGE = /\$?\s?\d{1,3}(,\d{3})+(\.\d+)?\s*(-|–|—|to)\s*\$?\s?\d{1,3}(,\d{3})+/i;
+  const per = sc.fee_period && sc.fee_period !== "year" && Number(sc.periods_per_year) > 0 ? Number(sc.periods_per_year) : 1;
+  const ranges: string[] = [];
+  let rows = p.rows.filter((r) => { if (RANGE.test(r.raw)) { ranges.push(r.course_cricos); return false } return true })
+    .map((r) => per === 1 ? r : { ...r, amount: Math.round(r.amount * per * 100) / 100 });
+  const amounts = new Map<string, Set<number>>();
+  for (const r of rows) amounts.set(r.course_cricos, (amounts.get(r.course_cricos) || new Set()).add(r.amount));
+  const differing = [...amounts].filter(([, a]) => a.size > 1).map(([k]) => k);
+  rows = rows.filter((r) => !differing.includes(r.course_cricos));
+  const seen = new Set<string>();
+  rows = rows.filter((r) => { if (seen.has(r.course_cricos)) return false; seen.add(r.course_cricos); return true });  // one row per code
+  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing, annualised_by: per } };
 }
 const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au", "une.edu.au", "tafeqld.edu.au", "deakin.edu.au", "tafensw.edu.au"];  // s1327: une, tafeqld; s1396: deakin; s1510: tafensw (capture only)
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
@@ -149,7 +170,9 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = t(body.mode || "inspect");
-    { const { data: reg, error: re } = await c.rpc("svc_fee_schedule_registrations_v1", {}); if (re) throw Error("schedule register: " + re.message); SCHEDULES = schedulesFrom(reg) }  // s1570
+    // s1570; s1602: a dry run also sees held registrations (flagged held), so a registration can be qualified before it is made active; apply never does
+    { const { data: reg, error: re } = mode === "dry_run" ? await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: true }) : await c.rpc("svc_fee_schedule_registrations_v1", {});
+      if (re) throw Error("schedule register: " + re.message); SCHEDULES = schedulesFrom(reg) }
     // s1510: store a registered schedule as evidence only: one plain read (robots.txt respected, $0, no Firecrawl), no fee read or written
     if (mode === "capture") {
       const sc = SCHEDULES[t(body.schedule)];
@@ -177,6 +200,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const sc = SCHEDULES[t(body.schedule)];
       if (!sc) throw Error("unknown schedule; registered: " + Object.keys(SCHEDULES).join(", "));
       if (sc.captureOnly) throw Error("capture only: no extraction is registered for this schedule; use mode capture");
+      if (mode === "apply" && sc.held) throw Error("held registration: dry run only until it is qualified and made active");
       const su = new URL(sc.url);
       const rr = await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
       // v0.9.1 (s1334, SS-Programme-Control 28 Nov 2026 07:44 and 09:03: direct read first, then the authorised Firecrawl route): an HTML schedule whose
@@ -203,7 +227,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const isHtml = sc.format === "html";
       const d: any = isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
-      const parsedAll = parseRows(d.pages.flatMap((p) => p.rows));
+      const parsedAll = scheduleRules(parseRows(d.pages.flatMap((p) => p.rows)), sc);
       // v0.9.0: an optional list of course codes limits the rows to those checked one by one (the rest are parked, not applied)
       const asked = Array.isArray(body.codes) ? (body.codes as unknown[]).map((x) => t(x).toUpperCase()).filter((x) => CODE_CELL.test(x)) : null;
       // s1396: a schedule registered for named codes reads those codes only; a run naming another code is refused
@@ -225,8 +249,8 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: sha, via, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
           parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
-      return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, url: sc.url, sha256: sha, bytes: b.length, numPages: d.numPages,
-        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via,
+      return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url, sha256: sha, bytes: b.length, numPages: d.numPages,
+        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via,
         // v0.9.3: what the HTML reader saw (tables on the page, tables with the schedule's header, its first rows), so a page shape it cannot read is shown, not guessed
         html: isHtml ? { tablesFound: d.tablesFound, tablesRead: d.numPages, rows: d.pages[0].rows.length, firstRows: d.pages[0].rows.slice(0, 6).map((r: string) => String(r).slice(0, 200)) } : undefined, workerVersion: VERSION });
     }
