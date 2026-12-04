@@ -4,13 +4,16 @@
 --       HELD:INCOMPLETE_RECEIPT before anything is admitted; source outcomes: every cohort key of the cycle's bursts has one (recorded at start);
 --       refresh revisions: every admitted course's revision is acknowledged by the publisher; read-back: nothing admitted that the consumers do not show
 --       (HELD:WRONG_WRITE, unchanged). The cycle is 'admitted' only when all hold; otherwise 'held' with the first failing reason.
---   (b) security.reader_job_stop_v1(job, reason) stops one running reader job: it is marked stopped (with its reason) and the gateway is asked to restart
---       the slot's container, whose next heartbeat is answered stop, so the container finishes the job itself (s1618 then records its missing items).
+--   (b) security.reader_job_stop_v1(job, reason) stops one running reader job: it is marked stopped (with its reason), its receipt is completed at once
+--       through the s1618 finish (missing items recorded as failed; the worker claim stays until the gateway's stop proof), and the gateway is asked to
+--       restart the slot's container, whose next callback is answered stop. (Review 5 Dec: a container stopped by a results answer, or a dead one, never
+--       calls finish, so the receipt would stay incomplete.)
 --   (c) security.reader_job_silent_sweep_v1(), every 5 minutes (job reader-silent-sweep): a job with no heartbeat for reader.silent_minutes is restarted,
---       at most reader.silent_restarts_max times and no sooner than reader.silent_minutes after its last restart, then stopped; a closed job whose
+--       at most reader.silent_restarts_max times and no sooner than reader.silent_minutes after its last restart; after that it is reported as exhausted
+--       and left for a person (the sweep never stops a job itself; COORD-119 bounded restart, pilots' jobs are not altered beyond it); a closed job whose
 --       worker claim is still active gets a stop-proof probe from the gateway (at most reader.stop_probe_batch a sweep). Switch: reader.silent_sweep_on.
 -- Replaces: security.mdg_cycle_admit_v1 (md5 c3632c6b…), in place: exact replacements, each found once.
--- Retires: judging a cycle by read-back alone; silent reader jobs waiting for a person; no way to stop one reader job.
+-- Retires: judging a cycle by read-back alone; silent reader jobs waiting unnoticed; no way to stop one reader job.
 -- Nothing dropped or deleted. Consumer APIs untouched.
 
 do $pre$
@@ -31,7 +34,7 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
    'number', to_jsonb(1), 0, 1, 'switch', 3480, 'Job sizes', 'security.reader_job_silent_sweep_v1 (s1619)', 'CF-247 s1619 (PR-B, overnight 5 Dec)'),
   ('pipeline', 'reader.silent_minutes', 'Reader jobs: minutes without a heartbeat', 'A running reader job with no heartbeat for this long is restarted; a restarted job is not restarted again sooner.',
    'number', to_jsonb(10), 3, 120, 'minutes', 3481, 'Job sizes', 'security.reader_job_silent_sweep_v1 (s1619)', 'CF-247 s1619 (PR-B, overnight 5 Dec)'),
-  ('pipeline', 'reader.silent_restarts_max', 'Reader jobs: restarts before a silent job is stopped', 'A silent reader job is restarted at most this many times, then stopped (its missing items are recorded as failed).',
+  ('pipeline', 'reader.silent_restarts_max', 'Reader jobs: restarts of a silent job', 'A silent reader job is restarted at most this many times; after that the sweep reports it and a person decides (Stop job).',
    'number', to_jsonb(2), 0, 5, 'restarts', 3482, 'Job sizes', 'security.reader_job_silent_sweep_v1 (s1619)', 'CF-247 s1619 (PR-B, overnight 5 Dec)'),
   ('pipeline', 'reader.stop_probe_batch', 'Reader jobs: stop-proof probes a sweep', 'Closed reader jobs whose worker claim is still active get a stop-proof probe from the gateway, at most this many a sweep.',
    'number', to_jsonb(10), 1, 50, 'jobs', 3483, 'Job sizes', 'security.reader_job_silent_sweep_v1 (s1619)', 'CF-247 s1619 (PR-B, overnight 5 Dec)')
@@ -52,11 +55,13 @@ begin
   select * into j from pipeline.reader_jobs r where r.id = p_job for update;
   if j.id is null or j.state not in ('open', 'running') then return jsonb_build_object('ok', false, 'code', 'JOB_NOT_LIVE', 'state', j.state); end if;
   update pipeline.reader_jobs set state = 'stopped', stopped_reason = left(btrim(p_reason), 300) where id = p_job;
+  -- the receipt is completed now (s1618 finish: missing items recorded as failed, counts from the rows); the claim is kept until the stop proof
+  perform public.svc_reader_job_finish_v1(p_job, false, null, false);
   -- the slot's container is restarted; its next heartbeat or result is answered stop, so it finishes the job itself (s1618 records the missing items)
   v_req := pipeline.svc_pilot_submit_nonce('ondemand-reader-callback', jsonb_build_object('action', 'restart', 'job_id', p_job, 'slot', j.slot, 'reason', 'stop: ' || left(btrim(p_reason), 200)));
   return jsonb_build_object('ok', true, 'job_id', p_job, 'slot', j.slot, 'items_done_before', j.items_done, 'request_id', v_req);
 end $function$;
-comment on function security.reader_job_stop_v1(uuid, text) is 'CF-247 s1619: stop one running reader job (marked stopped with its reason; the slot''s container is restarted and finishes the job itself)';
+comment on function security.reader_job_stop_v1(uuid, text) is 'CF-247 s1619: stop one running reader job (marked stopped with its reason, receipt completed at once, the slot''s container restarted)';
 revoke all on function security.reader_job_stop_v1(uuid, text) from public, anon, authenticated;
 
 create function security.reader_job_silent_sweep_v1()
@@ -66,7 +71,7 @@ security definer
 set search_path to ''
 as $function$
 declare v_min numeric := security.pipeline_num_v1('reader.silent_minutes', 10); v_max int := security.pipeline_num_v1('reader.silent_restarts_max', 2)::int;
-        v_probe int := security.pipeline_num_v1('reader.stop_probe_batch', 10)::int; r record; v_restarted int := 0; v_stopped int := 0; v_probed int := 0;
+        v_probe int := security.pipeline_num_v1('reader.stop_probe_batch', 10)::int; r record; v_restarted int := 0; v_exhausted jsonb := '[]'::jsonb; v_probed int := 0;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if security.pipeline_num_v1('reader.silent_sweep_on', 1) < 1 then return jsonb_build_object('ok', true, 'off', true); end if;
@@ -79,8 +84,7 @@ begin
       update pipeline.reader_jobs set restarted_at = now() where id = r.id;
       v_restarted := v_restarted + 1;
     else
-      perform security.reader_job_stop_v1(r.id, 'automatic: no heartbeat after ' || r.restarts || ' restarts');
-      v_stopped := v_stopped + 1;
+      v_exhausted := v_exhausted || to_jsonb(r.id::text);  -- restarts used up: left for a person (security.reader_job_stop_v1), never stopped here
     end if;
   end loop;
   -- a closed job whose worker claim is still active: the gateway's own answer is the stop proof (public.svc_reader_job_stop_proof_v1)
@@ -91,9 +95,9 @@ begin
     perform pipeline.svc_pilot_submit_nonce('ondemand-reader-callback', jsonb_build_object('action', 'probe', 'job_id', r.id, 'slot', r.slot));
     v_probed := v_probed + 1;
   end loop;
-  return jsonb_build_object('ok', true, 'restarted', v_restarted, 'stopped', v_stopped, 'probed', v_probed);
+  return jsonb_build_object('ok', true, 'restarted', v_restarted, 'exhausted', v_exhausted, 'probed', v_probed);
 end $function$;
-comment on function security.reader_job_silent_sweep_v1() is 'CF-247 s1619: restart a silent reader job (bounded), then stop it; ask the gateway for stop proofs of closed jobs still holding a claim';
+comment on function security.reader_job_silent_sweep_v1() is 'CF-247 s1619: restart a silent reader job (bounded, then reported, never stopped here); ask the gateway for stop proofs of closed jobs still holding a claim';
 revoke all on function security.reader_job_silent_sweep_v1() from public, anon, authenticated;
 
 do $s1619$
@@ -149,6 +153,6 @@ begin
 end $s1619$;
 
 insert into pipeline.automation_catalogue (jobname, area, sort, label, description, control_rank, batch_editable, layer23_stage)
-values ('reader-silent-sweep', 'Platform upkeep', 13, 'Silent reader jobs', 'Every 5 minutes: restarts a reader job with no heartbeat (bounded by reader.silent_restarts_max), then stops it, and asks the gateway for stop proofs of closed jobs still holding a worker claim.', 6, true, null)
+values ('reader-silent-sweep', 'Platform upkeep', 13, 'Silent reader jobs', 'Every 5 minutes: restarts a reader job with no heartbeat (at most reader.silent_restarts_max times, then reports it for a person), and asks the gateway for stop proofs of closed jobs still holding a worker claim.', 6, true, null)
 on conflict (jobname) do nothing;
 select cron.schedule('reader-silent-sweep', '*/5 * * * *', $cmd$select security.reader_job_silent_sweep_v1();$cmd$);
