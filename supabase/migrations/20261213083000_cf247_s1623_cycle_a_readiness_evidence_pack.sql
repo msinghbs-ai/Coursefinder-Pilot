@@ -29,6 +29,10 @@ begin
     raise exception 's1623 pre-check: security.uni_adapter_mapping_save_v1'; end if;
   if to_regprocedure('security.fee_readback_v2(uuid)') is null or to_regprocedure('security.intake_readback_v1(uuid)') is null then
     raise exception 's1623 pre-check: read-back functions'; end if;
+  -- s1618 (PR-A, merged): the receipt view and the item receipt column the C23 evidence reads
+  if to_regclass('pipeline.reader_job_receipts_v1') is null then raise exception 's1623 pre-check: s1618 (reader_job_receipts_v1) is not applied'; end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'pipeline' and table_name = 'reader_job_items' and column_name = 'receipt') then
+    raise exception 's1623 pre-check: s1618 (reader_job_items.receipt) is not applied'; end if;
 end $pre$;
 
 -- (1) the intended reader build
@@ -162,15 +166,12 @@ comment on view pipeline.mapping_qualification_binding_v1 is 'CF-247 s1623: each
 create view pipeline.mdg_cycle_c23_receipts_v1 with (security_invoker = true) as
 with cj as (select cy.id cycle_id, case when (x #>> '{}') ~ '^[0-9a-f-]{36}$' then (x #>> '{}')::uuid end job_id
               from pipeline.mdg_cycles cy cross join jsonb_array_elements(cy.jobs) x)
-select cj.cycle_id, cj.job_id, j.route, j.state, j.reader_build, j.items_total,
-       count(i.job_id) filter (where coalesce(to_jsonb(i)->>'receipt', 'result') = 'result' and i.status = 'ok') results_ok,
-       count(i.job_id) filter (where coalesce(to_jsonb(i)->>'receipt', 'result') = 'result' and i.status <> 'ok') results_failed,
-       count(i.job_id) filter (where to_jsonb(i)->>'receipt' = 'missing') recorded_missing,
-       greatest(coalesce(j.items_total, 0) - count(i.job_id), 0) unaccounted,
-       j.id is not null and count(i.job_id) = j.items_total complete
-  from cj left join pipeline.reader_jobs j on j.id = cj.job_id left join pipeline.reader_job_items i on i.job_id = cj.job_id
- group by cj.cycle_id, cj.job_id, j.id;
-comment on view pipeline.mdg_cycle_c23_receipts_v1 is 'CF-247 s1623 (C23 a): each cycle job''s receipt under the s1618 rule (results ok and failed, recorded missing, unaccounted); complete when its item rows equal items_total, as pipeline.reader_job_receipts_v1 and the s1619 controller judge it; a job id with no job row is incomplete';
+select cj.cycle_id, cj.job_id, r.route, r.state, j.reader_build, r.items_total,
+       coalesce(r.results_ok, 0) results_ok, coalesce(r.results_failed, 0) results_failed, coalesce(r.recorded_missing, 0) recorded_missing,
+       coalesce(r.unaccounted, 0) unaccounted, coalesce(r.results_unfenced, 0) results_unfenced, r.claim_refused,
+       coalesce(r.complete, false) complete
+  from cj left join pipeline.reader_job_receipts_v1 r on r.job_id = cj.job_id left join pipeline.reader_jobs j on j.id = cj.job_id;
+comment on view pipeline.mdg_cycle_c23_receipts_v1 is 'CF-247 s1623 (C23 a): each cycle job''s receipt, read from pipeline.reader_job_receipts_v1 (s1618: results ok and failed, recorded missing, unaccounted, unfenced results, claim refusals); complete as s1618 and the s1619 controller judge it; a job id with no job row is incomplete';
 
 create view pipeline.mdg_cycle_c23_sources_v1 with (security_invoker = true) as
 select cy.id cycle_id, b.key burst_domain, c.entity_type, c.entity_id, c.domain, c.scope_key,
@@ -188,7 +189,7 @@ create view pipeline.mdg_cycle_admitted_rows_v1 with (security_invoker = true) a
 with ev as (select distinct cy.id cycle_id, cy.started_at, i.evidence_id
               from pipeline.mdg_cycles cy cross join jsonb_array_elements(cy.jobs) x
               join pipeline.reader_job_items i on i.job_id = case when (x #>> '{}') ~ '^[0-9a-f-]{36}$' then (x #>> '{}')::uuid end
-             where i.status = 'ok' and coalesce(to_jsonb(i)->>'receipt', 'result') = 'result')
+             where i.status = 'ok' and i.receipt = 'result')
 select distinct ev.cycle_id, 'fees'::text domain, f.id row_id, f.course_id
   from ev join catalogue.course_fees f on f.evidence_id = ev.evidence_id and f.status = 'active' and f.last_verified_at >= ev.started_at
 union
@@ -265,7 +266,7 @@ begin
   -- (a) complete job receipts
   select jsonb_build_object('jobs', count(*), 'complete', count(*) filter (where r.complete),
            'items', coalesce(sum(r.items_total), 0), 'results_ok', coalesce(sum(r.results_ok), 0), 'results_failed', coalesce(sum(r.results_failed), 0),
-           'recorded_missing', coalesce(sum(r.recorded_missing), 0), 'unaccounted', coalesce(sum(r.unaccounted), 0),
+           'recorded_missing', coalesce(sum(r.recorded_missing), 0), 'unaccounted', coalesce(sum(r.unaccounted), 0), 'results_unfenced', coalesce(sum(r.results_unfenced), 0),
            'pass', count(*) > 0 and bool_and(r.complete),
            'incomplete', coalesce((select jsonb_agg(jsonb_build_object('job', y.job_id, 'state', y.state, 'items', y.items_total, 'unaccounted', y.unaccounted))
                                      from (select * from pipeline.mdg_cycle_c23_receipts_v1 y where y.cycle_id = p_cycle and not y.complete limit v_n) y), '[]'::jsonb))

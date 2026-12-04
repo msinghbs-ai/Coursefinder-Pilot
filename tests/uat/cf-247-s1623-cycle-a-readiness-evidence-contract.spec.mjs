@@ -50,8 +50,13 @@ test('(2) a new qualification gains reader_build, settings_sha256, bound_at and 
 test('(3) C23 evidence: one read-only view per criterion, read-back on both consumers, the guard kept apart', () => {
   for (const v of ['mdg_cycle_c23_receipts_v1', 'mdg_cycle_c23_sources_v1', 'mdg_cycle_c23_refresh_v1', 'mdg_cycle_admitted_rows_v1', 'mapping_qualification_binding_v1'])
     expect(M).toContain(`create view pipeline.${v} with (security_invoker = true) as`)
-  expect(M).toContain("j.id is not null and count(i.job_id) = j.items_total complete")   // the s1618 receipt rule, as reader_job_receipts_v1 and s1619 judge it
-  expect(M).toContain("count(i.job_id) filter (where to_jsonb(i)->>'receipt' = 'missing') recorded_missing")
+  // C23 (a) reads the merged s1618 receipt view itself (one rule, as s1619 judges it); a job id with no receipt row is incomplete
+  expect(M).toContain("if to_regclass('pipeline.reader_job_receipts_v1') is null then raise exception 's1623 pre-check: s1618 (reader_job_receipts_v1) is not applied'; end if;")
+  expect(M).toContain('from cj left join pipeline.reader_job_receipts_v1 r on r.job_id = cj.job_id left join pipeline.reader_jobs j on j.id = cj.job_id;')
+  expect(M).toContain('coalesce(r.complete, false) complete')
+  expect(M).toContain('coalesce(r.results_unfenced, 0) results_unfenced, r.claim_refused,')
+  expect(M).toContain("where i.status = 'ok' and i.receipt = 'result')")
+  expect(M).not.toContain('to_jsonb(i)')
   expect(M).toContain('and s.recorded_at >= cy.started_at')
   expect(M).toContain("r.projection_contract = 'courses'")
   expect(M).toContain('r.acknowledged_at is not null acknowledged')
