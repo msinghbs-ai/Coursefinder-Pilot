@@ -12,6 +12,8 @@ import { CALENDAR_V1, readCalendar } from "./reader/ondemand-calendar.ts";  // s
 // s1592 (D26, D21): page-meta-v1 and description-v1, copied byte for byte
 import { readPageMeta } from "./reader/page-meta.ts";
 import { readDescription } from "./reader/ondemand-description.ts";
+// s1628 (COORD-20261205-067 (2a)): page-text-v1, copied byte for byte
+import { readPageText } from "./reader/page-text.ts";
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./reader/entry-html-table.ts";
@@ -50,6 +52,19 @@ Deno.serve({ port: 8080 }, async (req) => {
     }
   }
   // s1592 (D26): /page-meta-v1 reads one stored page's title, h1, codes and same-host links with offsets; (D21) /description-v1 reads its overview passage
+  // s1628: /page-text-v1 returns one stored page's prepared text, title, h1 to h3 headings, same-host links and printed CRICOS codes (no AI)
+  if (req.method === "POST" && url.pathname === "/page-text-v1") {
+    const rid = req.headers.get("x-ss-request-id") || "", want = req.headers.get("x-ss-source-sha256") || "";
+    try {
+      const j = await req.json();
+      const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
+      const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
+      if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
+      return out(200, { ok: true, request_id: rid, ...readPageText(new TextDecoder().decode(raw), j.url || null, j.opts || {}) });
+    } catch (e) {
+      return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
+    }
+  }
   if (req.method === "POST" && (url.pathname === "/page-meta-v1" || url.pathname === "/description-v1")) {
     const rid = req.headers.get("x-ss-request-id") || "", want = req.headers.get("x-ss-source-sha256") || "";
     try {
