@@ -26,6 +26,7 @@ test('HTML: text, title, h1 to h3, same-host links (fragment dropped, once), pri
   expect(r.text_truncated).toBe(true)
   expect(r.text_chars).toBeGreaterThan(60)
   expect(readPageText(HTML, 'https://www.example.edu.au/x', {}).text).toContain('2027 A$40,000')
+  expect(readPageText('<html><body><!-- nav --><p>Overview</p>--></body></html>', null, {}).text).not.toContain('nav')
 })
 
 test('markdown: headings and links read from markdown; images are not links; codes from the text', () => {

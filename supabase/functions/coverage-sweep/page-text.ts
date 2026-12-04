@@ -67,7 +67,7 @@ function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) 
 export function readPageText(raw: string, pageUrl: string | null | undefined, o: PageTextOptions = {}): PageText {
   const page = String(raw || "")
   const pats = Array.isArray(o.codes) && o.codes.length ? o.codes : DEFAULT_CODES
-  const full = prepareText(page)
+  const full = prepareText(page.replace(/<!--[\s\S]*?-->/g, " "))  // HTML comments are not page text (a Flinders page left "-->" in it)
   const max = Number.isFinite(Number(o.max_chars)) && Number(o.max_chars) > 0 ? Math.floor(Number(o.max_chars)) : full.length
   const base = { reader: PAGE_TEXT_V1, text_prep: TEXT_PREP, text: full.slice(0, max), text_chars: full.length, text_truncated: full.length > max }
   if (isMarkdown(page)) {
