@@ -133,3 +133,11 @@ Recommended once confirmed: B for authentication plus C's capability check for C
   - PR-C §3 "one outcome row per receipt": built append-only (history), one current row per receipt via the latest view. Reading needs a ruling.
   - PR-D §1/§5: "C22 recovery in one transaction" and seven rolled-back cases (ordinary invalid write; manual lock appears; Layer 4 hold appears; no previous valid value; newer valid correction lands between validation and recovery; newer invalid value lands; repeated recovery). Built: recheck (re-validation) only; no recovery write. C22 wording not in this chat.
 - Waiting for COORD rulings; proposed fixes in relay DEVB-20261205-008.
+
+### 09:11 block: PR-C rebuilt to C58/C61 (COORD-062, -075, -076)
+
+- PR-C #1943 head a3f425a5 (rebased on main 5e5c834, above s1627 078500), migration md5 58ed024e. Pre-checks: fee_readback_v2 efa700d3, intake_readback_v1 141bf61d, sync_item_readback_v1 79a4ccdf, scholarship_publishability_for_v1 dc2d742d, fee_plausibility_check_v1 113fadd4.
+- Valid only when evidence (with sha256), source, course, value, machine check (fees/intakes v3 read-back; scholarships publishability; descriptions/AER Layer 4 item approved, C61), acknowledged refresh after the receipt, stored Website v2 and Zoho items showing all hold. needs_review from security.fee_plausibility_row_v1 (read-only copy of the four live rules). Missing parts → cannot_validate with `missing[]`. Read-back over the run allowance is deferred, not skipped. Latency recorded.
+- Rehearsal 47436287927 (rolled back): parity 52/52 (option (a) holds, no stopgap); batch 1,967 in 4.0 s, 33 deferred, 0 errors: valid 3, invalid 6, cannot_validate 1,958 (no_row_named 760, receipt_incomplete 816, refresh_not_acknowledged 238, queue 60, no_route 38, consumer_not_showing 37). Missing parts: source 725, evidence 655, refresh_acknowledged 238, evidence_sha256 94, consumer_showing 37.
+- Findings: the 6 invalid are DESC withdrawals (`course_description_machine_withdraw_v1`, events 86593–86598) citing source 009f4b6d…, which is not in pipeline.sources (stored value matches). The 38 no_route are `locked_field_update_close` (not a registered target).
+- Spec rewritten (11 tests); s42, s57, s120 pass. Next: PR-D (C22/D44 recovery, seven cases, would_restore, validator.recovery_writes off), then PR-E rebase, then the addendum.
