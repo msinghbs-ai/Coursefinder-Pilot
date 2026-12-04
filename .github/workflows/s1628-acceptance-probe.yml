@@ -1,0 +1,47 @@
+# Probe only (never merged; S2-Build, 5 Dec 2026, COORD-20261205-088 (2)): run the s1628 page-text-v1 module on the named stored pages (Queen's,
+# Carleton, Western, a Flinders scholarship page), read-only: download each stored copy, check its SHA-256, print what the reader returns.
+name: s1628-acceptance-probe
+on:
+  push:
+    branches: [s2-s1628-acceptance-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.4
+      - name: Read the stored pages with page-text-v1
+        run: |
+          set -euo pipefail
+          KEY=$(curl -sS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/api-keys?reveal=true" | jq -r '.[] | select(.name=="service_role") | .api_key')
+          echo "::add-mask::$KEY"
+          Q="select id, storage_path, source_url, content_hash from pipeline.evidence_artifacts where id in ('063946ae-3683-4b3e-a8c3-c40565cdfad7','1d542082-f3ef-4d52-a280-76be479a3e4f','01fe03a9-d39f-4f39-8a8c-6d6e96ff0c72','021d15cd-758e-4fc1-bcbf-e82c4212dec0','04166bed-3f1e-495e-8e5d-794d307b2ff8','0516ca71-6d34-43be-8569-752ba0f12b00','851f1160-2777-449d-8acd-6446e130ad5f') order by source_url"
+          jq -n --arg q "$Q" '{query:$q}' > q.json
+          curl -sS -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @q.json "https://api.supabase.com/v1/projects/$REF/database/query" > rows.json
+          mkdir -p pages
+          jq -c '.[]' rows.json | while read -r row; do
+            id=$(echo "$row" | jq -r .id); path=$(echo "$row" | jq -r .storage_path)
+            curl -sS -o "pages/$id.bin" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" "https://$REF.supabase.co/storage/v1/object/evidence/$path"
+          done
+          cat > run.ts <<'TS'
+          import { readPageText } from "./supabase/functions/coverage-sweep/page-text.ts";
+          const rows = JSON.parse(await Deno.readTextFile("rows.json"));
+          for (const r of rows) {
+            const b = await Deno.readFile(`pages/${r.id}.bin`);
+            const raw = b[0] === 0x1f && b[1] === 0x8b ? new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : b;
+            const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((x) => x.toString(16).padStart(2, "0")).join("");
+            const t = readPageText(new TextDecoder().decode(raw), r.source_url, { max_chars: 100000 });
+            console.log("PAGE " + JSON.stringify({ id: r.id, url: r.source_url, sha_ok: sha === r.content_hash, format: t.format, title: t.title, headings: t.headings.length,
+              first_headings: t.headings.slice(0, 4), links_total: t.links_total, first_links: t.links.slice(0, 4), codes: t.codes.map((c) => c.code).slice(0, 6), codes_status: t.codes_status,
+              text_chars: t.text_chars, text_head: t.text.slice(0, 220) }));
+          }
+          TS
+          sed -i 's/^          //' run.ts
+          deno run --allow-read run.ts
