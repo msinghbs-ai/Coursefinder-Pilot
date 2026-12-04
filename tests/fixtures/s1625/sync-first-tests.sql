@@ -1,4 +1,4 @@
--- CF-247 s1625 executed cases. Runs only inside a rolled-back rehearsal after 20261213076700: it queues changes the three ways, drains them for the
+-- CF-247 s1625 executed cases. Runs only inside a rolled-back rehearsal after 20261213077500: it queues changes the three ways, drains them for the
 -- website then Zoho, and reads the stored items back. Nothing here is kept: the rehearsal rolls back.
 create temp table s1625_t (n int, name text, pass boolean, detail jsonb);
 do $t$

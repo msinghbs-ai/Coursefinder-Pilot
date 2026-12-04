@@ -1,9 +1,9 @@
 // Guards: CF-247 s1625 (COORD-20261205-024, Platform Admin 5 Dec 07:13): a course a pilot changes (pilot_write_v1 receipt, catalogue row or projection row; timestamps alone are not a change) is queued and its Website v2 and Zoho stored items are rebuilt first by the existing sync runs, Zoho only after the website, with lag logged per run and the rolling scan kept as the safety net; the stored-item read-back compares each stored item with a build made now
-// CF-247 s1625. supabase/migrations/20261213076700_cf247_s1625_changed_courses_sync_first.sql
+// CF-247 s1625. supabase/migrations/20261213077500_cf247_s1625_changed_courses_sync_first.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213076700_cf247_s1625_changed_courses_sync_first.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213077500_cf247_s1625_changed_courses_sync_first.sql', 'utf8')
 const T = fs.readFileSync('tests/fixtures/s1625/sync-first-tests.sql', 'utf8')
 
 test('live definitions are checked first; each replacement is found exactly once', () => {
