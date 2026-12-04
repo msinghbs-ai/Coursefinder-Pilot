@@ -80,6 +80,12 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Waiting: no change (no PR merged, heads unchanged, PR-E not opened, admin main b0c75ce). No 10-minute follow-on scheduled: the 02:00 one-shot wake takes the next block.
 
+### Block 11 (02:00 wake), 02:01 AEDT
+
+- Waiting: no PR merged (PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944 open; PR-E not opened); admin main b0c75ce.
+- Live re-check (read only): head 20261213076000; s1623 pre-checks still match (qualify 39c453a5…, save 373bdbf6…); no cycle.* settings or s1623 objects yet; 0 cycles; 0 reader jobs open; the six proposal versions present (five active, UTS v5 qualified).
+- #1942 mergeable (clean) onto Pilot main 48e5ef9; no conflict; preflight passes above 20261213076000.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
