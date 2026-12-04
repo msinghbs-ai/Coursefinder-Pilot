@@ -92,3 +92,7 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 ### Block 3 wake, 00:58 AEDT (database clock)
 
 - No change: live head 076000; main 48e5ef9 (PR-C/PR-D still on it, no rebase needed); #1941 (077000) and #1945 (078000) open; admin main still b0c75ce0 (no plan file, no C25 text, no s1620/s1621 record committed). PR-C and PR-D keep holding; PR-E stays blocked. Next wake 01:45.
+
+### 01:46 wake (database clock)
+
+- No change: live head 076000; main 48e5ef9; #1941 and #1945 open; admin main b0c75ce0 (no plan, no C25 text, no records). No comments on #1943/#1944 beyond the Workers bot. Holding. No extra 10-minute wakes while blocked (they would only repeat this check); 03:45 and 05:45 wakes stand.
