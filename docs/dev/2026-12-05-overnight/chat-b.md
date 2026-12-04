@@ -141,3 +141,11 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - Rehearsal 47436287927 (rolled back): parity 52/52 (option (a) holds, no stopgap); batch 1,967 in 4.0 s, 33 deferred, 0 errors: valid 3, invalid 6, cannot_validate 1,958 (no_row_named 760, receipt_incomplete 816, refresh_not_acknowledged 238, queue 60, no_route 38, consumer_not_showing 37). Missing parts: source 725, evidence 655, refresh_acknowledged 238, evidence_sha256 94, consumer_showing 37.
 - Findings: the 6 invalid are DESC withdrawals (`course_description_machine_withdraw_v1`, events 86593–86598) citing source 009f4b6d…, which is not in pipeline.sources (stored value matches). The 38 no_route are `locked_field_update_close` (not a registered target).
 - Spec rewritten (11 tests); s42, s57, s120 pass. Next: PR-D (C22/D44 recovery, seven cases, would_restore, validator.recovery_writes off), then PR-E rebase, then the addendum.
+
+### 09:21 block: PR-D rebuilt to C22/D44, PR-E rebased, addendum ready
+
+- PR-D #1944 head 6c24b4d2, migration md5 82e55d39: security.pilot_write_recover_v1 (row lock; newer write validated first; value still current; manual lock and pending Layer 4 item win; D44 chain to the last valid receipt; no previous valid value → nothing; restore = same row update + own pilot_write_v1 receipt by 'validator'; validator.recovery_writes 0 → would_restore). Run kind recover. Qualification pack 32 cases incl. the seven C22 cases and the switched-off case, rolled back with the switch on inside. md5_v1 now includes fee_plausibility_row_v1 and pilot_write_recover_v1 and leaves out both switches.
+- First pack run failed on manual_locks_entity_check ('validator_fixture' not allowed); fixture lock entity is now 'course' with a random fixture id (no course).
+- PR-E #1946 head 27364aaf, migration md5 04ca77cb: pre-checks updated to run_v1 7571ceef and md5_v1 7628fbe5; otherwise unchanged.
+- Rehearsals (rolled back): 47438484543 (C+D: qualification 32/32, batch 1,967 reconciled, recover 6 → 0 restored); 47439316655 (C+D+E: self-test 24/24, qualification 32/32, both switches 0, 0 capabilities, 0 non-owner execute grants).
+- Addendum: `admin-records/s1620-s1621-s1622-addendum.patch` on admin main 5554acd3 (entry identical in all four files; register rows and totals updated). Posted to COORD in DEVB-013 for committing.
