@@ -46,6 +46,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Other PRs: s1614 #1938, s1616 #1939, s1617 #1940 merged (12:56 to 13:04 UTC); PR-A #1941 open; PR-B not opened; PR-C #1943 open (held). Nothing to finalise against yet.
 - Admin record written (below). The full test register could not be regenerated here (frontend packages not installable); the s1623 row and counts were added in the generator's format.
 
+### Block 3, 00:27 AEDT
+
+- Waiting: PR-A #1941, PR-C #1943 and PR-D #1944 (new) open; PR-B and PR-E not opened; admin main still b0c75ce (s1618 and s1623 records not committed). PR-C and PR-D touch only validator objects: no overlap with s1623's pre-checked functions or objects.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 5c79d7f8): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 1d05c01a), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
