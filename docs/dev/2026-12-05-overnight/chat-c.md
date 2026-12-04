@@ -98,6 +98,27 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Waiting: no change (no PR updated since 01:09 AEDT; PR-E not opened; admin main b0c75ce). Next block: the 04:00 wake.
 
+### Block 15 (04:00 wake), 04:01 AEDT
+
+- Waiting: no PR merged or updated since 01:09 AEDT (PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944 open; PR-E not opened); admin main b0c75ce; Pilot main 48e5ef9b.
+- Live (read only): head 20261213076000; s1623 pre-checks still match; 0 cycles; 0 reader jobs open.
+- Handoff block drafted below (§9 format not reachable here; drafted to the plan's items). The 06:00 wake refreshes it and sends DEVC-20261205-001.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
+
+## Handoff (draft at 04:01 AEDT; refreshed by the 06:00 wake)
+
+| Item | State |
+|---|---|
+| PR | Pilot #1942, branch `s2/pr-f-cycle-a-readiness`, head `dc731b9b39a2` |
+| Migration | `20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql`, md5 f8e851a2; rehearsals 47339314632 and 47346010559 passed and rolled back; PR dry-run gate green |
+| CI | All checks green on dc731b9b; mergeable (clean) onto main 48e5ef9b |
+| Merge | Not merged. Order: PR-A #1941, PR-B #1945, PR-C to PR-E, then PR-F, each after its admin record (C35). PR-E not opened |
+| Admin record | `admin-records/admin-record-s1623.patch` (md5 9bfad0d6): `git am` after `admin-record-s1618.patch` on admin main b0c75ce |
+| After merge | Add `automerge` to #1942; read back live (migration in the history with md5 f8e851a2; setting `cycle.intended_reader_build` empty; six `cycle-a` proposals; `select security.mdg_cycle_a_evidence_pack_v1(null, 'cycle-a', false)` returns ready false with 10 blockers); run `db-integration-test.yml` with test `s1623_cycle_a_readiness.sql` (no migrations input) |
+| Finalise | When PR-A is merged: `mdg_cycle_c23_receipts_v1` reads `pipeline.reader_job_receipts_v1` directly (same rule today, aligned to PR-B a48d9d87) |
+| Platform Admin decisions | (1) confirm the intended reader build: `select security.reader_build_confirm_v1('<build>', '<reason>')` (d1e088d9900c is a candidate only); (2) requalify Curtin v2, Sydney v5, ANU v3, Adelaide v4 and Murdoch v1 on it (none was tested on d1e088d9900c); (3) UTS v5 stays held out unless requalified on that build and activated |
+| Not done | No cycle started, admitted or stepped; no PR-A or PR-B function changed; full test register not regenerated here (frontend packages not installable); one s32 browser test not run locally (CI ran it) |
+| Spend | $0 AI, 0 Firecrawl credits |
