@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
-import { SCREENS, SECTIONS, screenFor } from '../lib/screens.js'
+import { SCREENS, screenFor } from '../lib/screens.js'
 import { canSee } from '../lib/access.js'
+import NavMenu from '../components/NavMenu.jsx'
 import Placeholder from './Placeholder.jsx'
 import Mappings from './Mappings.jsx'
 import Jobs from './Jobs.jsx'
@@ -33,23 +34,7 @@ export default function Shell({ session, access, loading, error, route, onSignOu
           <div className="brand"><img src="/brand/study-square-logo-light.png" alt="Study Square" width="168" height="41" /><span>StudySearch Admin</span></div>
           <button className="menu-btn" aria-expanded={menuOpen} aria-controls="admin-nav" onClick={() => setMenuOpen(o => !o)}>{menuOpen ? 'Close' : 'Menu'}</button>
         </div>
-        <nav id="admin-nav" aria-label="Admin screens" onClick={() => setMenuOpen(false)}>
-          {SECTIONS.map(section => {
-            const items = visible.filter(s => s.section === section)
-            if (!items.length) return null
-            return (
-              <div className="nav-section" key={section || 'top'}>
-                {section && section !== 'Help' && <span className="nav-heading">{section}</span>}
-                {items.map(s => (
-                  <a key={s.id} href={`#${s.path}`} aria-current={s.id === screen.id ? 'page' : undefined} data-screen={s.id}>
-                    <span className="nav-label">{s.label}</span>
-                    {s.state !== 'built' && <span className="nav-state" title={s.state === 'planned' ? 'Planned' : 'Being built'}>·</span>}
-                  </a>
-                ))}
-              </div>
-            )
-          })}
-        </nav>
+        <NavMenu visible={visible} currentId={screen.id} userId={session?.user?.id} onNavigate={() => setMenuOpen(false)} />
       </aside>
       <div className="main">
         <div className="top">
