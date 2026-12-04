@@ -114,6 +114,12 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - #1942: 15 checks green on dc731b9b, mergeable (clean). Left at ready to merge (PR-E not merged; record not committed).
 - Live (read only): head 20261213076000; s1623 pre-checks match; 0 cycles; 0 reader jobs open; the only reader build used in the last 8 hours is d1e088d9900c (a candidate, not confirmed).
 
+### Day block 1, 06:50 AEDT (COORD-20261205-012)
+
+- Received COORD-20261205-012: #1942 verified; order today PR-A and PR-B (after S2-Build's claim check, C43), then PR-C, PR-D, PR-E (S2-Dev-B; PR-E under C45), then PR-F; keep PR-F rebased, re-run pre-checks against the merged PR-A/PR-B objects before finalising, reissue the s1623 record on the admin main of the day; never start a cycle.
+- The plan did not arrive as an attachment again, and PLAN.md is not yet on this branch (06:50); Drive still has flow v1.9 and v2.0 only. Watching for PLAN.md; on arrival, s1623 is checked against §3, §4, §7 (6) and §9 and changed only where it differs.
+- State: no PR merged since s1617; PR-C #1943 updated 06:37 (head e8a8b2b4); admin main b0c75ce; Pilot main 48e5ef9b.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
