@@ -1,6 +1,7 @@
 # StudySearch Admin (s1700, D38): browser security headers, same rules as the current Admin (s810) and the Portal. Fixed safety rules, no operational value.
+# frame-src has no web origin: the only frame is the sandboxed srcdoc email preview on Sign-in & email (about:srcdoc), as in the current Admin.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://fxcwkweaxjtknorudmwp.supabase.co wss://fxcwkweaxjtknorudmwp.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://fxcwkweaxjtknorudmwp.supabase.co wss://fxcwkweaxjtknorudmwp.supabase.co; frame-src about:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff

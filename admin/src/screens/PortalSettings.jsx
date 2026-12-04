@@ -41,9 +41,10 @@ export default function PortalSettings({ screen, access }) {
                 <div className="card" key={g.code} data-section={g.code}>
                   <div className="card-head">
                     <h3>{g.label}</h3>
-                    {canDraft && <button className="btn small-btn" disabled={busy} data-control="portal.reset"
+                    {canDraft && !g.virtual && <button className="btn small-btn" disabled={busy} data-control="portal.reset"
                       onClick={() => act(() => call('reset_section', { section: g.code }), res => `Defaults drafted for ${res?.drafted ?? 0} settings. Publish to apply them.`)}>Reset section</button>}
                   </div>
+                  {g.code === 'pdf' && <p className="muted small">The Portal’s Student Proposal PDF. The disclaimer is live; header and footer text come with contract C14 (until then the header shows the brand name and the footer the counsellor’s contact).</p>}
                   {g.items.map(s => <SettingRow key={s.key} s={s} editable={canDraft} disabled={busy}
                     onSave={value => act(() => call('draft_set', { key: s.key, value }), () => `Draft saved: ${s.label}.`)} />)}
                 </div>
