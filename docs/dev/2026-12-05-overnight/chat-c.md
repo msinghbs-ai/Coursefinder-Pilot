@@ -126,9 +126,13 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - One fact differs from §3: `pipeline.refresh_revisions` has 1,159 rows, all acknowledged, the first at 4 Dec 22:32 AEDT (§3 says 0 rows ever, read at 22:43). It changes nothing in s1623; the refresh criterion has live rows to read.
 - New heads checked: PR-A #1941 c3c52b2f (C43 claim fencing; `reader_job_receipts_v1` keeps complete = item rows equal items_total, adds results_unfenced and claim_refused); PR-B #1945 71401633 (rebased on the new PR-A, its migration unchanged); PR-E #1946 opened (87656cba, s1622, new objects only, no grants to any role): no overlap with s1623. PR-D #1944 4c7784a4. No PR merged; admin main b0c75ce; live head 20261213076000; 0 cycles; 0 reader jobs open.
 
+### Day block 3, 07:30 AEDT
+
+- No PR merged. New: #1947 (s1624, 20261213076500, below PR-A; no effect on PR-F's order). Chat A replaced `admin-record-s1618.patch` with `admin-records-s1618-c43-s1619-s1624.patch` (three commits); the earlier s1623 record no longer applied after it. Rebuilt: `admin-record-s1623.patch` md5 7711c73a, verified clean as `git am` after that series on admin main b0c75ce (same text in all four runsheet files, md5 a390ca75; register now +1 spec, +7 tests over the series' counts).
+
 ## Admin record (C35): for the Platform Admin to commit
 
-`admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
+`admin-records/admin-record-s1623.patch` (md5 7711c73a, rebuilt 07:30): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** Chat A's `admin-records-s1618-c43-s1619-s1624.patch` (its status-log line sits above s1624's). Verified: the series and s1623 apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
 
 ## Handoff (plan §9 format, 07:06 AEDT)
 
@@ -156,5 +160,5 @@ Deployed or merely implemented: implemented and rehearsed; not merged; not deplo
 Runtime-verified or still unproven: unproven at runtime (a rolled-back rehearsal is not runtime proof); after merge: live read-back and the integration fixture run
 Known unresolved issues: Cycle A not ready: no build confirmed; none of the five tested on d1e088d9900c (Sydney, ANU, Adelaide on 9ceffa9b193d; Curtin's job no build; Murdoch no tested job). The test register row was added by hand (the generator needs packages not installable here). The receipts view repeats PR-A's rule until PR-A is merged, then reads reader_job_receipts_v1 directly
 Production or activation changes: None
-Next permitted action: after PR-A, PR-B, PR-C, PR-D and PR-E are merged in order: rebase, re-run pre-checks against the merged objects, switch the receipts view to reader_job_receipts_v1, rehearse, reissue the s1623 record on that day's admin main; once committed (C35), merge on green, read back live, run db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
+Next permitted action: after PR-A, PR-B, PR-C, PR-D and PR-E are merged in order: rebase, re-run pre-checks against the merged objects, switch the receipts view to reader_job_receipts_v1, rehearse, reissue the s1623 record on that day's admin main if it no longer applies (now: md5 7711c73a, after Chat A's s1618-c43-s1619-s1624 series); once committed (C35), merge on green, read back live, run db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
 ```

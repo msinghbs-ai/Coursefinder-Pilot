@@ -1,6 +1,6 @@
-From e9228887c8013097a24555da1b5b4a55984f03c7 Mon Sep 17 00:00:00 2001
+From 0a5b3b6c10bb284bc858805af43a2bd3578c9bde Mon Sep 17 00:00:00 2001
 From: "S2-Dev-C (Claude)" <noreply@anthropic.com>
-Date: Sat, 5 Dec 2026 00:15:16 +1100
+Date: Sat, 5 Dec 2026 07:23:39 +1100
 Subject: [PATCH] s1623: Cycle A readiness and evidence pack (design, register,
  record)
 
@@ -17,13 +17,13 @@ Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
  7 files changed, 48 insertions(+), 3 deletions(-)
 
 diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
-index 92dcff3..a4e8713 100644
+index 84e43eb..1c60603 100644
 --- a/docs/CURRENT-STATE.md
 +++ b/docs/CURRENT-STATE.md
-@@ -7638,3 +7638,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
- - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
- - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
- - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
+@@ -7660,3 +7660,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal (11,290 courses with fee options):** 120535D shows 2027, A$49,194; 0 courses show a year older than their latest yearly option; the year now matches the website and Zoho choice (`api.website_v2_latest_fee`) for every course except 212 whose latest option is a whole-course total (before: 1,594 differed). md5 after f186be4d.
+ - **Spec:** `cf-247-s1624-portal-latest-fee-year-contract` (3 tests).
+ - **Next:** merge on green; read back the function md5 and the 120535D card.
 +
 +### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
 +
@@ -49,52 +49,52 @@ index 27661b0..216cfef 100644
 +- **Readiness and the pack.** `security.mdg_mapping_readiness_v1('cycle-a')` lists, per proposed mapping, the active module versions, the binding and any blockers. `security.mdg_cycle_a_evidence_pack_v1(<cycle or null>, 'cycle-a', <save>)` adds the cycle guard and the C23 evidence for a cycle, with a sha256, and keeps a copy in `pipeline.mdg_evidence_packs` when saved. Bounded regression is listed as a recommendation, not a C23 criterion.
 +- **C23 evidence (read only).** Receipts `pipeline.mdg_cycle_c23_receipts_v1`; source outcomes `mdg_cycle_c23_sources_v1`; refresh revisions `mdg_cycle_c23_refresh_v1`; read-back `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3, every admitted value up to `cycle.evidence_readback_max`). `security.mdg_cycle_c23_evidence_v1(cycle)` gives the four with counts, pass and failing rows. The cycle guard (`security.mdg_cycle_guard_evidence_v1`) is reported apart. Spec `cf-247-s1623-cycle-a-readiness-evidence-contract`.
 diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
-index 5d612d4..1804b7b 100644
+index 3b9b058..dbb5895 100644
 --- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
 +++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
 @@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
  **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
  
  **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
-+- 5 Dec 2026 00:20 AEDT (database clock), S2-Dev-C: s1623 (PR-F: Cycle A readiness and evidence pack; build pin, qualification binding, C23 evidence) built and rehearsed (md5 f8e851a2), Pilot #1942 ready to merge after PR-E.
- - 4 Dec 2026 23:36 AEDT (database clock), S2-Build: s1618 (PR-A: complete reader job receipts) built and rehearsed (md5 b6e16631), Pilot #1941 ready to merge after #1938 and #1939.
- - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
- - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
++- 5 Dec 2026 07:30 AEDT (database clock), S2-Dev-C: s1623 (PR-F: Cycle A readiness and evidence pack; build pin, qualification binding, C23 evidence) built and rehearsed (md5 f8e851a2), Pilot #1942 ready to merge after PR-E.
+ - 5 Dec 2026 07:10 AEDT (database clock), S2-Build: s1624 (portal cards show the latest fee year, as the website and Zoho do; COORD-20261205-003) built and rehearsed (md5 f1ae8778), Pilot #1947 ready to merge, ahead of #1941.
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1619 (PR-B: C23 controller completion, per-job stop, silent-job sweep) built and rehearsed stacked on the C43 s1618 (md5 7e0009e7), Pilot #1945 merges after #1941 is live.
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1618 (PR-A: complete reader job receipts; C43 claim fencing; done only when complete) built and rehearsed (md5 b8c9e3b5, 18 of 18 executed cases), Pilot #1941 ready to merge (s1614 and s1616 live).
 diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
-index 2d93c4f..981d37a 100644
+index 1549de8..862f77e 100644
 --- a/docs/platform/TEST-REGISTER.md
 +++ b/docs/platform/TEST-REGISTER.md
 @@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
  | Category | Specs | Tests | Local suite | Deployed track |
  |---|---|---|---|---|
  | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
--| Regression guards (one decision or change each) | 1314 | 5760 | 5755 | 5 |
-+| Regression guards (one decision or change each) | 1315 | 5767 | 5762 | 5 |
+-| Regression guards (one decision or change each) | 1316 | 5771 | 5766 | 5 |
++| Regression guards (one decision or change each) | 1317 | 5778 | 5773 | 5 |
  | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
--| **Total** | **1370** | **5928** | **5793** | **135** |
-+| **Total** | **1371** | **5935** | **5800** | **135** |
+-| **Total** | **1372** | **5939** | **5804** | **135** |
++| **Total** | **1373** | **5946** | **5811** | **135** |
  
--Local suite (`--grep-invert @deployed`): 5793 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
-+Local suite (`--grep-invert @deployed`): 5800 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+-Local suite (`--grep-invert @deployed`): 5804 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5811 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
  
  | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
  |---|---|---|---|---|---|---|---|
-@@ -736,6 +736,7 @@ Local suite (`--grep-invert @deployed`): 5793 tests, one run each (desktop; phon
- | cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
- | cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
- | cf-247-s1618-reader-job-integrity-contract | regression | CF-247 s1618 (COORD-20261204-119 item (3), PR-A): a reader job's receipt is complete: results for evidence outside the job's manifest are refused, a reused failure counts as a failure, and finish records every dispatched item without a result as failed (receipt missing) and takes its counts from the item rows, so results plus recorded failures equal items_total; repeating a finish changes nothing | 4 / 0 | desktop | no | 11f9ec80 2026-12-05 | not run |
+@@ -738,6 +738,7 @@ Local suite (`--grep-invert @deployed`): 5804 tests, one run each (desktop; phon
+ | cf-247-s1618-reader-job-integrity-contract | regression | CF-247 s1618 (COORD-20261204-119 item (3), PR-A; ruling C43, COORD-20261205-011 (3)): a reader job's receipt is complete: results for evidence outside the job's manifest are refused, a reused failure counts as a failure, and finish records every dispatched item without a result as failed (receipt missing) and takes its counts from the item rows, so results plus recorded failures equal items_total; a job closes done only when complete and repeating a finish changes nothing; a result whose claim differs from the job's current claim is refused with a typed reason and changes nothing, and a result with no claim is kept and counted unfenced | 7 / 0 | desktop | no | c3c52b2f 2026-12-05 | not run |
+ | cf-247-s1619-controller-completion-contract | regression | CF-247 s1619 (COORD-20261204-119 item (4), PR-B; C23): a cycle is admitted only when every job has a complete receipt (otherwise held HELD:INCOMPLETE_RECEIPT before anything is admitted), every cohort key has a source outcome, every admitted course's refresh revision is acknowledged and read-back shows every value; one reader job can be stopped; a silent job is restarted a bounded number of times, then reported for a person (never stopped by the sweep), a stopped job's receipt is completed at once, and closed jobs still holding a claim get a stop-proof probe | 5 / 0 | desktop | no | 71401633 2026-12-05 | not run |
+ | cf-247-s1624-portal-latest-fee-year-contract | regression | CF-247 s1624 (COORD-20261205-011 (6), COORD-20261205-003): the portal's one yearly fee is the latest fee year among the course's annual and indicative-annual options, as the website and Zoho choose it; an earlier year only when no later one is held, named with its year; within a year an exact yearly fee comes before an indicative one | 3 / 0 | desktop | no | 0ff554a1 2026-12-05 | not run |
 +| cf-247-s1623-cycle-a-readiness-evidence-contract | regression | CF-247 s1623 (COORD-20261204-121, PR-F): the intended reader build is confirmed by the Platform Admin and pinned, never inferred from the latest job; new qualifications are bound to the tested build (additive keys) and earlier ones report "not bound to a build"; C23 evidence (complete receipts, a source outcome per key, an acknowledged revision per admitted course, read-back on Website v3 and Zoho v3) is read only and kept apart from the cycle guard; the Cycle A pack covers Curtin v2, Sydney v5, ANU v3, Adelaide v4 and Murdoch v1 with UTS held out, and bounded regression is a recommendation, not a criterion | 7 / 0 | desktop | no | dc731b9b 2026-12-05 | not run |
  | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
  | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
  | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-index e4f3901..ece3b69 100644
+index 9fbc31f..8c41bbd 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
- - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
- - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
- - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
+@@ -1854,3 +1854,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal (11,290 courses with fee options):** 120535D shows 2027, A$49,194; 0 courses show a year older than their latest yearly option; the year now matches the website and Zoho choice (`api.website_v2_latest_fee`) for every course except 212 whose latest option is a whole-course total (before: 1,594 differed). md5 after f186be4d.
+ - **Spec:** `cf-247-s1624-portal-latest-fee-year-contract` (3 tests).
+ - **Next:** merge on green; read back the function md5 and the 120535D card.
 +
 +### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
 +
@@ -105,13 +105,13 @@ index e4f3901..ece3b69 100644
 +- **Spec:** `cf-247-s1623-cycle-a-readiness-evidence-contract` (7 tests).
 +- **Next:** Platform Admin confirms the intended build (`security.reader_build_confirm_v1`), the five are requalified on it, then the pack is regenerated. Nothing in s1623 starts, admits or steps a cycle.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-index e4f3901..ece3b69 100644
+index 9fbc31f..8c41bbd 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
- - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
- - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
- - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
+@@ -1854,3 +1854,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal (11,290 courses with fee options):** 120535D shows 2027, A$49,194; 0 courses show a year older than their latest yearly option; the year now matches the website and Zoho choice (`api.website_v2_latest_fee`) for every course except 212 whose latest option is a whole-course total (before: 1,594 differed). md5 after f186be4d.
+ - **Spec:** `cf-247-s1624-portal-latest-fee-year-contract` (3 tests).
+ - **Next:** merge on green; read back the function md5 and the 120535D card.
 +
 +### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
 +
@@ -122,13 +122,13 @@ index e4f3901..ece3b69 100644
 +- **Spec:** `cf-247-s1623-cycle-a-readiness-evidence-contract` (7 tests).
 +- **Next:** Platform Admin confirms the intended build (`security.reader_build_confirm_v1`), the five are requalified on it, then the pack is regenerated. Nothing in s1623 starts, admits or steps a cycle.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-index e4f3901..ece3b69 100644
+index 9fbc31f..8c41bbd 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
- - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
- - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
- - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
+@@ -1854,3 +1854,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal (11,290 courses with fee options):** 120535D shows 2027, A$49,194; 0 courses show a year older than their latest yearly option; the year now matches the website and Zoho choice (`api.website_v2_latest_fee`) for every course except 212 whose latest option is a whole-course total (before: 1,594 differed). md5 after f186be4d.
+ - **Spec:** `cf-247-s1624-portal-latest-fee-year-contract` (3 tests).
+ - **Next:** merge on green; read back the function md5 and the 120535D card.
 +
 +### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
 +
