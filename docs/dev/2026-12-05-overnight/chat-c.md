@@ -120,25 +120,41 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - The plan did not arrive as an attachment again, and PLAN.md is not yet on this branch (06:50); Drive still has flow v1.9 and v2.0 only. Watching for PLAN.md; on arrival, s1623 is checked against §3, §4, §7 (6) and §9 and changed only where it differs.
 - State: no PR merged since s1617; PR-C #1943 updated 06:37 (head e8a8b2b4); admin main b0c75ce; Pilot main 48e5ef9b.
 
+### Day block 2, 07:06 AEDT (PLAN.md read)
+
+- PLAN.md (ae4108b) read, §1 to §10. s1623 matches it: §2 ownership (Chat C objects only; no A or B object changed), §3 locked contracts (job states: a short job never done; refresh = acknowledged revision + read-back `showing` on Website v3 and Zoho v3; binding keys reader_build, settings_sha256, bound_at, version_tested, earlier qualifications "not bound to a build"), §5 PR-F row (build never inferred; the five mappings; UTS excluded; bounded regression a recommendation; the C23 section holds exactly the four criteria; no cycle started), §7 (6) merge on green. No code change needed. The handoff is now in the §9 format.
+- One fact differs from §3: `pipeline.refresh_revisions` has 1,159 rows, all acknowledged, the first at 4 Dec 22:32 AEDT (§3 says 0 rows ever, read at 22:43). It changes nothing in s1623; the refresh criterion has live rows to read.
+- New heads checked: PR-A #1941 c3c52b2f (C43 claim fencing; `reader_job_receipts_v1` keeps complete = item rows equal items_total, adds results_unfenced and claim_refused); PR-B #1945 71401633 (rebased on the new PR-A, its migration unchanged); PR-E #1946 opened (87656cba, s1622, new objects only, no grants to any role): no overlap with s1623. PR-D #1944 4c7784a4. No PR merged; admin main b0c75ce; live head 20261213076000; 0 cycles; 0 reader jobs open.
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
 
-## Handoff (final, 06:01 AEDT)
+## Handoff (plan §9 format, 07:06 AEDT)
 
-| Item | State |
-|---|---|
-| Lane | PR-F, Cycle A readiness and evidence pack (s1623) |
-| PR | Pilot #1942, branch `s2/pr-f-cycle-a-readiness`, head `dc731b9b39a2`, label `live-dry-run` |
-| Migration | `20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql`, md5 f8e851a2; rehearsals 47339314632 and 47346010559 passed and rolled back; PR dry-run gate green |
-| CI | 15 checks green on dc731b9b; mergeable (clean) onto Pilot main 48e5ef9b; preflight passes above 20261213076000 |
-| State | **Ready to merge, not merged.** Order: PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944, PR-E (not opened), then PR-F; each after its admin record (C35) |
-| Admin record | `admin-records/admin-record-s1623.patch` (md5 9bfad0d6): `git am` after `admin-record-s1618.patch` on admin main b0c75ce (verified clean). Same text in all four runsheet files (md5 a390ca75); cycle plan §6; master plan status line; test register row (+1 spec, +7 tests) |
-| What s1623 adds | (1) `cycle.intended_reader_build` (empty), set only by `security.reader_build_confirm_v1`; `reader_build_intended_v1` never infers. (2) Trigger binding new qualifications (reader_build, settings_sha256, bound_at, version_tested); earlier ones "not bound to a build". (3) Read-only C23 views and `mdg_cycle_c23_evidence_v1`, with the s1619 controller's report.c23 beside it; guard apart. (4) `mdg_cycle_proposals` (cycle-a) and `mdg_cycle_a_evidence_pack_v1` |
-| Measured readiness | Not ready. No build confirmed; none of Curtin v2, Sydney v5, ANU v3, Adelaide v4, Murdoch v1 tested on d1e088d9900c (three on 9ceffa9b193d, Curtin no build, Murdoch no tested job); 10 blockers (two per university). UTS v5 held out |
-| After merge | Add `automerge` to #1942; read back live: migration in the history (md5 f8e851a2), `cycle.intended_reader_build` empty, six `cycle-a` proposals, `select security.mdg_cycle_a_evidence_pack_v1(null, 'cycle-a', false)` → ready false, 10 blockers; then run `db-integration-test.yml` with test `s1623_cycle_a_readiness.sql` (no migrations input) |
-| Finalise | When PR-A is merged, `mdg_cycle_c23_receipts_v1` reads `pipeline.reader_job_receipts_v1` directly (same rule today; aligned to PR-B a48d9d87) |
-| Platform Admin decisions | (1) confirm the intended reader build: `select security.reader_build_confirm_v1('<build>', '<reason>')`; (2) requalify the five on it; (3) UTS v5 only if requalified on that build and activated |
-| Blockers | Plan `v72-dev-plan-overnight-2026-12-04.md` (§3, §7 (6), §9) and flow v2.1 never reached this session (not attached; not in either repository or Drive); built against PR-A/PR-B as pushed. Records s1618 and s1623 await the Platform Admin (no admin push, PA-045) |
-| Not done | No cycle started, admitted or stepped; no PR-A or PR-B function changed; full test register not regenerated here (frontend packages not installable); one s32 browser test not run locally (CI ran it) |
-| Spend | $0 AI, 0 Firecrawl credits |
+```
+PR: Pilot #1942 (PR-F), head dc731b9b39a2, label live-dry-run
+Chat/owner: C, S2-Dev-C
+Branch: s2/pr-f-cycle-a-readiness
+Purpose: Cycle A readiness and evidence pack: intended-build confirmation and pinning; qualification bound to mapping version, reader build and settings hash; integration fixtures; the C23 evidence and independent queries; never starts a cycle
+Objects and files changed:
+  supabase/migrations/20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql
+    settings pipeline cycle.intended_reader_build (text, empty), cycle.evidence_readback_max (2000), cycle.evidence_detail_max (25)
+    tables pipeline.reader_build_confirmations, pipeline.mdg_cycle_proposals (cycle-a: Curtin v2, Sydney v5, ANU v3, Adelaide v4, Murdoch v1 included; UTS v5 held out), pipeline.mdg_evidence_packs (RLS on, service_role read only)
+    functions security.reader_build_confirm_v1, reader_build_intended_v1, mapping_qualification_bind_trg_v1 (trigger mapping_qualification_bind, before insert on uni_adapter_mapping_versions), mdg_cycle_c23_readback_v1, mdg_cycle_c23_evidence_v1, mdg_mapping_readiness_v1, mdg_cycle_guard_evidence_v1, mdg_cycle_a_evidence_pack_v1 (execute service_role only)
+    views pipeline.mapping_qualification_binding_v1, mdg_cycle_c23_receipts_v1, mdg_cycle_c23_sources_v1, mdg_cycle_admitted_rows_v1, mdg_cycle_c23_refresh_v1 (security_invoker, service_role only)
+  supabase/tests/s1623_cycle_a_readiness.sql (integration fixture), supabase/tests/s1623_c23_evidence_queries.sql (read-only queries)
+  scripts/ci/db-test.sh, .github/workflows/db-integration-test.yml (hand-started, rolled back)
+  tests/uat/cf-247-s1623-cycle-a-readiness-evidence-contract.spec.mjs (7 tests)
+Migration name: 20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql (md5 f8e851a2)
+Contracts or assumptions used: plan §3 (job states; refresh + read-back evidence; additive binding keys); PR-A reader_job_receipts_v1 complete = item rows equal items_total (as pushed, c3c52b2f); PR-B report.c23 written at admission (71401633); pre-checks: uni_adapter_mapping_qualify_v1 md5 39c453a5..., uni_adapter_mapping_save_v1 md5 373bdbf6... (read, not replaced); no function of A or B replaced or called
+Tests actually executed: the s1623 spec (7) and the guards s42, s57, s980, s120, s616, s69, s6 through a local stand-in for the test runner (Playwright and the frontend packages are not installable in this session); s32 except its one browser test; migration preflight; CI on dc731b9b (15 checks incl. build-and-smoke, test-evidence and 6 shards, security gates, dry-run gate); two live rolled-back rehearsals
+Observed test results: all executed tests passed; CI 15/15 green; rehearsals passed (probe: intended build none_confirmed; 6 proposals; ready false; 10 blockers; nine qualified or active mappings "not bound to a build")
+Concurrency and failure cases covered: confirm refuses a bad build, a build no finished job ran, an empty reason; a Settings change without confirmation is reported and not used; clearing the pin; one live confirmation at a time; a job with no recorded build binds nothing; binding is additive; guard and C23 kept apart; saved pack matches its sha256. These are in the integration fixture, which has NOT run yet (its workflow is dispatchable only once on main)
+Rollback/rehearsal evidence: runs 47339314632 (md5 c1d6173c) and 47346010559 (md5 f8e851a2), passed and rolled back; nothing kept. After merge no data is changed; new objects would be removed by a paste file if ever needed (no drop by migration)
+Deployed or merely implemented: implemented and rehearsed; not merged; not deployed
+Runtime-verified or still unproven: unproven at runtime (a rolled-back rehearsal is not runtime proof); after merge: live read-back and the integration fixture run
+Known unresolved issues: Cycle A not ready: no build confirmed; none of the five tested on d1e088d9900c (Sydney, ANU, Adelaide on 9ceffa9b193d; Curtin's job no build; Murdoch no tested job). The test register row was added by hand (the generator needs packages not installable here). The receipts view repeats PR-A's rule until PR-A is merged, then reads reader_job_receipts_v1 directly
+Production or activation changes: None
+Next permitted action: after PR-A, PR-B, PR-C, PR-D and PR-E are merged in order: rebase, re-run pre-checks against the merged objects, switch the receipts view to reader_job_receipts_v1, rehearse, reissue the s1623 record on that day's admin main; once committed (C35), merge on green, read back live, run db-integration-test.yml (s1623_cycle_a_readiness.sql). Platform Admin: confirm the intended build, then requalify the five on it
+```
