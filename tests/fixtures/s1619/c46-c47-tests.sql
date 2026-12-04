@@ -44,7 +44,10 @@ begin
   select array_agg(id) into e from (select ev.id from pipeline.evidence_artifacts ev where ev.storage_path is not null and ev.content_hash ~ '^[0-9a-f]{64}$' order by ev.id limit 3) s;
   insert into pipeline.reader_job_manifests (job_id, route, domains, reader_version, items, items_count, settings_json_sha256)
   values (j1, 'fields_v1', array['test'], 's1619-test', (select jsonb_agg(jsonb_build_object('evidence_id', x)) from unnest(e) x), 3, 's1619-test');
-  r := security.reader_job_open_v2(j1, 'not_a_route', 3, 's1619-test', 's1619-test', 's1619-test', 'C47 test');
+  -- refused by the kill switch, turned off only inside this rolled-back test (an unknown route cannot be stored: reader_jobs_route_check)
+  update pipeline.platform_toolset_settings set value = to_jsonb(0) where toolset_key = 'pipeline' and key = 'cloudflare_reader.on';
+  r := security.reader_job_open_v2(j1, 'fields_v1', 3, 's1619-test', 's1619-test', 's1619-test', 'C47 test');
+  update pipeline.platform_toolset_settings set value = to_jsonb(1) where toolset_key = 'pipeline' and key = 'cloudflare_reader.on';
   select to_jsonb(x) into rc from pipeline.reader_job_receipts_v1 x where x.job_id = j1;
   insert into s1619_t values (6, 'C47: a refused job has a complete terminal receipt with its items recorded refused', r->>'state' = 'refused'
     and (rc->>'complete')::boolean and (rc->>'recorded_refused')::int = 3 and (rc->>'results_ok')::int = 0 and (rc->>'recorded_missing')::int = 0,
