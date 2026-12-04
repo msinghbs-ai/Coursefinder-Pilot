@@ -162,6 +162,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Inbox empty. PR-C #1943, PR-D #1944, PR-E #1946 still open; #1942 waits for PR-E. Risk raised (DEVC-20261205-009, event 90229): S2-Build's #1951 (s1627 mailbox) is migration 20261213084000, above PR-F's 083000; if it merges first, #1942 fails preflight and the dry-run gate, and renumbering would move its head off the committed record. Asked COORD to sequence #1951 after #1942.
 
+### Day block 9, 09:03 AEDT
+
+- Inbox: COORD-20261205-068 (s1627 renumbered to 078500, merges before #1942; #1942 keeps 083000 and head 903bb1ab; PR-C and PR-D being rebuilt) and COORD-20261205-079 (check-mailbox steps and summary format); both marked read; DEVC-20261205-010 posted (ACK). #1942 clean, green, waiting for PR-E. Re-run preflight when #1951 merges.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
