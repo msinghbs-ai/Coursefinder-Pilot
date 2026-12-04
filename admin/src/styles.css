@@ -43,12 +43,12 @@ textarea { min-height:64px; resize:vertical }
 
 /* Shell: side navigation with the 12 screens */
 .shell { display:grid; grid-template-columns:250px minmax(0,1fr); min-height:100vh }
-.side { background:var(--brand-dark); color:#fff; padding:1rem .8rem; position:sticky; top:0; height:100vh; overflow-y:auto }
-.brand-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; padding:0 .4rem }
-.brand { display:grid; gap:.2rem } .brand img { width:168px; height:auto } .brand span { font-size:.78rem; opacity:.75 }
+.side { background:var(--brand-dark); color:#fff; padding:.75rem .7rem; position:sticky; top:0; height:100vh; overflow-y:auto }
+.brand-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:.6rem; padding:0 .4rem }
+.brand { display:grid; gap:.1rem } .brand img { width:140px; height:auto } .brand span { font-size:.78rem; opacity:.75 }
 .menu-btn { display:none; font:inherit; background:rgba(255,255,255,.12); color:#fff; border:0; border-radius:10px; min-height:44px; padding:0 1rem }
 .side nav { display:grid; gap:0 }
-.side a { color:#f0eeee; text-decoration:none; padding:.35rem .6rem; border-radius:8px; min-height:34px; display:flex; align-items:center; gap:.55rem; font-size:.9rem }
+.side a { color:#f0eeee; text-decoration:none; padding:.3rem .6rem; border-radius:8px; min-height:30px; display:flex; align-items:center; gap:.55rem; font-size:.9rem }
 .side a:hover { background:rgba(255,255,255,.07) }
 .side a[aria-current='page'] { background:rgba(255,255,255,.14); color:#fff; box-shadow:inset 3px 0 0 #CC2034 }
 .nav-section { display:grid; gap:.1rem; margin-bottom:.4rem }
@@ -134,3 +134,26 @@ pre { white-space:pre-wrap; word-break:break-word; background:#f7f8fb; border-ra
   table.grid td .clamp { max-width:none }
   .drawer { width:100vw; border-left:0 }
 }
+
+/* Simple menu (design v1.2): Frequent, then All screens on demand */
+.nav-row { display:flex; align-items:center; gap:.15rem }
+.nav-row > a { flex:1; min-width:0 }
+.nav-note { font-size:.68rem; opacity:.7; margin-left:auto }
+.pin { background:none; border:0; color:#c9c4c5; font-size:1rem; width:30px; min-height:30px; cursor:pointer; border-radius:8px; flex:none }
+.pin.on { color:#ff8b98 } .pin:hover:not(:disabled) { background:rgba(255,255,255,.08) } .pin:disabled { opacity:.35; cursor:not-allowed }
+.nav-all { display:flex; justify-content:space-between; align-items:center; width:100%; margin:.35rem 0 .2rem; padding:.35rem .6rem; min-height:32px;
+  font:inherit; font-size:.88rem; font-weight:600; color:#fff; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); border-radius:8px; cursor:pointer }
+.nav-all:hover { background:rgba(255,255,255,.14) }
+.nav-reset { background:none; border:0; color:#c9c4c5; font:inherit; font-size:.78rem; text-decoration:underline; padding:.4rem .6rem; cursor:pointer }
+@media (max-width:760px) { .pin { width:44px; min-height:44px } .nav-all { min-height:44px } }
+
+/* Folding groups (one open at a time) so the menu needs no scroll bar */
+.nav-group { margin-bottom:.05rem }
+.nav-group-head { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:28px; padding:.2rem .6rem;
+  font:inherit; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:#d9d5d6; background:none; border:0; border-radius:8px; cursor:pointer }
+.nav-group-head:hover { background:rgba(255,255,255,.07) }
+.nav-group.open > .nav-group-head { color:#fff }
+.nav-count { display:inline-flex; gap:.4rem; align-items:center; letter-spacing:0; opacity:.8 }
+.nav-here { color:#ff8b98; font-size:.6rem }
+.nav-group-body { display:grid; gap:0; padding-bottom:.2rem }
+@media (max-width:760px) { .nav-group-head { min-height:44px; font-size:.78rem } }

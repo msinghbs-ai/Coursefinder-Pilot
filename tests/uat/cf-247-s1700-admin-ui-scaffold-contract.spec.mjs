@@ -69,6 +69,41 @@ test('design v1.1: the catalogue, the control plane, the Portal and access are r
   for (const id of ['users', 'sign-in', 'portal-settings', 'branches']) expect(SCREENS.find((s) => s.id === id).minRank, id).toBe(6)
 })
 
+test('simple menu (design v1.2): a short Frequent list per role, All screens on demand, folding sections one at a time, pins kept to screens the role may open', async () => {
+  const { SCREENS } = await import('../../admin/src/lib/screens.js')
+  const { frequentScreens, togglePin, FREQUENT_DEFAULT, FREQUENT_MAX, FREQUENT_DEFAULT_MAX } = await import('../../admin/src/lib/nav.js')
+  const { canSee } = await import('../../admin/src/lib/access.js')
+  const visibleFor = (rank) => SCREENS.filter((s) => canSee({ allowed: true, rank }, s.minRank))
+  for (const id of FREQUENT_DEFAULT) expect(SCREENS.map((s) => s.id), id).toContain(id)
+  expect(frequentScreens(visibleFor(6), [], null).map((s) => s.id)).toEqual(['home', 'courses', 'providers', 'scholarships', 'layer4', 'mappings', 'jobs', 'users'])
+  expect(frequentScreens(visibleFor(5), [], null).map((s) => s.id)).toEqual(['home', 'courses', 'providers', 'scholarships', 'layer4', 'mappings', 'jobs'])
+  expect(frequentScreens(visibleFor(3), [], null).map((s) => s.id)).toEqual(['home', 'courses', 'providers', 'scholarships', 'layer4'])
+  for (const r of [3, 4, 5, 6]) expect(frequentScreens(visibleFor(r), [], null).length).toBeLessThanOrEqual(FREQUENT_DEFAULT_MAX)
+  // the screen open now is shown even when it is not frequent
+  expect(frequentScreens(visibleFor(6), [], 'sign-in').at(-1)).toMatchObject({ id: 'sign-in', current: true })
+  // a pin for a screen the role cannot open never shows
+  expect(frequentScreens(visibleFor(3), ['users', 'courses'], null).map((s) => s.id)).toEqual(['courses'])
+  // pinning starts from the role default, adds at the end, stops at the maximum, and unpins
+  const v6 = visibleFor(6)
+  const p1 = togglePin([], 'evidence', v6)
+  expect(p1.length).toBe(FREQUENT_DEFAULT_MAX + 1)
+  expect(p1.at(-1)).toBe('evidence')
+  let full = p1
+  for (const id of ['sources', 'consumers', 'branches']) full = togglePin(full, id, v6)
+  expect(full.length).toBe(FREQUENT_MAX)
+  const p2 = togglePin(togglePin([], 'jobs', v6), 'evidence', v6)
+  expect(p2.at(-1)).toBe('evidence')
+  expect(togglePin(p2, 'evidence', v6)).not.toContain('evidence')
+  // folding: one group open at a time; clicking the open group closes it
+  const { openGroup, FREQUENT_GROUP } = await import('../../admin/src/lib/nav.js')
+  expect(openGroup(FREQUENT_GROUP, 'Catalogue')).toBe('Catalogue')
+  expect(openGroup('Catalogue', 'Catalogue')).toBe('')
+  const menu = read('admin/src/components/NavMenu.jsx')
+  expect(menu).toContain('nav-group-head')
+  expect(menu).toContain('All screens')
+  expect(menu).toContain('aria-expanded')
+})
+
 test('the new Admin carries the Study Square brand from the Portal setting, not a new one', () => {
   for (const f of ['admin/public/brand/study-square-logo.png', 'admin/public/brand/study-square-logo-light.png', 'admin/public/brand/study-square-mark.png']) expect(fs.existsSync(f), f).toBe(true)
   const css = read('admin/src/styles.css')
