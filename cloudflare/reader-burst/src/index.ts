@@ -23,6 +23,22 @@ const DELIVERY_TRIES = 20;    // fixed (s1586): a result callback is retried thi
 const READY_TRIES = 30;       // fixed: readiness polls after start (each 1 s), a start guard, not an operational value
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const refuse = (code: number, error: string, rid = "") => Response.json({ ok: false, error, request_id: rid }, { status: code });
+// s1600 (Platform Admin 4 Dec 2026 10:51, item 0): a page can carry a NUL character (La Trobe prints one after "Learning mode"). The platform's
+// jsonb store refuses "\u0000", so the result callback answered 500 and the item was retried 20 times, 5 s apart, before it was reported lost: the
+// "fixed 2 minute" gaps of job be13cf0f (59 La Trobe items, 1,180 refused callbacks). Every string of a result is cleaned before it is sent:
+// NUL and unpaired UTF-16 surrogates are removed. Nothing else in the text changes.
+export function cleanText(v: unknown): unknown {
+  if (typeof v === "string") return v.replace(/\u0000/g, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+  if (Array.isArray(v)) return v.map(cleanText);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [cleanText(k) as string, cleanText(x)]));
+  return v;
+}
+// s1600 (item 0): a job may pin the reader build it was qualified on. The submit's reader version carries it after "@" (for example
+// "fields-v1@f04bad379a1b"); a gateway running another build refuses the job (BUILD_MISMATCH) before any item is read.
+export function pinnedBuild(readerVersion: unknown): string | null {
+  const m = String(readerVersion || "").match(/@([0-9a-f]{12})$/);
+  return m ? m[1] : null;
+}
 
 async function hmac(key: string, msg: string): Promise<string> {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -130,6 +146,8 @@ export class ReaderContainer extends DurableObject<Env> {
     const known = this.ctx.storage.sql.exec("select state from jobs where id = ?", m.job_id).toArray();
     if (known.length) return Response.json({ ok: true, job_id: m.job_id, state: known[0].state, repeat: true });  // idempotent per job id
     if (this.ctx.storage.sql.exec("select 1 from jobs where state = 'running'").toArray().length) return refuse(409, "SLOT_BUSY", rid);
+    const pin = pinnedBuild(m.reader_version);
+    if (pin && pin !== String(this.env.READER_BUILD || "")) return refuse(409, "BUILD_MISMATCH", rid);  // s1600: the job runs only on the build it pins
     this.ctx.storage.sql.exec("insert into jobs (id, manifest, state, started) values (?, ?, 'running', ?)", m.job_id, JSON.stringify(m), Date.now());
     m.items.forEach((_: unknown, i: number) => this.ctx.storage.sql.exec("insert into items (job, idx, state) values (?, ?, 'due')", m.job_id, i));
     await this.ctx.storage.setAlarm(Date.now() + 100);
@@ -210,7 +228,7 @@ export class ReaderContainer extends DurableObject<Env> {
       for (const d of due) {
         if (Date.now() - t0 > chunk) break;
         const it = m.items[d.idx];
-        const res = await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) }));
+        const res = cleanText(await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) })));
         // s1586: durable acknowledgement. The item is checkpointed only when the platform's answer names it as held; a refused or lost callback
         // leaves it due and the chunk is retried 5 s later (the platform records a resent item once). A job the platform no longer runs stops here.
         let ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
@@ -222,6 +240,8 @@ export class ReaderContainer extends DurableObject<Env> {
           this.ctx.storage.sql.exec("update items set state = 'done' where job = ? and idx = ?", j.id, d.idx);  // checkpoint after every acknowledged item
         } else {
           this.ctx.storage.sql.exec("update items set tries = tries + 1, state = case when tries + 1 >= ? then 'lost' else 'due' end where job = ? and idx = ?", DELIVERY_TRIES, j.id, d.idx);
+          // s1600: a lost item is reported as failed (DELIVERY_LOST, no output), so the job's failed count shows it; best effort
+          if (d.tries + 1 >= DELIVERY_TRIES) await this.callback("results", j.id, { results: [{ evidence_id: it.evidence_id, status: "failed", error: "DELIVERY_LOST", wall_ms: 0, ...this.ident(it) }] }).catch(() => null);
           throw new Error("DELIVERY_RETRY");  // to the retry below: the next chunk starts in 5 s
         }
       }

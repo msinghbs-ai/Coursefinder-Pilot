@@ -10,7 +10,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "ondemand-reader-callback-v1.3.0";  // v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.4.0";  // v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -18,6 +18,15 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 async function hmac(key: string, msg: string) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+// s1600 (Platform Admin 4 Dec 2026 10:51, item 0): the jsonb store refuses "\u0000" (La Trobe pages print a NUL after "Learning mode"), which made
+// every result callback for such an item answer 500 until the container gave the item up 20 tries later. Results are cleaned here too, so a
+// container build without the gateway's own cleaning is safe; a batch the store still refuses is recorded item by item, a refused item as failed.
+export function cleanText(v: unknown): unknown {
+  if (typeof v === "string") return v.replace(/\u0000/g, "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
+  if (Array.isArray(v)) return v.map(cleanText);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [cleanText(k) as string, cleanText(x)]));
+  return v;
 }
 export function safeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
@@ -94,7 +103,23 @@ Deno.serve(async (req) => {
     if (hex(await crypto.subtle.digest("SHA-256", raw)) !== bodySha) return j({ error: "BODY_HASH" }, 400);
     if (!safeEqual(await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n")), sig)) return j({ error: "UNAUTHORISED" }, 401);
     const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
-    if (b.action === "results") { const { data, error } = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: b.results || [] }); return error ? j({ error: "RESULTS" }, 500) : j(data) }
+    if (b.action === "results") {
+      const results = cleanText(b.results || []) as any[];
+      const { data, error } = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: results });
+      if (!error) return j(data);
+      if (!String(error.code || "").startsWith("22") || !Array.isArray(results) || !results.length) return j({ error: "RESULTS" }, 500);
+      // s1600: a data error (class 22) is the content, not the platform: each item is recorded alone and one the store still refuses is
+      // recorded as failed (UNSTORABLE_OUTPUT, no output), so the container moves on instead of retrying it
+      const acked: string[] = []; let last: any = null;
+      for (const r of results) {
+        let a = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: [r] });
+        if (a.error && String(a.error.code || "").startsWith("22")) a = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: [{ evidence_id: r?.evidence_id,
+          status: "failed", error: "UNSTORABLE_OUTPUT", wall_ms: Number(r?.wall_ms) || 0, sha256: r?.sha256, reader_build: r?.reader_build }] });
+        if (a.error) return j({ error: "RESULTS" }, 500);
+        last = a.data; if (Array.isArray(a.data?.acked)) acked.push(...a.data.acked);
+      }
+      return j({ ...(last || {}), ok: true, acked });
+    }
     if (b.action === "heartbeat") { const { data, error } = await c.rpc("svc_reader_job_heartbeat_v1", { p_job: job }); return error ? j({ error: "HEARTBEAT" }, 500) : j(data) }
     if (b.action === "finish") {
       const { data, error } = await c.rpc("svc_reader_job_finish_v1", { p_job: job, p_ok: !!b.ok, p_wall_ms: Number(b.wall_ms) || 0, p_physical_stopped: b.physical_stopped !== false });
