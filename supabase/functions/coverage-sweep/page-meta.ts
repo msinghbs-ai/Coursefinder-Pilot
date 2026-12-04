@@ -16,12 +16,18 @@ export type PageMeta = {
   links: { href: string; text: string; offset: number }[]
   links_total: number
   host: string | null
+  headings: { text: string; level: number }[]  // s1603: h1-h3 in page order, the same list description-v1 returns
 }
 
 const ENT: Record<string, string> = { nbsp: " ", amp: "&", quot: '"', "#39": "'", apos: "'", lt: "<", gt: ">", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘" }
 const dec = (s: string) => s.replace(/&(#?[a-z0-9]+);/gi, (m, e: string) => ENT[e.toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCodePoint(Number(e.slice(1))) : /^#x[0-9a-f]+$/i.test(e) ? String.fromCodePoint(parseInt(e.slice(2), 16)) : m))
 const flat = (s: string) => dec(s.replace(/<[^>]+>/g, " ")).replace(/[\s ]+/g, " ").trim()
 export const DEFAULT_CODES: CodePattern[] = [{ kind: "cricos", re: "(?<![0-9A-Za-z.,])([0-9]{6}[A-Z])(?![0-9A-Za-z])" }]
+// s1603: one heading list for page-meta-v1 and description-v1 (Queen's programme names sit in h2 and h3)
+export function headingList(raw: string): { text: string; level: number }[] {
+  const page = String(raw || "").replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
+  return [...page.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((x) => ({ text: flat(x[2]).replace(/\u0000/g, ""), level: Number(x[1]) })).filter((x) => x.text)
+}
 const MAX_LINKS = 500  // fixed: links returned per page (the total is reported)
 
 export function hostOf(u: string | null | undefined): string | null {
@@ -41,7 +47,7 @@ export function readPageMeta(raw: string, pageUrl: string | null | undefined, m:
   const codes: PageMeta["codes"] = [], seen = new Set<string>()
   for (const p of pats) {
     let re: RegExp
-    try { re = new RegExp(p.re, "g") } catch { return { reader: PAGE_META_V1, title: null, h1: [], codes: [], codes_status: "bad_pattern", links: [], links_total: 0, host } }
+    try { re = new RegExp(p.re, "g") } catch { return { reader: PAGE_META_V1, title: null, h1: [], codes: [], codes_status: "bad_pattern", links: [], links_total: 0, host, headings: headingList(page) } }
     for (const x of visible.matchAll(re)) {
       const code = (x[1] ?? x[0]).trim()
       if (!code || seen.has(`${p.kind}|${code}`)) continue
@@ -62,5 +68,5 @@ export function readPageMeta(raw: string, pageUrl: string | null | undefined, m:
     seenHref.add(abs); total++
     if (links.length < MAX_LINKS) links.push({ href: abs, text: flat(a[2]).slice(0, 160), offset: a.index! })
   }
-  return { reader: PAGE_META_V1, title: t ? { text: flat(t[1]), offset: t.index! } : null, h1, codes, codes_status: codes.length ? "read" : "no_code", links, links_total: total, host }
+  return { reader: PAGE_META_V1, title: t ? { text: flat(t[1]), offset: t.index! } : null, h1, codes, codes_status: codes.length ? "read" : "no_code", links, links_total: total, host, headings: headingList(page) }
 }
