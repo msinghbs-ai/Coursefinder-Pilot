@@ -10,7 +10,7 @@ const wf = fs.readFileSync('.github/workflows/fee-schedule-run.yml', 'utf8')
 const { htmlRows } = await import('data:text/javascript;base64,' + Buffer.from(transformSync(fs.readFileSync('supabase/functions/fee-schedule-etl/html-rows.ts', 'utf8'), { loader: 'ts', format: 'esm' }).code).toString('base64'))
 
 test('only the two scoped HTML schedules are registered, each read only from the table its header rule names', () => {
-  expect(w).toContain('const VERSION = "fee-schedule-etl-v0.9.7";')
+  expect(w).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.([7-9]|[1-9][0-9])";/)  // v0.9.7 or later (s1602: v0.9.8)
   expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8').match(/, 'html', '/g)).toHaveLength(2)  // s1570: the register rows
   expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8')).toContain("'html', '\\bCRICOS\\b.*\\bFee\\b', true, null, false")  // s1570: une_2027 is a register row
   expect(fs.readFileSync('supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql', 'utf8')).toContain("('tafeqld_he_2027', '03020E',")

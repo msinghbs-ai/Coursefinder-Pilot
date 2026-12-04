@@ -8,7 +8,7 @@ const SQL = fs.readFileSync('supabase/migrations/20261210111000_cf247_s1510_fee_
 const cap = W.slice(W.indexOf('if (mode === "capture") {'), W.indexOf('if (mode === "dry_run" || mode === "apply") {'))
 
 test('s1510: capture reads once, respects robots.txt, never spends and never writes fees', () => {
-  expect(W).toContain('const VERSION = "fee-schedule-etl-v0.9.7";')
+  expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.([7-9]|[1-9][0-9])";/)  // v0.9.7 or later (s1602: v0.9.8)
   expect(cap).toContain('if (robotsDisallows(rb, su.pathname + su.search)) throw Error("robots.txt disallows the schedule; nothing captured");')
   expect(cap).not.toMatch(/fcClient|svc_fc_spend|firecrawl/i)
   expect(cap).not.toMatch(/svc_fee_schedule_apply|svc_fee_schedule_preview/)
