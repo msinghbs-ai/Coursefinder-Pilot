@@ -13,7 +13,7 @@ test('the live definition is checked first and the signature is kept', () => {
 })
 
 test('the latest fee year wins, annual and indicative-annual alike; exact before indicative within a year', () => {
-  expect(M).toContain("where o->>'basis' in ('annual', 'indicative_annual')")
+  expect(M).toContain("where o->>'basis' in ('annual', 'indicative_annual', 'current indicative annual international tuition') and")
   expect(M).toContain("order by case when o->>'fee_year' ~ '^[0-9]{4}$' then (o->>'fee_year')::int end desc nulls last,")
   expect(M).toContain("case when o->>'basis' = 'annual' then 0 else 1 end,")
   // no preference for the current calendar year any more

@@ -5,7 +5,9 @@
 --   api.website_v2_latest_fee) and Zoho (v3 export, tuition.year from the same item) take the option with the latest fee_year.
 --   Now: among the course's yearly options (basis annual or indicative_annual, amount above zero), the latest fee_year is shown; an earlier year
 --   only when no later one is held, and the card names its year (portal/src primaryFeeNote). Within one year an exact yearly fee comes before an
---   indicative one, then the most recently checked. The basis returned is the option's own. Nothing else changes; the consumer APIs are untouched.
+--   indicative one, then the most recently checked. The older label 'current indicative annual international tuition' counts as indicative_annual
+--   (as the website reads it). Whole-course totals stay out of the yearly card (they show as the course total). Nothing else changes; the consumer
+--   APIs are untouched.
 -- Replaces: portal.primary_fee_v1(jsonb,numeric,text) (md5 deaac05f…), whole function, same signature, after a live pre-check.
 -- Retires: preferring the current calendar year over a later fee year on portal cards; leaving indicative yearly fees out of the portal's fee.
 -- No cron, job or setting. Nothing dropped or deleted.
@@ -24,9 +26,10 @@ create or replace function portal.primary_fee_v1(p_options jsonb, p_amount numer
 as $function$
   select coalesce(
     (select jsonb_build_object('per_year', (o->>'amount')::numeric, 'amount', (o->>'amount')::numeric, 'currency', coalesce(o->>'currency', p_currency),
-                               'year', case when o->>'fee_year' ~ '^[0-9]{4}$' then (o->>'fee_year')::int end, 'basis', o->>'basis')
+                               'year', case when o->>'fee_year' ~ '^[0-9]{4}$' then (o->>'fee_year')::int end,
+                               'basis', case when o->>'basis' = 'annual' then 'annual' else 'indicative_annual' end)
        from jsonb_array_elements(case when jsonb_typeof(p_options) = 'array' then p_options else '[]'::jsonb end) o
-      where o->>'basis' in ('annual', 'indicative_annual') and (o->>'amount') ~ '^[0-9]+(\.[0-9]+)?$' and (o->>'amount')::numeric > 0
+      where o->>'basis' in ('annual', 'indicative_annual', 'current indicative annual international tuition') and (o->>'amount') ~ '^[0-9]+(\.[0-9]+)?$' and (o->>'amount')::numeric > 0
       -- s1624: the latest fee year first (as the website and Zoho choose it); within a year an exact yearly fee, then the most recently checked
       order by case when o->>'fee_year' ~ '^[0-9]{4}$' then (o->>'fee_year')::int end desc nulls last,
                case when o->>'basis' = 'annual' then 0 else 1 end,
