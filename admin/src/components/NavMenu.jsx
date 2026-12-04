@@ -1,13 +1,15 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { SECTIONS } from '../lib/screens.js'
-import { frequentScreens, togglePin, readNav, writeNav, openGroup, FREQUENT_MAX, FREQUENT_GROUP } from '../lib/nav.js'
+import { frequentScreens, togglePin, openGroup, FREQUENT_MAX, FREQUENT_GROUP } from '../lib/nav.js'
+import { usePrefs } from './Prefs.jsx'
 
 // Simple menu (design v1.2, Platform Admin 4 Dec 11:40 and 11:42): "Frequent" (the person's pins, else their role's default) and
 // "All screens", which shows every section the role may open. Each group (Frequent and every section) folds on its own, and only one
 // group is open at a time, so the menu fits the window with no scroll bar. Showing All screens folds Frequent; hiding it reopens Frequent. A star pins or unpins a screen.
-export default function NavMenu({ visible, currentId, userId, onNavigate }) {
-  const [nav, setNav] = useState(() => readNav(userId))
-  const save = next => { setNav(next); writeNav(userId, next) }
+export default function NavMenu({ visible, currentId, onNavigate }) {
+  const { prefs, update } = usePrefs()
+  const nav = prefs.nav
+  const save = next => update({ nav: next }) // remembered per person (Prefs.jsx)
   const frequent = frequentScreens(visible, nav.pins, currentId)
   const pinnedIds = new Set(frequentScreens(visible, nav.pins, null).map(s => s.id))
   const full = pinnedIds.size >= FREQUENT_MAX

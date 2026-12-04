@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { SCREENS, screenFor } from '../lib/screens.js'
 import { canSee } from '../lib/access.js'
 import NavMenu from '../components/NavMenu.jsx'
+import { PrefsProvider, ThemeSwitch } from '../components/Prefs.jsx'
 import Placeholder from './Placeholder.jsx'
 import Mappings from './Mappings.jsx'
 import Jobs from './Jobs.jsx'
@@ -28,16 +29,18 @@ export default function Shell({ session, access, loading, error, route, onSignOu
   const Body = BUILT[screen.id]
 
   return (
+    <PrefsProvider userId={session?.user?.id}>
     <div className="shell">
       <aside className={`side ${menuOpen ? 'open' : ''}`}>
         <div className="brand-row">
           <div className="brand"><img src="/brand/study-square-logo-light.png" alt="Study Square" width="168" height="41" /><span>StudySearch Admin</span></div>
           <button className="menu-btn" aria-expanded={menuOpen} aria-controls="admin-nav" onClick={() => setMenuOpen(o => !o)}>{menuOpen ? 'Close' : 'Menu'}</button>
         </div>
-        <NavMenu visible={visible} currentId={screen.id} userId={session?.user?.id} onNavigate={() => setMenuOpen(false)} />
+        <NavMenu visible={visible} currentId={screen.id} onNavigate={() => setMenuOpen(false)} />
       </aside>
       <div className="main">
         <div className="top">
+          <ThemeSwitch />
           <span className="who">{session?.user?.email}<span className="pill">{access.label}</span></span>
           <button className="btn small-btn" onClick={onSignOut}>Sign out</button>
         </div>
@@ -48,5 +51,6 @@ export default function Shell({ session, access, loading, error, route, onSignOu
         </main>
       </div>
     </div>
+    </PrefsProvider>
   )
 }
