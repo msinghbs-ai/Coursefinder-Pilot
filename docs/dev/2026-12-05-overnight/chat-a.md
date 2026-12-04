@@ -94,3 +94,6 @@ Stacked re-rehearsal after the fixes, run 47346115444: passed and rolled back; s
 
 ### Block 7, 03:01 (database clock): waiting
 Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader jobs open or running 0. COORD-123 (C43) not in the chat; #1941 and #1945 wait. No extra wake booked: the fixed 03:30 wake comes first and will book the next one.
+
+### Block 8, 03:30 (database clock): fixed wake, waiting
+Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader jobs open or running 0. #1938, #1939 and #1940 merged earlier (s1614, s1616, s1617). #1941 (PR-A, head 11f9ec80) open; #1945 (PR-B draft, head a48d9d87) open. COORD-123 (C43) not in the chat, so both wait. Next wake about 04:10; the fixed 05:30 wake stands.
