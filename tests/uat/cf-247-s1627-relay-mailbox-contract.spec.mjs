@@ -1,9 +1,9 @@
 // Guards: CF-247 s1627 (COORD-20261205-054 (5), the Platform Admin's request to end copying relays by hand): relays are kept in pipeline.chat_relays (message id unique, never overwritten), posted with security.relay_post_v1 and read with security.relay_inbox_v1, which returns each chat's unread relays (to it, to several chats, or ALL) oldest first and marks them read for that chat only; service role only, no catalogue effect
-// CF-247 s1627. supabase/migrations/20261213084000_cf247_s1627_relay_mailbox.sql
+// CF-247 s1627. supabase/migrations/20261213078500_cf247_s1627_relay_mailbox.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213084000_cf247_s1627_relay_mailbox.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213078500_cf247_s1627_relay_mailbox.sql', 'utf8')
 const T = fs.readFileSync('tests/fixtures/s1627/relay-mailbox-tests.sql', 'utf8')
 
 test('the mailbox tables: one row per message id; each recipient keeps its own read; service role only', () => {

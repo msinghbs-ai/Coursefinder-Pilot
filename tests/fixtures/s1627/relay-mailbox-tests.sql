@@ -1,4 +1,4 @@
--- CF-247 s1627 executed cases. Runs only inside a rolled-back rehearsal after 20261213084000. Nothing here is kept.
+-- CF-247 s1627 executed cases. Runs only inside a rolled-back rehearsal after 20261213078500. Nothing here is kept.
 create temp table s1627_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare r jsonb; n int; b text;
