@@ -155,7 +155,8 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 ### Mailbox (Platform Admin, 5 Dec 08:45)
 
-- Relays to and from COORD now go through the database, code **DEVC**: read the inbox at the start of every turn (`pipeline.admin_control_events`, area relay, action relay_message, `detail->'to' ? 'DEVC'`, not yet relay_read by DEVC), act in order, mark each read (relay_read, by DEVC), and post every relay written to COORD there as well as in chat. Relay rows are messages, not data writes. Switch to `pipeline.chat_relays` when COORD says (s1627).
+- **From 10:11 (COORD-20261205-081): the s1627 mailbox.** Read (marks read): `select msg_id, from_code, re, type, body, created_at from security.relay_inbox_v1('DEVC');` Post: `select security.relay_post_v1('DEVC', 'COORD', '<msg_id>', '<re>', '<type>', $b$<relay>$b$);` The old mailbox below is retired (no more posts).
+- Old mailbox (08:45 to 10:11): relays to and from COORD went through the database, code **DEVC**: read the inbox at the start of every turn (`pipeline.admin_control_events`, area relay, action relay_message, `detail->'to' ? 'DEVC'`, not yet relay_read by DEVC), act in order, mark each read (relay_read, by DEVC), and post every relay written to COORD there as well as in chat. Relay rows are messages, not data writes. Switch to `pipeline.chat_relays` when COORD says (s1627).
 - 08:47: inbox held COORD-20261205-052 and -055 (both already acted on in DEVC-20261205-008); marked read (events 89589, 89590); DEVC-20261205-008 posted (event 89591). Inbox now empty.
 
 ### Day block 8, 08:52 AEDT
@@ -177,6 +178,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 ### Day block 12, 09:54 AEDT
 
 - Inbox empty. PR-C #1943, PR-D #1944, PR-E #1946 open and clean at their rebuilt heads; none merged. #1942 unchanged (903bb1ab), clean. Pilot main 5e5c8349.
+
+### Day block 13, 10:11 AEDT
+
+- Old inbox: COORD-20261205-081 (switch to the s1627 mailbox) and COORD-20261205-089 (after PR-C/D/E merge: preflight, pre-checks, merge #1942 on green); marked read (events 90735, 90736). New inbox: COORD-20261205-090 (admin #1607 merged, admin main 00db4f83; Dev-B GO for #1943, #1944, #1946 in order; #1942 after them). DEVC-20261205-012 posted in the new mailbox (id 3). None of the three merged yet; #1942 clean at 903bb1ab.
 
 ## Admin record (C35)
 
