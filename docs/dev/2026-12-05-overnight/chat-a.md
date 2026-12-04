@@ -10,9 +10,9 @@ Head `20261213074000`. results 72fdc7e7, finish 8da15c2c, admit c3632c6b, step 1
 
 | # | Item | Spec / migration | PR | Head | State |
 |---|---|---|---|---|---|
-| 0 | One-page capture (v3: ref.languages created before the seed, RLS on, service_role only) | s1614 / 20261213075000 md5 e923b1b1 | #1938 | aa330d7d480b | ready to merge once its admin record is committed (C35) |
-| 1 | T2: a stored page finds its university; entity_id backfill | s1616 / 20261213076000 md5 86dc7e89 | #1939 | 13d20695dbfd | ready to merge after #1938, once its record is committed |
-| 2 | page_meta_v1 body option (container build is a candidate only; PR-F decides) | s1617 / no migration | #1940 | bdfa36bc2aaa | ready to merge once its record is committed |
+| 0 | One-page capture (v3: ref.languages created before the seed, RLS on, service_role only) | s1614 / 20261213075000 md5 e923b1b1 | #1938 | aa330d7d480b | MERGED 23:56:53 (2640b2f1); live read-back passed |
+| 1 | T2: a stored page finds its university; entity_id backfill | s1616 / 20261213076000 md5 86dc7e89 | #1939 | 13d20695dbfd | MERGED 00:00:25 (34960754); live read-back passed |
+| 2 | page_meta_v1 body option (container build is a candidate only; PR-F decides) | s1617 / no migration | #1940 | bdfa36bc2aaa | MERGED 00:04:05 (48e5ef9b); container NOT redeployed (candidate only, PR-F) |
 | 3 | PR-A reader job integrity | s1618 / 20261213077000 | | | building |
 | 4 | PR-B controller completion and recovery | s1619 / 20261213078000 | | | queued |
 
@@ -31,3 +31,20 @@ s1614, s1616, PR-A and PR-B deploy only when no reader job is open or running. A
 - Baselines match. Fresh PRs: #1938 (s1614, branch holds v3, md5 e923b1b1; rehearsed on this exact commit, run 47322129042), #1939 (s1616), #1940 (s1617). Admin records reissued with the new numbers.
 - Plan file `v72-dev-plan-overnight-2026-12-04.md` and the lessons file were not reachable from this session (not attached, not in either repo); §1 to §9 asked of COORD.
 - Next: PR-A, starting from how items_done and items_failed are counted in the code.
+
+### Merges, 23:56 to 00:05 (database clock)
+
+COORD-20261205-001: admin records for #1938 to #1940 committed (b0c75ce). Each merge checked first: CI green on its head, mergeable clean, no reader job open or running, live md5 of each replaced function equal to its pre-check.
+- #1938 s1614 merged 23:56:53. Read back 23:58: head 20261213075000, applied md5 e923b1b1; capture c36eb457; page writer 221f9e75; ref.languages 191, RLS on, 0 policies, ACL postgres and service_role only; ondemand_crawls.page_url and page_read present; edge ondemand-crawl version 7, VERSION ondemand-crawl-v1.1.0, index.ts and page.ts byte-identical to main.
+- #1939 s1616 merged 00:00:25. Read back 00:02: head 20261213076000, applied md5 86dc7e89; items 3625e58f; submit 24176f20; resolver 28f401aa; evidence_entity_backfills 22,727 rows; bound pages still entity_id null 1,039. (The backfill ran inside the migration, every row recorded with before and after, reversible from that table.)
+- #1940 s1617 merged 00:04:05; Deploy on merge success. page-meta.ts on main md5 16c49bc5. The reader container was not redeployed: the build is a candidate only until PR-F decides.
+- No pilot job was open or running at any check (00:04:49: 0).
+
+### PR-A claim fencing (C43)
+
+The container's callbacks carry only the job id (headers x-ss-job, x-ss-ts, body sha, HMAC signature); no claim id or generation. Fencing on claim and generation therefore needs the container to carry the claim it was dispatched with, the callback edge function to pass it, and svc_reader_job_results_v1/heartbeat/finish to compare it with the live claim. Waiting for COORD-123's C43 text before building it.
+
+### Block 2 (wake 00:19)
+
+- If COORD-123 is in the chat: build C43 on s2-s1618-reader-job-integrity (container, ondemand-reader-callback, the three svc functions), re-rehearse, regenerate the s1618 record on b0c75ce.
+- Otherwise build PR-B s1619 (078000) on top of s2-s1618-reader-job-integrity: the four C23 criteria in mdg_cycle_admit_v1 (HELD:INCOMPLETE_RECEIPT using reader_job_receipts_v1; source outcome per cohort key; acknowledged refresh revision per admitted course; read-back and HELD:WRONG_WRITE already there), a per-job stop route, bounded automatic restart of silent jobs (a G2 setting, catalogued job).
