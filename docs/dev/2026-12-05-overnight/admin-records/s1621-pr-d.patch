@@ -1,0 +1,135 @@
+From 7f360df2a0517064c942d66ac1995330e9577b21 Mon Sep 17 00:00:00 2001
+From: "S2-Dev-B (Claude)" <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 00:20:25 +1100
+Subject: [PATCH] s1621: validator recovery and qualification harness (design,
+ register, record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDoEDtyUMBADmTFQBKz
+---
+ docs/CURRENT-STATE.md                                 | 11 +++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md      |  1 +
+ docs/platform/TEST-REGISTER.md                        |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md          | 11 +++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md              | 11 +++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md | 11 +++++++++++
+ 6 files changed, 49 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 2a8c6394..79d6a6d1 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7639,3 +7639,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
+ - **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
++
++### S2-Dev-B record, 5 Dec 2026 00:14 AEDT, database clock (s1621; COORD-20261204-120 PR-D; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1944 (head `b40eb73f`), migration `20261213081000` (md5 124169ea, rehearsed with s1620 in one rolled-back transaction: run 47341641974). Merges after Pilot #1943 (s1620) is merged, deployed and read back, and after the plan §2/§3 check.
++- **What changes:** the s1620 validator gets recorded runs (`security.pilot_write_validator_run_v1(kind, limit)`, kinds batch, recheck and qualify, in `pipeline.pilot_write_validator_runs`, refusals included) with recovery invariants: R1 one run at a time, a second refused at once (`RUN_IN_PROGRESS`) and never queued; R2 a run and its outcomes commit together; R3 every outcome written in a run carries its run id; R4 reconciled from the outcome rows (no receipt twice; batch outcomes equal validated plus errors), else kept unreconciled; R5 batch and recheck need a passing qualification of the validator as it is now (md5 of its functions, targets and routes; `validator.require_qualification` 1). A pass permits runs and switches nothing on. Recheck validates invalid outcomes again after `validator.recheck_minutes` (60), so a lane's own repair shows as recovered; it writes no data table.
++- **Qualification:** `security.pilot_write_validator_qualify_v1()` runs 23 fixture cases (every state and reason, evidence checks, refusals, append-only) in a sub-transaction that is always rolled back; it writes only synthetic receipts (area `validator_qualification`) and its own fixture table, never a catalogue row, manual lock, review item or evidence row. Results are kept in `pipeline.pilot_write_validator_qualifications`. The manual-lock case has no fixture (this lane does not write `manual_locks`).
++- **Concurrency:** `scripts/ci/validator-concurrency.sh`, started by hand from `.github/workflows/pilot-write-validator-harness.yml` after deploy, in rolled-back sessions only: a second run is refused without waiting; two validations of one receipt serialise.
++- **Rehearsal:** batch with no qualification refused (NOT_QUALIFIED); qualify 23 of 23 passed (md5 132356d2), nothing kept; batch 1,240 validated and reconciled; recheck 0, reconciled; a second batch 0 (inside the re-validation window).
++- **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
++- **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
++- **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index c5bcf713..cc48e47d 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 00:14 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests) built and rehearsed with s1620 (migration md5 124169ea), Pilot #1944 held for this record (C35), after #1943 and the plan §2/§3 check.
+ - 5 Dec 2026 00:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation) built and rehearsed (migration md5 8b39a02a), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index a57b2553..aec350b7 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1314 | 5765 | 5760 | 5 |
++| Regression guards (one decision or change each) | 1315 | 5774 | 5769 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1370** | **5933** | **5798** | **135** |
++| **Total** | **1371** | **5942** | **5807** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5798 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5807 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -736,6 +736,7 @@ Local suite (`--grep-invert @deployed`): 5798 tests, one run each (desktop; phon
+ | cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
+ | cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
+ | cf-247-s1620-pilot-write-validator-outcomes-contract | regression | CF-247 s1620 (COORD-20261204-120 PR-C): pilot write receipts get validator outcomes in exactly five states (valid, invalid, cannot_validate, recovered, superseded_by_newer_valid), recorded append-only beside the receipts; a receipt is never presented as an outcome; validation only reads live rows (no receipt coupling, no quarantine, no automatic suspension); existing functions are only called | 9 / 0 | desktop | no | 4f96cf57 2026-12-05 | not run |
++| cf-247-s1621-validator-recovery-qualification-harness-contract | regression | CF-247 s1621 (COORD-20261204-120 PR-D): validator runs keep recovery invariants R1 to R5 (one run at a time, refused at once; atomic; every outcome carries its run; reconciled from the outcome rows; batch and recheck need a passing qualification of the validator as it is now, which switches nothing on); the qualification runs fixture cases in a sub-transaction that is always rolled back and writes no catalogue row, manual lock, review item or evidence row; concurrency is tested live only in rolled-back sessions | 9 / 0 | desktop | no | b40eb73f 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index ad3c95d0..b3b4d2d1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1833,3 +1833,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
+ - **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
++
++### S2-Dev-B record, 5 Dec 2026 00:14 AEDT, database clock (s1621; COORD-20261204-120 PR-D; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1944 (head `b40eb73f`), migration `20261213081000` (md5 124169ea, rehearsed with s1620 in one rolled-back transaction: run 47341641974). Merges after Pilot #1943 (s1620) is merged, deployed and read back, and after the plan §2/§3 check.
++- **What changes:** the s1620 validator gets recorded runs (`security.pilot_write_validator_run_v1(kind, limit)`, kinds batch, recheck and qualify, in `pipeline.pilot_write_validator_runs`, refusals included) with recovery invariants: R1 one run at a time, a second refused at once (`RUN_IN_PROGRESS`) and never queued; R2 a run and its outcomes commit together; R3 every outcome written in a run carries its run id; R4 reconciled from the outcome rows (no receipt twice; batch outcomes equal validated plus errors), else kept unreconciled; R5 batch and recheck need a passing qualification of the validator as it is now (md5 of its functions, targets and routes; `validator.require_qualification` 1). A pass permits runs and switches nothing on. Recheck validates invalid outcomes again after `validator.recheck_minutes` (60), so a lane's own repair shows as recovered; it writes no data table.
++- **Qualification:** `security.pilot_write_validator_qualify_v1()` runs 23 fixture cases (every state and reason, evidence checks, refusals, append-only) in a sub-transaction that is always rolled back; it writes only synthetic receipts (area `validator_qualification`) and its own fixture table, never a catalogue row, manual lock, review item or evidence row. Results are kept in `pipeline.pilot_write_validator_qualifications`. The manual-lock case has no fixture (this lane does not write `manual_locks`).
++- **Concurrency:** `scripts/ci/validator-concurrency.sh`, started by hand from `.github/workflows/pilot-write-validator-harness.yml` after deploy, in rolled-back sessions only: a second run is refused without waiting; two validations of one receipt serialise.
++- **Rehearsal:** batch with no qualification refused (NOT_QUALIFIED); qualify 23 of 23 passed (md5 132356d2), nothing kept; batch 1,240 validated and reconciled; recheck 0, reconciled; a second batch 0 (inside the re-validation window).
++- **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
++- **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
++- **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index ad3c95d0..b3b4d2d1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1833,3 +1833,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
+ - **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
++
++### S2-Dev-B record, 5 Dec 2026 00:14 AEDT, database clock (s1621; COORD-20261204-120 PR-D; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1944 (head `b40eb73f`), migration `20261213081000` (md5 124169ea, rehearsed with s1620 in one rolled-back transaction: run 47341641974). Merges after Pilot #1943 (s1620) is merged, deployed and read back, and after the plan §2/§3 check.
++- **What changes:** the s1620 validator gets recorded runs (`security.pilot_write_validator_run_v1(kind, limit)`, kinds batch, recheck and qualify, in `pipeline.pilot_write_validator_runs`, refusals included) with recovery invariants: R1 one run at a time, a second refused at once (`RUN_IN_PROGRESS`) and never queued; R2 a run and its outcomes commit together; R3 every outcome written in a run carries its run id; R4 reconciled from the outcome rows (no receipt twice; batch outcomes equal validated plus errors), else kept unreconciled; R5 batch and recheck need a passing qualification of the validator as it is now (md5 of its functions, targets and routes; `validator.require_qualification` 1). A pass permits runs and switches nothing on. Recheck validates invalid outcomes again after `validator.recheck_minutes` (60), so a lane's own repair shows as recovered; it writes no data table.
++- **Qualification:** `security.pilot_write_validator_qualify_v1()` runs 23 fixture cases (every state and reason, evidence checks, refusals, append-only) in a sub-transaction that is always rolled back; it writes only synthetic receipts (area `validator_qualification`) and its own fixture table, never a catalogue row, manual lock, review item or evidence row. Results are kept in `pipeline.pilot_write_validator_qualifications`. The manual-lock case has no fixture (this lane does not write `manual_locks`).
++- **Concurrency:** `scripts/ci/validator-concurrency.sh`, started by hand from `.github/workflows/pilot-write-validator-harness.yml` after deploy, in rolled-back sessions only: a second run is refused without waiting; two validations of one receipt serialise.
++- **Rehearsal:** batch with no qualification refused (NOT_QUALIFIED); qualify 23 of 23 passed (md5 132356d2), nothing kept; batch 1,240 validated and reconciled; recheck 0, reconciled; a second batch 0 (inside the re-validation window).
++- **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
++- **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
++- **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index ad3c95d0..b3b4d2d1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1833,3 +1833,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
+ - **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
+ - **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
++
++### S2-Dev-B record, 5 Dec 2026 00:14 AEDT, database clock (s1621; COORD-20261204-120 PR-D; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1944 (head `b40eb73f`), migration `20261213081000` (md5 124169ea, rehearsed with s1620 in one rolled-back transaction: run 47341641974). Merges after Pilot #1943 (s1620) is merged, deployed and read back, and after the plan §2/§3 check.
++- **What changes:** the s1620 validator gets recorded runs (`security.pilot_write_validator_run_v1(kind, limit)`, kinds batch, recheck and qualify, in `pipeline.pilot_write_validator_runs`, refusals included) with recovery invariants: R1 one run at a time, a second refused at once (`RUN_IN_PROGRESS`) and never queued; R2 a run and its outcomes commit together; R3 every outcome written in a run carries its run id; R4 reconciled from the outcome rows (no receipt twice; batch outcomes equal validated plus errors), else kept unreconciled; R5 batch and recheck need a passing qualification of the validator as it is now (md5 of its functions, targets and routes; `validator.require_qualification` 1). A pass permits runs and switches nothing on. Recheck validates invalid outcomes again after `validator.recheck_minutes` (60), so a lane's own repair shows as recovered; it writes no data table.
++- **Qualification:** `security.pilot_write_validator_qualify_v1()` runs 23 fixture cases (every state and reason, evidence checks, refusals, append-only) in a sub-transaction that is always rolled back; it writes only synthetic receipts (area `validator_qualification`) and its own fixture table, never a catalogue row, manual lock, review item or evidence row. Results are kept in `pipeline.pilot_write_validator_qualifications`. The manual-lock case has no fixture (this lane does not write `manual_locks`).
++- **Concurrency:** `scripts/ci/validator-concurrency.sh`, started by hand from `.github/workflows/pilot-write-validator-harness.yml` after deploy, in rolled-back sessions only: a second run is refused without waiting; two validations of one receipt serialise.
++- **Rehearsal:** batch with no qualification refused (NOT_QUALIFIED); qualify 23 of 23 passed (md5 132356d2), nothing kept; batch 1,240 validated and reconciled; recheck 0, reconciled; a second batch 0 (inside the re-validation window).
++- **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
++- **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
++- **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
+-- 
+2.43.0
+

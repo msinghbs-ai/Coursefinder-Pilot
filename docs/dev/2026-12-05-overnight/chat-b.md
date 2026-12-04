@@ -21,9 +21,9 @@ Chat A open PRs: #1938 (s1614), #1939 (s1616), #1940 (s1617), #1941 (PR-A s1618,
 
 | # | Item | Spec / migration | Branch | Head | State |
 |---|---|---|---|---|---|
-| C | Validator outcomes | s1620 / 20261213080000 md5 8b39a02a | s2/pr-c-validator-outcomes | e05f5f21d0db (#1943) | ready to merge once 077000/078000 are merged and deployed, its record is committed (C35) and names are checked against plan §2/§3 |
-| D | Recovery and qualification harness | s1621 / 20261213081000 | s2/pr-d-… | | queued |
-| E | Service identities behind C25 (off by default) | s1622 / 20261213082000 | s2/pr-e-… | | queued |
+| C | Validator outcomes | s1620 / 20261213080000 md5 8b39a02a | s2/pr-c-validator-outcomes | 4f96cf57ceb1 (#1943) | ready to merge once 077000/078000 are merged and deployed, its record is committed (C35) and names are checked against plan §2/§3 |
+| D | Recovery and qualification harness | s1621 / 20261213081000 md5 124169ea | s2/pr-d-recovery-qualification-harness | b40eb73f98cc (#1944) | ready to merge after #1943 is merged, deployed and read back, its record committed (C35) and the plan check; its per-file dry run fails until s1620 is live (by design) |
+| E | Service identities behind C25 (off by default) | s1622 / 20261213082000 (reserved) | — | — | BLOCKED: identity mechanism not decidable without plan §2/§3 and the C25 text (see below) |
 
 ## Block log
 
@@ -53,7 +53,7 @@ Chat A open PRs: #1938 (s1614), #1939 (s1616), #1940 (s1617), #1941 (PR-A s1618,
 
 ## Admin record (C35) — PR-C
 
-`admin-records/s1620-pr-c.patch` (one commit, `git am` on coursefinder-admin main `b0c75ce0`): CURRENT-STATE, the three m2.4.7 runsheet files (identical entry, md5 of the 9-line tail 48325670…), master plan status log, TEST-REGISTER (+1 spec, +9 tests; the generator could not run here: `esbuild` not installed and installs are off, so the row and totals were set by hand in the generator's format — regenerate on the next full local run).
+`admin-records/s1620-pr-c.patch`, `admin-records/s1621-pr-d.patch`, or both in order as `admin-records/s1620-s1621-pr-c-d.patch` (`git am` on coursefinder-admin main `b0c75ce0`); commit the s1620 record before #1943 merges and the s1621 record before #1944: CURRENT-STATE, the three m2.4.7 runsheet files (identical entry, md5 of the 9-line tail 48325670…), master plan status log, TEST-REGISTER (+1 spec, +9 tests; the generator could not run here: `esbuild` not installed and installs are off, so the row and totals were set by hand in the generator's format — regenerate on the next full local run).
 
 ## Rehearsals (rolled back, live)
 
@@ -68,3 +68,21 @@ Finding for S2-AER (via COORD, no change made): event 75144 says status proposed
 
 - 00:00: Chat A's #1938 and #1939 merged (admin records uploaded b0c75ce0); live head 076000. PR-C rebased on main 3496075. #1940, #1941 (077000) and #1942 (PR-F) open; PR-B (078000) not yet open.
 - Block 1 end: PR-C #1943 opened held (label live-dry-run only, no automerge). Next: PR-D.
+
+### Block 2, from 00:06 AEDT (database clock)
+
+- PR-D built: runs with recovery invariants R1 to R5, recheck, qualification (23 rolled-back fixture cases), concurrency script and hand-started harness workflow. Rehearsed with s1620 in one rolled-back transaction on a `…-probe` branch (run 47341641974): batch refused NOT_QUALIFIED; qualify 23/23 pass (md5 132356d2); batch 1,240 reconciled; recheck 0 reconciled; second batch 0. #1944 opened held (no labels: its gate cannot pass until s1620 is live).
+- #1943's first full CI: 5,793 tests passed, 0 failed; `test-evidence` failed only because main moved to 48e5ef9 (#1940 merged) and the diff against the new base pulled #1940's files into "this change", making the provider-description acceptance applicable with no run. Rebased #1943 → 4f96cf57 and #1944 → b40eb73f on 48e5ef9; migration md5s unchanged; records reissued with the new heads.
+
+## PR-E (s1622): blocker, not built
+
+The relay asks for "service identities behind C25, off by default; unattended writes off". C25 is not in this session (no COORD ruling text anywhere; the only C25 in the admin repo is the delta-gap controller case "unknown mapping, disabled work control, unavailable signed route: scoped fail-closed for new Controller work; unrelated qualified existing lanes continue", MASTER-DELTA-GAP-CONTROLLER-DESIGN.md §10, enforced today by `security.mdg_governed_begin_v1` / `mdg_capability_check_v1`). What a service identity *is* decides the security design, and the live system offers four different bases:
+
+| Option | How an identity is proven | Fits C25 (controller reading) | Cost / risk |
+|---|---|---|---|
+| A. NOLOGIN Postgres roles (`svc_*`), entry functions check the session's `role` setting | Role membership (real) | Partly: needs its own capability gate | Roles are cluster-wide; SECURITY DEFINER identity checks are subtle (needs max effort per the relay) |
+| B. Hashed-token capabilities like `pipeline.data_intake_capabilities` (token sha-256, scope, expiry, rotation), but in s1622's own table | Possession of a token over a signed route | Yes: "unavailable signed route" fails closed | New secret handling; who issues and rotates |
+| C. Governed begin through `mdg_capability_check_v1` with a lane capability certificate (OFF) | Capability certificate (C12/C25 already enforced) | Exactly | Calls another chat's controller functions; the relay says read them only |
+| D. Identity named by a parameter, checked against a registry | Nothing (anyone with execute can claim any identity) | No | Rejected: looks like security, is not |
+
+Recommended once confirmed: B for authentication plus C's capability check for C25, with `validator.unattended_runs` (or the plan's name) 0, no grant to any role, and the PR-C/PR-D functions reachable only through the service entry. Needed from COORD: plan §2/§3 for PR-E and the C25 ruling text (or confirmation that C25 means the controller case), and whether s1622 may call `security.mdg_capability_check_v1`.
