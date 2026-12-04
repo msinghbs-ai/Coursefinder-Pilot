@@ -6,8 +6,9 @@ import { PrefsProvider, ThemeSwitch } from '../components/Prefs.jsx'
 import Placeholder from './Placeholder.jsx'
 import Mappings from './Mappings.jsx'
 import Jobs from './Jobs.jsx'
+import PortalSettings from './PortalSettings.jsx'
 
-const BUILT = { mappings: Mappings, jobs: Jobs }
+const BUILT = { mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings }
 
 export default function Shell({ session, access, loading, error, route, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false)

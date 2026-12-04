@@ -41,7 +41,7 @@ export const SCREENS = [
   S('Consumers & AI', 'consumers', 'Consumers & API', '/consumers', OPERATOR, 'ready', ['admin_api_usage'], null, 'Settings › API usage', 'Consumer register, keys and usage by version.'),
   S('Consumers & AI', 'ai', 'AI routes', '/ai', CURATOR, 'planned', [], null, 'Models & services › AI', 'Qualified service, model and prompt triples; budget and calls.'),
 
-  S('Portal', 'portal-settings', 'Portal settings & branding', '/portal-settings', PLATFORM_ADMIN_RANK, 'ready', ['admin_portal_settings_v1'], null, 'Settings › Portal UI & Branding', 'The Portal\'s brand, display and footer settings: Draft, then Publish with a reason.'),
+  S('Portal', 'portal-settings', 'Portal settings & branding', '/portal-settings', PLATFORM_ADMIN_RANK, 'built', ['admin_portal_settings_v1'], null, 'Settings › Portal UI & Branding', 'The Portal\'s brand, display and footer settings: Draft, then Publish with a reason.'),
   S('Portal', 'branches', 'Branches & teams', '/branches', PLATFORM_ADMIN_RANK, 'ready', ['portal_branches_v1'], 'C10', '— (branch register only)', 'Study Square branches and partner offices, and who belongs to each.'),
 
   S('Access', 'users', 'Users & roles', '/users', PLATFORM_ADMIN_RANK, 'ready', ['admin-user-management'], 'C8', 'Users & roles', 'Who can sign in to the Admin and the Portal, and what each person may do.'),
