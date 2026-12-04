@@ -87,3 +87,7 @@ Stacked re-rehearsal after the fixes, run 47346115444: passed and rolled back; s
 ### Block 5, 01:36 (database clock): waiting
 
 - Head 20261213076000; reader jobs open or running 0. COORD-123 (C43) not in the chat; #1941 and #1945 wait. Next wake about 02:17.
+
+### Block 6, 02:18 (database clock): waiting
+
+- Head 20261213076000; results 72fdc7e7, finish 8da15c2c, admit c3632c6b; reader jobs open or running 0. COORD-123 (C43) not in the chat; #1941 and #1945 wait. Next wake about 02:59.
