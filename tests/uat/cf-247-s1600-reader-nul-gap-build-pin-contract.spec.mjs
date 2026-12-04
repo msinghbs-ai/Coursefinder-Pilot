@@ -43,8 +43,8 @@ test('a job may pin its reader build: "<route>@<12 hex>" runs only on that build
 })
 
 test('the callback cleans results and records an item the store refuses (class 22) as failed, never a 20-try loop', () => {
-  expect(C).toContain('const VERSION = "ondemand-reader-callback-v1.4.0"')
-  expect(C).toContain('const results = cleanText(b.results || []) as any[]')
+  expect(C).toContain('v1.4.0 (s1600): results cleaned of NUL and lone surrogates')  // s1618 moved the callback to v1.5.0 (claims); the s1600 cleaning stays
+  expect(C).toContain('cleanText(b.results || []) as any[]')
   expect(C).toContain('String(error.code || "").startsWith("22")')
   expect(C).toContain('error: "UNSTORABLE_OUTPUT"')
 })
