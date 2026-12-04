@@ -71,6 +71,15 @@ test('decision order: target, evidence, equal keys, newer valid receipt, a later
   ].map(i)
   expect([...order].sort((a, b) => a - b)).toEqual(order)
   expect(body).toContain("o.state in ('valid', 'recovered') and o.target_table = t.table_name")
+  // a manual lock on any compared column counts, not only the field the receipt names
+  expect(body).toContain("and (l.field = any (t.lock_fields) or l.field = tg->>'field' or l.field = any (v_keys))")
+})
+
+test('receipts route by their stable action code (C36), so a new write label still finds its table', () => {
+  expect(body).toContain("('fees', 'd40_fee_write', '', 'catalogue.course_fees',")
+  expect(body).toContain("('fees_intakes', 'd40_intake_write', '', 'catalogue.course_intakes',")
+  expect(body).toContain("('links', 'course_url_set', '', 'catalogue.courses',")
+  expect(body).toContain("and (v_write like r.write_like or p_action like r.write_like)")
 })
 
 test('targets come from configuration; dynamic SQL names only registered tables and quotes identifiers', () => {

@@ -3,7 +3,7 @@
 --   older row with action = 'pilot_write_v1'. Live at 23:45 AEDT 4 Dec: 1,039 + 207 receipts, 0 validator outcomes. A receipt says what a lane wrote;
 --   nothing yet checked that the live row still holds it. This adds the validator and its outcomes, beside the receipts:
 --   (a) pipeline.pilot_write_validator_targets and pipeline.pilot_write_validator_routes: which live table and key a receipt names (configuration,
---       not code). A receipt that names its table (detail.table, or detail.entity as a table name) uses it; one that does not is routed by
+--       not code). Routes match the action code first (C36 keeps it stable) or the write label; lanes coin new write labels often. A receipt that names its table (detail.table, or detail.entity as a table name) uses it; one that does not is routed by
 --       (area, write or action, entity). A receipt that names no row and no after value (batch summaries, holds) is not a row write.
 --   (b) pipeline.pilot_write_outcomes: append-only. One row per validation, state one of exactly five (locked): valid, invalid, cannot_validate,
 --       recovered, superseded_by_newer_valid; a reason code; the target; expected and observed values; mismatched keys; evidence check; consumer
@@ -98,7 +98,10 @@ insert into pipeline.pilot_write_validator_routes (area, write_like, entity_kind
   ('coverage', 'rebind%', '', 'pipeline.coverage_course_pages', 'rebinds'),
   ('fees', 'layer4_%', '', 'pipeline.layer4_review_items', 'fee checks opened for a person'),
   ('fees', 'fee_list_qualify%', '', 'pipeline.fee_schedule_registrations', 'fee list qualification'),
-  ('fees', 'fi_fee_list_qualify', '', 'pipeline.fee_schedule_registrations', 'fee list qualification (action)');
+  ('fees', 'fi_fee_list_qualify', '', 'pipeline.fee_schedule_registrations', 'fee list qualification (action)'),
+  ('fees', 'd40_fee_write', '', 'catalogue.course_fees', 'every fee write by its action code (C36), whatever its write label (c44_* labels appeared overnight 5 Dec)'),
+  ('fees_intakes', 'd40_intake_write', '', 'catalogue.course_intakes', 'every intake write by its action code (C36)'),
+  ('links', 'course_url_set', '', 'catalogue.courses', 'course URL fills (row_id is the course)');
 
 -- (b) outcomes, append-only
 create table pipeline.pilot_write_outcomes (
@@ -302,7 +305,7 @@ begin
             select l.set_at, l.field into v_lock_at, v_lock_field
               from pipeline.manual_locks l
              where l.entity = t.lock_entity and l.entity_id = v_ent::uuid
-               and (l.field = any (t.lock_fields) or l.field = tg->>'field')
+               and (l.field = any (t.lock_fields) or l.field = tg->>'field' or l.field = any (v_keys))
              order by l.set_at desc limit 1;
           end if;
         end if;
