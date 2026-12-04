@@ -26,7 +26,7 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 | # | Item | Spec / migration | PR | Head | State |
 |---|---|---|---|---|---|
-| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f8e851a2 | #1942 | dc731b9b39a2 | rehearsed again (run 47346010559, passed); CI re-running on the new head; waits for PR-E merged and the admin record committed (C35) |
+| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 f8e851a2 | #1942 | dc731b9b39a2 | ready to merge: all checks green on dc731b9b incl. dry-run gate; waits for PR-E merged and the admin record committed (C35) |
 | 2 | Finalise against PR-A/PR-B: aligned to PR-B #1945's contract (block 4); once PR-A merges, the receipts view reads `pipeline.reader_job_receipts_v1` directly | | | | waiting on #1941 merge |
 | 3 | Post-merge: integration fixture `supabase/tests/s1623_cycle_a_readiness.sql` through `db-integration-test.yml`; live read-back | | | | after merge |
 
@@ -55,6 +55,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - PR-B opened as #1945 (s1619, 20261213078000, head b0067219). It judges C23 inside `mdg_cycle_admit_v1` from counts written to `report.c23` (receipts from `reader_job_receipts_v1`: complete when item rows equal items_total; source outcomes from `cy.sources`; revisions from the publish counts; read-back unchanged) and adds the stopped state, `reader_job_stop_v1` and the silent-job sweep.
 - Aligned s1623: the receipts view uses the same complete rule (no extra state condition); `mdg_cycle_c23_evidence_v1` shows the controller's `report.c23` and `report.stop` beside its per-row evidence, with `agrees_with_controller`. Head dc731b9b, md5 f8e851a2; guards pass; preflight passes; rehearsal run 47346010559 passed and rolled back (6 proposals, 10 blockers, no build confirmed).
 - Admin record reissued for the new head and md5 (below). Still waiting: PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944 open; PR-E not opened; admin main b0c75ce.
+
+### Block 5, 00:53 AEDT
+
+- #1942 all checks green on dc731b9b (dry-run gate included). Waiting: PR-A #1941, PR-B #1945, PR-C #1943, PR-D #1944 open; PR-E not opened; admin main b0c75ce.
 
 ## Admin record (C35): for the Platform Admin to commit
 
