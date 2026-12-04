@@ -1,0 +1,131 @@
+From cd898c0bd799238423a5804a0f6282e4d2142944 Mon Sep 17 00:00:00 2001
+From: "S2-Dev-B (Claude)" <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 00:06:12 +1100
+Subject: [PATCH] s1620: validator outcomes for pilot write receipts (design,
+ register, record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDoEDtyUMBADmTFQBKz
+---
+ docs/CURRENT-STATE.md                                  | 10 ++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md       |  1 +
+ docs/platform/TEST-REGISTER.md                         |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md           | 10 ++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md | 10 ++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md  | 10 ++++++++++
+ 6 files changed, 45 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index c36e6198..184eb170 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7629,3 +7629,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
+ - **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
+ - **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
++
++### S2-Dev-B record, 5 Dec 2026 00:05 AEDT, database clock (s1620; COORD-20261204-120 PR-C; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1943 (head `e05f5f21`), migration `20261213080000` (md5 8b39a02a, rehearsed and rolled back: runs 47338921775, 47339372213, 47339546867 and 47339772197). No edge function. Merges only after 20261213077000 and 20261213078000 (Chat A) are merged and deployed, and once its object names are checked against plan §2/§3.
++- **What changes:** pilot write receipts (`pipeline.admin_control_events` with `detail.contract = 'pilot_write_v1'`, or the older `action = 'pilot_write_v1'` rows; 1,246 on 4 Dec) get validator outcomes. `security.pilot_write_validate_v1(event)` finds the live row the receipt names (`pipeline.pilot_write_validator_targets`, 12 tables, and `pipeline.pilot_write_validator_routes`, 10 routes for receipts that do not name their table) and records one of five states in `pipeline.pilot_write_outcomes` (append-only): `valid`, `invalid`, `cannot_validate`, `recovered`, `superseded_by_newer_valid`, with a reason, the compared and mismatched keys, the evidence check and, for a sample of fees and intakes, the consumer read-back (`security.fee_readback_v2`, `security.intake_readback_v1`, read only). `security.pilot_write_validate_batch_v1(limit)` works newest first; `security.pilot_write_outcomes_report_v1(since)` counts receipts with no outcome as not validated, never as an outcome.
++- **Not changed:** the receipts table (no trigger, no index), readers, controllers, pilot write paths and every existing function. Validation only reads live rows: no coupling to the writer, no quarantine, no suspension. No cron or job; execute is owner-only until s1622. Six `validator.*` settings (G2).
++- **Rehearsal:** 1,240 receipts in 7.8 s, 0 errors: valid 973; cannot_validate 262 (projection refresh requests 212, batch summaries and holds with no row 48, no route 1, table not registered 1); superseded_by_newer_valid 4; invalid 1. The first run timed out because every fee and intake was read back (about 0.6 s each), so read-back is now a per-run sample (`validator.consumer_readbacks_per_run`, 10).
++- **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
++- **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index e3b57599..c5bcf713 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 00:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation) built and rehearsed (migration md5 8b39a02a), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
+ - 4 Dec 2026 21:05 AEDT (database clock), S2-Build: s1614 (one-page capture keeps the query string; D41 English only, refused before reserve or fetch) built and rehearsed (migration md5 e923b1b1), Pilot #1938 held for this record (C35); cycle A owned by S2-Build (COORD-080).
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 7c1814d6..2dac48c5 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1313 | 5756 | 5751 | 5 |
++| Regression guards (one decision or change each) | 1314 | 5765 | 5760 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1369** | **5924** | **5789** | **135** |
++| **Total** | **1370** | **5933** | **5798** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5789 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5798 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -735,6 +735,7 @@ Local suite (`--grep-invert @deployed`): 5789 tests, one run each (desktop; phon
+ | cf-247-s1614-ondemand-page-capture-contract | regression | CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address; D41: an address with a language query parameter or a language path segment is refused before anything is reserved or fetched (COORD-20261204-087, 088) | 9 / 0 | desktop | no | 31676e96 2026-12-04 | not run |
+ | cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
+ | cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
++| cf-247-s1620-pilot-write-validator-outcomes-contract | regression | CF-247 s1620 (COORD-20261204-120 PR-C): pilot write receipts get validator outcomes in exactly five states (valid, invalid, cannot_validate, recovered, superseded_by_newer_valid), recorded append-only beside the receipts; a receipt is never presented as an outcome; validation only reads live rows (no receipt coupling, no quarantine, no automatic suspension); existing functions are only called | 9 / 0 | desktop | no | e05f5f21 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 39afcf92..2f1c7167 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1823,3 +1823,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
+ - **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
+ - **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
++
++### S2-Dev-B record, 5 Dec 2026 00:05 AEDT, database clock (s1620; COORD-20261204-120 PR-C; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1943 (head `e05f5f21`), migration `20261213080000` (md5 8b39a02a, rehearsed and rolled back: runs 47338921775, 47339372213, 47339546867 and 47339772197). No edge function. Merges only after 20261213077000 and 20261213078000 (Chat A) are merged and deployed, and once its object names are checked against plan §2/§3.
++- **What changes:** pilot write receipts (`pipeline.admin_control_events` with `detail.contract = 'pilot_write_v1'`, or the older `action = 'pilot_write_v1'` rows; 1,246 on 4 Dec) get validator outcomes. `security.pilot_write_validate_v1(event)` finds the live row the receipt names (`pipeline.pilot_write_validator_targets`, 12 tables, and `pipeline.pilot_write_validator_routes`, 10 routes for receipts that do not name their table) and records one of five states in `pipeline.pilot_write_outcomes` (append-only): `valid`, `invalid`, `cannot_validate`, `recovered`, `superseded_by_newer_valid`, with a reason, the compared and mismatched keys, the evidence check and, for a sample of fees and intakes, the consumer read-back (`security.fee_readback_v2`, `security.intake_readback_v1`, read only). `security.pilot_write_validate_batch_v1(limit)` works newest first; `security.pilot_write_outcomes_report_v1(since)` counts receipts with no outcome as not validated, never as an outcome.
++- **Not changed:** the receipts table (no trigger, no index), readers, controllers, pilot write paths and every existing function. Validation only reads live rows: no coupling to the writer, no quarantine, no suspension. No cron or job; execute is owner-only until s1622. Six `validator.*` settings (G2).
++- **Rehearsal:** 1,240 receipts in 7.8 s, 0 errors: valid 973; cannot_validate 262 (projection refresh requests 212, batch summaries and holds with no row 48, no route 1, table not registered 1); superseded_by_newer_valid 4; invalid 1. The first run timed out because every fee and intake was read back (about 0.6 s each), so read-back is now a per-run sample (`validator.consumer_readbacks_per_run`, 10).
++- **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
++- **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 39afcf92..2f1c7167 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1823,3 +1823,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
+ - **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
+ - **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
++
++### S2-Dev-B record, 5 Dec 2026 00:05 AEDT, database clock (s1620; COORD-20261204-120 PR-C; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1943 (head `e05f5f21`), migration `20261213080000` (md5 8b39a02a, rehearsed and rolled back: runs 47338921775, 47339372213, 47339546867 and 47339772197). No edge function. Merges only after 20261213077000 and 20261213078000 (Chat A) are merged and deployed, and once its object names are checked against plan §2/§3.
++- **What changes:** pilot write receipts (`pipeline.admin_control_events` with `detail.contract = 'pilot_write_v1'`, or the older `action = 'pilot_write_v1'` rows; 1,246 on 4 Dec) get validator outcomes. `security.pilot_write_validate_v1(event)` finds the live row the receipt names (`pipeline.pilot_write_validator_targets`, 12 tables, and `pipeline.pilot_write_validator_routes`, 10 routes for receipts that do not name their table) and records one of five states in `pipeline.pilot_write_outcomes` (append-only): `valid`, `invalid`, `cannot_validate`, `recovered`, `superseded_by_newer_valid`, with a reason, the compared and mismatched keys, the evidence check and, for a sample of fees and intakes, the consumer read-back (`security.fee_readback_v2`, `security.intake_readback_v1`, read only). `security.pilot_write_validate_batch_v1(limit)` works newest first; `security.pilot_write_outcomes_report_v1(since)` counts receipts with no outcome as not validated, never as an outcome.
++- **Not changed:** the receipts table (no trigger, no index), readers, controllers, pilot write paths and every existing function. Validation only reads live rows: no coupling to the writer, no quarantine, no suspension. No cron or job; execute is owner-only until s1622. Six `validator.*` settings (G2).
++- **Rehearsal:** 1,240 receipts in 7.8 s, 0 errors: valid 973; cannot_validate 262 (projection refresh requests 212, batch summaries and holds with no row 48, no route 1, table not registered 1); superseded_by_newer_valid 4; invalid 1. The first run timed out because every fee and intake was read back (about 0.6 s each), so read-back is now a per-run sample (`validator.consumer_readbacks_per_run`, 10).
++- **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
++- **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 39afcf92..2f1c7167 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1823,3 +1823,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Why:** description_v1 gave the degree on 6 of 20 Carleton programme pages and 0 of 20 Western calendar module pages; page_meta_v1 returned no heading on 187 Western module pages (their programme heading is an h2; Carleton's first h1 is the site banner).
+ - **Spec:** `cf-247-s1617-page-meta-body-contract` (5 tests).
+ - **Next:** after merge and the container redeploy, page_meta_v1 jobs with `{"body":{"on":true}}` on the stored Carleton (131) and Western (187) pages, measured against 6/20 and 0/20.
++
++### S2-Dev-B record, 5 Dec 2026 00:05 AEDT, database clock (s1620; COORD-20261204-120 PR-C; ruling C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1943 (head `e05f5f21`), migration `20261213080000` (md5 8b39a02a, rehearsed and rolled back: runs 47338921775, 47339372213, 47339546867 and 47339772197). No edge function. Merges only after 20261213077000 and 20261213078000 (Chat A) are merged and deployed, and once its object names are checked against plan §2/§3.
++- **What changes:** pilot write receipts (`pipeline.admin_control_events` with `detail.contract = 'pilot_write_v1'`, or the older `action = 'pilot_write_v1'` rows; 1,246 on 4 Dec) get validator outcomes. `security.pilot_write_validate_v1(event)` finds the live row the receipt names (`pipeline.pilot_write_validator_targets`, 12 tables, and `pipeline.pilot_write_validator_routes`, 10 routes for receipts that do not name their table) and records one of five states in `pipeline.pilot_write_outcomes` (append-only): `valid`, `invalid`, `cannot_validate`, `recovered`, `superseded_by_newer_valid`, with a reason, the compared and mismatched keys, the evidence check and, for a sample of fees and intakes, the consumer read-back (`security.fee_readback_v2`, `security.intake_readback_v1`, read only). `security.pilot_write_validate_batch_v1(limit)` works newest first; `security.pilot_write_outcomes_report_v1(since)` counts receipts with no outcome as not validated, never as an outcome.
++- **Not changed:** the receipts table (no trigger, no index), readers, controllers, pilot write paths and every existing function. Validation only reads live rows: no coupling to the writer, no quarantine, no suspension. No cron or job; execute is owner-only until s1622. Six `validator.*` settings (G2).
++- **Rehearsal:** 1,240 receipts in 7.8 s, 0 errors: valid 973; cannot_validate 262 (projection refresh requests 212, batch summaries and holds with no row 48, no route 1, table not registered 1); superseded_by_newer_valid 4; invalid 1. The first run timed out because every fee and intake was read back (about 0.6 s each), so read-back is now a per-run sample (`validator.consumer_readbacks_per_run`, 10).
++- **Finding for S2-AER (no change made):** event 75144 (`d40_entry_row_value_from_quote`, entry row 1566448e) records `status` proposed in its after value; the live row has been active since 18:34 AEDT, before the receipt was written at 21:05. The values match; the receipt's after describes the original proposal.
++- **Spec:** `cf-247-s1620-pilot-write-validator-outcomes-contract` (9 tests).
++- **Next:** after merge, live read-back (migration md5, function md5s, settings), then the first live validation run through an authorised route and its report.
+-- 
+2.43.0
+
