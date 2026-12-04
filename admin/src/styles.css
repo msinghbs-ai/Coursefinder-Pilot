@@ -1,5 +1,6 @@
 /* StudySearch Admin (s1700, D38): lightweight control-plane styles. Desktop 1440 px and phone 412 px. */
-:root { --ink:#1b1f3b; --muted:#5b6078; --bg:#f4f5f9; --card:#fff; --indigo:#2d2a7a; --indigo-d:#161436; --teal:#0f8a77; --line:#dcdfeb;
+:root { --ink:#1f1b1c; --muted:#6b6566; --bg:#f6f5f5; --card:#fff; --brand:#CC2034; --brand-dark:#484445; --teal:#0f8a77; --line:#e4e1e2;
+  /* Study Square brand (logo in Drive M3 › Portal, ssq logo new.png): red #CC2034, dark #484445, the Portal's default theme too */
   --good:#0b6657; --good-bg:#e6f6f2; --info:#2d4f9e; --info-bg:#e8eefc; --warn:#8a5a00; --warn-bg:#fff4dc; --bad:#a1262a; --bad-bg:#fdecec;
   font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color:var(--ink); }
 * { box-sizing:border-box }
@@ -19,10 +20,10 @@ label.check input { width:auto; min-height:auto }
 textarea { min-height:64px; resize:vertical }
 .btn { font:inherit; font-weight:600; padding:.55rem .95rem; border-radius:10px; border:1px solid var(--line); background:#fff; color:var(--ink); min-height:44px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:.4rem }
 .btn:disabled { opacity:.55; cursor:not-allowed }
-.btn.primary { background:var(--indigo); color:#fff; border-color:var(--indigo) }
+.btn.primary { background:var(--brand); color:#fff; border-color:var(--brand) }
 .btn.danger { background:var(--bad); color:#fff; border-color:var(--bad) }
 .btn.small-btn { min-height:36px; padding:.35rem .75rem; font-size:.88rem }
-.link { background:none; border:0; color:var(--indigo); padding:.8rem 0 0; font:inherit; cursor:pointer; text-decoration:underline }
+.link { background:none; border:0; color:var(--brand); padding:.8rem 0 0; font:inherit; cursor:pointer; text-decoration:underline }
 .link.inline { padding:0 }
 .notice { background:var(--warn-bg); border:1px solid #f0d890; padding:.7rem .9rem; border-radius:10px }
 .notice.ok { background:var(--good-bg); border-color:#a5dccf } .notice.bad { background:var(--bad-bg); border-color:#f0b4b4 }
@@ -31,25 +32,27 @@ textarea { min-height:64px; resize:vertical }
 
 /* Sign-in (same layout as the Portal) */
 .auth-split { display:grid; grid-template-columns:minmax(320px,42%) 1fr; min-height:100vh }
-.brand-panel { background:linear-gradient(160deg,#161436 0%,#2d2a7a 100%); color:#fff; padding:2.2rem 2.4rem; display:flex; flex-direction:column; justify-content:space-between; gap:2rem }
-.brand-top { display:grid } .brand-word { font-size:1.6rem } .brand-sub { opacity:.7; font-size:.85rem }
+.brand-panel { background:linear-gradient(160deg,#3a3637 0%,#484445 100%); border-right:4px solid #CC2034; color:#fff; padding:2.2rem 2.4rem; display:flex; flex-direction:column; justify-content:space-between; gap:2rem }
+.brand-top { display:grid; gap:.4rem } .brand-top img { width:240px; height:auto } .brand-word { font-size:1.6rem } .brand-sub { opacity:.7; font-size:.85rem }
 .brand-body h2 { color:#fff; font-size:1.6rem; line-height:1.25; margin:0 0 1.3rem; max-width:20ch }
 .brand-body ul { list-style:none; margin:0; padding:0; display:grid; gap:1rem }
 .brand-body li { display:grid; grid-template-columns:1.6rem 1fr; gap:.6rem; line-height:1.45; color:#dfe1ff; font-size:.95rem }
-.brand-body li strong { color:#fff } .tick { color:#3fd1b6; font-weight:700 } .brand-foot { margin:0; font-size:.8rem; opacity:.65 }
+.brand-body li strong { color:#fff } .tick { color:#ff8b98; font-weight:700 } .brand-foot { margin:0; font-size:.8rem; opacity:.65 }
 .auth-pane { display:flex; align-items:center; justify-content:center; padding:2rem }
 .auth-card { width:100%; max-width:400px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:1.6rem; display:grid; gap:.6rem }
 
 /* Shell: side navigation with the 12 screens */
 .shell { display:grid; grid-template-columns:250px minmax(0,1fr); min-height:100vh }
-.side { background:var(--indigo-d); color:#fff; padding:1rem .8rem; position:sticky; top:0; height:100vh; overflow-y:auto }
+.side { background:var(--brand-dark); color:#fff; padding:1rem .8rem; position:sticky; top:0; height:100vh; overflow-y:auto }
 .brand-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; padding:0 .4rem }
-.brand { display:grid } .brand span { font-size:.8rem; opacity:.7 }
+.brand { display:grid; gap:.2rem } .brand img { width:168px; height:auto } .brand span { font-size:.78rem; opacity:.75 }
 .menu-btn { display:none; font:inherit; background:rgba(255,255,255,.12); color:#fff; border:0; border-radius:10px; min-height:44px; padding:0 1rem }
-.side nav { display:grid; gap:.15rem }
-.side a { color:#dfe1ff; text-decoration:none; padding:.5rem .6rem; border-radius:10px; min-height:44px; display:flex; align-items:center; gap:.55rem; font-size:.93rem }
+.side nav { display:grid; gap:0 }
+.side a { color:#f0eeee; text-decoration:none; padding:.35rem .6rem; border-radius:8px; min-height:34px; display:flex; align-items:center; gap:.55rem; font-size:.9rem }
 .side a:hover { background:rgba(255,255,255,.07) }
-.side a[aria-current='page'] { background:rgba(255,255,255,.14); color:#fff }
+.side a[aria-current='page'] { background:rgba(255,255,255,.14); color:#fff; box-shadow:inset 3px 0 0 #CC2034 }
+.nav-section { display:grid; gap:.1rem; margin-bottom:.4rem }
+.nav-heading { font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; color:#c9c4c5; padding:.5rem .6rem .15rem }
 .nav-no { width:1.5rem; height:1.5rem; border-radius:50%; background:rgba(255,255,255,.12); display:inline-grid; place-items:center; font-size:.75rem; flex:none }
 .nav-label { flex:1 } .nav-state { opacity:.55 }
 .main { min-width:0; display:flex; flex-direction:column }
@@ -111,8 +114,10 @@ pre { white-space:pre-wrap; word-break:break-word; background:#f7f8fb; border-ra
   .side { position:sticky; top:0; height:auto; z-index:10; padding:.5rem .7rem }
   .brand-row { margin-bottom:0 }
   .menu-btn { display:inline-flex; align-items:center }
+  .brand img { width:130px }
   .side nav { display:none; padding-top:.5rem; max-height:calc(100svh - 64px); overflow-y:auto }
   .side.open nav { display:grid }
+  .side a { min-height:44px }
   .top { padding:.5rem .8rem; justify-content:space-between }
   .content { padding:0 .8rem 1.6rem }
   .center-card { margin:4vh .8rem; max-width:none }

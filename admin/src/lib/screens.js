@@ -1,33 +1,57 @@
-import { ADMIN_ENTRY_RANK, PIM_ADMIN_RANK } from './access.js'
+import { ADMIN_ENTRY_RANK, PIM_ADMIN_RANK, PLATFORM_ADMIN_RANK } from './access.js'
 
-// The 12 control-plane screens of the v7.2 flow page (D38). Each one edits declared state; the platform carries it out; approval gates stay as
-// they are. `reads` names the purpose-built RPC each screen loads (never the old heavy admin_read calls); `state` says whether it is built.
-// `contract` is the id of the RPC contract posted to Coordination (claude/mailbox/admin-ui.md) for S1-Build.
+// Screen register of the new Admin, design v1.1 (4 Dec 2026, Drive M3 › Admin UI, studysearch-admin-v72-lightweight-mockups-v1.1):
+// the catalogue as the current Admin has it, the v7.2 control plane, the Portal's settings and branches, and sign-in and access.
+// `state`: built (on this branch), ready (its backend is live; next to build), contract (waits for an RPC contract with S1-Build),
+// planned (its backend is not designed yet). `reads` names what the screen loads (never the heavy admin_read pages, G11).
+// `from` is where the screen lives in the current Admin today, so it can retire there once it is live here.
+// `minRank` follows the current Admin's own minimum for that screen; the database checks every read and action again.
+const CURATOR = ADMIN_ENTRY_RANK
+const OPERATOR = 4 // fixed: role rule (Pipeline Operator), as in the current Admin
+const VIEWER = 1   // fixed: role rule; the Admin itself opens from Curator, so Viewer-level screens show to every Admin user
+
+const S = (section, id, label, path, minRank, state, reads, contract, from, summary) => ({ section, id, label, title: label, path, minRank, state, reads, contract, from, summary })
+
+export const SECTIONS = ['', 'Catalogue', 'Control plane', 'Quality', 'Consumers & AI', 'Portal', 'Access', 'Governance', 'Help']
+
 export const SCREENS = [
-  { id: 'home', order: 1, path: '/', label: 'Home', title: 'Home: service levels', minRank: ADMIN_ENTRY_RANK, state: 'contract', contract: 'C1',
-    reads: ['admin_home_summary_v1'], summary: 'Consumer API calls, 95th-percentile time and errors; spend; open decisions.' },
-  { id: 'countries', order: 2, path: '/countries', label: 'Countries', title: 'Countries', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Country packs: identity scheme, fee basis, calendar terms, source classes, projection rule, owners and budget.' },
-  { id: 'mappings', order: 3, path: '/mappings', label: 'Universities and mappings', title: 'Universities and mappings', minRank: PIM_ADMIN_RANK, state: 'built', contract: 'C2',
-    reads: ['admin_mapping_overview_v1', 'admin_mapping_modules_v1'], summary: 'Per university and field: draft, qualified and active mapping versions, with evidence. Activate and Roll back for the Platform Admin.' },
-  { id: 'sources', order: 4, path: '/sources', label: 'Sources and editions', title: 'Sources and editions', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Official sources by class and their yearly editions.' },
-  { id: 'routes', order: 5, path: '/routes', label: 'Routes and builds', title: 'Routes and builds', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Reader routes, their builds, golden sets and the build each job is pinned to.' },
-  { id: 'rules', order: 6, path: '/rules', label: 'Rules', title: 'Rules', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Triage and admission rules, their versions and what each one closed.' },
-  { id: 'layer4', order: 7, path: '/layer4', label: 'Layer 4 inbox', title: 'Layer 4 inbox', minRank: ADMIN_ENTRY_RANK, state: 'contract', contract: 'C4',
-    reads: ['admin_layer4_inbox_summary_v1'], summary: 'Pending items typed by field, age and owner.' },
-  { id: 'maintenance', order: 8, path: '/maintenance', label: 'Maintenance and freshness', title: 'Maintenance and freshness', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Freshness clock per field, link and lifecycle checks, rollover.' },
-  { id: 'consumers', order: 9, path: '/consumers', label: 'Consumers', title: 'Consumers', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Consumer register: contract, fields, countries, quota, service level and completeness.' },
-  { id: 'jobs', order: 10, path: '/jobs', label: 'Jobs, burst and spend', title: 'Jobs, burst and spend', minRank: PIM_ADMIN_RANK, state: 'built', contract: 'C3',
-    reads: ['admin_jobs_overview_v1'], summary: 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use.' },
-  { id: 'ai', order: 11, path: '/ai', label: 'AI routes', title: 'AI routes', minRank: PIM_ADMIN_RANK, state: 'planned',
-    reads: [], summary: 'Qualified service, model and prompt triples; budget and calls through the model gateway.' },
-  { id: 'owners', order: 12, path: '/owners', label: 'Owners and approvals', title: 'Owners and approvals', minRank: ADMIN_ENTRY_RANK, state: 'planned',
-    reads: [], summary: 'Decisions waiting, each with its recommended option; ownership per provider and field.' },
-]
+  S('', 'home', 'Home', '/', CURATOR, 'contract', ['admin_home_summary_v1'], 'C1', 'Dashboard', 'Service levels and what needs attention.'),
+
+  S('Catalogue', 'courses', 'Courses', '/courses', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Courses', 'Every course, with its sources and evidence.'),
+  S('Catalogue', 'providers', 'Providers', '/providers', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Providers (Providers, Campuses, Logos, Archived)', 'Providers, their campuses, logos and archive.'),
+  S('Catalogue', 'contacts', 'Provider contacts', '/provider-contacts', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Provider contacts', 'International recruitment contacts for each provider.'),
+  S('Catalogue', 'scholarships', 'Scholarships', '/scholarships', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Scholarships (list, coverage)', 'Scholarships, where each value came from, and what is published.'),
+  S('Catalogue', 'entry', 'Entry requirements', '/entry-requirements', VIEWER, 'ready', ['admin_aer'], null, 'Entry requirements', 'Academic entry requirements by country of prior education.'),
+  S('Catalogue', 'rankings', 'Rankings & statistics', '/rankings', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Rankings & statistics', 'THE, ARWU, QS, QILT and PRISMS, side by side.'),
+  S('Catalogue', 'destination', 'Destination data', '/destination-data', CURATOR, 'ready', ['admin_destination_overview'], null, 'Destination data', 'Country and city datasets the website and Zoho read.'),
+  S('Catalogue', 'reference', 'Reference data', '/reference-data', CURATOR, 'ready', [], null, 'Reference data', 'Key dates, reference sites, the API field dictionary and grade scales.'),
+
+  S('Control plane', 'mappings', 'Universities & mappings', '/mappings', PIM_ADMIN_RANK, 'built', ['admin_mapping_overview_v1', 'admin_mapping_modules_v1'], 'C2', 'Layer 2/3 Build & enrich (part)', 'Per university and field: draft, qualified and active mapping versions, with evidence. Activate and Roll back for the Platform Admin.'),
+  S('Control plane', 'jobs', 'Jobs, burst & spend', '/jobs', PIM_ADMIN_RANK, 'built', ['admin_jobs_overview_v1'], 'C3', 'Scheduled jobs, Platform health (part)', 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use.'),
+  S('Control plane', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'contract', ['admin_layer4_inbox_summary_v1', 'layer4_review_desk_v1'], 'C4', 'Layer 4 Review', 'Pending items by field, age and owner.'),
+  S('Control plane', 'sources', 'Sources & editions', '/sources', CURATOR, 'contract', ['admin_sources_v1'], 'C7', 'Layer 1 Register', 'Every source the pipeline reads, and its yearly editions.'),
+  S('Control plane', 'routes', 'Routes & builds', '/routes', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Reader routes, their builds, golden sets and the build each job is pinned to.'),
+  S('Control plane', 'rules', 'Rules', '/rules', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Triage and admission rules, their versions and what each one closed.'),
+  S('Control plane', 'maintenance', 'Maintenance & freshness', '/maintenance', CURATOR, 'planned', [], null, 'Coverage & completeness', 'Freshness clock per field, link and lifecycle checks, rollover.'),
+  S('Control plane', 'countries', 'Countries', '/countries', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Country packs: identity, fee basis, calendar, sources, owners and budget.'),
+
+  S('Quality', 'evidence', 'Evidence', '/evidence', CURATOR, 'contract', ['admin_evidence_v1'], 'C7', 'Evidence', 'Saved source pages and files, and what they changed.'),
+  S('Quality', 'human-edits', 'Human edits', '/human-edits', OPERATOR, 'ready', ['admin_layer4_inbox'], null, 'Human Edits & Periodic Audit', 'Descriptions a person edited before admitting them.'),
+
+  S('Consumers & AI', 'consumers', 'Consumers & API', '/consumers', OPERATOR, 'ready', ['admin_api_usage'], null, 'Settings › API usage', 'Consumer register, keys and usage by version.'),
+  S('Consumers & AI', 'ai', 'AI routes', '/ai', CURATOR, 'planned', [], null, 'Models & services › AI', 'Qualified service, model and prompt triples; budget and calls.'),
+
+  S('Portal', 'portal-settings', 'Portal settings & branding', '/portal-settings', PLATFORM_ADMIN_RANK, 'ready', ['admin_portal_settings_v1'], null, 'Settings › Portal UI & Branding', 'The Portal\'s brand, display and footer settings: Draft, then Publish with a reason.'),
+  S('Portal', 'branches', 'Branches & teams', '/branches', PLATFORM_ADMIN_RANK, 'ready', ['portal_branches_v1'], 'C10', '— (branch register only)', 'Study Square branches and partner offices, and who belongs to each.'),
+
+  S('Access', 'users', 'Users & roles', '/users', PLATFORM_ADMIN_RANK, 'ready', ['admin-user-management'], 'C8', 'Users & roles', 'Who can sign in to the Admin and the Portal, and what each person may do.'),
+  S('Access', 'sign-in', 'Sign-in & email', '/sign-in', PLATFORM_ADMIN_RANK, 'ready', ['admin_auth_template_settings_read', 'admin_email_delivery_read'], 'C8', 'Users & roles › Links & Email Templates', 'Sign-in addresses for each app, invitation and reset emails, and the sender.'),
+
+  S('Governance', 'owners', 'Owners & approvals', '/owners', CURATOR, 'planned', [], null, '— (mailbox today)', 'Decisions waiting, each with its recommended option; ownership per field.'),
+  S('Governance', 'settings', 'Settings', '/settings', PLATFORM_ADMIN_RANK, 'planned', [], null, 'Settings (settings, integrations, backup)', 'Pipeline settings, integrations and backup.'),
+  S('Governance', 'go-live', 'Go-live checklist', '/go-live', PLATFORM_ADMIN_RANK, 'planned', [], null, 'Go-live checklist', 'What must pass before Production, with the v7.2 gates.'),
+
+  S('Help', 'guides', 'Guides', '/guides', VIEWER, 'planned', [], null, 'Guides', 'The platform guide, role guides and the SOPs.'),
+].map((s, i) => ({ ...s, order: i + 1 }))
 
 export const screenFor = path => SCREENS.find(s => s.path === path) || null
