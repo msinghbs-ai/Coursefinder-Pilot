@@ -10,7 +10,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "ondemand-reader-callback-v1.4.0";  // v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.0";  // v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -27,6 +27,21 @@ export function cleanText(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(cleanText);
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [cleanText(k) as string, cleanText(x)]));
   return v;
+}
+// s1618 (C43, COORD-20261205-011 (3)): the claim a callback carries (claim_id, generation), or null. It is put on each result, replacing any claim a
+// result names itself, so public.svc_reader_job_results_v1 checks it against the job's current claim; a callback with none is recorded as unfenced.
+export function claimOf(v: unknown): { claim_id: string; generation: number } | null {
+  const c = v as any;
+  if (!c || typeof c !== "object" || !/^[0-9a-f-]{36}$/.test(String(c.claim_id || "")) || !/^[0-9]{1,18}$/.test(String(c.generation ?? ""))) return null;
+  return { claim_id: String(c.claim_id), generation: Number(c.generation) };
+}
+export function withClaim(results: unknown[], claim: unknown): unknown[] {
+  const c = claimOf(claim);
+  return results.map((r) => {
+    if (!r || typeof r !== "object") return r;
+    const { claim: _ignored, ...rest } = r as Record<string, unknown>;
+    return c ? { ...rest, claim: c } : rest;
+  });
 }
 export function safeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
@@ -85,7 +100,8 @@ Deno.serve(async (req) => {
         if (s.error || !s.data?.signedUrl) continue;
         signed.push({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, url: s.data.signedUrl });
       }
-      const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha, items: signed });
+      const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha,
+        claim: claimOf(g.claim), items: signed });  // s1618 (C43): the job's claim, sent back with every callback
       const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
       if (!base || !key) return j({ ok: false, error: "NOT_CONFIGURED" }, 503);
       const ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(manifest)));
@@ -104,7 +120,7 @@ Deno.serve(async (req) => {
     if (!safeEqual(await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n")), sig)) return j({ error: "UNAUTHORISED" }, 401);
     const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
     if (b.action === "results") {
-      const results = cleanText(b.results || []) as any[];
+      const results = withClaim(cleanText(b.results || []) as any[], b.claim) as any[];
       const { data, error } = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: results });
       if (!error) return j(data);
       if (!String(error.code || "").startsWith("22") || !Array.isArray(results) || !results.length) return j({ error: "RESULTS" }, 500);
@@ -114,7 +130,7 @@ Deno.serve(async (req) => {
       for (const r of results) {
         let a = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: [r] });
         if (a.error && String(a.error.code || "").startsWith("22")) a = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: [{ evidence_id: r?.evidence_id,
-          status: "failed", error: "UNSTORABLE_OUTPUT", wall_ms: Number(r?.wall_ms) || 0, sha256: r?.sha256, reader_build: r?.reader_build }] });
+          status: "failed", error: "UNSTORABLE_OUTPUT", wall_ms: Number(r?.wall_ms) || 0, sha256: r?.sha256, reader_build: r?.reader_build, ...(r?.claim ? { claim: r.claim } : {}) }] });
         if (a.error) return j({ error: "RESULTS" }, 500);
         last = a.data; if (Array.isArray(a.data?.acked)) acked.push(...a.data.acked);
       }

@@ -23,6 +23,15 @@ type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_B
 const PORT = 8080;            // fixed: the container's internal server port
 const DELIVERY_TRIES = 20;    // fixed (s1586): a result callback is retried this many times (5 s apart) before the item is reported lost; a delivery guard
 const READY_TRIES = 30;       // fixed: readiness polls after start (each 1 s), a start guard, not an operational value
+// s1618 (C43, COORD-20261205-011 (3)): claim fencing. The manifest carries the job's claim (claim_id, generation); every callback sends the claim this
+// Durable Object holds, and each heartbeat answer's "current" claim (renewed or not) replaces it before any result is sent. The platform refuses a
+// result whose claim is not the job's current one (CLAIM_STALE, CLAIM_WRONG_GENERATION, CLAIM_RECLAIMED); a refused item is not acknowledged.
+export type Claim = { claim_id: string; generation: number };
+export function claimOf(v: unknown): Claim | null {
+  const c = v as any;
+  if (!c || typeof c !== "object" || !/^[0-9a-f-]{36}$/.test(String(c.claim_id || "")) || !/^[0-9]{1,18}$/.test(String(c.generation ?? ""))) return null;
+  return { claim_id: String(c.claim_id), generation: Number(c.generation) };
+}
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const refuse = (code: number, error: string, rid = "") => Response.json({ ok: false, error, request_id: rid }, { status: code });
 // s1600 (Platform Admin 4 Dec 2026 10:51, item 0): a page can carry a NUL character (La Trobe prints one after "Learning mode"). The platform's
@@ -130,10 +139,10 @@ export class ReaderContainer extends DurableObject<Env> {
   }
 
   // ---- s1575 batch jobs -------------------------------------------------------------------------------------------------------------------------
-  private async callback(action: string, job: string, payload: unknown): Promise<any> {
+  private async callback(action: string, job: string, payload: unknown, claim: Claim | null = null): Promise<any> {
     const url = this.env.READER_CALLBACK_URL || "", key = this.env.READER_CALLBACK_KEY || "";
     if (!url || !key) throw new Error("CALLBACK_NOT_CONFIGURED");
-    const body = JSON.stringify({ action, job_id: job, ...(payload as object) }), ts = Math.floor(Date.now() / 1000);
+    const body = JSON.stringify({ action, job_id: job, ...(payload as object), ...(claim ? { claim } : {}) }), ts = Math.floor(Date.now() / 1000);
     const bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
     const sig = await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n"));
     const r = await fetch(url, { method: "POST", body, headers: { "content-type": "application/json", "x-ss-job": job, "x-ss-ts": String(ts), "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
@@ -240,8 +249,15 @@ export class ReaderContainer extends DurableObject<Env> {
     if (!j) return;
     const m = JSON.parse(j.manifest), t0 = Date.now(), chunk = Number(this.env.JOB_CHUNK_MS || 25000);
     try {
-      const hb = await this.callback("heartbeat", j.id, {});
-      if (hb?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); await this.callback("finish", j.id, { ok: false, wall_ms: j.active_ms, physical_stopped: true }).catch(() => null); return }
+      const hb = await this.callback("heartbeat", j.id, {}, claimOf(m.claim));
+      if (hb?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); await this.callback("finish", j.id, { ok: false, wall_ms: j.active_ms, physical_stopped: true }, claimOf(m.claim)).catch(() => null); return }
+      // s1618 (C43): the heartbeat names the job's current claim; it is kept with the job so a restart resumes with it
+      const cur = claimOf(hb?.current);
+      if (cur && (cur.claim_id !== m.claim?.claim_id || cur.generation !== Number(m.claim?.generation))) {
+        m.claim = cur;
+        this.ctx.storage.sql.exec("update jobs set manifest = ? where id = ?", JSON.stringify(m), j.id);
+      }
+      const claim = claimOf(m.claim);
       const due = this.ctx.storage.sql.exec("select idx, tries from items where job = ? and state = 'due' order by idx", j.id).toArray() as any[];
       for (const d of due) {
         if (Date.now() - t0 > chunk) break;
@@ -249,7 +265,7 @@ export class ReaderContainer extends DurableObject<Env> {
         const res = cleanText(await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) })));
         // s1586: durable acknowledgement. The item is checkpointed only when the platform's answer names it as held; a refused or lost callback
         // leaves it due and the chunk is retried 5 s later (the platform records a resent item once). A job the platform no longer runs stops here.
-        let ack = await this.callback("results", j.id, { results: [res] }).catch(() => null);
+        let ack = await this.callback("results", j.id, { results: [res] }, claim).catch(() => null);
         // s1592 (WP1.4): a planned lost callback. An S1 fault-test job (settings.test_fault.drop_first_acks, at most 5, set only by the platform for
         // a pilot tag starting "s1-fault") discards the platform's first answer for its first items, as if the reply were lost on the way back
         if (d.tries === 0 && d.idx < Math.min(5, Number(m.settings?.test_fault?.drop_first_acks || 0))) ack = null;
@@ -259,7 +275,7 @@ export class ReaderContainer extends DurableObject<Env> {
         } else {
           this.ctx.storage.sql.exec("update items set tries = tries + 1, state = case when tries + 1 >= ? then 'lost' else 'due' end where job = ? and idx = ?", DELIVERY_TRIES, j.id, d.idx);
           // s1600: a lost item is reported as failed (DELIVERY_LOST, no output), so the job's failed count shows it; best effort
-          if (d.tries + 1 >= DELIVERY_TRIES) await this.callback("results", j.id, { results: [{ evidence_id: it.evidence_id, status: "failed", error: "DELIVERY_LOST", wall_ms: 0, ...this.ident(it) }] }).catch(() => null);
+          if (d.tries + 1 >= DELIVERY_TRIES) await this.callback("results", j.id, { results: [{ evidence_id: it.evidence_id, status: "failed", error: "DELIVERY_LOST", wall_ms: 0, ...this.ident(it) }] }, claim).catch(() => null);
           throw new Error("DELIVERY_RETRY");  // to the retry below: the next chunk starts in 5 s
         }
       }
@@ -267,7 +283,7 @@ export class ReaderContainer extends DurableObject<Env> {
       const left = (this.ctx.storage.sql.exec("select count(*) n from items where job = ? and state = 'due'", j.id).toArray()[0] as any).n;
       if (left > 0) { await this.ctx.storage.setAlarm(Date.now() + 100); return }
       const active = (this.ctx.storage.sql.exec("select active_ms from jobs where id = ?", j.id).toArray()[0] as any).active_ms;
-      await this.callback("finish", j.id, { ok: true, wall_ms: active, physical_stopped: true });
+      await this.callback("finish", j.id, { ok: true, wall_ms: active, physical_stopped: true }, claim);
       this.ctx.storage.sql.exec("update jobs set state = 'done' where id = ?", j.id);
     } catch {
       await this.ctx.storage.setAlarm(Date.now() + 5000);  // fixed: retry a failed chunk after 5 s; items already done are never repeated
