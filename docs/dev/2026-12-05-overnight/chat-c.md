@@ -1,0 +1,45 @@
+# Overnight 5 Dec 2026, Chat C (S2-Dev-C) runsheet
+
+Plan: COORD-20261204-121 (supersedes COORD-112; baseline flow v2.1). This branch is a working record only; it is never merged.
+Lane: PR-F, Cycle A readiness and evidence pack (s1623, migration `20261213083000`), branch `s2/pr-f-cycle-a-readiness`.
+
+## Inputs not reachable
+
+`v72-dev-plan-overnight-2026-12-04.md` and the flow v2.1 file were not attached to this session and are not in either repository or in Drive (Drive has flow v2.0 only). Built against PR-A as pushed (#1941, s1618, head 11f9ec8) and the live schema. Plan §3 (PR-A/PR-B contracts), §7 (6) and §9 asked of COORD.
+
+## Baselines read at 23:46 AEDT (database clock)
+
+Head `20261213074000` (75000 since, s1614). 0 cycles; 0 reader jobs open or running. Read, not replaced: `uni_adapter_mapping_qualify_v1` md5 39c453a5…, `uni_adapter_mapping_save_v1` 373bdbf6…, `mdg_cycle_start_v1` 55d4abd1…, `mdg_cycle_admit_v1` c3632c6b…, `mdg_cycle_step_v1` 17e01f5b….
+
+Proposed mappings and the build each was tested on (none on d1e088d9900c):
+
+| University | Version | State | Modules fees/intakes | Tested job | Job build |
+|---|---|---|---|---|---|
+| Curtin | v2 | active | 2/2 | 9eda05c5 | none recorded |
+| Sydney | v5 | active | 5/5 | 7400ca84 | 9ceffa9b193d |
+| ANU | v3 | active | 3/3 | 717a1d84 | 9ceffa9b193d |
+| Adelaide | v4 | active | 4/4 | b1c478e3 | 9ceffa9b193d |
+| Murdoch | v1 | active | 1/1 | none (pre-dates the qualify function) | none |
+| UTS (held out) | v5 | qualified | not active | 6049cda2 | none recorded |
+
+## Queue and state
+
+| # | Item | Spec / migration | PR | Head | State |
+|---|---|---|---|---|---|
+| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 c1d6173c | #1942 | 61f0ffce6675 | open; rehearsed (run 47339314632, passed, rolled back); live-dry-run labelled; merge after PR-E and the admin record (C35) |
+| 2 | Finalise against PR-A/PR-B once merged (receipts view may read `pipeline.reader_job_receipts_v1` directly) | | | | waiting on #1941 and PR-B |
+| 3 | Post-merge: integration fixture `supabase/tests/s1623_cycle_a_readiness.sql` through `db-integration-test.yml`; live read-back | | | | after merge |
+
+## Block log
+
+### Block 1, 23:44 to 00:02 AEDT
+
+- Read the router, CLAUDE.md, PR-A (#1941) and the live schema (cycle tables, cohort, source outcomes, refresh revisions, read-back functions, mapping versions and modules).
+- Built s1623: setting `cycle.intended_reader_build` (empty) set only by `security.reader_build_confirm_v1` (Platform Admin, reason, a build a finished job ran); `reader_build_intended_v1` never reads jobs. Trigger `mapping_qualification_bind` adds reader_build, settings_sha256, bound_at, version_tested to new qualifications; `mapping_qualification_binding_v1` reports the rest as "not bound to a build". Read-only C23 views (receipts, sources, refresh, admitted rows) and read-back function; `mdg_cycle_c23_evidence_v1`; guard separate (`mdg_cycle_guard_evidence_v1`). `mdg_cycle_proposals` (cycle-a: five included, UTS held out); `mdg_cycle_a_evidence_pack_v1` with sha256 and optional save.
+- Local: new spec 7/7; s42, s57, s980, s120, s616, s69, s6 pass; s32 passes except its one browser test (no Playwright here, package installs blocked). Pre-flight passes.
+- Rehearsal on live, rolled back: passed. Probe: intended build none_confirmed; all nine qualified/active mappings "not bound to a build"; Cycle A ready false with two blockers per university (not bound; no intended build confirmed).
+- Next: admin record text (C35) for s1623; watch #1941 and PR-B to finalise.
+
+## Admin record (C35): for the Platform Admin to commit
+
+To follow in block 2 (`admin-records/admin-record-s1623.md`).
