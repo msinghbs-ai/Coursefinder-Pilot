@@ -16,6 +16,10 @@ on:
         description: "Optional: CRICOS course codes, comma separated; other rows are parked"
         required: false
         default: ""
+      storage_path:
+        description: "Optional (s1608): a stored capture of the schedule (evidence storage path), read only when the site refuses the direct read"
+        required: false
+        default: ""
 concurrency:
   group: fee-schedule-run
   cancel-in-progress: false
@@ -38,4 +42,5 @@ jobs:
           IN_SCHEDULE: ${{ inputs.schedule }}
           IN_MODE: ${{ inputs.mode }}
           IN_CODES: ${{ inputs.codes }}
-        run: node scripts/fee-schedule-run.mjs "$IN_SCHEDULE" "$IN_MODE" "$IN_CODES"
+          IN_STORAGE_PATH: ${{ inputs.storage_path }}
+        run: node scripts/fee-schedule-run.mjs "$IN_SCHEDULE" "$IN_MODE" "$IN_CODES" "$IN_STORAGE_PATH"

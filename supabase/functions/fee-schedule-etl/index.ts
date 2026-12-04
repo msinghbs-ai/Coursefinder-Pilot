@@ -3,13 +3,20 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { parseUqTable1, parseUqTable3Minimum } from "./elp.ts";
 import { htmlRows } from "./html-rows.ts";
+import { markdownRows } from "./md-rows.ts";
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.8";  // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
+const VERSION = "fee-schedule-etl-v0.9.9";  // v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
+// v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
+// v0.9.9 (s1608, Platform Admin 4 Dec 2026 16:46 (3), FI-20261204-019 (4)): when the site refuses the direct read (401, 403, 406, 429) and the request
+// names a stored capture (storage_path), the schedule is read from that capture before any paid route: the capture must be an evidence row taken
+// from the registration's own address (svc_fee_schedule_stored_capture_v1) and its bytes must still match its stored sha-256. A PDF capture is read
+// as a PDF, an HTML capture as HTML, and a Markdown capture (.md, or .md.gz unzipped) as its table rows (md-rows.ts). Apply records the capture
+// itself as the evidence (no copy is made) and stays per row when the request names codes.
 // v0.9.6 (s1510, Platform Admin 1 Dec 2026 17:00 AEDT): mode capture stores a registered schedule as evidence only (one plain read, robots.txt respected,
 // $0, no Firecrawl), with its SHA-256 and page count; no fee is read or written. A schedule registered captureOnly (TAFE NSW 2027 higher education, 30
 // March 2026, 19 pages, per-subject tables) is refused by dry_run and apply until its extraction is registered.
@@ -207,7 +214,26 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       // site refuses the direct read (401, 403, 406, 429) is read once through the existing Firecrawl client, only when svc_fc_spend allows it (an open
       // on-demand request for the provider, the monthly plan limit, never a directory site); a challenge page is never accepted (no bypass)
       let b: Uint8Array, via = "direct";
+      let capture: { evidence_id: string; storage_path: string; content_hash: string; captured_at: string; kind: "pdf" | "html" | "md" } | null = null;
       if (rr.ok) b = new Uint8Array(await rr.arrayBuffer());
+      else if (t(body.storage_path) && [401, 403, 406, 429].includes(rr.status)) {
+        // s1608: the stored capture first ($0); a capture of another address, or one whose bytes changed, is refused
+        const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_stored_capture_v1", { p_storage_path: t(body.storage_path), p_url: sc.url });
+        if (ce || !cap?.storage_path) throw Error(`HTTP ${rr.status}; stored capture refused: ${ce?.message || "not found"}`);
+        const dl = await c.storage.from("evidence").download(String(cap.storage_path));
+        if (dl.error || !dl.data) throw Error("stored capture could not be read: " + (dl.error?.message || "empty"));
+        const stored = new Uint8Array(await dl.data.arrayBuffer());
+        const gz = /\.gz$/i.test(String(cap.storage_path));
+        b = gz ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
+        const hex = async (x: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
+        const want = String(cap.content_hash || "");
+        if (want !== await hex(stored) && want !== await hex(b)) throw Error("stored capture differs from its recorded sha-256; nothing read");
+        const isPdfBytes = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;  // fixed: "%PDF", the file's own signature
+        const kind = isPdfBytes ? "pdf" : /\.md(\.gz)?$/i.test(String(cap.storage_path)) ? "md" : "html";
+        if (kind === "html" && sc.format !== "html") throw Error("stored capture is HTML but the schedule is registered as a PDF; nothing read");
+        capture = { evidence_id: String(cap.evidence_id), storage_path: String(cap.storage_path), content_hash: want, captured_at: String(cap.captured_at), kind };
+        via = "stored_capture";
+      }
       else if (sc.format === "html" && [401, 403, 406, 429].includes(rr.status)) {
         const pid = t(body.provider_id);
         if (!/^[0-9a-f-]{36}$/i.test(pid)) throw Error(`HTTP ${rr.status}; FIRECRAWL_NEEDS_PROVIDER ${sc.provider_cricos}`);
@@ -224,8 +250,11 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       } else throw Error(`HTTP ${rr.status}`);
       const hb = await crypto.subtle.digest("SHA-256", b);
       const sha = [...new Uint8Array(hb)].map((x) => x.toString(16).padStart(2, "0")).join("");
-      const isHtml = sc.format === "html";
-      const d: any = isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
+      const isMd = capture?.kind === "md";
+      const isHtml = !isMd && sc.format === "html" && capture?.kind !== "pdf";
+      const d: any = isMd ? (() => { const rows = markdownRows(new TextDecoder().decode(b)); return { numPages: rows.length ? 1 : 0, pages: [{ page: 1, rows }] } })()
+        : isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
+      if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const parsedAll = scheduleRules(parseRows(d.pages.flatMap((p) => p.rows)), sc);
       // v0.9.0: an optional list of course codes limits the rows to those checked one by one (the rest are parked, not applied)
@@ -240,17 +269,20 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (error) throw Error(error.message);
       if (mode === "apply") {
         if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused");
-        const path = `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isHtml ? "html" : "pdf"}`;
-        const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
-        if (up.error) throw Error("evidence upload failed: " + up.error.message);
+        // s1608: a stored capture is itself the evidence (its own path and recorded sha-256); a direct read is stored as before
+        const path = capture ? capture.storage_path : `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isHtml ? "html" : "pdf"}`;
+        if (!capture) {
+          const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
+          if (up.error) throw Error("evidence upload failed: " + up.error.message);
+        }
         const { data: applied, error: ae } = await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
-          p_storage_path: path, p_url: sc.url, p_sha256: sha, p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
+          p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha, p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
         if (ae) throw Error(ae.message);
-        return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: sha, via, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
+        return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: capture ? capture.content_hash : sha, via, capture, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
           parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url, sha256: sha, bytes: b.length, numPages: d.numPages,
-        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via,
+        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via, capture,
         // v0.9.3: what the HTML reader saw (tables on the page, tables with the schedule's header, its first rows), so a page shape it cannot read is shown, not guessed
         html: isHtml ? { tablesFound: d.tablesFound, tablesRead: d.numPages, rows: d.pages[0].rows.length, firstRows: d.pages[0].rows.slice(0, 6).map((r: string) => String(r).slice(0, 200)) } : undefined, workerVersion: VERSION });
     }
