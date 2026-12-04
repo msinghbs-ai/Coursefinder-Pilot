@@ -70,3 +70,14 @@ test('the submit carries each course and its latest description_v1 passage; the 
   expect(M).toMatch(/^-- Replaces: /m)
   expect(M).toMatch(/^-- Retires: /m)
 })
+
+test('s1606: the job-open gate accepts the route and the manifest records it as descriptions; live definitions checked first; nothing dropped', () => {
+  const M6 = fs.readFileSync('supabase/migrations/20261213069000_cf247_s1606_summary_route_opens_jobs.sql', 'utf8')
+  expect(M6).toContain("<> 'c022d1f04a098f5a13a821086fdc58e1'")
+  expect(M6).toContain("<> '31a34410aa91f57d7dad34119ddf3b02'")
+  expect(M6).toContain("'page_meta_v1', 'description_v1', 'description_summary_v1')$n$")
+  expect(M6).toContain("when 'description_summary_v1' then array['descriptions']")
+  expect(M6).not.toMatch(/^\s*(drop|delete|truncate|alter table)\b/im)
+  expect(M6).toMatch(/^-- Replaces: /m)
+  expect(M6).toMatch(/^-- Retires: nothing\./m)
+})
