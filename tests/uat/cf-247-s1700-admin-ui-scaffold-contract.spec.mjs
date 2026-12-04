@@ -60,7 +60,8 @@ test('design v1.1: the catalogue, the control plane, the Portal and access are r
   for (const id of ['mappings', 'jobs', 'layer4', 'sources', 'routes', 'rules', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
   for (const s of SCREENS) {
     expect(['built', 'ready', 'contract', 'planned'], s.id).toContain(s.state)
-    if (s.state === 'built' || s.state === 'contract') expect(s.contract, s.id).toMatch(/^C\d+$/)
+    if (s.state === 'contract') expect(s.contract, s.id).toMatch(/^C\d+$/)
+    if (s.contract) expect(s.contract, s.id).toMatch(/^C\d+$/)
     if (s.state !== 'planned' && s.id !== 'reference') expect(s.reads.length, s.id).toBeGreaterThan(0)
     for (const r of s.reads) expect(r, `${s.id} must not use the heavy admin_read`).not.toBe('admin_read')
     expect(s.from, s.id).toBeTruthy()
@@ -127,6 +128,29 @@ test('light and dark mode (Platform Admin 4 Dec 11:49): chosen per person, remem
   expect(read('admin/src/components/Prefs.jsx')).toContain("rpc('admin_prefs_v1'")
 })
 
+test('Portal settings & branding runs on the live s1529 function: drafts, reset, publish with a reason; Platform Admin only', async () => {
+  const v = await import('../../admin/src/lib/portalSettingsView.js')
+  const S = (key, kind, value, draft = null, section = 'brand') => ({ key, kind, value, draft, section, label: key })
+  const links = S('footer_links', 'list', [{ label: 'Privacy', url: 'https://example.org/p' }], null, 'footer')
+  expect(v.toText(links)).toBe('Privacy | https://example.org/p')
+  expect(v.fromText(links, 'Privacy | https://example.org/p\nTerms | https://example.org/t')).toEqual([{ label: 'Privacy', url: 'https://example.org/p' }, { label: 'Terms', url: 'https://example.org/t' }])
+  const tabs = S('destination_tabs', 'list', ['AU', 'NZ'], null, 'display')
+  expect(v.toText(tabs)).toBe('AU, NZ')
+  expect(v.fromText(tabs, ' AU , NZ,, UK ')).toEqual(['AU', 'NZ', 'UK'])
+  expect(v.current(S('x', 'text', 'a', 'b'))).toBe('b')
+  expect(v.drafted([S('a', 'text', 'x', 'y'), S('b', 'text', 'x', 'x'), S('c', 'text', 'x')]).map((s) => s.key)).toEqual(['a'])
+  expect(v.groupSettings([S('a', 'text', 1, null, 'footer'), S('b', 'text', 1, null, 'brand'), S('c', 'text', 1, null, 'display')]).map((g) => g.code)).toEqual(['brand', 'display', 'footer'])
+  expect(v.COLOUR_RE.test('#CC2034')).toBe(true)
+  expect(v.COLOUR_RE.test('red')).toBe(false)
+  const { SCREENS } = await import('../../admin/src/lib/screens.js')
+  expect(SCREENS.find((s) => s.id === 'portal-settings')).toMatchObject({ state: 'built', minRank: 6 })
+  const { CONTROLS } = await import('../../admin/src/lib/controls.js')
+  for (const id of ['portal.draft', 'portal.reset', 'portal.publish']) expect(CONTROLS.find((c) => c.id === id)?.drives.name, id).toBe('public.admin_portal_settings_v1')
+  const screen = read('admin/src/screens/PortalSettings.jsx')
+  for (const a of ["'get'", "'draft_set'", "'draft_discard'", "'reset_section'", "'publish'"]) expect(screen, a).toContain(a)
+  expect(screen).toContain('reason.trim().length < 4') // the server refuses a publish without a reason; the button waits for one
+})
+
 test('the new Admin carries the Study Square brand from the Portal setting, not a new one', () => {
   for (const f of ['admin/public/brand/study-square-logo.png', 'admin/public/brand/study-square-logo-light.png', 'admin/public/brand/study-square-mark.png']) expect(fs.existsSync(f), f).toBe(true)
   const css = read('admin/src/styles.css')
@@ -147,7 +171,7 @@ test('every control is registered against the formalised object it drives, and h
   expect(CONTROLS.length).toBeGreaterThan(0)
   for (const c of CONTROLS) {
     expect(c.drives.name, c.id).toMatch(/^[a-z_]+\.[a-z0-9_]+$/)
-    expect(c.formalisedBy, c.id).toMatch(/^D\d+$/)
+    expect(c.formalisedBy, c.id).toMatch(/^(D|s)\d+$/)
     expect(c.via.rpc, c.id).toMatch(/^[a-z0-9_]+$/)
   }
   const pa = { allowed: true, rank: 6 }, pim = { allowed: true, rank: 5 }

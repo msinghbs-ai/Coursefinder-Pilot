@@ -1,7 +1,7 @@
 import { PLATFORM_ADMIN_RANK } from './access.js'
 
 // Control register (legacy retirement plan §5; D38 rule 3). Every control that changes something is listed here against the formalised
-// job, setting or function it drives. No legacy control is built. When that object is marked retiring or retired (pipeline.component_register,
+// job, setting or function it drives (formalisedBy: the decision or released spec that made it formal). No legacy control is built. When that object is marked retiring or retired (pipeline.component_register,
 // read through contract C5 admin_control_state_v1), the control is hidden automatically. The database still checks the role on every call.
 export const CONTROLS = [
   { id: 'mapping.activate', screen: 'mappings', label: 'Activate',
@@ -10,6 +10,15 @@ export const CONTROLS = [
   { id: 'mapping.rollback', screen: 'mappings', label: 'Roll back',
     drives: { kind: 'function', name: 'security.mapping_module_rollback_v1' }, via: { rpc: 'admin_mapping_modules_v1', action: 'rollback' },
     formalisedBy: 'D19', minRank: PLATFORM_ADMIN_RANK },
+  { id: 'portal.draft', screen: 'portal-settings', label: 'Save draft / Discard draft',
+    drives: { kind: 'function', name: 'public.admin_portal_settings_v1' }, via: { rpc: 'admin_portal_settings_v1', action: 'draft_set' },
+    formalisedBy: 's1529', minRank: PLATFORM_ADMIN_RANK },
+  { id: 'portal.reset', screen: 'portal-settings', label: 'Reset section',
+    drives: { kind: 'function', name: 'public.admin_portal_settings_v1' }, via: { rpc: 'admin_portal_settings_v1', action: 'reset_section' },
+    formalisedBy: 's1529', minRank: PLATFORM_ADMIN_RANK },
+  { id: 'portal.publish', screen: 'portal-settings', label: 'Publish',
+    drives: { kind: 'function', name: 'public.admin_portal_settings_v1' }, via: { rpc: 'admin_portal_settings_v1', action: 'publish' },
+    formalisedBy: 's1529', minRank: PLATFORM_ADMIN_RANK },
 ]
 
 export const controlById = id => CONTROLS.find(c => c.id === id) || null
