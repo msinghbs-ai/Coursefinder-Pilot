@@ -1,0 +1,127 @@
+From 66adf80b55dc2bd72d3752d86c324a8e734b4459 Mon Sep 17 00:00:00 2001
+From: "S2-Dev-B (Claude)" <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 06:56:28 +1100
+Subject: [PATCH] s1622: service identities behind C25 (design, register,
+ record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDoEDtyUMBADmTFQBKz
+---
+ docs/CURRENT-STATE.md                                    | 9 +++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md         | 1 +
+ docs/platform/TEST-REGISTER.md                           | 7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md             | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md   | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md    | 9 +++++++++
+ 6 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 99f4ea06..460c2593 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7650,3 +7650,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
+ - **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
+ - **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
++
++### S2-Dev-B record, 5 Dec 2026 06:55 AEDT, database clock (s1622; COORD-20261204-120 PR-E; rulings C25, C45, D43; C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1946 (head `87656cba`), migration `20261213082000` (md5 7d68a181, rehearsed with s1620 and s1621 in one rolled-back transaction: run 47413088188). Merges after #1943 and #1944 are merged, deployed and read back (COORD-20261205-007 (5)), with the switch off.
++- **What changes:** service identities as hashed-token capabilities in `pipeline.service_capabilities` (token sha-256 only; lane; kind `pilot_lane` or `build`; operations and tables in scope; expiry, rotation with an overlap, revocation; one current identity per lane, D43). `security.pilot_write_service_entry_v1(token, operation, limit)` finds the identity by the token's hash and applies the C25 gate (`security.pilot_write_service_gate_v1`): unknown identity, revoked, expired, unknown operation, operation or tables out of scope, `validator.unattended_writes` off, or no passed live qualification of the validator as it is now (s1621 md5 of functions, configuration and settings) are each refused; only then does it start the s1621 run. Operations are a registered list (`pipeline.service_operations`: validator batch and recheck). Every call is logged in `pipeline.service_entry_log` (append-only, no token). Issue, rotate and revoke are the Platform Admin's tools (token shown once).
++- **Shipped off:** `validator.unattended_writes` 0, no token issued, no grant to any role (execute owner-only: s1620/s1621 and the entry are reachable by no service role), no cron or job. Attended use is unchanged. Deploying activates nothing.
++- **Rehearsal:** self-test 24 of 24 (missing, unknown, revoked, expired and out-of-scope capabilities refused; permission boundary per identity and operation; switch off refuses everything unattended; no or unbound qualification refused; a bound qualification allows a reconciled run; rotation and its overlap; one identity per lane; attended run unchanged; every call logged without a token). After the migration: switch 0, 0 capabilities, 0 log rows, 0 non-owner execute grants.
++- **Spec:** `cf-247-s1622-service-identities-c25-contract` (8 tests).
++- **Next:** after merge, live read-back and `select security.pilot_write_service_selftest_v1()`. Turning anything on is the Platform Admin's: a recorded live qualification (s1621), a token per lane (`security.service_capability_issue_v1`, stored as a secret), a grant to the calling role, then the switch.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index ede5896f..520279ad 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 5ce15dd3..d5bf2cb3 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1315 | 5775 | 5770 | 5 |
++| Regression guards (one decision or change each) | 1316 | 5783 | 5778 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1371** | **5943** | **5808** | **135** |
++| **Total** | **1372** | **5951** | **5816** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5808 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5816 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -737,6 +737,7 @@ Local suite (`--grep-invert @deployed`): 5808 tests, one run each (desktop; phon
+ | cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
+ | cf-247-s1620-pilot-write-validator-outcomes-contract | regression | CF-247 s1620 (COORD-20261204-120 PR-C): pilot write receipts get validator outcomes in exactly five states (valid, invalid, cannot_validate, recovered, superseded_by_newer_valid), recorded append-only beside the receipts; a receipt is never presented as an outcome; validation only reads live rows (no receipt coupling, no quarantine, no automatic suspension); existing functions are only called | 10 / 0 | desktop | no | e8a8b2b4 2026-12-05 | not run |
+ | cf-247-s1621-validator-recovery-qualification-harness-contract | regression | CF-247 s1621 (COORD-20261204-120 PR-D): validator runs keep recovery invariants R1 to R5 (one run at a time, refused at once; atomic; every outcome carries its run; reconciled from the outcome rows; batch and recheck need a passing qualification of the validator as it is now, which switches nothing on); the qualification runs fixture cases in a sub-transaction that is always rolled back and writes no catalogue row, manual lock, review item or evidence row; concurrency is tested live only in rolled-back sessions | 9 / 0 | desktop | no | 4c7784a4 2026-12-05 | not run |
++| cf-247-s1622-service-identities-c25-contract | regression | CF-247 s1622 (COORD-20261204-120 PR-E; rulings C25, C45, D43): service identities are hashed-token capabilities (never the token), one current identity per lane, each limited to its operations and tables; the service entry refuses an unattended write unless the capability is active and in scope, the validator as it is now has passed a live qualification, and validator.unattended_writes is on; it ships off with no token and no grant, so deploying activates nothing and attended use is unchanged | 8 / 0 | desktop | no | 87656cba 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 1c9103a5..45e1f148 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1844,3 +1844,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
+ - **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
+ - **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
++
++### S2-Dev-B record, 5 Dec 2026 06:55 AEDT, database clock (s1622; COORD-20261204-120 PR-E; rulings C25, C45, D43; C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1946 (head `87656cba`), migration `20261213082000` (md5 7d68a181, rehearsed with s1620 and s1621 in one rolled-back transaction: run 47413088188). Merges after #1943 and #1944 are merged, deployed and read back (COORD-20261205-007 (5)), with the switch off.
++- **What changes:** service identities as hashed-token capabilities in `pipeline.service_capabilities` (token sha-256 only; lane; kind `pilot_lane` or `build`; operations and tables in scope; expiry, rotation with an overlap, revocation; one current identity per lane, D43). `security.pilot_write_service_entry_v1(token, operation, limit)` finds the identity by the token's hash and applies the C25 gate (`security.pilot_write_service_gate_v1`): unknown identity, revoked, expired, unknown operation, operation or tables out of scope, `validator.unattended_writes` off, or no passed live qualification of the validator as it is now (s1621 md5 of functions, configuration and settings) are each refused; only then does it start the s1621 run. Operations are a registered list (`pipeline.service_operations`: validator batch and recheck). Every call is logged in `pipeline.service_entry_log` (append-only, no token). Issue, rotate and revoke are the Platform Admin's tools (token shown once).
++- **Shipped off:** `validator.unattended_writes` 0, no token issued, no grant to any role (execute owner-only: s1620/s1621 and the entry are reachable by no service role), no cron or job. Attended use is unchanged. Deploying activates nothing.
++- **Rehearsal:** self-test 24 of 24 (missing, unknown, revoked, expired and out-of-scope capabilities refused; permission boundary per identity and operation; switch off refuses everything unattended; no or unbound qualification refused; a bound qualification allows a reconciled run; rotation and its overlap; one identity per lane; attended run unchanged; every call logged without a token). After the migration: switch 0, 0 capabilities, 0 log rows, 0 non-owner execute grants.
++- **Spec:** `cf-247-s1622-service-identities-c25-contract` (8 tests).
++- **Next:** after merge, live read-back and `select security.pilot_write_service_selftest_v1()`. Turning anything on is the Platform Admin's: a recorded live qualification (s1621), a token per lane (`security.service_capability_issue_v1`, stored as a secret), a grant to the calling role, then the switch.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 1c9103a5..45e1f148 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1844,3 +1844,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
+ - **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
+ - **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
++
++### S2-Dev-B record, 5 Dec 2026 06:55 AEDT, database clock (s1622; COORD-20261204-120 PR-E; rulings C25, C45, D43; C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1946 (head `87656cba`), migration `20261213082000` (md5 7d68a181, rehearsed with s1620 and s1621 in one rolled-back transaction: run 47413088188). Merges after #1943 and #1944 are merged, deployed and read back (COORD-20261205-007 (5)), with the switch off.
++- **What changes:** service identities as hashed-token capabilities in `pipeline.service_capabilities` (token sha-256 only; lane; kind `pilot_lane` or `build`; operations and tables in scope; expiry, rotation with an overlap, revocation; one current identity per lane, D43). `security.pilot_write_service_entry_v1(token, operation, limit)` finds the identity by the token's hash and applies the C25 gate (`security.pilot_write_service_gate_v1`): unknown identity, revoked, expired, unknown operation, operation or tables out of scope, `validator.unattended_writes` off, or no passed live qualification of the validator as it is now (s1621 md5 of functions, configuration and settings) are each refused; only then does it start the s1621 run. Operations are a registered list (`pipeline.service_operations`: validator batch and recheck). Every call is logged in `pipeline.service_entry_log` (append-only, no token). Issue, rotate and revoke are the Platform Admin's tools (token shown once).
++- **Shipped off:** `validator.unattended_writes` 0, no token issued, no grant to any role (execute owner-only: s1620/s1621 and the entry are reachable by no service role), no cron or job. Attended use is unchanged. Deploying activates nothing.
++- **Rehearsal:** self-test 24 of 24 (missing, unknown, revoked, expired and out-of-scope capabilities refused; permission boundary per identity and operation; switch off refuses everything unattended; no or unbound qualification refused; a bound qualification allows a reconciled run; rotation and its overlap; one identity per lane; attended run unchanged; every call logged without a token). After the migration: switch 0, 0 capabilities, 0 log rows, 0 non-owner execute grants.
++- **Spec:** `cf-247-s1622-service-identities-c25-contract` (8 tests).
++- **Next:** after merge, live read-back and `select security.pilot_write_service_selftest_v1()`. Turning anything on is the Platform Admin's: a recorded live qualification (s1621), a token per lane (`security.service_capability_issue_v1`, stored as a secret), a grant to the calling role, then the switch.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 1c9103a5..45e1f148 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1844,3 +1844,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Not changed:** no s1620 function is replaced (three md5 pre-checks); no cron or job; execute owner-only; nothing dropped or deleted; G3 untouched.
+ - **Spec:** `cf-247-s1621-validator-recovery-qualification-harness-contract` (9 tests).
+ - **Next:** after merge, live read-back; run the harness workflow (concurrency and rolled-back qualification); a recorded qualification and any schedule are separate, deliberate steps.
++
++### S2-Dev-B record, 5 Dec 2026 06:55 AEDT, database clock (s1622; COORD-20261204-120 PR-E; rulings C25, C45, D43; C35)
++
++- **Release (held before merge, ruling C35):** Pilot #1946 (head `87656cba`), migration `20261213082000` (md5 7d68a181, rehearsed with s1620 and s1621 in one rolled-back transaction: run 47413088188). Merges after #1943 and #1944 are merged, deployed and read back (COORD-20261205-007 (5)), with the switch off.
++- **What changes:** service identities as hashed-token capabilities in `pipeline.service_capabilities` (token sha-256 only; lane; kind `pilot_lane` or `build`; operations and tables in scope; expiry, rotation with an overlap, revocation; one current identity per lane, D43). `security.pilot_write_service_entry_v1(token, operation, limit)` finds the identity by the token's hash and applies the C25 gate (`security.pilot_write_service_gate_v1`): unknown identity, revoked, expired, unknown operation, operation or tables out of scope, `validator.unattended_writes` off, or no passed live qualification of the validator as it is now (s1621 md5 of functions, configuration and settings) are each refused; only then does it start the s1621 run. Operations are a registered list (`pipeline.service_operations`: validator batch and recheck). Every call is logged in `pipeline.service_entry_log` (append-only, no token). Issue, rotate and revoke are the Platform Admin's tools (token shown once).
++- **Shipped off:** `validator.unattended_writes` 0, no token issued, no grant to any role (execute owner-only: s1620/s1621 and the entry are reachable by no service role), no cron or job. Attended use is unchanged. Deploying activates nothing.
++- **Rehearsal:** self-test 24 of 24 (missing, unknown, revoked, expired and out-of-scope capabilities refused; permission boundary per identity and operation; switch off refuses everything unattended; no or unbound qualification refused; a bound qualification allows a reconciled run; rotation and its overlap; one identity per lane; attended run unchanged; every call logged without a token). After the migration: switch 0, 0 capabilities, 0 log rows, 0 non-owner execute grants.
++- **Spec:** `cf-247-s1622-service-identities-c25-contract` (8 tests).
++- **Next:** after merge, live read-back and `select security.pilot_write_service_selftest_v1()`. Turning anything on is the Platform Admin's: a recorded live qualification (s1621), a token per lane (`security.service_capability_issue_v1`, stored as a secret), a grant to the calling role, then the switch.
+-- 
+2.43.0
+

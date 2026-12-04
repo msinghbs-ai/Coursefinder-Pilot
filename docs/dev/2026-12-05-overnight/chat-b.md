@@ -22,8 +22,8 @@ Chat A open PRs: #1938 (s1614), #1939 (s1616), #1940 (s1617), #1941 (PR-A s1618,
 | # | Item | Spec / migration | Branch | Head | State |
 |---|---|---|---|---|---|
 | C | Validator outcomes | s1620 / 20261213080000 md5 ff5b2ef6 | s2/pr-c-validator-outcomes | e8a8b2b47b00 (#1943) | ready to merge once 077000/078000 are merged and deployed, its record is committed (C35) and names are checked against plan §2/§3 |
-| D | Recovery and qualification harness | s1621 / 20261213081000 md5 8c7f1866 | s2/pr-d-recovery-qualification-harness | 974305c5 (#1944) | ready to merge after #1943 is merged, deployed and read back, its record committed (C35) and the plan check; its per-file dry run fails until s1620 is live (by design) |
-| E | Service identities behind C25 (off by default) | s1622 / 20261213082000 (reserved) | — | — | BLOCKED: identity mechanism not decidable without plan §2/§3 and the C25 text (see below) |
+| D | Recovery and qualification harness | s1621 / 20261213081000 md5 6359be51 | s2/pr-d-recovery-qualification-harness | 4c7784a4 (#1944) | ready to merge after #1943 is merged, deployed and read back, its record committed (C35) and the plan check; its per-file dry run fails until s1620 is live (by design) |
+| E | Service identities behind C25 (off) | s1622 / 20261213082000 md5 7d68a181 | s2/pr-e-service-identities | 87656cba (#1946) | built to ruling C45; ready to merge after #1943 and #1944 are deployed and read back, its record first (C35), switch off |
 
 ## Block log
 
@@ -107,3 +107,12 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - PR-C (e8a8b2b4, md5 ff5b2ef6): routes for `d40_fee_write` → fees, `d40_intake_write` → intakes, `course_url_set` → courses; the manual-lock check also covers compared columns (course_url has 3,016 locks). Rehearsal 47401988364: newest 2,000 in 2.4 s: valid 1,825, cannot_validate 175 (queue 165, no row 9, unregistered 1), no_route 0.
 - PR-D (974305c5, md5 8c7f1866): pre-check now validate_v1 md5 ad1fb347. Combined rehearsal 47402184765: NOT_QUALIFIED; qualify 23/23 (6fb80cf6); batch 2,000 reconciled; recheck 0; batch 571 reconciled (valid 475, cannot 91, superseded 4, invalid 1 = event 75144). All 2,571 covered: valid 2,300, cannot_validate 266, superseded 4, invalid 1.
 - Records reissued (`admin-records/*.patch`, on admin main b0c75ce0, entries identical in all four files). PR bodies updated.
+
+### 06:47 COORD-20261205-007 (ruling C45): PR-E unblocked
+
+- C25 (register, verbatim): "Service identities allow unattended writes only after the validator has passed a live qualification." D43: one scoped identity per pilot lane and one for Build. C45: option B (hashed-token capabilities in s1622's own table) plus a C25 gate in the service entry: (a) active, in-scope capability, (b) passed live qualification bound to the validator build and settings, (c) `validator.unattended_writes` on. Ship off, no token, no grant.
+- The plan file was named as attached again but is still not in this session, either repository, Chat A/C's runsheet branch or the Project. Built PR-E to C45 and its test list (4); §2/§3/§5 still to check.
+- PR-D change for C45 (b): `pilot_write_validator_md5_v1` now includes the `validator.*` settings, except the s1622 switch (turning it on must not void the qualification that permits it). Rehearsal 47412735097: qualify 23/23 (validator md5 3fa5a722). PR-D head 4c7784a4, md5 6359be51.
+- PR-E #1946 (87656cba, md5 7d68a181): `pipeline.service_capabilities` (sha-256 only, one current per lane, rotation via a deferred `superseded_by`, revocation), `pipeline.service_operations` (validator batch/recheck only), `pipeline.service_entry_log` (append-only), gate, entry, issue/rotate/revoke, self-test. `mdg_capability_check_v1` not used (per controller country/lane, not per write lane).
+- Combined rehearsal 47413088188 (C+D+E, rolled back): self-test 24/24; after migration switch 0, 0 capabilities, 0 log rows, 0 non-owner execute grants; random token → UNKNOWN_IDENTITY.
+- Records: `admin-records/s1620-pr-c.patch`, `s1621-pr-d.patch`, `s1622-pr-e.patch`, or all three as `s1620-s1621-s1622-pr-c-d-e.patch` (verified with `git am` on a fresh clone of admin main b0c75ce0; entry identical in all four files). The register rows were set by hand (no `esbuild` here).
