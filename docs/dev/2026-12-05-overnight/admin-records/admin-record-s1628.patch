@@ -1,0 +1,171 @@
+From df33b8b18241e186daabb7e802ef116ea3df8466 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 10:07:00 +1100
+Subject: [PATCH] s1628: page_text_v1 reader route (design, register, record,
+ paste file); s1627 renumbered and live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                          |  7 +++++++
+ .../PASTE-20261205-s1628-page-text-route.sql   | 18 ++++++++++++++++++
+ docs/paste/README.md                           |  1 +
+ .../CONTINUOUS-DELIVERY-MASTER-PLAN.md         |  1 +
+ docs/platform/TEST-REGISTER.md                 |  7 ++++---
+ .../ondemand/ONDEMAND-ENGINE-DESIGN.md         |  4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md   |  7 +++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md       |  7 +++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md        |  7 +++++++
+ 9 files changed, 56 insertions(+), 3 deletions(-)
+ create mode 100644 docs/paste/PASTE-20261205-s1628-page-text-route.sql
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 6b6f849..90a9a45 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7732,3 +7732,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1622:** unchanged apart from its pre-checks of the rebuilt s1621 functions. validator.unattended_writes 0, no token, no grant.
+ - **Rehearsals (rolled back):** s1620 run 47436287927 (1,967 receipts in 4.0 s, 0 errors; valid 3, invalid 6, cannot_validate 1,958; missing parts: source 725, evidence 655, refresh_acknowledged 238, evidence_sha256 94, consumer_showing 37). s1620 + s1621 run 47438484543 (qualification 32/32; batch 1,967 reconciled; recover run on 6 invalid writes: 0 restored, reconciled). s1620 + s1621 + s1622 run 47439316655 (s1622 self-test 24/24; qualification 32/32; both switches 0, 0 capabilities, 0 non-owner execute grants).
+ - **Specs:** s1620 11 tests, s1621 9, s1622 8.
++
++### S2-Build record, 5 Dec 2026 10:07 AEDT, database clock (s1628 page_text_v1; s1627 renumbered and live)
++
++- **s1627 live:** renumbered 084000 → `20261213078500` (COORD-20261205-061 (3); content and md5 73acf3ea unchanged), Pilot #1951 merged `5e5c8349` (09:11); read back relay_post_v1 b528a707, relay_inbox_v1 0f8e5982, row level security on, no anon or authenticated grant.
++- **s1628 (ready to merge on green, ruling C35):** Pilot #1952 (head `0367cfe2`), migration `20261213078600` (md5 51e7c7d8; rehearsed and rolled back with the paste file's constraint change and the executed cases, run 47443975084: 4 of 4). A reader route `page_text_v1`, no AI, for any stored page: the prepared page text (text-prep-v3, capped by the new setting `page_text.max_chars`, 100,000, full length reported), the title, the h1 to h3 headings, every same-host link with its anchor text (at most 500, total reported) and the printed CRICOS codes, for HTML (page-meta-v1's readers) and markdown captures. New module `supabase/functions/coverage-sweep/page-text.ts`, container route `/page-text-v1`, gateway mapping. `svc_ondemand_submit_v1` (pre-checked 24176f20; after 9ef95a72) accepts the route for any stored evidence and passes the options; `reader_job_open_v2` (pre-checked 1d88ab2d; after 2f542f1c) accepts it. It replaces the fields_v1 link-extraction ask (COORD-20261205-061 (4)).
++- **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
++- **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
+diff --git a/docs/paste/PASTE-20261205-s1628-page-text-route.sql b/docs/paste/PASTE-20261205-s1628-page-text-route.sql
+new file mode 100644
+index 0000000..ee90973
+--- /dev/null
++++ b/docs/paste/PASTE-20261205-s1628-page-text-route.sql
+@@ -0,0 +1,18 @@
++-- PASTE-20261205-s1628-page-text-route.sql (S2-Build, 5 Dec 2026; CF-247 s1628, COORD-20261205-067 (2a)). For the Platform Admin to run once.
++-- Adds page_text_v1 to the routes a reader job may carry (pipeline.reader_jobs.reader_jobs_route_check). An applied migration never drops a
++-- constraint, so the widening is this paste file, as for s1605 (description_summary_v1). Nothing else changes; no row is touched.
++-- Run after migration 20261213078600 (s1628) is live. Safe to run twice (the check is replaced in one transaction).
++begin;
++do $chk$
++begin
++  if pg_get_constraintdef((select oid from pg_constraint where conrelid = 'pipeline.reader_jobs'::regclass and conname = 'reader_jobs_route_check'))
++     <> 'CHECK ((route = ANY (ARRAY[''pdf_tables''::text, ''fields_v1''::text, ''calendar_v1''::text, ''crawl_page''::text, ''reparse''::text, ''entry_tables_v1''::text, ''page_meta_v1''::text, ''description_v1''::text, ''description_summary_v1''::text])))'
++     and pg_get_constraintdef((select oid from pg_constraint where conrelid = 'pipeline.reader_jobs'::regclass and conname = 'reader_jobs_route_check')) not like '%page_text_v1%' then
++    raise exception 'reader_jobs_route_check is not the expected list; stop and tell S2-Build';
++  end if;
++end $chk$;
++alter table pipeline.reader_jobs drop constraint reader_jobs_route_check;
++alter table pipeline.reader_jobs add constraint reader_jobs_route_check check (route = any (array['pdf_tables', 'fields_v1', 'calendar_v1', 'crawl_page', 'reparse',
++  'entry_tables_v1', 'page_meta_v1', 'description_v1', 'description_summary_v1', 'page_text_v1']));
++select pg_get_constraintdef(oid) from pg_constraint where conrelid = 'pipeline.reader_jobs'::regclass and conname = 'reader_jobs_route_check';
++commit;
+diff --git a/docs/paste/README.md b/docs/paste/README.md
+index 9c0e53b..d45938b 100644
+--- a/docs/paste/README.md
++++ b/docs/paste/README.md
+@@ -54,6 +54,7 @@ These left the Pilot repository in the paste split (Pilot #1248, Platform Admin
+ | `PASTE-20261104-newgen-03871f-b-website-correction-rollback.sql` | Rollback of a run correction (4 Nov 2026) | `3a31bcffd3c72404c4162dc630664b54` |
+ | `READONLY-20261106-p0-deadline-scope.sql` | Read-only scope query (6 Nov 2026) | `23a46463b5eeb7a7024c4de4c1141de4` |
+ | `PASTE-20261204-s1605-description-summary-route.sql` | Pending: widens reader_jobs_route_check by description_summary_v1 (CF-247 s1605, 4 Dec 2026) | `e13c3043b05a8200e1f4ff8c29f7f70f` |
++| `PASTE-20261205-s1628-page-text-route.sql` | Pending: widens reader_jobs_route_check by page_text_v1 (CF-247 s1628, 5 Dec 2026; run after migration 20261213078600) | `35b408e1b82e65dd739e4963dba7c09a` |
+ 
+ ## Copies kept as Pilot test fixtures
+ 
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index bcf95e6..df4a67a 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 10:07 AEDT (database clock), S2-Build: s1627 relay mailbox live (078500); s1628 page_text_v1 built and rehearsed (md5 51e7c7d8, 4 of 4), Pilot #1952; needs the paste file and a container deploy decision.
+ - 5 Dec 2026 09:37 AEDT (database clock), S2-Dev-B: record addendum: s1620 rebuilt to C58/C61, s1621 to C22/D44 (recovery shipped off), s1622 rebased; new heads #1943 a3f425a5, #1944 6c24b4d2, #1946 27364aaf; qualification 32/32 and s1622 self-test 24/24 rolled back.
+ - 5 Dec 2026 08:44 AEDT (database clock), S2-Build: PR-B #1949 and s1626 #1950 live (six tmp-* functions deleted); s1627 relay mailbox built and rehearsed (md5 73acf3ea, 8 of 8), Pilot #1951 merges after PR-C to PR-F.
+ - 5 Dec 2026 08:02 AEDT (database clock), S2-Build: PR-B #1949 carries C46 and C47 (rehearsal 8 of 8); s1625 renumbered 077500; s1626 (retire the six tmp-* functions, PA-046) Pilot #1950; PR-A canary passed (job 2244ce7f).
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 430301e..df3ee98 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1323 | 5818 | 5813 | 5 |
++| Regression guards (one decision or change each) | 1324 | 5822 | 5817 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1379** | **5986** | **5851** | **135** |
++| **Total** | **1380** | **5990** | **5855** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5851 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5855 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -745,6 +745,7 @@ Local suite (`--grep-invert @deployed`): 5851 tests, one run each (desktop; phon
+ | cf-247-s1625-changed-courses-sync-first-contract | regression | CF-247 s1625 (COORD-20261205-024, Platform Admin 5 Dec 07:13): a course a pilot changes (pilot_write_v1 receipt, catalogue row or projection row; timestamps alone are not a change) is queued and its Website v2 and Zoho stored items are rebuilt first by the existing sync runs, Zoho only after the website, with lag logged per run and the rolling scan kept as the safety net; the stored-item read-back compares each stored item with a build made now | 5 / 0 | desktop | no | a9621e86 2026-12-05 | not run |
+ | cf-247-s1626-retire-tmp-functions-contract | regression | CF-247 s1626 (PA-046, Platform Admin D48, 5 Dec 2026; COORD-20261205-030 (7)): the six temporary functions of 3 Dec 2026 are on the fixed retired list with their recorded decision, have no source in the repository and are not deployable, so the Deploy edge functions workflow can delete them | 2 / 0 | desktop | no | f4b994c6 2026-12-05 | not run |
+ | cf-247-s1627-relay-mailbox-contract | regression | CF-247 s1627 (COORD-20261205-054 (5), the Platform Admin's request to end copying relays by hand): relays are kept in pipeline.chat_relays (message id unique, never overwritten), posted with security.relay_post_v1 and read with security.relay_inbox_v1, which returns each chat's unread relays (to it, to several chats, or ALL) oldest first and marks them read for that chat only; service role only, no catalogue effect | 3 / 0 | desktop | no | e7c743b5 2026-12-05 | not run |
++| cf-247-s1628-page-text-route-contract | regression | CF-247 s1628 (COORD-20261205-067 (2a)): the page_text_v1 reader route returns, for any stored page and with no AI, the prepared page text (capped by the setting page_text.max_chars, full length reported), the title, the h1 to h3 headings, the same-host links with anchor text and the printed CRICOS codes, for HTML and markdown captures; submit accepts the route for any stored evidence and open accepts it; the route list constraint is widened only by the Platform Admin's paste file | 4 / 0 | desktop | no | 0367cfe2 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 22da1eb..6f2faec 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -517,3 +517,7 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
+ 
+ - A cycle is admitted only when every job has a complete receipt (otherwise held before anything is admitted), every cohort key has a source outcome, every admitted course's refresh revision is acknowledged, and read-back shows every value; the counts are in the cycle report. One reader job can be stopped (`security.reader_job_stop_v1`), which completes its receipt at once. Silent jobs are restarted a bounded number of times, then reported for a person, by the `reader-silent-sweep` job, which also probes stop proofs for closed jobs still holding a claim. Spec `cf-247-s1619-controller-completion-contract`.
+ - C46 (5 Dec 2026): a cycle held for an unacknowledged revision is re-checked by every step call and the silent-job sweep; its unacknowledged courses are published again; it continues once acknowledged and ends failed after `mdg.revision_recheck_hours`. C47: a job refused at submit gets a terminal receipt (its stored items recorded refused with the reason); the admit counts it complete and reports the keys behind it as `refused:<reason>`.
++
++## 40. Page text reader (s1628, 5 Dec 2026; COORD-20261205-067)
++
++- Route `page_text_v1` (container `/page-text-v1`, module `page-text.ts`), no AI: for any stored page, the prepared text (capped by `page_text.max_chars`, full length reported), title, h1 to h3 headings, same-host links with anchor text (at most 500, total reported) and printed CRICOS codes; HTML through page-meta-v1's readers, markdown captures read for `#` headings and `[text](address)` links. Submit accepts any stored evidence. Spec `cf-247-s1628-page-text-route-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index ed1ede3..776b5f0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1926,3 +1926,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1622:** unchanged apart from its pre-checks of the rebuilt s1621 functions. validator.unattended_writes 0, no token, no grant.
+ - **Rehearsals (rolled back):** s1620 run 47436287927 (1,967 receipts in 4.0 s, 0 errors; valid 3, invalid 6, cannot_validate 1,958; missing parts: source 725, evidence 655, refresh_acknowledged 238, evidence_sha256 94, consumer_showing 37). s1620 + s1621 run 47438484543 (qualification 32/32; batch 1,967 reconciled; recover run on 6 invalid writes: 0 restored, reconciled). s1620 + s1621 + s1622 run 47439316655 (s1622 self-test 24/24; qualification 32/32; both switches 0, 0 capabilities, 0 non-owner execute grants).
+ - **Specs:** s1620 11 tests, s1621 9, s1622 8.
++
++### S2-Build record, 5 Dec 2026 10:07 AEDT, database clock (s1628 page_text_v1; s1627 renumbered and live)
++
++- **s1627 live:** renumbered 084000 → `20261213078500` (COORD-20261205-061 (3); content and md5 73acf3ea unchanged), Pilot #1951 merged `5e5c8349` (09:11); read back relay_post_v1 b528a707, relay_inbox_v1 0f8e5982, row level security on, no anon or authenticated grant.
++- **s1628 (ready to merge on green, ruling C35):** Pilot #1952 (head `0367cfe2`), migration `20261213078600` (md5 51e7c7d8; rehearsed and rolled back with the paste file's constraint change and the executed cases, run 47443975084: 4 of 4). A reader route `page_text_v1`, no AI, for any stored page: the prepared page text (text-prep-v3, capped by the new setting `page_text.max_chars`, 100,000, full length reported), the title, the h1 to h3 headings, every same-host link with its anchor text (at most 500, total reported) and the printed CRICOS codes, for HTML (page-meta-v1's readers) and markdown captures. New module `supabase/functions/coverage-sweep/page-text.ts`, container route `/page-text-v1`, gateway mapping. `svc_ondemand_submit_v1` (pre-checked 24176f20; after 9ef95a72) accepts the route for any stored evidence and passes the options; `reader_job_open_v2` (pre-checked 1d88ab2d; after 2f542f1c) accepts it. It replaces the fields_v1 link-extraction ask (COORD-20261205-061 (4)).
++- **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
++- **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index ed1ede3..776b5f0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1926,3 +1926,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1622:** unchanged apart from its pre-checks of the rebuilt s1621 functions. validator.unattended_writes 0, no token, no grant.
+ - **Rehearsals (rolled back):** s1620 run 47436287927 (1,967 receipts in 4.0 s, 0 errors; valid 3, invalid 6, cannot_validate 1,958; missing parts: source 725, evidence 655, refresh_acknowledged 238, evidence_sha256 94, consumer_showing 37). s1620 + s1621 run 47438484543 (qualification 32/32; batch 1,967 reconciled; recover run on 6 invalid writes: 0 restored, reconciled). s1620 + s1621 + s1622 run 47439316655 (s1622 self-test 24/24; qualification 32/32; both switches 0, 0 capabilities, 0 non-owner execute grants).
+ - **Specs:** s1620 11 tests, s1621 9, s1622 8.
++
++### S2-Build record, 5 Dec 2026 10:07 AEDT, database clock (s1628 page_text_v1; s1627 renumbered and live)
++
++- **s1627 live:** renumbered 084000 → `20261213078500` (COORD-20261205-061 (3); content and md5 73acf3ea unchanged), Pilot #1951 merged `5e5c8349` (09:11); read back relay_post_v1 b528a707, relay_inbox_v1 0f8e5982, row level security on, no anon or authenticated grant.
++- **s1628 (ready to merge on green, ruling C35):** Pilot #1952 (head `0367cfe2`), migration `20261213078600` (md5 51e7c7d8; rehearsed and rolled back with the paste file's constraint change and the executed cases, run 47443975084: 4 of 4). A reader route `page_text_v1`, no AI, for any stored page: the prepared page text (text-prep-v3, capped by the new setting `page_text.max_chars`, 100,000, full length reported), the title, the h1 to h3 headings, every same-host link with its anchor text (at most 500, total reported) and the printed CRICOS codes, for HTML (page-meta-v1's readers) and markdown captures. New module `supabase/functions/coverage-sweep/page-text.ts`, container route `/page-text-v1`, gateway mapping. `svc_ondemand_submit_v1` (pre-checked 24176f20; after 9ef95a72) accepts the route for any stored evidence and passes the options; `reader_job_open_v2` (pre-checked 1d88ab2d; after 2f542f1c) accepts it. It replaces the fields_v1 link-extraction ask (COORD-20261205-061 (4)).
++- **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
++- **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index ed1ede3..776b5f0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1926,3 +1926,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1622:** unchanged apart from its pre-checks of the rebuilt s1621 functions. validator.unattended_writes 0, no token, no grant.
+ - **Rehearsals (rolled back):** s1620 run 47436287927 (1,967 receipts in 4.0 s, 0 errors; valid 3, invalid 6, cannot_validate 1,958; missing parts: source 725, evidence 655, refresh_acknowledged 238, evidence_sha256 94, consumer_showing 37). s1620 + s1621 run 47438484543 (qualification 32/32; batch 1,967 reconciled; recover run on 6 invalid writes: 0 restored, reconciled). s1620 + s1621 + s1622 run 47439316655 (s1622 self-test 24/24; qualification 32/32; both switches 0, 0 capabilities, 0 non-owner execute grants).
+ - **Specs:** s1620 11 tests, s1621 9, s1622 8.
++
++### S2-Build record, 5 Dec 2026 10:07 AEDT, database clock (s1628 page_text_v1; s1627 renumbered and live)
++
++- **s1627 live:** renumbered 084000 → `20261213078500` (COORD-20261205-061 (3); content and md5 73acf3ea unchanged), Pilot #1951 merged `5e5c8349` (09:11); read back relay_post_v1 b528a707, relay_inbox_v1 0f8e5982, row level security on, no anon or authenticated grant.
++- **s1628 (ready to merge on green, ruling C35):** Pilot #1952 (head `0367cfe2`), migration `20261213078600` (md5 51e7c7d8; rehearsed and rolled back with the paste file's constraint change and the executed cases, run 47443975084: 4 of 4). A reader route `page_text_v1`, no AI, for any stored page: the prepared page text (text-prep-v3, capped by the new setting `page_text.max_chars`, 100,000, full length reported), the title, the h1 to h3 headings, every same-host link with its anchor text (at most 500, total reported) and the printed CRICOS codes, for HTML (page-meta-v1's readers) and markdown captures. New module `supabase/functions/coverage-sweep/page-text.ts`, container route `/page-text-v1`, gateway mapping. `svc_ondemand_submit_v1` (pre-checked 24176f20; after 9ef95a72) accepts the route for any stored evidence and passes the options; `reader_job_open_v2` (pre-checked 1d88ab2d; after 2f542f1c) accepts it. It replaces the fields_v1 link-extraction ask (COORD-20261205-061 (4)).
++- **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
++- **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
+-- 
+2.43.0
+
