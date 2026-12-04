@@ -104,6 +104,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Live (read only): head 20261213076000; s1623 pre-checks still match; 0 cycles; 0 reader jobs open.
 - Handoff block drafted below (§9 format not reachable here; drafted to the plan's items). The 06:00 wake refreshes it and sends DEVC-20261205-001.
 
+### Block 16 (05:00 poll), 05:01 AEDT
+
+- Waiting: no change (no PR merged or updated since 01:09 AEDT; PR-E not opened; admin main b0c75ce). Next: the 06:00 wake (handoff).
+
 ## Admin record (C35): for the Platform Admin to commit
 
 `admin-records/admin-record-s1623.patch` (md5 9bfad0d6, reissued in block 4 for head dc731b9b and migration md5 f8e851a2): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 a390ca75), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).
