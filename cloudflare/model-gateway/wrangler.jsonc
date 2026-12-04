@@ -1,0 +1,19 @@
+// studysearch-model-gateway (CF-247 s1605, S1-Build, 4 Dec 2026; Platform Admin 4 Dec 16:02 P0). Deployed only by cloudflare-model-gateway-deploy.yml.
+// No public route: reached only by the reader gateway's service binding (MODEL_GATEWAY). Holds the secret OPENROUTER_API_KEY (set by the Platform
+// Admin, never in the repository). One model and one prompt (by sha-256); data_collection deny, zdr, require_parameters; a daily cap in US$.
+{
+  "name": "studysearch-model-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-24",
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "SPEND", "class_name": "SpendLedger" }] },
+  "exports": { "SpendLedger": { "type": "durable-object", "storage": "sqlite" } },
+  "vars": {
+    "MODEL": "qwen/qwen3-30b-a3b-instruct-2507",
+    "PROMPT_SHA256": "ae87713ca58e1ea0768bed6fad02483a554bbe1ab285e5b3e5c507637a88372a",
+    "DAILY_CAP_USD": "5",
+    "MAX_TOKENS": "1500"
+  },
+  "observability": { "enabled": true }
+}

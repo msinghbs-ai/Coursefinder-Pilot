@@ -9,9 +9,11 @@
 //     existing readers' result (supabase/functions/coverage-sweep/pdf.ts and entry-pdf-scope.ts). It writes nothing anywhere.
 //   - Durable Object SQLite state holds only replay ids for this instance, never platform work.
 import { DurableObject } from "cloudflare:workers";
+import { SUMMARY_MODEL, summarise } from "./summary.ts";
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
-  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string };
+  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
+  MODEL_GATEWAY?: { fetch: (u: string, i?: RequestInit) => Promise<Response> } };  // s1605: service binding to studysearch-model-gateway (holds the model key)
 // s1575 (D8, Platform Admin 3 Dec 2026 14:36): asynchronous batch jobs. POST /jobs (signed manifest: job id, route, reader version, settings snapshot,
 // items with evidence id, content SHA-256 and a short-lived read-only signed storage URL for that one object) starts a job in the slot's Durable Object,
 // which runs it in chunks with alarms and checkpoints after every item; GET /jobs/<id> (signed) gives its status. Results go back through a signed
@@ -178,6 +180,12 @@ export class ReaderContainer extends DurableObject<Env> {
 
   private async readItem(m: any, it: any): Promise<{ evidence_id: string; status: string; output?: unknown; error?: string; wall_ms: number; sha256?: string; reader_build?: string }> {
     const t0 = Date.now();
+    if (m.route === "description_summary_v1") {  // s1605 (P0): no page read and no container; the model is reached only through the model gateway
+      const s = m.settings?.summary_by_evidence?.[it.evidence_id];
+      if (!this.env.MODEL_GATEWAY) return { evidence_id: it.evidence_id, status: "failed", error: "MODEL_GATEWAY_NOT_BOUND", wall_ms: 0, ...this.ident(it) };
+      const r = await summarise(s, SUMMARY_MODEL, (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+      return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason.slice(0, 120) }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
+    }
     const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
     if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0, ...this.ident(it) };
     const bytes = await src.arrayBuffer();
