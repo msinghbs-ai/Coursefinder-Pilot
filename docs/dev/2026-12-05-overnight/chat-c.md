@@ -153,6 +153,11 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Not rebased, on purpose: the committed record quotes head 903bb1ab (COORD-055: "head matching the record"). #1942 has no conflict with main aa836f3c and preflight passes above 078000. Rehearsal run 47430487419 of head 903bb1ab passed and rolled back on the live head 078000 (md5 f848dac2; ready false; 10 blockers; admit writes c23).
 - Next: merge #1942 on green after PR-E #1946 merges (S2-Dev-B), then live read-back and the integration fixture.
 
+### Mailbox (Platform Admin, 5 Dec 08:45)
+
+- Relays to and from COORD now go through the database, code **DEVC**: read the inbox at the start of every turn (`pipeline.admin_control_events`, area relay, action relay_message, `detail->'to' ? 'DEVC'`, not yet relay_read by DEVC), act in order, mark each read (relay_read, by DEVC), and post every relay written to COORD there as well as in chat. Relay rows are messages, not data writes. Switch to `pipeline.chat_relays` when COORD says (s1627).
+- 08:47: inbox held COORD-20261205-052 and -055 (both already acted on in DEVC-20261205-008); marked read (events 89589, 89590); DEVC-20261205-008 posted (event 89591). Inbox now empty.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
