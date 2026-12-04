@@ -26,7 +26,7 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 | # | Item | Spec / migration | PR | Head | State |
 |---|---|---|---|---|---|
-| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 c1d6173c | #1942 | 61f0ffce6675 | open; rehearsed (run 47339314632, passed, rolled back); live-dry-run labelled; merge after PR-E and the admin record (C35) |
+| 1 | PR-F: build pin, qualification binding, C23 evidence, Cycle A pack | s1623 / 20261213083000 md5 c1d6173c | #1942 | 61f0ffce6675 | ready to merge: all checks green incl. dry-run gate; waits for PR-E merged and the admin record committed (C35) |
 | 2 | Finalise against PR-A/PR-B once merged (receipts view may read `pipeline.reader_job_receipts_v1` directly) | | | | waiting on #1941 and PR-B |
 | 3 | Post-merge: integration fixture `supabase/tests/s1623_cycle_a_readiness.sql` through `db-integration-test.yml`; live read-back | | | | after merge |
 
@@ -40,6 +40,12 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Rehearsal on live, rolled back: passed. Probe: intended build none_confirmed; all nine qualified/active mappings "not bound to a build"; Cycle A ready false with two blockers per university (not bound; no intended build confirmed).
 - Next: admin record text (C35) for s1623; watch #1941 and PR-B to finalise.
 
+### Block 2, 00:12 to 00:25 AEDT
+
+- #1942 checks on 61f0ffce: all green (build-and-smoke, test-evidence and 6 shards, security gates, Workers Builds, dry-run gate). Not labelled automerge: PR-E is not merged.
+- Other PRs: s1614 #1938, s1616 #1939, s1617 #1940 merged (12:56 to 13:04 UTC); PR-A #1941 open; PR-B not opened; PR-C #1943 open (held). Nothing to finalise against yet.
+- Admin record written (below). The full test register could not be regenerated here (frontend packages not installable); the s1623 row and counts were added in the generator's format.
+
 ## Admin record (C35): for the Platform Admin to commit
 
-To follow in block 2 (`admin-records/admin-record-s1623.md`).
+`admin-records/admin-record-s1623.patch` (md5 5c79d7f8): one commit, `git am` on coursefinder-admin main `b0c75ce` **after** `admin-record-s1618.patch` (its status-log line sits above s1618's). Verified: both apply cleanly in that order. Files: `docs/CURRENT-STATE.md` and the m2.4.7 CURRENT-STATE, NEXT-CHAT and RUNSHEET (identical appends, md5 1d05c01a), `docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md` §6, the master plan status log, `docs/platform/TEST-REGISTER.md` (+1 spec, +7 tests).

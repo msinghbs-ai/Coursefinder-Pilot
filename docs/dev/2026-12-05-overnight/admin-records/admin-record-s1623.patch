@@ -1,0 +1,143 @@
+From f86cc63fb4fde837212cf0b3b96e9c09b27f02a1 Mon Sep 17 00:00:00 2001
+From: "S2-Dev-C (Claude)" <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 00:15:16 +1100
+Subject: [PATCH] s1623: Cycle A readiness and evidence pack (design, register,
+ record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                                    | 9 +++++++++
+ docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md   | 7 +++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md         | 1 +
+ docs/platform/TEST-REGISTER.md                           | 7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md             | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md   | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md    | 9 +++++++++
+ 7 files changed, 48 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 92dcff3..c94a677 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7638,3 +7638,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
+ - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
+ - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
++
++### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
++
++- **Release (ready to merge, ruling C35; merges after PR-E):** Pilot #1942 (head `61f0ffce`), migration `20261213083000` (md5 c1d6173c, rehearsed and rolled back: run 47339314632; PR dry-run gate green). Branch `s2/pr-f-cycle-a-readiness`.
++- **What changes:** (1) setting `cycle.intended_reader_build` (empty), set only by `security.reader_build_confirm_v1(build, reason)`: Platform Admin, with a reason, for a build a finished reader job ran; each confirmation is a row of `pipeline.reader_build_confirmations`. `security.reader_build_intended_v1()` returns the build only while the setting equals the latest confirmation and never reads jobs. (2) Trigger `mapping_qualification_bind` adds `reader_build`, `settings_sha256`, `bound_at` and `version_tested` to a new qualification whose tested job recorded its build; `pipeline.mapping_qualification_binding_v1` reports earlier ones as "not bound to a build". (3) Read-only C23 evidence: `pipeline.mdg_cycle_c23_receipts_v1`, `mdg_cycle_c23_sources_v1`, `mdg_cycle_c23_refresh_v1`, `mdg_cycle_admitted_rows_v1`, `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3) and `security.mdg_cycle_c23_evidence_v1`; the cycle guard apart in `security.mdg_cycle_guard_evidence_v1`. (4) `pipeline.mdg_cycle_proposals` (cycle-a: Curtin v2, Sydney v5, ANU v3, Adelaide v4, Murdoch v1; UTS v5 held out) and `security.mdg_cycle_a_evidence_pack_v1(cycle, label, save)` with sha256, kept in `pipeline.mdg_evidence_packs`. Settings `cycle.evidence_readback_max` (2000) and `cycle.evidence_detail_max` (25). Integration fixture `supabase/tests/s1623_cycle_a_readiness.sql`, runner `scripts/ci/db-test.sh`, hand-started workflow `db-integration-test.yml`.
++- **Why:** a cycle's build was only ever the latest observed one (d1e088d9900c is a candidate, not a decision), qualifications did not record the build they were tested on, and the C23 criteria had no read-only evidence.
++- **Measured:** no build confirmed; all nine qualified or active mappings not bound to a build. None of the five proposed qualifications ran on d1e088d9900c (Sydney, ANU and Adelaide on 9ceffa9b193d; Curtin's job recorded no build; Murdoch has no tested job). Cycle A ready: false, blockers per university: not bound; no intended build confirmed.
++- **Spec:** `cf-247-s1623-cycle-a-readiness-evidence-contract` (7 tests).
++- **Next:** Platform Admin confirms the intended build (`security.reader_build_confirm_v1`), the five are requalified on it, then the pack is regenerated. Nothing in s1623 starts, admits or steps a cycle.
+diff --git a/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md b/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md
+index 27661b0..216cfef 100644
+--- a/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md
++++ b/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md
+@@ -78,3 +78,10 @@ A cycle passes when all of these hold, per university and domain:
+ | Cost | Container estimate and actual recorded per job; Firecrawl US$0 |
+ 
+ Two consecutive passing cycles complete Stage 6. Results go to the 08:00 `DAILY-EXECUTIVE-STATUS.md` and the S1-Monitor ticket for each cycle.
++
++## 6. Readiness and evidence (s1623, 5 Dec 2026; COORD-20261204-121, PR-F)
++
++- **Build pin.** A cycle reads with the build the Platform Admin confirmed: `select security.reader_build_confirm_v1('<12-hex build>', '<reason>')` (refused for a build no finished reader job ran). `security.reader_build_intended_v1()` returns it, or null with the reason (none confirmed; the setting changed without a confirmation). The latest job's build is never taken as the intended one.
++- **Binding.** A qualification written after s1623 carries `reader_build`, `settings_sha256`, `bound_at` and `version_tested` from its tested job; `pipeline.mapping_qualification_binding_v1` shows each version's binding. Earlier qualifications are "not bound to a build" and are requalified on the confirmed build.
++- **Readiness and the pack.** `security.mdg_mapping_readiness_v1('cycle-a')` lists, per proposed mapping, the active module versions, the binding and any blockers. `security.mdg_cycle_a_evidence_pack_v1(<cycle or null>, 'cycle-a', <save>)` adds the cycle guard and the C23 evidence for a cycle, with a sha256, and keeps a copy in `pipeline.mdg_evidence_packs` when saved. Bounded regression is listed as a recommendation, not a C23 criterion.
++- **C23 evidence (read only).** Receipts `pipeline.mdg_cycle_c23_receipts_v1`; source outcomes `mdg_cycle_c23_sources_v1`; refresh revisions `mdg_cycle_c23_refresh_v1`; read-back `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3, every admitted value up to `cycle.evidence_readback_max`). `security.mdg_cycle_c23_evidence_v1(cycle)` gives the four with counts, pass and failing rows. The cycle guard (`security.mdg_cycle_guard_evidence_v1`) is reported apart. Spec `cf-247-s1623-cycle-a-readiness-evidence-contract`.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 5d612d4..63b689a 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 00:20 AEDT (database clock), S2-Dev-C: s1623 (PR-F: Cycle A readiness and evidence pack; build pin, qualification binding, C23 evidence) built and rehearsed (md5 c1d6173c), Pilot #1942 ready to merge after PR-E.
+ - 4 Dec 2026 23:36 AEDT (database clock), S2-Build: s1618 (PR-A: complete reader job receipts) built and rehearsed (md5 b6e16631), Pilot #1941 ready to merge after #1938 and #1939.
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1617 (page-meta-v1 body option: main heading and first degree line; C37 (c)) built, Pilot #1940 held for this record (no migration).
+ - 4 Dec 2026 22:44 AEDT (database clock), S2-Build: s1616 (a stored page finds its university, so its mapping is attached; 22,727 entity_id backfilled; T2) built and rehearsed (md5 86dc7e89), Pilot #1939 held for this record, after #1938.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 2d93c4f..eddf9b3 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1314 | 5760 | 5755 | 5 |
++| Regression guards (one decision or change each) | 1315 | 5767 | 5762 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1370** | **5928** | **5793** | **135** |
++| **Total** | **1371** | **5935** | **5800** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5793 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5800 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -736,6 +736,7 @@ Local suite (`--grep-invert @deployed`): 5793 tests, one run each (desktop; phon
+ | cf-247-s1616-evidence-provider-resolve-contract | regression | CF-247 s1616 (COORD-20261204-109 (1), lesson T2): a stored course page finds its university from entity_id, metadata.provider_id, metadata.course_id or its bound courses (one university), so the reader attaches its mapping; entity_id is backfilled only where metadata.course_id is the page's only bound course, and each backfill is recorded | 4 / 0 | desktop | no | 7885a0da 2026-12-04 | not run |
+ | cf-247-s1617-page-meta-body-contract | regression | CF-247 s1617 (COORD-20261204-103, C37 (c)): page-meta-v1 with body.on returns the main-content heading (first h1, else h2, that is not the site's own name or a listed heading) and the first degree line (heading first, then the first body line that holds one, the most preferred pattern on it), deterministic, with offsets; off unless the mapping turns it on | 5 / 0 | desktop | no | bdfa36bc 2026-12-04 | not run |
+ | cf-247-s1618-reader-job-integrity-contract | regression | CF-247 s1618 (COORD-20261204-119 item (3), PR-A): a reader job's receipt is complete: results for evidence outside the job's manifest are refused, a reused failure counts as a failure, and finish records every dispatched item without a result as failed (receipt missing) and takes its counts from the item rows, so results plus recorded failures equal items_total; repeating a finish changes nothing | 4 / 0 | desktop | no | 11f9ec80 2026-12-05 | not run |
++| cf-247-s1623-cycle-a-readiness-evidence-contract | regression | CF-247 s1623 (COORD-20261204-121, PR-F): the intended reader build is confirmed by the Platform Admin and pinned, never inferred from the latest job; new qualifications are bound to the tested build (additive keys) and earlier ones report "not bound to a build"; C23 evidence (complete receipts, a source outcome per key, an acknowledged revision per admitted course, read-back on Website v3 and Zoho v3) is read only and kept apart from the cycle guard; the Cycle A pack covers Curtin v2, Sydney v5, ANU v3, Adelaide v4 and Murdoch v1 with UTS held out, and bounded regression is a recommendation, not a criterion | 7 / 0 | desktop | no | 61f0ffce 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index e4f3901..af58434 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
+ - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
+ - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
++
++### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
++
++- **Release (ready to merge, ruling C35; merges after PR-E):** Pilot #1942 (head `61f0ffce`), migration `20261213083000` (md5 c1d6173c, rehearsed and rolled back: run 47339314632; PR dry-run gate green). Branch `s2/pr-f-cycle-a-readiness`.
++- **What changes:** (1) setting `cycle.intended_reader_build` (empty), set only by `security.reader_build_confirm_v1(build, reason)`: Platform Admin, with a reason, for a build a finished reader job ran; each confirmation is a row of `pipeline.reader_build_confirmations`. `security.reader_build_intended_v1()` returns the build only while the setting equals the latest confirmation and never reads jobs. (2) Trigger `mapping_qualification_bind` adds `reader_build`, `settings_sha256`, `bound_at` and `version_tested` to a new qualification whose tested job recorded its build; `pipeline.mapping_qualification_binding_v1` reports earlier ones as "not bound to a build". (3) Read-only C23 evidence: `pipeline.mdg_cycle_c23_receipts_v1`, `mdg_cycle_c23_sources_v1`, `mdg_cycle_c23_refresh_v1`, `mdg_cycle_admitted_rows_v1`, `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3) and `security.mdg_cycle_c23_evidence_v1`; the cycle guard apart in `security.mdg_cycle_guard_evidence_v1`. (4) `pipeline.mdg_cycle_proposals` (cycle-a: Curtin v2, Sydney v5, ANU v3, Adelaide v4, Murdoch v1; UTS v5 held out) and `security.mdg_cycle_a_evidence_pack_v1(cycle, label, save)` with sha256, kept in `pipeline.mdg_evidence_packs`. Settings `cycle.evidence_readback_max` (2000) and `cycle.evidence_detail_max` (25). Integration fixture `supabase/tests/s1623_cycle_a_readiness.sql`, runner `scripts/ci/db-test.sh`, hand-started workflow `db-integration-test.yml`.
++- **Why:** a cycle's build was only ever the latest observed one (d1e088d9900c is a candidate, not a decision), qualifications did not record the build they were tested on, and the C23 criteria had no read-only evidence.
++- **Measured:** no build confirmed; all nine qualified or active mappings not bound to a build. None of the five proposed qualifications ran on d1e088d9900c (Sydney, ANU and Adelaide on 9ceffa9b193d; Curtin's job recorded no build; Murdoch has no tested job). Cycle A ready: false, blockers per university: not bound; no intended build confirmed.
++- **Spec:** `cf-247-s1623-cycle-a-readiness-evidence-contract` (7 tests).
++- **Next:** Platform Admin confirms the intended build (`security.reader_build_confirm_v1`), the five are requalified on it, then the pack is regenerated. Nothing in s1623 starts, admits or steps a cycle.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index e4f3901..af58434 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
+ - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
+ - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
++
++### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
++
++- **Release (ready to merge, ruling C35; merges after PR-E):** Pilot #1942 (head `61f0ffce`), migration `20261213083000` (md5 c1d6173c, rehearsed and rolled back: run 47339314632; PR dry-run gate green). Branch `s2/pr-f-cycle-a-readiness`.
++- **What changes:** (1) setting `cycle.intended_reader_build` (empty), set only by `security.reader_build_confirm_v1(build, reason)`: Platform Admin, with a reason, for a build a finished reader job ran; each confirmation is a row of `pipeline.reader_build_confirmations`. `security.reader_build_intended_v1()` returns the build only while the setting equals the latest confirmation and never reads jobs. (2) Trigger `mapping_qualification_bind` adds `reader_build`, `settings_sha256`, `bound_at` and `version_tested` to a new qualification whose tested job recorded its build; `pipeline.mapping_qualification_binding_v1` reports earlier ones as "not bound to a build". (3) Read-only C23 evidence: `pipeline.mdg_cycle_c23_receipts_v1`, `mdg_cycle_c23_sources_v1`, `mdg_cycle_c23_refresh_v1`, `mdg_cycle_admitted_rows_v1`, `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3) and `security.mdg_cycle_c23_evidence_v1`; the cycle guard apart in `security.mdg_cycle_guard_evidence_v1`. (4) `pipeline.mdg_cycle_proposals` (cycle-a: Curtin v2, Sydney v5, ANU v3, Adelaide v4, Murdoch v1; UTS v5 held out) and `security.mdg_cycle_a_evidence_pack_v1(cycle, label, save)` with sha256, kept in `pipeline.mdg_evidence_packs`. Settings `cycle.evidence_readback_max` (2000) and `cycle.evidence_detail_max` (25). Integration fixture `supabase/tests/s1623_cycle_a_readiness.sql`, runner `scripts/ci/db-test.sh`, hand-started workflow `db-integration-test.yml`.
++- **Why:** a cycle's build was only ever the latest observed one (d1e088d9900c is a candidate, not a decision), qualifications did not record the build they were tested on, and the C23 criteria had no read-only evidence.
++- **Measured:** no build confirmed; all nine qualified or active mappings not bound to a build. None of the five proposed qualifications ran on d1e088d9900c (Sydney, ANU and Adelaide on 9ceffa9b193d; Curtin's job recorded no build; Murdoch has no tested job). Cycle A ready: false, blockers per university: not bound; no intended build confirmed.
++- **Spec:** `cf-247-s1623-cycle-a-readiness-evidence-contract` (7 tests).
++- **Next:** Platform Admin confirms the intended build (`security.reader_build_confirm_v1`), the five are requalified on it, then the pack is regenerated. Nothing in s1623 starts, admits or steps a cycle.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index e4f3901..af58434 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1832,3 +1832,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Rehearsal:** description job be13cf0f (manifest 450, 391 results): 59 recorded missing, complete, the repeat identical; fields job da7dd840 (no manifest, 0 of 188): incomplete, 188 unaccounted. md5s after: results c300cb31, finish 06613723.
+ - **Spec:** `cf-247-s1618-reader-job-integrity-contract` (4 tests).
+ - **Next:** deploy only when no reader job is open or running, then a 5-item canary judged on `reader_job_receipts_v1.complete`.
++
++### S2-Dev-C record, 5 Dec 2026 00:20 AEDT, database clock (s1623; COORD-20261204-121, PR-F)
++
++- **Release (ready to merge, ruling C35; merges after PR-E):** Pilot #1942 (head `61f0ffce`), migration `20261213083000` (md5 c1d6173c, rehearsed and rolled back: run 47339314632; PR dry-run gate green). Branch `s2/pr-f-cycle-a-readiness`.
++- **What changes:** (1) setting `cycle.intended_reader_build` (empty), set only by `security.reader_build_confirm_v1(build, reason)`: Platform Admin, with a reason, for a build a finished reader job ran; each confirmation is a row of `pipeline.reader_build_confirmations`. `security.reader_build_intended_v1()` returns the build only while the setting equals the latest confirmation and never reads jobs. (2) Trigger `mapping_qualification_bind` adds `reader_build`, `settings_sha256`, `bound_at` and `version_tested` to a new qualification whose tested job recorded its build; `pipeline.mapping_qualification_binding_v1` reports earlier ones as "not bound to a build". (3) Read-only C23 evidence: `pipeline.mdg_cycle_c23_receipts_v1`, `mdg_cycle_c23_sources_v1`, `mdg_cycle_c23_refresh_v1`, `mdg_cycle_admitted_rows_v1`, `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3) and `security.mdg_cycle_c23_evidence_v1`; the cycle guard apart in `security.mdg_cycle_guard_evidence_v1`. (4) `pipeline.mdg_cycle_proposals` (cycle-a: Curtin v2, Sydney v5, ANU v3, Adelaide v4, Murdoch v1; UTS v5 held out) and `security.mdg_cycle_a_evidence_pack_v1(cycle, label, save)` with sha256, kept in `pipeline.mdg_evidence_packs`. Settings `cycle.evidence_readback_max` (2000) and `cycle.evidence_detail_max` (25). Integration fixture `supabase/tests/s1623_cycle_a_readiness.sql`, runner `scripts/ci/db-test.sh`, hand-started workflow `db-integration-test.yml`.
++- **Why:** a cycle's build was only ever the latest observed one (d1e088d9900c is a candidate, not a decision), qualifications did not record the build they were tested on, and the C23 criteria had no read-only evidence.
++- **Measured:** no build confirmed; all nine qualified or active mappings not bound to a build. None of the five proposed qualifications ran on d1e088d9900c (Sydney, ANU and Adelaide on 9ceffa9b193d; Curtin's job recorded no build; Murdoch has no tested job). Cycle A ready: false, blockers per university: not bound; no intended build confirmed.
++- **Spec:** `cf-247-s1623-cycle-a-readiness-evidence-contract` (7 tests).
++- **Next:** Platform Admin confirms the intended build (`security.reader_build_confirm_v1`), the five are requalified on it, then the pack is regenerated. Nothing in s1623 starts, admits or steps a cycle.
+-- 
+2.43.0
+
