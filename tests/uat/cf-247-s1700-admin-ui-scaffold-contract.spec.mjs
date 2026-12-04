@@ -46,17 +46,34 @@ test('access follows the database role rank; actions are the Platform Admin\'s',
   expect(canSee(adminAccess({ authenticated: true, role_rank: 3 }), PIM_ADMIN_RANK)).toBe(false)
 })
 
-test('the 12 control-plane screens are registered in order, each with its own small read', async () => {
-  const { SCREENS } = await import('../../admin/src/lib/screens.js')
-  expect(SCREENS.map((s) => s.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-  expect(new Set(SCREENS.map((s) => s.path)).size).toBe(12)
-  expect(SCREENS.map((s) => s.label)).toEqual(['Home', 'Countries', 'Universities and mappings', 'Sources and editions', 'Routes and builds', 'Rules',
-    'Layer 4 inbox', 'Maintenance and freshness', 'Consumers', 'Jobs, burst and spend', 'AI routes', 'Owners and approvals'])
-  for (const s of SCREENS.filter((s) => s.state !== 'planned')) {
-    expect(s.reads.length, s.id).toBeGreaterThan(0)
-    expect(s.contract, s.id).toMatch(/^C\d+$/)
+test('design v1.1: the catalogue, the control plane, the Portal and access are registered, each screen with its own small read', async () => {
+  const { SCREENS, SECTIONS } = await import('../../admin/src/lib/screens.js')
+  expect(SCREENS.length).toBe(29)
+  expect(new Set(SCREENS.map((s) => s.path)).size).toBe(SCREENS.length)
+  expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
+  for (const s of SCREENS) expect(SECTIONS, s.id).toContain(s.section)
+  const labels = (section) => SCREENS.filter((s) => s.section === section).map((s) => s.label)
+  // the catalogue as the current Admin has it (src/nav-map.js SECTIONS 'Catalogue')
+  expect(labels('Catalogue')).toEqual(['Courses', 'Providers', 'Provider contacts', 'Scholarships', 'Entry requirements', 'Rankings & statistics', 'Destination data', 'Reference data'])
+  expect(labels('Portal')).toEqual(['Portal settings & branding', 'Branches & teams'])
+  expect(labels('Access')).toEqual(['Users & roles', 'Sign-in & email'])
+  for (const id of ['mappings', 'jobs', 'layer4', 'sources', 'routes', 'rules', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
+  for (const s of SCREENS) {
+    expect(['built', 'ready', 'contract', 'planned'], s.id).toContain(s.state)
+    if (s.state === 'built' || s.state === 'contract') expect(s.contract, s.id).toMatch(/^C\d+$/)
+    if (s.state !== 'planned' && s.id !== 'reference') expect(s.reads.length, s.id).toBeGreaterThan(0)
     for (const r of s.reads) expect(r, `${s.id} must not use the heavy admin_read`).not.toBe('admin_read')
+    expect(s.from, s.id).toBeTruthy()
   }
+  // access and Portal settings stay with the Platform Admin, as in the current Admin
+  for (const id of ['users', 'sign-in', 'portal-settings', 'branches']) expect(SCREENS.find((s) => s.id === id).minRank, id).toBe(6)
+})
+
+test('the new Admin carries the Study Square brand from the Portal setting, not a new one', () => {
+  for (const f of ['admin/public/brand/study-square-logo.png', 'admin/public/brand/study-square-logo-light.png', 'admin/public/brand/study-square-mark.png']) expect(fs.existsSync(f), f).toBe(true)
+  const css = read('admin/src/styles.css')
+  expect(css).toContain('--brand:#CC2034')
+  expect(css).toContain('--brand-dark:#484445')
 })
 
 test('no screen calls the heavy admin_read operations; only the sign-in context read uses it', () => {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { SCREENS, screenFor } from '../lib/screens.js'
+import { SCREENS, SECTIONS, screenFor } from '../lib/screens.js'
 import { canSee } from '../lib/access.js'
 import Placeholder from './Placeholder.jsx'
 import Mappings from './Mappings.jsx'
@@ -30,16 +30,25 @@ export default function Shell({ session, access, loading, error, route, onSignOu
     <div className="shell">
       <aside className={`side ${menuOpen ? 'open' : ''}`}>
         <div className="brand-row">
-          <div className="brand"><strong>StudySearch</strong><span>Admin</span></div>
+          <div className="brand"><img src="/brand/study-square-logo-light.png" alt="Study Square" width="168" height="41" /><span>StudySearch Admin</span></div>
           <button className="menu-btn" aria-expanded={menuOpen} aria-controls="admin-nav" onClick={() => setMenuOpen(o => !o)}>{menuOpen ? 'Close' : 'Menu'}</button>
         </div>
         <nav id="admin-nav" aria-label="Admin screens" onClick={() => setMenuOpen(false)}>
-          {visible.map(s => (
-            <a key={s.id} href={`#${s.path}`} aria-current={s.id === screen.id ? 'page' : undefined} data-screen={s.id}>
-              <span className="nav-no">{s.order}</span><span className="nav-label">{s.label}</span>
-              {s.state !== 'built' && <span className="nav-state" title={s.state === 'contract' ? 'Waiting for its data read' : 'Planned'}>{s.state === 'contract' ? '…' : '·'}</span>}
-            </a>
-          ))}
+          {SECTIONS.map(section => {
+            const items = visible.filter(s => s.section === section)
+            if (!items.length) return null
+            return (
+              <div className="nav-section" key={section || 'top'}>
+                {section && section !== 'Help' && <span className="nav-heading">{section}</span>}
+                {items.map(s => (
+                  <a key={s.id} href={`#${s.path}`} aria-current={s.id === screen.id ? 'page' : undefined} data-screen={s.id}>
+                    <span className="nav-label">{s.label}</span>
+                    {s.state !== 'built' && <span className="nav-state" title={s.state === 'planned' ? 'Planned' : 'Being built'}>·</span>}
+                  </a>
+                ))}
+              </div>
+            )
+          })}
         </nav>
       </aside>
       <div className="main">
