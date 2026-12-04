@@ -1,4 +1,4 @@
-// Guards: CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address
+// Guards: CF-247 s1614 (Platform Admin 4 Dec 2026 19:40 queue (3); COORD-20261204-080 (5a)): a one-page capture keeps the query string, stays on the provider's own site, reserves first and settles at credits used, reads directly before Firecrawl, stores only the requested address in English, and records it only at that address; D41: an address with a language query parameter or a language path segment is refused before anything is reserved or fetched (COORD-20261204-087, 088)
 // CF-247 s1614. supabase/migrations/20261213075000_cf247_s1614_ondemand_page_capture.sql, supabase/functions/ondemand-crawl/index.ts and page.ts
 import fs from 'node:fs'
 import os from 'node:os'
@@ -48,6 +48,33 @@ test('the worst case is reserved before dispatch (page limit 1); a refused reser
   expect(M).toContain("if v_why is not null then return jsonb_build_object('crawl_id', v_id, 'state', 'refused'")
   expect(M).toContain("'{}'::text[], 1, v_url, p_read,")
   expect(M).toContain('from public, anon, authenticated;  -- as the two crawl starts: postgres only')
+})
+
+test('D41: a language query parameter or a language path segment is refused before anything is reserved or fetched', () => {
+  const lang = M.indexOf("if v_query ~* '(^|&)(language|lang|hl|locale)=' then")
+  const reserve = M.indexOf('security.spend_reserve_v1(')
+  expect(lang).toBeGreaterThan(0)
+  expect(reserve).toBeGreaterThan(lang)
+  expect(M).toContain("v_why := coalesce(v_why, case when security.pipeline_num_v1('ondemand.crawl_on', 0) < 1 then 'HELD:CRAWL_OFF'")
+  expect(M).toContain("and exists (select 1 from ref.languages l where l.code = split_part(replace(s.seg, '_', '-'), '-', 1) and l.status = 'active')")
+  expect(M).toContain('on conflict (code) do nothing;')
+  // the same rules, run here: Bond's ?language= copies and locale prefixes are refused; UWA's list and English pages are not
+  const codes = new Set([...M.matchAll(/^ {2}\('([a-z]{2,3})', '/gm)].map((m) => m[1]))
+  expect(codes.size).toBe(191)
+  const refused = (url) => {
+    const q = (url.match(/\?(.*)$/) || [, ''])[1], p = (url.match(/^https:\/\/[^/?#]+(\/[^?#]*)/) || [, '/'])[1].toLowerCase()
+    if (/(^|&)(language|lang|hl|locale)=/i.test(q)) return true
+    return p.replace(/^\/+|\/+$/g, '').split('/').some((seg, i) => /^[a-z]{2,3}([-_]([a-z]{2}|hans|hant|latn|cyrl|arab|[0-9]{3}))?$/.test(seg)
+      && (i === 0 || /[-_]/.test(seg)) && seg.replace('_', '-').split('-')[0] !== 'en' && codes.has(seg.replace('_', '-').split('-')[0]))
+  }
+  expect(refused('https://bond.edu.au/program/master-of-finance?language=zh-CN')).toBe(true)
+  expect(refused('https://www.example.edu.au/page?a=1&hl=vi')).toBe(true)
+  expect(refused('https://www.example.edu.au/zh/study')).toBe(true)
+  expect(refused('https://www.example.edu.au/study/zh-cn/fees')).toBe(true)
+  expect(refused('https://www.fees.uwa.edu.au/Browse/BrowseCourses?year=2027&type=I')).toBe(false)
+  expect(refused('https://www.example.edu.au/en/study/fees')).toBe(false)
+  expect(refused('https://www.example.edu.au/study/it/bachelor')).toBe(false)
+  expect(refused('https://www.example.edu.au/au/international')).toBe(false)
 })
 
 test('the page writer records a capture only at its requested address and labels how it was read', () => {
