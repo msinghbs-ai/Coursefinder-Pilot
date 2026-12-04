@@ -1,0 +1,44 @@
+# Probe only (never merged; S2-Build, 5 Dec 2026, COORD-20261205-030 (7a), PA-046 / D48): download the live source of the six tmp-* edge
+# functions and commit it under docs/archive/tmp-functions-20261203/<slug>/ on s2-overnight-2026-12-05, before they are deleted.
+name: tmp-archive-probe
+on:
+  push:
+    branches: [s2-tmp-archive-probe]
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: s2-overnight-2026-12-05
+          fetch-depth: 0
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.120.0
+      - name: Download and commit
+        run: |
+          set -euo pipefail
+          A=docs/archive/tmp-functions-20261203
+          mkdir -p "$A"
+          echo "| slug | version | files | sha256 of each file |" > "$A/MANIFEST.md"; echo "|---|---|---|---|" >> "$A/MANIFEST.md"
+          for s in tmp-au5-capture-20261203 tmp-au5-report-20261203 tmp-mapping-trial-20261203 tmp-desc-sections-20261203 tmp-aer-pilot-20261203 tmp-aer-subpage-probe-20261203; do
+            rm -rf "supabase/functions/$s"
+            supabase functions download "$s" --project-ref "$REF" --use-api || supabase functions download "$s" --project-ref "$REF"
+            mkdir -p "$A/$s"; cp -r "supabase/functions/$s/." "$A/$s/"; rm -rf "supabase/functions/$s"
+            v=$(curl -sS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/functions/$s" | jq -r '.version')
+            files=$(cd "$A/$s" && find . -type f | sort | tr '\n' ' ')
+            sums=$(cd "$A/$s" && find . -type f | sort | xargs sha256sum | awk '{print substr($1,1,16)" "$2}' | tr '\n' ';')
+            echo "| $s | $v | $files | $sums |" >> "$A/MANIFEST.md"
+          done
+          cat "$A/MANIFEST.md"
+          git config user.name "S2-Build (Claude)"; git config user.email "noreply@anthropic.com"
+          git add "$A"
+          git commit -m "Archive: live source of the six tmp-* edge functions before deletion (PA-046, D48; COORD-20261205-030 (7a))" \
+            -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -m "Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc"
+          git push origin HEAD:s2-overnight-2026-12-05
+          git log --oneline -1
