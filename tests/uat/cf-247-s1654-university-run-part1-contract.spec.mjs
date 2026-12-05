@@ -35,7 +35,7 @@ test('the map: own site only, reused within fetch.remap_days, one credit reserve
 test('the run: each module recorded or no mapping; the edge map action through fcClient with a fixed time-out', () => {
   expect(M).toContain("foreach m in array array['link', 'fees', 'intakes', 'english', 'entry', 'description', 'scholarships'] loop")
   expect(M).toContain("coalesce(to_jsonb(v), to_jsonb('no mapping'::text))")
-  expect(E).toContain('const VERSION = "ondemand-crawl-v1.3.0";')
+  expect(E).toMatch(/const VERSION = "ondemand-crawl-v1\.([3-9]|[1-9][0-9])\.[0-9]+";/)  // s1673: v1.4.0 keeps the s1654 map action
   expect(E).toContain('const MAP_FC_TIMEOUT_MS = 60000;  // fixed: API time-out of one Firecrawl site map')
   expect(E).toContain('{ use_case: "course_site_map", provider_id: b.provider_id ? String(b.provider_id) : null, url: String(b.url) }, { timeoutMs: MAP_FC_TIMEOUT_MS });')
   expect(E).toContain('if (b.action === "map") { const out = await mapSite(c, b);')
