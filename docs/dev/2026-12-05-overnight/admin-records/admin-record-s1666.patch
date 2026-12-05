@@ -1,0 +1,151 @@
+From 88b08f1714e04a7b05f14b72a43c0be76f19cc81 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 06:21:33 +1100
+Subject: [PATCH] C35 record: s1666 validator tick time budget, S2-Dev-C (Pilot
+ #1992); s1665 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                             | 15 +++++++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md  |  1 +
+ docs/platform/TEST-REGISTER.md                    |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md      | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md          | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md           | 15 +++++++++++++++
+ 6 files changed, 65 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 518f57e..ec698b0 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8224,3 +8224,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Test:** `cf-247-s1665-validator-receipt-indexes-contract` (3 tests).
+ 
+ **COORD addendum (2026-12-06 06:13 AEDT), s1665:** recorded before Pilot #1990 (migration 20261213105000) merges (C35). Six partial indexes on `pipeline.admin_control_events` for the validator receipt lookups; the validator md5 is unchanged. The recheck tick had hit the statement time-out, and no outcome was written for 25 minutes. s1670 and s1671 are live (head 20261213104500); the daily-cycle bursts were handed over and cycle 44517841 ended, with C23 passed. CQU v6 intakes were activated through the D56 service path (sample_only C81, 42 of 42 rows). Register totals 1418 / 6146 / 6011.
++
++### S2-Dev-C record, 6 Dec 2026 06:25 AEDT, database clock (s1666; validator lane)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's #1991 at 105500):** Pilot #1992 (head `89ee81f4`), migration `20261213106000` (md5 88aa6a3a). Rehearsal 47559013752 passed and was rolled back. Rolled-back integration test 47559007785 passed (`supabase/tests/s1666_validator_tick_time_budget.sql`, md5 7e4bf85e). Branch `s2/devc-s1666-tick-time-budget`.
++- **Why:**
++  - A validator tick makes up to `validator_jobs.runs_per_tick` runs inside one cron statement, which times out at two minutes.
++  - When `runs_per_tick` went from 3 to 6 (event 98516, on DEVC-043 (b)), the validator-batch ticks of 05:52 and 06:07 were cancelled and rolled back. No receipt was judged for 25 minutes (cron.job_run_details).
++- **What changes:**
++  - The tick starts another run only while the firing has spent less than `validator_jobs.tick_seconds_max` (new setting, default 75, range 10 to 110 seconds), and reports `elapsed_ms` and `stopped_for`.
++  - The tick is outside the validator md5 (no re-qualify).
++- **Meanwhile:**
++  - DEVC-046 asked COORD to set `runs_per_tick` back to 3 until this is live.
++  - s1665 (receipt indexes) has been live since 06:10.
++  - A hand recheck (run 250, reconciled) took 30 of the 105 overwritten receipts to `superseded_by_newer_write`; the rest follow.
++- **Test:** `cf-247-s1666-validator-tick-time-budget-contract` (4 tests).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index d72ae40..1b7d94c 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 6 Dec 2026 06:25 AEDT (database clock), S2-Dev-C: s1665 live (receipt indexes). s1666 (validator tick keeps inside the two-minute cron limit; the batch ticks failed after runs_per_tick went to 6) tested and rehearsed (md5 88aa6a3a). Pilot #1992 is ready.
+ - 6 Dec 2026 06:00 AEDT (database clock), S2-Dev-C: s1664 live (validator v10; qualification 19; all 160 C82 follow-ups valid). s1665 (indexes for the validator's receipt lookups: the recheck timed out on table scans) tested and rehearsed (md5 4d17a82f). Pilot #1990 is ready.
+ - 6 Dec 2026 05:20 AEDT (database clock), S2-Dev-C: s1663 live (validator v9; qualification 17). s1664 (validator v10: batch takes the oldest share so nothing starves; overwritten writes are superseded_by_newer_write) tested and rehearsed (md5 95f29ab1). Pilot #1988 is ready.
+ - 6 Dec 2026 04:15 AEDT (database clock), S2-Dev-C: s1663 (validator v9, C82: follow-up receipts judged for delivery against the write they cite; closes 160 English follow-ups) tested and rehearsed (md5 69339139). Pilot #1985 is ready.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index fab7f42..34ab64c 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1362 | 5978 | 5973 | 5 |
++| Regression guards (one decision or change each) | 1363 | 5982 | 5977 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1418** | **6146** | **6011** | **135** |
++| **Total** | **1419** | **6150** | **6015** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6011 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6015 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -783,6 +783,7 @@ Local suite (`--grep-invert @deployed`): 6011 tests, one run each (desktop; phon
+ | cf-247-s1658-sample-only-and-fixes-contract | regression | CF-247 s1658 (COORD-20261206-196; ruling C81): qualify_v2 baseline 'sample_only' judges first-write intakes on a checked sample (mapping.qualify_sample_pages pages; every row ok or ok_calendar; pages with rows at least mapping.activate_min_coverage), read by the service; mapping_qualify_pages_v1 lists stored HTML only; coverage never exceeds 1; a new university run supersedes an open run that fetched nothing | 4 / 0 | desktop | no | 44226be 2026-12-06 | not run |
+ | cf-247-s1659-hosts-and-bound-links-contract | regression | CF-247 s1659 (COORD-20261206-197 fault, -198; D58): page capture, discovery crawl and site map test the host against security.provider_hosts_v1 (website, host aliases, approved extra domains) with the subdomain rule, so an added host is accepted (read-back); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason | 4 / 0 | desktop | no | 2a1f8b5 2026-12-06 | not run |
+ | cf-247-s1665-validator-receipt-indexes-contract | regression | CF-247 s1665 (validator lane; C58, R1): the validator's receipt lookups are indexed: partial indexes on pilot write receipts by detail row_id and entity_id (with the validator's exact receipt predicate), on detail superseded_row_ids (GIN), and on the citing keys corrects_event, follow_up_of and original_write_event; indexes only, nothing else on the table changes, the validator md5 is untouched, nothing dropped or deleted, no CONCURRENTLY (one transaction) | 3 / 0 | desktop | no | b1f803f3 2026-12-06 | not run |
++| cf-247-s1666-validator-tick-time-budget-contract | regression | CF-247 s1666 (validator lane; G2; s1642): a validator tick starts another run only while the firing has spent less than validator_jobs.tick_seconds_max (labelled setting, 10 to 110 seconds, below the two-minute cron statement limit), and reports elapsed_ms and stopped_for; other stops unchanged; outside the validator md5; changed only by exact replacements of the live s1642 tick; nothing dropped or deleted | 4 / 0 | desktop | no | 89ee81f4 2026-12-06 | not run |
+ | cf-247-s1670-duration-fees-pattern-pages-contract | regression | CF-247 s1670 (COORD-199, -201; C44, C77, C81, C84): qualify_v2 takes the course duration from the page's course (not evidence entity_id) so sub-year totals and annual rates agree by duration; sample_only reads on-demand captures that name the provider; security.mapping_qualify_pages_v2 lists stored HTML pages fitting a version's url_pattern and view; the mapping checker accepts year_context page_label with its quoted label | 4 / 0 | desktop | no | ce688a7 2026-12-06 | not run |
+ | cf-247-s1671-burst-settle-clean-contract | regression | CF-247 s1671 (COORD-20261206-202 (1)): once a controller cycle is admitted, security.mdg_cycle_step_v1 hands over each burst member still pending whose completeness row is clean and evaluated since its start (counted unchanged or ready in settled_clean), so the bursts end drained instead of waiting for max_until | 3 / 0 | desktop | no | 77d769f 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 698644a..23a2864 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2408,3 +2408,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Test:** `cf-247-s1665-validator-receipt-indexes-contract` (3 tests).
+ 
+ **COORD addendum (2026-12-06 06:13 AEDT), s1665:** recorded before Pilot #1990 (migration 20261213105000) merges (C35). Six partial indexes on `pipeline.admin_control_events` for the validator receipt lookups; the validator md5 is unchanged. The recheck tick had hit the statement time-out, and no outcome was written for 25 minutes. s1670 and s1671 are live (head 20261213104500); the daily-cycle bursts were handed over and cycle 44517841 ended, with C23 passed. CQU v6 intakes were activated through the D56 service path (sample_only C81, 42 of 42 rows). Register totals 1418 / 6146 / 6011.
++
++### S2-Dev-C record, 6 Dec 2026 06:25 AEDT, database clock (s1666; validator lane)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's #1991 at 105500):** Pilot #1992 (head `89ee81f4`), migration `20261213106000` (md5 88aa6a3a). Rehearsal 47559013752 passed and was rolled back. Rolled-back integration test 47559007785 passed (`supabase/tests/s1666_validator_tick_time_budget.sql`, md5 7e4bf85e). Branch `s2/devc-s1666-tick-time-budget`.
++- **Why:**
++  - A validator tick makes up to `validator_jobs.runs_per_tick` runs inside one cron statement, which times out at two minutes.
++  - When `runs_per_tick` went from 3 to 6 (event 98516, on DEVC-043 (b)), the validator-batch ticks of 05:52 and 06:07 were cancelled and rolled back. No receipt was judged for 25 minutes (cron.job_run_details).
++- **What changes:**
++  - The tick starts another run only while the firing has spent less than `validator_jobs.tick_seconds_max` (new setting, default 75, range 10 to 110 seconds), and reports `elapsed_ms` and `stopped_for`.
++  - The tick is outside the validator md5 (no re-qualify).
++- **Meanwhile:**
++  - DEVC-046 asked COORD to set `runs_per_tick` back to 3 until this is live.
++  - s1665 (receipt indexes) has been live since 06:10.
++  - A hand recheck (run 250, reconciled) took 30 of the 105 overwritten receipts to `superseded_by_newer_write`; the rest follow.
++- **Test:** `cf-247-s1666-validator-tick-time-budget-contract` (4 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 698644a..23a2864 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2408,3 +2408,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Test:** `cf-247-s1665-validator-receipt-indexes-contract` (3 tests).
+ 
+ **COORD addendum (2026-12-06 06:13 AEDT), s1665:** recorded before Pilot #1990 (migration 20261213105000) merges (C35). Six partial indexes on `pipeline.admin_control_events` for the validator receipt lookups; the validator md5 is unchanged. The recheck tick had hit the statement time-out, and no outcome was written for 25 minutes. s1670 and s1671 are live (head 20261213104500); the daily-cycle bursts were handed over and cycle 44517841 ended, with C23 passed. CQU v6 intakes were activated through the D56 service path (sample_only C81, 42 of 42 rows). Register totals 1418 / 6146 / 6011.
++
++### S2-Dev-C record, 6 Dec 2026 06:25 AEDT, database clock (s1666; validator lane)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's #1991 at 105500):** Pilot #1992 (head `89ee81f4`), migration `20261213106000` (md5 88aa6a3a). Rehearsal 47559013752 passed and was rolled back. Rolled-back integration test 47559007785 passed (`supabase/tests/s1666_validator_tick_time_budget.sql`, md5 7e4bf85e). Branch `s2/devc-s1666-tick-time-budget`.
++- **Why:**
++  - A validator tick makes up to `validator_jobs.runs_per_tick` runs inside one cron statement, which times out at two minutes.
++  - When `runs_per_tick` went from 3 to 6 (event 98516, on DEVC-043 (b)), the validator-batch ticks of 05:52 and 06:07 were cancelled and rolled back. No receipt was judged for 25 minutes (cron.job_run_details).
++- **What changes:**
++  - The tick starts another run only while the firing has spent less than `validator_jobs.tick_seconds_max` (new setting, default 75, range 10 to 110 seconds), and reports `elapsed_ms` and `stopped_for`.
++  - The tick is outside the validator md5 (no re-qualify).
++- **Meanwhile:**
++  - DEVC-046 asked COORD to set `runs_per_tick` back to 3 until this is live.
++  - s1665 (receipt indexes) has been live since 06:10.
++  - A hand recheck (run 250, reconciled) took 30 of the 105 overwritten receipts to `superseded_by_newer_write`; the rest follow.
++- **Test:** `cf-247-s1666-validator-tick-time-budget-contract` (4 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 698644a..23a2864 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2408,3 +2408,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Test:** `cf-247-s1665-validator-receipt-indexes-contract` (3 tests).
+ 
+ **COORD addendum (2026-12-06 06:13 AEDT), s1665:** recorded before Pilot #1990 (migration 20261213105000) merges (C35). Six partial indexes on `pipeline.admin_control_events` for the validator receipt lookups; the validator md5 is unchanged. The recheck tick had hit the statement time-out, and no outcome was written for 25 minutes. s1670 and s1671 are live (head 20261213104500); the daily-cycle bursts were handed over and cycle 44517841 ended, with C23 passed. CQU v6 intakes were activated through the D56 service path (sample_only C81, 42 of 42 rows). Register totals 1418 / 6146 / 6011.
++
++### S2-Dev-C record, 6 Dec 2026 06:25 AEDT, database clock (s1666; validator lane)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's #1991 at 105500):** Pilot #1992 (head `89ee81f4`), migration `20261213106000` (md5 88aa6a3a). Rehearsal 47559013752 passed and was rolled back. Rolled-back integration test 47559007785 passed (`supabase/tests/s1666_validator_tick_time_budget.sql`, md5 7e4bf85e). Branch `s2/devc-s1666-tick-time-budget`.
++- **Why:**
++  - A validator tick makes up to `validator_jobs.runs_per_tick` runs inside one cron statement, which times out at two minutes.
++  - When `runs_per_tick` went from 3 to 6 (event 98516, on DEVC-043 (b)), the validator-batch ticks of 05:52 and 06:07 were cancelled and rolled back. No receipt was judged for 25 minutes (cron.job_run_details).
++- **What changes:**
++  - The tick starts another run only while the firing has spent less than `validator_jobs.tick_seconds_max` (new setting, default 75, range 10 to 110 seconds), and reports `elapsed_ms` and `stopped_for`.
++  - The tick is outside the validator md5 (no re-qualify).
++- **Meanwhile:**
++  - DEVC-046 asked COORD to set `runs_per_tick` back to 3 until this is live.
++  - s1665 (receipt indexes) has been live since 06:10.
++  - A hand recheck (run 250, reconciled) took 30 of the 105 overwritten receipts to `superseded_by_newer_write`; the rest follow.
++- **Test:** `cf-247-s1666-validator-tick-time-budget-contract` (4 tests).
+-- 
+2.43.0
+

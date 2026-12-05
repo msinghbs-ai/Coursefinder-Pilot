@@ -494,3 +494,13 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - An earlier test run (85 s) waited on a lock held by the 05:52 batch; the fixture now takes a free receipt.
   - Rehearsal 47556242950 passed.
   - Record admin-record-s1665.patch (f2c0a7ef) on 90a791a.
+
+### Check-in, 06:25 AEDT 6 Dec
+- s1665 live (#1990, 105000): six indexes confirmed in pg_indexes.
+- validator-batch ticks at 05:52 and 06:07 FAILED in cron (statement time-out, 2 min) after runs_per_tick went 3 → 6 (my option (b)). Rolled back; nothing judged since 05:45.
+  - DEVC-046 (URGENT) asked COORD to set runs_per_tick back to 3.
+- Hand recheck run 250 (limit 120): done, reconciled. Recovered 40 (English), superseded_by_newer_write 30 (course_url_set 15, scholarship 15), invalid 6 (scholarship machine check).
+  - Of the 105: 30 superseded; 75 still invalid, pending the next recheck.
+- s1666: the tick keeps to validator_jobs.tick_seconds_max (75 s).
+  - #1992 (head 89ee81f4, md5 88aa6a3a). Test 47559007785 and rehearsal 47559013752 passed.
+  - Record admin-record-s1666.patch (a59d8266) on f1e1f59. Merges after S2-Build's #1991 (105500).
