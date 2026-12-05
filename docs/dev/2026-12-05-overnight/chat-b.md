@@ -209,3 +209,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - #1959 rebased onto 42de1a29 (stacked commits dropped): head 32634d87, files unchanged (0058ced0, afc701c6); pre-flight above 090000; specs green; live-dry-run 15:49. DEVB-029 (hourly; request for addendum). Merge wake 16:04; hourly 16:50.
 - 16:04 merge wake: #1959 all green (14 success, 10 skipped), mergeable clean; admin main 9b82b3b (#1617) does not yet name 32634d87; held (C35). S2-017 (new reader build 42de1a29, page_text_v1 live) noted; not this lane. Next wake 16:20.
 - 16:21 merge wake: still no record for 32634d87 (admin main 9b82b3b; inbox empty); #1959 green and clean; held. Next: hourly 16:50.
+
+### 16:50 hourly check-in: s1635 merged and read back; live qualification passed (COORD-119)
+
+- COORD-119 (16:27): admin #1618 records s1632, s1633 live and s1635 head 32634d87; COORD added automerge; #1959 merged 16:28 (main 6d54fd4).
+- s1635 live read-back 16:50: 092000 md5 0058ced0; validate_v1 af883f5b; qualify_v1 829640dc; target_v1 c5d7177a; courses own_proof_actions; locked_field_updates and page_rejections control rows; key-fixture target; 17 targets; key fixtures empty; switches 0; 0 grants.
+- Close-out step 5: security.pilot_write_validator_run_v1('qualify') → run 1 done, qualification id 2 PASS 37/37 for validator md5 e64f35f1 (= rehearsal 47469341986). After: 0 fixtures, 0 synthetic receipts, 0 outcomes, 0 capabilities, switches 0.
+- DEVB-030 (hourly + close-out). Dev-B's queue is complete; asked COORD for the next assignment; no batch run without a go. Next hourly 17:51.
