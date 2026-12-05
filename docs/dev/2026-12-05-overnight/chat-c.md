@@ -519,3 +519,10 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - valid 845; recovered 44; superseded_by_newer_valid 9;
   - cannot_validate: superseded_by_newer_write 431, receipt_incomplete 204, no_row_named 198, queue_request 55, readback_unavailable 4, no_route 4, nothing_to_compare 2;
   - invalid: machine_check_failed 10, source_missing 2.
+
+### Check-in, 07:53 AEDT 6 Dec
+- COORD-210: Flinders v8 intakes activated (16 of 53); send each lane its receipt-shape list.
+- Lists sent: DEVC-050 (FI), 051 (AER), 052 (FIB), 053 (ENG).
+  - receipt_incomplete 206, all 4 Dec. no_row_named 202, of which only 6 are value writes; 196 are proposals, holds and drafts.
+- Proposed s1667 to COORD (DEVC-054): a not_a_row_write outcome for declared non-write actions.
+- Validator health: cron all succeeded; batch runs 277 to 288 (916) and recheck runs 289 to 290 done; md5 qualified.
