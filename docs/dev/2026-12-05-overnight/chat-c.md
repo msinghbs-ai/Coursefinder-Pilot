@@ -329,3 +329,16 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Readiness cycle-a: false, 10 blockers (5 mappings × not bound / no build). Tested jobs are on 9ceffa9b193d or have no build.
 - Binding needs the C64 requalification on 8a2ea87ea80b. COORD is to name its owner.
 - Posted DEVC-20261205-023. Next check-in at about 20:57.
+
+### Check-in, 21:00 AEDT: build confirmed, requalification started (COORD-142/145/151/159, D53, D55, C71, C72)
+- Build 8a2ea87ea80b confirmed (confirmation 3, by COORD under D53, 20:13). COORD named Dev-C the owner of C64 steps 1 to 3. Check-ins every 30 minutes (C72).
+- Cycle A drafts: Curtin v3, Sydney v6, ANU v4, Adelaide v5, Murdoch v2. fields_v1 jobs pinned fields-v1@8a2ea87ea80b on parsed pilot evidence.
+- Results (qualify_v1):
+  - Curtin: PASSED, v4 bound to 8a2ea87ea80b. Fees 60/60; intakes not compared.
+  - Murdoch: PASSED, v3 bound. Fees 164/164; intakes 181/181.
+  - Adelaide: FAILED. Fees 201/210; intakes 41/220. qualify_v1 s1607 filters teaching-period months on the pilot side only (July vs Semester 2 starting 2 Aug).
+  - Sydney: FAILED. Fees 316/328; intakes 0/328 (the mapping reads no intakes).
+  - ANU: FAILED. Fees 113/113; intakes 0/1 (the mapping reads no intakes).
+  - Read-only re-scores of the original 9ceffa9b jobs give the same figures, so the cause is not the build.
+- Wave 1 drafts and jobs: Macquarie v6 e2467fc8, Monash v3 543dec7f, Swinburne v7 945aa0cf, UTS v6 341f7c4e.
+- Posted DEVC-024, 025, 026.
