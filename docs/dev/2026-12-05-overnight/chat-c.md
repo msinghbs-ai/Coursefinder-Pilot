@@ -223,6 +223,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Inbox empty. #1953, #1944, #1946 open (clean); none merged since PR-C. #1942 clean at 903bb1ab.
 
+### Block, 12:23 AEDT
+
+- Inbox empty. PR-D #1944 (081000) merged 12:19, ahead of #1953 (080500, still open; COORD-094's 20-minute rule: S2-Build renumbers s1629). PR-E #1946 new head 6ec75fcf. #1942 (903bb1ab): no conflict with main af2dcef1, preflight passes above 081000.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
