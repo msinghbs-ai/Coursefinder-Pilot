@@ -1,0 +1,136 @@
+From 0f05500d3cd53fcbb5443ff99f22f0aa98629d33 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 22:38:37 +1100
+Subject: [PATCH] s1648: service activation (record, register, design); s1646,
+ s1647 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                     | 8 ++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
+ docs/platform/TEST-REGISTER.md                            | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
+ 7 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index b5461c5..daf8b6d 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7958,3 +7958,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Issue (COORD-20261205-165 (3)):** four JCU page captures (70cd8230, 3c632aeb, 9d1c18b0, dfed758d) failed with pages_refused 1 and no reason. Firecrawl read every page (HTTP 200, outcome read); edge `ondemand-crawl` refused each as `FIRECRAWL_NOT_READABLE_200`, most likely because its challenge pattern matched the word captcha on ordinary pages with a reCAPTCHA form; its failure path recorded no reason.
+ - **s1647 (ready to merge on green, ruling C35):** Pilot #1970 (head `5b02c2b`), migration `20261213096000` (md5 163bc7f2). Edge `ondemand-crawl` v1.2.0: `page.ts` `challengeMarker` (a challenge title always; a platform or captcha marker only on a page with under 1,500 characters of visible text); reasons name what failed (direct first). New `public.svc_ondemand_crawl_reason_v1` keeps the first refusal reason on the crawl. A challenge is still refused, never bypassed. `fee-schedule-etl` carries the same broad pattern (follow-up).
+ - **Rehearsal (rolled back) 47512201605:** 2 of 2. **Spec:** `cf-247-s1647-capture-challenge-reason-contract` (3 tests); `s1614` accepts v1.x.
++
++### S2-Build record, 5 Dec 2026 22:41 AEDT, database clock (s1646, s1647 live; s1648 service activation, D56)
++
++- **s1646 live:** #1969 merged d1158876; qualify_v2 858b6ab3. **s1647 live:** #1970 merged 7837ed3d; `svc_ondemand_crawl_reason_v1` 9d9abed7; edge `ondemand-crawl` answers v1.2.0.
++- **s1648 (ready to merge on green, ruling C35; D56, COORD-20261205-171):** Pilot #1971 (head `93837f4`), migration `20261213096500` (md5 71a72bb3). New `security.mapping_module_activate_service_v1(provider, module, version, reason)`, service role and postgres only: activates one module (fees or intakes) when the version is qualified and bound to the confirmed intended build after its confirmation, the module's agreement ≥ `mapping.activate_min_agree` (0.95) and coverage ≥ `mapping.activate_min_coverage` (0.9), not already active, with a reason; legacy adapter off for the field (D18); logged in `mapping_module_activations` (new column `actor_label` = coordination) and `admin_control_events` with the figures. Refusals are logged too. Rollback stays with `mapping_module_rollback_v1`.
++- **Rehearsal (rolled back) 47515344545:** 5 of 5 (Adelaide v6 intakes 0.9455 refused; unbound version refused; Adelaide v6 fees activated v4 → v6; repeat refused; inputs and grants).
++- **Known follow-up:** a one-module activation leaves fees and intakes at different versions, which the cycle start and the daily cycle (s1644) do not take yet; s1649 makes the cycle run each active module on its own.
++- **Spec:** `cf-247-s1648-mapping-activate-service-contract` (4 tests; fixture `tests/fixtures/s1648/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 7faee7d..35c7bda 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -539,6 +539,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 21:22 AEDT (database clock), S2-Build: s1643 and s1644 live; s1645 mapping qualification against admitted values (FIB-015, unblocks universities without pilot capture), Pilot #1968.
+ - 5 Dec 2026 21:58 AEDT (database clock), S2-Build: s1645 live; s1646 teaching periods on both sides of the intake comparison (Adelaide 41 -> 208 of 220), Pilot #1969.
+ - 5 Dec 2026 22:03 AEDT (database clock), S2-Build: s1647 page capture challenge markers and refusal reasons (JCU), Pilot #1970.
++- 5 Dec 2026 22:41 AEDT (database clock), S2-Build: s1646, s1647 live; s1648 service activation of a mapping module (D56), Pilot #1971; next s1649 per-module cycle.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 6e308f7..b0596bc 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1342 | 5895 | 5890 | 5 |
++| Regression guards (one decision or change each) | 1343 | 5899 | 5894 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1398** | **6063** | **5928** | **135** |
++| **Total** | **1399** | **6067** | **5932** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5928 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5932 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -764,6 +764,7 @@ Local suite (`--grep-invert @deployed`): 5928 tests, one run each (desktop; phon
+ | cf-247-s1645-qualify-against-admitted-contract | regression | CF-247 s1645 (FIB-015, C71 route 1): a draft mapping can qualify at any university with admitted values: security.uni_adapter_mapping_qualify_v2 compares a fields_v1 reading with the pilot's parsed reading (pilot, exactly as v1) or with the course's admitted values written from each page (admitted), kept independent of the mapping under test; v1 keeps its four arguments as the pilot wrapper; security.mapping_qualify_pages_v1 lists the usable pages | 4 / 0 | desktop | no | 53e4bb2 2026-12-05 | not run |
+ | cf-247-s1646-qualify-periods-both-sides-contract | regression | CF-247 s1646 (COORD-20261205-165 (2), DEVC-20261205-030): when a mapping declares its teaching periods, qualification filters both the mapping's intakes and the pilot's or baseline's intakes by the same periods (months for month comparisons, period names for label comparisons); without declared periods both sides are whole sets | 3 / 0 | desktop | no | ef9f04d 2026-12-05 | not run |
+ | cf-247-s1647-capture-challenge-reason-contract | regression | CF-247 s1647 (COORD-20261205-165 (3)): a page capture tells a challenge page (its own title, or a platform or captcha marker on a page with almost no text) from an ordinary page that carries a captcha form, never bypasses a challenge, and keeps every refusal's reason on the crawl (svc_ondemand_crawl_reason_v1) | 3 / 0 | desktop | no | 5b02c2b 2026-12-05 | not run |
++| cf-247-s1648-mapping-activate-service-contract | regression | CF-247 s1648 (D56): Coordination activates one mapping module (fees or intakes) through security.mapping_module_activate_service_v1, callable only by the service role and postgres, which refuses (logged, with figures) a version not qualified, bound to another build or qualified before the build confirmation, below mapping.activate_min_agree or mapping.activate_min_coverage, already active, or with no reason; it switches the legacy adapter off for the field and logs the activation as coordination | 4 / 0 | desktop | no | 93837f4 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s1639-cycle-proposal-set-contract | regression | CF-247 s1639 (ruling C64, COORD-20261205-122): a controller cycle's proposed mapping version is set only by the Platform Admin with a reason, only to a qualified or active version of that university, and every change is logged with before and after; readiness never follows the active version by itself and nothing is activated or started | 4 / 0 | desktop | no | c88a3861 2026-12-05 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index e8cb940..e8bbe2c 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -601,3 +601,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 53. Page capture challenge markers and refusal reasons (s1647, 5 Dec 2026)
+ 
+ - `ondemand-crawl` v1.2.0 tells a challenge page (its title, or a marker on a near-empty page) from an ordinary page with a captcha form, refuses challenges without bypassing them, and keeps each refusal's reason on the crawl (`svc_ondemand_crawl_reason_v1`). Spec `cf-247-s1647-capture-challenge-reason-contract`.
++
++## 54. Service activation of a mapping module (s1648, 5 Dec 2026; D56)
++
++- `security.mapping_module_activate_service_v1` lets Coordination activate one module (fees or intakes) that qualified on the confirmed build at `mapping.activate_min_agree` and `mapping.activate_min_coverage`; logged as coordination with the figures; legacy adapter off for the field. Spec `cf-247-s1648-mapping-activate-service-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 6137483..e0baf4a 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2142,3 +2142,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Issue (COORD-20261205-165 (3)):** four JCU page captures (70cd8230, 3c632aeb, 9d1c18b0, dfed758d) failed with pages_refused 1 and no reason. Firecrawl read every page (HTTP 200, outcome read); edge `ondemand-crawl` refused each as `FIRECRAWL_NOT_READABLE_200`, most likely because its challenge pattern matched the word captcha on ordinary pages with a reCAPTCHA form; its failure path recorded no reason.
+ - **s1647 (ready to merge on green, ruling C35):** Pilot #1970 (head `5b02c2b`), migration `20261213096000` (md5 163bc7f2). Edge `ondemand-crawl` v1.2.0: `page.ts` `challengeMarker` (a challenge title always; a platform or captcha marker only on a page with under 1,500 characters of visible text); reasons name what failed (direct first). New `public.svc_ondemand_crawl_reason_v1` keeps the first refusal reason on the crawl. A challenge is still refused, never bypassed. `fee-schedule-etl` carries the same broad pattern (follow-up).
+ - **Rehearsal (rolled back) 47512201605:** 2 of 2. **Spec:** `cf-247-s1647-capture-challenge-reason-contract` (3 tests); `s1614` accepts v1.x.
++
++### S2-Build record, 5 Dec 2026 22:41 AEDT, database clock (s1646, s1647 live; s1648 service activation, D56)
++
++- **s1646 live:** #1969 merged d1158876; qualify_v2 858b6ab3. **s1647 live:** #1970 merged 7837ed3d; `svc_ondemand_crawl_reason_v1` 9d9abed7; edge `ondemand-crawl` answers v1.2.0.
++- **s1648 (ready to merge on green, ruling C35; D56, COORD-20261205-171):** Pilot #1971 (head `93837f4`), migration `20261213096500` (md5 71a72bb3). New `security.mapping_module_activate_service_v1(provider, module, version, reason)`, service role and postgres only: activates one module (fees or intakes) when the version is qualified and bound to the confirmed intended build after its confirmation, the module's agreement ≥ `mapping.activate_min_agree` (0.95) and coverage ≥ `mapping.activate_min_coverage` (0.9), not already active, with a reason; legacy adapter off for the field (D18); logged in `mapping_module_activations` (new column `actor_label` = coordination) and `admin_control_events` with the figures. Refusals are logged too. Rollback stays with `mapping_module_rollback_v1`.
++- **Rehearsal (rolled back) 47515344545:** 5 of 5 (Adelaide v6 intakes 0.9455 refused; unbound version refused; Adelaide v6 fees activated v4 → v6; repeat refused; inputs and grants).
++- **Known follow-up:** a one-module activation leaves fees and intakes at different versions, which the cycle start and the daily cycle (s1644) do not take yet; s1649 makes the cycle run each active module on its own.
++- **Spec:** `cf-247-s1648-mapping-activate-service-contract` (4 tests; fixture `tests/fixtures/s1648/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 6137483..e0baf4a 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2142,3 +2142,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Issue (COORD-20261205-165 (3)):** four JCU page captures (70cd8230, 3c632aeb, 9d1c18b0, dfed758d) failed with pages_refused 1 and no reason. Firecrawl read every page (HTTP 200, outcome read); edge `ondemand-crawl` refused each as `FIRECRAWL_NOT_READABLE_200`, most likely because its challenge pattern matched the word captcha on ordinary pages with a reCAPTCHA form; its failure path recorded no reason.
+ - **s1647 (ready to merge on green, ruling C35):** Pilot #1970 (head `5b02c2b`), migration `20261213096000` (md5 163bc7f2). Edge `ondemand-crawl` v1.2.0: `page.ts` `challengeMarker` (a challenge title always; a platform or captcha marker only on a page with under 1,500 characters of visible text); reasons name what failed (direct first). New `public.svc_ondemand_crawl_reason_v1` keeps the first refusal reason on the crawl. A challenge is still refused, never bypassed. `fee-schedule-etl` carries the same broad pattern (follow-up).
+ - **Rehearsal (rolled back) 47512201605:** 2 of 2. **Spec:** `cf-247-s1647-capture-challenge-reason-contract` (3 tests); `s1614` accepts v1.x.
++
++### S2-Build record, 5 Dec 2026 22:41 AEDT, database clock (s1646, s1647 live; s1648 service activation, D56)
++
++- **s1646 live:** #1969 merged d1158876; qualify_v2 858b6ab3. **s1647 live:** #1970 merged 7837ed3d; `svc_ondemand_crawl_reason_v1` 9d9abed7; edge `ondemand-crawl` answers v1.2.0.
++- **s1648 (ready to merge on green, ruling C35; D56, COORD-20261205-171):** Pilot #1971 (head `93837f4`), migration `20261213096500` (md5 71a72bb3). New `security.mapping_module_activate_service_v1(provider, module, version, reason)`, service role and postgres only: activates one module (fees or intakes) when the version is qualified and bound to the confirmed intended build after its confirmation, the module's agreement ≥ `mapping.activate_min_agree` (0.95) and coverage ≥ `mapping.activate_min_coverage` (0.9), not already active, with a reason; legacy adapter off for the field (D18); logged in `mapping_module_activations` (new column `actor_label` = coordination) and `admin_control_events` with the figures. Refusals are logged too. Rollback stays with `mapping_module_rollback_v1`.
++- **Rehearsal (rolled back) 47515344545:** 5 of 5 (Adelaide v6 intakes 0.9455 refused; unbound version refused; Adelaide v6 fees activated v4 → v6; repeat refused; inputs and grants).
++- **Known follow-up:** a one-module activation leaves fees and intakes at different versions, which the cycle start and the daily cycle (s1644) do not take yet; s1649 makes the cycle run each active module on its own.
++- **Spec:** `cf-247-s1648-mapping-activate-service-contract` (4 tests; fixture `tests/fixtures/s1648/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 6137483..e0baf4a 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2142,3 +2142,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Issue (COORD-20261205-165 (3)):** four JCU page captures (70cd8230, 3c632aeb, 9d1c18b0, dfed758d) failed with pages_refused 1 and no reason. Firecrawl read every page (HTTP 200, outcome read); edge `ondemand-crawl` refused each as `FIRECRAWL_NOT_READABLE_200`, most likely because its challenge pattern matched the word captcha on ordinary pages with a reCAPTCHA form; its failure path recorded no reason.
+ - **s1647 (ready to merge on green, ruling C35):** Pilot #1970 (head `5b02c2b`), migration `20261213096000` (md5 163bc7f2). Edge `ondemand-crawl` v1.2.0: `page.ts` `challengeMarker` (a challenge title always; a platform or captcha marker only on a page with under 1,500 characters of visible text); reasons name what failed (direct first). New `public.svc_ondemand_crawl_reason_v1` keeps the first refusal reason on the crawl. A challenge is still refused, never bypassed. `fee-schedule-etl` carries the same broad pattern (follow-up).
+ - **Rehearsal (rolled back) 47512201605:** 2 of 2. **Spec:** `cf-247-s1647-capture-challenge-reason-contract` (3 tests); `s1614` accepts v1.x.
++
++### S2-Build record, 5 Dec 2026 22:41 AEDT, database clock (s1646, s1647 live; s1648 service activation, D56)
++
++- **s1646 live:** #1969 merged d1158876; qualify_v2 858b6ab3. **s1647 live:** #1970 merged 7837ed3d; `svc_ondemand_crawl_reason_v1` 9d9abed7; edge `ondemand-crawl` answers v1.2.0.
++- **s1648 (ready to merge on green, ruling C35; D56, COORD-20261205-171):** Pilot #1971 (head `93837f4`), migration `20261213096500` (md5 71a72bb3). New `security.mapping_module_activate_service_v1(provider, module, version, reason)`, service role and postgres only: activates one module (fees or intakes) when the version is qualified and bound to the confirmed intended build after its confirmation, the module's agreement ≥ `mapping.activate_min_agree` (0.95) and coverage ≥ `mapping.activate_min_coverage` (0.9), not already active, with a reason; legacy adapter off for the field (D18); logged in `mapping_module_activations` (new column `actor_label` = coordination) and `admin_control_events` with the figures. Refusals are logged too. Rollback stays with `mapping_module_rollback_v1`.
++- **Rehearsal (rolled back) 47515344545:** 5 of 5 (Adelaide v6 intakes 0.9455 refused; unbound version refused; Adelaide v6 fees activated v4 → v6; repeat refused; inputs and grants).
++- **Known follow-up:** a one-module activation leaves fees and intakes at different versions, which the cycle start and the daily cycle (s1644) do not take yet; s1649 makes the cycle run each active module on its own.
++- **Spec:** `cf-247-s1648-mapping-activate-service-contract` (4 tests; fixture `tests/fixtures/s1648/`).
+-- 
+2.43.0
+
