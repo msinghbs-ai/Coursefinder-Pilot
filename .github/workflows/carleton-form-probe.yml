@@ -15,17 +15,7 @@ jobs:
         run: |
           UA="StudySearch-reader/1.0 (one test call; plain HTTP; robots.txt honoured)"
           echo "== robots.txt"; curl -sS -m 20 -A "$UA" https://admissions.carleton.ca/robots.txt | head -40
-          echo "== POST /index.php apply_type=1256 apply_program=431 (no redirect followed)"
-          curl -sS -m 30 -A "$UA" -o resp.bin -D hdr.txt -X POST --data-urlencode apply_type=1256 --data-urlencode apply_program=431 https://admissions.carleton.ca/index.php || true
-          cat hdr.txt; echo "bytes $(wc -c < resp.bin)"; sha256sum resp.bin
-          echo "== title"; grep -o '<title>[^<]*' resp.bin | head -2 || true
-          echo "== Location"; grep -i '^location:' hdr.txt || echo "(none)"
-          loc=$(grep -i '^location:' hdr.txt | head -1 | cut -d' ' -f2- | tr -d '\r')
-          if [ -n "$loc" ]; then
-            sleep 10
-            echo "== GET of the redirect target"; curl -sS -m 30 -A "$UA" -o tgt.bin -D thdr.txt "$loc" || true
-            head -15 thdr.txt; echo "bytes $(wc -c < tgt.bin)"; sha256sum tgt.bin; grep -o '<title>[^<]*' tgt.bin | head -2 || true
-            echo "== requirement lines (sample)"; sed 's/<[^>]*>/\n/g' tgt.bin | grep -iE 'requir|prerequisite|grade|average|English|mathematics|calculus|IELTS|TOEFL' | sed 's/^\s*//' | grep -v '^$' | head -40
-          else
-            echo "== requirement lines in the POST answer (sample)"; sed 's/<[^>]*>/\n/g' resp.bin | grep -iE 'requir|prerequisite|grade|average|English|mathematics|calculus|IELTS|TOEFL' | sed 's/^\s*//' | grep -v '^$' | head -40
-          fi
+          T=https://admissions.carleton.ca/applicant-type/international-applicants/
+          sleep 10; echo "== GET target WITHOUT cookies"; curl -sS -m 30 -A "$UA" -o a.bin "$T"; wc -c < a.bin; sha256sum a.bin; grep -oiE "computer science[^<]{0,80}" a.bin | head -5
+          sleep 10; echo "== GET target WITH cookies apply_type=1256; apply_program=431"; curl -sS -m 30 -A "$UA" -H "Cookie: apply_type=1256; apply_program=431" -o b.bin "$T"; wc -c < b.bin; sha256sum b.bin; grep -oiE "computer science[^<]{0,80}" b.bin | head -5
+          echo "== diff (text lines only in the cookie answer)"; diff <(sed 's/<[^>]*>/\n/g' a.bin | sed 's/^\s*//' | grep -v '^$') <(sed 's/<[^>]*>/\n/g' b.bin | sed 's/^\s*//' | grep -v '^$') | grep '^>' | head -60
