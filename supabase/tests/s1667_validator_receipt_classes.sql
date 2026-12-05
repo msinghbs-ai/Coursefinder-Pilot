@@ -99,13 +99,15 @@ declare x record; e_a bigint; e_b bigint; v jsonb;
 begin
   -- a real retired entry row: an incomplete receipt with nothing later stays receipt_incomplete; once a later receipt names the row it is
   -- row_retired_later naming that receipt
-  select er.id, er.status into x from catalogue.course_entry_requirements er
-   where er.status = 'inactive'
+  select er.id, er.status, er.course_id, a.id ev_id, a.source_id, a.storage_path into x
+    from catalogue.course_entry_requirements er join pipeline.evidence_artifacts a on a.id = er.evidence_id
+   where er.status = 'inactive' and a.source_id is not null
      and not exists (select 1 from pipeline.admin_control_events c where c.detail->>'row_id' = er.id::text) limit 1;
   if x.id is null then raise exception 'T4b.0 no inactive entry row found'; end if;
   insert into pipeline.admin_control_events (area, action, target, detail) values ('aer', 'pilot_write_v1', 'catalogue.course_entry_requirements',
     jsonb_build_object('contract', 'pilot_write_v1', 'table', 'catalogue.course_entry_requirements', 'row_id', x.id,
-                       'after', jsonb_build_object('status', x.status), 'evidence', jsonb_build_object('id', gen_random_uuid()))) returning id into e_a;
+                       'course_id', x.course_id, 'source_id', x.source_id, 'after', jsonb_build_object('status', x.status),
+                       'evidence', jsonb_build_object('id', x.ev_id, 'storage_path', x.storage_path))) returning id into e_a;
   v := security.pilot_write_validate_v1(e_a, 0, false);
   if (v->>'state') || '/' || (v->>'reason') is distinct from 'cannot_validate/receipt_incomplete' then
     raise exception 'T4b.1 with nothing later the receipt gave %/% (%)', v->>'state', v->>'reason', v->'missing';
