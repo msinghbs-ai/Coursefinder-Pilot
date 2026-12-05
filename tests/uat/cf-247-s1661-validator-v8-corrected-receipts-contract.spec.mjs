@@ -1,9 +1,9 @@
 // Guards: CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged
-// CF-247 s1661. supabase/migrations/20261213099500_cf247_s1661_validator_v8_corrected_receipts.sql
+// CF-247 s1661. supabase/migrations/20261213099700_cf247_s1661_validator_v8_corrected_receipts.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213099500_cf247_s1661_validator_v8_corrected_receipts.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213099700_cf247_s1661_validator_v8_corrected_receipts.sql', 'utf8')
 const S1635 = fs.readFileSync('supabase/migrations/20261213092000_cf247_s1635_validator_c62_c63.sql', 'utf8')
 const S1649 = fs.readFileSync('supabase/migrations/20261213097000_cf247_s1649_validator_v6_c70.sql', 'utf8')
 const S1660 = fs.readFileSync('supabase/migrations/20261213099000_cf247_s1660_validator_v7_quote_on_page.sql', 'utf8')

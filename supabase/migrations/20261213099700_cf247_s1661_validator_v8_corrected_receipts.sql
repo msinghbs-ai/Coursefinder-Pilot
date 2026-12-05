@@ -1,4 +1,5 @@
 -- CF-247 s1661 (S2-Dev-C, 6 Dec 2026; COORD-20261206-186; C58): write validator v8: a corrected receipt is judged with its correction applied.
+-- Renumbered from 20261213099500 to 20261213099700 after S2-Build's s1653 took 099500 (COORD-20261206-187/188); (b) approved in COORD-187.
 --   Lanes fix a receipt by writing a later receipt that cites it: AER with detail.corrects_event (96638 to 96703 correct 95904 to 95969, whose cited
 --   source was an entry_matrix_sources id), English with detail.follow_up_of and detail.original_write_event (eng_receipt_fix: the source_id set on
 --   the row later). Receipts are append-only, so the original stays invalid. COORD-186 counts 126 such false invalids; live on 6 Dec 00:50 there
