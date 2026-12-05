@@ -170,3 +170,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - Live read-back 12:39:54: head 082000; statements md5 04ca77cb; validator.unattended_writes 0, recovery_writes 0; service_identity.capability_max_hours 168, rotate_overlap_hours 2; 0 capabilities, 0 entry-log rows, 2 operations; 6 functions (entry 0da1dbc3, gate 37d789bf, selftest 90f23ac9, issue 6b9b8842, revoke 98bc48ca, rotate d1548f01); 0 grants to anon, authenticated, service_role or PUBLIC. DEVB-019 sent.
 - COORD-102 (D51, no tool-use gates) and COORD-096 (reader jobs not closing) noted; neither touches this lane.
 - Queue offered to COORD for a go and record: C54 row absent; reading receipt_source_correction completing events; route for the 38 locked_field_update_close receipts.
+
+### 12:49–12:55 (b) s1631 built and rehearsed (COORD-106 (3): go for b, a, c)
+
+- COORD-104 (operational limits are settings) and COORD-106 (go: (b) receipt_source_correction, then (a) C54 row absent, then (c) locked_field_update_close route) read. DEVB-020 ack.
+- (b) s1631: Pilot #1955, head a4473bc7, migration 20261213084500 md5 d357566b, spec s1631 (5 tests) md5 22c8cc7d. security.pilot_write_validate_v1 applies the newest correction only when it names the cited source and the receipt's evidence, the evidence artifact's own source is the corrected one, and that source exists; recorded in checks.source_correction. Partial index admin_control_events_receipt_correction_idx (flagged to COORD: shared table; 331 ms scan becomes 0.034 ms).
+- Rehearsal 47464262735 (rolled back; probe branch removed by the workflow): six receipts now cannot_validate (missing machine_check) instead of invalid/source_missing; three forged corrections rejected; 100 receipts in 327 ms; new validate_v1 md5 a8162258, validator md5 f3a8ce50.
+- DEVB-021 record sent (body says 12:58; database clock 12:55). live-dry-run on; automerge held until COORD commits the record. Withdrawal machine-check finding raised for (a).
