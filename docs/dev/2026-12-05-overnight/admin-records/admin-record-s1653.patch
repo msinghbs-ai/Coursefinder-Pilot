@@ -1,0 +1,136 @@
+From 6efa2f38c77dee6ce3933d56f4089d6e55372332 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 00:38:34 +1100
+Subject: [PATCH] s1653: admitted-subset intake qualification (record,
+ register, design); s1651, s1652 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                     | 8 ++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
+ docs/platform/TEST-REGISTER.md                            | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
+ 7 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 8783bc6..4f5ae71 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8039,3 +8039,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - mdg.daily_cycle_on 0 → 1 (event 97084). The first daily cycle starts at 02:00 Melbourne over the modules on 8a2ea87ea80b: Sydney v8, Adelaide fees v6, Macquarie intakes v7, Curtin fees v4 (UTas fees v5 from now). ANU is excluded (not bound).
+ - UTas v5 fees activated (91/0, coverage 94.8%; FIB-022). UTas intakes were refused at 94.7%. They are expected to pass under C75 once s1653 ships.
+ - Record committed here: s1660 validator v7 (AER quote on the stored page), S2-Dev-C, Pilot #1975, renumbered from its clashing s1652.
++
++### S2-Build record, 6 Dec 2026 00:38 AEDT, database clock (s1651, s1652 live; s1653 admitted-subset intake qualification, C75)
++
++- **s1651 live:** #1973 merged; `mdg_cycle_start_v1` 7724765b, `mdg_cycle_admit_v1` d253da6f, `mdg_daily_cycle_due_v1` 789bed67, `mdg_cycle_module_plan_v1` ae6b77be; column `mdg_cycles.job_domains`.
++- **s1652 live:** #1976 merged; `mdg_evaluate_tick_v1` 1419f7ee; job `mdg-evaluate` running every 5 minutes: dirty completeness keys 4,246 → 2,646 by 00:38; cycle 55b5cb89's bursts now delivering (fees 119 delivered, 428 pending; intakes 53 delivered, 245 pending).
++- **s1653 (ready to merge on green, ruling C35; C75, COORD-20261205-184):** Pilot #1977 (head `0477b5e`), migration `20261213099500` (md5 4cec68d4). `uni_adapter_mapping_qualify_v2` baseline `admitted_subset`: intakes by start date (admitted rows read by the mapping with the same date ÷ admitted rows), mapping-only rows sampled (`mapping.qualify_subset_sample`, 10) and checked against the stored page text (verdicts ok, ok_calendar, quote_not_on_page, date_not_in_quote, no_page_text); fees exact; saved under against_admitted with baseline admitted_subset. `mapping_module_activate_service_v1` reads the subset figures for intakes and refuses SAMPLE_PENDING or SAMPLE_CHECK_FAILED.
++- **Rehearsal (rolled back) 47525968834:** 5 of 5. Monash v5 job 6a7ba7b0: 364 of 385 admitted rows matched (0.9455), 88 mapping-only; sample 1 ok_calendar, 9 no_page_text (a page_text_v1 job over those pages settles them).
++- **Spec:** `cf-247-s1653-qualify-admitted-subset-contract` (4 tests; fixture `tests/fixtures/s1653/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 30bca93..518fcfb 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -545,6 +545,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 22:41 AEDT (database clock), S2-Build: s1646, s1647 live; s1648 service activation of a mapping module (D56), Pilot #1971; next s1649 per-module cycle.
+ - 5 Dec 2026 23:54 AEDT (database clock), S2-Build: s1651 cycle per module (renumbered from s1649), Pilot #1973; next the evaluator job for burst delivery, C75 admitted-subset intakes, then the university run.
+ - 5 Dec 2026 23:57 AEDT (database clock), S2-Build: s1652 completeness evaluator job (burst delivery), Pilot #1976; next C75 admitted-subset intakes (s1653), then the university run.
++- 6 Dec 2026 00:38 AEDT (database clock), S2-Build: s1651, s1652 live (evaluator delivering bursts); s1653 admitted-subset intake qualification (C75), Pilot #1977; next the university run (s1654 to s1656).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 500a295..fec1226 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1348 | 5921 | 5916 | 5 |
++| Regression guards (one decision or change each) | 1349 | 5925 | 5920 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1404** | **6089** | **5954** | **135** |
++| **Total** | **1405** | **6093** | **5958** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5954 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5958 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -775,6 +775,7 @@ Local suite (`--grep-invert @deployed`): 5954 tests, one run each (desktop; phon
+ | cf-247-s1650-bind-admitted-qualification-contract | regression | CF-247 s1650 (COORD-20261205-180; binding from s1623): a qualification saved against admitted values (s1645 against_admitted) binds to its tested job's recorded build exactly as a pilot-baseline one does (same additive keys; a job with no build binds nothing); the binding view reads the same; earlier admitted-baseline qualifications with a built job are bound once with bound_via 's1650'; nothing is activated | 4 / 0 | desktop | no | 4cfc3dcf 2026-12-05 | not run |
+ | cf-247-s1651-cycle-per-module-contract | regression | CF-247 s1651 (COORD-20261205-180, -170 (4)): a controller cycle runs each active mapping module on its own (fees and intakes at different versions, or only one), each reader job admits only the module it was started for, and the daily cycle takes only modules bound to cycle.intended_reader_build after its confirmation (security.mdg_cycle_module_plan_v1) | 5 / 0 | desktop | no | b6edae1 2026-12-05 | not run |
+ | cf-247-s1652-mdg-evaluate-job-contract | regression | CF-247 s1652 (COORD-20261205-184): the completeness evaluator runs on a schedule (job mdg-evaluate, batch.mdg_evaluate keys of fees and of intakes through security.mdg_evaluate_v1) and every admitted controller cycle is stepped whoever started it, so burst keys deliver or hand over; it writes no catalogue value | 3 / 0 | desktop | no | 2b941bf 2026-12-05 | not run |
++| cf-247-s1653-qualify-admitted-subset-contract | regression | CF-247 s1653 (ruling C75): security.uni_adapter_mapping_qualify_v2 baseline 'admitted_subset' qualifies intakes as admitted ⊆ mapping by start date (fees exact), with mapping-only rows sampled (mapping.qualify_subset_sample) and checked against the stored page text; security.mapping_module_activate_service_v1 reads the subset figures and refuses SAMPLE_CHECK_FAILED or SAMPLE_PENDING | 4 / 0 | desktop | no | 0477b5e 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 7387015..9febbe3 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -613,3 +613,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 57. The completeness evaluator runs on a schedule (s1652, 5 Dec 2026)
+ 
+ - Job `mdg-evaluate` (every 5 minutes, `batch.mdg_evaluate`) runs `security.mdg_evaluate_tick_v1`: settles dirty completeness keys of fees and intakes and steps every admitted controller cycle, so burst keys deliver or hand over at their limit. Spec `cf-247-s1652-mdg-evaluate-job-contract`.
++
++## 58. Intakes qualify as admitted ⊆ mapping (s1653, 6 Dec 2026; C75)
++
++- `uni_adapter_mapping_qualify_v2` baseline `admitted_subset`: the share of admitted intake rows the mapping reads with the same start date, plus a checked sample of mapping-only rows against the stored page text (`mapping.qualify_subset_sample`); `mapping_module_activate_service_v1` reads it and refuses on a failed or pending sample. Spec `cf-247-s1653-qualify-admitted-subset-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index c076d82..7f5ef31 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2223,3 +2223,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - mdg.daily_cycle_on 0 → 1 (event 97084). The first daily cycle starts at 02:00 Melbourne over the modules on 8a2ea87ea80b: Sydney v8, Adelaide fees v6, Macquarie intakes v7, Curtin fees v4 (UTas fees v5 from now). ANU is excluded (not bound).
+ - UTas v5 fees activated (91/0, coverage 94.8%; FIB-022). UTas intakes were refused at 94.7%. They are expected to pass under C75 once s1653 ships.
+ - Record committed here: s1660 validator v7 (AER quote on the stored page), S2-Dev-C, Pilot #1975, renumbered from its clashing s1652.
++
++### S2-Build record, 6 Dec 2026 00:38 AEDT, database clock (s1651, s1652 live; s1653 admitted-subset intake qualification, C75)
++
++- **s1651 live:** #1973 merged; `mdg_cycle_start_v1` 7724765b, `mdg_cycle_admit_v1` d253da6f, `mdg_daily_cycle_due_v1` 789bed67, `mdg_cycle_module_plan_v1` ae6b77be; column `mdg_cycles.job_domains`.
++- **s1652 live:** #1976 merged; `mdg_evaluate_tick_v1` 1419f7ee; job `mdg-evaluate` running every 5 minutes: dirty completeness keys 4,246 → 2,646 by 00:38; cycle 55b5cb89's bursts now delivering (fees 119 delivered, 428 pending; intakes 53 delivered, 245 pending).
++- **s1653 (ready to merge on green, ruling C35; C75, COORD-20261205-184):** Pilot #1977 (head `0477b5e`), migration `20261213099500` (md5 4cec68d4). `uni_adapter_mapping_qualify_v2` baseline `admitted_subset`: intakes by start date (admitted rows read by the mapping with the same date ÷ admitted rows), mapping-only rows sampled (`mapping.qualify_subset_sample`, 10) and checked against the stored page text (verdicts ok, ok_calendar, quote_not_on_page, date_not_in_quote, no_page_text); fees exact; saved under against_admitted with baseline admitted_subset. `mapping_module_activate_service_v1` reads the subset figures for intakes and refuses SAMPLE_PENDING or SAMPLE_CHECK_FAILED.
++- **Rehearsal (rolled back) 47525968834:** 5 of 5. Monash v5 job 6a7ba7b0: 364 of 385 admitted rows matched (0.9455), 88 mapping-only; sample 1 ok_calendar, 9 no_page_text (a page_text_v1 job over those pages settles them).
++- **Spec:** `cf-247-s1653-qualify-admitted-subset-contract` (4 tests; fixture `tests/fixtures/s1653/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index c076d82..7f5ef31 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2223,3 +2223,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - mdg.daily_cycle_on 0 → 1 (event 97084). The first daily cycle starts at 02:00 Melbourne over the modules on 8a2ea87ea80b: Sydney v8, Adelaide fees v6, Macquarie intakes v7, Curtin fees v4 (UTas fees v5 from now). ANU is excluded (not bound).
+ - UTas v5 fees activated (91/0, coverage 94.8%; FIB-022). UTas intakes were refused at 94.7%. They are expected to pass under C75 once s1653 ships.
+ - Record committed here: s1660 validator v7 (AER quote on the stored page), S2-Dev-C, Pilot #1975, renumbered from its clashing s1652.
++
++### S2-Build record, 6 Dec 2026 00:38 AEDT, database clock (s1651, s1652 live; s1653 admitted-subset intake qualification, C75)
++
++- **s1651 live:** #1973 merged; `mdg_cycle_start_v1` 7724765b, `mdg_cycle_admit_v1` d253da6f, `mdg_daily_cycle_due_v1` 789bed67, `mdg_cycle_module_plan_v1` ae6b77be; column `mdg_cycles.job_domains`.
++- **s1652 live:** #1976 merged; `mdg_evaluate_tick_v1` 1419f7ee; job `mdg-evaluate` running every 5 minutes: dirty completeness keys 4,246 → 2,646 by 00:38; cycle 55b5cb89's bursts now delivering (fees 119 delivered, 428 pending; intakes 53 delivered, 245 pending).
++- **s1653 (ready to merge on green, ruling C35; C75, COORD-20261205-184):** Pilot #1977 (head `0477b5e`), migration `20261213099500` (md5 4cec68d4). `uni_adapter_mapping_qualify_v2` baseline `admitted_subset`: intakes by start date (admitted rows read by the mapping with the same date ÷ admitted rows), mapping-only rows sampled (`mapping.qualify_subset_sample`, 10) and checked against the stored page text (verdicts ok, ok_calendar, quote_not_on_page, date_not_in_quote, no_page_text); fees exact; saved under against_admitted with baseline admitted_subset. `mapping_module_activate_service_v1` reads the subset figures for intakes and refuses SAMPLE_PENDING or SAMPLE_CHECK_FAILED.
++- **Rehearsal (rolled back) 47525968834:** 5 of 5. Monash v5 job 6a7ba7b0: 364 of 385 admitted rows matched (0.9455), 88 mapping-only; sample 1 ok_calendar, 9 no_page_text (a page_text_v1 job over those pages settles them).
++- **Spec:** `cf-247-s1653-qualify-admitted-subset-contract` (4 tests; fixture `tests/fixtures/s1653/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index c076d82..7f5ef31 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2223,3 +2223,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - mdg.daily_cycle_on 0 → 1 (event 97084). The first daily cycle starts at 02:00 Melbourne over the modules on 8a2ea87ea80b: Sydney v8, Adelaide fees v6, Macquarie intakes v7, Curtin fees v4 (UTas fees v5 from now). ANU is excluded (not bound).
+ - UTas v5 fees activated (91/0, coverage 94.8%; FIB-022). UTas intakes were refused at 94.7%. They are expected to pass under C75 once s1653 ships.
+ - Record committed here: s1660 validator v7 (AER quote on the stored page), S2-Dev-C, Pilot #1975, renumbered from its clashing s1652.
++
++### S2-Build record, 6 Dec 2026 00:38 AEDT, database clock (s1651, s1652 live; s1653 admitted-subset intake qualification, C75)
++
++- **s1651 live:** #1973 merged; `mdg_cycle_start_v1` 7724765b, `mdg_cycle_admit_v1` d253da6f, `mdg_daily_cycle_due_v1` 789bed67, `mdg_cycle_module_plan_v1` ae6b77be; column `mdg_cycles.job_domains`.
++- **s1652 live:** #1976 merged; `mdg_evaluate_tick_v1` 1419f7ee; job `mdg-evaluate` running every 5 minutes: dirty completeness keys 4,246 → 2,646 by 00:38; cycle 55b5cb89's bursts now delivering (fees 119 delivered, 428 pending; intakes 53 delivered, 245 pending).
++- **s1653 (ready to merge on green, ruling C35; C75, COORD-20261205-184):** Pilot #1977 (head `0477b5e`), migration `20261213099500` (md5 4cec68d4). `uni_adapter_mapping_qualify_v2` baseline `admitted_subset`: intakes by start date (admitted rows read by the mapping with the same date ÷ admitted rows), mapping-only rows sampled (`mapping.qualify_subset_sample`, 10) and checked against the stored page text (verdicts ok, ok_calendar, quote_not_on_page, date_not_in_quote, no_page_text); fees exact; saved under against_admitted with baseline admitted_subset. `mapping_module_activate_service_v1` reads the subset figures for intakes and refuses SAMPLE_PENDING or SAMPLE_CHECK_FAILED.
++- **Rehearsal (rolled back) 47525968834:** 5 of 5. Monash v5 job 6a7ba7b0: 364 of 385 admitted rows matched (0.9455), 88 mapping-only; sample 1 ok_calendar, 9 no_page_text (a page_text_v1 job over those pages settles them).
++- **Spec:** `cf-247-s1653-qualify-admitted-subset-contract` (4 tests; fixture `tests/fixtures/s1653/`).
+-- 
+2.43.0
+
