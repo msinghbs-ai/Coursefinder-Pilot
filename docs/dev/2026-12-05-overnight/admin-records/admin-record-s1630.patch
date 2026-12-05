@@ -1,0 +1,144 @@
+From 1fc623af231a77869b1cd5cf47aaab43bbd6169c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 12:39:11 +1100
+Subject: [PATCH] s1630: reader jobs stopped closing, cause and fix (record,
+ register, design)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                  | 10 ++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md       |  1 +
+ docs/platform/TEST-REGISTER.md                         |  7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md       |  4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md           | 10 ++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md | 10 ++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md  | 10 ++++++++++
+ 7 files changed, 49 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 9ac0b71..37b1a5e 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7764,3 +7764,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1629 renumbered 080500 → `20261213082500`** (COORD-20261205-094 (4)): S2-Dev-B's #1944 (081000) merged first, so 080500 fell below main (s980). On the Platform Admin's instruction to speed up merging (12:34), Coordination pushed one commit to #1953 (head `0b43d8d6`, fast-forward from 65ffa8d5): the file renamed, content unchanged (statements md5 c46f35e7), and the spec and fixture name the new file. Local pre-flight: "1 new migration passes (above 20261213081000)".
+ - **Merge order:** #1946 s1622 (082000), then #1953 s1629 (082500), then #1942 s1623 (083000).
++
++### S2-Build record, 5 Dec 2026 12:45 AEDT, database clock (s1630: reader jobs stopped closing; cause and fix)
++
++- **Issue (COORD-20261205-096):** from 11:40, 15 `fields_v1` jobs (S2-FI link pass group A) held every result (results = items_total, 0 failed) but stayed `running`, with fresh heartbeats and their slots held. S2-FI's Monash read (71e574dd) waited at submitted.
++- **Cause:** `public.svc_reader_job_finish_v1` (s1618, PR-A) joins the job manifest to `pipeline.evidence_artifacts` on `ev.id::text = e->>'evidence_id'`. The cast keeps the primary key index out, so every finish read the whole table (262,082 rows, 607 MB). A finish took 26.7 s (rolled-back probe as service_role). The gateway's `authenticator` role cancels a statement after 8 s, so each finish answered HTTP 500 (the PostgREST log shows `POST /rpc/svc_reader_job_finish_v1 500` on every retry). Not the s1628 gateway, submit or open change, not the container; `reader_job_fence_refusals` is empty. The callback answers any database error with a bare 500, which hid the cause.
++- **Fix, s1630:** Pilot #1954 (head `2ed9c93`), migration `20261213082200` (md5 c0c84e10; pre-checks finish c65a7e2d and `reader_job_refused_receipt_v1` b4804207, both live). The join compares uuids (`ev.id = (case when … ~ '<lowercase canonical uuid>' then (…)::uuid end)`). `ev.id::text` is always the lowercase canonical form, so the same entries match as before, and a malformed entry matches nothing. `security.reader_job_refused_receipt_v1` (C47) gets the same fix. md5 after: finish 4018dde0, refused_receipt 9f8ba80b.
++- **Rehearsal (rolled back) 47462310140:** 5 of 5. Stuck job cfbb9de8 finished as service_role under the 8 s time-out (1.9 s while live retries held the row; 362 ms in run 47462171393), complete, state done; index nested-loop plan; malformed and upper-case ids match nothing; the refused receipt ran on a refused job in 269 ms.
++- **The 15 jobs:** no data change. Their Durable Objects keep sending finish; once s1630 is live each closes with its complete receipt and frees its slot. Read back after merge.
++- **Merge order:** #1954 (082200) before #1953 (082500), then #1942 (083000).
++- **Spec:** `cf-247-s1630-reader-finish-uuid-join-contract` (3 tests; fixture `tests/fixtures/s1630/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index dcad349..cd3f354 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -525,6 +525,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 07:10 AEDT (database clock), S2-Build: s1624 (portal cards show the latest fee year, as the website and Zoho do; COORD-20261205-003) built and rehearsed (md5 f1ae8778), Pilot #1947 ready to merge, ahead of #1941.
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1619 (PR-B: C23 controller completion, per-job stop, silent-job sweep) built and rehearsed stacked on the C43 s1618 (md5 7e0009e7), Pilot #1945 merges after #1941 is live.
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1618 (PR-A: complete reader job receipts; C43 claim fencing; done only when complete) built and rehearsed (md5 b8c9e3b5, 18 of 18 executed cases), Pilot #1941 ready to merge (s1614 and s1616 live).
++- 5 Dec 2026 12:45 AEDT (database clock), S2-Build: reader jobs stopped closing (finish read the whole evidence table, 26.7 s, gateway 8 s time-out); s1630 fix rehearsed (5 of 5), Pilot #1954, merges before #1953.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 1afcf5f..abf1b58 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1325 | 5827 | 5822 | 5 |
++| Regression guards (one decision or change each) | 1326 | 5830 | 5825 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1381** | **5995** | **5860** | **135** |
++| **Total** | **1382** | **5998** | **5863** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5860 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5863 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -747,6 +747,7 @@ Local suite (`--grep-invert @deployed`): 5860 tests, one run each (desktop; phon
+ | cf-247-s1627-relay-mailbox-contract | regression | CF-247 s1627 (COORD-20261205-054 (5), the Platform Admin's request to end copying relays by hand): relays are kept in pipeline.chat_relays (message id unique, never overwritten), posted with security.relay_post_v1 and read with security.relay_inbox_v1, which returns each chat's unread relays (to it, to several chats, or ALL) oldest first and marks them read for that chat only; service role only, no catalogue effect | 3 / 0 | desktop | no | e7c743b5 2026-12-05 | not run |
+ | cf-247-s1628-page-text-route-contract | regression | CF-247 s1628 (COORD-20261205-067 (2a)): the page_text_v1 reader route returns, for any stored page and with no AI, the prepared page text (capped by the setting page_text.max_chars, full length reported), the title, the h1 to h3 headings, the same-host links with anchor text and the printed CRICOS codes, for HTML and markdown captures; submit accepts the route for any stored evidence and open accepts it; the route list constraint is widened only by the Platform Admin's paste file | 4 / 0 | desktop | no | 55e5bc4d 2026-12-05 | not run |
+ | cf-247-s1629-discovery-crawl-page-limit-contract | regression | CF-247 s1629 (COORD-20261205-067 (2b)): a discovery crawl can be started with its own page limit (security.ondemand_discovery_crawl_v2, 1 to the setting ondemand.crawl_page_limit_max) for the C57 page-limited tests; without one the limit is exactly the D24 limit; the five-argument v1 keeps its signature, role check and callers and runs v2 with no limit | 5 / 0 | desktop | no | 65ffa8d5 2026-12-05 | not run |
++| cf-247-s1630-reader-finish-uuid-join-contract | regression | CF-247 s1630 (COORD-20261205-096): a reader job's finish and a refused job's receipt read the job's evidence by primary key (uuid join guarded by the canonical uuid pattern), so a finish completes inside the API gateway's 8 s statement time-out however large pipeline.evidence_artifacts grows; the same manifest entries match as before and a malformed one matches nothing | 3 / 0 | desktop | no | 2ed9c93 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 5708d92..48d5d6d 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -526,3 +526,7 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
+ 
+ - `security.ondemand_discovery_crawl_v2(p_provider, p_root_url, p_include_paths, p_reason, p_via, p_page_limit)`: a discovery crawl with an optional page limit, from 1 to the pipeline setting `ondemand.crawl_page_limit_max` (1000). The given limit is the crawl's page limit, credit cap, spend reservation and dispatch limit; the result says `limit_source` (`argument` or `default`). Without one, the limit is the D24 limit (the first-crawl limit for a university with no active course, otherwise active courses × `ondemand.crawl_limit_factor`). Used for the C57 page-limited tests.
+ - `security.ondemand_discovery_crawl_v1` (five arguments) is unchanged for its callers and runs v2 with no limit. Spec `cf-247-s1629-discovery-crawl-page-limit-contract`.
++
++## 42. Reader finish reads evidence by primary key (s1630, 5 Dec 2026; COORD-20261205-096)
++
++- The finish (`public.svc_reader_job_finish_v1`) and the refused receipt (`security.reader_job_refused_receipt_v1`) join the job manifest to `pipeline.evidence_artifacts` by uuid (`ev.id = (…)::uuid`, guarded by the canonical uuid pattern), never `ev.id::text = …`, so a finish stays inside the API gateway's 8 s statement time-out however large the evidence table grows. Spec `cf-247-s1630-reader-finish-uuid-join-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index face8e6..9a4c6b1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1958,3 +1958,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1629 renumbered 080500 → `20261213082500`** (COORD-20261205-094 (4)): S2-Dev-B's #1944 (081000) merged first, so 080500 fell below main (s980). On the Platform Admin's instruction to speed up merging (12:34), Coordination pushed one commit to #1953 (head `0b43d8d6`, fast-forward from 65ffa8d5): the file renamed, content unchanged (statements md5 c46f35e7), and the spec and fixture name the new file. Local pre-flight: "1 new migration passes (above 20261213081000)".
+ - **Merge order:** #1946 s1622 (082000), then #1953 s1629 (082500), then #1942 s1623 (083000).
++
++### S2-Build record, 5 Dec 2026 12:45 AEDT, database clock (s1630: reader jobs stopped closing; cause and fix)
++
++- **Issue (COORD-20261205-096):** from 11:40, 15 `fields_v1` jobs (S2-FI link pass group A) held every result (results = items_total, 0 failed) but stayed `running`, with fresh heartbeats and their slots held. S2-FI's Monash read (71e574dd) waited at submitted.
++- **Cause:** `public.svc_reader_job_finish_v1` (s1618, PR-A) joins the job manifest to `pipeline.evidence_artifacts` on `ev.id::text = e->>'evidence_id'`. The cast keeps the primary key index out, so every finish read the whole table (262,082 rows, 607 MB). A finish took 26.7 s (rolled-back probe as service_role). The gateway's `authenticator` role cancels a statement after 8 s, so each finish answered HTTP 500 (the PostgREST log shows `POST /rpc/svc_reader_job_finish_v1 500` on every retry). Not the s1628 gateway, submit or open change, not the container; `reader_job_fence_refusals` is empty. The callback answers any database error with a bare 500, which hid the cause.
++- **Fix, s1630:** Pilot #1954 (head `2ed9c93`), migration `20261213082200` (md5 c0c84e10; pre-checks finish c65a7e2d and `reader_job_refused_receipt_v1` b4804207, both live). The join compares uuids (`ev.id = (case when … ~ '<lowercase canonical uuid>' then (…)::uuid end)`). `ev.id::text` is always the lowercase canonical form, so the same entries match as before, and a malformed entry matches nothing. `security.reader_job_refused_receipt_v1` (C47) gets the same fix. md5 after: finish 4018dde0, refused_receipt 9f8ba80b.
++- **Rehearsal (rolled back) 47462310140:** 5 of 5. Stuck job cfbb9de8 finished as service_role under the 8 s time-out (1.9 s while live retries held the row; 362 ms in run 47462171393), complete, state done; index nested-loop plan; malformed and upper-case ids match nothing; the refused receipt ran on a refused job in 269 ms.
++- **The 15 jobs:** no data change. Their Durable Objects keep sending finish; once s1630 is live each closes with its complete receipt and frees its slot. Read back after merge.
++- **Merge order:** #1954 (082200) before #1953 (082500), then #1942 (083000).
++- **Spec:** `cf-247-s1630-reader-finish-uuid-join-contract` (3 tests; fixture `tests/fixtures/s1630/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index face8e6..9a4c6b1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1958,3 +1958,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1629 renumbered 080500 → `20261213082500`** (COORD-20261205-094 (4)): S2-Dev-B's #1944 (081000) merged first, so 080500 fell below main (s980). On the Platform Admin's instruction to speed up merging (12:34), Coordination pushed one commit to #1953 (head `0b43d8d6`, fast-forward from 65ffa8d5): the file renamed, content unchanged (statements md5 c46f35e7), and the spec and fixture name the new file. Local pre-flight: "1 new migration passes (above 20261213081000)".
+ - **Merge order:** #1946 s1622 (082000), then #1953 s1629 (082500), then #1942 s1623 (083000).
++
++### S2-Build record, 5 Dec 2026 12:45 AEDT, database clock (s1630: reader jobs stopped closing; cause and fix)
++
++- **Issue (COORD-20261205-096):** from 11:40, 15 `fields_v1` jobs (S2-FI link pass group A) held every result (results = items_total, 0 failed) but stayed `running`, with fresh heartbeats and their slots held. S2-FI's Monash read (71e574dd) waited at submitted.
++- **Cause:** `public.svc_reader_job_finish_v1` (s1618, PR-A) joins the job manifest to `pipeline.evidence_artifacts` on `ev.id::text = e->>'evidence_id'`. The cast keeps the primary key index out, so every finish read the whole table (262,082 rows, 607 MB). A finish took 26.7 s (rolled-back probe as service_role). The gateway's `authenticator` role cancels a statement after 8 s, so each finish answered HTTP 500 (the PostgREST log shows `POST /rpc/svc_reader_job_finish_v1 500` on every retry). Not the s1628 gateway, submit or open change, not the container; `reader_job_fence_refusals` is empty. The callback answers any database error with a bare 500, which hid the cause.
++- **Fix, s1630:** Pilot #1954 (head `2ed9c93`), migration `20261213082200` (md5 c0c84e10; pre-checks finish c65a7e2d and `reader_job_refused_receipt_v1` b4804207, both live). The join compares uuids (`ev.id = (case when … ~ '<lowercase canonical uuid>' then (…)::uuid end)`). `ev.id::text` is always the lowercase canonical form, so the same entries match as before, and a malformed entry matches nothing. `security.reader_job_refused_receipt_v1` (C47) gets the same fix. md5 after: finish 4018dde0, refused_receipt 9f8ba80b.
++- **Rehearsal (rolled back) 47462310140:** 5 of 5. Stuck job cfbb9de8 finished as service_role under the 8 s time-out (1.9 s while live retries held the row; 362 ms in run 47462171393), complete, state done; index nested-loop plan; malformed and upper-case ids match nothing; the refused receipt ran on a refused job in 269 ms.
++- **The 15 jobs:** no data change. Their Durable Objects keep sending finish; once s1630 is live each closes with its complete receipt and frees its slot. Read back after merge.
++- **Merge order:** #1954 (082200) before #1953 (082500), then #1942 (083000).
++- **Spec:** `cf-247-s1630-reader-finish-uuid-join-contract` (3 tests; fixture `tests/fixtures/s1630/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index face8e6..9a4c6b1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1958,3 +1958,13 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1629 renumbered 080500 → `20261213082500`** (COORD-20261205-094 (4)): S2-Dev-B's #1944 (081000) merged first, so 080500 fell below main (s980). On the Platform Admin's instruction to speed up merging (12:34), Coordination pushed one commit to #1953 (head `0b43d8d6`, fast-forward from 65ffa8d5): the file renamed, content unchanged (statements md5 c46f35e7), and the spec and fixture name the new file. Local pre-flight: "1 new migration passes (above 20261213081000)".
+ - **Merge order:** #1946 s1622 (082000), then #1953 s1629 (082500), then #1942 s1623 (083000).
++
++### S2-Build record, 5 Dec 2026 12:45 AEDT, database clock (s1630: reader jobs stopped closing; cause and fix)
++
++- **Issue (COORD-20261205-096):** from 11:40, 15 `fields_v1` jobs (S2-FI link pass group A) held every result (results = items_total, 0 failed) but stayed `running`, with fresh heartbeats and their slots held. S2-FI's Monash read (71e574dd) waited at submitted.
++- **Cause:** `public.svc_reader_job_finish_v1` (s1618, PR-A) joins the job manifest to `pipeline.evidence_artifacts` on `ev.id::text = e->>'evidence_id'`. The cast keeps the primary key index out, so every finish read the whole table (262,082 rows, 607 MB). A finish took 26.7 s (rolled-back probe as service_role). The gateway's `authenticator` role cancels a statement after 8 s, so each finish answered HTTP 500 (the PostgREST log shows `POST /rpc/svc_reader_job_finish_v1 500` on every retry). Not the s1628 gateway, submit or open change, not the container; `reader_job_fence_refusals` is empty. The callback answers any database error with a bare 500, which hid the cause.
++- **Fix, s1630:** Pilot #1954 (head `2ed9c93`), migration `20261213082200` (md5 c0c84e10; pre-checks finish c65a7e2d and `reader_job_refused_receipt_v1` b4804207, both live). The join compares uuids (`ev.id = (case when … ~ '<lowercase canonical uuid>' then (…)::uuid end)`). `ev.id::text` is always the lowercase canonical form, so the same entries match as before, and a malformed entry matches nothing. `security.reader_job_refused_receipt_v1` (C47) gets the same fix. md5 after: finish 4018dde0, refused_receipt 9f8ba80b.
++- **Rehearsal (rolled back) 47462310140:** 5 of 5. Stuck job cfbb9de8 finished as service_role under the 8 s time-out (1.9 s while live retries held the row; 362 ms in run 47462171393), complete, state done; index nested-loop plan; malformed and upper-case ids match nothing; the refused receipt ran on a refused job in 269 ms.
++- **The 15 jobs:** no data change. Their Durable Objects keep sending finish; once s1630 is live each closes with its complete receipt and frees its slot. Read back after merge.
++- **Merge order:** #1954 (082200) before #1953 (082500), then #1942 (083000).
++- **Spec:** `cf-247-s1630-reader-finish-uuid-join-contract` (3 tests; fixture `tests/fixtures/s1630/`).
+-- 
+2.43.0
+
