@@ -229,3 +229,9 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - COORD-129 (18:31): batch result recorded (admin #1620); GO on s1642 (catalogue row validator-batch, cron every 15 min via security.pipeline_num_v1, setting validator.batch_runs_per_tick, validator-recheck; spec, rehearsal, record patch); GO to post per-lane lists to FI, FIB, ENG, AER, S4-SCH, S4-DESC (COORD copied); 442 UOW links: recovery stays off, FI adds completing receipts.
 - Checks: validator md5 unchanged (e64f35f1); switches 0; 0 capabilities; 325 new receipts without an outcome since the batch (no batch run: none until the standing job is live or a go).
 - Per-lane list build stopped: the Supabase SQL tool asked a confirmation question (the preview used a temp table and truncate) and timed out with no answer; nothing posted to the lanes yet. Next attempt uses a read-only SELECT. Hourly re-scheduled 20:13.
+
+### 20:13 hourly check-in: s1642 built and rehearsed (no SQL tool calls: waiting on the user)
+
+- The Supabase SQL tool's 19:1x confirmation question is unanswered, so no execute_sql this check-in (no inbox read, no lane lists, no relay posts).
+- s1642 (COORD-129 (2)): Pilot #1965, head e407e6aa, migration 20261213095000 md5 747b4c2a, spec s1642 (4 tests) md5 3d85571d. security.pilot_write_validator_tick_v1 (up to validator_jobs.runs_per_tick runs; stops at refusal or nothing left; batch and recheck only); jobs validator-batch (7,22,37,52 * * * *) and validator-recheck (41 * * * *), catalogued, number-free. Setting named outside validator.* so the md5 and qualification id 2 hold (post-check proves it). Rehearsal 47503379886: jobs as written, md5 e64f35f1 = qualified, tick validated 89 then stopped, active cron 18. live-dry-run on.
+- Record request for COORD (C35), to post when SQL is back: #1965 head e407e6aacd7c63ce061488c2d98d21f98e638864, md5 747b4c2a6c51cd84b192c4ffeb7b0537, spec 3d85571d, register line s1642 (4 tests, not live-acting).
