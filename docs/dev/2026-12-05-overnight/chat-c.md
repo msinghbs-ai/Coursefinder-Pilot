@@ -413,3 +413,13 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Adelaide v7 qualify_v2 admitted (FI job 87bfd05e): FAILED.
   - Fees 195/195 with 9 period disagreements; intakes 35/196.
   - 153 pages carry kind=month quote "July" with date 2027-08-02, so the admitted baseline compares m07 against m08. BUILD to fix in qualify_v2, the same as s1646 did for pilot.
+
+### Check-in, 01:00 AEDT 6 Dec
+- s1660 live (#1975).
+  - Read-back: validate_v1 v7 (md5 5c276d06); quote_proof_actions set; switches 0.
+  - Qualification 11 passed 39/39 (md5 cb8e7004).
+  - Batch runs 143 to 145: 66 AER rows valid on quote_on_stored_page. AER latest: 912 still unavailable, to be re-checked as the 1 h window rolls.
+- COORD-186: s1661 asked (corrected receipts).
+  - Built as validator v8: correction applied (corrects_event, follow_up_of, original_write_event; same row), plus source from the row's own after.
+  - Pilot #1978 (head a3fea90c, md5 4de20033). Test 47527704054 and rehearsal 47527618185 passed.
+  - Record admin-record-s1661.patch (8603fe2f) on d2e1f04.
