@@ -265,6 +265,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 - Admin record: `admin-records/admin-record-s1639.patch` (md5 17c8a48e), `git am` clean on admin main baf73bc; four runsheet files md5 b62822ca; register Total 1386 / 6014 / 5879.
 - Live 17:49: none_confirmed; 0 cycles; head 092500; no fields_v1 job on 42de1a295f8d yet (39 page_text, 4 summaries done).
 
+### Check, 18:15 AEDT
+
+- Inbox empty. #1962 green on c88a3861 (17/17 incl. dry-run gate), clean; s1639 record not yet on admin main (baf73bc). Waiting (C35).
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
