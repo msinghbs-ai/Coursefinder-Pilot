@@ -3,8 +3,8 @@
 -- T1: the qualification pack passes on v11 (44 cases).
 -- T2: live receipts whose action is a declared non-write (no row named) are cannot_validate / not_a_row_write; FI 75617 (holds only) too.
 -- T3: FI 75600 and 75616 (counts, no rows) are cannot_validate / summary_without_rows.
--- T4: live AER receipt_incomplete receipts on rows now retired, with a later receipt naming the row, are row_retired_later naming that receipt;
---     those with no later receipt stay receipt_incomplete.
+-- T4: live receipt_incomplete receipts on entry rows now retired (not since completed by a follow-up or correction), with a later receipt
+--     naming the row, are row_retired_later naming that receipt; those with no later receipt stay receipt_incomplete.
 -- T5: the write switches stay 0.
 
 do $t1$
@@ -65,6 +65,9 @@ begin
              order by o.receipt_event_id, o.id desc) l
       join catalogue.course_entry_requirements er on er.id::text = l.target_row and er.status in ('inactive', 'superseded')
      where l.reason = 'receipt_incomplete'
+       -- a receipt a lane has since completed by a follow-up or correction is judged on that, not here
+       and not exists (select 1 from pipeline.admin_control_events c where c.id > l.ev
+                         and l.ev::text in (c.detail->>'corrects_event', c.detail->>'follow_up_of', c.detail->>'original_write_event'))
      order by l.ev limit 12
   loop
     v_later := exists (select 1 from pipeline.admin_control_events x
