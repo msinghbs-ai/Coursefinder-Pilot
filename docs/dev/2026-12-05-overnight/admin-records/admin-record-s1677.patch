@@ -1,0 +1,145 @@
+From 871c302292db237176ecb976394707c0d6229fee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 08:48:39 +1100
+Subject: [PATCH] CF-247 s1677 record: s1673 parts applied on the live state;
+ pre-merge check for stale md5 pre-checks (Pilot #1996)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                    | 5 +++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md         | 1 +
+ docs/platform/TEST-REGISTER.md                           | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md         | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md             | 5 +++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md   | 5 +++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md    | 5 +++++
+ scripts/ci/auto-merge.sh                                 | 9 +++++++++
+ 8 files changed, 38 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index befa3be..dd880e4 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8271,3 +8271,8 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Spec:** `cf-247-s1676-lifecycle-list-fast-contract` (2 tests; fixture `tests/fixtures/s1676/`).
+ 
+ **COORD addendum (2026-12-06 08:14 AEDT), s1676 (main-green-fix):** recorded before Pilot #1995 merges (migration 20261213106200) (C35). Main has been red since deployed UAT 47561582867 (19:47Z): the Layer 1 Register source rows timed out at 6 s. The cause is that s1672's lifecycle list joined admin_control_events by a text cast (3,177 ms). s1676 reads the list by index (82 ms). Once the deployed UAT of main passes, #1993 (s1673) and #1994 (s1675) merge in that order. Flinders v8 and Newcastle v4 intakes are active: 16 of 53 universities, 28 modules. Register totals 1423 / 6163 / 6028.
++
++- **s1677 (COORD-213; live on deploy):** Pilot #1996 (head `b6ea2a2`), migration `20261213106700` (md5 2b17a9e5), edge `ondemand-crawl` v1.4.0 (index.ts md5 6645d531). s1673 (#1993) merged after s1676 had replaced the lifecycle list, so its md5 pre-check refused at Deploy on merge 47570611434: nothing of s1673 went live and no edge deployed (`ondemand-crawl` still v1.3.0). Its file `20261213106500` stays on main as merged, with no history row. s1677 applies s1673's `pipeline.page_script_reads`, `security.page_scripts_read_v1` and `public.svc_page_scripts_store_v1` byte for byte (the withdrawal is already in s1676) and redeploys the edge.
++- **Guard against a repeat:** migration pre-flight check 7 refuses a migration whose md5 pre-check targets a function that main replaced after the branch split (create or replace, or a `pg_get_functiondef` patch run by execute). `scripts/ci/auto-merge.sh` runs `PRE_MERGE_CHECK` just before merging a pull request that adds a migration; Pilot sets it to `scripts/ci/pre-merge-migration-check.sh` (pre-flight against main as it is then); admin leaves it empty (its auto-merge.sh is updated byte for byte in this record). Incident replay: s1673's head against main with s1676 is refused; against main before s1676 it passes.
++- **Rehearsal (rolled back) 47572905486:** 4 of 4. Objects live, list unchanged (7d059e6b), service-role grants; page_scripts_read_v1 e490c719, store fe7e6537.
++- **Spec:** `cf-247-s1677-apply-s1673-pre-merge-check-contract` (3 tests; fixture `tests/fixtures/s1677/`; check 7 executed in a scratch git repository).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 336529e..d58ea96 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -564,6 +564,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 6 Dec 2026 06:54 AEDT (database clock), S2-Build: s1672 live; s1673 page_scripts (storage only) and lifecycle withdrawal, Pilot #1993; next D60 reader build (C83, C79, FIB-028, FIB-037 provider-host links) with the requalify-and-switch job, then english compare and entry module.
+ - 6 Dec 2026 07:31 AEDT (database clock), S2-Build: s1675 shared addresses (Monash gate 0.91), redirects on own hosts, sample size, Pilot #1994 after s1673; next D60 reader build (s1674).
+ - 6 Dec 2026 08:08 AEDT (database clock), S2-Build: s1676 main-green-fix, the Layer 1 lifecycle list by index (82 ms, was 3.2 s) so the Layer 1 read fits the screen wait, Pilot #1995; then #1993, #1994; next D60 (s1674).
++- 6 Dec 2026 08:48 AEDT (database clock), S2-Build: s1677 applies s1673's page_scripts objects on the live state (s1673's pre-check refused after s1676) and adds pre-flight check 7 run before every migration merge, Pilot #1996; #1994 (s1675) rebased on it; next D60 (s1674).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index e122176..ee205ff 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1367 | 5995 | 5990 | 5 |
++| Regression guards (one decision or change each) | 1368 | 5998 | 5993 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1423** | **6163** | **6028** | **135** |
++| **Total** | **1424** | **6166** | **6031** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6028 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6031 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -790,6 +790,7 @@ Local suite (`--grep-invert @deployed`): 6028 tests, one run each (desktop; phon
+ | cf-247-s1673-page-scripts-withdrawn-contract | regression | CF-247 s1673 (AER-049; COORD-204, -206; C86, D58): security.page_scripts_read_v1 asks edge ondemand-crawl (action scripts) to list a stored page's script src values and inline-script URL strings from storage with no fetch, kept in pipeline.page_script_reads with the sha256 check; a proposer's course_lifecycle_proposal_withdrawn closes a lifecycle proposal | 4 / 0 | desktop | no | 84d9f8f 2026-12-06 | not run |
+ | cf-247-s1675-shared-redirect-sample-contract | regression | CF-247 s1675 (COORD-208, -209; ENG-012): the run gate counts a shared bound address for every course bound to it; a page capture follows a redirect to an https address on the provider's hosts (recorded in ondemand_crawls.redirected_to, stored at the final address) and otherwise names the target; a sample_only pass needs at least the smaller of mapping.qualify_sample_pages and the pattern's listed pages (sample_too_small) | 3 / 0 | desktop | no | ec5b584 2026-12-06 | not run |
+ | cf-247-s1676-lifecycle-list-fast-contract | regression | CF-247 s1676 (COORD-20261206-211, main-green-fix): security.layer1_course_lifecycle_list_v1 reads the layer1 events by the area index and courses by primary key (no text-cast join), so the Layer 1 read it feeds stays fast; a proposal closes on a later decision or withdrawal | 2 / 0 | desktop | no | bde9449 2026-12-06 | not run |
++| cf-247-s1677-apply-s1673-pre-merge-check-contract | regression | CF-247 s1677 (COORD-20261206-213): s1673's page_scripts objects applied on the live state after s1676 (byte for byte, edge ondemand-crawl v1.4.0 redeployed); the migration pre-flight refuses a migration whose md5 pre-check targets a function main replaced after the branch split (check 7), and auto-merge runs it just before merging | 3 / 0 | desktop | no | b6ea2a2 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 68e7136..1becdd3 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -665,3 +665,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 70. Lifecycle list speed (s1676, 6 Dec 2026; main-green-fix)
+ 
+ - `security.layer1_course_lifecycle_list_v1` reads the layer1 events by `admin_control_events_area_created_idx` and joins courses by primary key (82 ms, was 3.2 s). The Layer 1 read that carries it stays inside the screen's wait. Spec `cf-247-s1676-lifecycle-list-fast-contract`.
++
++## 71. Stale md5 pre-checks caught before merge (s1677, 6 Dec 2026)
++
++- A migration pre-checks the md5 of each function it changes. When two open releases touch one function, the second's pre-check goes stale the moment the first merges. Pre-flight check 7 compares a migration's md5 pre-checks with the functions main replaced after the branch split, and auto-merge runs it just before merging (`PRE_MERGE_CHECK`). s1677 applied s1673's page_scripts objects after s1673's pre-check refused at deploy. Spec `cf-247-s1677-apply-s1673-pre-merge-check-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 8dcb9f5..2117764 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2455,3 +2455,8 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Spec:** `cf-247-s1676-lifecycle-list-fast-contract` (2 tests; fixture `tests/fixtures/s1676/`).
+ 
+ **COORD addendum (2026-12-06 08:14 AEDT), s1676 (main-green-fix):** recorded before Pilot #1995 merges (migration 20261213106200) (C35). Main has been red since deployed UAT 47561582867 (19:47Z): the Layer 1 Register source rows timed out at 6 s. The cause is that s1672's lifecycle list joined admin_control_events by a text cast (3,177 ms). s1676 reads the list by index (82 ms). Once the deployed UAT of main passes, #1993 (s1673) and #1994 (s1675) merge in that order. Flinders v8 and Newcastle v4 intakes are active: 16 of 53 universities, 28 modules. Register totals 1423 / 6163 / 6028.
++
++- **s1677 (COORD-213; live on deploy):** Pilot #1996 (head `b6ea2a2`), migration `20261213106700` (md5 2b17a9e5), edge `ondemand-crawl` v1.4.0 (index.ts md5 6645d531). s1673 (#1993) merged after s1676 had replaced the lifecycle list, so its md5 pre-check refused at Deploy on merge 47570611434: nothing of s1673 went live and no edge deployed (`ondemand-crawl` still v1.3.0). Its file `20261213106500` stays on main as merged, with no history row. s1677 applies s1673's `pipeline.page_script_reads`, `security.page_scripts_read_v1` and `public.svc_page_scripts_store_v1` byte for byte (the withdrawal is already in s1676) and redeploys the edge.
++- **Guard against a repeat:** migration pre-flight check 7 refuses a migration whose md5 pre-check targets a function that main replaced after the branch split (create or replace, or a `pg_get_functiondef` patch run by execute). `scripts/ci/auto-merge.sh` runs `PRE_MERGE_CHECK` just before merging a pull request that adds a migration; Pilot sets it to `scripts/ci/pre-merge-migration-check.sh` (pre-flight against main as it is then); admin leaves it empty (its auto-merge.sh is updated byte for byte in this record). Incident replay: s1673's head against main with s1676 is refused; against main before s1676 it passes.
++- **Rehearsal (rolled back) 47572905486:** 4 of 4. Objects live, list unchanged (7d059e6b), service-role grants; page_scripts_read_v1 e490c719, store fe7e6537.
++- **Spec:** `cf-247-s1677-apply-s1673-pre-merge-check-contract` (3 tests; fixture `tests/fixtures/s1677/`; check 7 executed in a scratch git repository).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 8dcb9f5..2117764 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2455,3 +2455,8 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Spec:** `cf-247-s1676-lifecycle-list-fast-contract` (2 tests; fixture `tests/fixtures/s1676/`).
+ 
+ **COORD addendum (2026-12-06 08:14 AEDT), s1676 (main-green-fix):** recorded before Pilot #1995 merges (migration 20261213106200) (C35). Main has been red since deployed UAT 47561582867 (19:47Z): the Layer 1 Register source rows timed out at 6 s. The cause is that s1672's lifecycle list joined admin_control_events by a text cast (3,177 ms). s1676 reads the list by index (82 ms). Once the deployed UAT of main passes, #1993 (s1673) and #1994 (s1675) merge in that order. Flinders v8 and Newcastle v4 intakes are active: 16 of 53 universities, 28 modules. Register totals 1423 / 6163 / 6028.
++
++- **s1677 (COORD-213; live on deploy):** Pilot #1996 (head `b6ea2a2`), migration `20261213106700` (md5 2b17a9e5), edge `ondemand-crawl` v1.4.0 (index.ts md5 6645d531). s1673 (#1993) merged after s1676 had replaced the lifecycle list, so its md5 pre-check refused at Deploy on merge 47570611434: nothing of s1673 went live and no edge deployed (`ondemand-crawl` still v1.3.0). Its file `20261213106500` stays on main as merged, with no history row. s1677 applies s1673's `pipeline.page_script_reads`, `security.page_scripts_read_v1` and `public.svc_page_scripts_store_v1` byte for byte (the withdrawal is already in s1676) and redeploys the edge.
++- **Guard against a repeat:** migration pre-flight check 7 refuses a migration whose md5 pre-check targets a function that main replaced after the branch split (create or replace, or a `pg_get_functiondef` patch run by execute). `scripts/ci/auto-merge.sh` runs `PRE_MERGE_CHECK` just before merging a pull request that adds a migration; Pilot sets it to `scripts/ci/pre-merge-migration-check.sh` (pre-flight against main as it is then); admin leaves it empty (its auto-merge.sh is updated byte for byte in this record). Incident replay: s1673's head against main with s1676 is refused; against main before s1676 it passes.
++- **Rehearsal (rolled back) 47572905486:** 4 of 4. Objects live, list unchanged (7d059e6b), service-role grants; page_scripts_read_v1 e490c719, store fe7e6537.
++- **Spec:** `cf-247-s1677-apply-s1673-pre-merge-check-contract` (3 tests; fixture `tests/fixtures/s1677/`; check 7 executed in a scratch git repository).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 8dcb9f5..2117764 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2455,3 +2455,8 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Spec:** `cf-247-s1676-lifecycle-list-fast-contract` (2 tests; fixture `tests/fixtures/s1676/`).
+ 
+ **COORD addendum (2026-12-06 08:14 AEDT), s1676 (main-green-fix):** recorded before Pilot #1995 merges (migration 20261213106200) (C35). Main has been red since deployed UAT 47561582867 (19:47Z): the Layer 1 Register source rows timed out at 6 s. The cause is that s1672's lifecycle list joined admin_control_events by a text cast (3,177 ms). s1676 reads the list by index (82 ms). Once the deployed UAT of main passes, #1993 (s1673) and #1994 (s1675) merge in that order. Flinders v8 and Newcastle v4 intakes are active: 16 of 53 universities, 28 modules. Register totals 1423 / 6163 / 6028.
++
++- **s1677 (COORD-213; live on deploy):** Pilot #1996 (head `b6ea2a2`), migration `20261213106700` (md5 2b17a9e5), edge `ondemand-crawl` v1.4.0 (index.ts md5 6645d531). s1673 (#1993) merged after s1676 had replaced the lifecycle list, so its md5 pre-check refused at Deploy on merge 47570611434: nothing of s1673 went live and no edge deployed (`ondemand-crawl` still v1.3.0). Its file `20261213106500` stays on main as merged, with no history row. s1677 applies s1673's `pipeline.page_script_reads`, `security.page_scripts_read_v1` and `public.svc_page_scripts_store_v1` byte for byte (the withdrawal is already in s1676) and redeploys the edge.
++- **Guard against a repeat:** migration pre-flight check 7 refuses a migration whose md5 pre-check targets a function that main replaced after the branch split (create or replace, or a `pg_get_functiondef` patch run by execute). `scripts/ci/auto-merge.sh` runs `PRE_MERGE_CHECK` just before merging a pull request that adds a migration; Pilot sets it to `scripts/ci/pre-merge-migration-check.sh` (pre-flight against main as it is then); admin leaves it empty (its auto-merge.sh is updated byte for byte in this record). Incident replay: s1673's head against main with s1676 is refused; against main before s1676 it passes.
++- **Rehearsal (rolled back) 47572905486:** 4 of 4. Objects live, list unchanged (7d059e6b), service-role grants; page_scripts_read_v1 e490c719, store fe7e6537.
++- **Spec:** `cf-247-s1677-apply-s1673-pre-merge-check-contract` (3 tests; fixture `tests/fixtures/s1677/`; check 7 executed in a scratch git repository).
+diff --git a/scripts/ci/auto-merge.sh b/scripts/ci/auto-merge.sh
+index 2543d75..1ceb7d3 100755
+--- a/scripts/ci/auto-merge.sh
++++ b/scripts/ci/auto-merge.sh
+@@ -115,6 +115,15 @@ while :; do
+   echo "waiting: $why"; sleep "$POLL_SECONDS"
+ done
+ 
++# s1677 (COORD-20261206-213): PRE_MERGE_CHECK names a command run just before merging a pull request that adds a migration, against main as it is
++# then (PR and HEAD_SHA are passed in); empty (as in coursefinder-admin) runs nothing. Pilot runs scripts/ci/pre-merge-migration-check.sh: the
++# migration pre-flight refuses a migration whose md5 pre-check targets a function main replaced after the branch split (s1673 after s1676).
++if [ -n "${PRE_MERGE_CHECK:-}" ] && [ "${need_dry:-no}" = yes ]; then
++  if ! pre_out=$(PR="$PR" HEAD_SHA="$head" bash -c "$PRE_MERGE_CHECK" 2>&1); then
++    stop "#$PR pre-merge check failed: $(tail -n 3 <<<"$pre_out" | tr '\n' ' ')" "Auto-merge stopped before merging: main changed under this pull request. $(tail -n 3 <<<"$pre_out" | tr '\n' ' ') Rebase onto main, take the live md5 again and push; the next push starts the wait again."
++  fi
++fi
++
+ # merge (the head sha guard refuses a merge if a new commit arrived since the checks were read)
+ if ! res=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$head" -f commit_title="$title (#$PR)" 2>&1); then
+   if [ "$(gh api "repos/$REPO/pulls/$PR" --jq .merged)" = true ]; then say "#$PR was merged by another run."; exit 0; fi
+-- 
+2.43.0
+
