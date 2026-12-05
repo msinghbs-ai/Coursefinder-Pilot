@@ -1,0 +1,692 @@
+country_code,institution,course_id,course_title,field,closed_because,first_seen,closed_on,provider_id
+AU,UNSW Sydney,002a26ca-ee8c-4008-9149-a51bf0a511df,Graduate Certificate in Public Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Deakin University (Deakin),006fc6a4-ce91-4e2f-b251-16fa46df8c74,Master of Information Technology,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Flinders University,00d8bdff-ffe7-4cf3-ae6a-9a0f32193bab,Master of Health and Clinical Research,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,0182a460-746a-420c-9f58-fbdaf72e3c20,Master of Business (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,0219cabe-fa5e-49a1-ad2a-a7835255cf64,Bachelor of Art Theory (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,02b43391-f687-4c93-95fc-e86448a340e1,Bachelor of Engineering (Honours) in Materials Science and Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,03001efe-3ba3-491a-abf0-c80e220fa425,Graduate Certificate in Business Analytics,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Flinders University,03836260-0782-43a8-a75a-4196546279ff,Master of Arts (Human Movement),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,03cfc92c-2313-4bdd-bd97-eff057c42e04,Graduate Diploma in Information Technology,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,03fbccd9-44e5-4522-8bb9-b72cf6102239,Bachelor of Commerce/Bachelor of Economics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,04969a4e-450c-4722-b1fc-c8c10241c9dc,Master of Surgery (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,04e969bd-1b67-4dc5-b6f7-c81ed2e7f69c,Graduate Diploma of Valuation and Property Development,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,0527e680-b784-4acb-80c8-a388e7c97510,Master of Accounting,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Swinburne University of Technology,058fc9a7-4c43-4f2f-a2d6-3a0647d17b59,Master of Engineering,description,Admitted,2026-11-30,2026-12-05,349da14b-66b1-4c57-9dfd-6f9c36412432
+AU,UNSW Sydney,06609e49-67d9-41ec-9933-31efba73421c,Bachelor of Advanced Science (Honours)/Bachelor of Social Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,067742dd-92f8-4e5a-a250-b23d546c539e,Master of Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Deakin University (Deakin),0742996e-6f5c-4379-9b69-116d4176282c,Graduate Diploma of Professional Accounting,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,UNSW Sydney,082906fd-9a87-4880-b137-1d4dd3da885a,Master of Interpreting,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,09f311a5-4149-4bfa-8f9c-ea879cb66537,Master of Engineering Science / Master of Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),0a3917c4-bc1f-442e-8bd1-acdf9c5824fb,Master of Arts (Thesis),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,0a563639-77aa-45a1-937c-1aaee3248dd9,Bachelor of Fine Arts/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,0b43bf0a-2896-4057-805c-9cd9ca205076,Master of Philosophy (Clinical Science),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,0b482447-469c-423e-b6dc-d08ae118adf4,Bachelor of City Planning (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,0b724883-5b02-4850-9801-58d400797f71,Graduate Certificate in Society and the Individual,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,0b8afb8b-e67f-4913-8556-a69d7b2598d8,Bachelor of Nutrition and Dietetics (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Victoria University,0d7cd76d-668c-491f-947a-d39ce9a29893,Doctor of Philosophy (Integrated),intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,0e83f2fb-6402-4a71-a98a-d485ee4f9ca2,Graduate Certificate in Information Technology,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,0ee34e63-6449-45c4-beb4-b33f2ba931a4,Master of Arts (Education),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,0f554e10-d9ed-4fea-88c8-db4009bca51b,Graduate Diploma in Engineering Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,0f7a8049-4f5e-4230-9bc0-970b61356caa,Master of Inclusive and Specialised Education,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,0f8089ee-8933-4938-88b1-165f5eee393c,Master of Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,University of Technology Sydney (UTS),0fae3282-01cb-4494-b87b-c5300b110b62,Bachelor of Advanced Science,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Bond University Limited,106acc36-4aa2-4d91-bcae-91050df38fa2,Graduate Certificate in Sport Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,10c70bb0-480c-42e4-ad7c-77231b5f9c64,Master of Architecture,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Deakin University (Deakin),10d34659-8bf9-4396-8745-49d4a21b7741,Bachelor of International Studies / Bachelor of Commerce,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Bond University Limited,10f888d4-a15d-4f59-8ca3-0e1faeee27df,Master of Construction Practice/Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,111123c2-4545-4593-8fec-21f4f65aec61,Master of Mathematics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Deakin University (Deakin),11297dff-a432-4c47-b2d2-d1951c067221,Bachelor of Psychological Science (Honours),intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Bond University Limited,119e89cd-63d2-49c0-9c92-065bee432c3b,Master of Finance (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Murdoch University,12893088-cc29-491a-8f7b-33a596469beb,Master of Creative Arts Therapies,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,1340e664-6333-4387-9542-77da885a2070,Master of Commerce (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,14026c83-7cdf-4375-a9aa-bfb35666f6ac,Doctor of Philosophy - Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,14026c83-7cdf-4375-a9aa-bfb35666f6ac,Doctor of Philosophy - Engineering,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Adelaide University,1402aa58-accd-4eca-ba6a-565b1939c188,Master of Research (Marketing),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,141d5b0f-4d0b-48e6-9e18-38ddc0cb7195,Graduate Certificate in Global Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Central Queensland University,15c950f1-8493-406c-9caa-a8936039b50a,Bachelor of Public Health,description,Admitted,2026-11-30,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,University of the Sunshine Coast,1618182a-9a4d-46aa-921e-eb41dedcf602,Master of Sports Nutrition by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,Flinders University,16550b37-ffac-46ef-9480-0e88eb2860e3,Doctor of Philosophy (Nursing),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,170068fe-bf38-4e58-8708-30405129b5aa,Master of Construction Practice (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,17234971-a3cf-49c1-ae7c-579c0545c442,Master of Communication / Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,1738b922-6234-43cd-96a4-4944cd10d379,Bachelor of Science (Computer Science) / B Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,1782189c-3ce2-4acb-a052-6f37f05840cc,Graduate Diploma in Health Leadership and Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,17cbf777-fa45-4410-9c24-defca2ead6b6,Master of Animation and Visual Effects,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,189fe625-4e31-4423-b1a4-5c4a694dc077,Bachelor of Commerce/Bachelor of Information Systems,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,18be083c-d770-47bb-b7d8-2967bb64e69d,Master of Professional Engineering (Mining),description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Flinders University,18bf9574-a221-484d-b40f-e8a7b25a0c18,Master of Science (Health Science),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Victoria University (Sydney and Brisbane),18d9600c-56fc-437f-a8a6-bc0e92c5364a,Graduate Certificate in Information Technology Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,UNSW Sydney,18f647f7-7d37-4689-95d6-b5fe61401adf,"Bachelor of Politics, Philosophy and Economics/Bachelor of Laws",english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,1924cce1-0fae-41da-8742-f4c6141e6fbe,Bond University College Foundation Program,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,19780bee-14cf-4ce6-8afe-6cf84d65b539,Master of Psychology (Clinical),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,19a02c0e-2042-45d8-9d7d-ec5f4b35a5b0,Bachelor of Science (Advanced Mathematics) (Honours)/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,1a4ffaba-588e-48d2-b85f-ff3f33b60954,Master of Translation and Interpreting,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,1a519635-fd48-4539-be8c-de31b75b5133,Master of Taxation,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Swinburne University of Technology,1c92853f-1e3d-4acc-8022-004a8daa0986,Doctor of Psychology (Clinical and Forensic Psychology),intake_dates,Admitted,2026-11-30,2026-12-05,349da14b-66b1-4c57-9dfd-6f9c36412432
+AU,Deakin University (Deakin),1c9362f8-9164-45fb-976e-684902f0c6b6,Bachelor of Information Technology (Honours),intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Deakin University (Deakin),1c94e704-d9f6-47fb-8a69-f6fabfa11ef8,Master of Arts,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,University of Technology Sydney (UTS),1e8cca0a-2f12-4f2e-a901-84c90db4a424,Bachelor of Medical Science,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,The University of Sydney,1ed6bff3-3ba3-4931-b4f7-59b0cb25aae7,Graduate Certificate in Brain and Mind Sciences,description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,Victoria University,1eed6559-c56e-4589-b0e9-a335662af579,Graduate Certificate in Early Childhood Education,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Deakin University (Deakin),1f375f01-d4fd-46ea-8e2d-0834a8841682,Bachelor of Commerce / Bachelor of Arts,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Deakin University (Deakin),1fd069e9-926b-49f1-97ab-11261d2040fd,Master of Engineering,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Victoria University,20b2c33a-4cba-44cc-befa-46d7e18f323c,Graduate Diploma in Business Administration,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,20b8ea8f-0c0c-48e1-8a5a-0bafa98e9a45,Master of Translation,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,20c942f4-96ad-47dc-9d6d-99f4e836d301,Bachelor of Data Science and Decisions/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Notre Dame Australia,214dea70-67b1-4a90-a071-763a92c2b5c4,Master of Philosophy (Arts),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,Bond University Limited,21b72a15-ef41-436c-a418-f67d36db3d1c,Master of Philosophy,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University,22898ee7-53a9-4174-9387-7d3b3b843c01,Diploma of Cyber Security,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Deakin University (Deakin),229ecc52-f1e7-4353-9e96-7b6359766545,Master of Applied Artificial Intelligence,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,University of the Sunshine Coast,22b4dfe6-46c1-4c04-b04f-af1262b89d5d,Tertiary Preparation Pathway,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,UNSW Sydney,23571234-ef4b-4a66-be9c-e60a7045222d,Graduate Certificate in Food Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Charles Sturt University,23674082-567d-457f-a86d-068666185b39,Bachelor of Oral Health (Therapy and Hygiene),campus_locality,Admitted,2026-12-04,2026-12-05,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,23674082-567d-457f-a86d-068666185b39,Bachelor of Oral Health (Therapy and Hygiene),destination_city_stats,Admitted,2026-12-04,2026-12-05,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,UNSW Sydney,2387666e-d0dd-48e5-a2ed-1d9a4efd7f5e,Graduate Diploma in Environmental Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,23f32741-6692-4849-88c4-fed70eebd61e,Bachelor of Commerce/Bachelor of Fine Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,23fbf59f-6352-4bdb-a80a-115301e10e3d,Bachelor of Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Deakin University (Deakin),240145f7-892d-473e-befe-e915d601f7a4,Master of Construction Management (Professional),intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,The University of Sydney,2430e02c-b2b5-41f6-b93f-b746b7e65a1a,Doctor of Clinical Dentistry (Endodontics),description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,UNSW Sydney,24857fe1-0e86-4ac4-97eb-21b3d3680eac,Master of Actuarial Studies (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of Technology Sydney (UTS),24ddd014-2b2e-4fb7-bdc1-df2e43d70ef8,Bachelor of Engineering (Honours) Diploma in Professional Engineering Practice,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Flinders University,2506f066-9c40-4ecf-ba04-759d4c342397,Master of Arts (Psychology),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,University of Technology Sydney (UTS),28348782-6a0f-4b70-9fc0-26008d1ca561,Bachelor of Science,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Victoria University,28b9207e-b983-49d0-8e3d-857d7d536677,Diploma of Education Studies,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,2997a164-14e1-46f1-91f2-45cf9328b8f4,Master of Building Surveying,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,2a965093-8de8-417f-9bd6-ab207906d1bb,Bachelor of Education (Primary) (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,2aa5ebf2-a5dc-4d56-9dc6-28ea6bbaf6bc,Graduate Certificate in Criminology,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,University of the Sunshine Coast,2aa6be58-6cb2-41cf-a4df-8ea7e296ed98,Master of Social Work by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,The University of Melbourne (UniMelb),2b0877b7-efca-446c-93cd-c0dd028f2071,Master of Management,description,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,2b4867bb-9e75-415b-bb0b-a4d15d9a5da8,Graduate Certificate in Educational Leadership,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,2b533d9d-a75a-45c3-8684-fe355ea5e169,Bachelor of Actuarial Studies/Bachelor of Science (Advanced Mathematics) (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),2bb25a05-f903-4f28-af8f-4a3c74f6d511,Bachelor of Fine Arts (Screenwriting),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Deakin University (Deakin),2bc66924-be2c-4e68-9b21-101493cf8d95,Bachelor of Business,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,UNSW Sydney,2bc98808-548a-4c6d-b3b6-d2343a237afe,Bachelor of Actuarial Studies / Bachelor of Information Systems,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,2bfc0153-865f-4825-b61c-8f9462111b25,Graduate Diploma in Business,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,2cea1072-c48c-4f2f-85ec-e0074f9d906d,Bachelor of Science (Advanced Mathematics) (Honours)/Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,2e452606-f51c-40b4-819a-734afcd92c38,Bachelor of Biotechnology (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,2e5143e9-c464-4bc5-aeed-896ee968660e,Graduate Diploma in Science (Research),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Monash University,2ee4ffd8-9f6e-45f4-9c31-d334e36a29fa,"Bachelor of Politics, Philosophy and Economics and Bachelor of Arts",description,Admitted,2026-11-30,2026-12-05,543b87b8-f0dd-4bc7-80d6-76252cfaabec
+AU,UNSW Sydney,2f5c9247-a590-48a7-be36-de1934718716,Graduate Diploma in Data Science and Decisions,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),2f7dac54-db01-4d26-bdcc-b8cc4afce2bb,Bachelor of Fine Arts (Acting),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),2ff04dc5-a341-4930-a7db-ad24ff53fa37,Bachelor of Fine Arts (Animation),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,30540a76-ac1c-4caf-b4aa-23642164a05e,Graduate Diploma in Public Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,305f23b8-ac09-4e8e-9b4f-8c2912bbb863,Bachelor of Actuarial Studies/Bachelor of Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,30e4f3c4-34cd-4676-9e92-5ce5708e9209,Master of Business Administration (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,30ead3b4-6bb9-46a4-ac63-c985ffa6f156,Master of Science Mathematics/Statistics),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,3175f648-65d5-404b-ad69-de4da8ee3730,Master of Financial Mathematics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Deakin University (Deakin),31a3c64e-7dba-43ec-a836-73006d6c471a,Master of Professional Accounting,intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Murdoch University,31c4a76c-40d8-426f-9647-9a0b57c07c79,Graduate Diploma in Information Technology,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,31d8f73f-f819-48c2-81a8-167035d0d25c,Graduate Diploma in Architecture,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,32720ec2-4e5a-4941-ad0c-08fbf8902d3f,Bachelor of Engineering (Honours)/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),32aafb9b-aecd-43f7-ba0f-5c7bea00a6d4,Bachelor of Film and Television (Degree with Honours),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,32c4fd4b-3d0b-4427-9dce-bf352bb39344,Master of Landscape Architecture,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,3314de24-6ff3-416c-bf81-f3ff03cce5a5,Doctor of Philosophy - Education,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,3314de24-6ff3-416c-bf81-f3ff03cce5a5,Doctor of Philosophy - Education,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,University of the Sunshine Coast,335b072d-dcdf-43dc-ba58-14382250f663,Bachelor of Nutrition,description,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,UNSW Sydney,335b6f4d-a4c2-4ab4-ba9f-55e46952eb92,Graduate Certificate in Social Impact,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,340468e5-c08a-4102-91a6-4328924c33b3,Master of Arts (Government),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,345f7c42-f412-4671-bcce-668263a401d7,Bachelor of Nutrition and Dietetics (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Deakin University (Deakin),34737033-8e05-4819-8878-df6de8033b94,Master of Information Technology (Professional),intake_dates,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Flinders University,3499517a-0d91-4e85-9eb0-923c587c6eae,Doctor of Philosophy (Clinical Psychology),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,35201146-feaf-4f52-add7-31680f01affa,Master of Physical Oceanography,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,3565c0ed-b087-4691-9fec-609cdee20e9c,Master of Strategic Communication,description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Victoria University,35f40d4b-c767-4054-b743-376d52a37861,Bachelor of Applied Music,description,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,35fb82b5-ba8d-4a86-8ebf-01ef3326e55d,Master of Construction Practice,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,The University of Notre Dame Australia,3624f3be-bd87-426a-9f9e-7d6e37be9b0e,Master of Education (Research),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,Bond University Limited,368baec3-b2e3-4f8a-8315-0e865529124d,Master of Enterprise Artificial Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,369b0bdd-8986-41d2-a528-136bbb4fa1c7,Master of Global Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,37051c94-b7d5-45ae-9ba5-224385dad65f,Bachelor of Construction Management and Property (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,3738136b-766e-4f5a-9954-d11327dc1458,Graduate Certificate in Nutrition,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University (Sydney and Brisbane),3831e46e-4dc9-4ced-ae46-ffc6a46adb30,Graduate Certificate in Business Analytics,english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,Murdoch University,39aaac27-8fcf-4e57-8b21-ce3b830263ed,Graduate Diploma in Food Science,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,3a029012-34cc-4d72-8965-a23a6e29f672,Bachelor of Science/Bachelor of Fine Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,3a119f9e-bd5d-43be-a17e-f843d37caca1,Bachelor of Commerce/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,3a4487e5-023f-4164-8a3d-7111ebb81049,Bachelor of Actuarial Studies/Bachelor of Economics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,3a933f17-606e-4c05-b913-bfeaf9859b91,Master of Education (Research),english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,3a933f17-606e-4c05-b913-bfeaf9859b91,Master of Education (Research),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,3b0515aa-f23e-486b-82b4-162d1bd68c71,Master of Project Management (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,3c47bcc1-db1c-49a7-bcaf-0429568643db,Bachelor of Health Sciences / Master of Physiotherapy,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,3cafaead-f9db-42f3-acf3-b33a89f6acfb,Doctor of Philosophy (Arts),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,3cdeee45-0339-4a8e-b211-643bcc878113,Bachelor of Aviation (Remotely Piloted Aircraft Systems),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,3d25c316-6bd3-485d-9ce3-600a1c87b4e3,Graduate Diploma in Physical Oceanography,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,3d741873-4f36-417b-98fa-029f007b3d71,Diploma of Business,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,3dd0fa31-50da-4b73-aa15-8837b7869925,Graduate Diploma in Infectious Diseases Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,3e0504e1-40bb-4180-965b-10ce65105552,Master of Enterprise Artificial Intelligence (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University,3e88c89b-2f7b-454e-81dc-6803ae3808a0,Bachelor of Sport Science,description,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,3eb61866-bd04-42da-9b2f-bcae797d9ed9,Bachelor of Construction Management and Property,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,3faf7bf1-2cb9-4edf-8bb5-26cc28a501fe,Master of Global Health/Master of Public Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,3ff314d3-e51d-4f83-83ab-04a1461a178d,Master of Wellbeing and Positive Mental Health in Education,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,401b9db3-0917-4376-b331-f352165fb922,Graduate Certificate in Actuarial Analytics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4044a35b-aba9-48c2-b526-d12e709817e0,Graduate Certificate in Engineering Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,40eceb17-9932-468e-805d-00fe0d3a3925,Master of Education,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,The University of Sydney,41fad05b-d753-41c6-b855-5ba79c823bb8,Master of Management,description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,Victoria University,421a2937-f646-4245-a16c-79fa59007bfa,Advanced Diploma of Hospitality Management,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,431c8d4c-a878-4b14-829b-050436eb29f4,Master of Sport Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Federation University Australia,43e6f821-b7d0-4725-8717-826df7050afa,Doctor of Philosophy (Mathematical Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,UNSW Sydney,441f60d2-b585-4704-b322-ad311bd11d91,Graduate Certificate in Health Leadership and Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,44519bf6-5edd-497b-b7d6-55a16a5de155,Master of Philosophy - Level 3,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,44519bf6-5edd-497b-b7d6-55a16a5de155,Master of Philosophy - Level 3,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,445bfad7-4e94-49b7-b15b-8718373d639a,Master of Communication,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,44bef65d-baf2-42f6-b336-fe4bf290393e,Master of Mining Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,44c4be70-4097-4c43-99c6-389ad2d088eb,Bachelor of Media/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,45aafb03-c67c-4249-b1db-41f65e5a11b4,Master of Sport Management (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,45f69724-ba84-4471-b4c8-d6ea9b41ac1c,Bachelor of Media (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,46a5cfdc-e08c-4797-a876-9f77341d0176,Master of Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,46b5ebe8-bd30-4619-9f2a-f61d36db80fd,Bachelor of Design/Bachelor of Media,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,46ec57de-0b6a-4e27-86a7-e0656158dd41,Master of Health Leadership Management/Master of Infectious Disease Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,47265988-bd55-4ef1-9cbe-8fcd37af70e0,Bachelor of Social Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University (Sydney and Brisbane),47dc2923-e00a-46e2-8f72-19e8e52b5da0,Graduate Diploma in Business (Accounting),english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,Victoria University,4955219b-8055-4738-9093-400148462746,Bachelor of Sport Management,description,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,University of Technology Sydney (UTS),496c06ab-46ce-4a2a-9399-901794caaa96,Doctor of Philosophy (Sustainable Futures),english_requirements,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,UNSW Sydney,4988b240-0d2b-4e33-a899-e07504af2631,Master of Development Studies,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,49fb242c-0b26-4d3c-bc2d-7f83f52db9c3,Master of Accounting (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,4a2d05d0-f027-425b-a368-329938b05d4a,Doctor of Philosophy (Government),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,University of Technology Sydney (UTS),4a346fb1-b4d0-42d0-97a8-bfc8641249fb,Master of Property Development and Investment,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,UNSW Sydney,4a586c00-5e53-4510-8503-b462d6ef1e9a,Bachelor of Advanced Science (Honours)/Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4a8d5965-07f6-4fed-8ab5-63071c362291,Bachelor of Social Sciences/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4bd3d2a2-16bf-4703-8d70-19258c6b52df,Master of Public Health (Extension)/Infectious Diseases Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of Technology Sydney (UTS),4be118ba-ce48-4056-b467-54a55688e7c3,Master of Real Estate Investment,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Victoria University,4cb1f55e-7be4-40e9-b011-f7cb82a86081,Bachelor of Science (Honours),intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,4dca8390-1acf-488f-81ab-38a0d3fbea95,Master of Public Health/Master of Infectious Diseases Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4deae9c5-b7dd-47be-b7ef-e22dc1f968d6,Graduate Diploma in Information Technology,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4e40204c-4066-41ed-a421-798ac54f669a,Bachelor of Economics (All Majors),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,4e60c3af-61f7-487f-a508-280adce5a1ec,Graduate Diploma in Psychology (Advanced),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,4f3ed3b5-c8d7-43b3-85f4-dfbffec4f80a,Graduate Certificate in Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4f400e89-2b47-4a8d-878f-ba6d504f78b0,Bachelor of Economics/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,4fed8f80-2f24-4a26-abbc-42df228700be,Bachelor of Advanced Science (Honours)/Bachelor of Fine Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,500de049-d5ad-44a3-9172-16d7d9aa882f,Master of Speech Pathology,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,50cdf686-e177-4771-8227-527d7a86bed0,Bachelor of Science (Computer Science)/ Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,5108284e-e70b-4f21-8001-e542c4e4c5ea,Master of Philosophy (Medical Science),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Envirotech Education,51173f35-e1a9-417d-9a1b-18e18a671dcd,Diploma of Hospitality Management,campus_locality,Admitted,2026-12-04,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,51173f35-e1a9-417d-9a1b-18e18a671dcd,Diploma of Hospitality Management,destination_city_stats,Admitted,2026-12-04,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Adelaide University,5150c08b-9b25-4d74-8da3-1a7eac388194,Master of Philosophy (Medical Science),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Adelaide University,51555831-feeb-4041-97f1-97cacf161782,Master of Research (Civil Engineering),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,51c76ffe-29cc-479c-9126-7055c1df4941,Bachelor of Music (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,5251e61e-a749-4ba3-9d08-f44b983a2401,Bachelor of Food Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,527ece0c-b77e-4a9f-8727-65f4d775b469,Master of Social Work,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Victoria University,52b8eee3-681c-4508-87cf-8029cb729830,Master of Professional Psychology,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,53209cec-9dbe-4d2b-a750-320b500d1b90,Graduate Certificate in Design,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,53591f42-e5bd-475c-8c49-c0d0fde30807,Master of Education,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,53bd7c7a-e75f-4904-b3e0-8c5c783cecce,Bachelor of Fine Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,5439bebf-bc5b-4bda-af9b-ce624f565e01,Master of Infectious Diseases Intelligence (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Notre Dame Australia,54e2c090-9822-463e-964a-bda58b9e00b4,Doctor of Counselling,english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,568ebbe5-546c-40cc-8b60-c1d652edf88c,Master of Public Health (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,5692f74c-917a-4b37-95ae-585e4436879e,Masters of Global Health/Master of Infectious Disease Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,56b29279-4ddc-4e8b-ad66-bd32c0c5dbf3,Master of Teaching (Early Childhood and Primary),campus_locality,Admitted,2026-12-01,2026-12-05,94089ade-6430-40dc-b91f-bee30d9aec6e
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,56b29279-4ddc-4e8b-ad66-bd32c0c5dbf3,Master of Teaching (Early Childhood and Primary),destination_city_stats,Admitted,2026-12-01,2026-12-05,94089ade-6430-40dc-b91f-bee30d9aec6e
+AU,UNSW Sydney,56cfe5b4-b8c4-4885-a144-6ab3f19688ee,Master of Commerce - All Specifications,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,56ed94cf-6b0d-411d-ab4e-6ce80a618e4b,Master of Physiotherapy,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,57b7c3f5-ccbd-40c1-9259-e6d577251517,Doctor of Philosophy (Engineering),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Notre Dame Australia,57c7fd77-419b-4bc9-9f08-15084c681656,Master of Theology (Research),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,Murdoch University,5815e914-c4ef-496f-abc4-5370124e068f,Master of Food Science (Industry Practice),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,587fbe9c-adad-4feb-832a-dfe0d0b3ac13,Master of Marketing,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,5990e86d-6584-4323-9728-0622db0b4662,Master of Education [1.5 years],english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,TAFE International Western Australia,59961b7d-291f-405c-8314-7bd14490e325,Certificate III in Community Services,campus_locality,Admitted,2026-12-03,2026-12-05,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,TAFE International Western Australia,59961b7d-291f-405c-8314-7bd14490e325,Certificate III in Community Services,destination_city_stats,Admitted,2026-12-03,2026-12-05,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,UNSW Sydney,5a20505e-c9b7-4544-bae6-8a31410a9fc3,Bachelor of Economic (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,5a7c6fe5-9df5-4379-81f0-445052f25f46,Master of Food Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,5ac6d14b-2790-4316-9ede-8bfb35d0652e,Master of Marketing (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,5bb7298a-2347-4d7c-a2cb-86855b1a63cf,Doctor of Philosophy (Business),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Murdoch University,5c1d0479-990e-4514-a4e8-600ada781279,Bachelor of Arts with Honours,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,5cda67b9-936e-4335-a648-bd17b8549324,Bachelor of Engineering (Honours) in Materials Science and Engineering/Bachelor of Engineering Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,5ce2de60-53ed-4147-b732-e50ef00470b7,Bachelor of Design,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Sydney,5cfd777f-7c07-4150-8d7d-8cb1e0ce0298,Bachelor of Music (Music Education),description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,The University of Melbourne (UniMelb),5d2215ba-8cd3-4958-ba18-2068fda7faf7,Bachelor of Music,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,5d4635b2-d41a-4b21-8e84-f0ad5dfe8e0c,Bachelor of Media Arts (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,5e1b87de-7584-43b3-997b-f85438a32e28,Master of Human Nutrition,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Adelaide University,5eb8d3dc-bc58-4cca-b533-062294947e00,Master of Research (Computer and Information Science),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,5f3ce7c8-6b0c-4111-b2f2-49c4c58392d6,Bachelor of Science/Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,5ffafd0c-0910-46a6-91b5-c74d922f1024,Doctor of Business Administration,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,The University of Melbourne (UniMelb),60560bc4-5d6e-4010-9720-898003da9a97,"Doctor of Philosophy - Architecture, Building and Planning",english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,606b5aa5-db37-44c0-9538-7ed890e15e66,Bachelor of City Planning (Honours)/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,612936fc-f21c-449d-a28a-285d18d54040,Bachelor of Engineering (Honours) in Civil Engineering with Architecture,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Central Queensland University,613f3453-6c25-4a96-a287-35f74c4fd278,Bachelor of Engineering Technology,description,Admitted,2026-11-30,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,The University of Sydney,61c680de-33e4-4dd0-a14c-7cfcb3519db7,Master of Education,description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,Federation University Australia,61fc81d2-231a-4a17-8995-87c6b6fa3f4a,Diploma of Information Technology (Higher Education),description,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,Flinders University,620288c1-6678-459b-b3c7-c019deb192b3,PhD (Geography and Population Studies),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Adelaide University,6223e846-cbee-4206-8e74-2f798ccb9a51,Master of Business Analytics,description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Flinders University,627a00a2-3f92-471e-b656-5c553b0fca37,Doctor of Philosophy (Health Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Notre Dame Australia,62f0ba20-9a06-4dd9-b4d0-628cda632d5c,Doctor of Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,The University of Melbourne (UniMelb),6313260d-90f4-4553-ab90-814e6d1c32f1,Master of Theatre,description,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Murdoch University,631a01bc-607f-4cbb-818b-2c3510fda169,Master of Philosophy - Level 1,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,631a01bc-607f-4cbb-818b-2c3510fda169,Master of Philosophy - Level 1,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,63200ef3-5120-458c-9e66-ee771d4e9167,Master of Actuarial Science (Specialisation),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,63a38f1d-fa21-4a58-937c-80ccf16a524e,Diploma of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University,63da1ad3-3988-4f90-819e-76241b4b2eb2,Master of Applied Research,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Flinders University,6423deff-c9c8-4695-afc3-b6ffb027ffc7,Master of Nutrition and Dietetics,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,64532910-bd43-403f-9d72-4ef1924e47f0,Master of Architecture and Master of Property Development,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Federation University Australia,64de8920-8ff7-464c-a4e5-dd5a8ab911ba,Doctor of Philosophy (Humanities and Social Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,University of the Sunshine Coast,64f0ef34-96a7-47e4-bd1f-2d5169602b94,Master of Sport and Exercise Science by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,Murdoch University,659bb0ea-8064-4479-82de-bbf2d2643067,Accelerated Research Masters with Training,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Charles Sturt University,66789013-0048-41de-831e-e735ef6fdd43,Bachelor of Theology,campus_locality,Admitted,2026-11-30,2026-12-05,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,66789013-0048-41de-831e-e735ef6fdd43,Bachelor of Theology,destination_city_stats,Admitted,2026-11-30,2026-12-05,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,UNSW Sydney,668d0687-5e9d-4959-a592-c4077f39eeee,Bachelor of Environmental Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,66d7612f-63d5-48b6-90c9-dc7de2a40ba8,Master of Business Administration (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,66f9ac25-8fc6-495d-bbb1-e16f8a0cfd13,Master of Midwifery (Graduate Entry),description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,673ab7f5-1278-40e6-8650-a5b25af46179,Bachelor of Engineering (Honours)/Bachelor of Engineering Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,676af104-11c4-4815-b408-46b0200e5857,Bachelor of Education (Secondary) (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Central Queensland University,69b30dda-7cd4-4ba3-90b6-9849a6bcef86,Certificate III in Commercial Cookery,campus_locality,Admitted,2026-12-03,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,69b30dda-7cd4-4ba3-90b6-9849a6bcef86,Certificate III in Commercial Cookery,destination_city_stats,Admitted,2026-12-03,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Flinders University,69b66fd2-79ff-489f-83c8-313034950f98,Graduate Diploma in Teaching English to Speakers of Other Languages (TESOL),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,69e34c18-5268-436e-aec7-cbe6c715727b,Bachelor of Science (Advanced Mathematics)(Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,6bae587b-66a8-43a0-a258-7a16edd0b96c,Master of Public Health (Extension)/Master of Health Leadership and Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,6c3167f1-879a-499b-85b0-b1c3dbce5e6f,Bachelor of Engineering (Honours)/Bachelor of Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,6c4838cb-9680-4c7d-872e-a1daca13d435,Master of Criminology / Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,6cc69a36-667d-4fe9-a3cf-cb97b9899144,Master of Arts (Social Work),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,6d3ee797-271f-4030-a91a-e996f7fc13f8,Master of Laws (by Research),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,6d803bc7-c816-4a43-8096-d8908c9f5758,Bachelor of Media/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,6d93ba6f-9c26-460b-aeb4-dba419f7b118,Doctor of Information Technology,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Flinders University,6e2dae69-bfb4-4dc2-9991-e7b605be0df0,Master of Science (Medicine),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,6e811826-e712-4014-8974-b8f5384cae10,Master of Actuarial Studies,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,6f01982a-a711-4417-8bb3-97427e38c0f5,Bachelor of Medicinal Chemistry (Honours)/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,6f6443cb-3c57-4462-b3c3-346af3c9d2a0,Bachelor of Arts and Social Sciences (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,6fbe6d90-038d-4e04-827d-9006adddf57a,Graduate Diploma in Sport Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,The University of Notre Dame Australia,6fc42c0e-b514-4fbc-b977-42e8111ca69f,Master of Religious Education (Thesis),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,707627d3-c947-4e72-b254-336f56f0e131,Master of Applied Linguistics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,70a68602-5d7d-43cf-993a-a68189492905,Doctor of Veterinary Medical Science,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,70ad50e9-e1dd-4e8a-8c28-52b9fa5db25c,Bachelor of Food Science and Nutrition,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Victoria University,70c45a66-c4f5-4cab-9b2e-dedc7779faac,Master of Applied Psychology (Clinical Psychology),intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Flinders University,70d148ac-530b-4511-8c10-0560c3fbdb4f,Doctor of Philosophy (Medicine),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),7123914e-7773-4d14-bea8-17beea1eed41,Doctor of Philosophy - Business and Economics,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,714fa224-6b1e-4786-90b5-4c455010555e,Master of Science (Information Technology),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,71a504de-1f63-4873-8fdf-0dc77d809df4,Graduate Diploma of Mining Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,71bbd338-2eb8-41cf-808d-18a31e14cf07,Doctor of Philosophy (Mathematics/Statistics),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),71f46ce3-d400-4704-a1e3-63376104e11c,Master of Architecture / Master of Property,description,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,727763d9-6e7f-4ee0-b95d-4a2afc1876c0,Master of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,72867f08-5faf-4125-84ef-220cb84deae1,Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,The University of Melbourne (UniMelb),72974652-166b-4d2c-bc5a-ccf05cb5703d,Doctor of Education,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,730086a7-eecd-4a46-803f-fb214f107636,Master of Teaching (Birth to 5),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,733e315a-7693-4a6b-853c-56b31c84942e,Master of Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,7375150e-c2d5-4bad-95a5-7710d3fc9252,Doctor of Philosophy - Level 3,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,7375150e-c2d5-4bad-95a5-7710d3fc9252,Doctor of Philosophy - Level 3,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Flinders University,73da108d-5268-4f4a-8d75-4fbc513315a3,Bachelor of Psychological Studies (Graduate Entry),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,73daceba-da86-43a2-89e0-eff5a759a65e,Bachelor of Commerce (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of Canberra,73e6c865-5006-4c5f-a342-197d349f446f,Doctor of Philosophy 254LC,english_requirements,Admitted,2026-11-30,2026-12-05,0e1532b8-de30-4761-87fe-460684608633
+AU,UTS College,7452b3a3-8718-4d5d-a2c4-dd74b13ba2cd,UTS College Cambridge International AS and A Levels program,scholarships,Admitted,2026-11-30,2026-12-05,83dea26c-1906-4505-bade-4b2472f6827c
+AU,UNSW Sydney,745d837b-5894-4601-8b81-94329f24bd93,Bachelor of Commerce/Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Notre Dame Australia,746b1fff-ceab-4225-943f-3f800baed18d,Doctor of Philosophy,english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,74a67b59-34e3-427d-9df6-19255f2b4baf,Bachelor of Fine Arts/Bachelor of Media,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,74bfae52-e951-440a-88a7-4694d7ec57f6,Bachelor of Commerce/Bachelor of Design,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of Technology Sydney (UTS),75044bfc-5caa-470d-9929-e79b67588098,Graduate Diploma in Construction Management,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,UNSW Sydney,752037ab-386f-4715-932e-15b06dcfdf7e,Master of Public Relations and Advertising,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,7612fbfd-a1fe-439a-9fde-45de1823d61f,Master of Counselling (Behavioural Health),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,78f32fc8-88e9-4e24-8b3a-e1a7fce555c4,Graduate Certificate in Health Data Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,79d5c475-b3cb-4d01-9753-e1581bf9e7da,Master of Marine Science and Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,7ab2be4d-2439-4083-bdd8-fbdef362cf97,Doctor of Philosophy - Level 4,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,7ab2be4d-2439-4083-bdd8-fbdef362cf97,Doctor of Philosophy - Level 4,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,7ae45e09-38a3-41fb-8ceb-425d030294c5,Master of Criminology (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,7bab943d-6ca6-49d2-b813-500f2ca3fdea,Bachelor of Advanced Computer Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,7be5d00b-d35e-41b7-be01-384e9cc42783,Graduate Diploma in Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,7cf958c9-c317-4a77-868c-3ba802174d1d,Master of City Planning/Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,TAFE International Western Australia,7d7eaca0-916b-4b1e-abba-a974a60c73e7,Certificate III in Early Childhood Education and Care,campus_locality,Admitted,2026-11-30,2026-12-05,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,TAFE International Western Australia,7d7eaca0-916b-4b1e-abba-a974a60c73e7,Certificate III in Early Childhood Education and Care,destination_city_stats,Admitted,2026-11-30,2026-12-05,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,Victoria University,7d9adb50-744a-4dcb-8a09-3933528ffaf6,Master of Research,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,7e34472b-498d-4f04-8a21-972ca1524a42,Bachelor of Computational Design (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,7e577973-fc00-4989-b3ee-eb29cabb1d4c,Master of Philosophy (Medical Science),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,7eb95c94-4a79-4e5c-aea0-92b82cb1ec26,Graduate Certificate in Taxation,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,7ecb96be-1781-4137-aba9-1475f5a89682,Graduate Diploma in City Planning,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,7ecf839b-a1c0-471b-9bbc-6f9552b0290b,Master of Education,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Victoria University,7f16fc42-3327-40f0-ad54-9a87b2483cab,Certificate III in Commercial Cookery,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,The University of Melbourne (UniMelb),7f3060c0-49d6-42e7-b34d-9c37afbf3f27,Bachelor of Agriculture,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Bond University Limited,7f389dc6-d79b-4eea-85df-045a0145a36b,Master of Business,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,7f7cface-8f1a-46d3-8a63-fd97cd48b6ed,Master of Simulation and Immersive Technologies,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,7fb47e36-b61d-44ee-8497-47cda6382704,Master of Project Innovation,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,7fda27cf-8df5-474d-a90a-3777aadfe762,Bachelor of Science (Advanced Mathematics) (Honours)/Bachelor of Engineering (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,80005f56-c46b-4133-8cfb-60f8beadcfa4,Master of Finance/Master of Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,805e6e0b-cb65-4e75-ac46-25202c9bfba3,Master of Teaching (Primary),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,80adbfb7-ca5b-4114-990d-93e0bb051590,Doctor of Philosophy - Management and Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,80adbfb7-ca5b-4114-990d-93e0bb051590,Doctor of Philosophy - Management and Commerce,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Flinders University,80fa1dbd-6115-4b4a-bb72-92933cd30be2,Bachelor of Speech Pathology (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,811083ae-8e64-4989-895f-d9ccc1069aca,Graduate Certificate in Computing,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,8261777d-f5d2-46d2-a4ab-a3c6b31d9712,Master of Philosophy - Level 2,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,8261777d-f5d2-46d2-a4ab-a3c6b31d9712,Master of Philosophy - Level 2,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,83e33ab8-c018-478c-b3d6-1ba1a169cc4c,Master of Information Technology / Master of Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,842b40f7-4962-46bb-aeaf-9341f4d6e158,Doctor of Physiotherapy,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,The University of Melbourne (UniMelb),844476a5-5c02-4029-b099-988e0020ccb9,Doctor of Philosophy - Indigenous Knowledge,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,847b8fc8-81ee-44b7-8c17-01a244b4b5d3,Master of Information Technology,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Notre Dame Australia,84f5827c-7ef2-488d-8cec-831f13d5b6c4,Master of Science (Arts & Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,85aab400-2bbb-4b62-b88e-2357c5c32048,Bachelor of Economics /Bachelor of Science (Advanced Mathematics) (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,86550be4-46c9-4cba-a8ee-9b96ce2a10c4,Graduate Diploma in Translation and Interpreting,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,869fe374-b2c4-44f9-9aaf-4919783d416d,Master of Professional Accounting (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,86ad47b3-2a70-4118-bcfc-d47aecefc02a,Master of City Planning,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,86ca1fc0-f951-4569-87ee-b158e69308c7,Master of Communication (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,86cccbbf-8970-4e4b-a376-ec12133a3b36,Master of Science by Research (Health Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,875dac76-f9f8-483c-b734-1e6a77fdae05,Graduate Certificate in Animation and Visual Effects,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Central Queensland University,87dff843-c2f4-43e6-84a4-fd1c77549acd,Graduate Certificate in Project Management,description,Admitted,2026-11-30,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Victoria University,885d1fbb-7b09-4b34-81d5-cc332d2751f1,Graduate Diploma in Business,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Victoria University,8891bef6-231f-4ba0-b49b-7bd15fc7c20c,Diploma of Early Childhood Education and Care,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,889caa5c-ff60-46e6-aae2-840708ead331,Bachelor of Music (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,88cb5132-ceb3-48d3-8152-c6ab1c9707ba,Bachelor of Information Systems,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,8a0681b1-44a9-4658-bf25-efe413828e34,Bachelor of Information Systems / Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,8a30432f-c065-4d1e-99e3-743cde64c7c7,Doctor of Legal Science (Research),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,8b875cbc-9840-4574-bf4b-5756bfbc0b0c,Diploma of University Studies,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,8b8df9f6-4bd9-4c11-ad5b-1cc7633746b7,Graduate Certificate in Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,8bd6b34f-854b-43ff-8177-a077610f7a65,Master of Financial Analysis,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,8be691fa-6d15-4784-b53d-447725e9b65c,Certificate III in Early Childhood Education and Care,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,8be793d1-eb5b-4c31-a1d4-d51660f4a95f,Master of Public Relations and Advertising/Master of Design,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,8c669883-7d97-40ca-8a33-0d8af0d07ac1,Bachelor of Science/Bachelor of Social Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,8c7f07a1-b7dd-4047-925e-5bfd88251011,Graduate Certificate in Translation and Interpreting,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),8c91c37e-488b-4021-ada0-db9cd013ce78,Bachelor of Music (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,University of Technology Sydney (UTS),8cb41868-16d9-4924-ad9c-bdcbd7a8197f,Diploma in Information Technology in Professional Practice,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Flinders University,8cddc63d-4bd9-449d-888d-13295aa62b87,Master of Disability Practice and Leadership (Developmental Education),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,8d072707-3928-45c3-a272-b0af9ce0bef7,Bachelor of Computer Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,8d38adde-0259-480a-960d-0ed833866c3e,Master of Midwifery,description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,University of Technology Sydney (UTS),8e92e3fa-c846-476a-b652-38ba527e5177,Bachelor of Information Technology Diploma in Information Technology Professional Practice,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,UNSW Sydney,8f2b8933-c1d3-4376-b0c8-2305032a6729,Bachelor of Fine Arts/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,8f4e1812-7f01-4522-9084-59811a2b676a,Master of Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Education Queensland International,907e3f7e-8ac7-427c-8772-a2e2f79261e6,International Baccalaureate Diploma Program (Years 11-12),campus_locality,Admitted,2026-12-03,2026-12-05,f86e16aa-60b6-44af-ae20-7ff72bdb80bd
+AU,Education Queensland International,907e3f7e-8ac7-427c-8772-a2e2f79261e6,International Baccalaureate Diploma Program (Years 11-12),destination_city_stats,Admitted,2026-12-03,2026-12-05,f86e16aa-60b6-44af-ae20-7ff72bdb80bd
+AU,UNSW Sydney,9134ae09-2dec-4b1f-b6e0-0ef7a904a96f,Master of Property Development,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,9169c2c4-1a79-480c-8d1b-49848b76cc51,Graduate Diploma in Food Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Sydney,91eae026-112a-473f-ab60-c0a529d7e942,Graduate Certificate in Medicine (Sexual and Reproductive Health),description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,Bond University Limited,927dd971-1613-4f12-84fb-0a1aa26d98bb,Master of Healthcare Innovations,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,92ddad51-7587-4c18-8873-640c5447e670,Graduate Certificate in Simulation and Immersive Technologies,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Institute of Leadership and Governance Pty Ltd,92fdc460-2245-44b3-8313-fbbb2fcaef28,Diploma of Building and Construction (Building),campus_locality,Admitted,2026-11-30,2026-12-05,0350a617-9748-401f-bb6f-139a05d84cca
+AU,Institute of Leadership and Governance Pty Ltd,92fdc460-2245-44b3-8313-fbbb2fcaef28,Diploma of Building and Construction (Building),destination_city_stats,Admitted,2026-11-30,2026-12-05,0350a617-9748-401f-bb6f-139a05d84cca
+AU,Flinders University,93be734f-b54f-46f3-ab6f-2cf20fa93642,Master of Teaching (Early Childhood),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Federation University Australia,93cf7901-186f-4dc2-b42d-4613a685916f,Diploma of Health (Higher Education),description,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,Flinders University,94478639-cdc6-4b52-9521-3b3f8c70bdf3,Master of Business (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,9465d419-d7dc-4cf2-8069-73c76c00e34a,Graduate Diploma in Construction Practice,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,946c83dc-7e01-444c-9e68-8e1383eec428,Bachelor of Fine Arts/Bachelor of Engineering (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University (Sydney and Brisbane),951226f5-e4f1-4ff5-a8d2-b5a7b5b7b2ee,Graduate Certificate in Artificial Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,University of Technology Sydney (UTS),962176a3-7d7f-4911-b37d-0525c0b7a60c,Bachelor of Engineering (Honours),intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Victoria University,9638eda3-f28d-4195-a615-41de997489c5,Bachelor of Youth Work,description,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Murdoch University,966dc007-bc9f-4ce9-ba3d-6056c36668df,Master of Science in Information Technology,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Flinders University,9694a646-7bf7-4a9c-bb22-ba5de38e6b61,Bachelor of Health Sciences / Master of Occupational Therapy,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,977d568f-21c9-457f-8227-ccdd955bcddf,Doctor of Philosophy (Law),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Envirotech Education,97a22ee4-dc16-4be6-a2d9-8800004ddc58,Certificate III in Information Technology,campus_locality,Admitted,2026-12-03,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,97a22ee4-dc16-4be6-a2d9-8800004ddc58,Certificate III in Information Technology,destination_city_stats,Admitted,2026-12-03,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Victoria University,97d463d4-928d-4ec3-9112-5b1a4a56938b,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,97e935c3-bc59-49f6-b2f1-7e846dad42fc,Master of Sport Management / Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,984eb59e-19fe-458b-805a-8c38241e3323,Diploma of Creative Design,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,989f993b-8f82-4b29-9941-8e9bfc229294,Bachelor of Environmental Management/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,98bee07f-d7e9-4d52-94ce-0a8950b328c2,Master of Project Innovation/Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,9943f0a7-286a-4ca0-9692-b7227397e21c,Graduate Diploma in Mathematics and Statistics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Federation University Australia,996f19d8-7f4a-4f82-9f0d-4466b1f626ad,Doctor of Philosophy (Human Movement & Sports Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,UNSW Sydney,99f974c9-9130-4285-8e22-e31773c24c2b,Bachelor of Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,9a3616a3-36e5-4072-b936-1850700ea587,Master of Data Analytics,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,9a48ddf7-7ee8-4d66-94d4-47dfc078e234,Bachelor of Interior Architecture (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,9a600e9a-b802-49c0-bf43-e96b044dc7bc,Graduate Certificate in Supply Chain Management,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,The University of Melbourne (UniMelb),9ac2d4ae-b2d7-4151-b3c0-0a876345e808,Master of Cultural Material Conservation,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Murdoch University,9acce2f6-c6a3-4d78-b007-d9ea1ca3994e,Master of Philosophy - Level 4,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,9adf6f4b-2780-415d-91de-dc7759a764d2,Graduate Certificate in Business,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,9b38d6a7-6e3a-4745-8c57-cc64810ea3d3,Doctor of Philosophy (Science),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,9bc00629-f694-4810-8aaa-fafe61b035b3,Diploma of Legal Studies,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,The University of Melbourne (UniMelb),9bc1901f-8019-47f1-ad2b-2a8367255e0f,Doctor of Philosophy - Law,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Notre Dame Australia,9c0ecda5-a5ff-4d12-9894-6d1773a929e5,Master of Business (Research),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,Bond University Limited,9c78e223-e960-4b34-8ff8-249e813d7810,Master of City Planning (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,9c7ad27d-c23c-4788-9050-371e36e2867b,Master of Public Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Sydney,9d13b045-fdeb-4010-bbe5-1178a7b7e5ea,Bachelor of Project Management,description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,UNSW Sydney,9dc060dc-9a41-4115-916e-b6e85f877bfd,Master of Health Leadership and Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,9e0afee4-484e-42a3-ac98-3b530b410602,Master of Philosophy (Veterinary Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,9e0afee4-484e-42a3-ac98-3b530b410602,Master of Philosophy (Veterinary Sciences),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Flinders University,9eedb853-7e33-4264-8619-338367ef1935,Associate Degree in Medical Science (Laboratory Medicine),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,9efd391c-1e4b-426f-bf45-81d4fda89b1c,Master of Global Health (Extension) /Master of Public Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Notre Dame Australia,9f0385fd-58ac-4490-b494-42f9e00c0ac8,Master of Arts (Research),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,9f9d4f05-7b7c-4b52-9c36-61354cbc3128,Bachelor of Commerce/Bachelor of Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,9fb683e0-dc1c-4158-985f-0248109ffa64,Graduate Certificate of Valuation and Property Development,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,a089278e-ee80-41ca-8630-3113e9e16eef,Master of Environmental Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a0ab16b6-df82-4c1e-8af5-43d558132215,Bachelor of Economics / Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a10a6f65-7545-4208-a85e-9fd40624fe1c,Master of Curating and Cultural Leadership,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,a1e54b29-e8ea-4951-9cb2-e0e4343c0dcd,Doctor of Philosophy (Information Technology),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,a2033829-d371-4be1-bfd0-76f4eca4bb89,Bachelor of Engineering (Honours) (Materials Science and Engineering)/Bachelor of Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Federation University Australia,a217b082-d2ba-4f08-a953-39083a6f8de5,Doctor of Philosophy (VIOSH),english_requirements,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,Murdoch University,a2905a42-05a9-4d12-949c-f92be378969a,Master of Exercise Science (Research),english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,a2905a42-05a9-4d12-949c-f92be378969a,Master of Exercise Science (Research),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,a3077057-0faf-4008-a8c8-1029054bcda9,Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),a313a667-4166-4c35-80aa-ffdfd45e531a,Master of Philosophy - Agricultural Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,a335679d-4827-4ae7-8e5a-2768f9529876,Bachelor of Aviation (Management),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UQ College Limited,a33e4c4e-21bd-4806-afab-085f640b9823,Integrated English,english_requirements,Admitted,2026-11-30,2026-12-05,4d6daad6-d58d-43b3-ad22-9a5571aa4048
+AU,Flinders University,a3f5a9f3-25a6-495c-b63a-dfa3c71a5e6b,Master of Science (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,a4d3badf-fd33-463c-9ccf-64b23e6fe749,Master of Professional Accounting,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a4e78f47-c46f-4b94-b8b7-04276864368d,Bachelor of Arts/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a54ff0fb-a16e-4285-b933-091d447015b0,Bachelor of Psychological Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a5d986ba-2112-41eb-b581-7dff392e1420,Juris Doctor,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a619e614-8b7c-4a5d-9946-d33935e88be3,Master of Philosophy Arts and Social Sciences,description,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,a6ded2ae-add4-40d0-ab4c-81c482651a6d,Master of Data Science and Decisions,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,a6e757bb-c33b-46b0-bd0c-19eeebcf1d61,Master of Artificial Intelligence,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,University of the Sunshine Coast,a739a885-be2a-4d01-be30-0d6c0588b716,Master of Education by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,Murdoch University,a75a83be-2f69-40e7-80af-371c7335e05b,Bachelor of Information Technology and Business,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Victoria University (Sydney and Brisbane),a79a3963-e74d-4492-9663-f9497f376f65,Graduate Diploma in Business (Enterprise Resource Planning Systems),english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,Adelaide University,a7ce362d-a855-4354-9fcb-be798182d514,Master of Applied Finance,description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Flinders University,a84049cd-3ea1-476c-9390-b4044d49e2b8,Master of Research for Practice,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,a864c143-2406-44c3-a9be-af0861e5c52c,Master of International Hotel and Tourism Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,a871d159-b2b7-490e-9aca-b7e13006ed96,Bachelor of Media,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,a8f767c4-e15b-42f4-92f7-e2c72cf8f013,Diploma Preparation Program,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,a940f900-bfa0-43a8-bba1-1e60c922a699,Master of Business Data Analytics (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,a9476f0a-8a7d-4ddd-97c4-39df75f985ea,Graduate Certificate in Teaching English to Speakers of Other Languages (TESOL),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,a9a0cb7a-cbcf-462c-a1bd-2fb248536daf,Master of City Planning,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,aa888cf7-90b6-45e9-8f81-0a5f78ac1c8c,Bachelor of Architectural Studies (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,aac3b7f7-9883-44a8-a536-cee0592cf78b,Graduate Diploma in Design,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of Technology Sydney (UTS),ab37b074-6040-4b22-9ad5-7cc058c23d9a,"Doctor of Philosophy (Accounting, Business Analytics, Finance, Health Economics, Management and Marketing)",english_requirements,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,The University of Melbourne (UniMelb),ab415d33-2ffc-43fc-bc61-75bfd50e45a4,Master of Philosophy - Veterinary Science,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,ab4780de-d904-4d1e-973a-fe37db47bde5,Bachelor of Fine Arts (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,ac11eee4-f569-447f-9a9f-3b55536ed4dc,Bachelor of Science / Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,ac4aa965-7799-44a1-b19b-7d09a0c8eebd,Master of Valuation and Property Development (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Federation University Australia,ac8a883e-23e4-4b49-bf53-f27ab4de909f,Master of Forensic Cyber Security,official_url,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,UNSW Sydney,ac93494e-7d44-4e7d-a05a-8d35a3bbec76,Master of Design,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Central Queensland University,ad400aa4-95e4-4a1d-b3da-c7e132de38a5,Graduate Diploma of International Business,description,Admitted,2026-11-30,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,ad996066-cd45-488a-a576-02d04359dcb4,Certificate IV in Kitchen Management,campus_locality,Admitted,2026-12-01,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,ad996066-cd45-488a-a576-02d04359dcb4,Certificate IV in Kitchen Management,destination_city_stats,Admitted,2026-12-01,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,The University of Melbourne (UniMelb),adcaba93-3bb3-4939-b166-25cd8d88717a,Doctor of Philosophy - Agricultural Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),ae028385-9a8a-43b1-a299-b47af94ff8f3,Master of Education,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Federation University Australia,ae247d07-a038-4198-a288-302243a97100,Doctor of Philosophy (Visual and Performing Arts),english_requirements,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,UNSW Sydney,ae6e8c52-3a12-4e2a-9802-3966caefc8ff,Master of Public Policy and Governance,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,af4937ce-bedf-410f-a48a-0a6a1e354ba1,Bachelor of Social Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,afa21231-77de-44ec-9858-84cbacf9b041,Master of Public Health/Master of Health Leadership and Management (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,aff81f70-208b-47fd-bf84-dd5473c21b34,Bachelor of Laws/Bachelor of Criminology,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,b1b66df9-87a2-4459-9041-b614dfb560d7,Master of Architecture (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,b1d54ff1-2ab5-4de3-9584-6cde6b5491b4,Bachelor of Computer Science/Bachelor of Fine Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Deakin University (Deakin),b22367c9-cb32-46ef-9dbd-320c00b9fba1,Graduate Certificate of Business Analytics,description,Admitted,2026-11-30,2026-12-05,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Flinders University,b255fac8-cddb-4757-b00f-2789ec2b7d0d,Master of Cognitive Psychology and Educational Practice,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Central Queensland University,b269b262-2588-41fc-a491-df0edb6f0112,Bachelor of Nursing,description,Admitted,2026-11-30,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Bond University Limited,b27d744c-89bf-4db2-bcda-20fc79bf9242,Master of Data Analytics (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University,b2f3a05f-c915-4453-816f-3f45324e66c3,Master of Research,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,UNSW Sydney,b36e6414-9190-4cee-a290-c9a3d3030bea,Master of Global Health (Extension)/Master of Health Leadership and Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),b444c1b8-9820-4cc9-a1b0-cb92beb56be1,Graduate Diploma in Environment,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,b4f368a8-1d1c-4257-a94b-237295cde2f2,Bachelor of Commerce/Bachelor of Science (Advanced Mathematics) (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,b4f53638-212a-4ba5-9474-3431b4c041e3,Master of Science (Nursing),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,b5496ceb-a124-45b0-a1ae-dec335906fac,"Bachelor of Politics, Philosophy and Economics",english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,b55c2ecc-564b-442a-b668-52f7a0fe6887,Master of Statistics - by coursework,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,b582f596-a9e0-4855-a120-df356045d75f,Doctor of Education,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,b59c7a28-6ea9-49fe-bc22-fc954a3c4f20,Graduate Certificate in Data Science and Decisions,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),b631fd3a-f7f9-4416-a095-05f90ea43d3c,Master of Global Indigenous Studies,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,b6803430-8b7f-42ce-b28f-1a9844fe7f7d,Master of Architecture,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,b682d7de-0f4a-4ccf-b41b-1555b3c3559c,Bachelor of Science / Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,b6b86a62-0408-4f06-b48c-b02f08f57069,Master of Global Health (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,b6c418bc-bc8d-4fce-9794-25c95fe2cede,Master of Food Science (Industry Practice and Innovation),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,b7f9e6dc-2175-4843-a679-0633fce5ee2b,Master of Actuarial Practice,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,b80ac619-21f0-4e4c-8aeb-807518a50921,Graduate Diploma of Engineering Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,b8d337a0-999a-4bc8-acb4-a15af6d27a68,Bachelor of Social Work (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,b909a842-d5f1-4097-9fd2-674d4a11fc38,Master Global Health/Master of Health Leadership Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,b9156a3a-752d-4438-8f1b-b3fb78330702,Doctor of Philosophy (Public Health),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Notre Dame Australia,b916e61b-70b5-4cbb-854e-d249eb519284,Master of Philosophy (Education),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,b91fadbf-fa61-4ba6-88d0-ce624ac53b17,Bachelor of Economics /Bachelor of Advanced Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Envirotech Education,b99424c4-412d-40a9-9816-040219197dcc,Certificate III in Conservation and Ecosystem Management,campus_locality,Admitted,2026-12-01,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,b99424c4-412d-40a9-9816-040219197dcc,Certificate III in Conservation and Ecosystem Management,destination_city_stats,Admitted,2026-12-01,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,University of Technology Sydney (UTS),b9f9f618-80db-4a11-b14b-a760c68e3c46,Graduate Diploma in Teaching,intake_dates,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Bond University Limited,ba0dafb6-9b27-4da5-981d-ba3b7402d245,Graduate Certificate in Construction Practice,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Adelaide University,ba64787f-8396-4e92-bf8f-8ed81bc49d05,Master of Philosophy (Medical Science),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,The University of Melbourne (UniMelb),bb95a1dc-beb5-4466-b807-ef672feec49c,Graduate Diploma in Sports Law,description,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,bbdf288b-398d-4cfc-953f-c87226093d6f,Master of International Business,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,bbf98371-cce7-4517-a768-5f71563013eb,Master of Business Administration (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,bc15f876-b0e4-4735-8856-e4b2c86b4c90,Master of Public Health/Master of Health Leadership Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Australian National Airline College,bc7986f2-abad-4727-967e-e0c27c5372a0,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),campus_locality,Admitted,2026-12-03,2026-12-05,4b807e12-7654-4f56-beb1-60cf30a3a327
+AU,Australian National Airline College,bc7986f2-abad-4727-967e-e0c27c5372a0,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),destination_city_stats,Admitted,2026-12-03,2026-12-05,4b807e12-7654-4f56-beb1-60cf30a3a327
+AU,Flinders University,be39c709-0f85-417a-81c1-3b7542db6331,Doctor of Philosophy (Humanities),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Central Queensland University,bf078a0e-aa97-4cc9-92cb-2d9a55f85137,Bachelor of Engineering (Honours) and Diploma of Professional Practice (Co-Op Engineering),campus_locality,Admitted,2026-12-03,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,bf078a0e-aa97-4cc9-92cb-2d9a55f85137,Bachelor of Engineering (Honours) and Diploma of Professional Practice (Co-Op Engineering),destination_city_stats,Admitted,2026-12-03,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,bf2a3fb1-544f-4aff-af00-58af1afe8173,Graduate Certificate in Management,description,Admitted,2026-11-30,2026-12-05,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,UNSW Sydney,bf8ac6fc-f2a2-41cd-929c-f64f3bea1413,Bachelor of Engineering (Honours)/Bachelor of Surveying,description,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,bf8ac6fc-f2a2-41cd-929c-f64f3bea1413,Bachelor of Engineering (Honours)/Bachelor of Surveying,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,bff88a51-8171-4849-8dbe-c475023d474c,Bachelor of Design (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,c0953767-9bda-47bd-b565-9647a314437e,Doctor of Philosophy - Level 1,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,c0953767-9bda-47bd-b565-9647a314437e,Doctor of Philosophy - Level 1,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Envirotech Education,c0abf1a1-2496-4fc1-9951-7fe95b1b98f9,Advanced Diploma of Hospitality Management,campus_locality,Admitted,2026-12-04,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,c0abf1a1-2496-4fc1-9951-7fe95b1b98f9,Advanced Diploma of Hospitality Management,destination_city_stats,Admitted,2026-12-04,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Bond University Limited,c121d157-f3ed-4cbf-a96d-4e799d76fa01,Doctor of Philosophy,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,c13c4a63-b4f5-422a-85ac-7ab76baa445e,Graduate Certificate in Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,c146e477-8260-4ced-8b56-03e1de9fdc81,Graduate Certificate in City Planning,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,c18349e9-b997-4c85-98b4-c5cf427ee8f8,Bachelor of Advanced Science (Honours)/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,c3533ff3-5272-4964-a546-975d4223bf2d,Master of Valuation and Property Development / Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,University of the Sunshine Coast,c3564f0c-66d9-4eea-a8d1-be1b732f6f0b,Postgraduate Qualifying Pathway,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,UNSW Sydney,c36c2149-fee5-4203-a1ba-8ccf2667d09b,Graduate Diploma in Global Health,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,c4360498-b566-4450-8e73-e812e558308c,Bachelor of Business (Honours),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,c454582d-1d41-42ba-99e5-4ea7606d7a85,Bachelor of Actuarial Studies/Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,c5216ea0-5a2c-4480-9dba-7005c4ffce95,Master of Construction Project Management/Property and Development,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,c57b3725-786b-43a0-a8ec-ac5bc2c6e621,Graduate Diploma in Education,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Envirotech Education,c58cb543-f21f-4d69-9486-0c6084155393,Certificate IV in Conservation and Ecosystem Management,campus_locality,Admitted,2026-12-03,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,c58cb543-f21f-4d69-9486-0c6084155393,Certificate IV in Conservation and Ecosystem Management,destination_city_stats,Admitted,2026-12-03,2026-12-05,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,UNSW Sydney,c5fe886c-a705-41e1-ab49-8165de7c06c3,Bachelor of Commerce (all specialisations),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,c67104d4-28db-49a8-9ddf-c561896ccaeb,Master of International Relations,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University,c71e1c8c-4ff2-4fae-8725-458a7960af62,Certificate IV in Kitchen Management,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,c77fdab0-8fac-4c89-a77b-11424b5b02cc,Graduate Diploma in Healthcare Innovations,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,University of Canberra,c7fcca3c-c85b-44b1-9761-111d54cda167,Master of Research,english_requirements,Admitted,2026-11-30,2026-12-05,0e1532b8-de30-4761-87fe-460684608633
+AU,University of Canberra,c8a1335f-46ed-469a-9e66-17e07c1c9f01,Doctor of Philosophy 254HC,english_requirements,Admitted,2026-11-30,2026-12-05,0e1532b8-de30-4761-87fe-460684608633
+AU,Flinders University,c9629581-5da4-4163-a221-c4543435127a,Master of Teaching (Secondary),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,c9954180-fdcb-41b5-b979-ae0ae2c000a7,Diploma in Business Studies,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Alana Kaye College,c9d89fbc-ed88-41b7-a66f-92d9be09cd43,Advanced Diploma of Community Sector Management,campus_locality,Admitted,2026-12-03,2026-12-05,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,Alana Kaye College,c9d89fbc-ed88-41b7-a66f-92d9be09cd43,Advanced Diploma of Community Sector Management,destination_city_stats,Admitted,2026-12-03,2026-12-05,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,UNSW Sydney,c9fa8c26-e995-49be-8ecf-95204724dfc3,Bachelor of Commerce (International),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,caa54e3e-a8d4-41fb-a755-a0ceee86c2e8,Graduate Certificate in Food Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,cbd8a0d2-a54a-4f19-8475-5aff76ae1da6,Master of Business Administration / Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University (Sydney and Brisbane),cbeeed9e-042f-45fc-8199-6dd566076d40,Graduate Diploma in Business,english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,UNSW Sydney,cc22666e-c855-4dfb-a7b4-8bcd6714ec55,Graduate Diploma in Mine Ventilation,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Adelaide University,cd17d424-7cbb-43ab-8a9e-114c1c7a93cb,Master of Research (Mechanical and Manufacturing Engineering),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,UNSW Sydney,cd89238d-6f35-4c4c-9b82-edd0f5d70712,Bachelor of Science (Advanced Mathematics) (Honours)/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,cd9ac976-38e8-4c12-8c3e-1d2596458b90,Bachelor of Actuarial Studies,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Melbourne (UniMelb),cf2ecf8d-1218-41e6-a33a-f37be0c9bc0a,Doctor of Philosophy - Education,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,cf75c4de-781a-4ccc-bfeb-96d7921629f4,Graduate Certificate in Mining Engineering,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,cfc791c8-fe3a-4c86-b74c-14f5a93f2670,Graduate Certificate in Economics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,cff20907-7351-4b31-a1c4-2457f24f2ad7,"Doctor of Philosophy - Agriculture, Environmental and Related Studies",english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,cff20907-7351-4b31-a1c4-2457f24f2ad7,"Doctor of Philosophy - Agriculture, Environmental and Related Studies",intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,The University of Notre Dame Australia,d043112f-fe1c-4d87-80ed-ae059cd4c78e,Master of Philosophy (Business),english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,UNSW Sydney,d06e5e44-a29e-4da1-999e-bbedc24d8d95,Bachelor of Commerce (All Majors) / Bachelor of Laws,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d095d2bf-60ee-4298-aef0-51af96f5aa4c,Master of Global Health/Master of Public Health (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,d10f724e-3327-471f-975c-168b5656cc0c,Master of Philosophy - Natural and Physical Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,d10f724e-3327-471f-975c-168b5656cc0c,Master of Philosophy - Natural and Physical Sciences,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,d12ce8ce-47d1-4e2b-932e-3e43b941e61e,Bachelor of Industrial Design (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,d173dba8-4de5-41a0-a10d-a46cfd457347,Diploma of Built Environment,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,d1ae1ed2-6aa7-4114-99af-0513f7e27fdc,Master of Finance,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d1e9aa64-c610-482e-8dea-6d8d0eea0298,Master of Infectious Diseases Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d2893fa2-bf9e-49e3-a869-09af8a5df845,Master of Science - Health Data Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,d28a2939-177e-4760-a36e-e2ccf8b894bc,Master of Business (Industrial Relations/Human Resource Management),english_requirements,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Flinders University,d2d677be-7661-4a6c-ab46-b036a15fe8e5,Master of Laws (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Sydney,d32902da-18cd-4e2f-8bc2-5dd1db603353,Graduate Diploma in Music (Performance),description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,UNSW Sydney,d35770c8-5689-426a-98aa-491de26f0917,Master of Engineering Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d3a4ef67-c800-411a-9f79-f469a4f91684,Bachelor of Media/Bachelor of Social Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d3d6dc90-2a85-4ed9-8c37-240baf791dfd,Bachelor of Commerce/Bachelor of Media,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d4308b93-7fa0-4eea-9bca-0fb878e847af,Combined Master of Arts and Social Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,d4d87f21-b40e-4623-8589-6cd8197b725d,Bachelor of Medicinal Chemistry (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of Wollongong,d50c0d68-658a-454b-95a9-b3b08b8aae87,Bachelor of Psychological Science - Bachelor of Laws,description,Admitted,2026-11-30,2026-12-05,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,UNSW Sydney,d584e2dd-2217-49a5-ac68-1d8a1de1dbc0,Master of Construction Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,d65b7648-8fd9-4d1e-895a-e7603b3cac47,Master of Wellbeing and Positive Mental Health in Education [1.5 years],english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),d66204ea-a445-4aa5-8679-90a5db4fe193,"Master of Philosophy - Architecture, Building and Planning",english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,d668cca4-ed81-433e-992b-438efe86072d,Graduate Certificate in Mathematics and Statistics,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,d678a7f9-42a7-4aee-a1ba-4d6e100305d5,Graduate Diploma in Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,RMIT University (RMIT),d6bc33a6-47c3-4f37-b0ac-1e0dfc11be39,Bachelor of Food Technology and Nutrition/Bachelor of Business,description,Admitted,2026-11-30,2026-12-05,8e1adb6c-e069-43db-9584-bd054255e702
+AU,UNSW Sydney,d732015e-9422-4f31-8f46-11d14989bd94,Bachelor of Medical Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,d7dd9b51-499d-4cd3-b9e9-b2637522e3b0,Doctor of Philosophy (Veterinary Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,d7dd9b51-499d-4cd3-b9e9-b2637522e3b0,Doctor of Philosophy (Veterinary Sciences),intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,RMIT University (RMIT),d85f0ab7-959a-4f8f-87fc-d2386d888522,Master of Science (Medical Science),description,Admitted,2026-11-30,2026-12-05,8e1adb6c-e069-43db-9584-bd054255e702
+AU,Bond University Limited,d8619c5c-b888-4ade-88ab-051ea73e5806,Master of Criminology,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,d88d6f25-a16d-4972-99e9-1c0b8ad8b91c,Master of Teaching (Primary),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,University of the Sunshine Coast,d890e226-f8f3-4b30-9476-0c9dee6d207a,Master of Philosophy,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,University of Canberra,d9de657d-e8d3-49de-a607-2bc4098c8cd8,Master of Education (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0e1532b8-de30-4761-87fe-460684608633
+AU,UNSW Sydney,da417685-bba9-46fa-a0d4-2ef99e5bea75,Bachelor of Advanced Science (Honours)/Bachelor of Engineering (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,daa49596-846e-40cd-9815-424f992b2eaa,Doctor of Philosophy - Creative Arts,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,daa49596-846e-40cd-9815-424f992b2eaa,Doctor of Philosophy - Creative Arts,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,dca42a05-c7bb-464a-85ee-a104b16cae65,Diploma of Health Sciences,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,dd95d271-a084-487a-8877-df72d5ca477c,Graduate Certificate of Environmental Management,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,dda70128-a252-49a3-85f1-705052d50203,Bachelor of Economics/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,de58090e-ca45-46a1-9c02-48e1fb54dd81,Doctor of Philosophy (Social Sciences),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,de5f4402-6a81-4e53-85da-2207317efda2,Graduate Certificate in Cultural Leadership,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,de83f5d7-a793-449e-9bbd-130e7d07e05b,Bachelor of Paramedicine (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),dec81cf4-b5a6-40a1-916f-7f49ae93d191,Master of Economics,english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,defaecd6-c2bf-4fef-858b-795112c4c9e8,Master of Health Leadership and Management/Master of Infectious Disease Intelligence (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,dfb04140-9f81-405d-8258-7a36c00d574a,Master of Arts (Coursework),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,e07abf87-195a-4497-8dfc-7d5805435e47,Bachelor of Actuarial Studies (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e0bc9de5-b07e-49c0-85e2-34ff7a8f824f,Master of International Relations,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e10a73ab-cf31-4ecc-a7d1-73f81751ba33,Bachelor of Advanced Science (Honours)/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,e1760367-ed5f-4292-93ab-644b37f73692,Master of Science (Public Health),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Murdoch University,e1f9bdf4-4a39-4560-a12b-6c16afbb969d,Graduate Certificate in Food Science,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Federation University Australia,e26ccc87-2c46-4ad3-9eae-5412962918dd,Doctor of Philosophy (Nursing),english_requirements,Admitted,2026-11-30,2026-12-05,9cc8ef21-52ec-4c18-849a-598ba1072459
+AU,UNSW Sydney,e2e0e5b5-bc9a-4eb3-b792-0cb5ffe6d83d,Graduate Diploma in Animation and Visual Effects,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e2f45dd6-f946-4e57-bac4-6abc80705c06,Bachelor of Actuarial Studies / Bachelor of Science (Computer Science),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e384f69b-5904-45af-ab09-95522681b8cb,Bachelor of Data Science and Decisions,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,e467b13d-e32c-4043-8ea0-118dae2b603d,Master of Leadership in Education,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,e497618e-3843-46c2-ac61-86f243120f9d,Master of Health Leadership & Management (Extension),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e5209391-35da-4a57-8520-0357acf95aba,Graduate Certificate in City Planning,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of the Sunshine Coast,e56ba96a-0db2-4765-a75f-876b68201f5e,Doctor of Philosophy,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,UNSW Sydney,e5a389f4-5a94-40e2-a438-5994fb824d3c,Bachelor of Economics / Bachelor of Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e5e5619d-9a40-4875-91c4-f8a860ae0cac,Bachelor of Engineering (Honours)/Bachelor of Arts,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,e66ff1b9-9156-4205-abed-684d657c859d,Bachelor of Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,The University of Notre Dame Australia,e84f8c52-7ff3-49b8-b000-7059c2b727b3,Doctor of Education,english_requirements,Admitted,2026-11-30,2026-12-05,dce54a01-39c1-4bdf-877d-b67da3afc81e
+AU,Flinders University,e8822056-3744-4c6e-ae9f-0f5180095901,Master of Teaching English to Speakers of Other Languages (TESOL),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,e97fcc8f-8674-4399-b272-b29c129e2246,Master of International Hotel and Tourism Management (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,e9c8a492-c49d-4a0e-bc24-df9bdd95931f,Bachelor of Advanced Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,e9e3dd12-c6f4-423e-8a7b-e35d1d6f7c27,Master of Arts (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Victoria University (Sydney and Brisbane),eb748286-79fb-4bb2-b2d2-eec439456383,Graduate Diploma in Cyber Security,english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,UNSW Sydney,eb7b2603-da62-4aca-b17f-9e5682c3e9f1,Bachelor of Landscape Architecture (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,ecd017f9-4736-416d-90c1-64c73b6bb512,Graduate Diploma in City Planning,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,ece27016-5877-4523-98d8-afdb92503f22,Bachelor of Science - Computer Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,edd7821d-b8df-4336-a6da-4b1c831c2bc3,Graduate Certificate in Infectious Diseases Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Alana Kaye College,ee01cb35-7e90-43fe-a76d-1bbe359ae5fd,Certificate IV in Ageing Support,campus_locality,Admitted,2026-11-30,2026-12-05,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,Alana Kaye College,ee01cb35-7e90-43fe-a76d-1bbe359ae5fd,Certificate IV in Ageing Support,destination_city_stats,Admitted,2026-11-30,2026-12-05,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,Victoria University (Sydney and Brisbane),ee1e70d6-2e51-4171-a122-c0afb8606e03,Graduate Certificate in Cyber Security,english_requirements,Admitted,2026-11-30,2026-12-05,0f5373c8-d724-4303-9267-739530a5ce53
+AU,UNSW Sydney,ee395e46-d03e-4970-a30b-4e6aec7652cc,Master of Business Administration,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,ee43fbf3-9247-4f53-aea0-56631fb93737,Master of Materials Technology,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,ee80d365-63ab-4af7-acf3-62a09e7a6bc7,Bachelor of Engineering (Honours)/Bachelor of Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,f0514e2a-7ab0-4f55-adb3-ed0f21c12f6b,Graduate Diploma in Health Data Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,f06fa291-7966-41bb-b2b5-954d866e0fed,Bachelor Human Nutrition/Bachelor Exercise Science,english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,f084d501-f27e-40e3-ab99-93ad6c5f4978,Graduate Diploma in Social Impact,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Flinders University,f0e7c079-b5c8-4dd6-a480-ee1ab5068212,Master of Advanced Practice (Health Leadership and Innovation),official_url,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Murdoch University,f112ad82-e1a3-4fce-9a09-d5577366559c,Research Masters with Training,english_requirements,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,f112ad82-e1a3-4fce-9a09-d5577366559c,Research Masters with Training,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Murdoch University,f14fc8dc-d18e-4371-af22-de12c8a8f3e1,Bachelor of Agricultural Science,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,f1d8b446-40f0-4e99-841f-1b35cbc8b1f6,Graduate Diploma in Cultural Leadership,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,f268d0a6-d1cc-4635-8a62-f43423e50b19,Master of Science (Extension) - Health Data Science,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Murdoch University,f2ac618d-fb10-45d2-8aab-34e2c7e127ed,Master of Business Administration and Master of Health Care Management,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,Bond University Limited,f327cc8b-30e9-47b7-996a-1b46edca6750,Master of International Relations / Master of Project Management,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,UNSW Sydney,f3f29d43-655b-43c0-9ddf-b9c23ceaca21,Bachelor of Architectural Studies,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of the Sunshine Coast,f453bdfa-631a-47e7-8d87-4ed88e8dbbee,Master of Business by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,UNSW Sydney,f48e6cfa-c421-425d-a2a1-e739ecfd3b56,Bachelor of Actuarial Studies/Bachelor of Commerce,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,f4e78f41-8597-4ff1-bbbd-e80309b6af72,Master of Valuation and Property Development,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Victoria University,f4fb0a52-a17a-4c33-a7d5-b9734ddd27a4,Master of Applied Research,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,University of the Sunshine Coast,f52caafa-48f9-494d-ac6c-acb58d94eaa7,Master of Regional Planning by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,Bond University Limited,f5baa817-87a6-4f2d-a57f-a02b9e9dd90a,Graduate Certificate in International Relations,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Murdoch University,f5dd8aca-1933-46e8-9f57-9bf2e7c6e2cb,Bachelor of Laboratory Medicine,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,UNSW Sydney,f67fdd38-8511-48ae-bdd6-8364db930912,Bachelor of Commerce /Bachelor of Advanced Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of the Sunshine Coast,f6880a38-ee20-4d42-ad1b-608c81953db2,Master of Climate Change Adaptation by Research,english_requirements,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,Adelaide University,f6ada0e8-1a9a-4f1a-a7d5-699add826b08,Master of Philosophy (Dentistry),english_requirements,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,University of Canberra,f7471f05-c7bc-4356-b832-d1e09564f1e3,Master of Applied Arts and Humanities (Research),english_requirements,Admitted,2026-11-30,2026-12-05,0e1532b8-de30-4761-87fe-460684608633
+AU,The University of Melbourne (UniMelb),f7870e48-8c3d-4b16-a4cb-823c8e29eb3f,Bachelor of Biomedicine (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Victoria University,f7a97e6d-0101-40c1-b901-b1240a4c4202,Diploma of Hospitality Management,intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,The University of Melbourne (UniMelb),f7ca6568-4aa4-4519-80ac-bda83ee282d7,Master of Industrial Research (Chemistry),english_requirements,Admitted,2026-11-30,2026-12-05,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,f7cdea09-b2ce-4183-9f3d-e907d11f33be,Bachelor of Aviation (Flying),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,f7f80c19-e8d4-4a5e-bea4-ee8df047ca89,Bachelor of Psychological Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Swinburne University of Technology,f8289dfc-c1cd-4d4a-945b-2329c6853c1a,Master of Design (by Research),description,Admitted,2026-11-30,2026-12-05,349da14b-66b1-4c57-9dfd-6f9c36412432
+AU,Bond University Limited,f828ce34-dcb1-44e1-be66-4ff059a89226,Master of Actuarial Science,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Murdoch University,f8380fdc-03ee-4328-9c48-ae01d2419f3e,Doctor of Psychology in Clinical Psychology,intake_dates,Admitted,2026-11-30,2026-12-05,fbe38fea-5f2c-4946-9097-1de27ea0940f
+AU,The University of Sydney,f86f45e1-8b1a-4149-a52b-0cee2ff6aa4d,Doctor of Clinical Dentistry (Oral Surgery),description,Admitted,2026-11-30,2026-12-05,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,Flinders University,f8ff9f56-9f8b-4686-8cdd-99f8a2d5312f,Doctor of Philosophy (Nursing/Midwifery),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,f99c515f-34d9-4593-9326-4be0fd5f2f3b,Master of Global Health (Extension)/Master of Infectious Disease Intelligence,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,fa389a23-32ed-4097-aa8d-272105ec16b0,Master of International Relations (Professional),english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,fa58de6f-b0b4-4244-ab92-4e2eae7d0c70,Bachelor of Psychological Science (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,University of Technology Sydney (UTS),fa994bb5-fe26-4c42-a24a-bc0ebd4c1115,"Doctor of Philosophy (Design, Architecture, Built Environment)",english_requirements,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Adelaide University,faad444e-6b44-464b-b27d-c658e97e68eb,Bachelor of Teaching (Early Childhood Education),description,Admitted,2026-11-30,2026-12-05,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Curtin University,fae89d7f-1a75-464d-88b1-85659a5876c9,Graduate Certificate in Education,description,Admitted,2026-11-30,2026-12-05,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,UNSW Sydney,fafde994-bc28-4038-802a-93f67e75d4a2,Bachelor of Design (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,University of the Sunshine Coast,fb428bb6-1ed5-4a45-8d7c-89eb186ed89d,Bachelor of Laws/Bachelor of Arts,description,Admitted,2026-11-30,2026-12-05,42ea5eb7-d243-4e4d-a780-22858a090377
+AU,Flinders University,fbfae5e5-8709-4100-b81d-cb445e7762fb,Master of Leadership in Education [1.5 years],english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,fc116130-5426-49fa-b486-035dc67a24fa,Doctor of Philosophy (Criminology),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,fc119400-a069-4e03-a275-744260e28c18,Bachelor of Psychology (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Victoria University,fd67c1c4-7f5a-4297-8972-f0fca02c44fc,Diploma of Building and Construction (Building),intake_dates,Admitted,2026-11-30,2026-12-05,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+AU,Bond University Limited,fe39f1e5-c50e-4552-a41f-43c12001afcf,Graduate Certificate in Data Analytics,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Flinders University,fef38507-50cd-49f2-9c0f-bc2b362fb18a,Master of Arts (Criminology),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,ff06a0cc-2910-442e-9aa6-1b83e2df4b82,Master of Arts (Social Science),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,ff323641-d216-4e23-b744-a4a90d1a3703,Bachelor of Engineering (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Bond University Limited,ff410a5d-e4e8-413b-b229-f1b1da500409,Master of Finance,english_requirements,Admitted,2026-11-30,2026-12-05,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,University of Technology Sydney (UTS),ffaa306c-2b44-420d-9d6e-a241ccefe1ce,Master of Arts (Research) (Education),english_requirements,Admitted,2026-11-30,2026-12-05,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Flinders University,ffcb9d38-c61e-4d00-a2ea-d9a496308dca,Bachelor of Education (Honours),english_requirements,Admitted,2026-11-30,2026-12-05,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,UNSW Sydney,ffd7c60a-91c4-41b8-9a3d-811de7c82233,Graduate Certificate in Education,english_requirements,Admitted,2026-11-30,2026-12-05,22657140-1cb0-4fa7-91df-90518ea8b35b
