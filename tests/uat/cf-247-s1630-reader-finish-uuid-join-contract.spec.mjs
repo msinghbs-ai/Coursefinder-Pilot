@@ -1,9 +1,9 @@
 // Guards: CF-247 s1630 (COORD-20261205-096): a reader job's finish and a refused job's receipt read the job's evidence by primary key (uuid join guarded by the canonical uuid pattern), so a finish completes inside the API gateway's 8 s statement time-out however large pipeline.evidence_artifacts grows; the same manifest entries match as before and a malformed one matches nothing
-// CF-247 s1630. supabase/migrations/20261213082200_cf247_s1630_reader_finish_uuid_join.sql
+// CF-247 s1630. supabase/migrations/20261213083500_cf247_s1630_reader_finish_uuid_join.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213082200_cf247_s1630_reader_finish_uuid_join.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213083500_cf247_s1630_reader_finish_uuid_join.sql', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1630/finish-tests.sql', 'utf8')
 const OLD = "join pipeline.evidence_artifacts ev on ev.id::text = e->>'evidence_id' and"
 const NEW = "join pipeline.evidence_artifacts ev on ev.id = (case when e->>'evidence_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (e->>'evidence_id')::uuid end) and"

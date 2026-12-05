@@ -1,4 +1,4 @@
--- CF-247 s1630 executed cases. Runs only inside a rolled-back rehearsal after 20261213082200. Nothing here is kept: the finish of a held job
+-- CF-247 s1630 executed cases. Runs only inside a rolled-back rehearsal after 20261213083500. Nothing here is kept: the finish of a held job
 -- (its state, counts, run row and claim settle) rolls back with the transaction.
 create temp table s1630_t (n int, name text, pass boolean, detail jsonb);
 grant all on s1630_t to service_role;
