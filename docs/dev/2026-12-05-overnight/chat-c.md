@@ -423,3 +423,8 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - Built as validator v8: correction applied (corrects_event, follow_up_of, original_write_event; same row), plus source from the row's own after.
   - Pilot #1978 (head a3fea90c, md5 4de20033). Test 47527704054 and rehearsal 47527618185 passed.
   - Record admin-record-s1661.patch (8603fe2f) on d2e1f04.
+
+### Check-in, 01:30 AEDT 6 Dec
+- COORD-187: (b) approved; migration clash with s1653 at 099500. COORD-188: s1653 live (admitted_subset).
+- #1978 rebased and renumbered to 20261213099700 (head e684ab1a, md5 9af4d54b). Rehearsal 47530463668 and test 47530468395 passed. Record admin-record-s1661.patch rebuilt (64bc881b) on admin main 786a52f.
+- Adelaide v7 qualify_v2 admitted_subset (job 87bfd05e): intakes 339/351 (96.6%) pass the subset rule. The overall fail is 9 fee period disagreements (BUILD item 1, basis-aware compare; C77). No version saved.
