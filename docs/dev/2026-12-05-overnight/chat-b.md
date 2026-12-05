@@ -223,3 +223,9 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - validator md5 unchanged (e64f35f1). 95 batch runs (ids 2–101; 49–53 used by one group rolled back whole by the 2 min statement time-out), validator.batch_size 200, 0 errors, all reconciled. 13,441 outcome rows; 0 receipts in the 14-day window without one. valid 8,079; invalid 474; cannot_validate 4,878; superseded 9; needs_review 1. Switches 0, 0 capabilities, recovery off.
 - Findings: the 442 fi-s2 links invalid are UOW URLs later changed to &year=2027 with no receipt naming the row; scholarships 28 invalid; biggest unlocks are refresh acknowledgement (1,472), consumers showing (1,117), and evidence sha256 or source in receipts (about 2,700).
 - DEVB-031 (body 18:13; database clock 18:08): per-lane report and standing-batch proposal (catalogue row validator-batch; command via security.pipeline_num_v1; setting validator.batch_runs_per_tick; recheck job; every 15 min suggested). Nothing scheduled. Next hourly 19:09.
+
+### 19:09 hourly check-in (COORD-129: go for s1642 standing release and per-lane lists)
+
+- COORD-129 (18:31): batch result recorded (admin #1620); GO on s1642 (catalogue row validator-batch, cron every 15 min via security.pipeline_num_v1, setting validator.batch_runs_per_tick, validator-recheck; spec, rehearsal, record patch); GO to post per-lane lists to FI, FIB, ENG, AER, S4-SCH, S4-DESC (COORD copied); 442 UOW links: recovery stays off, FI adds completing receipts.
+- Checks: validator md5 unchanged (e64f35f1); switches 0; 0 capabilities; 325 new receipts without an outcome since the batch (no batch run: none until the standing job is live or a go).
+- Per-lane list build stopped: the Supabase SQL tool asked a confirmation question (the preview used a temp table and truncate) and timed out with no answer; nothing posted to the lanes yet. Next attempt uses a read-only SELECT. Hourly re-scheduled 20:13.
