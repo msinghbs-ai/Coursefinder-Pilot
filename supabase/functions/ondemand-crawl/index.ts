@@ -13,16 +13,22 @@
 //    that one address, query string kept: a direct read first ($0, robots.txt respected; read "direct_first"), then one Firecrawl scrape (read
 //    "firecrawl", or when the direct read is refused). A redirect to another address or a page in another language (D41) is not stored. The page is
 //    stored like a crawl page (C31: stored before recorded) and recorded at the requested address; the reservation settles at the credits used.
+// 4. v1.3.0 (s1654, S2-Build, 6 Dec 2026; C73, D58): {"action": "map", map_id, provider_id, url, site, include_paths, limit} (from
+//    security.ondemand_site_map_v1) makes one Firecrawl map of the university's own site (POST /v2/map through fcClient, use case course_site_map,
+//    site map and subdomains included) and answers with every address it returned (public.svc_ondemand_site_map_store_v1), which keeps the
+//    university's own addresses, settles the one credit and fills the download plan. A failed or unanswered map is recorded with a fixed code.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { fcClient } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
+import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";  // s1614; s1647 challengeMarker
 
-const VERSION = "ondemand-crawl-v1.2.0";  // v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl
+const VERSION = "ondemand-crawl-v1.3.0";  // v1.3.0 (s1654): action map, the university site map that fills the download plan
+// was v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;  // fixed: Firecrawl API time-out
 const PAGE_FC_TIMEOUT_MS = 45000;  // fixed: API time-out of one Firecrawl page read
+const MAP_FC_TIMEOUT_MS = 60000;  // fixed: API time-out of one Firecrawl site map
 const DIRECT_TIMEOUT_MS = 15000;  // fixed: direct page read time-out
 const ROBOTS_TIMEOUT_MS = 8000;  // fixed: robots.txt read time-out
 const UA = "CourseFinder-Pilot/ondemand-page-1.1";
@@ -110,6 +116,21 @@ async function gzip(s: string) {
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
 }
 
+// s1654 (C73, D58): one Firecrawl map of the university's own site; the database keeps its own addresses and fills the plan
+async function mapSite(c: any, b: any): Promise<Outcome> {
+  const id = String(b.map_id || "");
+  const answer = async (urls: string[], credits: number, error: string | null) => (await c.rpc("svc_ondemand_site_map_store_v1", { p_map: id, p_urls: urls, p_credits: credits, p_error: error })).data;
+  const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
+  if (!fc?.secret) { await answer([], 0, "NO_KEY"); return { ok: false, code: "NO_KEY" } }
+  const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+  const m = await fcx.map({ url: String(b.url), limit: Number(b.limit), sitemap: "include", includeSubdomains: true },
+                          { use_case: "course_site_map", provider_id: b.provider_id ? String(b.provider_id) : null, url: String(b.url) }, { timeoutMs: MAP_FC_TIMEOUT_MS });
+  if (fcFailed(m) || !m.ok) { const code = `FIRECRAWL_MAP_${m.http ?? "NO_ANSWER"}`; await answer([], m.http === null ? 0 : 1, code); return { ok: false, code } }
+  const urls = (m.raw as unknown[]).map((x: any) => (typeof x === "string" ? x : String(x?.url || ""))).filter((u: string) => /^https?:\/\//.test(u));
+  const rec = await answer(urls, 1, null);
+  return { ok: !!rec?.ok, code: rec?.ok ? undefined : String(rec?.code || "STORE_REFUSED"), urls: urls.length, on_site: rec?.on_site ?? 0, planned: rec?.planned ?? 0 };
+}
+
 Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get("x-run-id"), fn: "ondemand-crawl" }));  // s1579 (DR-1): x-run-id first, so a runtime kill (546) joins to its run
   if (req.method !== "POST") return j({ error: "POST_REQUIRED", workerVersion: VERSION }, 405);
   const c = svc();
@@ -121,6 +142,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (!ok) return j({ error: "UNAUTHORISED", workerVersion: VERSION }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
+      if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
       if (b.action !== "start") return j({ error: "UNKNOWN_ACTION", workerVersion: VERSION }, 400);
       const self = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ondemand-crawl`;
       const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
