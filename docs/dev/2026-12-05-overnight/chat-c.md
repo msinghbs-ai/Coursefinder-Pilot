@@ -435,3 +435,9 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - s1662: recheck reads back within validator.consumer_readbacks_per_run and reports deferred.
   - #1981 (head ad8484d1, md5 41eda7ab). Test 47533321093 and rehearsal 47533326527 passed.
   - Record admin-record-s1662.patch (01f0f4de) on ee405e6. No requalification needed (run_v1 is outside the md5).
+
+### Check-in, 02:25 AEDT 6 Dec
+- s1662 live (#1981, migration 100200). run_v1 recheck reads back; qualification still holds; switches 0.
+- Recheck tick: runs 173 to 175 all done (reconciled), 40 validated and 160 deferred each (read-back budget 40). All 120 validated are corrected English receipts (eng_write_policy_faculty 78, eng_write_policy_row 42), now recovered / matches_after_invalid, with checks.correction.
+- COORD-192: Monash v7 and QUT v4 fees activated; daily cycle held behind the 55b5cb89 bursts.
+- Queue: Adelaide v7 waits for basis-aware compare (qualify_v2 md5 still 87062d59). No drafts posted to me.
