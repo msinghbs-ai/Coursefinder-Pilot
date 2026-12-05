@@ -22,7 +22,7 @@ test('a challenge page is one: its title, or a marker on a page with almost no t
 })
 
 test('the edge names what failed and keeps the reason on the crawl; the migration adds the reason function only', () => {
-  expect(F).toContain('const VERSION = "ondemand-crawl-v1.2.0";')
+  expect(F).toMatch(/const VERSION = "ondemand-crawl-v1\.[2-9]\.[0-9]+";/)  // s1654: v1.3.0 keeps the s1647 behaviour
   expect(F).not.toMatch(/const CHALLENGE = /)
   expect(F).toContain('directError = !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE";')
   expect(F).toContain('const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";')
