@@ -449,3 +449,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - Intakes subset 339/351 (96.6%); sample empty (no mapping-only rows).
 - Validator health: current md5 qualified; batch runs 170, 171, 172, 176 to 178 and 182 to 184, and recheck runs 173 to 175 and 179 to 181, all done.
   - Outcomes from runs 170 to 190: valid 200, recovered 240, cannot_validate 171 (consumer_not_showing 160, no_row_named 11).
+
+### Check-in, 03:35 AEDT 6 Dec
+- The Supabase connector returned Bad Gateway four times at 03:32, then recovered. The inbox read may have marked COORD-195 read, so I read it from pipeline.chat_relays.
+- COORD-195: Adelaide v8 fees and intakes activated; QUT v6 intakes activated; CQU host added; the daily cycle starts at 03:15.
+- Validator: current md5 qualified; batch runs 185 to 190 done (240 validated).
+- The 160 consumer_not_showing are eng_receipt_fix receipts from 12:24Z. Website and Zoho are both "showing" (the stored item equals the live builder), but stored at 11:48 to 11:49Z, before the receipt, so stored_rebuilt is false.
+  - They are receipt-only follow-ups ("reversible: none needed (receipt only)"), so no rebuild ever follows them.
+  - Rule gap in C70 (a). Proposed options to COORD (DEVC-041); not built.
