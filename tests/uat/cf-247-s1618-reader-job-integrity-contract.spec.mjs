@@ -54,7 +54,7 @@ test('C43: a result whose claim is not the current one is refused with a typed r
 test('C43: the dispatch sends the claim, the container returns its current claim, the callback puts it on each result', () => {
   expect(E).toContain('claim: claimOf(g.claim), items: signed });')
   expect(E).toContain('const results = withClaim(cleanText(b.results || []) as any[], b.claim) as any[];')
-  expect(E).toContain('const VERSION = "ondemand-reader-callback-v1.5.0";')
+  expect(E).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.\d+";.*v1\.5\.0 \(s1618, C43\)/)  // s1637 moved the callback to v1.5.1 (error codes); the s1618 claim sending stays
   expect(C).toContain('const cur = claimOf(hb?.current);')
   expect(C).toContain('let ack = await this.callback("results", j.id, { results: [res] }, claim).catch(() => null);')
   expect(C).toContain('await this.callback("finish", j.id, { ok: true, wall_ms: active, physical_stopped: true }, claim);')
