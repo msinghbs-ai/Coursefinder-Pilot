@@ -1,0 +1,132 @@
+From 862da36570cd275c45ededd70ef964bde3848fca Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 04:25:18 +1100
+Subject: [PATCH] s1659: host list and bound links (record, register, design);
+ s1658 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 7 +++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 7 +++++++
+ 7 files changed, 37 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 490db6b..44a71fa 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8165,3 +8165,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1663, write validator v9 (C82: a follow-up receipt is judged against the write it cites), S2-Dev-C, Pilot #1985.
+ - C83 (SCU year anchor): a year-view address (/2027/) together with a page title naming the same year anchors the year for the values on that page. Both are required.
+ - C84 (Flinders start dates): an "International Course Guide <year>" label on the same stored course page is the year context for that page's start months (Rule B dates from the registered calendar). A page without it is held.
++
++### S2-Build record, 6 Dec 2026 04:24 AEDT, database clock (s1658 live; s1659 host list and bound links)
++
++- **s1658 live:** #1984 merged; `uni_adapter_mapping_qualify_v2` f7537ae5, `mapping_module_activate_service_v1` 9ce24764, `mapping_qualify_pages_v1` a6d6bf54, `university_run_start_v1` 29e70df4 (as rehearsed); setting `mapping.qualify_sample_pages` 20.
++- **s1659 (ready to merge on green, ruling C35; COORD-20261206-197 fault, -198; D58):** Pilot #1986 (head `2a1f8b5`), migration `20261213103000` (md5 806f6f8c; renumbered above DEVC s1663). Capture, discovery crawl and site map test the host against `security.provider_hosts_v1` (website, host aliases, approved extra domains) with the subdomain rule (read-back: CQU's content hub capture accepted); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason.
++- **Rehearsal (rolled back) 47547565221:** 5 of 5. Monash with bound links: 387 of 485 linked courses planned (0.80); unplanned 29 bound off-host, 51 outside the pattern, 18 on-host in pattern; 81 active courses with no bound link.
++- **Spec:** `cf-247-s1659-hosts-and-bound-links-contract` (4 tests; fixture `tests/fixtures/s1659/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 18d914c..64397e7 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -554,6 +554,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 6 Dec 2026 02:31 AEDT (database clock), S2-Build: s1655 live; s1656 per-module qualification, basis-aware fees, extra-domain service path, daily retry, Pilot #1982; next s1657 entry module, AER admit extension, site_page year context, english compare, page_text empty cells.
+ - 6 Dec 2026 03:08 AEDT (database clock), S2-Build: s1656 live; s1657 run map depth (all hosts, course area, own code, plan gate), Pilot #1983; next s1658 english compare and entry module, then site_page year context, empty table cells, fetch once.
+ - 6 Dec 2026 03:46 AEDT (database clock), S2-Build: s1657 live (Monash plan 290 of 503); s1658 sample-only intakes (C81), HTML-only qualification pages, coverage cap, run supersede, Pilot #1984; next s1659 english compare and entry module (release range s1653–s1659 then used up).
++- 6 Dec 2026 04:24 AEDT (database clock), S2-Build: s1658 live; s1659 host list in capture, crawl and map; bound links in the plan (Monash 0.80), Pilot #1986; next s1670 duration-aware fees and year_context sources (site_page, url with title, page_label), then english compare and entry module.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 3950ba5..440a9f5 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1357 | 5958 | 5953 | 5 |
++| Regression guards (one decision or change each) | 1358 | 5962 | 5957 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1413** | **6126** | **5991** | **135** |
++| **Total** | **1414** | **6130** | **5995** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5991 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5995 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -781,6 +781,7 @@ Local suite (`--grep-invert @deployed`): 5991 tests, one run each (desktop; phon
+ | cf-247-s1656-per-module-qualify-contract | regression | CF-247 s1656 (COORD-189, -192; C44, C77): qualify_v2 judges fees and intakes on their own (modules_passed; a draft is saved when either passes) with the basis-aware fee compare (total = annual x full-time years; below one year, annual and total are the whole-course fee); the service activation refuses MODULE_NOT_PASSED; security.provider_extra_domain_service_v1 approves a university's own extra domain for Coordination and refuses third-party hosts; a refused daily start is not the day's run | 4 / 0 | desktop | no | 8026279 2026-12-06 | not run |
+ | cf-247-s1657-run-map-depth-contract | regression | CF-247 s1657 (COORD-20261206-194): a university run maps every host of the university (website and approved extra domains, security.ondemand_site_map_v2) and the website's course area from the active mapping; the plan matches a course by its code, the university's own code learned from its bound page address, or its exact title slug, inside the mapping's course-page pattern; the run is planned only when its plan holds course pages for university_run.min_plan_coverage of the linked courses (security.university_run_plan_gate_v1) | 4 / 0 | desktop | no | 08492c6 2026-12-06 | not run |
+ | cf-247-s1658-sample-only-and-fixes-contract | regression | CF-247 s1658 (COORD-20261206-196; ruling C81): qualify_v2 baseline 'sample_only' judges first-write intakes on a checked sample (mapping.qualify_sample_pages pages; every row ok or ok_calendar; pages with rows at least mapping.activate_min_coverage), read by the service; mapping_qualify_pages_v1 lists stored HTML only; coverage never exceeds 1; a new university run supersedes an open run that fetched nothing | 4 / 0 | desktop | no | 44226be 2026-12-06 | not run |
++| cf-247-s1659-hosts-and-bound-links-contract | regression | CF-247 s1659 (COORD-20261206-197 fault, -198; D58): page capture, discovery crawl and site map test the host against security.provider_hosts_v1 (website, host aliases, approved extra domains) with the subdomain rule, so an added host is accepted (read-back); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason | 4 / 0 | desktop | no | 2a1f8b5 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 686a317..1d1cdc4 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -637,3 +637,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 63. First-write intakes on a sample, and qualification fixes (s1658, 6 Dec 2026; C81)
+ 
+ - `uni_adapter_mapping_qualify_v2` baseline `sample_only` judges first-write intakes on a checked sample, read by the service activation; the qualification page list is stored HTML only; coverage never exceeds 1; a new university run supersedes an open run that fetched nothing. Spec `cf-247-s1658-sample-only-and-fixes-contract`.
++
++## 64. Host list everywhere; bound links in the plan (s1659, 6 Dec 2026; D58)
++
++- Capture, discovery crawl and site map test hosts against `security.provider_hosts_v1`; a run plans each linked course's bound address (on-host, inside the pattern); the gate reports unplanned courses by reason. Spec `cf-247-s1659-hosts-and-bound-links-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 1bdab83..87c32d0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2349,3 +2349,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1663, write validator v9 (C82: a follow-up receipt is judged against the write it cites), S2-Dev-C, Pilot #1985.
+ - C83 (SCU year anchor): a year-view address (/2027/) together with a page title naming the same year anchors the year for the values on that page. Both are required.
+ - C84 (Flinders start dates): an "International Course Guide <year>" label on the same stored course page is the year context for that page's start months (Rule B dates from the registered calendar). A page without it is held.
++
++### S2-Build record, 6 Dec 2026 04:24 AEDT, database clock (s1658 live; s1659 host list and bound links)
++
++- **s1658 live:** #1984 merged; `uni_adapter_mapping_qualify_v2` f7537ae5, `mapping_module_activate_service_v1` 9ce24764, `mapping_qualify_pages_v1` a6d6bf54, `university_run_start_v1` 29e70df4 (as rehearsed); setting `mapping.qualify_sample_pages` 20.
++- **s1659 (ready to merge on green, ruling C35; COORD-20261206-197 fault, -198; D58):** Pilot #1986 (head `2a1f8b5`), migration `20261213103000` (md5 806f6f8c; renumbered above DEVC s1663). Capture, discovery crawl and site map test the host against `security.provider_hosts_v1` (website, host aliases, approved extra domains) with the subdomain rule (read-back: CQU's content hub capture accepted); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason.
++- **Rehearsal (rolled back) 47547565221:** 5 of 5. Monash with bound links: 387 of 485 linked courses planned (0.80); unplanned 29 bound off-host, 51 outside the pattern, 18 on-host in pattern; 81 active courses with no bound link.
++- **Spec:** `cf-247-s1659-hosts-and-bound-links-contract` (4 tests; fixture `tests/fixtures/s1659/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 1bdab83..87c32d0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2349,3 +2349,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1663, write validator v9 (C82: a follow-up receipt is judged against the write it cites), S2-Dev-C, Pilot #1985.
+ - C83 (SCU year anchor): a year-view address (/2027/) together with a page title naming the same year anchors the year for the values on that page. Both are required.
+ - C84 (Flinders start dates): an "International Course Guide <year>" label on the same stored course page is the year context for that page's start months (Rule B dates from the registered calendar). A page without it is held.
++
++### S2-Build record, 6 Dec 2026 04:24 AEDT, database clock (s1658 live; s1659 host list and bound links)
++
++- **s1658 live:** #1984 merged; `uni_adapter_mapping_qualify_v2` f7537ae5, `mapping_module_activate_service_v1` 9ce24764, `mapping_qualify_pages_v1` a6d6bf54, `university_run_start_v1` 29e70df4 (as rehearsed); setting `mapping.qualify_sample_pages` 20.
++- **s1659 (ready to merge on green, ruling C35; COORD-20261206-197 fault, -198; D58):** Pilot #1986 (head `2a1f8b5`), migration `20261213103000` (md5 806f6f8c; renumbered above DEVC s1663). Capture, discovery crawl and site map test the host against `security.provider_hosts_v1` (website, host aliases, approved extra domains) with the subdomain rule (read-back: CQU's content hub capture accepted); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason.
++- **Rehearsal (rolled back) 47547565221:** 5 of 5. Monash with bound links: 387 of 485 linked courses planned (0.80); unplanned 29 bound off-host, 51 outside the pattern, 18 on-host in pattern; 81 active courses with no bound link.
++- **Spec:** `cf-247-s1659-hosts-and-bound-links-contract` (4 tests; fixture `tests/fixtures/s1659/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 1bdab83..87c32d0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2349,3 +2349,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1663, write validator v9 (C82: a follow-up receipt is judged against the write it cites), S2-Dev-C, Pilot #1985.
+ - C83 (SCU year anchor): a year-view address (/2027/) together with a page title naming the same year anchors the year for the values on that page. Both are required.
+ - C84 (Flinders start dates): an "International Course Guide <year>" label on the same stored course page is the year context for that page's start months (Rule B dates from the registered calendar). A page without it is held.
++
++### S2-Build record, 6 Dec 2026 04:24 AEDT, database clock (s1658 live; s1659 host list and bound links)
++
++- **s1658 live:** #1984 merged; `uni_adapter_mapping_qualify_v2` f7537ae5, `mapping_module_activate_service_v1` 9ce24764, `mapping_qualify_pages_v1` a6d6bf54, `university_run_start_v1` 29e70df4 (as rehearsed); setting `mapping.qualify_sample_pages` 20.
++- **s1659 (ready to merge on green, ruling C35; COORD-20261206-197 fault, -198; D58):** Pilot #1986 (head `2a1f8b5`), migration `20261213103000` (md5 806f6f8c; renumbered above DEVC s1663). Capture, discovery crawl and site map test the host against `security.provider_hosts_v1` (website, host aliases, approved extra domains) with the subdomain rule (read-back: CQU's content hub capture accepted); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason.
++- **Rehearsal (rolled back) 47547565221:** 5 of 5. Monash with bound links: 387 of 485 linked courses planned (0.80); unplanned 29 bound off-host, 51 outside the pattern, 18 on-host in pattern; 81 active courses with no bound link.
++- **Spec:** `cf-247-s1659-hosts-and-bound-links-contract` (4 tests; fixture `tests/fixtures/s1659/`).
+-- 
+2.43.0
+
