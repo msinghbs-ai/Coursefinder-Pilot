@@ -1,9 +1,9 @@
 // Guards: CF-247 s1641 (COORD-20261205-121 (3)): a running discovery crawl with no new stored page for ondemand.crawl_stale_minutes is closed by the catalogued every-10-minute job ondemand-crawl-stale-close through its own finish path (spend settled at the pages stored, request closed, marked failed with a STALE reason), never left running for ever
-// CF-247 s1641. supabase/migrations/20261213093000_cf247_s1641_crawl_stale_close.sql
+// CF-247 s1641. supabase/migrations/20261213093500_cf247_s1641_crawl_stale_close.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213093000_cf247_s1641_crawl_stale_close.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213093500_cf247_s1641_crawl_stale_close.sql', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1641/stale-close-tests.sql', 'utf8')
 
 test('governance: Replaces and Retires; setting; catalogued job with no number but the setting; nothing dropped', () => {

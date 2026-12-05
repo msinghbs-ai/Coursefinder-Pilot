@@ -1,4 +1,4 @@
--- CF-247 s1641 executed cases. Runs only inside a rolled-back rehearsal after 20261213093000. Nothing here is kept: the closed crawls, settled
+-- CF-247 s1641 executed cases. Runs only inside a rolled-back rehearsal after 20261213093500. Nothing here is kept: the closed crawls, settled
 -- reservations and closed requests all roll back with the transaction.
 create temp table s1641_t (n int, name text, pass boolean, detail jsonb);
 do $t$
