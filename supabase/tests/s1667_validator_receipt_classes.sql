@@ -4,7 +4,9 @@
 -- T2: live receipts whose action is a declared non-write (no row named) are cannot_validate / not_a_row_write; FI 75617 (holds only) too.
 -- T3: FI 75600 and 75616 (counts, no rows) are cannot_validate / summary_without_rows.
 -- T4: live receipt_incomplete receipts on entry rows now retired (not since completed by a follow-up or correction), with a later receipt
---     naming the row, are row_retired_later naming that receipt; those with no later receipt stay receipt_incomplete.
+--     naming the row, are row_retired_later naming that receipt; those with no later receipt stay receipt_incomplete (when any are live).
+-- T4b: the same on a real retired entry row with fixture receipts: receipt_incomplete with nothing later, row_retired_later once a later
+--      receipt names the row.
 -- T5: the write switches stay 0.
 
 do $t1$
@@ -90,8 +92,35 @@ begin
       n_inc := n_inc + 1;
     end if;
   end loop;
-  if n_ret = 0 then raise exception 'T4.0 no retired row with a later receipt found; the case was not exercised'; end if;
 end $t4$;
+
+do $t4b$
+declare x record; e_a bigint; e_b bigint; v jsonb;
+begin
+  -- a real retired entry row: an incomplete receipt with nothing later stays receipt_incomplete; once a later receipt names the row it is
+  -- row_retired_later naming that receipt
+  select er.id, er.status into x from catalogue.course_entry_requirements er
+   where er.status = 'inactive'
+     and not exists (select 1 from pipeline.admin_control_events c where c.detail->>'row_id' = er.id::text) limit 1;
+  if x.id is null then raise exception 'T4b.0 no inactive entry row found'; end if;
+  insert into pipeline.admin_control_events (area, action, target, detail) values ('aer', 'pilot_write_v1', 'catalogue.course_entry_requirements',
+    jsonb_build_object('contract', 'pilot_write_v1', 'table', 'catalogue.course_entry_requirements', 'row_id', x.id,
+                       'after', jsonb_build_object('status', x.status), 'evidence', jsonb_build_object('id', gen_random_uuid()))) returning id into e_a;
+  v := security.pilot_write_validate_v1(e_a, 0, false);
+  if (v->>'state') || '/' || (v->>'reason') is distinct from 'cannot_validate/receipt_incomplete' then
+    raise exception 'T4b.1 with nothing later the receipt gave %/% (%)', v->>'state', v->>'reason', v->'missing';
+  end if;
+  insert into pipeline.admin_control_events (area, action, target, detail) values ('aer', 'pilot_write_v1', 'catalogue.course_entry_requirements',
+    jsonb_build_object('contract', 'pilot_write_v1', 'table', 'catalogue.course_entry_requirements', 'row_id', x.id,
+                       'after', jsonb_build_object('status', 'inactive'))) returning id into e_b;
+  v := security.pilot_write_validate_v1(e_a, 0, false);
+  if (v->>'state') || '/' || (v->>'reason') is distinct from 'cannot_validate/row_retired_later' then
+    raise exception 'T4b.2 with a later receipt the receipt gave %/%', v->>'state', v->>'reason';
+  end if;
+  if not exists (select 1 from pipeline.pilot_write_outcomes o where o.id = (v->>'outcome_id')::bigint and o.superseded_by_event_id = e_b) then
+    raise exception 'T4b.3 the outcome does not name the later receipt %', e_b;
+  end if;
+end $t4b$;
 
 do $t5$
 begin
@@ -101,4 +130,4 @@ begin
   end if;
 end $t5$;
 
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1667 (T1 qualification pack on v11, T2 not_a_row_write, T3 summary_without_rows, T4 row_retired_later, T5 switches off)'; end $done$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1667 (T1 qualification pack on v11, T2 not_a_row_write, T3 summary_without_rows, T4 and T4b row_retired_later, T5 switches off)'; end $done$;
