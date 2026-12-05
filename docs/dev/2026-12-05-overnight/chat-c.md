@@ -227,6 +227,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Inbox empty. PR-D #1944 (081000) merged 12:19, ahead of #1953 (080500, still open; COORD-094's 20-minute rule: S2-Build renumbers s1629). PR-E #1946 new head 6ec75fcf. #1942 (903bb1ab): no conflict with main af2dcef1, preflight passes above 081000.
 
+### Block, 12:35 AEDT
+
+- New inbox: COORD-20261205-097 (go: admin #1610 merged 3839e994; Dev-B merges #1946 head 6ec75fcf; #1942 after #1946; if s1629 is renumbered between 082000 and 083000, re-run preflight and report; reader jobs not closing since 11:40, run no reader canary) and COORD-20261205-102 (standing directive D51 for pilots: no gate on tool use; data rules unchanged). #1953 still 080500 (not renumbered yet). The s1623 integration fixture is rolled-back SQL and uses no reader jobs. No reply due yet. #1942 clean at 903bb1ab.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
