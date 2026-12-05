@@ -1,0 +1,137 @@
+From 570cfe961bbb8f4dc253d1219610c207eef3b392 Mon Sep 17 00:00:00 2001
+From: "S2-Dev-C (Claude)" <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 17:52:41 +1100
+Subject: [PATCH] s1639: cycle proposals set by the Platform Admin, every
+ change logged (design, register, record)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                                    | 9 +++++++++
+ docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md   | 1 +
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md         | 1 +
+ docs/platform/TEST-REGISTER.md                           | 7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md             | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md   | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md    | 9 +++++++++
+ 7 files changed, 42 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 38b7888..d20b234 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7855,3 +7855,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Dev-C record, 5 Dec 2026 18:05 AEDT, database clock (s1639; ruling C64, COORD-20261205-122)
++
++- **Release (ready to merge, ruling C35):** Pilot #1962 (head `c88a3861`), migration `20261213093000` (md5 e5c7c26e, rehearsed and rolled back: run 47491059927; integration fixture with the migration in one rolled-back transaction: run 47491062156 passed). Branch `s2/pr-f-s1639-cycle-proposal-set`.
++- **What changes:** `security.mdg_cycle_proposal_set_v1(label, provider, version, included, reason)`, Platform Admin only, with a reason. The version must exist for the university and be qualified or active (never a draft or a retired version). The proposal row in `pipeline.mdg_cycle_proposals` is updated or added. Each call writes one row of the new append-only `pipeline.mdg_cycle_proposal_changes` (version and included before and after, who, why, when).
++- **Why:** `uni_adapter_mapping_qualify_v1` saves a qualified version only from a draft. Binding a Cycle A mapping to the intended reader build therefore needs a new version, and the cycle-a proposals (s1623) had no way to name it (DEVC-20261205-019). Binding path (C64): draft copy of the active mapping, fields_v1 job pinned to `fields-v1@42de1a295f8d` on its pilot evidence, qualify the draft (bound by the s1623 trigger), the Platform Admin activates it (`mapping_module_activate_v1`), then the proposal is set to the new version with this function.
++- **Unchanged:** readiness never follows the active version by itself. Nothing is activated, qualified or started.
++- **Spec:** `cf-247-s1639-cycle-proposal-set-contract` (4 tests). Fixture `supabase/tests/s1639_cycle_proposal_set.sql`.
++- **Next:** after merge, live read-back and the fixture on main. The build confirmation still waits on the fields_v1 canary on 42de1a295f8d and the STALE_CLAIM fix (COORD-122).
+diff --git a/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md b/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md
+index f213e47..f787167 100644
+--- a/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md
++++ b/docs/platform/2026-12-04-gdam-stage6-two-cycle-plan.md
+@@ -85,3 +85,4 @@ Two consecutive passing cycles complete Stage 6. Results go to the 08:00 `DAILY-
+ - **Binding.** A qualification written after s1623 carries `reader_build`, `settings_sha256`, `bound_at` and `version_tested` from its tested job; `pipeline.mapping_qualification_binding_v1` shows each version's binding. Earlier qualifications are "not bound to a build" and are requalified on the confirmed build.
+ - **Readiness and the pack.** `security.mdg_mapping_readiness_v1('cycle-a')` lists, per proposed mapping, the active module versions, the binding and any blockers. `security.mdg_cycle_a_evidence_pack_v1(<cycle or null>, 'cycle-a', <save>)` adds the cycle guard and the C23 evidence for a cycle, with a sha256, and keeps a copy in `pipeline.mdg_evidence_packs` when saved. Bounded regression is listed as a recommendation, not a C23 criterion.
+ - **C23 evidence (read only).** Receipts `pipeline.mdg_cycle_c23_receipts_v1` (from s1618's `reader_job_receipts_v1`); source outcomes `mdg_cycle_c23_sources_v1`; refresh revisions `mdg_cycle_c23_refresh_v1`; read-back `security.mdg_cycle_c23_readback_v1` (Website v3 IN and Zoho v3, every admitted value up to `cycle.evidence_readback_max`). `security.mdg_cycle_c23_evidence_v1(cycle)` gives the four with counts, pass and failing rows. The cycle guard (`security.mdg_cycle_guard_evidence_v1`) is reported apart. Spec `cf-247-s1623-cycle-a-readiness-evidence-contract`.
++- **Changing a proposal (s1639, C64).** `select security.mdg_cycle_proposal_set_v1('cycle-a', '<university id>', <version>, true, '<reason>')` (Platform Admin only; a qualified or active version; each change logged in `pipeline.mdg_cycle_proposal_changes`). Binding path for each university: draft copy of the active mapping, a fields_v1 job pinned to the intended build on its pilot evidence, qualify the draft, activate it, then set the proposal to the new version. Spec `cf-247-s1639-cycle-proposal-set-contract`.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 187999e..f3f51fb 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 18:05 AEDT (database clock), S2-Dev-C: s1639 (C64: cycle proposals set by the Platform Admin with every change logged) built, rehearsed (md5 e5c7c26e) and fixture-proven, Pilot #1962 ready to merge after this record.
+ - 5 Dec 2026 10:07 AEDT (database clock), S2-Build: s1627 relay mailbox live (078500); s1628 page_text_v1 built and rehearsed (md5 51e7c7d8, 4 of 4), Pilot #1952; needs the paste file and a container deploy decision.
+ - 5 Dec 2026 11:45 AEDT (database clock), S2-Build: s1628 merged and live (078600, f31a883d; paste file and container deploy pending); s1629 discovery crawl page limit built and rehearsed (md5 c46f35e7, 7 of 7), Pilot #1953.
+ - 5 Dec 2026 09:37 AEDT (database clock), S2-Dev-B: record addendum: s1620 rebuilt to C58/C61, s1621 to C22/D44 (recovery shipped off), s1622 rebased; new heads #1943 a3f425a5, #1944 6c24b4d2, #1946 27364aaf; qualification 32/32 and s1622 self-test 24/24 rolled back.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 57a1685..ca12515 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1329 | 5842 | 5837 | 5 |
++| Regression guards (one decision or change each) | 1330 | 5846 | 5841 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1385** | **6010** | **5875** | **135** |
++| **Total** | **1386** | **6014** | **5879** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5875 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5879 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -753,6 +753,7 @@ Local suite (`--grep-invert @deployed`): 5875 tests, one run each (desktop; phon
+ | cf-247-s1638-scholarship-readback-contract | regression | CF-247 s1638 (ruling C61): a scholarship write can be read back from its consumers: security.scholarship_readback_v1 reports the Website v2 stored item against the live builder (hashed as the sync check hashes it), the Website v3 live read, and Zoho v3's live top five over the courses that list it, read-only and with the course read-back's grants | 4 / 0 | desktop | no | bea94fe 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
++| cf-247-s1639-cycle-proposal-set-contract | regression | CF-247 s1639 (ruling C64, COORD-20261205-122): a controller cycle's proposed mapping version is set only by the Platform Admin with a reason, only to a qualified or active version of that university, and every change is logged with before and after; readiness never follows the active version by itself and nothing is activated or started | 4 / 0 | desktop | no | c88a3861 2026-12-05 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s165-aer-programme-batch-2-contract | regression | CF-247 AER programme batch 2 (Platform Admin mandate 29 Oct 2026 12:23 B2 and B3): exactly the thirteen approved sources, one governed attempt each through the Read again mechanism, refusals recorded and not retried, earlier partial items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); DP020 read once through the existing one-course mechanism; logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #737 2026-10-29 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index ec34fe7..42a2ba3 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2039,3 +2039,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Dev-C record, 5 Dec 2026 18:05 AEDT, database clock (s1639; ruling C64, COORD-20261205-122)
++
++- **Release (ready to merge, ruling C35):** Pilot #1962 (head `c88a3861`), migration `20261213093000` (md5 e5c7c26e, rehearsed and rolled back: run 47491059927; integration fixture with the migration in one rolled-back transaction: run 47491062156 passed). Branch `s2/pr-f-s1639-cycle-proposal-set`.
++- **What changes:** `security.mdg_cycle_proposal_set_v1(label, provider, version, included, reason)`, Platform Admin only, with a reason. The version must exist for the university and be qualified or active (never a draft or a retired version). The proposal row in `pipeline.mdg_cycle_proposals` is updated or added. Each call writes one row of the new append-only `pipeline.mdg_cycle_proposal_changes` (version and included before and after, who, why, when).
++- **Why:** `uni_adapter_mapping_qualify_v1` saves a qualified version only from a draft. Binding a Cycle A mapping to the intended reader build therefore needs a new version, and the cycle-a proposals (s1623) had no way to name it (DEVC-20261205-019). Binding path (C64): draft copy of the active mapping, fields_v1 job pinned to `fields-v1@42de1a295f8d` on its pilot evidence, qualify the draft (bound by the s1623 trigger), the Platform Admin activates it (`mapping_module_activate_v1`), then the proposal is set to the new version with this function.
++- **Unchanged:** readiness never follows the active version by itself. Nothing is activated, qualified or started.
++- **Spec:** `cf-247-s1639-cycle-proposal-set-contract` (4 tests). Fixture `supabase/tests/s1639_cycle_proposal_set.sql`.
++- **Next:** after merge, live read-back and the fixture on main. The build confirmation still waits on the fields_v1 canary on 42de1a295f8d and the STALE_CLAIM fix (COORD-122).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index ec34fe7..42a2ba3 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2039,3 +2039,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Dev-C record, 5 Dec 2026 18:05 AEDT, database clock (s1639; ruling C64, COORD-20261205-122)
++
++- **Release (ready to merge, ruling C35):** Pilot #1962 (head `c88a3861`), migration `20261213093000` (md5 e5c7c26e, rehearsed and rolled back: run 47491059927; integration fixture with the migration in one rolled-back transaction: run 47491062156 passed). Branch `s2/pr-f-s1639-cycle-proposal-set`.
++- **What changes:** `security.mdg_cycle_proposal_set_v1(label, provider, version, included, reason)`, Platform Admin only, with a reason. The version must exist for the university and be qualified or active (never a draft or a retired version). The proposal row in `pipeline.mdg_cycle_proposals` is updated or added. Each call writes one row of the new append-only `pipeline.mdg_cycle_proposal_changes` (version and included before and after, who, why, when).
++- **Why:** `uni_adapter_mapping_qualify_v1` saves a qualified version only from a draft. Binding a Cycle A mapping to the intended reader build therefore needs a new version, and the cycle-a proposals (s1623) had no way to name it (DEVC-20261205-019). Binding path (C64): draft copy of the active mapping, fields_v1 job pinned to `fields-v1@42de1a295f8d` on its pilot evidence, qualify the draft (bound by the s1623 trigger), the Platform Admin activates it (`mapping_module_activate_v1`), then the proposal is set to the new version with this function.
++- **Unchanged:** readiness never follows the active version by itself. Nothing is activated, qualified or started.
++- **Spec:** `cf-247-s1639-cycle-proposal-set-contract` (4 tests). Fixture `supabase/tests/s1639_cycle_proposal_set.sql`.
++- **Next:** after merge, live read-back and the fixture on main. The build confirmation still waits on the fields_v1 canary on 42de1a295f8d and the STALE_CLAIM fix (COORD-122).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index ec34fe7..42a2ba3 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2039,3 +2039,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Dev-C record, 5 Dec 2026 18:05 AEDT, database clock (s1639; ruling C64, COORD-20261205-122)
++
++- **Release (ready to merge, ruling C35):** Pilot #1962 (head `c88a3861`), migration `20261213093000` (md5 e5c7c26e, rehearsed and rolled back: run 47491059927; integration fixture with the migration in one rolled-back transaction: run 47491062156 passed). Branch `s2/pr-f-s1639-cycle-proposal-set`.
++- **What changes:** `security.mdg_cycle_proposal_set_v1(label, provider, version, included, reason)`, Platform Admin only, with a reason. The version must exist for the university and be qualified or active (never a draft or a retired version). The proposal row in `pipeline.mdg_cycle_proposals` is updated or added. Each call writes one row of the new append-only `pipeline.mdg_cycle_proposal_changes` (version and included before and after, who, why, when).
++- **Why:** `uni_adapter_mapping_qualify_v1` saves a qualified version only from a draft. Binding a Cycle A mapping to the intended reader build therefore needs a new version, and the cycle-a proposals (s1623) had no way to name it (DEVC-20261205-019). Binding path (C64): draft copy of the active mapping, fields_v1 job pinned to `fields-v1@42de1a295f8d` on its pilot evidence, qualify the draft (bound by the s1623 trigger), the Platform Admin activates it (`mapping_module_activate_v1`), then the proposal is set to the new version with this function.
++- **Unchanged:** readiness never follows the active version by itself. Nothing is activated, qualified or started.
++- **Spec:** `cf-247-s1639-cycle-proposal-set-contract` (4 tests). Fixture `supabase/tests/s1639_cycle_proposal_set.sql`.
++- **Next:** after merge, live read-back and the fixture on main. The build confirmation still waits on the fields_v1 canary on 42de1a295f8d and the STALE_CLAIM fix (COORD-122).
+-- 
+2.43.0
+
