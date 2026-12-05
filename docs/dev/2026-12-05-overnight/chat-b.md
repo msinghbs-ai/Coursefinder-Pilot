@@ -208,3 +208,4 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - #1957: fresh dry run against live 085500 passed (md5 99808f08); automerge added; merged 15:46 (main 42de1a29); deploy success. Live read-back 15:47: 090000 md5 99808f08; locked_field_updates target and 2 routes; switches 0.
 - #1959 rebased onto 42de1a29 (stacked commits dropped): head 32634d87, files unchanged (0058ced0, afc701c6); pre-flight above 090000; specs green; live-dry-run 15:49. DEVB-029 (hourly; request for addendum). Merge wake 16:04; hourly 16:50.
 - 16:04 merge wake: #1959 all green (14 success, 10 skipped), mergeable clean; admin main 9b82b3b (#1617) does not yet name 32634d87; held (C35). S2-017 (new reader build 42de1a29, page_text_v1 live) noted; not this lane. Next wake 16:20.
+- 16:21 merge wake: still no record for 32634d87 (admin main 9b82b3b; inbox empty); #1959 green and clean; held. Next: hourly 16:50.
