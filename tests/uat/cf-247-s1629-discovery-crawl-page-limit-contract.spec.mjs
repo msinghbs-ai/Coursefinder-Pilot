@@ -1,10 +1,10 @@
 // Guards: CF-247 s1629 (COORD-20261205-067 (2b)): a discovery crawl can be started with its own page limit (security.ondemand_discovery_crawl_v2, 1 to the setting ondemand.crawl_page_limit_max) for the C57 page-limited tests; without one the limit is exactly the D24 limit; the five-argument v1 keeps its signature, role check and callers and runs v2 with no limit
-// CF-247 s1629. supabase/migrations/20261213080500_cf247_s1629_discovery_crawl_page_limit.sql
+// CF-247 s1629. supabase/migrations/20261213082500_cf247_s1629_discovery_crawl_page_limit.sql
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213080500_cf247_s1629_discovery_crawl_page_limit.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213082500_cf247_s1629_discovery_crawl_page_limit.sql', 'utf8')
 const BEFORE = fs.readFileSync('tests/fixtures/s1629/v1-before-3a76fce6.sql', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1629/page-limit-tests.sql', 'utf8')
 

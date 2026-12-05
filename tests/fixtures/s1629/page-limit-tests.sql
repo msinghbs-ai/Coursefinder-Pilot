@@ -1,4 +1,4 @@
--- CF-247 s1629 executed cases. Runs only inside a rolled-back rehearsal after 20261213080500. Nothing here is kept: the crawl rows, the on-demand
+-- CF-247 s1629 executed cases. Runs only inside a rolled-back rehearsal after 20261213082500. Nothing here is kept: the crawl rows, the on-demand
 -- request, the spend reservation, the switch change and the queued dispatch request all roll back with the transaction (a queued request is sent
 -- only once committed).
 create temp table s1629_t (n int, name text, pass boolean, detail jsonb);
