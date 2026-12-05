@@ -17,13 +17,18 @@
 //    security.ondemand_site_map_v1) makes one Firecrawl map of the university's own site (POST /v2/map through fcClient, use case course_site_map,
 //    site map and subdomains included) and answers with every address it returned (public.svc_ondemand_site_map_store_v1), which keeps the
 //    university's own addresses, settles the one credit and fills the download plan. A failed or unanswered map is recorded with a fixed code.
+// 5. v1.4.0 (s1673, S2-Build, 6 Dec 2026; AER-049): {"action": "scripts", read_id, evidence_id, storage_path, bucket, sha256} (from
+//    security.page_scripts_read_v1) reads one stored page from storage (no fetch, D58), lists its <script src> values and the URL-like strings in its
+//    inline scripts (scripts.ts), checks the stored copy's sha256, and answers through public.svc_page_scripts_store_v1.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { robotsAllows } from "../coverage-sweep/extract.ts";
-import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";  // s1614; s1647 challengeMarker
+import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
+import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
-const VERSION = "ondemand-crawl-v1.3.0";  // v1.3.0 (s1654): action map, the university site map that fills the download plan
+const VERSION = "ondemand-crawl-v1.4.0";  // v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
+// was v1.3.0 (s1654): action map, the university site map that fills the download plan
 // was v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;  // fixed: Firecrawl API time-out
@@ -116,6 +121,23 @@ async function gzip(s: string) {
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
 }
 
+// s1673 (AER-049, D58): the script addresses of a stored page, read from storage (no fetch); the database keeps them
+async function readScripts(c: any, b: any): Promise<Outcome> {
+  const id = String(b.read_id || "");
+  const answer = async (out: unknown, error: string | null) => (await c.rpc("svc_page_scripts_store_v1", { p_read: id, p_out: out, p_error: error })).data;
+  const { data: blob, error } = await c.storage.from(String(b.bucket || "evidence")).download(String(b.storage_path || ""));
+  if (error || !blob) { await answer(null, "STORAGE_READ_FAILED"); return { ok: false, code: "STORAGE_READ_FAILED" } }
+  let bytes = new Uint8Array(await blob.arrayBuffer());
+  if (/\.gz$/.test(String(b.storage_path || ""))) {
+    try { bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) }
+    catch { await answer(null, "GUNZIP_FAILED"); return { ok: false, code: "GUNZIP_FAILED" } }
+  }
+  const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
+  const out = { ...pageScripts(new TextDecoder().decode(bytes)), sha256: sha, sha256_matches: sha === String(b.sha256 || "") };
+  const rec = await answer(out, null);
+  return { ok: !!rec?.ok, scripts: out.scripts.length, inline_urls: out.inline_urls.length, sha256_matches: out.sha256_matches };
+}
+
 // s1654 (C73, D58): one Firecrawl map of the university's own site; the database keeps its own addresses and fills the plan
 async function mapSite(c: any, b: any): Promise<Outcome> {
   const id = String(b.map_id || "");
@@ -143,6 +165,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
+      if (b.action === "scripts") { const out = await readScripts(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1673
       if (b.action !== "start") return j({ error: "UNKNOWN_ACTION", workerVersion: VERSION }, 400);
       const self = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ondemand-crawl`;
       const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
