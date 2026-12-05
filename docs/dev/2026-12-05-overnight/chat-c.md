@@ -386,3 +386,15 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - ANU: qualify_v2 'admitted' job 80f4933a (300 pages, draft v4) is running.
 - COORD-181: an AER machine check for aer_policy_row_write (911 machine_check_unavailable on course_entry_requirements, no review item) will be s1651, validator v7, after #1972.
 - #1972 is still waiting for the s1649 record.
+
+### Check-in, 00:02 AEDT 6 Dec
+- s1649 live (#1972, 7a1cae54).
+  - Qualification 6 passed 39/39 (md5 2e9316fc).
+  - First v6 batch (runs 128 to 130): valid 98, receipt_incomplete 360 (ENG source), machine_check_unavailable 66 (AER).
+  - The batch revisits only outcomes older than validator.revalidate_hours (24); proposed lowering it to COORD.
+- s1650 live (#1974, 0bf005ec; a CI browser-install failure was re-run). Sydney v8 bound to 8a2ea87ea80b via s1650.
+- ANU v4 qualify_v2 admitted: FAILED. 16 fee period disagreements (BUILD item 1); intakes 0/18 (FI).
+- s1652 (validator v7, AER quote on page): #1975 (head 7477f2e3, md5 f14adfb4).
+  - Test 47521734209 and rehearsal 47521796036 passed.
+  - Record patch admin-record-s1652.patch (0cba4a19). Merges after BUILD's s1651 (098000).
+- Posted DEVC-034.
