@@ -1,4 +1,4 @@
-From df23af053a4386db32bd874c5d900382ac9b97fd Mon Sep 17 00:00:00 2001
+From 7c50a3b28931116cd630895c5451d41c5899cb5b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 5 Dec 2026 23:17:33 +1100
 Subject: [PATCH] s1649: cycle per module (record, register, design); s1648
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
  7 files changed, 37 insertions(+), 3 deletions(-)
 
 diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
-index 67a127a..b7296d4 100644
+index 67a127a..fec7128 100644
 --- a/docs/CURRENT-STATE.md
 +++ b/docs/CURRENT-STATE.md
 @@ -7971,3 +7971,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
@@ -25,21 +25,21 @@ index 67a127a..b7296d4 100644
  - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
  - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
 +
-+### S2-Build record, 5 Dec 2026 23:25 AEDT, database clock (s1648 live; s1649 cycle per module)
++### S2-Build record, 5 Dec 2026 23:18 AEDT, database clock (s1648 live; s1649 cycle per module)
 +
 +- **s1648 live:** #1971 merged (admin #1626 first); `mapping_module_activate_service_v1` md5 056f97a0, column `mapping_module_activations.actor_label`, settings `mapping.activate_min_agree` 0.95 and `mapping.activate_min_coverage` 0.9.
 +- **s1649 (ready to merge on green, ruling C35; COORD-20261205-180 top item, -170 (4)):** Pilot #1973 (head `424aa58`), migration `20261213097000` (md5 f17a1368). New read-only `security.mdg_cycle_module_plan_v1(provider, build)`: the fees and intakes versions a cycle runs (with a build named, only versions bound to it after its confirmation; otherwise skipped with a reason). `mdg_cycle_start_v1` runs a burst per module and groups reader jobs both / fees / intakes (new column `mdg_cycles.job_domains`); `mdg_cycle_admit_v1` admits from each job only its module (a job not named admits both, so cycles started before are unchanged); `mdg_daily_cycle_due_v1` takes universities with at least one module on `cycle.intended_reader_build` and lists the excluded ones with reasons. Retires the rule that a cycle needs fees and intakes at one version.
 +- **Rehearsal (rolled back) 47518669928:** 6 of 6. Daily candidates on the build: Adelaide (fees v6), Macquarie (intakes v7), Curtin (fees v4); excluded as not bound: 68022bdf v5 and e47a940d v3. The start case ran in the NZ scope (empty cohort) because the live cycle's AU fees burst was draining, so the job grouping runs with pages first in the next live cycle.
 +- **Spec:** `cf-247-s1649-cycle-per-module-contract` (5 tests; fixture `tests/fixtures/s1649/`).
 diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
-index 35c7bda..75bf62a 100644
+index 35c7bda..5689e54 100644
 --- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
 +++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
 @@ -540,6 +540,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
  - 5 Dec 2026 21:58 AEDT (database clock), S2-Build: s1645 live; s1646 teaching periods on both sides of the intake comparison (Adelaide 41 -> 208 of 220), Pilot #1969.
  - 5 Dec 2026 22:03 AEDT (database clock), S2-Build: s1647 page capture challenge markers and refusal reasons (JCU), Pilot #1970.
  - 5 Dec 2026 22:41 AEDT (database clock), S2-Build: s1646, s1647 live; s1648 service activation of a mapping module (D56), Pilot #1971; next s1649 per-module cycle.
-+- 5 Dec 2026 23:25 AEDT (database clock), S2-Build: s1648 live; s1649 cycle per module (daily cycle takes only modules on the build), Pilot #1973; next the university run (COORD-174/176/178).
++- 5 Dec 2026 23:18 AEDT (database clock), S2-Build: s1648 live; s1649 cycle per module (daily cycle takes only modules on the build), Pilot #1973; next the university run (COORD-174/176/178).
  - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
  - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
  - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
@@ -83,7 +83,7 @@ index e8bbe2c..69c45d4 100644
 +
 +- `security.mdg_cycle_module_plan_v1` gives the modules a university runs; with a build named, only versions bound to it after its confirmation (D53). The cycle start runs a burst per module and groups reader jobs both / fees / intakes (`mdg_cycles.job_domains`); the admit takes from each job only its module; the daily candidates use the plan on `cycle.intended_reader_build`. Spec `cf-247-s1649-cycle-per-module-contract`.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-index bd12747..1cc2476 100644
+index bd12747..aad86d1 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 @@ -2155,3 +2155,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
@@ -91,14 +91,14 @@ index bd12747..1cc2476 100644
  - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
  - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
 +
-+### S2-Build record, 5 Dec 2026 23:25 AEDT, database clock (s1648 live; s1649 cycle per module)
++### S2-Build record, 5 Dec 2026 23:18 AEDT, database clock (s1648 live; s1649 cycle per module)
 +
 +- **s1648 live:** #1971 merged (admin #1626 first); `mapping_module_activate_service_v1` md5 056f97a0, column `mapping_module_activations.actor_label`, settings `mapping.activate_min_agree` 0.95 and `mapping.activate_min_coverage` 0.9.
 +- **s1649 (ready to merge on green, ruling C35; COORD-20261205-180 top item, -170 (4)):** Pilot #1973 (head `424aa58`), migration `20261213097000` (md5 f17a1368). New read-only `security.mdg_cycle_module_plan_v1(provider, build)`: the fees and intakes versions a cycle runs (with a build named, only versions bound to it after its confirmation; otherwise skipped with a reason). `mdg_cycle_start_v1` runs a burst per module and groups reader jobs both / fees / intakes (new column `mdg_cycles.job_domains`); `mdg_cycle_admit_v1` admits from each job only its module (a job not named admits both, so cycles started before are unchanged); `mdg_daily_cycle_due_v1` takes universities with at least one module on `cycle.intended_reader_build` and lists the excluded ones with reasons. Retires the rule that a cycle needs fees and intakes at one version.
 +- **Rehearsal (rolled back) 47518669928:** 6 of 6. Daily candidates on the build: Adelaide (fees v6), Macquarie (intakes v7), Curtin (fees v4); excluded as not bound: 68022bdf v5 and e47a940d v3. The start case ran in the NZ scope (empty cohort) because the live cycle's AU fees burst was draining, so the job grouping runs with pages first in the next live cycle.
 +- **Spec:** `cf-247-s1649-cycle-per-module-contract` (5 tests; fixture `tests/fixtures/s1649/`).
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-index bd12747..1cc2476 100644
+index bd12747..aad86d1 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 @@ -2155,3 +2155,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
@@ -106,14 +106,14 @@ index bd12747..1cc2476 100644
  - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
  - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
 +
-+### S2-Build record, 5 Dec 2026 23:25 AEDT, database clock (s1648 live; s1649 cycle per module)
++### S2-Build record, 5 Dec 2026 23:18 AEDT, database clock (s1648 live; s1649 cycle per module)
 +
 +- **s1648 live:** #1971 merged (admin #1626 first); `mapping_module_activate_service_v1` md5 056f97a0, column `mapping_module_activations.actor_label`, settings `mapping.activate_min_agree` 0.95 and `mapping.activate_min_coverage` 0.9.
 +- **s1649 (ready to merge on green, ruling C35; COORD-20261205-180 top item, -170 (4)):** Pilot #1973 (head `424aa58`), migration `20261213097000` (md5 f17a1368). New read-only `security.mdg_cycle_module_plan_v1(provider, build)`: the fees and intakes versions a cycle runs (with a build named, only versions bound to it after its confirmation; otherwise skipped with a reason). `mdg_cycle_start_v1` runs a burst per module and groups reader jobs both / fees / intakes (new column `mdg_cycles.job_domains`); `mdg_cycle_admit_v1` admits from each job only its module (a job not named admits both, so cycles started before are unchanged); `mdg_daily_cycle_due_v1` takes universities with at least one module on `cycle.intended_reader_build` and lists the excluded ones with reasons. Retires the rule that a cycle needs fees and intakes at one version.
 +- **Rehearsal (rolled back) 47518669928:** 6 of 6. Daily candidates on the build: Adelaide (fees v6), Macquarie (intakes v7), Curtin (fees v4); excluded as not bound: 68022bdf v5 and e47a940d v3. The start case ran in the NZ scope (empty cohort) because the live cycle's AU fees burst was draining, so the job grouping runs with pages first in the next live cycle.
 +- **Spec:** `cf-247-s1649-cycle-per-module-contract` (5 tests; fixture `tests/fixtures/s1649/`).
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-index bd12747..1cc2476 100644
+index bd12747..aad86d1 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 @@ -2155,3 +2155,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
@@ -121,7 +121,7 @@ index bd12747..1cc2476 100644
  - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
  - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
 +
-+### S2-Build record, 5 Dec 2026 23:25 AEDT, database clock (s1648 live; s1649 cycle per module)
++### S2-Build record, 5 Dec 2026 23:18 AEDT, database clock (s1648 live; s1649 cycle per module)
 +
 +- **s1648 live:** #1971 merged (admin #1626 first); `mapping_module_activate_service_v1` md5 056f97a0, column `mapping_module_activations.actor_label`, settings `mapping.activate_min_agree` 0.95 and `mapping.activate_min_coverage` 0.9.
 +- **s1649 (ready to merge on green, ruling C35; COORD-20261205-180 top item, -170 (4)):** Pilot #1973 (head `424aa58`), migration `20261213097000` (md5 f17a1368). New read-only `security.mdg_cycle_module_plan_v1(provider, build)`: the fees and intakes versions a cycle runs (with a build named, only versions bound to it after its confirmation; otherwise skipped with a reason). `mdg_cycle_start_v1` runs a burst per module and groups reader jobs both / fees / intakes (new column `mdg_cycles.job_domains`); `mdg_cycle_admit_v1` admits from each job only its module (a job not named admits both, so cycles started before are unchanged); `mdg_daily_cycle_due_v1` takes universities with at least one module on `cycle.intended_reader_build` and lists the excluded ones with reasons. Retires the rule that a cycle needs fees and intakes at one version.
