@@ -241,3 +241,9 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - 00:24 hourly (6 Dec): no user reply, so no SQL. Dev-C's #1972 (s1649 validator v6, C70) merged 23:26; the validator md5 changes, so the s1642 jobs are refused (R5) until Dev-C's post-deploy qualification passes. Main bcb02c37 (s1652), deployed UAT green; admin e6e0e43 (#1628). Next hourly 01:25.
 - 01:26 hourly: no user reply, so no SQL. Dev-C has continued the validator: v7 #1975 (s1660) merged, v8 #1978 (s1661) open. The validator lane is now Dev-C's; Dev-B's s1642 jobs run only while the current md5 has a passing qualification. Admin 786a52f (#1631). Next hourly 02:27.
 - 02:29 hourly: no user reply, so no SQL. Overnight hourly wakes paused (each was a no-op waiting on the user); next check 07:00 AEDT, then hourly again once SQL is usable. Told the user they can ask for strict hourly (COORD-114).
+
+### 07:00 morning check-in, 6 Dec (no SQL: still waiting on the user)
+
+- Overnight (from GitHub and admin): Dev-C carried the validator lane: v7 #1975, v8, s1665 (receipt indexes, #1990), s1666 (#1992). s1666 record (admin CURRENT-STATE line 2419): with validator_jobs.runs_per_tick raised from 3 to 6 (event 98516), the validator-batch ticks at 05:52 and 06:07 overran the 2-minute cron statement limit and rolled back (no receipt judged for 25 min). Dev-B's s1642 tick had no time budget of its own; Dev-C's s1666 adds validator_jobs.tick_seconds_max (75 s) outside the md5. A defect in Dev-B's design, fixed by Dev-C.
+- Main's deployed UAT failed at 6af452c0 on layer1-operations-deployed.spec.mjs:46 (the same flaky screen test as 5 Dec 12:58); not Dev-B's lane.
+- Admin head 88b03bc (#1642). Next check 08:01.
