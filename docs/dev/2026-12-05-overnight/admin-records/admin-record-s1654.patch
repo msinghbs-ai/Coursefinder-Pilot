@@ -1,0 +1,136 @@
+From 9552490ca5240122c45bf2e4de52109134f17b2e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:19:27 +1100
+Subject: [PATCH] s1654: university run part 1 (record, register, design);
+ s1653 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                     | 8 ++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
+ docs/platform/TEST-REGISTER.md                            | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
+ 7 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 3877662..7554b8c 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8051,3 +8051,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ ### COORD addendum, 2026-12-06 00:59 AEDT (database clock): s1653 record, C77, C78
+ - s1660 (validator v7) is live (head 20261213099000). Record committed here: s1653, admitted-subset intake qualification (C75), S2-Build, Pilot #1977. It merges before S2-Dev-C's s1661 (#1978), which takes the next migration version (third clash, COORD-20261206-187).
+ - C77: for a course shorter than one full-time year whose page "annual" amount equals the CRICOS whole-course total, the amount is the whole-course fee (basis total). C78: Canberra 2027 links become the primary where the 2027 page prints the course's own code. The old-year or redirecting links are set inactive with receipts; the 3 Nov batch had no receipt and does not bind.
++
++### S2-Build record, 6 Dec 2026 01:18 AEDT, database clock (s1653 live; s1654 university run part 1)
++
++- **s1653 live:** #1977 merged; `uni_adapter_mapping_qualify_v2` 87062d59 (subset block, sample with ok_calendar, course found by admitted intakes), `mapping_module_activate_service_v1` 220c2576 (SAMPLE_PENDING, SAMPLE_CHECK_FAILED), setting `mapping.qualify_subset_sample` 10.
++- **Evaluator (s1652):** dirty completeness keys 4,246 → 1,016 by 01:18 (intakes all settled; fees at 200 a run, oldest first). Cycle 55b5cb89: the 245 pending intake keys are ready (applicable, no 2027 value), so they hand over at max_until, not deliver; the 418 dirty fee keys settle within about 25 minutes.
++- **s1654 (ready to merge on green, ruling C35; D59, C73, D58; COORD-174/176/178, COORD-186 (3)):** Pilot #1979 (head `6a14445`), migration `20261213100000` (md5 7d9d2769), edge `ondemand-crawl` v1.3.0 (md5 91cf7aca). Tables `university_runs`, `university_run_steps`, `university_site_maps`, `university_fetch_plans`; `security.ondemand_site_map_v1` (own site, one credit, at most every `fetch.remap_days`) and the edge action map; `public.svc_ondemand_site_map_store_v1` fills the download plan (course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again); `security.university_run_start_v1` records each module's mapping or 'no mapping'; hourly job `lessons-hold` (`lessons.hold_share_trigger` 0.05, `lessons.hold_min_count` 5).
++- **Rehearsal (rolled back) 47529648881:** 6 of 6 (Monash map reserved; plan by code 001447E, title slug, fee list, calendar, off-site left out; map reused; Adelaide run with fees v6, intakes v4, others 'no mapping'; failed map fails the run; lessons job and grants).
++- **Spec:** `cf-247-s1654-university-run-part1-contract` (4 tests; fixture `tests/fixtures/s1654/`); `cf-247-s1647-capture-challenge-reason-contract` version check widened to v1.2.0 or later (guard unchanged).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 518fcfb..a94cefc 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -546,6 +546,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 23:54 AEDT (database clock), S2-Build: s1651 cycle per module (renumbered from s1649), Pilot #1973; next the evaluator job for burst delivery, C75 admitted-subset intakes, then the university run.
+ - 5 Dec 2026 23:57 AEDT (database clock), S2-Build: s1652 completeness evaluator job (burst delivery), Pilot #1976; next C75 admitted-subset intakes (s1653), then the university run.
+ - 6 Dec 2026 00:38 AEDT (database clock), S2-Build: s1651, s1652 live (evaluator delivering bursts); s1653 admitted-subset intake qualification (C75), Pilot #1977; next the university run (s1654 to s1656).
++- 6 Dec 2026 01:18 AEDT (database clock), S2-Build: s1653 live; s1654 university run part 1 (run record, site map, plan, lessons job), Pilot #1979; next s1655 fetch once, s1656 read and admit (with the entry module, the AER admit extension and the Canberra API source).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index fec1226..21e7001 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1349 | 5925 | 5920 | 5 |
++| Regression guards (one decision or change each) | 1350 | 5929 | 5924 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1405** | **6093** | **5958** | **135** |
++| **Total** | **1406** | **6097** | **5962** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5958 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5962 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -776,6 +776,7 @@ Local suite (`--grep-invert @deployed`): 5958 tests, one run each (desktop; phon
+ | cf-247-s1651-cycle-per-module-contract | regression | CF-247 s1651 (COORD-20261205-180, -170 (4)): a controller cycle runs each active mapping module on its own (fees and intakes at different versions, or only one), each reader job admits only the module it was started for, and the daily cycle takes only modules bound to cycle.intended_reader_build after its confirmation (security.mdg_cycle_module_plan_v1) | 5 / 0 | desktop | no | b6edae1 2026-12-05 | not run |
+ | cf-247-s1652-mdg-evaluate-job-contract | regression | CF-247 s1652 (COORD-20261205-184): the completeness evaluator runs on a schedule (job mdg-evaluate, batch.mdg_evaluate keys of fees and of intakes through security.mdg_evaluate_v1) and every admitted controller cycle is stepped whoever started it, so burst keys deliver or hand over; it writes no catalogue value | 3 / 0 | desktop | no | 2b941bf 2026-12-05 | not run |
+ | cf-247-s1653-qualify-admitted-subset-contract | regression | CF-247 s1653 (ruling C75): security.uni_adapter_mapping_qualify_v2 baseline 'admitted_subset' qualifies intakes as admitted ⊆ mapping by start date (fees exact), with mapping-only rows sampled (mapping.qualify_subset_sample) and checked against the stored page text; security.mapping_module_activate_service_v1 reads the subset figures and refuses SAMPLE_CHECK_FAILED or SAMPLE_PENDING | 4 / 0 | desktop | no | 0477b5e 2026-12-06 | not run |
++| cf-247-s1654-university-run-part1-contract | regression | CF-247 s1654 (D59, C73, D58; COORD-174/176/178, COORD-186 (3)): the university run part 1: run record and steps, one Firecrawl map of the university's own site (security.ondemand_site_map_v1, edge ondemand-crawl action map, at most every fetch.remap_days, one credit reserved and settled) filling the download plan (course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again), security.university_run_start_v1 recording each module's mapping or 'no mapping', and the hourly lessons-hold job | 4 / 0 | desktop | no | 6a14445 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 9febbe3..cd38926 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -617,3 +617,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 58. Intakes qualify as admitted ⊆ mapping (s1653, 6 Dec 2026; C75)
+ 
+ - `uni_adapter_mapping_qualify_v2` baseline `admitted_subset`: the share of admitted intake rows the mapping reads with the same start date, plus a checked sample of mapping-only rows against the stored page text (`mapping.qualify_subset_sample`); `mapping_module_activate_service_v1` reads it and refuses on a failed or pending sample. Spec `cf-247-s1653-qualify-admitted-subset-contract`.
++
++## 59. The university run, part 1 (s1654, 6 Dec 2026; D59, C73, D58)
++
++- Run record (`university_runs`, `university_run_steps`), one Firecrawl map of the university's own site (`security.ondemand_site_map_v1`, edge `ondemand-crawl` action map, one credit, at most every `fetch.remap_days`) filling the download plan (`university_fetch_plans`: course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again), `security.university_run_start_v1`, and the hourly `lessons-hold` job. Fetch once (s1655) and read and admit (s1656) follow. Spec `cf-247-s1654-university-run-part1-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 22d437e..bae6e22 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2235,3 +2235,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ ### COORD addendum, 2026-12-06 00:59 AEDT (database clock): s1653 record, C77, C78
+ - s1660 (validator v7) is live (head 20261213099000). Record committed here: s1653, admitted-subset intake qualification (C75), S2-Build, Pilot #1977. It merges before S2-Dev-C's s1661 (#1978), which takes the next migration version (third clash, COORD-20261206-187).
+ - C77: for a course shorter than one full-time year whose page "annual" amount equals the CRICOS whole-course total, the amount is the whole-course fee (basis total). C78: Canberra 2027 links become the primary where the 2027 page prints the course's own code. The old-year or redirecting links are set inactive with receipts; the 3 Nov batch had no receipt and does not bind.
++
++### S2-Build record, 6 Dec 2026 01:18 AEDT, database clock (s1653 live; s1654 university run part 1)
++
++- **s1653 live:** #1977 merged; `uni_adapter_mapping_qualify_v2` 87062d59 (subset block, sample with ok_calendar, course found by admitted intakes), `mapping_module_activate_service_v1` 220c2576 (SAMPLE_PENDING, SAMPLE_CHECK_FAILED), setting `mapping.qualify_subset_sample` 10.
++- **Evaluator (s1652):** dirty completeness keys 4,246 → 1,016 by 01:18 (intakes all settled; fees at 200 a run, oldest first). Cycle 55b5cb89: the 245 pending intake keys are ready (applicable, no 2027 value), so they hand over at max_until, not deliver; the 418 dirty fee keys settle within about 25 minutes.
++- **s1654 (ready to merge on green, ruling C35; D59, C73, D58; COORD-174/176/178, COORD-186 (3)):** Pilot #1979 (head `6a14445`), migration `20261213100000` (md5 7d9d2769), edge `ondemand-crawl` v1.3.0 (md5 91cf7aca). Tables `university_runs`, `university_run_steps`, `university_site_maps`, `university_fetch_plans`; `security.ondemand_site_map_v1` (own site, one credit, at most every `fetch.remap_days`) and the edge action map; `public.svc_ondemand_site_map_store_v1` fills the download plan (course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again); `security.university_run_start_v1` records each module's mapping or 'no mapping'; hourly job `lessons-hold` (`lessons.hold_share_trigger` 0.05, `lessons.hold_min_count` 5).
++- **Rehearsal (rolled back) 47529648881:** 6 of 6 (Monash map reserved; plan by code 001447E, title slug, fee list, calendar, off-site left out; map reused; Adelaide run with fees v6, intakes v4, others 'no mapping'; failed map fails the run; lessons job and grants).
++- **Spec:** `cf-247-s1654-university-run-part1-contract` (4 tests; fixture `tests/fixtures/s1654/`); `cf-247-s1647-capture-challenge-reason-contract` version check widened to v1.2.0 or later (guard unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 22d437e..bae6e22 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2235,3 +2235,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ ### COORD addendum, 2026-12-06 00:59 AEDT (database clock): s1653 record, C77, C78
+ - s1660 (validator v7) is live (head 20261213099000). Record committed here: s1653, admitted-subset intake qualification (C75), S2-Build, Pilot #1977. It merges before S2-Dev-C's s1661 (#1978), which takes the next migration version (third clash, COORD-20261206-187).
+ - C77: for a course shorter than one full-time year whose page "annual" amount equals the CRICOS whole-course total, the amount is the whole-course fee (basis total). C78: Canberra 2027 links become the primary where the 2027 page prints the course's own code. The old-year or redirecting links are set inactive with receipts; the 3 Nov batch had no receipt and does not bind.
++
++### S2-Build record, 6 Dec 2026 01:18 AEDT, database clock (s1653 live; s1654 university run part 1)
++
++- **s1653 live:** #1977 merged; `uni_adapter_mapping_qualify_v2` 87062d59 (subset block, sample with ok_calendar, course found by admitted intakes), `mapping_module_activate_service_v1` 220c2576 (SAMPLE_PENDING, SAMPLE_CHECK_FAILED), setting `mapping.qualify_subset_sample` 10.
++- **Evaluator (s1652):** dirty completeness keys 4,246 → 1,016 by 01:18 (intakes all settled; fees at 200 a run, oldest first). Cycle 55b5cb89: the 245 pending intake keys are ready (applicable, no 2027 value), so they hand over at max_until, not deliver; the 418 dirty fee keys settle within about 25 minutes.
++- **s1654 (ready to merge on green, ruling C35; D59, C73, D58; COORD-174/176/178, COORD-186 (3)):** Pilot #1979 (head `6a14445`), migration `20261213100000` (md5 7d9d2769), edge `ondemand-crawl` v1.3.0 (md5 91cf7aca). Tables `university_runs`, `university_run_steps`, `university_site_maps`, `university_fetch_plans`; `security.ondemand_site_map_v1` (own site, one credit, at most every `fetch.remap_days`) and the edge action map; `public.svc_ondemand_site_map_store_v1` fills the download plan (course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again); `security.university_run_start_v1` records each module's mapping or 'no mapping'; hourly job `lessons-hold` (`lessons.hold_share_trigger` 0.05, `lessons.hold_min_count` 5).
++- **Rehearsal (rolled back) 47529648881:** 6 of 6 (Monash map reserved; plan by code 001447E, title slug, fee list, calendar, off-site left out; map reused; Adelaide run with fees v6, intakes v4, others 'no mapping'; failed map fails the run; lessons job and grants).
++- **Spec:** `cf-247-s1654-university-run-part1-contract` (4 tests; fixture `tests/fixtures/s1654/`); `cf-247-s1647-capture-challenge-reason-contract` version check widened to v1.2.0 or later (guard unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 22d437e..bae6e22 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2235,3 +2235,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ ### COORD addendum, 2026-12-06 00:59 AEDT (database clock): s1653 record, C77, C78
+ - s1660 (validator v7) is live (head 20261213099000). Record committed here: s1653, admitted-subset intake qualification (C75), S2-Build, Pilot #1977. It merges before S2-Dev-C's s1661 (#1978), which takes the next migration version (third clash, COORD-20261206-187).
+ - C77: for a course shorter than one full-time year whose page "annual" amount equals the CRICOS whole-course total, the amount is the whole-course fee (basis total). C78: Canberra 2027 links become the primary where the 2027 page prints the course's own code. The old-year or redirecting links are set inactive with receipts; the 3 Nov batch had no receipt and does not bind.
++
++### S2-Build record, 6 Dec 2026 01:18 AEDT, database clock (s1653 live; s1654 university run part 1)
++
++- **s1653 live:** #1977 merged; `uni_adapter_mapping_qualify_v2` 87062d59 (subset block, sample with ok_calendar, course found by admitted intakes), `mapping_module_activate_service_v1` 220c2576 (SAMPLE_PENDING, SAMPLE_CHECK_FAILED), setting `mapping.qualify_subset_sample` 10.
++- **Evaluator (s1652):** dirty completeness keys 4,246 → 1,016 by 01:18 (intakes all settled; fees at 200 a run, oldest first). Cycle 55b5cb89: the 245 pending intake keys are ready (applicable, no 2027 value), so they hand over at max_until, not deliver; the 418 dirty fee keys settle within about 25 minutes.
++- **s1654 (ready to merge on green, ruling C35; D59, C73, D58; COORD-174/176/178, COORD-186 (3)):** Pilot #1979 (head `6a14445`), migration `20261213100000` (md5 7d9d2769), edge `ondemand-crawl` v1.3.0 (md5 91cf7aca). Tables `university_runs`, `university_run_steps`, `university_site_maps`, `university_fetch_plans`; `security.ondemand_site_map_v1` (own site, one credit, at most every `fetch.remap_days`) and the edge action map; `public.svc_ondemand_site_map_store_v1` fills the download plan (course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again); `security.university_run_start_v1` records each module's mapping or 'no mapping'; hourly job `lessons-hold` (`lessons.hold_share_trigger` 0.05, `lessons.hold_min_count` 5).
++- **Rehearsal (rolled back) 47529648881:** 6 of 6 (Monash map reserved; plan by code 001447E, title slug, fee list, calendar, off-site left out; map reused; Adelaide run with fees v6, intakes v4, others 'no mapping'; failed map fails the run; lessons job and grants).
++- **Spec:** `cf-247-s1654-university-run-part1-contract` (4 tests; fixture `tests/fixtures/s1654/`); `cf-247-s1647-capture-challenge-reason-contract` version check widened to v1.2.0 or later (guard unchanged).
+-- 
+2.43.0
+
