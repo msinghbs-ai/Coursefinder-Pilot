@@ -230,7 +230,7 @@ begin
               v_state := 'cannot_validate'; v_reason := 'row_set_again';
             elsif exists (select 1 from pipeline.admin_control_events z
                            where z.id > p_event and (z.detail->>'contract' = 'pilot_write_v1' or z.action = 'pilot_write_v1')
-                             and z.detail->>'table' = t.table_name and jsonb_typeof(z.detail->'after') = 'object' and z.detail->'after' @> tg->'key') then
+                             and z.detail->>'table' = t.table_name and jsonb_typeof(z.detail->'after') = 'object' and (z.detail->'after') @> (tg->'key')) then
               v_state := 'cannot_validate'; v_reason := 'row_written_again_by_newer_receipt';
             else
               v_state := 'invalid'; v_reason := 'row_still_present';
