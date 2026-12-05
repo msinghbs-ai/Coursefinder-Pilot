@@ -9,6 +9,8 @@ COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/
 COPY supabase/functions/coverage-sweep/entry.ts supabase/functions/coverage-sweep/entry-cells.ts supabase/functions/coverage-sweep/entry-html-table.ts supabase/functions/coverage-sweep/aer-table-map.ts ./reader/
 # s1592: page-meta-v1 (D26) and description-v1 (D21), byte for byte
 COPY supabase/functions/coverage-sweep/page-meta.ts supabase/functions/coverage-sweep/ondemand-description.ts ./reader/
+# s1628: page-text-v1, byte for byte
+COPY supabase/functions/coverage-sweep/page-text.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 RUN deno cache --allow-import server.ts && chown -R deno:deno /app
 USER deno
