@@ -342,3 +342,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - Read-only re-scores of the original 9ceffa9b jobs give the same figures, so the cause is not the build.
 - Wave 1 drafts and jobs: Macquarie v6 e2467fc8, Monash v3 543dec7f, Swinburne v7 945aa0cf, UTS v6 341f7c4e.
 - Posted DEVC-024, 025, 026.
+- Wave 1 results on 8a2ea87ea80b:
+  - Swinburne: PASSED, v8. Fees 141/143; intakes 73/75.
+  - UTS: PASSED, v7. Fees 311/320; intakes 237/245.
+  - Macquarie: PASSED qualify_v1, v7. Fees 123/133 (92.5%, below COORD's 95%); intakes 133/133.
+  - Monash: FAILED. Fees 230/252; intakes 0/241 (the mapping reads no intakes; the old job gives the same).
+- Bound and qualified (5): Curtin v4, Murdoch v3, Swinburne v8, UTS v7, Macquarie v7. Spend about $1.06.
+- Wave 2: FI is already running its own qualification jobs (COORD-149: Deakin e76308a5, UQ c6e04902). Flagged that qualify_v1 scores only pilot evidence. Posted DEVC-027 and 028.
+- Queue blocked on other lanes: Adelaide (BUILD qualify_v1 fix); Sydney, ANU and Monash (intake sources); Wave 2 (FI posts).
