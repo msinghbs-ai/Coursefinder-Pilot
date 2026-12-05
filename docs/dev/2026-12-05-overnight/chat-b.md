@@ -200,3 +200,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - Next hourly check-in 15:44; merge wake 15:06.
 - 15:05 merge wake: #1956 all green (14 success, 10 skipped), mergeable clean; admin main 5bd3858 (#1616) does not yet name b99d40d3, so automerge held (C35). DEVB-028 reminder sent. Next wake 15:21.
 - 15:21 wake: still no addendum (admin main 5bd3858; inbox empty). #1956, #1957 clean and green; held in COORD's order (merging #1957 first would push 085500 below main and force a renumber). Next: hourly check-in 15:44.
+
+### 15:44 hourly check-in: s1632 and s1633 merged and read back; #1959 rebased (COORD-117)
+
+- COORD-117 (15:25): records admin #1617 (s1632 head b99d40d3); COORD added automerge; #1956 merged 15:26 (main cafc5f1d).
+- s1632 live read-back 15:45: 085500 md5 35ab9278; validate_v1 227a63d5; target_v1 c5d7177a; manual_locks target (key {entity,entity_id,field}, needs decision and reverse); 14 targets; switches 0; 0 outcomes; 0 grants.
+- #1957: fresh dry run against live 085500 passed (md5 99808f08); automerge added; merged 15:46 (main 42de1a29); deploy success. Live read-back 15:47: 090000 md5 99808f08; locked_field_updates target and 2 routes; switches 0.
+- #1959 rebased onto 42de1a29 (stacked commits dropped): head 32634d87, files unchanged (0058ced0, afc701c6); pre-flight above 090000; specs green; live-dry-run 15:49. DEVB-029 (hourly; request for addendum). Merge wake 16:04; hourly 16:50.
