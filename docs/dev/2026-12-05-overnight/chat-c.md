@@ -544,3 +544,9 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Post-deploy qualification 25: 44 of 44 pass (md5 f8adc9aa); jobs running; switches 0.
 - Health: cron all succeeded; runs 310 to 320 (490 outcomes). First v11 outcomes come from the 22:37 tick.
 - Relay DEVC-20261206-056 posted.
+
+### Check-in, 09:57 AEDT 6 Dec
+- COORD-216: s1667 live (44/44); #1994 (s1675, now 108000) recorded with automerge; s1678 (Carleton) is a go for BUILD; COORD asked for the v11 counts after 22:52Z.
+- v11 counts (latest outcome per receipt): not_a_row_write 107 (64 lifecycle proposals, 41 English holds, 2 lifecycle decision/withdrawal); no_row_named 0; receipt_incomplete 3 (pilot area); summary_without_rows and row_retired_later not reached yet. Other reasons unchanged from v10.
+- 36 AER follow-ups (98922 to 99207) are machine_check_unavailable / no_review_item. Asked COORD (DEVC-057): (a) AER re-posts them, or (b) s1668 takes the review item from the receipt they follow. I recommended (b).
+- Health: cron all succeeded; runs 322 to 330 (462 outcomes); qualification 25 matches the md5.
