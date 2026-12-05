@@ -38,8 +38,8 @@ begin
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's1668: version not found once'; end if;
   d := replace(d, o, n);
 
-  o := $o$v_newer bigint; v_rel text[] := '{}'; v_relby jsonb := '{}'::jsonb;$o$;
-  n := $n$v_newer bigint; v_rel text[] := '{}'; v_relby jsonb := '{}'::jsonb; v_ri_from bigint;$n$;
+  o := $o$v_rel text[] := '{}'; v_relby jsonb := '{}'::jsonb;$o$;
+  n := $n$v_rel text[] := '{}'; v_relby jsonb := '{}'::jsonb; v_ri_from bigint;$n$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's1668: declarations not found once'; end if;
   d := replace(d, o, n);
 
