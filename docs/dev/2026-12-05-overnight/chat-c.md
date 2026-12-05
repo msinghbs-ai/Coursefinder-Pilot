@@ -350,3 +350,14 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Bound and qualified (5): Curtin v4, Murdoch v3, Swinburne v8, UTS v7, Macquarie v7. Spend about $1.06.
 - Wave 2: FI is already running its own qualification jobs (COORD-149: Deakin e76308a5, UQ c6e04902). Flagged that qualify_v1 scores only pilot evidence. Posted DEVC-027 and 028.
 - Queue blocked on other lanes: Adelaide (BUILD qualify_v1 fix); Sydney, ANU and Monash (intake sources); Wave 2 (FI posts).
+
+### Check-in, 21:45 AEDT
+- COORD-162:
+  - accepted Murdoch, Swinburne, UTS and Curtin (fees);
+  - activation is with the Platform Admin (Coordination can't call the activate function);
+  - owners: BUILD for the qualify_v1 comparison; FI for the Sydney and Monash intakes, Macquarie fees and UQ;
+  - Dev-C: re-post ANU, run Federation, re-run Adelaide after the fix.
+- COORD-163: s1645 (qualify_v2 'admitted', mapping_qualify_pages_v1) is live at 094500.
+- ANU re-posted in full (DEVC-029).
+- Federation v1 is a fee-schedule mapping with no course-page patterns, so submit refused the fields_v1 job. It needs a schedule-route qualification or a course-page v2. Posted DEVC-030.
+- The Adelaide comparison fix is not live yet.
