@@ -192,4 +192,4 @@ Head 20261213076000 (075000 and 076000 live); results 72fdc7e7, finish 8da15c2c,
 - 07:26 check-in: COORD-208 (Monash 0.87; shared addresses; redirects), -209 (Newcastle on; s1675 asks incl. sample size). s1675: Pilot #1994 (ec5b584, migration 107000 md5 31cc32a9, edge v1.5.0), rehearsal 47565672038 5/5; Monash gate 0.912.
 - 08:08 AEDT s1676 main-green-fix (COORD-211): Pilot #1995, admin record admin-records/admin-record-s1676.patch (md5 db666d04).
 - 08:48 AEDT s1677 (COORD-213): Pilot #1996; #1994 rebased (head d307548). Admin records, apply in order: admin-records/admin-record-s1677.patch (md5 7ff403a0), admin-records/admin-record-s1675-rebase.patch (md5 bb1b4c1a). The first also updates admin scripts/ci/auto-merge.sh byte for byte.
-- 09:2x AEDT s1675 renumbered to 20261213108000 (COORD-215): Pilot #1994 head 563e1f1; admin record admin-records/admin-record-s1675-renumber.patch (md5 7df88d7a); replaces the unapplied s1675-rebase patch.
+- 09:23 AEDT s1675 renumbered to 20261213108000 (COORD-215): Pilot #1994 head 563e1f1; admin record admin-records/admin-record-s1675-renumber.patch (md5 7df88d7a); replaces the unapplied s1675-rebase patch.
