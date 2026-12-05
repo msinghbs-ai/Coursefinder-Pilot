@@ -156,3 +156,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - Live read-back 11:51:57: 080000 applied (statements md5 58ed024e = file); function md5s as recorded (validate_v1 4937a8ea, batch c9715b9f, target 13c04852, fee row bcde7387); 12 targets, 14 routes, 5 settings; 0 outcomes; 0 non-owner grants.
 - After the squash merge, PR-D and PR-E were rebased onto main: #1944 head ca80ecbc (md5 82e55d39 unchanged), #1946 head b7bfbdf2 (md5 04ca77cb unchanged). #1944 labelled live-dry-run. New heads sent to COORD in DEVB-015 for a one-line addendum; automerge after confirmation.
 - 12:09 COORD-094: addendum committed (admin 47c93f69). Order: #1953 s1629 (080500) → #1944 → #1946 → #1942. #1944 dry-run gate green (ca80ecbc). #1953 not merged at 12:09; #1944 goes to automerge at 12:18 either way (20-minute rule).
+
+### 12:18–12:22 #1944 merged; #1946 rebased (COORD-094 (4))
+
+- 12:18 wake: #1953 (s1629, 080500) still open after 11:57 + 20 min, so #1944 labelled automerge at 12:19 (head ca80ecbc). DEVB-016 sent.
+- #1944 merged 12:19:46 (main af2dcef); Deploy on merge 47460611431 success.
+- Live read-back 12:21:01: head 081000; statements md5 82e55d39; run_v1 7571ceef, md5_v1 7628fbe5, recover_v1 4ba5a76b; s1620 functions unchanged; validator.recovery_writes 0; 10 validator.* settings; 0 qualifications, runs, fixtures, outcomes; 0 grants to anon, authenticated, service_role or PUBLIC. DEVB-017 sent.
+- #1946 still held PR-D's commit, so it was rebased onto af2dcef: head 6ec75fcf, same git tree 11d7baef as b7bfbdf2; 2 files (082000 md5 04ca77cb, spec 0a52e8c9). Pre-flight passes; local specs green except the s32 mocked-browser test, which can't reach a page locally (same on main). live-dry-run label added at 12:22. DEVB-018 asks COORD for the C35 one-line addendum naming 6ec75fcf. Automerge held until the record and the dry run are both in. (DEVB-018's body says 12:25; the database clock read 12:22.)
