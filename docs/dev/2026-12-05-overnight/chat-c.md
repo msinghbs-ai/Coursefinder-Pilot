@@ -375,3 +375,14 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - Integration test 47516916093 passed (qualification pack 39 cases on v6; live withdrawals and no-revision writes validate).
   - Rehearsal 47516973975 passed.
 - Record patch: admin-records/admin-record-s1649.patch (on admin main be278f8; git am checked). Register Total 1400 / 6073 / 5938.
+
+### Check-in, 23:35 AEDT
+- COORD-180:
+  - activations done under D56: Murdoch, Swinburne, UTS, Curtin fees, Adelaide fees, Macquarie intakes;
+  - first automated cycle 55b5cb89 started;
+  - Sydney v8 refused as unbound;
+  - Dev-C: bind Sydney v8 and requalify ANU v3.
+- s1650: the binding trigger and view read against_admitted (s1645). Backfill binds Sydney v8. Pilot #1974 (head 4cfc3dcf, md5 60672d74), rehearsal 47519166239 passed. Record patch admin-record-s1650.patch (e2f3fa0e) is built on top of s1649's; both apply in order on be278f8.
+- ANU: qualify_v2 'admitted' job 80f4933a (300 pages, draft v4) is running.
+- COORD-181: an AER machine check for aer_policy_row_write (911 machine_check_unavailable on course_entry_requirements, no review item) will be s1651, validator v7, after #1972.
+- #1972 is still waiting for the s1649 record.
