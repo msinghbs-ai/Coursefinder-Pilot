@@ -1,0 +1,136 @@
+From 4d572b9deac88b121e75ce38f1a7d0d899d7d364 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 03:47:11 +1100
+Subject: [PATCH] s1658: sample-only intakes and fixes (record, register,
+ design); s1657 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                     | 8 ++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
+ docs/platform/TEST-REGISTER.md                            | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
+ 7 files changed, 41 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index c953cb5..9ee6805 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8135,3 +8135,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - First daily cycle 44517841 started at 03:15 (the starts at 02:00, 02:45 and 03:00 were refused while cycle 55b5cb89's bursts were draining). It covers 10 universities on 8a2ea87ea80b, with 3 reader jobs of 736 pages, all read.
+ - Record committed here: s1657, run map depth (S2-Build, Pilot #1983). The run maps every listed host and each course-area path, matches courses by the university's own code, and fails with PLAN_COVERAGE_BELOW unless the plan holds 90% of linked courses.
+ - WSU and Flinders fees stay on their official 2027 schedules, because their course pages print no year or no international view.
++
++### S2-Build record, 6 Dec 2026 03:46 AEDT, database clock (s1657 live; s1658 sample-only intakes and fixes)
++
++- **s1657 live:** #1983 merged; `svc_ondemand_site_map_store_v1` 8c2fd867, `ondemand_site_map_v2` 86304e07, `university_run_start_v1` d9555921, `university_run_plan_gate_v1` d7f2e6d3 (as rehearsed); `ondemand_site_map_v1` fe88e326. Daily cycle 44517841 started 03:15 over 10 universities (3 reader jobs), admitted with no stop.
++- **Monash run ec0eb37f (course-area map 17b2d9e9, 630 addresses, 305 course pages):** gate failed, 290 of 503 linked courses planned (0.58). Of the 213 missing, 87 are bound to /study/course/<code>?international=true addresses the map does not list, 29 to find-a-course pages the map did not list, and most of the rest to stale pages on other hosts (monash.edu.au coursefinder, www3 handbooks 2014–2016, handbook.monash.edu 2021–2026).
++- **s1658 (ready to merge on green, ruling C35; COORD-196; C81):** Pilot #1984 (head `44226be`), migration `20261213102000` (md5 c2013030). `uni_adapter_mapping_qualify_v2` baseline `sample_only` (first-write intakes on a checked sample of `mapping.qualify_sample_pages` pages; every row ok or ok_calendar; pages with rows ≥ `mapping.activate_min_coverage`), read by `mapping_module_activate_service_v1`; `mapping_qualify_pages_v1` lists stored HTML only; fee_agree for the target year and every coverage capped at 1; a new run supersedes an open run that fetched nothing.
++- **Rehearsal (rolled back) 47543833147:** 5 of 5 (Monash sample_only: 8 rows all ok_calendar, 4 of 6 pages with rows, not passed; Flinders pages all HTML; service reads sample_only and caps coverage; supersede; md5s).
++- **Spec:** `cf-247-s1658-sample-only-and-fixes-contract` (4 tests; fixture `tests/fixtures/s1658/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index e6b0504..c964761 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -552,6 +552,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 6 Dec 2026 01:54 AEDT (database clock), S2-Build: s1654 live; s1655 site map answer fix (statement time-out), Pilot #1980; next s1656 per-module qualification (with basis-aware fees, the extra-domain service path, year_context site_page, page_text empty cells, english compare).
+ - 6 Dec 2026 02:31 AEDT (database clock), S2-Build: s1655 live; s1656 per-module qualification, basis-aware fees, extra-domain service path, daily retry, Pilot #1982; next s1657 entry module, AER admit extension, site_page year context, english compare, page_text empty cells.
+ - 6 Dec 2026 03:08 AEDT (database clock), S2-Build: s1656 live; s1657 run map depth (all hosts, course area, own code, plan gate), Pilot #1983; next s1658 english compare and entry module, then site_page year context, empty table cells, fetch once.
++- 6 Dec 2026 03:46 AEDT (database clock), S2-Build: s1657 live (Monash plan 290 of 503); s1658 sample-only intakes (C81), HTML-only qualification pages, coverage cap, run supersede, Pilot #1984; next s1659 english compare and entry module (release range s1653–s1659 then used up).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 13aa18f..d18da2f 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1355 | 5950 | 5945 | 5 |
++| Regression guards (one decision or change each) | 1356 | 5954 | 5949 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1411** | **6118** | **5983** | **135** |
++| **Total** | **1412** | **6122** | **5987** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5983 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5987 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -780,6 +780,7 @@ Local suite (`--grep-invert @deployed`): 5983 tests, one run each (desktop; phon
+ | cf-247-s1655-site-map-answer-fix-contract | regression | CF-247 s1655 (COORD-20261206-191): a site map's answer reaches the plan: public.svc_ondemand_site_map_store_v1 plans by equality joins (path tokens against course codes, path segments against exact title slugs) inside the statement time-out, and security.ondemand_site_map_v1 closes a map with no answer after site_map.stale_minutes (failed STALE, credit settled, run failed) before a new one | 4 / 0 | desktop | no | b855cc4 2026-12-06 | not run |
+ | cf-247-s1656-per-module-qualify-contract | regression | CF-247 s1656 (COORD-189, -192; C44, C77): qualify_v2 judges fees and intakes on their own (modules_passed; a draft is saved when either passes) with the basis-aware fee compare (total = annual x full-time years; below one year, annual and total are the whole-course fee); the service activation refuses MODULE_NOT_PASSED; security.provider_extra_domain_service_v1 approves a university's own extra domain for Coordination and refuses third-party hosts; a refused daily start is not the day's run | 4 / 0 | desktop | no | 8026279 2026-12-06 | not run |
+ | cf-247-s1657-run-map-depth-contract | regression | CF-247 s1657 (COORD-20261206-194): a university run maps every host of the university (website and approved extra domains, security.ondemand_site_map_v2) and the website's course area from the active mapping; the plan matches a course by its code, the university's own code learned from its bound page address, or its exact title slug, inside the mapping's course-page pattern; the run is planned only when its plan holds course pages for university_run.min_plan_coverage of the linked courses (security.university_run_plan_gate_v1) | 4 / 0 | desktop | no | 08492c6 2026-12-06 | not run |
++| cf-247-s1658-sample-only-and-fixes-contract | regression | CF-247 s1658 (COORD-20261206-196; ruling C81): qualify_v2 baseline 'sample_only' judges first-write intakes on a checked sample (mapping.qualify_sample_pages pages; every row ok or ok_calendar; pages with rows at least mapping.activate_min_coverage), read by the service; mapping_qualify_pages_v1 lists stored HTML only; coverage never exceeds 1; a new university run supersedes an open run that fetched nothing | 4 / 0 | desktop | no | 44226be 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 246609f..686a317 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -633,3 +633,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 62. The run maps deep enough (s1657, 6 Dec 2026)
+ 
+ - A run maps every host of the university and the website's course area from the active mapping (`security.ondemand_site_map_v2`); the plan matches the university's own code learned from the bound page address and keeps course pages inside the mapping's pattern; `security.university_run_plan_gate_v1` plans the run only at `university_run.min_plan_coverage` of the linked courses. Spec `cf-247-s1657-run-map-depth-contract`.
++
++## 63. First-write intakes on a sample, and qualification fixes (s1658, 6 Dec 2026; C81)
++
++- `uni_adapter_mapping_qualify_v2` baseline `sample_only` judges first-write intakes on a checked sample, read by the service activation; the qualification page list is stored HTML only; coverage never exceeds 1; a new university run supersedes an open run that fetched nothing. Spec `cf-247-s1658-sample-only-and-fixes-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index ee3896f..971f8ce 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2319,3 +2319,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - First daily cycle 44517841 started at 03:15 (the starts at 02:00, 02:45 and 03:00 were refused while cycle 55b5cb89's bursts were draining). It covers 10 universities on 8a2ea87ea80b, with 3 reader jobs of 736 pages, all read.
+ - Record committed here: s1657, run map depth (S2-Build, Pilot #1983). The run maps every listed host and each course-area path, matches courses by the university's own code, and fails with PLAN_COVERAGE_BELOW unless the plan holds 90% of linked courses.
+ - WSU and Flinders fees stay on their official 2027 schedules, because their course pages print no year or no international view.
++
++### S2-Build record, 6 Dec 2026 03:46 AEDT, database clock (s1657 live; s1658 sample-only intakes and fixes)
++
++- **s1657 live:** #1983 merged; `svc_ondemand_site_map_store_v1` 8c2fd867, `ondemand_site_map_v2` 86304e07, `university_run_start_v1` d9555921, `university_run_plan_gate_v1` d7f2e6d3 (as rehearsed); `ondemand_site_map_v1` fe88e326. Daily cycle 44517841 started 03:15 over 10 universities (3 reader jobs), admitted with no stop.
++- **Monash run ec0eb37f (course-area map 17b2d9e9, 630 addresses, 305 course pages):** gate failed, 290 of 503 linked courses planned (0.58). Of the 213 missing, 87 are bound to /study/course/<code>?international=true addresses the map does not list, 29 to find-a-course pages the map did not list, and most of the rest to stale pages on other hosts (monash.edu.au coursefinder, www3 handbooks 2014–2016, handbook.monash.edu 2021–2026).
++- **s1658 (ready to merge on green, ruling C35; COORD-196; C81):** Pilot #1984 (head `44226be`), migration `20261213102000` (md5 c2013030). `uni_adapter_mapping_qualify_v2` baseline `sample_only` (first-write intakes on a checked sample of `mapping.qualify_sample_pages` pages; every row ok or ok_calendar; pages with rows ≥ `mapping.activate_min_coverage`), read by `mapping_module_activate_service_v1`; `mapping_qualify_pages_v1` lists stored HTML only; fee_agree for the target year and every coverage capped at 1; a new run supersedes an open run that fetched nothing.
++- **Rehearsal (rolled back) 47543833147:** 5 of 5 (Monash sample_only: 8 rows all ok_calendar, 4 of 6 pages with rows, not passed; Flinders pages all HTML; service reads sample_only and caps coverage; supersede; md5s).
++- **Spec:** `cf-247-s1658-sample-only-and-fixes-contract` (4 tests; fixture `tests/fixtures/s1658/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index ee3896f..971f8ce 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2319,3 +2319,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - First daily cycle 44517841 started at 03:15 (the starts at 02:00, 02:45 and 03:00 were refused while cycle 55b5cb89's bursts were draining). It covers 10 universities on 8a2ea87ea80b, with 3 reader jobs of 736 pages, all read.
+ - Record committed here: s1657, run map depth (S2-Build, Pilot #1983). The run maps every listed host and each course-area path, matches courses by the university's own code, and fails with PLAN_COVERAGE_BELOW unless the plan holds 90% of linked courses.
+ - WSU and Flinders fees stay on their official 2027 schedules, because their course pages print no year or no international view.
++
++### S2-Build record, 6 Dec 2026 03:46 AEDT, database clock (s1657 live; s1658 sample-only intakes and fixes)
++
++- **s1657 live:** #1983 merged; `svc_ondemand_site_map_store_v1` 8c2fd867, `ondemand_site_map_v2` 86304e07, `university_run_start_v1` d9555921, `university_run_plan_gate_v1` d7f2e6d3 (as rehearsed); `ondemand_site_map_v1` fe88e326. Daily cycle 44517841 started 03:15 over 10 universities (3 reader jobs), admitted with no stop.
++- **Monash run ec0eb37f (course-area map 17b2d9e9, 630 addresses, 305 course pages):** gate failed, 290 of 503 linked courses planned (0.58). Of the 213 missing, 87 are bound to /study/course/<code>?international=true addresses the map does not list, 29 to find-a-course pages the map did not list, and most of the rest to stale pages on other hosts (monash.edu.au coursefinder, www3 handbooks 2014–2016, handbook.monash.edu 2021–2026).
++- **s1658 (ready to merge on green, ruling C35; COORD-196; C81):** Pilot #1984 (head `44226be`), migration `20261213102000` (md5 c2013030). `uni_adapter_mapping_qualify_v2` baseline `sample_only` (first-write intakes on a checked sample of `mapping.qualify_sample_pages` pages; every row ok or ok_calendar; pages with rows ≥ `mapping.activate_min_coverage`), read by `mapping_module_activate_service_v1`; `mapping_qualify_pages_v1` lists stored HTML only; fee_agree for the target year and every coverage capped at 1; a new run supersedes an open run that fetched nothing.
++- **Rehearsal (rolled back) 47543833147:** 5 of 5 (Monash sample_only: 8 rows all ok_calendar, 4 of 6 pages with rows, not passed; Flinders pages all HTML; service reads sample_only and caps coverage; supersede; md5s).
++- **Spec:** `cf-247-s1658-sample-only-and-fixes-contract` (4 tests; fixture `tests/fixtures/s1658/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index ee3896f..971f8ce 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2319,3 +2319,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - First daily cycle 44517841 started at 03:15 (the starts at 02:00, 02:45 and 03:00 were refused while cycle 55b5cb89's bursts were draining). It covers 10 universities on 8a2ea87ea80b, with 3 reader jobs of 736 pages, all read.
+ - Record committed here: s1657, run map depth (S2-Build, Pilot #1983). The run maps every listed host and each course-area path, matches courses by the university's own code, and fails with PLAN_COVERAGE_BELOW unless the plan holds 90% of linked courses.
+ - WSU and Flinders fees stay on their official 2027 schedules, because their course pages print no year or no international view.
++
++### S2-Build record, 6 Dec 2026 03:46 AEDT, database clock (s1657 live; s1658 sample-only intakes and fixes)
++
++- **s1657 live:** #1983 merged; `svc_ondemand_site_map_store_v1` 8c2fd867, `ondemand_site_map_v2` 86304e07, `university_run_start_v1` d9555921, `university_run_plan_gate_v1` d7f2e6d3 (as rehearsed); `ondemand_site_map_v1` fe88e326. Daily cycle 44517841 started 03:15 over 10 universities (3 reader jobs), admitted with no stop.
++- **Monash run ec0eb37f (course-area map 17b2d9e9, 630 addresses, 305 course pages):** gate failed, 290 of 503 linked courses planned (0.58). Of the 213 missing, 87 are bound to /study/course/<code>?international=true addresses the map does not list, 29 to find-a-course pages the map did not list, and most of the rest to stale pages on other hosts (monash.edu.au coursefinder, www3 handbooks 2014–2016, handbook.monash.edu 2021–2026).
++- **s1658 (ready to merge on green, ruling C35; COORD-196; C81):** Pilot #1984 (head `44226be`), migration `20261213102000` (md5 c2013030). `uni_adapter_mapping_qualify_v2` baseline `sample_only` (first-write intakes on a checked sample of `mapping.qualify_sample_pages` pages; every row ok or ok_calendar; pages with rows ≥ `mapping.activate_min_coverage`), read by `mapping_module_activate_service_v1`; `mapping_qualify_pages_v1` lists stored HTML only; fee_agree for the target year and every coverage capped at 1; a new run supersedes an open run that fetched nothing.
++- **Rehearsal (rolled back) 47543833147:** 5 of 5 (Monash sample_only: 8 rows all ok_calendar, 4 of 6 pages with rows, not passed; Flinders pages all HTML; service reads sample_only and caps coverage; supersede; md5s).
++- **Spec:** `cf-247-s1658-sample-only-and-fixes-contract` (4 tests; fixture `tests/fixtures/s1658/`).
+-- 
+2.43.0
+
