@@ -1,0 +1,128 @@
+From d05a2e2361a9f2b900fa26a2695af3a4ba81b72e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 14:49:44 +1100
+Subject: [PATCH] s1637: reader callback error codes (record, register,
+ design); s1636 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 6 ++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 6 ++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 6 ++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 6 ++++++
+ 7 files changed, 33 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 0feaf93..2823fc6 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7820,3 +7820,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1636 renumbered 084000 → `20261213085000`**: S2-Dev-B's #1955 (s1631, 084500) merged at 14:17, so 084000 fell below main (s980). Coordination pushed one commit to #1958 (head `901185d`, fast-forward from 111e4e3): the file renamed, content unchanged (md5 4886d36b); spec and fixture name the new file. Pre-flight passes above 084500. The order is now #1958 (085000), #1956 (085500), #1957 (090000), #1959 (092000).
+ - **Main green again:** the deployed UAT of main after #1954 failed at 12:58 on `layer1-operations-deployed` (two Layer 1 screen checks). Coordination re-ran it at 14:2x and it passed (run 47464679012, attempt 2): a flaky run, not a regression.
++
++### S2-Build record, 5 Dec 2026 14:55 AEDT, database clock (s1636 live; s1637 callback error codes)
++
++- **s1636 live:** Pilot #1958 merged `75a4ee5a` (renumbered 085000 by Coordination, admin #1616). Read back: head `20261213085000`; submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857 (all equal to the rehearsal); job `reader-dispatch` active every minute, its runs succeeding (14:46, 14:47, 14:48); 15 submissions queued since the deploy, all opened; 15 active cron jobs.
++- **s1637 (ready to merge on green, ruling C35; COORD-20261205-106 (1)):** Pilot #1960 (head `0e7f2f5`). Edge function `ondemand-reader-callback` v1.5.1: a database error on results, heartbeat or finish goes through `dbFail`, which logs code, job, message (300 characters) and hint to the function log and answers 500 with the fixed code only, never the message. No migration; the edge function deploys on merge; the reader container build is unaffected.
++- **Spec:** `cf-247-s1637-callback-error-codes-contract` (2 tests). `cf-247-s1618-reader-job-integrity-contract` accepts v1.5.x for its version line (claim sending unchanged).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index aaf7ca6..515f19c 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -527,6 +527,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1618 (PR-A: complete reader job receipts; C43 claim fencing; done only when complete) built and rehearsed (md5 b8c9e3b5, 18 of 18 executed cases), Pilot #1941 ready to merge (s1614 and s1616 live).
+ - 5 Dec 2026 12:45 AEDT (database clock), S2-Build: reader jobs stopped closing (finish read the whole evidence table, 26.7 s, gateway 8 s time-out); s1630 fix rehearsed (5 of 5), Pilot #1954, merges before #1953.
+ - 5 Dec 2026 13:50 AEDT (database clock), S2-Build: s1630 live, 15 jobs closed; submissions stranded at submitted (one-shot dispatch); s1636 dispatch queue and every-minute dispatcher rehearsed (7 of 7), Pilot #1958; the 12 stops came from the heartbeat (claim renewal refused).
++- 5 Dec 2026 14:55 AEDT (database clock), S2-Build: s1636 live (085000; reader-dispatch running, 15 queued submissions opened); s1637 callback error codes, Pilot #1960.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 921e0c4..95c5839 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1327 | 5836 | 5831 | 5 |
++| Regression guards (one decision or change each) | 1328 | 5838 | 5833 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1383** | **6004** | **5869** | **135** |
++| **Total** | **1384** | **6006** | **5871** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5869 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5871 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -749,6 +749,7 @@ Local suite (`--grep-invert @deployed`): 5869 tests, one run each (desktop; phon
+ | cf-247-s1629-discovery-crawl-page-limit-contract | regression | CF-247 s1629 (COORD-20261205-067 (2b)): a discovery crawl can be started with its own page limit (security.ondemand_discovery_crawl_v2, 1 to the setting ondemand.crawl_page_limit_max) for the C57 page-limited tests; without one the limit is exactly the D24 limit; the five-argument v1 keeps its signature, role check and callers and runs v2 with no limit | 5 / 0 | desktop | no | 65ffa8d5 2026-12-05 | not run |
+ | cf-247-s1630-reader-finish-uuid-join-contract | regression | CF-247 s1630 (COORD-20261205-096): a reader job's finish and a refused job's receipt read the job's evidence by primary key (uuid join guarded by the canonical uuid pattern), so a finish completes inside the API gateway's 8 s statement time-out however large pipeline.evidence_artifacts grows; the same manifest entries match as before and a malformed one matches nothing | 3 / 0 | desktop | no | 2ed9c93 2026-12-05 | not run |
+ | cf-247-s1636-reader-dispatch-queue-contract | regression | CF-247 s1636 (COORD-20261205-113, lesson T6): a reader submission is never lost to a busy moment: submit keeps its dispatch in pipeline.reader_dispatch_queue and the catalogued every-minute job reader-dispatch sends it oldest first while reader slots are free (batch and timings are settings); no free slot is answered queued with nothing written; the kill switch makes work wait, not refused; the heartbeat records why it stops a job | 6 / 0 | desktop | no | 111e4e3 2026-12-05 | not run |
++| cf-247-s1637-callback-error-codes-contract | regression | CF-247 s1637 (COORD-20261205-106 (1)): the reader callback logs every database error on results, heartbeat and finish with its code, job and message (server log only), and its 500 answer names only the fixed database code, never the message | 2 / 0 | desktop | no | 0e7f2f5 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index f154949..b524fa6 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -565,3 +565,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ 
+ - A reader submission is never lost to a busy moment. Submit keeps its dispatch in `pipeline.reader_dispatch_queue`; `security.reader_dispatch_tick_v1` (job `reader-dispatch`, every minute, and straight after each submit) sends queued dispatches oldest first while reader slots are free, at most `batch.reader_dispatch` a run; re-sends after `reader.dispatch_wait_seconds`; leaves one for a person after `reader.dispatch_max_attempts`. The kill switch makes work wait, not refused.
+ - `security.reader_job_open_v2` answers `queued` (`HELD:NO_SLOT`) and writes nothing when no slot is free. `public.svc_reader_job_heartbeat_v1` writes `stopped_reason` when it stops a job. Spec `cf-247-s1636-reader-dispatch-queue-contract`.
++
++## 45. Reader callback error codes (s1637, 5 Dec 2026; COORD-20261205-106 (1))
++
++- `ondemand-reader-callback` v1.5.1: a database error on results, heartbeat or finish is logged (code, job, message, hint) and answered 500 with the fixed database code only. Spec `cf-247-s1637-callback-error-codes-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 41b912a..39381cd 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2004,3 +2004,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1636 renumbered 084000 → `20261213085000`**: S2-Dev-B's #1955 (s1631, 084500) merged at 14:17, so 084000 fell below main (s980). Coordination pushed one commit to #1958 (head `901185d`, fast-forward from 111e4e3): the file renamed, content unchanged (md5 4886d36b); spec and fixture name the new file. Pre-flight passes above 084500. The order is now #1958 (085000), #1956 (085500), #1957 (090000), #1959 (092000).
+ - **Main green again:** the deployed UAT of main after #1954 failed at 12:58 on `layer1-operations-deployed` (two Layer 1 screen checks). Coordination re-ran it at 14:2x and it passed (run 47464679012, attempt 2): a flaky run, not a regression.
++
++### S2-Build record, 5 Dec 2026 14:55 AEDT, database clock (s1636 live; s1637 callback error codes)
++
++- **s1636 live:** Pilot #1958 merged `75a4ee5a` (renumbered 085000 by Coordination, admin #1616). Read back: head `20261213085000`; submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857 (all equal to the rehearsal); job `reader-dispatch` active every minute, its runs succeeding (14:46, 14:47, 14:48); 15 submissions queued since the deploy, all opened; 15 active cron jobs.
++- **s1637 (ready to merge on green, ruling C35; COORD-20261205-106 (1)):** Pilot #1960 (head `0e7f2f5`). Edge function `ondemand-reader-callback` v1.5.1: a database error on results, heartbeat or finish goes through `dbFail`, which logs code, job, message (300 characters) and hint to the function log and answers 500 with the fixed code only, never the message. No migration; the edge function deploys on merge; the reader container build is unaffected.
++- **Spec:** `cf-247-s1637-callback-error-codes-contract` (2 tests). `cf-247-s1618-reader-job-integrity-contract` accepts v1.5.x for its version line (claim sending unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 41b912a..39381cd 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2004,3 +2004,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1636 renumbered 084000 → `20261213085000`**: S2-Dev-B's #1955 (s1631, 084500) merged at 14:17, so 084000 fell below main (s980). Coordination pushed one commit to #1958 (head `901185d`, fast-forward from 111e4e3): the file renamed, content unchanged (md5 4886d36b); spec and fixture name the new file. Pre-flight passes above 084500. The order is now #1958 (085000), #1956 (085500), #1957 (090000), #1959 (092000).
+ - **Main green again:** the deployed UAT of main after #1954 failed at 12:58 on `layer1-operations-deployed` (two Layer 1 screen checks). Coordination re-ran it at 14:2x and it passed (run 47464679012, attempt 2): a flaky run, not a regression.
++
++### S2-Build record, 5 Dec 2026 14:55 AEDT, database clock (s1636 live; s1637 callback error codes)
++
++- **s1636 live:** Pilot #1958 merged `75a4ee5a` (renumbered 085000 by Coordination, admin #1616). Read back: head `20261213085000`; submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857 (all equal to the rehearsal); job `reader-dispatch` active every minute, its runs succeeding (14:46, 14:47, 14:48); 15 submissions queued since the deploy, all opened; 15 active cron jobs.
++- **s1637 (ready to merge on green, ruling C35; COORD-20261205-106 (1)):** Pilot #1960 (head `0e7f2f5`). Edge function `ondemand-reader-callback` v1.5.1: a database error on results, heartbeat or finish goes through `dbFail`, which logs code, job, message (300 characters) and hint to the function log and answers 500 with the fixed code only, never the message. No migration; the edge function deploys on merge; the reader container build is unaffected.
++- **Spec:** `cf-247-s1637-callback-error-codes-contract` (2 tests). `cf-247-s1618-reader-job-integrity-contract` accepts v1.5.x for its version line (claim sending unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 41b912a..39381cd 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2004,3 +2004,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ 
+ - **s1636 renumbered 084000 → `20261213085000`**: S2-Dev-B's #1955 (s1631, 084500) merged at 14:17, so 084000 fell below main (s980). Coordination pushed one commit to #1958 (head `901185d`, fast-forward from 111e4e3): the file renamed, content unchanged (md5 4886d36b); spec and fixture name the new file. Pre-flight passes above 084500. The order is now #1958 (085000), #1956 (085500), #1957 (090000), #1959 (092000).
+ - **Main green again:** the deployed UAT of main after #1954 failed at 12:58 on `layer1-operations-deployed` (two Layer 1 screen checks). Coordination re-ran it at 14:2x and it passed (run 47464679012, attempt 2): a flaky run, not a regression.
++
++### S2-Build record, 5 Dec 2026 14:55 AEDT, database clock (s1636 live; s1637 callback error codes)
++
++- **s1636 live:** Pilot #1958 merged `75a4ee5a` (renumbered 085000 by Coordination, admin #1616). Read back: head `20261213085000`; submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857 (all equal to the rehearsal); job `reader-dispatch` active every minute, its runs succeeding (14:46, 14:47, 14:48); 15 submissions queued since the deploy, all opened; 15 active cron jobs.
++- **s1637 (ready to merge on green, ruling C35; COORD-20261205-106 (1)):** Pilot #1960 (head `0e7f2f5`). Edge function `ondemand-reader-callback` v1.5.1: a database error on results, heartbeat or finish goes through `dbFail`, which logs code, job, message (300 characters) and hint to the function log and answers 500 with the fixed code only, never the message. No migration; the edge function deploys on merge; the reader container build is unaffected.
++- **Spec:** `cf-247-s1637-callback-error-codes-contract` (2 tests). `cf-247-s1618-reader-job-integrity-contract` accepts v1.5.x for its version line (claim sending unchanged).
+-- 
+2.43.0
+
