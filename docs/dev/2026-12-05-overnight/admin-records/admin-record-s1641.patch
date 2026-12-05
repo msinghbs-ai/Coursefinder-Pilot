@@ -1,0 +1,132 @@
+From 5d5d52b1a408d596961a9ef8ca3bd4983420f78b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 18:25:40 +1100
+Subject: [PATCH] s1641: stale discovery crawls closed (record, register,
+ design)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 7 +++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 7 +++++++
+ 7 files changed, 37 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 38b7888..854de3a 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7855,3 +7855,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Build record, 5 Dec 2026 18:30 AEDT, database clock (s1641: stale discovery crawls closed)
++
++- **Issue (COORD-20261205-121 (3)):** nine discovery crawls (f069b88c, 08a424a8, d59f5551, 71515155, 5af5e17c, 8be53541, 08a9c52f, 1fde8371, de022e0c) stopped storing pages between 13:09 and 13:11 on 5 Dec, short of their page limits; no completion reached `svc_ondemand_crawl_finish_v1`, so they held their on-demand requests and reservations.
++- **s1641 (ready to merge on green, ruling C35):** Pilot #1964 (head `0167b2e`), migration `20261213093000` (md5 88f88092). New `security.ondemand_crawl_stale_close_v1()` and job `ondemand-crawl-stale-close` (every 10 minutes, catalogued): a running crawl whose newest stored page is older than `ondemand.crawl_stale_minutes` (new setting, 90) is closed through its own finish path (spend settled at pages stored, request closed, failed with a STALE reason). Effective on deploy; its first run closes the nine. Active cron jobs 15 → 16.
++- **Rehearsal (rolled back) 47493853527:** 4 of 4 (nine of nine closed, credits = pages stored, 2,900 in all; a second run closes nothing; the setting is read; job catalogued and scheduled; function md5 86c0090b).
++- **Spec:** `cf-247-s1641-crawl-stale-close-contract` (3 tests; fixture `tests/fixtures/s1641/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 187999e..d24e69a 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -529,6 +529,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 13:50 AEDT (database clock), S2-Build: s1630 live, 15 jobs closed; submissions stranded at submitted (one-shot dispatch); s1636 dispatch queue and every-minute dispatcher rehearsed (7 of 7), Pilot #1958; the 12 stops came from the heartbeat (claim renewal refused).
+ - 5 Dec 2026 14:55 AEDT (database clock), S2-Build: s1636 live (085000; reader-dispatch running, 15 queued submissions opened); s1637 callback error codes, Pilot #1960.
+ - 5 Dec 2026 17:15 AEDT (database clock), S2-Build: s1637 live; reader redeployed 42de1a295f8d, page_text_v1 canary 7/7; s1638 scholarship read-back (C61), Pilot #1961.
++- 5 Dec 2026 18:30 AEDT (database clock), S2-Build: s1641 stale discovery crawl closer (closes FI's nine stuck crawls), Pilot #1964.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 57a1685..dbe8f50 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1329 | 5842 | 5837 | 5 |
++| Regression guards (one decision or change each) | 1330 | 5845 | 5840 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1385** | **6010** | **5875** | **135** |
++| **Total** | **1386** | **6013** | **5878** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5875 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5878 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -751,6 +751,7 @@ Local suite (`--grep-invert @deployed`): 5875 tests, one run each (desktop; phon
+ | cf-247-s1636-reader-dispatch-queue-contract | regression | CF-247 s1636 (COORD-20261205-113, lesson T6): a reader submission is never lost to a busy moment: submit keeps its dispatch in pipeline.reader_dispatch_queue and the catalogued every-minute job reader-dispatch sends it oldest first while reader slots are free (batch and timings are settings); no free slot is answered queued with nothing written; the kill switch makes work wait, not refused; the heartbeat records why it stops a job | 6 / 0 | desktop | no | 111e4e3 2026-12-05 | not run |
+ | cf-247-s1637-callback-error-codes-contract | regression | CF-247 s1637 (COORD-20261205-106 (1)): the reader callback logs every database error on results, heartbeat and finish with its code, job and message (server log only), and its 500 answer names only the fixed database code, never the message | 2 / 0 | desktop | no | 0e7f2f5 2026-12-05 | not run |
+ | cf-247-s1638-scholarship-readback-contract | regression | CF-247 s1638 (ruling C61): a scholarship write can be read back from its consumers: security.scholarship_readback_v1 reports the Website v2 stored item against the live builder (hashed as the sync check hashes it), the Website v3 live read, and Zoho v3's live top five over the courses that list it, read-only and with the course read-back's grants | 4 / 0 | desktop | no | bea94fe 2026-12-05 | not run |
++| cf-247-s1641-crawl-stale-close-contract | regression | CF-247 s1641 (COORD-20261205-121 (3)): a running discovery crawl with no new stored page for ondemand.crawl_stale_minutes is closed by the catalogued every-10-minute job ondemand-crawl-stale-close through its own finish path (spend settled at the pages stored, request closed, marked failed with a STALE reason), never left running for ever | 3 / 0 | desktop | no | 0167b2e 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 784f109..532227f 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -573,3 +573,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 46. Scholarship consumer read-back (s1638, 5 Dec 2026; ruling C61)
+ 
+ - `security.scholarship_readback_v1(uuid[])`: Website v2 stored item against the live builder, Website v3 live read, Zoho v3 top five over the courses that list each scholarship. Read-only. Spec `cf-247-s1638-scholarship-readback-contract`.
++
++## 48. Stale discovery crawls are closed (s1641, 5 Dec 2026; COORD-20261205-121 (3))
++
++- Job `ondemand-crawl-stale-close` (every 10 minutes) closes a running crawl with no new stored page for `ondemand.crawl_stale_minutes` through `svc_ondemand_crawl_finish_v1` (settled at pages stored, request closed, failed with a STALE reason). Spec `cf-247-s1641-crawl-stale-close-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index ec34fe7..fba8f87 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2039,3 +2039,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Build record, 5 Dec 2026 18:30 AEDT, database clock (s1641: stale discovery crawls closed)
++
++- **Issue (COORD-20261205-121 (3)):** nine discovery crawls (f069b88c, 08a424a8, d59f5551, 71515155, 5af5e17c, 8be53541, 08a9c52f, 1fde8371, de022e0c) stopped storing pages between 13:09 and 13:11 on 5 Dec, short of their page limits; no completion reached `svc_ondemand_crawl_finish_v1`, so they held their on-demand requests and reservations.
++- **s1641 (ready to merge on green, ruling C35):** Pilot #1964 (head `0167b2e`), migration `20261213093000` (md5 88f88092). New `security.ondemand_crawl_stale_close_v1()` and job `ondemand-crawl-stale-close` (every 10 minutes, catalogued): a running crawl whose newest stored page is older than `ondemand.crawl_stale_minutes` (new setting, 90) is closed through its own finish path (spend settled at pages stored, request closed, failed with a STALE reason). Effective on deploy; its first run closes the nine. Active cron jobs 15 → 16.
++- **Rehearsal (rolled back) 47493853527:** 4 of 4 (nine of nine closed, credits = pages stored, 2,900 in all; a second run closes nothing; the setting is read; job catalogued and scheduled; function md5 86c0090b).
++- **Spec:** `cf-247-s1641-crawl-stale-close-contract` (3 tests; fixture `tests/fixtures/s1641/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index ec34fe7..fba8f87 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2039,3 +2039,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Build record, 5 Dec 2026 18:30 AEDT, database clock (s1641: stale discovery crawls closed)
++
++- **Issue (COORD-20261205-121 (3)):** nine discovery crawls (f069b88c, 08a424a8, d59f5551, 71515155, 5af5e17c, 8be53541, 08a9c52f, 1fde8371, de022e0c) stopped storing pages between 13:09 and 13:11 on 5 Dec, short of their page limits; no completion reached `svc_ondemand_crawl_finish_v1`, so they held their on-demand requests and reservations.
++- **s1641 (ready to merge on green, ruling C35):** Pilot #1964 (head `0167b2e`), migration `20261213093000` (md5 88f88092). New `security.ondemand_crawl_stale_close_v1()` and job `ondemand-crawl-stale-close` (every 10 minutes, catalogued): a running crawl whose newest stored page is older than `ondemand.crawl_stale_minutes` (new setting, 90) is closed through its own finish path (spend settled at pages stored, request closed, failed with a STALE reason). Effective on deploy; its first run closes the nine. Active cron jobs 15 → 16.
++- **Rehearsal (rolled back) 47493853527:** 4 of 4 (nine of nine closed, credits = pages stored, 2,900 in all; a second run closes nothing; the setting is read; job catalogued and scheduled; function md5 86c0090b).
++- **Spec:** `cf-247-s1641-crawl-stale-close-contract` (3 tests; fixture `tests/fixtures/s1641/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index ec34fe7..fba8f87 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2039,3 +2039,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Validator live qualification (close-out step 5):** `security.pilot_write_validator_run_v1('qualify')` 16:50, qualification id 2, verdict PASS 37/37, validator_md5 e64f35f126468738e56cea6790a05fd7 (equals the rehearsal 47469341986). No fixture rows, receipts, outcomes or capabilities left; nothing switched on.
+ - **s1638** (Pilot #1961, migration 20261213092500, md5 8ad1f49e): scholarship consumer read-back `security.scholarship_readback_v1(uuid[])`, record committed in this change; #1961 merges on green after this record.
+ - **Reader:** build 42de1a295f8d runs page_text_v1 cleanly (39 jobs, 9,016 items in 90 min). description_summary_v1 jobs longer than about 3 minutes stop STALE_CLAIM with claim_renewals 0 (6 jobs, 16:09 and 17:13 sweeps); sent to S2-Build (COORD-20261205-121). Cycle A build confirmation waits on that fix and a fields_v1 canary.
++
++### S2-Build record, 5 Dec 2026 18:30 AEDT, database clock (s1641: stale discovery crawls closed)
++
++- **Issue (COORD-20261205-121 (3)):** nine discovery crawls (f069b88c, 08a424a8, d59f5551, 71515155, 5af5e17c, 8be53541, 08a9c52f, 1fde8371, de022e0c) stopped storing pages between 13:09 and 13:11 on 5 Dec, short of their page limits; no completion reached `svc_ondemand_crawl_finish_v1`, so they held their on-demand requests and reservations.
++- **s1641 (ready to merge on green, ruling C35):** Pilot #1964 (head `0167b2e`), migration `20261213093000` (md5 88f88092). New `security.ondemand_crawl_stale_close_v1()` and job `ondemand-crawl-stale-close` (every 10 minutes, catalogued): a running crawl whose newest stored page is older than `ondemand.crawl_stale_minutes` (new setting, 90) is closed through its own finish path (spend settled at pages stored, request closed, failed with a STALE reason). Effective on deploy; its first run closes the nine. Active cron jobs 15 → 16.
++- **Rehearsal (rolled back) 47493853527:** 4 of 4 (nine of nine closed, credits = pages stored, 2,900 in all; a second run closes nothing; the setting is read; job catalogued and scheduled; function md5 86c0090b).
++- **Spec:** `cf-247-s1641-crawl-stale-close-contract` (3 tests; fixture `tests/fixtures/s1641/`).
+-- 
+2.43.0
+
