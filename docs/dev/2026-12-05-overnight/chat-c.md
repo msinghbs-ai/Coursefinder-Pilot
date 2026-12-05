@@ -480,3 +480,17 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - s1664 (validator v10): batch oldest share (new setting validator.batch_oldest_share 0.5) and superseded_by_newer_write (cannot_validate; no new state because the check constraint can't be dropped by a migration).
   - #1988 (head 613951b6, md5 95f29ab1). Test 47552477960 and rehearsal 47552483257 passed.
   - Record admin-record-s1664.patch (463c5249) on ef8a9e3.
+
+### Check-in, 06:00 AEDT 6 Dec
+- s1664 live (#1988, 103500).
+  - Qualification 19 passed 41/41 (md5 6da95c48).
+  - Batch runs 234 to 239 done (the oldest share is visible).
+  - All 160 C82 follow-ups are now valid.
+- The recheck tick timed out (statement time-out) on table scans in the receipt lookups: no index on admin_control_events for row_id, entity_id, superseded_row_ids or the citing keys. One call took 546 ms.
+  - So the 105 overwritten receipts are still on their invalid outcome.
+  - A rolled-back index test run directly against live was refused by the session's safety check, so it went through CI instead.
+- s1665: six partial indexes, md5 unchanged. #1990 (head b1f803f3, migration 105000 after S2-Build's s1671 took 104500; md5 4d17a82f).
+  - Test 47556532465 passed: row index used; old receipt under 200 ms.
+  - An earlier test run (85 s) waited on a lock held by the 05:52 batch; the fixture now takes a free receipt.
+  - Rehearsal 47556242950 passed.
+  - Record admin-record-s1665.patch (f2c0a7ef) on 90a791a.
