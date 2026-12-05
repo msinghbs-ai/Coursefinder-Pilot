@@ -254,6 +254,11 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - Inbox empty. Live: none_confirmed, 0 confirmations, 0 bound, ready false (10 blockers), 0 cycles, head 085500; only build in 2 h d1e088d9900c. DEVC-20261205-018 posted. Next 16:44.
 
+### Hourly check-in, 16:47 AEDT
+
+- Inbox: S2-20261205-017 (reader redeployed: build 42de1a295f8d, page_text_v1 canary 7/7) and COORD-20261205-119 ((4) the build to confirm for Cycle A is now 42de1a295f8d). Live: none_confirmed, 0 bound, ready false (10 blockers), 0 cycles, head 092000.
+- Findings (DEVC-20261205-019): confirm_v1 would accept 42de1a295f8d (14 finished jobs), but no fields_v1 job has run on it yet (recommend a fields_v1 canary first). Gap: qualify_v1 saves a version only from a draft, and all five proposals are active, so requalifying binds nothing; working path is draft copy, fields_v1 job on 42de, qualify the draft, activate, re-point the proposals. No function re-points proposals: asked COORD to choose (a) security.mdg_cycle_proposal_set_v1 (recommended) or (b) readiness follows the active module version.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
