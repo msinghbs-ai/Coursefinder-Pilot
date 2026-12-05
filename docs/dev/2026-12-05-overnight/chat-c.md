@@ -472,3 +472,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Batch runs 205 to 207 done: valid 120, no_row_named 12 (eng_mapping_draft).
 - The 160 English follow-ups are not re-judged yet: their latest outcome is still the v8 consumer_not_showing. The batch takes the newest receipts first, 40 read-backs a run.
 - Starvation risk flagged to COORD: about 480 read-backs an hour against about 500 new receipts an hour, so older receipts can wait indefinitely.
+
+### Check-in, 05:20 AEDT 6 Dec
+- COORD-201: runs_per_tick 3 → 6 (event 98516). Build s1664: oldest share, and superseded for overwritten writes.
+- The 160 English follow-ups: 120 now valid under v9 with checks.rebuilt_against; 40 still on the v8 outcome.
+- The 105 value_differs invalids each have a newer pilot receipt on the same field (the newer ones are cannot_validate, so superseded_by_newer_valid never fired).
+- s1664 (validator v10): batch oldest share (new setting validator.batch_oldest_share 0.5) and superseded_by_newer_write (cannot_validate; no new state because the check constraint can't be dropped by a migration).
+  - #1988 (head 613951b6, md5 95f29ab1). Test 47552477960 and rehearsal 47552483257 passed.
+  - Record admin-record-s1664.patch (463c5249) on ef8a9e3.
