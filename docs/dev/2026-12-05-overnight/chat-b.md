@@ -248,3 +248,4 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - Main's deployed UAT failed at 6af452c0 on layer1-operations-deployed.spec.mjs:46 (the same flaky screen test as 5 Dec 12:58); not Dev-B's lane.
 - Admin head 88b03bc (#1642). Next check 08:01.
 - 08:02 hourly: no user reply, so no SQL. Main unchanged at 6af452c0 (s1666) and still red on layer1-operations-deployed.spec.mjs:46 (flaky; not Dev-B's lane). Admin 0f990e7 (#1644). Next 09:03.
+- 09:04 hourly: no user reply, so no SQL. Main moved to 326e7d25 (s1677) and is green again (deployed UAT passed). Admin 31eef11 (#1646). Next 10:04.
