@@ -1,4 +1,5 @@
 -- CF-247 s1665 (S2-Dev-C, 6 Dec 2026; validator lane; C58, R1): indexes for the validator's receipt lookups.
+-- Renumbered from 20261213104500 to 20261213105000 (S2-Build's s1671 took 104500).
 --   The validator looks up later pilot write receipts by the row they name (the superseded check since s1620, s1664's superseded_by_newer_write)
 --   and by the receipt they cite (s1661 corrections: corrects_event, follow_up_of, original_write_event). pipeline.admin_control_events (about
 --   83,000 rows, 161 MB; 17,087 pilot write receipts) has no index for any of them, so each lookup scans the table backwards from the newest id.

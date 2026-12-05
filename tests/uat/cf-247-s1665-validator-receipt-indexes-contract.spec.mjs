@@ -1,9 +1,9 @@
 // Guards: CF-247 s1665 (validator lane; C58, R1): the validator's receipt lookups are indexed: partial indexes on pilot write receipts by detail row_id and entity_id (with the validator's exact receipt predicate) and on detail superseded_row_ids (GIN), and on the citing keys corrects_event, follow_up_of and original_write_event; indexes only, nothing else on the table changes, the validator md5 is untouched, nothing dropped or deleted, no CONCURRENTLY (one transaction)
-// CF-247 s1665. supabase/migrations/20261213104500_cf247_s1665_validator_receipt_indexes.sql
+// CF-247 s1665. supabase/migrations/20261213105000_cf247_s1665_validator_receipt_indexes.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213104500_cf247_s1665_validator_receipt_indexes.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213105000_cf247_s1665_validator_receipt_indexes.sql', 'utf8')
 const S1664 = fs.readFileSync('supabase/migrations/20261213103500_cf247_s1664_validator_v10_oldest_and_superseded.sql', 'utf8')
 const T = fs.readFileSync('supabase/tests/s1665_validator_receipt_indexes.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
