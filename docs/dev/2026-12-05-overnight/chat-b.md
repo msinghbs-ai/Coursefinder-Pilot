@@ -149,3 +149,9 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - PR-E #1946 head 27364aaf, migration md5 04ca77cb: pre-checks updated to run_v1 7571ceef and md5_v1 7628fbe5; otherwise unchanged.
 - Rehearsals (rolled back): 47438484543 (C+D: qualification 32/32, batch 1,967 reconciled, recover 6 → 0 restored); 47439316655 (C+D+E: self-test 24/24, qualification 32/32, both switches 0, 0 capabilities, 0 non-owner execute grants).
 - Addendum: `admin-records/s1620-s1621-s1622-addendum.patch` on admin main 5554acd3 (entry identical in all four files; register rows and totals updated). Posted to COORD in DEVB-013 for committing.
+
+### 11:36–11:53 merges (COORD-090, -091; new mailbox from COORD-090)
+
+- #1952 (s1628) merged 11:34:55. #1943 (s1620) labelled automerge 11:36, merged 11:36:34 (main 4cf1bcf); Deploy on merge 47455614162 success.
+- Live read-back 11:51:57: 080000 applied (statements md5 58ed024e = file); function md5s as recorded (validate_v1 4937a8ea, batch c9715b9f, target 13c04852, fee row bcde7387); 12 targets, 14 routes, 5 settings; 0 outcomes; 0 non-owner grants.
+- After the squash merge, PR-D and PR-E were rebased onto main: #1944 head ca80ecbc (md5 82e55d39 unchanged), #1946 head b7bfbdf2 (md5 04ca77cb unchanged). #1944 labelled live-dry-run. New heads sent to COORD in DEVB-015 for a one-line addendum; automerge after confirmation.
