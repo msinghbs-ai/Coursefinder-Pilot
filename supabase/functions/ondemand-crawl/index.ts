@@ -27,6 +27,7 @@ import { robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
+// s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
 const VERSION = "ondemand-crawl-v1.4.0";  // v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
 // was v1.3.0 (s1654): action map, the university site map that fills the download plan
 // was v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl

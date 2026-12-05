@@ -115,6 +115,15 @@ while :; do
   echo "waiting: $why"; sleep "$POLL_SECONDS"
 done
 
+# s1677 (COORD-20261206-213): PRE_MERGE_CHECK names a command run just before merging a pull request that adds a migration, against main as it is
+# then (PR and HEAD_SHA are passed in); empty (as in coursefinder-admin) runs nothing. Pilot runs scripts/ci/pre-merge-migration-check.sh: the
+# migration pre-flight refuses a migration whose md5 pre-check targets a function main replaced after the branch split (s1673 after s1676).
+if [ -n "${PRE_MERGE_CHECK:-}" ] && [ "${need_dry:-no}" = yes ]; then
+  if ! pre_out=$(PR="$PR" HEAD_SHA="$head" bash -c "$PRE_MERGE_CHECK" 2>&1); then
+    stop "#$PR pre-merge check failed: $(tail -n 3 <<<"$pre_out" | tr '\n' ' ')" "Auto-merge stopped before merging: main changed under this pull request. $(tail -n 3 <<<"$pre_out" | tr '\n' ' ') Rebase onto main, take the live md5 again and push; the next push starts the wait again."
+  fi
+fi
+
 # merge (the head sha guard refuses a merge if a new commit arrived since the checks were read)
 if ! res=$(gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f sha="$head" -f commit_title="$title (#$PR)" 2>&1); then
   if [ "$(gh api "repos/$REPO/pulls/$PR" --jq .merged)" = true ]; then say "#$PR was merged by another run."; exit 0; fi
