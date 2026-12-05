@@ -190,3 +190,4 @@ Head 20261213076000 (075000 and 076000 live); results 72fdc7e7, finish 8da15c2c,
 - 06:12 check-in: COORD-204 (answers; s1672 order), -205 (s1670 live; requal save bug). s1670, s1671 live (bursts drained). s1672: Pilot #1991 (2e4a8a8, migration 105500 md5 b65ec183), rehearsal 47558676313 5/5.
 - 06:50 check-in: COORD-206 (CQU intakes on; C85, C86 additions; withdrawn action), -207 (UQ on; FIB-037 provider-host links). s1672 live. s1673: Pilot #1993 (84d9f8f, migration 106500 md5 639ae34f, edge v1.4.0), rehearsal 47562108944 4/4.
 - 07:26 check-in: COORD-208 (Monash 0.87; shared addresses; redirects), -209 (Newcastle on; s1675 asks incl. sample size). s1675: Pilot #1994 (ec5b584, migration 107000 md5 31cc32a9, edge v1.5.0), rehearsal 47565672038 5/5; Monash gate 0.912.
+- 08:08 AEDT s1676 main-green-fix (COORD-211): Pilot #1995, admin record admin-records/admin-record-s1676.patch (md5 db666d04).
