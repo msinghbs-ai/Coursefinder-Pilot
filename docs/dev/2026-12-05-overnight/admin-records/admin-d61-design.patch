@@ -1,0 +1,157 @@
+From 9ac4c7233a222d68c5bb4f2c20b1518223942c48 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:41:57 +1100
+Subject: [PATCH] D61/D62 engine design v0.1 (S2-Build; COORD-222, -223)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ .../2026-12-06-D61-D62-ENGINE-DESIGN.md       | 136 ++++++++++++++++++
+ 1 file changed, 136 insertions(+)
+ create mode 100644 docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+new file mode 100644
+index 0000000..21f6c1b
+--- /dev/null
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -0,0 +1,136 @@
++# Engine once, everything else is configuration: D61 and D62 design (v0.1)
++
++S2-Build, 6 Dec 2026, 10:42 AEDT (database clock). In answer to COORD-20261206-222 (D61) and COORD-20261206-223 (D62), after COORD-20261206-220 (university run part 2).
++Status: **design for review. No migration is written yet.**
++
++## 1. What the Platform Admin asked for
++
++- Readers, workers and schedules are configured in the platform, not shipped in releases (D61).
++- A new country or university starts its whole chain by itself. The toolset decides only how soon and at what scale.
++- The platform is self-sufficient, resilient and self-improving, and each goal has a measure (D62).
++
++## 2. What the platform has today (live figures, 6 Dec 2026 10:39)
++
++| Piece | Today | Role in this design |
++|---|---|---|
++| `rollup-scheduler` + `pipeline.rollup_targets` | 41 targets run from 1 cron job; 21 active cron jobs in all | **The only scheduler.** Every new job is a target row, so the cron count stays fixed. |
++| `pipeline.platform_toolsets`, `platform_toolset_settings` | 9 toolsets (firecrawl, openrouter, pipeline, …) | The scale and speed controls. |
++| `pipeline.country_lane_capability`, `country_lane_runtime` | Token buckets per country and lane | Throttle on runs, pages and credits per hour. |
++| `pipeline.uni_adapter_mapping_versions`, `mapping_module_state`, `mapping_module_qualifications` | 29 active modules (fees, intakes) across 17 universities | The reading rule per university = a spec row (already data). |
++| `mdg_cycle_*` functions, `pipeline.mdg_cycles` | The daily cycle: start → bursts → evaluate → admit → step | The read, admit and validate machinery, reused as stage kinds. |
++| `pipeline.university_runs`, `university_run_steps`, `university_site_maps`, `university_fetch_plans` | Runs stop at `planned` (no fetch, read or dispatcher) | Becomes the run table for every workflow. |
++| `pipeline.university_api_sources`, `university_api_requests` (s1678) | Carleton: 1,572 requests | API plan rows: a second kind of plan row. |
++| `pipeline.layer1_source_inductions` + declarative runner | Layer 1 onboarding | The country chain's first stages. |
++| `pipeline.prompt_templates` | Registry with versions (s553) | AI prompts change only by registry version. |
++| `pipeline.fee_schedule_registrations` | Fee lists as rows | Already configuration. |
++| Health jobs: `platform-health`, `health-hourly`, `reader-silent-sweep`, `ondemand-crawl-stale-close`, `lessons-hold`, `mdg-evaluate` | Separate cron jobs | Detectors that feed the one reconciler (D62.2). |
++
++## 3. D61: the engine
++
++### 3.1 Four new tables, two widened
++
++1. **`pipeline.workflow_templates`**: one row per template version: `template_key` (for example `university.standard`, `country.onboard`), `version`, `scope_kind` (country | university | source), `state` (draft | active | retired), `cadence_setting` (a G2 setting key, for example `workflow.university.cadence_days` = 7), `toolset_key`, `reason`.
++2. **`pipeline.workflow_stages`**: the ordered stages of a template version: `template_key`, `version`, `seq`, `stage_kind` (a fixed set, §3.2), `config` jsonb (thresholds and options, for example `{"min_plan_coverage_setting":"university_run.min_plan_coverage"}`), `toolset_key`, `on`, `max_age` (the dead-man limit for D62), `time_budget_setting`.
++3. **`pipeline.module_registry`**: one row per reader module: `module` (link, fees, intakes, english, entry, description, scholarships), `fields` jsonb, `compare_kind` (§3.3), `admit_target` (the table and columns a pass writes, and the receipt contract the validator judges by), `qualify` jsonb (agreement, coverage and sample thresholds, or the setting keys that hold them), `reader_route`, `state`.
++4. **`pipeline.recovery_rules`**: D62.2, §4.
++- **Widened `pipeline.university_runs`** (kept, not renamed): new columns `template_key`, `template_version`, `scope_kind`, `scope_id`, `stage_seq`, `next_at`, `lease_until`, `attempts`. A university run is a row with `scope_kind = 'university'`. Country and source runs use the same table, so one dispatcher reads one table. `provider_id` stays for the university scope.
++- **Widened `pipeline.university_fetch_plans`**: `kind` adds `api`, with the API request id beside it, so s1678's requests and site-map rows are one plan.
++
++### 3.2 Stage kinds: the fixed set of engine code
++
++Each stage kind is one function `security.workflow_stage_<kind>_v1(run, config)`. It returns `done`, `wait` or `held`, with `n_in`, `n_out`, `n_unchanged`, `n_held`, `held_by_reason` and `credits`, written to `university_run_steps`. Each kind wraps what exists:
++
++| Stage kind | Wraps |
++|---|---|
++| `discover_sources` | `layer1_source_inductions` (AI-built parser spec through the prompt registry) |
++| `register_load` | the declarative Layer 1 runner |
++| `site_map` | `ondemand_site_map_v2` (all hosts, course area) |
++| `plan` | `svc_ondemand_site_map_store_v1`, bound links, university API requests, then `university_run_plan_gate_v1` |
++| `fetch` | `ondemand_page_capture_v2` in batches. Tier 1 ($0 direct read, cookie where the plan row has one) first. Tier 2 only within the US$5 a day cap. An address captured within `fetch.skip_unchanged_days` (7) is skipped (D58). |
++| `read` | one reader burst per active module in `mapping_module_state` ∩ `module_registry`, on the run's stored set, bound to the intended build |
++| `admit` | the `mdg_cycle_admit_v1` path (D57) with C23 receipts; holds by reason |
++| `validate` | validator v11 against `module_registry.admit_target` |
++| `publish` | the existing publish and read-back (Website v3, additive) |
++| `report` | rolls the steps into `university_runs.report` |
++
++New kinds (for example `requalify`, §5) are engine releases. Everything per university, country or field is rows.
++
++### 3.3 Compare kinds: also a fixed set of engine code, chosen per module row
++
++`amount_basis` (fees: annual × full-time years, C44/C77), `date_calendar` (intakes: Rule B, calendar), `band_compare` (english, C80), `matrix_compare` (entry), `text_supported` (descriptions), `link_identity` (links). `qualify_v2`'s per-module branches move behind these kinds. Thresholds come from `module_registry.qualify`.
++
++### 3.4 One dispatcher, one starter: both rollup targets, no new cron job
++
++- **`workflow-dispatch`** (rollup target, every 2 minutes; time budget `workflow.dispatch_tick_seconds_max`, the s1666 pattern). It leases open runs whose `next_at` has passed, runs the current stage's kind with the template's config, and moves `stage_seq` on `done`. It sets `next_at` on `wait` and records the reason on `held`. It reads tokens from `country_lane_runtime` before each heavy stage, so the toolset is the only throttle.
++- **`workflow-start`** (rollup target, hourly). For each active template and each scope with work, for example a university with an active module, it starts a run when the last one is older than the cadence setting. Starts are staggered by a hash of the scope id and capped by `workflow.max_open_runs`.
++- `mdg-daily-cycle` becomes the `read → admit → validate` part of `university.standard`. It is switched off when Monash and one more university have run end to end (Decision 260: the old way is retired in the same change, `retiring` in the component register).
++
++### 3.5 Tonight's hard-coded pieces that become rows
++
++| Hard-coded today | Becomes |
++|---|---|
++| Module literals `'fees'`, `'intakes'` in `mdg_cycle_module_plan_v1`, `mdg_cycle_start_v1` `job_domains`, the admit gate | `module_registry` rows |
++| `qualify_v2` per-module checks (fee basis, intake calendar, sample verdicts) | compare kinds + `module_registry.qualify` |
++| `mdg-daily-cycle`, `mdg-evaluate`, `lessons-hold` cron schedules | template cadence and rollup target rows |
++| Plan gate threshold, plan kinds | `workflow_stages.config` (the threshold stays the setting it already is) |
++| Carleton in the s1678 migration | already rows (`university_api_sources`); future sources by the register function, no release |
++| Validator non-write actions (s1667 setting) | derived from `module_registry.admit_target` |
++| Lifecycle action names (C86) | a reason and action code table shared by receipts and rules |
++| D60's "switch the build when all pass" | a `requalify` stage + setting `cycle.intended_reader_build` |
++| Pre-merge and deploy checks done by hand tonight | release record rows + the verifier (§4) |
++
++## 4. D62: resilient and self-improving
++
++### 4.1 Resilient: every stall found and recovered without a chat
++
++- **Dead-man rows.**
++  - Jobs already carry `expected_ms` and `last_*` in `rollup_targets`. Add `max_age` and `stalls_24h`.
++  - Stages carry `max_age` in `workflow_stages`.
++  - Cycles and runs are judged from their own timestamps.
++- **One reconciler** (rollup target `reconciler`, every 5 minutes; time budget):
++  - It reads the dead-man state and the existing detectors' output (`platform-health`, `reader-silent-sweep`, `ondemand-crawl-stale-close`).
++  - It applies `pipeline.recovery_rules`: symptom → action kind from a fixed set (`re_step`, `settle_clean`, `release_lease`, `cut_batch`, `retry_deploy_check`, `raise_flag`), with `max_attempts`.
++  - Anything it can't recover raises a hard flag with the cause.
++  - Tonight's six stalls each map to one rule.
++- **Deploy verifier**: `pipeline.release_records` (version, migration head, function md5s, edge versions). After each Deploy on merge, a verify target compares live with the record; a mismatch is a hard flag (s1673). The admin record patch carries the release record, so the record is written once.
++- **Time budgets**: every heavy tick reads a `*_tick_seconds_max` setting.
++- **Error budget per country and lane**: columns on `country_lane_runtime`. A breach pauses new activations only, never fixes (PA-019).
++
++### 4.2 Self-improving: lessons become configuration
++
++- **Rule candidates**: `lessons-hold` writes holds above 5% per university into `pipeline.rule_candidates` (action code, reason code, evidence, before and after). A fix applied the same way `rules.promote_after` (N) times is proposed as a versioned rule. The Platform Admin approves the batch, and it then runs as configuration (PA-013, PA-015).
++- **Drift canary**: `pipeline.module_golden_pages` (module, provider, evidence, expected). A weekly `canary` template re-reads them. A failure holds that module's writes for that university and opens a lane item.
++- **Recipe library**: `uni_adapter_mapping_versions` gains `site_fingerprint` (platform and template markers from the stored pages). The `plan` stage tries an accepted mapping with the same fingerprint first, at no cost.
++- **Prompt and model re-qualification**: a scheduled `requalify` run through the prompt registry only (s553).
++
++### 4.3 Measures (DEVC owns the read)
++
++- Self-sufficient: the engine's share of field writes (24 h baseline 1,213 engine-read against 5,061 hand receipts, about 19%), and person-touches per 100 courses and per university onboarded.
++- Resilient: stalls found by the platform against stalls found by a chat (target: none by chat).
++- Self-improving: rules promoted per week, recipe reuse rate, and the share of holds closed by rules.
++
++## 5. How the held items fit
++
++- **D60 (s1674) reader build**: C83, C79, FIB-028 and FIB-037 stay container code. They are engine fixes, and their settings arrive through job settings, not code. The requalify-and-switch job becomes the `requalify` stage kind in a `reader.build` template.
++- **English compare (C80)**: the `band_compare` kind. **Entry module (C76)**: a `module_registry` row using `matrix_compare`.
++
++## 6. Build order
++
++Engine release E1, rehearsed on Monash run ded2c7b7 (fees and intakes v7):
++1. The four tables, the two widenings, and seed rows: `university.standard` with stages plan → fetch → read → admit → validate → publish → report, and registry rows fees and intakes.
++2. Stage kinds plan, fetch, read, admit, validate, publish and report, wrapping the existing functions. No per-university code.
++3. Rollup targets `workflow-dispatch` and `workflow-start`, catalogued (G1), with settings for cadence, open runs and the tick budget (G2).
++4. Rehearsal: run ded2c7b7 through the dispatcher, rolled back, with figures per step.
++
++Then:
++- **E2**: dead-man rows, recovery rules, the reconciler, release records and the verifier.
++- **E3**: rule candidates, golden pages, fingerprints.
++- **E4**: compare kinds for english and entry, the requalify kind (D60), and moving the country chain onto `country.onboard`.
++
++Cron stays at 21 active jobs: every new job is a rollup target.
++
++## 7. Questions for COORD and the Platform Admin
++
++1. Generalise `university_runs` (proposed) or add a new `workflow_runs` table? Generalising keeps tonight's Monash run and steps as they are.
++2. Default cadence for a university run: 7 days? Default open-run cap: 3 per country?
++3. Switch-off rule for `mdg-daily-cycle`: after two universities have run end to end through the engine (proposed), or on the Platform Admin's word?
+-- 
+2.43.0
+
