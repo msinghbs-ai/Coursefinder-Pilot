@@ -1,0 +1,139 @@
+From 90284f9dd8d95a4498d6fda25e0ba136db907910 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 20:47:07 +1100
+Subject: [PATCH] s1644: daily scheduled cycle (record, register, design)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                    | 9 +++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md         | 1 +
+ docs/platform/TEST-REGISTER.md                           | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md         | 4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md             | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md   | 9 +++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md    | 9 +++++++++
+ 7 files changed, 45 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index b0e88b2..5d2f51e 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7897,3 +7897,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Plan:** `docs/platform/2026-12-05-automation-plan.md`, every university on a mapping by 11 Dec. Today 5 of 53 universities are automated, 32 have no mapping, and 2,246 of 9,072 linked courses are complete.
+ - **Validator backlog** cleared at 20:12 (0 of 12,969 receipts today without an outcome). Rule gaps go to validator v6 (C70) with the standing job (s1642).
+ - **Setting:** `pipeline.cloudflare_reader.job_items_max` 2000 → 600 (event 92666).
++
++### S2-Build record, 5 Dec 2026 20:50 AEDT, database clock (s1644 daily scheduled cycle)
++
++- **s1644 (ready to merge on green, ruling C35; D55, COORD-20261205-150 (1)):** Pilot #1967 (head `42b22ad`), migration `20261213094000` (md5 a466a794). Off until Coordination switches it on (`mdg.daily_cycle_on` = 0).
++  - `security.mdg_daily_cycle_due_v1()` (read-only): switch on, Melbourne hour at or past `mdg.daily_cycle_hour` (2), no daily cycle yet today, a 12-hex `cycle.intended_reader_build`; candidates are every university with fees and intakes active at one version in no open cycle, largest first, at most `mdg.daily_cycle_max_universities` (60).
++  - `security.mdg_daily_cycle_tick_v1()`, job `mdg-daily-cycle` every 15 minutes (catalogued): admits and steps the daily cycles through the controller's own functions (C23 stop rules), starts the day's cycle when due (pinned `fields-v1@<intended build>`), and posts each state change to COORD (C23, from CYCLE). A refused start is recorded as an ended cycle with stop START_REFUSED, not retried that day.
++  - Active cron jobs 16 → 17.
++- **Rehearsal (rolled back) 47505865832:** 6 of 6, with no cycle started, admitted or stepped (off by default with the five active-mapping universities as candidates; off tick does nothing; due from the hour; once a day; one C23 relay per state; job catalogued). md5 due 40e2830e, tick 9afed917.
++- **Spec:** `cf-247-s1644-daily-scheduled-cycle-contract` (4 tests; fixture `tests/fixtures/s1644/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 6e835f0..2e77e4d 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -533,6 +533,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 18:25 AEDT (database clock), S2-Build: s1638 live; description STALE_CLAIM traced to chunk-only heartbeats plus a provider stall; s1640 keep-alive and model time-out, Pilot #1963.
+ 
+ - 5 Dec 2026 18:30 AEDT (database clock), S2-Build: s1641 stale discovery crawl closer (closes FI's nine stuck crawls), Pilot #1964.
++- 5 Dec 2026 20:50 AEDT (database clock), S2-Build: s1644 daily scheduled cycle job (D55, off until switched on), Pilot #1967.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 1f53716..16366ec 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1332 | 5854 | 5849 | 5 |
++| Regression guards (one decision or change each) | 1333 | 5858 | 5853 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1388** | **6022** | **5887** | **135** |
++| **Total** | **1389** | **6026** | **5891** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5887 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5891 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -754,6 +754,7 @@ Local suite (`--grep-invert @deployed`): 5887 tests, one run each (desktop; phon
+ | cf-247-s1640-reader-keepalive-model-timeout-contract | regression | CF-247 s1640 (COORD-20261205-121 (2)): a reader job keeps its claim alive while its items run (a heartbeat every 30 s, a renewed claim adopted, a platform stop honoured after the item in hand), so a job longer than the claim lease is not stopped STALE_CLAIM; a model call is abandoned after 60 s as MODEL_TIMEOUT, and an unreadable model answer is asked for once more with every attempt's tokens and cost kept | 5 / 0 | desktop | no | 80f941e 2026-12-05 | not run |
+ 
+ | cf-247-s1641-crawl-stale-close-contract | regression | CF-247 s1641 (COORD-20261205-121 (3)): a running discovery crawl with no new stored page for ondemand.crawl_stale_minutes is closed by the catalogued every-10-minute job ondemand-crawl-stale-close through its own finish path (spend settled at the pages stored, request closed, marked failed with a STALE reason), never left running for ever | 3 / 0 | desktop | no | 0167b2e 2026-12-05 | not run |
++| cf-247-s1644-daily-scheduled-cycle-contract | regression | CF-247 s1644 (D55, COORD-20261205-150 (1)): the catalogued every-15-minute job mdg-daily-cycle, when the switch mdg.daily_cycle_on is on (off by default), starts one controller cycle a day at mdg.daily_cycle_hour over every university with an active mapping in no open cycle (at most mdg.daily_cycle_max_universities, pinned to cycle.intended_reader_build), admits and steps it through the controller's own functions and stop rules, and reports each state change to COORD (C23); a refused start is reported and not retried that day | 4 / 0 | desktop | no | 42b22ad 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s1639-cycle-proposal-set-contract | regression | CF-247 s1639 (ruling C64, COORD-20261205-122): a controller cycle's proposed mapping version is set only by the Platform Admin with a reason, only to a qualified or active version of that university, and every change is logged with before and after; readiness never follows the active version by itself and nothing is activated or started | 4 / 0 | desktop | no | c88a3861 2026-12-05 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index c424803..92d382e 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -581,3 +581,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 48. Stale discovery crawls are closed (s1641, 5 Dec 2026; COORD-20261205-121 (3))
+ 
+ - Job `ondemand-crawl-stale-close` (every 10 minutes) closes a running crawl with no new stored page for `ondemand.crawl_stale_minutes` through `svc_ondemand_crawl_finish_v1` (settled at pages stored, request closed, failed with a STALE reason). Spec `cf-247-s1641-crawl-stale-close-contract`.
++
++## 50. Daily scheduled cycle (s1644, 5 Dec 2026; D55)
++
++- Job `mdg-daily-cycle` (every 15 minutes) with `mdg.daily_cycle_on`: one controller cycle a day at `mdg.daily_cycle_hour` (Melbourne) over every university with an active mapping in no open cycle, pinned to `cycle.intended_reader_build`; admitted and stepped through the controller's functions; each state change reported to COORD (C23). Off by default. Spec `cf-247-s1644-daily-scheduled-cycle-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index c852148..2242624 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2081,3 +2081,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Plan:** `docs/platform/2026-12-05-automation-plan.md`, every university on a mapping by 11 Dec. Today 5 of 53 universities are automated, 32 have no mapping, and 2,246 of 9,072 linked courses are complete.
+ - **Validator backlog** cleared at 20:12 (0 of 12,969 receipts today without an outcome). Rule gaps go to validator v6 (C70) with the standing job (s1642).
+ - **Setting:** `pipeline.cloudflare_reader.job_items_max` 2000 → 600 (event 92666).
++
++### S2-Build record, 5 Dec 2026 20:50 AEDT, database clock (s1644 daily scheduled cycle)
++
++- **s1644 (ready to merge on green, ruling C35; D55, COORD-20261205-150 (1)):** Pilot #1967 (head `42b22ad`), migration `20261213094000` (md5 a466a794). Off until Coordination switches it on (`mdg.daily_cycle_on` = 0).
++  - `security.mdg_daily_cycle_due_v1()` (read-only): switch on, Melbourne hour at or past `mdg.daily_cycle_hour` (2), no daily cycle yet today, a 12-hex `cycle.intended_reader_build`; candidates are every university with fees and intakes active at one version in no open cycle, largest first, at most `mdg.daily_cycle_max_universities` (60).
++  - `security.mdg_daily_cycle_tick_v1()`, job `mdg-daily-cycle` every 15 minutes (catalogued): admits and steps the daily cycles through the controller's own functions (C23 stop rules), starts the day's cycle when due (pinned `fields-v1@<intended build>`), and posts each state change to COORD (C23, from CYCLE). A refused start is recorded as an ended cycle with stop START_REFUSED, not retried that day.
++  - Active cron jobs 16 → 17.
++- **Rehearsal (rolled back) 47505865832:** 6 of 6, with no cycle started, admitted or stepped (off by default with the five active-mapping universities as candidates; off tick does nothing; due from the hour; once a day; one C23 relay per state; job catalogued). md5 due 40e2830e, tick 9afed917.
++- **Spec:** `cf-247-s1644-daily-scheduled-cycle-contract` (4 tests; fixture `tests/fixtures/s1644/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index c852148..2242624 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2081,3 +2081,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Plan:** `docs/platform/2026-12-05-automation-plan.md`, every university on a mapping by 11 Dec. Today 5 of 53 universities are automated, 32 have no mapping, and 2,246 of 9,072 linked courses are complete.
+ - **Validator backlog** cleared at 20:12 (0 of 12,969 receipts today without an outcome). Rule gaps go to validator v6 (C70) with the standing job (s1642).
+ - **Setting:** `pipeline.cloudflare_reader.job_items_max` 2000 → 600 (event 92666).
++
++### S2-Build record, 5 Dec 2026 20:50 AEDT, database clock (s1644 daily scheduled cycle)
++
++- **s1644 (ready to merge on green, ruling C35; D55, COORD-20261205-150 (1)):** Pilot #1967 (head `42b22ad`), migration `20261213094000` (md5 a466a794). Off until Coordination switches it on (`mdg.daily_cycle_on` = 0).
++  - `security.mdg_daily_cycle_due_v1()` (read-only): switch on, Melbourne hour at or past `mdg.daily_cycle_hour` (2), no daily cycle yet today, a 12-hex `cycle.intended_reader_build`; candidates are every university with fees and intakes active at one version in no open cycle, largest first, at most `mdg.daily_cycle_max_universities` (60).
++  - `security.mdg_daily_cycle_tick_v1()`, job `mdg-daily-cycle` every 15 minutes (catalogued): admits and steps the daily cycles through the controller's own functions (C23 stop rules), starts the day's cycle when due (pinned `fields-v1@<intended build>`), and posts each state change to COORD (C23, from CYCLE). A refused start is recorded as an ended cycle with stop START_REFUSED, not retried that day.
++  - Active cron jobs 16 → 17.
++- **Rehearsal (rolled back) 47505865832:** 6 of 6, with no cycle started, admitted or stepped (off by default with the five active-mapping universities as candidates; off tick does nothing; due from the hour; once a day; one C23 relay per state; job catalogued). md5 due 40e2830e, tick 9afed917.
++- **Spec:** `cf-247-s1644-daily-scheduled-cycle-contract` (4 tests; fixture `tests/fixtures/s1644/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index c852148..2242624 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2081,3 +2081,12 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Plan:** `docs/platform/2026-12-05-automation-plan.md`, every university on a mapping by 11 Dec. Today 5 of 53 universities are automated, 32 have no mapping, and 2,246 of 9,072 linked courses are complete.
+ - **Validator backlog** cleared at 20:12 (0 of 12,969 receipts today without an outcome). Rule gaps go to validator v6 (C70) with the standing job (s1642).
+ - **Setting:** `pipeline.cloudflare_reader.job_items_max` 2000 → 600 (event 92666).
++
++### S2-Build record, 5 Dec 2026 20:50 AEDT, database clock (s1644 daily scheduled cycle)
++
++- **s1644 (ready to merge on green, ruling C35; D55, COORD-20261205-150 (1)):** Pilot #1967 (head `42b22ad`), migration `20261213094000` (md5 a466a794). Off until Coordination switches it on (`mdg.daily_cycle_on` = 0).
++  - `security.mdg_daily_cycle_due_v1()` (read-only): switch on, Melbourne hour at or past `mdg.daily_cycle_hour` (2), no daily cycle yet today, a 12-hex `cycle.intended_reader_build`; candidates are every university with fees and intakes active at one version in no open cycle, largest first, at most `mdg.daily_cycle_max_universities` (60).
++  - `security.mdg_daily_cycle_tick_v1()`, job `mdg-daily-cycle` every 15 minutes (catalogued): admits and steps the daily cycles through the controller's own functions (C23 stop rules), starts the day's cycle when due (pinned `fields-v1@<intended build>`), and posts each state change to COORD (C23, from CYCLE). A refused start is recorded as an ended cycle with stop START_REFUSED, not retried that day.
++  - Active cron jobs 16 → 17.
++- **Rehearsal (rolled back) 47505865832:** 6 of 6, with no cycle started, admitted or stepped (off by default with the five active-mapping universities as candidates; off tick does nothing; due from the hour; once a day; one C23 relay per state; job catalogued). md5 due 40e2830e, tick 9afed917.
++- **Spec:** `cf-247-s1644-daily-scheduled-cycle-contract` (4 tests; fixture `tests/fixtures/s1644/`).
+-- 
+2.43.0
+
