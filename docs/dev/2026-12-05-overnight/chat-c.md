@@ -526,3 +526,13 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - receipt_incomplete 206, all 4 Dec. no_row_named 202, of which only 6 are value writes; 196 are proposals, holds and drafts.
 - Proposed s1667 to COORD (DEVC-054): a not_a_row_write outcome for declared non-write actions.
 - Validator health: cron all succeeded; batch runs 277 to 288 (916) and recheck runs 289 to 290 done; md5 qualified.
+
+### Check-in, 08:52 AEDT 6 Dec
+- COORD-211: main red (S2-Build s1672); s1667 approved, merges after main is green.
+- COORD-212: s1667 adds row_retired_later, summary_without_rows (FI 75600, 75616) and not_a_row_write for FI 75617.
+- Built s1667 (write validator v11): Pilot #1997 (head f76778fc), migration 20261213107500 (md5 76393b38), live-dry-run label. Not labelled automerge yet.
+  - Two list settings outside the md5: validator_lists.non_write_actions and validator_lists.retired_row_statuses. Targets unchanged.
+  - Rehearsal 47571546706 passed. Integration test 47573144285 passed (after three fixture fixes: AER follow-ups had already completed the live retired-row receipts, so T4b uses a real retired entry row with fixture receipts). Spec 7/7.
+  - Record patch admin-record-s1667.patch (md5 1e3a3ab5).
+- Relay DEVC-20261206-055 posted.
+- Health 21:50Z: cron all succeeded; runs 297 to 310 (761 outcomes); md5 qualified.
