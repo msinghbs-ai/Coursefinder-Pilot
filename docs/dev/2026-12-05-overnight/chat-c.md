@@ -511,3 +511,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - #1992 (s1666): automerge added by me after #1991 merged and the record was committed. Merged (6af452c0); Deploy on merge success.
   - Read-back: 106000 applied; tick_v1 has validator_jobs.tick_seconds_max (75); qualification still passes.
 - The 105 overwritten receipts: ALL now cannot_validate / superseded_by_newer_write (course_url_set 54, course_link_update 36, d40_scholarship_value_set 15), via the 19:41Z cron recheck.
+
+### Check-in, 07:20 AEDT 6 Dec
+- COORD-208: runs_per_tick is 6 again (event 98907), protected by the 75 s budget; my queue is clear.
+- Cron: validator-recheck 19:41Z, validator-batch 19:52Z and 20:07Z all succeeded. Runs 265 to 276 all done (12 runs, 620 validated). md5 qualified.
+- Outcomes from runs 251 to 280:
+  - valid 845; recovered 44; superseded_by_newer_valid 9;
+  - cannot_validate: superseded_by_newer_write 431, receipt_incomplete 204, no_row_named 198, queue_request 55, readback_unavailable 4, no_route 4, nothing_to_compare 2;
+  - invalid: machine_check_failed 10, source_missing 2.
