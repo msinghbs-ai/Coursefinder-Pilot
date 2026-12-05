@@ -1,0 +1,120 @@
+From e6d870a75b49b49a7605621e5a99ef1b1e8cc437 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 10:07:36 +1100
+Subject: [PATCH] CF-247 s1678 record: university API sources by GET with a
+ Cookie; Carleton registered (Pilot #1998)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 4 ++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 4 ++++
+ 7 files changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 1be50ac..ee5ef0b 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8303,3 +8303,7 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+ 
+ **COORD addendum (2026-12-06 09:42 AEDT), s1675 renumbered:** Pilot #1994 now carries migration 20261213108000, above s1667. The file content is unchanged (md5 31cc32a9). It is recorded before merging (C35). s1677 and s1667 are live (head 20261213107500), and Deploy on merge and the deployed UAT both succeeded. UOW v6 intakes were activated through the D56 service path: 17 of 53 universities, 29 modules.
++
++- **s1678 (COORD-215, -216; AER-055; live on deploy):** Pilot #1998 (head `9f07037`), migration `20261213108500` (md5 6a053c94), edge `ondemand-crawl` v1.6.0 (index.ts md5 9f7ace22). Carleton's program form redirects to `/applicant-type/<background>/`, whose program lines render from the form's cookies (`apply_type`, `apply_program`, `apply_type_intl`), so pages are captured by GET with a Cookie header. `security.ondemand_page_capture_v2` adds one Cookie (name=value pairs, direct read only; v1 calls it with none; kept on `ondemand_crawls.request_cookie`); the edge sends it only on the direct read, follows redirects by hand on the provider's hosts and never falls back to Firecrawl. New `pipeline.university_api_sources`, `pipeline.university_api_requests`, `security.university_api_source_register_v1`, `security.university_api_capture_next_v1` (setting `ondemand.api_capture_batch`, 5) and `security.university_api_requests_v1`. Carleton registered: 131 programs × 12 international backgrounds = 1,572 requests; nothing captured by the migration.
++- **Rehearsal (rolled back) 47580422952:** 9 of 9; md5 v1 4af63332, v2 a7a05a5d, register ef8a81a2, next cf864f22, read c4455a20. Probes (throwaway workflows): 47576706314, 47576779180, 47579882590, 47580019364.
++- **Spec:** `cf-247-s1678-api-source-cookie-capture-contract` (4 tests; fixture `tests/fixtures/s1678/`); s1614 and s1675 specs' redirect-host line follows the shared `ownHost` test (guards unchanged).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index c799f0a..7a5d588 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -566,6 +566,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 6 Dec 2026 07:31 AEDT (database clock), S2-Build: s1675 shared addresses (Monash gate 0.91), redirects on own hosts, sample size, Pilot #1994 after s1673; next D60 reader build (s1674).
+ - 6 Dec 2026 08:08 AEDT (database clock), S2-Build: s1676 main-green-fix, the Layer 1 lifecycle list by index (82 ms, was 3.2 s) so the Layer 1 read fits the screen wait, Pilot #1995; then #1993, #1994; next D60 (s1674).
+ - 6 Dec 2026 08:48 AEDT (database clock), S2-Build: s1677 applies s1673's page_scripts objects on the live state (s1673's pre-check refused after s1676) and adds pre-flight check 7 run before every migration merge, Pilot #1996; #1994 (s1675) rebased on it; next D60 (s1674).
++- 6 Dec 2026 10:07 AEDT (database clock), S2-Build: s1678 university API sources by GET with a Cookie header (edge v1.6.0); Carleton registered, 131 programs × 12 backgrounds, Pilot #1998; s1675 and s1677 live and read back; next D60 (s1674).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 5f42157..7e6486d 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1369 | 6005 | 6000 | 5 |
++| Regression guards (one decision or change each) | 1370 | 6009 | 6004 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1425** | **6173** | **6038** | **135** |
++| **Total** | **1426** | **6177** | **6042** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6038 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6042 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -792,6 +792,7 @@ Local suite (`--grep-invert @deployed`): 6038 tests, one run each (desktop; phon
+ | cf-247-s1675-shared-redirect-sample-contract | regression | CF-247 s1675 (COORD-208, -209; ENG-012): the run gate counts a shared bound address for every course bound to it; a page capture follows a redirect to an https address on the provider's hosts (recorded in ondemand_crawls.redirected_to, stored at the final address) and otherwise names the target; a sample_only pass needs at least the smaller of mapping.qualify_sample_pages and the pattern's listed pages (sample_too_small) | 3 / 0 | desktop | no | 563e1f1 2026-12-06 | not run |
+ | cf-247-s1676-lifecycle-list-fast-contract | regression | CF-247 s1676 (COORD-20261206-211, main-green-fix): security.layer1_course_lifecycle_list_v1 reads the layer1 events by the area index and courses by primary key (no text-cast join), so the Layer 1 read it feeds stays fast; a proposal closes on a later decision or withdrawal | 2 / 0 | desktop | no | bde9449 2026-12-06 | not run |
+ | cf-247-s1677-apply-s1673-pre-merge-check-contract | regression | CF-247 s1677 (COORD-20261206-213): s1673's page_scripts objects applied on the live state after s1676 (byte for byte, edge ondemand-crawl v1.4.0 redeployed); the migration pre-flight refuses a migration whose md5 pre-check targets a function main replaced after the branch split (check 7), and auto-merge runs it just before merging | 3 / 0 | desktop | no | b6ea2a2 2026-12-06 | not run |
++| cf-247-s1678-api-source-cookie-capture-contract | regression | CF-247 s1678 (COORD-20261206-216): a university API source is read by plain GET with one Cookie header (name=value pairs, direct read only, never to Firecrawl or another host); requests are captured once in batches set by ondemand.api_capture_batch; Carleton registered as 131 programs x 12 international backgrounds | 4 / 0 | desktop | no | 9f07037 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 1becdd3..a2e65fa 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -669,3 +669,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 71. Stale md5 pre-checks caught before merge (s1677, 6 Dec 2026)
+ 
+ - A migration pre-checks the md5 of each function it changes. When two open releases touch one function, the second's pre-check goes stale the moment the first merges. Pre-flight check 7 compares a migration's md5 pre-checks with the functions main replaced after the branch split, and auto-merge runs it just before merging (`PRE_MERGE_CHECK`). s1677 applied s1673's page_scripts objects after s1673's pre-check refused at deploy. Spec `cf-247-s1677-apply-s1673-pre-merge-check-contract`.
++
++## 72. University API sources: GET with a Cookie header (s1678, 6 Dec 2026; route 4)
++
++- Some sites render a program's requirements from cookies a form sets. A university API source lists the provider's programs × backgrounds, each one GET address and Cookie on the provider's own hosts, captured once (D58) through `security.ondemand_page_capture_v2`. The cookie goes on the direct read only, never to Firecrawl or another host. Carleton is the first (1,572 requests). Spec `cf-247-s1678-api-source-cookie-capture-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 5d41129..5dd6998 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2487,3 +2487,7 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+ 
+ **COORD addendum (2026-12-06 09:42 AEDT), s1675 renumbered:** Pilot #1994 now carries migration 20261213108000, above s1667. The file content is unchanged (md5 31cc32a9). It is recorded before merging (C35). s1677 and s1667 are live (head 20261213107500), and Deploy on merge and the deployed UAT both succeeded. UOW v6 intakes were activated through the D56 service path: 17 of 53 universities, 29 modules.
++
++- **s1678 (COORD-215, -216; AER-055; live on deploy):** Pilot #1998 (head `9f07037`), migration `20261213108500` (md5 6a053c94), edge `ondemand-crawl` v1.6.0 (index.ts md5 9f7ace22). Carleton's program form redirects to `/applicant-type/<background>/`, whose program lines render from the form's cookies (`apply_type`, `apply_program`, `apply_type_intl`), so pages are captured by GET with a Cookie header. `security.ondemand_page_capture_v2` adds one Cookie (name=value pairs, direct read only; v1 calls it with none; kept on `ondemand_crawls.request_cookie`); the edge sends it only on the direct read, follows redirects by hand on the provider's hosts and never falls back to Firecrawl. New `pipeline.university_api_sources`, `pipeline.university_api_requests`, `security.university_api_source_register_v1`, `security.university_api_capture_next_v1` (setting `ondemand.api_capture_batch`, 5) and `security.university_api_requests_v1`. Carleton registered: 131 programs × 12 international backgrounds = 1,572 requests; nothing captured by the migration.
++- **Rehearsal (rolled back) 47580422952:** 9 of 9; md5 v1 4af63332, v2 a7a05a5d, register ef8a81a2, next cf864f22, read c4455a20. Probes (throwaway workflows): 47576706314, 47576779180, 47579882590, 47580019364.
++- **Spec:** `cf-247-s1678-api-source-cookie-capture-contract` (4 tests; fixture `tests/fixtures/s1678/`); s1614 and s1675 specs' redirect-host line follows the shared `ownHost` test (guards unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 5d41129..5dd6998 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2487,3 +2487,7 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+ 
+ **COORD addendum (2026-12-06 09:42 AEDT), s1675 renumbered:** Pilot #1994 now carries migration 20261213108000, above s1667. The file content is unchanged (md5 31cc32a9). It is recorded before merging (C35). s1677 and s1667 are live (head 20261213107500), and Deploy on merge and the deployed UAT both succeeded. UOW v6 intakes were activated through the D56 service path: 17 of 53 universities, 29 modules.
++
++- **s1678 (COORD-215, -216; AER-055; live on deploy):** Pilot #1998 (head `9f07037`), migration `20261213108500` (md5 6a053c94), edge `ondemand-crawl` v1.6.0 (index.ts md5 9f7ace22). Carleton's program form redirects to `/applicant-type/<background>/`, whose program lines render from the form's cookies (`apply_type`, `apply_program`, `apply_type_intl`), so pages are captured by GET with a Cookie header. `security.ondemand_page_capture_v2` adds one Cookie (name=value pairs, direct read only; v1 calls it with none; kept on `ondemand_crawls.request_cookie`); the edge sends it only on the direct read, follows redirects by hand on the provider's hosts and never falls back to Firecrawl. New `pipeline.university_api_sources`, `pipeline.university_api_requests`, `security.university_api_source_register_v1`, `security.university_api_capture_next_v1` (setting `ondemand.api_capture_batch`, 5) and `security.university_api_requests_v1`. Carleton registered: 131 programs × 12 international backgrounds = 1,572 requests; nothing captured by the migration.
++- **Rehearsal (rolled back) 47580422952:** 9 of 9; md5 v1 4af63332, v2 a7a05a5d, register ef8a81a2, next cf864f22, read c4455a20. Probes (throwaway workflows): 47576706314, 47576779180, 47579882590, 47580019364.
++- **Spec:** `cf-247-s1678-api-source-cookie-capture-contract` (4 tests; fixture `tests/fixtures/s1678/`); s1614 and s1675 specs' redirect-host line follows the shared `ownHost` test (guards unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 5d41129..5dd6998 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2487,3 +2487,7 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+ 
+ **COORD addendum (2026-12-06 09:42 AEDT), s1675 renumbered:** Pilot #1994 now carries migration 20261213108000, above s1667. The file content is unchanged (md5 31cc32a9). It is recorded before merging (C35). s1677 and s1667 are live (head 20261213107500), and Deploy on merge and the deployed UAT both succeeded. UOW v6 intakes were activated through the D56 service path: 17 of 53 universities, 29 modules.
++
++- **s1678 (COORD-215, -216; AER-055; live on deploy):** Pilot #1998 (head `9f07037`), migration `20261213108500` (md5 6a053c94), edge `ondemand-crawl` v1.6.0 (index.ts md5 9f7ace22). Carleton's program form redirects to `/applicant-type/<background>/`, whose program lines render from the form's cookies (`apply_type`, `apply_program`, `apply_type_intl`), so pages are captured by GET with a Cookie header. `security.ondemand_page_capture_v2` adds one Cookie (name=value pairs, direct read only; v1 calls it with none; kept on `ondemand_crawls.request_cookie`); the edge sends it only on the direct read, follows redirects by hand on the provider's hosts and never falls back to Firecrawl. New `pipeline.university_api_sources`, `pipeline.university_api_requests`, `security.university_api_source_register_v1`, `security.university_api_capture_next_v1` (setting `ondemand.api_capture_batch`, 5) and `security.university_api_requests_v1`. Carleton registered: 131 programs × 12 international backgrounds = 1,572 requests; nothing captured by the migration.
++- **Rehearsal (rolled back) 47580422952:** 9 of 9; md5 v1 4af63332, v2 a7a05a5d, register ef8a81a2, next cf864f22, read c4455a20. Probes (throwaway workflows): 47576706314, 47576779180, 47579882590, 47580019364.
++- **Spec:** `cf-247-s1678-api-source-cookie-capture-contract` (4 tests; fixture `tests/fixtures/s1678/`); s1614 and s1675 specs' redirect-host line follows the shared `ownHost` test (guards unchanged).
+-- 
+2.43.0
+
