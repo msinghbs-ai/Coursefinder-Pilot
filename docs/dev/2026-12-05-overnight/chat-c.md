@@ -369,3 +369,9 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - The 12 pilot-only pages: 8 research degrees (MPhil, PhD, MRes) and about 4 pages on the new adelaideuni.edu.au host.
 - 6 qualified and bound: Curtin v4, Murdoch v3, Swinburne v8, UTS v7, Macquarie v7, Adelaide v6.
 - FIB's UTas v2 and UNE v1 drafts were not posted to me. Posted DEVC-031.
+
+### C70 taken over from S2-Dev-B, 23:00 AEDT (COORD-169)
+- s1649, write validator v6. Pilot #1972 (head 11343e7c), migration 20261213097000 (md5 311d03bb).
+  - Integration test 47516916093 passed (qualification pack 39 cases on v6; live withdrawals and no-revision writes validate).
+  - Rehearsal 47516973975 passed.
+- Record patch: admin-records/admin-record-s1649.patch (on admin main be278f8; git am checked). Register Total 1400 / 6073 / 5938.

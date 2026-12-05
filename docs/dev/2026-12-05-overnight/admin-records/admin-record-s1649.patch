@@ -1,0 +1,139 @@
+From 7d518c9ae1f132b36d74dac65b712d7d77157ae5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 22:57:16 +1100
+Subject: [PATCH] C35 record: s1649 write validator v6 (C70), S2-Dev-C (Pilot
+ #1972)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                                | 12 ++++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md     |  1 +
+ docs/platform/TEST-REGISTER.md                       |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md         | 12 ++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md             | 12 ++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md              | 12 ++++++++++++
+ 6 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 67a127a..4c5164b 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7971,3 +7971,15 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1648 (Pilot #1971, head 93837f4, migration 20261213096500): record committed before merge (C35). Every check green on the head, including the live dry-run. COORD activates modules through security.mapping_module_activate_service_v1 once live (D56), one module at a time, never under a person's identity.
+ - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
+ - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
++
++### S2-Dev-C record, 5 Dec 2026 23:00 AEDT, database clock (s1649; COORD-20261205-169, ruling C70)
++
++- **Release (ready to merge, ruling C35):** Pilot #1972 (head `11343e7c`), migration `20261213097000` (md5 311d03bb). Rehearsal 47516973975 passed and was rolled back. Rolled-back integration test 47516916093 passed (`supabase/tests/s1649_validator_c70.sql`, md5 f286e2e3). Branch `s2/devc-s1649-validator-c70`. S2-Dev-C took this over from S2-Dev-B.
++- **What changes (write validator v6, C70 under C58):**
++  - (a) A pilot course write with no refresh revision for its course since the receipt proves delivery by the stored Website v2 and Zoho items: each must equal the live builders and be stored at or after the write (or the course is not published there, or not in Zoho's countries). v3 must also show the row where the target has a read-back. A revision requested and not yet acknowledged still waits; an acknowledged one is proven as before.
++  - (b) A receipt whose `after.status` is one of its target's new `status_off_values` validates when v3 does not admit the row and the stored items equal the live builders. The values: fees inactive or superseded; intakes inactive or withdrawn; English withdrawn; links inactive or deprecated. Otherwise the reason is `consumer_still_carries`.
++  - (c) A compared key in the target's new `status_keys` is released from an earlier receipt when a newer receipted write on the same row carries the row's current value. The receipt's own field is never released. Recorded in `checks.owned`.
++  - The qualification pack gains `owned_status_released` and `owned_status_not_released`, 39 cases in all.
++- **Unchanged:** no job, setting or table is added. `validator.recovery_writes` and `validator.unattended_writes` stay 0, and recovery is unchanged. The validator md5 changes, so qualification 2 (e64f35f1) stops counting and the standing jobs pause (R5) until the post-deploy qualification run passes. A full re-validation run follows that.
++- **Scope note:** (b) also covers intakes withdrawn, English withdrawn and links deprecated, beside "inactive or superseded". These are the same "taken out of the consumers" meaning for those tables, and each is a row of `pipeline.pilot_write_validator_targets` that can be narrowed on request.
++- **Test:** `cf-247-s1649-validator-v6-c70-contract` (6 tests).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 35c7bda..c2b4520 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 5 Dec 2026 23:00 AEDT (database clock), S2-Dev-C: s1649 (write validator v6, C70: no-revision delivery proof, withdrawals, owned status keys; taken over from S2-Dev-B) built, tested (rolled back) and rehearsed (md5 311d03bb). Pilot #1972 is ready to merge once this record is committed. Also tonight: requalification on 8a2ea87ea80b. Bound and qualified: Curtin v4, Murdoch v3, Swinburne v8, UTS v7, Macquarie v7, Adelaide v6.
+ - 5 Dec 2026 18:05 AEDT (database clock), S2-Dev-C: s1639 (C64: cycle proposals set by the Platform Admin with every change logged) built, rehearsed (md5 e5c7c26e) and fixture-proven, Pilot #1962 ready to merge after this record.
+ - 5 Dec 2026 10:07 AEDT (database clock), S2-Build: s1627 relay mailbox live (078500); s1628 page_text_v1 built and rehearsed (md5 51e7c7d8, 4 of 4), Pilot #1952; needs the paste file and a container deploy decision.
+ - 5 Dec 2026 11:45 AEDT (database clock), S2-Build: s1628 merged and live (078600, f31a883d; paste file and container deploy pending); s1629 discovery crawl page limit built and rehearsed (md5 c46f35e7, 7 of 7), Pilot #1953.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index b0596bc..d12c440 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1343 | 5899 | 5894 | 5 |
++| Regression guards (one decision or change each) | 1344 | 5905 | 5900 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1399** | **6067** | **5932** | **135** |
++| **Total** | **1400** | **6073** | **5938** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5932 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5938 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -770,6 +770,7 @@ Local suite (`--grep-invert @deployed`): 5932 tests, one run each (desktop; phon
+ | cf-247-s1639-cycle-proposal-set-contract | regression | CF-247 s1639 (ruling C64, COORD-20261205-122): a controller cycle's proposed mapping version is set only by the Platform Admin with a reason, only to a qualified or active version of that university, and every change is logged with before and after; readiness never follows the active version by itself and nothing is activated or started | 4 / 0 | desktop | no | c88a3861 2026-12-05 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s1642-validator-standing-batch-contract | regression | CF-247 s1642 (COORD-20261205-129 (2); G1, G2): the write validator runs on two catalogued jobs (validator-batch every 15 minutes, validator-recheck hourly) whose commands carry no number; one firing makes up to validator_jobs.runs_per_tick runs and stops at a refused run (R1, R5) or when nothing is left; recover is never scheduled; the job size is not a validator.* key, so it never voids the validator's qualification; outcome rows only, switches unchanged | 4 / 0 | desktop | no | e407e6a 2026-12-05 | not run |
++| cf-247-s1649-validator-v6-c70-contract | regression | CF-247 s1649 (COORD-20261205-169; ruling C70 under C58): write validator v6: a pilot course write with no refresh revision since the receipt proves delivery by the stored consumer items rebuilt at or after the write plus v3 showing (a pending revision still waits); a receipt setting its row to a target's status_off_values validates when v3 does not admit the row and the stored items equal the live builders; a status_keys column set later by a newer receipted write to the row's current value is released, never the receipt's own field; two qualification cases; changed only by exact replacements of the live s1635 definitions; switches unchanged | 6 / 0 | desktop | no | 11343e7c 2026-12-05 | not run |
+ | cf-247-s165-aer-programme-batch-2-contract | regression | CF-247 AER programme batch 2 (Platform Admin mandate 29 Oct 2026 12:23 B2 and B3): exactly the thirteen approved sources, one governed attempt each through the Read again mechanism, refusals recorded and not retried, earlier partial items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); DP020 read once through the existing one-course mechanism; logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #737 2026-10-29 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index bd12747..310f19c 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2155,3 +2155,15 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1648 (Pilot #1971, head 93837f4, migration 20261213096500): record committed before merge (C35). Every check green on the head, including the live dry-run. COORD activates modules through security.mapping_module_activate_service_v1 once live (D56), one module at a time, never under a person's identity.
+ - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
+ - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
++
++### S2-Dev-C record, 5 Dec 2026 23:00 AEDT, database clock (s1649; COORD-20261205-169, ruling C70)
++
++- **Release (ready to merge, ruling C35):** Pilot #1972 (head `11343e7c`), migration `20261213097000` (md5 311d03bb). Rehearsal 47516973975 passed and was rolled back. Rolled-back integration test 47516916093 passed (`supabase/tests/s1649_validator_c70.sql`, md5 f286e2e3). Branch `s2/devc-s1649-validator-c70`. S2-Dev-C took this over from S2-Dev-B.
++- **What changes (write validator v6, C70 under C58):**
++  - (a) A pilot course write with no refresh revision for its course since the receipt proves delivery by the stored Website v2 and Zoho items: each must equal the live builders and be stored at or after the write (or the course is not published there, or not in Zoho's countries). v3 must also show the row where the target has a read-back. A revision requested and not yet acknowledged still waits; an acknowledged one is proven as before.
++  - (b) A receipt whose `after.status` is one of its target's new `status_off_values` validates when v3 does not admit the row and the stored items equal the live builders. The values: fees inactive or superseded; intakes inactive or withdrawn; English withdrawn; links inactive or deprecated. Otherwise the reason is `consumer_still_carries`.
++  - (c) A compared key in the target's new `status_keys` is released from an earlier receipt when a newer receipted write on the same row carries the row's current value. The receipt's own field is never released. Recorded in `checks.owned`.
++  - The qualification pack gains `owned_status_released` and `owned_status_not_released`, 39 cases in all.
++- **Unchanged:** no job, setting or table is added. `validator.recovery_writes` and `validator.unattended_writes` stay 0, and recovery is unchanged. The validator md5 changes, so qualification 2 (e64f35f1) stops counting and the standing jobs pause (R5) until the post-deploy qualification run passes. A full re-validation run follows that.
++- **Scope note:** (b) also covers intakes withdrawn, English withdrawn and links deprecated, beside "inactive or superseded". These are the same "taken out of the consumers" meaning for those tables, and each is a row of `pipeline.pilot_write_validator_targets` that can be narrowed on request.
++- **Test:** `cf-247-s1649-validator-v6-c70-contract` (6 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index bd12747..310f19c 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2155,3 +2155,15 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1648 (Pilot #1971, head 93837f4, migration 20261213096500): record committed before merge (C35). Every check green on the head, including the live dry-run. COORD activates modules through security.mapping_module_activate_service_v1 once live (D56), one module at a time, never under a person's identity.
+ - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
+ - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
++
++### S2-Dev-C record, 5 Dec 2026 23:00 AEDT, database clock (s1649; COORD-20261205-169, ruling C70)
++
++- **Release (ready to merge, ruling C35):** Pilot #1972 (head `11343e7c`), migration `20261213097000` (md5 311d03bb). Rehearsal 47516973975 passed and was rolled back. Rolled-back integration test 47516916093 passed (`supabase/tests/s1649_validator_c70.sql`, md5 f286e2e3). Branch `s2/devc-s1649-validator-c70`. S2-Dev-C took this over from S2-Dev-B.
++- **What changes (write validator v6, C70 under C58):**
++  - (a) A pilot course write with no refresh revision for its course since the receipt proves delivery by the stored Website v2 and Zoho items: each must equal the live builders and be stored at or after the write (or the course is not published there, or not in Zoho's countries). v3 must also show the row where the target has a read-back. A revision requested and not yet acknowledged still waits; an acknowledged one is proven as before.
++  - (b) A receipt whose `after.status` is one of its target's new `status_off_values` validates when v3 does not admit the row and the stored items equal the live builders. The values: fees inactive or superseded; intakes inactive or withdrawn; English withdrawn; links inactive or deprecated. Otherwise the reason is `consumer_still_carries`.
++  - (c) A compared key in the target's new `status_keys` is released from an earlier receipt when a newer receipted write on the same row carries the row's current value. The receipt's own field is never released. Recorded in `checks.owned`.
++  - The qualification pack gains `owned_status_released` and `owned_status_not_released`, 39 cases in all.
++- **Unchanged:** no job, setting or table is added. `validator.recovery_writes` and `validator.unattended_writes` stay 0, and recovery is unchanged. The validator md5 changes, so qualification 2 (e64f35f1) stops counting and the standing jobs pause (R5) until the post-deploy qualification run passes. A full re-validation run follows that.
++- **Scope note:** (b) also covers intakes withdrawn, English withdrawn and links deprecated, beside "inactive or superseded". These are the same "taken out of the consumers" meaning for those tables, and each is a row of `pipeline.pilot_write_validator_targets` that can be narrowed on request.
++- **Test:** `cf-247-s1649-validator-v6-c70-contract` (6 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index bd12747..310f19c 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2155,3 +2155,15 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1648 (Pilot #1971, head 93837f4, migration 20261213096500): record committed before merge (C35). Every check green on the head, including the live dry-run. COORD activates modules through security.mapping_module_activate_service_v1 once live (D56), one module at a time, never under a person's identity.
+ - C73 (COORD-20261205-173): discovery is map first: one Firecrawl map per university, filtered by course code or exact title, only new addresses captured, read with the mapping, linked by C53; a crawl only when the map is empty.
+ - D58 (COORD-20261205-175): fetch once, extract many, admit once. Measured over 7 days: 6,888 of 32,122 captures were repeats of an address already stored, 3,961 identical. Build spec COORD-20261205-176 (university fetch plan, batch fetch, one reader pass per mapping version cached by content hash, admit on the page proof) follows s1648.
++
++### S2-Dev-C record, 5 Dec 2026 23:00 AEDT, database clock (s1649; COORD-20261205-169, ruling C70)
++
++- **Release (ready to merge, ruling C35):** Pilot #1972 (head `11343e7c`), migration `20261213097000` (md5 311d03bb). Rehearsal 47516973975 passed and was rolled back. Rolled-back integration test 47516916093 passed (`supabase/tests/s1649_validator_c70.sql`, md5 f286e2e3). Branch `s2/devc-s1649-validator-c70`. S2-Dev-C took this over from S2-Dev-B.
++- **What changes (write validator v6, C70 under C58):**
++  - (a) A pilot course write with no refresh revision for its course since the receipt proves delivery by the stored Website v2 and Zoho items: each must equal the live builders and be stored at or after the write (or the course is not published there, or not in Zoho's countries). v3 must also show the row where the target has a read-back. A revision requested and not yet acknowledged still waits; an acknowledged one is proven as before.
++  - (b) A receipt whose `after.status` is one of its target's new `status_off_values` validates when v3 does not admit the row and the stored items equal the live builders. The values: fees inactive or superseded; intakes inactive or withdrawn; English withdrawn; links inactive or deprecated. Otherwise the reason is `consumer_still_carries`.
++  - (c) A compared key in the target's new `status_keys` is released from an earlier receipt when a newer receipted write on the same row carries the row's current value. The receipt's own field is never released. Recorded in `checks.owned`.
++  - The qualification pack gains `owned_status_released` and `owned_status_not_released`, 39 cases in all.
++- **Unchanged:** no job, setting or table is added. `validator.recovery_writes` and `validator.unattended_writes` stay 0, and recovery is unchanged. The validator md5 changes, so qualification 2 (e64f35f1) stops counting and the standing jobs pause (R5) until the post-deploy qualification run passes. A full re-validation run follows that.
++- **Scope note:** (b) also covers intakes withdrawn, English withdrawn and links deprecated, beside "inactive or superseded". These are the same "taken out of the consumers" meaning for those tables, and each is a row of `pipeline.pilot_write_validator_targets` that can be narrowed on request.
++- **Test:** `cf-247-s1649-validator-v6-c70-contract` (6 tests).
+-- 
+2.43.0
+
