@@ -1,0 +1,43 @@
+# CF-247 throwaway (COORD-20261206-216): Carleton's public program list and applicant-type options for the s1678 source (Tier 1, $0, plain HTTP).
+name: carleton-programs-probe
+on:
+  push:
+    branches: [carleton-programs-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: programs and backgrounds
+        run: |
+          UA="StudySearch-reader/1.0 (plain HTTP; robots.txt honoured)"
+          B=https://admissions.carleton.ca
+          : > programs.json
+          for p in 1 2 3; do
+            curl -sS -m 30 -A "$UA" -D h$p.txt -o p$p.json "$B/wp-json/wp/v2/adm-programs?per_page=100&page=$p&_fields=id,slug,title,link" || true
+            grep -i '^x-wp-total' h$p.txt || true
+            sleep 3
+          done
+          echo "== PROGRAMS"; jq -s -c '[.[] | arrays | .[] | {id, slug, title: .title.rendered, link}]' p1.json p2.json p3.json 2>/dev/null | tee programs.json | jq 'length'
+          jq -c '.[]' programs.json
+          echo "== SHA"; sha256sum programs.json
+          echo "== FORM (computer science)"
+          curl -sS -m 30 -A "$UA" -o cs.json "$B/wp-json/wp/v2/adm-programs?slug=computer-science&_fields=id,content" ; sleep 3
+          jq -r '.[0].content.rendered' cs.json > cs.html
+          python3 - <<'PY'
+          import re,html
+          s=open('cs.html').read()
+          for name in ('apply_type','apply_type_province','apply_type_intl'):
+              m=re.search(r'<select[^>]*name="%s"[^>]*>(.*?)</select>'%name, s, re.S)
+              if not m: print(name,'NOT FOUND'); continue
+              opts=re.findall(r'<option[^>]*value="([^"]*)"[^>]*>(.*?)</option>', m.group(1), re.S)
+              print('==',name,len(opts)); [print(' ',v,'|',html.unescape(re.sub('<[^>]+>','',t)).strip()) for v,t in opts]
+          print('== hidden', re.findall(r'<input[^>]*type="hidden"[^>]*>', s))
+          PY
+          echo "== REDIRECTS by apply_type (program 431)"
+          for t in 1255 1256 1257; do sleep 5; curl -sS -m 30 -A "$UA" -o /dev/null -D r.txt -X POST --data-urlencode apply_type=$t --data-urlencode apply_program=431 "$B/index.php" || true; echo "$t: $(grep -i '^location:' r.txt | tr -d '\r') $(grep -i '^set-cookie: apply' r.txt | tr -d '\r' | cut -d';' -f1 | tr '\n' ' ')"; done
+          echo "== curriculum POST (1256 + Chinese High School)"
+          sleep 5; curl -sS -m 30 -A "$UA" -o /dev/null -D r.txt -X POST --data-urlencode apply_type=1256 --data-urlencode "apply_type_intl=Chinese High School" --data-urlencode apply_program=431 "$B/index.php" || true
+          grep -iE '^(location|set-cookie: apply)' r.txt | tr -d '\r'
