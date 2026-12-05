@@ -23,6 +23,9 @@
 // 6. v1.5.0 (s1675, ENG-012): a page capture whose address redirects to an https address on one of the provider's hosts (passed by
 //    security.ondemand_page_capture_v1) records the target (public.svc_ondemand_crawl_redirect_v1) and stores the page at the final address; any
 //    other redirect is refused as "REDIRECTED: <target>".
+// 7. v1.6.0 (s1678, COORD-20261206-216; Carleton): a page capture may carry one Cookie header (from security.ondemand_page_capture_v2, checked there:
+//    name=value pairs only). It is sent on the direct read only, never to Firecrawl (no fallback: the capture fails with the direct read's reason), and
+//    never to another host: redirects are followed by hand, only to https addresses on the provider's hosts, robots.txt read again on a new origin.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
@@ -31,7 +34,8 @@ import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.5.0";  // v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
+const VERSION = "ondemand-crawl-v1.6.0";  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
+// was v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
 // was v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
 // was v1.3.0 (s1654): action map, the university site map that fills the download plan
 // was v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl
@@ -41,12 +45,45 @@ const PAGE_FC_TIMEOUT_MS = 45000;  // fixed: API time-out of one Firecrawl page 
 const MAP_FC_TIMEOUT_MS = 60000;  // fixed: API time-out of one Firecrawl site map
 const DIRECT_TIMEOUT_MS = 15000;  // fixed: direct page read time-out
 const ROBOTS_TIMEOUT_MS = 8000;  // fixed: robots.txt read time-out
+const COOKIE_MAX_HOPS = 5;  // fixed: redirects followed by hand on a cookie capture (fire guard)
 const UA = "CourseFinder-Pilot/ondemand-page-1.1";
 
 type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
 type Capture = { html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
 
-async function readPage(c: any, url: string, read: string, provider: string): Promise<Capture> {
+const ownHost = (target: string, hosts: string[]): boolean => {
+  let host = ""; try { host = new URL(target).hostname.toLowerCase() } catch { return false }
+  return /^https:\/\//i.test(target) && !!host && hosts.some((h) => host === h || host.endsWith("." + h));
+};
+
+// s1678: a direct read that carries a Cookie header. Redirects are followed by hand and only on the provider's hosts, so the cookie never leaves them;
+// robots.txt is read again when the origin changes. No Firecrawl fallback.
+async function readWithCookie(url: string, cookie: string, hosts: string[]): Promise<Capture> {
+  let at = url, origin = "";
+  for (let hop = 0; hop <= COOKIE_MAX_HOPS; hop++) {
+    const u = new URL(at);
+    if (!ownHost(at, hosts)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: `REDIRECTED: ${at}`.slice(0, 200) };
+    if (u.origin !== origin) {
+      const robots = await fetch(u.origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) }).then((r) => r.ok ? r.text() : "").catch(() => "");
+      if (!robotsAllows(robots, u.pathname + u.search)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: "ROBOTS_DISALLOWED" };
+      origin = u.origin;
+    }
+    let r: Response;
+    try {
+      r = await fetch(u, { redirect: "manual", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html", cookie }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
+    } catch { return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: "DIRECT_FAILED" } }
+    const loc = r.headers.get("location");
+    if (r.status >= 300 && r.status < 400 && loc) { await r.body?.cancel(); at = new URL(loc, at).toString(); continue }
+    const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
+    const mark = html ? challengeMarker(html) : null;
+    if (html && !mark) return { html, markdown: "", via: "direct", credits: 0, finalUrl: at };
+    return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE" };
+  }
+  return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: "DIRECT_TOO_MANY_REDIRECTS" };
+}
+
+async function readPage(c: any, url: string, read: string, provider: string, cookie = "", hosts: string[] = []): Promise<Capture> {
+  if (cookie) return await readWithCookie(url, cookie, hosts);  // s1678
   const u = new URL(url);
   let directError = "";
   if (read !== "firecrawl") {
@@ -76,8 +113,14 @@ async function readPage(c: any, url: string, read: string, provider: string): Pr
 
 async function capturePage(c: any, b: any): Promise<Outcome> {
   const crawl = String(b.crawl_id), provider = String(b.provider_id), url = String(b.url), read = String(b.read || "direct_first");
+  const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
+  // s1678: the cookie the platform checked (name=value pairs); a malformed one is refused before anything is read
+  const cookie = typeof b.cookie === "string" ? b.cookie : "";
+  if (cookie && !/^[A-Za-z0-9_]+=[^;\s]*(; [A-Za-z0-9_]+=[^;\s]*)*$/.test(cookie)) {
+    await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
+  }
   let cap: Capture;
-  try { cap = await readPage(c, url, read, provider) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  try { cap = await readPage(c, url, read, provider, cookie, hosts) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
   const job = `page:${crawl}:${cap.via}`;
   // nothing read and nothing charged: the start fails and settles at 0
   if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }
@@ -92,10 +135,7 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     // s1675 (ENG-012): a redirect to an https address on one of the provider's hosts is followed and stored at the final address;
     // any other redirect is refused with its target, so the lane sees where the address went
     const target = String(cap.finalUrl || "");
-    let host = ""; try { host = new URL(target).hostname.toLowerCase() } catch { host = "" }
-    const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
-    const own = /^https:\/\//i.test(target) && !!host && hosts.some((h) => host === h || host.endsWith("." + h));
-    if (!own) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
+    if (!ownHost(target, hosts)) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
     const { data: rd } = await c.rpc("svc_ondemand_crawl_redirect_v1", { p_crawl: crawl, p_target: target });
     if (!rd?.ok) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
     if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41, on the final page

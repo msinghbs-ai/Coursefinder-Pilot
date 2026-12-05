@@ -21,8 +21,8 @@ test('shared addresses; redirect on own hosts; sample size', () => {
   expect(M).toContain("and p_url is distinct from r.redirected_to then")
   expect(M).toContain("'hosts', to_jsonb(security.provider_hosts_v1(p_provider)))")
   expect(M).toContain("r := r || jsonb_build_object('sample_too_small', jsonb_build_object(")
-  expect(E).toContain('const VERSION = "ondemand-crawl-v1.5.0";')
-  expect(E).toContain('if (!own) return await fail(`REDIRECTED: ${target}`.slice(0, 200));')
+  expect(E).toMatch(/const VERSION = "ondemand-crawl-v1\.([5-9]|[1-9][0-9])\.[0-9]+";/)  // s1678: v1.6.0 keeps the s1675 redirect handling
+  expect(E).toContain('if (!ownHost(target, hosts)) return await fail(`REDIRECTED: ${target}`.slice(0, 200));')  // s1678: the host test is shared with the cookie read
   expect(E).toContain('const { data: rd } = await c.rpc("svc_ondemand_crawl_redirect_v1", { p_crawl: crawl, p_target: target });')
 })
 
