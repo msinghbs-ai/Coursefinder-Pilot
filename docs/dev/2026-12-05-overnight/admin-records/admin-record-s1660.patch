@@ -1,0 +1,151 @@
+From ebbc04ccbfac8a5727cacf2e53b26ded33cf2af5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 00:23:58 +1100
+Subject: [PATCH] C35 record: s1660 write validator v7 (AER quote on page),
+ S2-Dev-C (Pilot #1975)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                             | 15 +++++++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md  |  1 +
+ docs/platform/TEST-REGISTER.md                    |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md      | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md          | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md           | 15 +++++++++++++++
+ 6 files changed, 65 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 9902574..5e42fb3 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8018,3 +8018,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - C75 (COORD-20261205-184): intakes qualify as admitted ⊆ mapping at 0.95, with 10 mapping-only rows checked against the stored page before activation. Fees stay exact match.
+ - Found by S2-Build: the completeness evaluator security.mdg_evaluate_v1 has never run (it shipped on 3 Dec without a job), so 4,246 dirty keys never settled and cycle bursts never deliver. s1652 adds job mdg-evaluate (every 5 minutes), live on deploy.
+ - Records committed here: s1651 (cycle per module, renumbered from s1649) and s1652 (completeness evaluator job), both S2-Build. Release numbers from here on: S2-Build s1653–s1659, S2-Dev-C s1660–s1669 (COORD-20261206-185).
++
++### S2-Dev-C record, 6 Dec 2026 00:30 AEDT, database clock (s1660; COORD-20261205-181)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's s1652 (098500, merged)):** Pilot #1975 (head `e6b683ea`), migration `20261213099000` (md5 ff5c1732; renumbered from s1652 at 098500, COORD-20261206-185). Rehearsal 47524655351 passed and was rolled back. Rolled-back integration test 47524647956 passed (`supabase/tests/s1660_validator_quote_on_page.sql`, md5 96ff66a2). Branch `s2/devc-s1652-aer-quote-check`.
++- **What changes (write validator v7):**
++  - New targets column `quote_proof_actions`. `catalogue.course_entry_requirements` names `aer_policy_row_write` and `d40_entry_row_value_from_quote`.
++  - For those receipts the machine check reads the latest `page_text_v1` reading of the row's own evidence and looks for the row's quote in it, with whitespace and case normalised:
++    - found: passes (`quote_on_stored_page`);
++    - the row has no quote, or there is no page text: cannot_validate;
++    - not found in a truncated text: cannot_validate (`page_text_truncated`);
++    - not found in the whole text: invalid `machine_check_failed` (`quote_not_on_page`).
++  - Every other C58 check is unchanged.
++  - Measured before release: all 977 AER receipt rows' quotes are found on their own evidence pages (6 pages).
++- **Validator state:** v6 (s1649) has been live since 23:40, with qualification 9 (39/39, md5 5e226422, after validator.revalidate_hours 24 → 1, event 97083). s1660 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1660-validator-v7-quote-on-page-contract` (4 tests).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index faaab1e..30bca93 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 6 Dec 2026 00:30 AEDT (database clock), S2-Dev-C: validator re-qualified for revalidate_hours 1 (qualification 9, 39/39). s1660 (validator v7, AER quote on page; renumbered from s1652) tested and rehearsed (md5 ff5c1732). Pilot #1975 is ready. Adelaide v7 admitted: fees 195/195 (9 basis), intakes 35/196 (the admitted baseline takes July from the page wording against a 2 August start date: BUILD).
+ - 5 Dec 2026 23:30 AEDT (database clock), S2-Dev-C: s1650 (admitted-baseline qualifications bind to their build; Sydney v8 bound once) rehearsed (md5 60672d74). Pilot #1974 merges after #1972.
+ - 5 Dec 2026 23:00 AEDT (database clock), S2-Dev-C: s1649 (write validator v6, C70: no-revision delivery proof, withdrawals, owned status keys; taken over from S2-Dev-B) built, tested (rolled back) and rehearsed (md5 311d03bb). Pilot #1972 is ready to merge once this record is committed. Also tonight: requalification on 8a2ea87ea80b. Bound and qualified: Curtin v4, Murdoch v3, Swinburne v8, UTS v7, Macquarie v7, Adelaide v6.
+ - 5 Dec 2026 18:05 AEDT (database clock), S2-Dev-C: s1639 (C64: cycle proposals set by the Platform Admin with every change logged) built, rehearsed (md5 e5c7c26e) and fixture-proven, Pilot #1962 ready to merge after this record.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 7f56cff..500a295 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1347 | 5917 | 5912 | 5 |
++| Regression guards (one decision or change each) | 1348 | 5921 | 5916 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1403** | **6085** | **5950** | **135** |
++| **Total** | **1404** | **6089** | **5954** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5950 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5954 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -776,6 +776,7 @@ Local suite (`--grep-invert @deployed`): 5950 tests, one run each (desktop; phon
+ | cf-247-s1651-cycle-per-module-contract | regression | CF-247 s1651 (COORD-20261205-180, -170 (4)): a controller cycle runs each active mapping module on its own (fees and intakes at different versions, or only one), each reader job admits only the module it was started for, and the daily cycle takes only modules bound to cycle.intended_reader_build after its confirmation (security.mdg_cycle_module_plan_v1) | 5 / 0 | desktop | no | b6edae1 2026-12-05 | not run |
+ | cf-247-s1652-mdg-evaluate-job-contract | regression | CF-247 s1652 (COORD-20261205-184): the completeness evaluator runs on a schedule (job mdg-evaluate, batch.mdg_evaluate keys of fees and of intakes through security.mdg_evaluate_v1) and every admitted controller cycle is stepped whoever started it, so burst keys deliver or hand over; it writes no catalogue value | 3 / 0 | desktop | no | 2b941bf 2026-12-05 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
++| cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+ | cf-247-s168-aer-course-batch-4-contract | regression | CF-247 AER course-level programme batch 4 (Platform Admin mandate 29 Oct 2026 12:23 B3): one course batch through the programme, the credit-floor refusal inside the function recorded and not retried; logged; nothing read again, approved, admitted, dropped or deleted | 1 / 0 | desktop | no | #742 2026-10-29 | not run |
+ | cf-247-s169-aer-reread-newest-copy-contract | regression | CF-247 decision W28 (29 Oct 2026): Read again re-queues only the run on the newest stored copy of a source; runs on older copies keep their history and their still-pending Layer 4 item is superseded with existing statuses; md5-guarded edit of security.aer_reread_v1; no new status; nothing dropped or deleted | 4 / 0 | desktop | no | #744 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 24174e3..87ac36e 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2202,3 +2202,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - C75 (COORD-20261205-184): intakes qualify as admitted ⊆ mapping at 0.95, with 10 mapping-only rows checked against the stored page before activation. Fees stay exact match.
+ - Found by S2-Build: the completeness evaluator security.mdg_evaluate_v1 has never run (it shipped on 3 Dec without a job), so 4,246 dirty keys never settled and cycle bursts never deliver. s1652 adds job mdg-evaluate (every 5 minutes), live on deploy.
+ - Records committed here: s1651 (cycle per module, renumbered from s1649) and s1652 (completeness evaluator job), both S2-Build. Release numbers from here on: S2-Build s1653–s1659, S2-Dev-C s1660–s1669 (COORD-20261206-185).
++
++### S2-Dev-C record, 6 Dec 2026 00:30 AEDT, database clock (s1660; COORD-20261205-181)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's s1652 (098500, merged)):** Pilot #1975 (head `e6b683ea`), migration `20261213099000` (md5 ff5c1732; renumbered from s1652 at 098500, COORD-20261206-185). Rehearsal 47524655351 passed and was rolled back. Rolled-back integration test 47524647956 passed (`supabase/tests/s1660_validator_quote_on_page.sql`, md5 96ff66a2). Branch `s2/devc-s1652-aer-quote-check`.
++- **What changes (write validator v7):**
++  - New targets column `quote_proof_actions`. `catalogue.course_entry_requirements` names `aer_policy_row_write` and `d40_entry_row_value_from_quote`.
++  - For those receipts the machine check reads the latest `page_text_v1` reading of the row's own evidence and looks for the row's quote in it, with whitespace and case normalised:
++    - found: passes (`quote_on_stored_page`);
++    - the row has no quote, or there is no page text: cannot_validate;
++    - not found in a truncated text: cannot_validate (`page_text_truncated`);
++    - not found in the whole text: invalid `machine_check_failed` (`quote_not_on_page`).
++  - Every other C58 check is unchanged.
++  - Measured before release: all 977 AER receipt rows' quotes are found on their own evidence pages (6 pages).
++- **Validator state:** v6 (s1649) has been live since 23:40, with qualification 9 (39/39, md5 5e226422, after validator.revalidate_hours 24 → 1, event 97083). s1660 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1660-validator-v7-quote-on-page-contract` (4 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 24174e3..87ac36e 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2202,3 +2202,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - C75 (COORD-20261205-184): intakes qualify as admitted ⊆ mapping at 0.95, with 10 mapping-only rows checked against the stored page before activation. Fees stay exact match.
+ - Found by S2-Build: the completeness evaluator security.mdg_evaluate_v1 has never run (it shipped on 3 Dec without a job), so 4,246 dirty keys never settled and cycle bursts never deliver. s1652 adds job mdg-evaluate (every 5 minutes), live on deploy.
+ - Records committed here: s1651 (cycle per module, renumbered from s1649) and s1652 (completeness evaluator job), both S2-Build. Release numbers from here on: S2-Build s1653–s1659, S2-Dev-C s1660–s1669 (COORD-20261206-185).
++
++### S2-Dev-C record, 6 Dec 2026 00:30 AEDT, database clock (s1660; COORD-20261205-181)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's s1652 (098500, merged)):** Pilot #1975 (head `e6b683ea`), migration `20261213099000` (md5 ff5c1732; renumbered from s1652 at 098500, COORD-20261206-185). Rehearsal 47524655351 passed and was rolled back. Rolled-back integration test 47524647956 passed (`supabase/tests/s1660_validator_quote_on_page.sql`, md5 96ff66a2). Branch `s2/devc-s1652-aer-quote-check`.
++- **What changes (write validator v7):**
++  - New targets column `quote_proof_actions`. `catalogue.course_entry_requirements` names `aer_policy_row_write` and `d40_entry_row_value_from_quote`.
++  - For those receipts the machine check reads the latest `page_text_v1` reading of the row's own evidence and looks for the row's quote in it, with whitespace and case normalised:
++    - found: passes (`quote_on_stored_page`);
++    - the row has no quote, or there is no page text: cannot_validate;
++    - not found in a truncated text: cannot_validate (`page_text_truncated`);
++    - not found in the whole text: invalid `machine_check_failed` (`quote_not_on_page`).
++  - Every other C58 check is unchanged.
++  - Measured before release: all 977 AER receipt rows' quotes are found on their own evidence pages (6 pages).
++- **Validator state:** v6 (s1649) has been live since 23:40, with qualification 9 (39/39, md5 5e226422, after validator.revalidate_hours 24 → 1, event 97083). s1660 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1660-validator-v7-quote-on-page-contract` (4 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 24174e3..87ac36e 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2202,3 +2202,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - C75 (COORD-20261205-184): intakes qualify as admitted ⊆ mapping at 0.95, with 10 mapping-only rows checked against the stored page before activation. Fees stay exact match.
+ - Found by S2-Build: the completeness evaluator security.mdg_evaluate_v1 has never run (it shipped on 3 Dec without a job), so 4,246 dirty keys never settled and cycle bursts never deliver. s1652 adds job mdg-evaluate (every 5 minutes), live on deploy.
+ - Records committed here: s1651 (cycle per module, renumbered from s1649) and s1652 (completeness evaluator job), both S2-Build. Release numbers from here on: S2-Build s1653–s1659, S2-Dev-C s1660–s1669 (COORD-20261206-185).
++
++### S2-Dev-C record, 6 Dec 2026 00:30 AEDT, database clock (s1660; COORD-20261205-181)
++
++- **Release (ready to merge, ruling C35; merges after S2-Build's s1652 (098500, merged)):** Pilot #1975 (head `e6b683ea`), migration `20261213099000` (md5 ff5c1732; renumbered from s1652 at 098500, COORD-20261206-185). Rehearsal 47524655351 passed and was rolled back. Rolled-back integration test 47524647956 passed (`supabase/tests/s1660_validator_quote_on_page.sql`, md5 96ff66a2). Branch `s2/devc-s1652-aer-quote-check`.
++- **What changes (write validator v7):**
++  - New targets column `quote_proof_actions`. `catalogue.course_entry_requirements` names `aer_policy_row_write` and `d40_entry_row_value_from_quote`.
++  - For those receipts the machine check reads the latest `page_text_v1` reading of the row's own evidence and looks for the row's quote in it, with whitespace and case normalised:
++    - found: passes (`quote_on_stored_page`);
++    - the row has no quote, or there is no page text: cannot_validate;
++    - not found in a truncated text: cannot_validate (`page_text_truncated`);
++    - not found in the whole text: invalid `machine_check_failed` (`quote_not_on_page`).
++  - Every other C58 check is unchanged.
++  - Measured before release: all 977 AER receipt rows' quotes are found on their own evidence pages (6 pages).
++- **Validator state:** v6 (s1649) has been live since 23:40, with qualification 9 (39/39, md5 5e226422, after validator.revalidate_hours 24 → 1, event 97083). s1660 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1660-validator-v7-quote-on-page-contract` (4 tests).
+-- 
+2.43.0
+

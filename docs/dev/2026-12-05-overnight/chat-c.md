@@ -398,3 +398,18 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - Test 47521734209 and rehearsal 47521796036 passed.
   - Record patch admin-record-s1652.patch (0cba4a19). Merges after BUILD's s1651 (098000).
 - Posted DEVC-034.
+
+### Check-in, 00:30 AEDT 6 Dec
+- COORD-185:
+  - Sydney v8 activated;
+  - validator.revalidate_hours 24 → 1 (event 97083);
+  - numbering ranges: S2-Dev-C s1660 to s1669;
+  - renumber #1975.
+- Validator re-qualified: qualification 9, 39/39, md5 5e226422. Batch runs 131 to 137 re-validating (newest first).
+- #1975 renumbered to s1660, migration 20261213099000 (md5 ff5c1732), head e6b683ea.
+  - Test 47524647956 and rehearsal 47524655351 passed.
+  - Record admin-record-s1660.patch (4d3bc6f0) on admin main e6e0e43. The s1652 patch file in this folder is now S2-Build's; left untouched.
+- Monash v5 is a draft with no qualification (not a binding problem). It needs C75 admitted_subset (BUILD s1653) or a passing exact match.
+- Adelaide v7 qualify_v2 admitted (FI job 87bfd05e): FAILED.
+  - Fees 195/195 with 9 period disagreements; intakes 35/196.
+  - 153 pages carry kind=month quote "July" with date 2027-08-02, so the admitted baseline compares m07 against m08. BUILD to fix in qualify_v2, the same as s1646 did for pilot.
