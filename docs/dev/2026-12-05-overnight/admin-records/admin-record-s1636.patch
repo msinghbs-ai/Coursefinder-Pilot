@@ -1,0 +1,165 @@
+From 999a4dbef3d032ae3ad1335083f4de246d68cc4f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 13:45:27 +1100
+Subject: [PATCH] s1636: reader dispatch queue (record, register, design); why
+ 12 jobs stopped
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                             | 15 +++++++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md  |  1 +
+ docs/platform/TEST-REGISTER.md                    |  7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md  |  5 +++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md      | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md          | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md           | 15 +++++++++++++++
+ 7 files changed, 70 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 4c5f16d..219e5bd 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7796,3 +7796,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1633 (ready to merge on green after #1956):** Pilot #1957 (head `bd289c90`, on main), migration `20261213090000` (md5 99808f08), spec `cf-247-s1633-validator-route-locked-field-update-close-contract` (3 tests, md5 2d8009fd). Configuration rows only: `pipeline.locked_field_updates` registered as a target keyed by id, routes for `locked_field_update_close` in fees and fees_intakes. Rehearsal 47466053980: the 37 receipts resolve (were no_route).
+ - **Rulings (Coordination, COORD-20261205-109):** C62: a machine description withdrawal validates on its own proof (the field withdrawn as recorded, with evidence and source), not on a Layer 4 decision. C63: a control-row target (queue closures such as `locked_field_updates`, `page_rejections`) takes evidence and source from the target row; its receipt requires decision and reverse. Built as the next Dev-B release, with `page_rejections` registered and removal cases added to the s1621 qualification pack.
+ - **Merge order:** #1955 (084500), #1956 (085500), #1957 (090000). Register lines (s1631, s1632, s1633) are added by the next `scripts/test-register.mjs` sync.
++
++### S2-Build record, 5 Dec 2026 13:50 AEDT, database clock (s1636: reader dispatch queue; why 12 jobs were stopped)
++
++- **Issue (COORD-20261205-113, lesson T6):** twelve submissions (six of 11:39; 71e574dd, 6ff7231c, d10921e7, 6abab7de, 15287847, b4c2f9f2 of 12:04 to 12:51) sat `submitted` with no reader job. Submit sent its dispatch once. While the 15 jobs of 11:40 held the slots, the open took the no-slot refusal path; its refused receipt read the whole evidence table (fixed by s1630), ran past the gateway's 8 s time-out and rolled back, and the gateway answered `GATE` (`pipeline.edge_invocations` shows each answer). Nothing sent the dispatch again.
++- **Fix, s1636 (effective on deploy, no shadow):** Pilot #1958 (head `111e4e3`), migration `20261213084000` (md5 4886d36b; pre-checks submit 9ef95a72, open_v2 2f542f1c, heartbeat 45d11975).
++  - New table `pipeline.reader_dispatch_queue`: each submission's dispatch, kept until its reader job opens. Submit queues it and runs the dispatcher at once.
++  - New `security.reader_dispatch_tick_v1(p_batch)` and job `reader-dispatch` (every minute, catalogued; command `security.reader_dispatch_tick_v1(security.pipeline_num_v1('batch.reader_dispatch', 16))`). Oldest first while slots are free (slots less busy slots and dispatches awaiting their open), at most the batch. It settles opened or refused once the job row exists, re-sends after `reader.dispatch_wait_seconds` (120), and marks failed after `reader.dispatch_max_attempts` (30). Kill switch off: nothing sent, the work waits.
++  - `security.reader_job_open_v2`: no free slot writes nothing and answers `queued`, `HELD:NO_SLOT`, so the job can still be opened. Other refusals unchanged (C47).
++  - `public.svc_reader_job_heartbeat_v1` writes `stopped_reason` when it stops a job.
++  - Settings `batch.reader_dispatch` (16), `reader.dispatch_wait_seconds` (120), `reader.dispatch_max_attempts` (30). Active cron jobs 14 → 15.
++  - md5 after: submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857.
++- **Rehearsal (rolled back) 47469185434:** 7 of 7 (submit queues and sends one request; no slot: queued, nothing written; no slot or kill switch: nothing sent; settle; re-send and give up; heartbeat reason; job catalogued and scheduled).
++- **The 12 stopped jobs (COORD-20261205-109 (4)):** neither Coordination nor the silent sweep stopped them; the sweep never stops a job. `public.svc_reader_job_heartbeat_v1` stops a job when its claim renewal is refused (the claim's lifetime), and wrote no reason. That is what happened from 12:54:58 to 12:57:59, about 75 minutes after they opened. s1636 records the reason from now on.
++- **Not re-sent:** submissions orphaned before s1636 (their dispatch was never kept). The pilots resubmit them (COORD-20261205-112).
++- **Spec:** `cf-247-s1636-reader-dispatch-queue-contract` (6 tests; fixture `tests/fixtures/s1636/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index cd3f354..aaf7ca6 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -526,6 +526,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1619 (PR-B: C23 controller completion, per-job stop, silent-job sweep) built and rehearsed stacked on the C43 s1618 (md5 7e0009e7), Pilot #1945 merges after #1941 is live.
+ - 5 Dec 2026 07:02 AEDT (database clock), S2-Build: s1618 (PR-A: complete reader job receipts; C43 claim fencing; done only when complete) built and rehearsed (md5 b8c9e3b5, 18 of 18 executed cases), Pilot #1941 ready to merge (s1614 and s1616 live).
+ - 5 Dec 2026 12:45 AEDT (database clock), S2-Build: reader jobs stopped closing (finish read the whole evidence table, 26.7 s, gateway 8 s time-out); s1630 fix rehearsed (5 of 5), Pilot #1954, merges before #1953.
++- 5 Dec 2026 13:50 AEDT (database clock), S2-Build: s1630 live, 15 jobs closed; submissions stranded at submitted (one-shot dispatch); s1636 dispatch queue and every-minute dispatcher rehearsed (7 of 7), Pilot #1958; the 12 stops came from the heartbeat (claim renewal refused).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index abf1b58..921e0c4 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1326 | 5830 | 5825 | 5 |
++| Regression guards (one decision or change each) | 1327 | 5836 | 5831 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1382** | **5998** | **5863** | **135** |
++| **Total** | **1383** | **6004** | **5869** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5863 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5869 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -748,6 +748,7 @@ Local suite (`--grep-invert @deployed`): 5863 tests, one run each (desktop; phon
+ | cf-247-s1628-page-text-route-contract | regression | CF-247 s1628 (COORD-20261205-067 (2a)): the page_text_v1 reader route returns, for any stored page and with no AI, the prepared page text (capped by the setting page_text.max_chars, full length reported), the title, the h1 to h3 headings, the same-host links with anchor text and the printed CRICOS codes, for HTML and markdown captures; submit accepts the route for any stored evidence and open accepts it; the route list constraint is widened only by the Platform Admin's paste file | 4 / 0 | desktop | no | 55e5bc4d 2026-12-05 | not run |
+ | cf-247-s1629-discovery-crawl-page-limit-contract | regression | CF-247 s1629 (COORD-20261205-067 (2b)): a discovery crawl can be started with its own page limit (security.ondemand_discovery_crawl_v2, 1 to the setting ondemand.crawl_page_limit_max) for the C57 page-limited tests; without one the limit is exactly the D24 limit; the five-argument v1 keeps its signature, role check and callers and runs v2 with no limit | 5 / 0 | desktop | no | 65ffa8d5 2026-12-05 | not run |
+ | cf-247-s1630-reader-finish-uuid-join-contract | regression | CF-247 s1630 (COORD-20261205-096): a reader job's finish and a refused job's receipt read the job's evidence by primary key (uuid join guarded by the canonical uuid pattern), so a finish completes inside the API gateway's 8 s statement time-out however large pipeline.evidence_artifacts grows; the same manifest entries match as before and a malformed one matches nothing | 3 / 0 | desktop | no | 2ed9c93 2026-12-05 | not run |
++| cf-247-s1636-reader-dispatch-queue-contract | regression | CF-247 s1636 (COORD-20261205-113, lesson T6): a reader submission is never lost to a busy moment: submit keeps its dispatch in pipeline.reader_dispatch_queue and the catalogued every-minute job reader-dispatch sends it oldest first while reader slots are free (batch and timings are settings); no free slot is answered queued with nothing written; the kill switch makes work wait, not refused; the heartbeat records why it stops a job | 6 / 0 | desktop | no | 111e4e3 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 8bc25c4..f154949 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -560,3 +560,8 @@ Values set the same day:
+ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ 
+ **Data admission does not depend on development (Platform Admin 5 Dec 2026 12:54).** "Platform need not be dependent on GitHub or development on data admittance from here on; only feature or troubleshoot or tweaks." Admitting data (reads, crawls, captures, writes, validation, publishing) runs on the live platform through settings and the pilot and service lanes. It never waits for a pull request, a merge, a deploy or a paste file. GitHub and development are for new features, troubleshooting and tweaks only. When a release is in flight, data admission carries on around it.
++
++## 44. Reader dispatch queue (s1636, 5 Dec 2026; COORD-20261205-113, lesson T6)
++
++- A reader submission is never lost to a busy moment. Submit keeps its dispatch in `pipeline.reader_dispatch_queue`; `security.reader_dispatch_tick_v1` (job `reader-dispatch`, every minute, and straight after each submit) sends queued dispatches oldest first while reader slots are free, at most `batch.reader_dispatch` a run; re-sends after `reader.dispatch_wait_seconds`; leaves one for a person after `reader.dispatch_max_attempts`. The kill switch makes work wait, not refused.
++- `security.reader_job_open_v2` answers `queued` (`HELD:NO_SLOT`) and writes nothing when no slot is free. `public.svc_reader_job_heartbeat_v1` writes `stopped_reason` when it stops a job. Spec `cf-247-s1636-reader-dispatch-queue-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 40ace47..dd5e8a9 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1980,3 +1980,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1633 (ready to merge on green after #1956):** Pilot #1957 (head `bd289c90`, on main), migration `20261213090000` (md5 99808f08), spec `cf-247-s1633-validator-route-locked-field-update-close-contract` (3 tests, md5 2d8009fd). Configuration rows only: `pipeline.locked_field_updates` registered as a target keyed by id, routes for `locked_field_update_close` in fees and fees_intakes. Rehearsal 47466053980: the 37 receipts resolve (were no_route).
+ - **Rulings (Coordination, COORD-20261205-109):** C62: a machine description withdrawal validates on its own proof (the field withdrawn as recorded, with evidence and source), not on a Layer 4 decision. C63: a control-row target (queue closures such as `locked_field_updates`, `page_rejections`) takes evidence and source from the target row; its receipt requires decision and reverse. Built as the next Dev-B release, with `page_rejections` registered and removal cases added to the s1621 qualification pack.
+ - **Merge order:** #1955 (084500), #1956 (085500), #1957 (090000). Register lines (s1631, s1632, s1633) are added by the next `scripts/test-register.mjs` sync.
++
++### S2-Build record, 5 Dec 2026 13:50 AEDT, database clock (s1636: reader dispatch queue; why 12 jobs were stopped)
++
++- **Issue (COORD-20261205-113, lesson T6):** twelve submissions (six of 11:39; 71e574dd, 6ff7231c, d10921e7, 6abab7de, 15287847, b4c2f9f2 of 12:04 to 12:51) sat `submitted` with no reader job. Submit sent its dispatch once. While the 15 jobs of 11:40 held the slots, the open took the no-slot refusal path; its refused receipt read the whole evidence table (fixed by s1630), ran past the gateway's 8 s time-out and rolled back, and the gateway answered `GATE` (`pipeline.edge_invocations` shows each answer). Nothing sent the dispatch again.
++- **Fix, s1636 (effective on deploy, no shadow):** Pilot #1958 (head `111e4e3`), migration `20261213084000` (md5 4886d36b; pre-checks submit 9ef95a72, open_v2 2f542f1c, heartbeat 45d11975).
++  - New table `pipeline.reader_dispatch_queue`: each submission's dispatch, kept until its reader job opens. Submit queues it and runs the dispatcher at once.
++  - New `security.reader_dispatch_tick_v1(p_batch)` and job `reader-dispatch` (every minute, catalogued; command `security.reader_dispatch_tick_v1(security.pipeline_num_v1('batch.reader_dispatch', 16))`). Oldest first while slots are free (slots less busy slots and dispatches awaiting their open), at most the batch. It settles opened or refused once the job row exists, re-sends after `reader.dispatch_wait_seconds` (120), and marks failed after `reader.dispatch_max_attempts` (30). Kill switch off: nothing sent, the work waits.
++  - `security.reader_job_open_v2`: no free slot writes nothing and answers `queued`, `HELD:NO_SLOT`, so the job can still be opened. Other refusals unchanged (C47).
++  - `public.svc_reader_job_heartbeat_v1` writes `stopped_reason` when it stops a job.
++  - Settings `batch.reader_dispatch` (16), `reader.dispatch_wait_seconds` (120), `reader.dispatch_max_attempts` (30). Active cron jobs 14 → 15.
++  - md5 after: submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857.
++- **Rehearsal (rolled back) 47469185434:** 7 of 7 (submit queues and sends one request; no slot: queued, nothing written; no slot or kill switch: nothing sent; settle; re-send and give up; heartbeat reason; job catalogued and scheduled).
++- **The 12 stopped jobs (COORD-20261205-109 (4)):** neither Coordination nor the silent sweep stopped them; the sweep never stops a job. `public.svc_reader_job_heartbeat_v1` stops a job when its claim renewal is refused (the claim's lifetime), and wrote no reason. That is what happened from 12:54:58 to 12:57:59, about 75 minutes after they opened. s1636 records the reason from now on.
++- **Not re-sent:** submissions orphaned before s1636 (their dispatch was never kept). The pilots resubmit them (COORD-20261205-112).
++- **Spec:** `cf-247-s1636-reader-dispatch-queue-contract` (6 tests; fixture `tests/fixtures/s1636/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 40ace47..dd5e8a9 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1980,3 +1980,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1633 (ready to merge on green after #1956):** Pilot #1957 (head `bd289c90`, on main), migration `20261213090000` (md5 99808f08), spec `cf-247-s1633-validator-route-locked-field-update-close-contract` (3 tests, md5 2d8009fd). Configuration rows only: `pipeline.locked_field_updates` registered as a target keyed by id, routes for `locked_field_update_close` in fees and fees_intakes. Rehearsal 47466053980: the 37 receipts resolve (were no_route).
+ - **Rulings (Coordination, COORD-20261205-109):** C62: a machine description withdrawal validates on its own proof (the field withdrawn as recorded, with evidence and source), not on a Layer 4 decision. C63: a control-row target (queue closures such as `locked_field_updates`, `page_rejections`) takes evidence and source from the target row; its receipt requires decision and reverse. Built as the next Dev-B release, with `page_rejections` registered and removal cases added to the s1621 qualification pack.
+ - **Merge order:** #1955 (084500), #1956 (085500), #1957 (090000). Register lines (s1631, s1632, s1633) are added by the next `scripts/test-register.mjs` sync.
++
++### S2-Build record, 5 Dec 2026 13:50 AEDT, database clock (s1636: reader dispatch queue; why 12 jobs were stopped)
++
++- **Issue (COORD-20261205-113, lesson T6):** twelve submissions (six of 11:39; 71e574dd, 6ff7231c, d10921e7, 6abab7de, 15287847, b4c2f9f2 of 12:04 to 12:51) sat `submitted` with no reader job. Submit sent its dispatch once. While the 15 jobs of 11:40 held the slots, the open took the no-slot refusal path; its refused receipt read the whole evidence table (fixed by s1630), ran past the gateway's 8 s time-out and rolled back, and the gateway answered `GATE` (`pipeline.edge_invocations` shows each answer). Nothing sent the dispatch again.
++- **Fix, s1636 (effective on deploy, no shadow):** Pilot #1958 (head `111e4e3`), migration `20261213084000` (md5 4886d36b; pre-checks submit 9ef95a72, open_v2 2f542f1c, heartbeat 45d11975).
++  - New table `pipeline.reader_dispatch_queue`: each submission's dispatch, kept until its reader job opens. Submit queues it and runs the dispatcher at once.
++  - New `security.reader_dispatch_tick_v1(p_batch)` and job `reader-dispatch` (every minute, catalogued; command `security.reader_dispatch_tick_v1(security.pipeline_num_v1('batch.reader_dispatch', 16))`). Oldest first while slots are free (slots less busy slots and dispatches awaiting their open), at most the batch. It settles opened or refused once the job row exists, re-sends after `reader.dispatch_wait_seconds` (120), and marks failed after `reader.dispatch_max_attempts` (30). Kill switch off: nothing sent, the work waits.
++  - `security.reader_job_open_v2`: no free slot writes nothing and answers `queued`, `HELD:NO_SLOT`, so the job can still be opened. Other refusals unchanged (C47).
++  - `public.svc_reader_job_heartbeat_v1` writes `stopped_reason` when it stops a job.
++  - Settings `batch.reader_dispatch` (16), `reader.dispatch_wait_seconds` (120), `reader.dispatch_max_attempts` (30). Active cron jobs 14 → 15.
++  - md5 after: submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857.
++- **Rehearsal (rolled back) 47469185434:** 7 of 7 (submit queues and sends one request; no slot: queued, nothing written; no slot or kill switch: nothing sent; settle; re-send and give up; heartbeat reason; job catalogued and scheduled).
++- **The 12 stopped jobs (COORD-20261205-109 (4)):** neither Coordination nor the silent sweep stopped them; the sweep never stops a job. `public.svc_reader_job_heartbeat_v1` stops a job when its claim renewal is refused (the claim's lifetime), and wrote no reason. That is what happened from 12:54:58 to 12:57:59, about 75 minutes after they opened. s1636 records the reason from now on.
++- **Not re-sent:** submissions orphaned before s1636 (their dispatch was never kept). The pilots resubmit them (COORD-20261205-112).
++- **Spec:** `cf-247-s1636-reader-dispatch-queue-contract` (6 tests; fixture `tests/fixtures/s1636/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 40ace47..dd5e8a9 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1980,3 +1980,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **s1633 (ready to merge on green after #1956):** Pilot #1957 (head `bd289c90`, on main), migration `20261213090000` (md5 99808f08), spec `cf-247-s1633-validator-route-locked-field-update-close-contract` (3 tests, md5 2d8009fd). Configuration rows only: `pipeline.locked_field_updates` registered as a target keyed by id, routes for `locked_field_update_close` in fees and fees_intakes. Rehearsal 47466053980: the 37 receipts resolve (were no_route).
+ - **Rulings (Coordination, COORD-20261205-109):** C62: a machine description withdrawal validates on its own proof (the field withdrawn as recorded, with evidence and source), not on a Layer 4 decision. C63: a control-row target (queue closures such as `locked_field_updates`, `page_rejections`) takes evidence and source from the target row; its receipt requires decision and reverse. Built as the next Dev-B release, with `page_rejections` registered and removal cases added to the s1621 qualification pack.
+ - **Merge order:** #1955 (084500), #1956 (085500), #1957 (090000). Register lines (s1631, s1632, s1633) are added by the next `scripts/test-register.mjs` sync.
++
++### S2-Build record, 5 Dec 2026 13:50 AEDT, database clock (s1636: reader dispatch queue; why 12 jobs were stopped)
++
++- **Issue (COORD-20261205-113, lesson T6):** twelve submissions (six of 11:39; 71e574dd, 6ff7231c, d10921e7, 6abab7de, 15287847, b4c2f9f2 of 12:04 to 12:51) sat `submitted` with no reader job. Submit sent its dispatch once. While the 15 jobs of 11:40 held the slots, the open took the no-slot refusal path; its refused receipt read the whole evidence table (fixed by s1630), ran past the gateway's 8 s time-out and rolled back, and the gateway answered `GATE` (`pipeline.edge_invocations` shows each answer). Nothing sent the dispatch again.
++- **Fix, s1636 (effective on deploy, no shadow):** Pilot #1958 (head `111e4e3`), migration `20261213084000` (md5 4886d36b; pre-checks submit 9ef95a72, open_v2 2f542f1c, heartbeat 45d11975).
++  - New table `pipeline.reader_dispatch_queue`: each submission's dispatch, kept until its reader job opens. Submit queues it and runs the dispatcher at once.
++  - New `security.reader_dispatch_tick_v1(p_batch)` and job `reader-dispatch` (every minute, catalogued; command `security.reader_dispatch_tick_v1(security.pipeline_num_v1('batch.reader_dispatch', 16))`). Oldest first while slots are free (slots less busy slots and dispatches awaiting their open), at most the batch. It settles opened or refused once the job row exists, re-sends after `reader.dispatch_wait_seconds` (120), and marks failed after `reader.dispatch_max_attempts` (30). Kill switch off: nothing sent, the work waits.
++  - `security.reader_job_open_v2`: no free slot writes nothing and answers `queued`, `HELD:NO_SLOT`, so the job can still be opened. Other refusals unchanged (C47).
++  - `public.svc_reader_job_heartbeat_v1` writes `stopped_reason` when it stops a job.
++  - Settings `batch.reader_dispatch` (16), `reader.dispatch_wait_seconds` (120), `reader.dispatch_max_attempts` (30). Active cron jobs 14 → 15.
++  - md5 after: submit 79ffd2fa, open_v2 68a03b20, heartbeat 709e845b, tick 9b99d857.
++- **Rehearsal (rolled back) 47469185434:** 7 of 7 (submit queues and sends one request; no slot: queued, nothing written; no slot or kill switch: nothing sent; settle; re-send and give up; heartbeat reason; job catalogued and scheduled).
++- **The 12 stopped jobs (COORD-20261205-109 (4)):** neither Coordination nor the silent sweep stopped them; the sweep never stops a job. `public.svc_reader_job_heartbeat_v1` stops a job when its claim renewal is refused (the claim's lifetime), and wrote no reason. That is what happened from 12:54:58 to 12:57:59, about 75 minutes after they opened. s1636 records the reason from now on.
++- **Not re-sent:** submissions orphaned before s1636 (their dispatch was never kept). The pilots resubmit them (COORD-20261205-112).
++- **Spec:** `cf-247-s1636-reader-dispatch-queue-contract` (6 tests; fixture `tests/fixtures/s1636/`).
+-- 
+2.43.0
+
