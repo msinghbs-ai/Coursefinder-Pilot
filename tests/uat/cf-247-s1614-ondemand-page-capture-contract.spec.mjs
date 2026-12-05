@@ -102,7 +102,8 @@ test('edge: robots.txt, then the direct read, then one Firecrawl scrape through 
 })
 
 test('edge: a redirect or another language is not stored; stored before recorded (C31); every exit settles the reservation', () => {
-  expect(F).toContain('if (!sameAddress(cap.finalUrl, url)) return await fail("REDIRECTED");')
+  expect(F).toContain('if (!sameAddress(cap.finalUrl, url)) {')  // s1675 (ENG-012): a redirect off the provider's hosts is refused with its target; one on them is followed
+  expect(F).toContain('if (!own) return await fail(`REDIRECTED: ${target}`.slice(0, 200));')
   expect(F).toContain('if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41')
   const stored = F.indexOf('if (up.error || upMd.error) return await fail("STORAGE_REFUSED");')
   const recorded = F.indexOf('c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url,')

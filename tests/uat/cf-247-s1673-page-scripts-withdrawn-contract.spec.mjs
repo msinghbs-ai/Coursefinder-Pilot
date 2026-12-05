@@ -20,7 +20,7 @@ test('governance: commented table, service-only grants, pre-check, nothing dropp
 test('the read: stored HTML only, from storage, no fetch; the edge action and its parser', () => {
   expect(M).toContain("if coalesce(e.mime_type, '') <> 'text/html' then raise exception 'INVALID_INPUT: the stored page is not HTML'")
   expect(M).toContain("perform pipeline.svc_pilot_submit_nonce('ondemand-crawl', jsonb_build_object('action', 'scripts',")
-  expect(E).toContain('const VERSION = "ondemand-crawl-v1.4.0";')
+  expect(E).toMatch(/const VERSION = "ondemand-crawl-v1\.([4-9]|[1-9][0-9])\.[0-9]+";/)  // s1675: v1.5.0 keeps the s1673 scripts action
   expect(E).toContain('if (b.action === "scripts") { const out = await readScripts(c, b);')
   expect(E).toContain('const { data: blob, error } = await c.storage.from(String(b.bucket || "evidence")).download(String(b.storage_path || ""));')
   expect(S).toContain('export const SCRIPTS_MAX = 500;  // fixed: the most addresses one page returns (a safety bound on the answer)')
