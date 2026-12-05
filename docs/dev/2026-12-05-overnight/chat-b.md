@@ -216,3 +216,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - s1635 live read-back 16:50: 092000 md5 0058ced0; validate_v1 af883f5b; qualify_v1 829640dc; target_v1 c5d7177a; courses own_proof_actions; locked_field_updates and page_rejections control rows; key-fixture target; 17 targets; key fixtures empty; switches 0; 0 grants.
 - Close-out step 5: security.pilot_write_validator_run_v1('qualify') → run 1 done, qualification id 2 PASS 37/37 for validator md5 e64f35f1 (= rehearsal 47469341986). After: 0 fixtures, 0 synthetic receipts, 0 outcomes, 0 capabilities, switches 0.
 - DEVB-030 (hourly + close-out). Dev-B's queue is complete; asked COORD for the next assignment; no batch run without a go. Next hourly 17:51.
+
+### 17:53–18:08 first validator batch (COORD-123 go)
+
+- COORD-123 (17:30): qualification id 2 recorded (admin #1619); GO for the first batch (outcome rows only; size from the setting); report per lane; propose a standing batch, not scheduled.
+- validator md5 unchanged (e64f35f1). 95 batch runs (ids 2–101; 49–53 used by one group rolled back whole by the 2 min statement time-out), validator.batch_size 200, 0 errors, all reconciled. 13,441 outcome rows; 0 receipts in the 14-day window without one. valid 8,079; invalid 474; cannot_validate 4,878; superseded 9; needs_review 1. Switches 0, 0 capabilities, recovery off.
+- Findings: the 442 fi-s2 links invalid are UOW URLs later changed to &year=2027 with no receipt naming the row; scholarships 28 invalid; biggest unlocks are refresh acknowledgement (1,472), consumers showing (1,117), and evidence sha256 or source in receipts (about 2,700).
+- DEVB-031 (body 18:13; database clock 18:08): per-lane report and standing-batch proposal (catalogue row validator-batch; command via security.pipeline_num_v1; setting validator.batch_runs_per_tick; recheck job; every 15 min suggested). Nothing scheduled. Next hourly 19:09.
