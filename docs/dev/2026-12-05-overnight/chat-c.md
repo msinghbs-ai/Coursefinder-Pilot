@@ -441,3 +441,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Recheck tick: runs 173 to 175 all done (reconciled), 40 validated and 160 deferred each (read-back budget 40). All 120 validated are corrected English receipts (eng_write_policy_faculty 78, eng_write_policy_row 42), now recovered / matches_after_invalid, with checks.correction.
 - COORD-192: Monash v7 and QUT v4 fees activated; daily cycle held behind the 55b5cb89 bursts.
 - Queue: Adelaide v7 waits for basis-aware compare (qualify_v2 md5 still 87062d59). No drafts posted to me.
+
+### Check-in, 03:00 AEDT 6 Dec
+- COORD-193: UTas v7 intakes activated; leave consumer_readbacks_per_run as it is; s1656 live (per-module qualify, basis-aware fees).
+- Adelaide v7 re-scored with qualify_v2 admitted_subset under s1656: PASSED both modules, saved qualified v8, bound to 8a2ea87ea80b.
+  - Fees 195/195, period disagreements 0.
+  - Intakes subset 339/351 (96.6%); sample empty (no mapping-only rows).
+- Validator health: current md5 qualified; batch runs 170, 171, 172, 176 to 178 and 182 to 184, and recheck runs 173 to 175 and 179 to 181, all done.
+  - Outcomes from runs 170 to 190: valid 200, recovered 240, cannot_validate 171 (consumer_not_showing 160, no_row_named 11).
