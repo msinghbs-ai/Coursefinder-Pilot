@@ -43,6 +43,8 @@ jobs:
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # s1677: the pre-merge check finds where the pull request split from main
       - name: Wait for green checks, merge and hand off to the main-branch workflows
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,6 +55,7 @@ jobs:
           REQUIRED_CHECKS: 'build-and-smoke;test-evidence;Secret scan (ISM-2030);Dependency vulnerabilities (ISM-2028, 2102, 2154);Software bill of materials (ISM-1730)'
           MAIN_UAT_WORKFLOW: deployed-uat.yml
           POST_MERGE: pilot
+          PRE_MERGE_CHECK: bash scripts/ci/pre-merge-migration-check.sh
         run: bash scripts/ci/auto-merge.sh
 
   on-test-evidence:
@@ -62,6 +65,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # s1677: the pre-merge check finds where the pull request split from main
       - name: Merge any labelled pull request on this commit that is now green
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,7 +74,7 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           for pr in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[] | select(.state == "open" and any(.labels[]; .name == "automerge")) | .number'); do
-            PR=$pr MODE=once MIN_CHECKS=5 REQUIRED_CHECKS='build-and-smoke;test-evidence;Secret scan (ISM-2030);Dependency vulnerabilities (ISM-2028, 2102, 2154);Software bill of materials (ISM-1730)' MAIN_UAT_WORKFLOW=deployed-uat.yml POST_MERGE=pilot bash scripts/ci/auto-merge.sh
+            PR=$pr MODE=once MIN_CHECKS=5 REQUIRED_CHECKS='build-and-smoke;test-evidence;Secret scan (ISM-2030);Dependency vulnerabilities (ISM-2028, 2102, 2154);Software bill of materials (ISM-1730)' MAIN_UAT_WORKFLOW=deployed-uat.yml POST_MERGE=pilot PRE_MERGE_CHECK='bash scripts/ci/pre-merge-migration-check.sh' bash scripts/ci/auto-merge.sh
           done
 
   probe-cleanup:
