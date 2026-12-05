@@ -20,6 +20,9 @@
 // 5. v1.4.0 (s1673, S2-Build, 6 Dec 2026; AER-049): {"action": "scripts", read_id, evidence_id, storage_path, bucket, sha256} (from
 //    security.page_scripts_read_v1) reads one stored page from storage (no fetch, D58), lists its <script src> values and the URL-like strings in its
 //    inline scripts (scripts.ts), checks the stored copy's sha256, and answers through public.svc_page_scripts_store_v1.
+// 6. v1.5.0 (s1675, ENG-012): a page capture whose address redirects to an https address on one of the provider's hosts (passed by
+//    security.ondemand_page_capture_v1) records the target (public.svc_ondemand_crawl_redirect_v1) and stores the page at the final address; any
+//    other redirect is refused as "REDIRECTED: <target>".
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
@@ -28,7 +31,8 @@ import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.4.0";  // v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
+const VERSION = "ondemand-crawl-v1.5.0";  // v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
+// was v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
 // was v1.3.0 (s1654): action map, the university site map that fills the download plan
 // was v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl
 const FC = "https://api.firecrawl.dev/v2";
@@ -84,7 +88,19 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     return { ok: false, code, credits: cap.credits };
   };
   if (cap.error) return await fail(cap.error);
-  if (!sameAddress(cap.finalUrl, url)) return await fail("REDIRECTED");  // the stored page must be the address asked for
+  if (!sameAddress(cap.finalUrl, url)) {
+    // s1675 (ENG-012): a redirect to an https address on one of the provider's hosts is followed and stored at the final address;
+    // any other redirect is refused with its target, so the lane sees where the address went
+    const target = String(cap.finalUrl || "");
+    let host = ""; try { host = new URL(target).hostname.toLowerCase() } catch { host = "" }
+    const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
+    const own = /^https:\/\//i.test(target) && !!host && hosts.some((h) => host === h || host.endsWith("." + h));
+    if (!own) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
+    const { data: rd } = await c.rpc("svc_ondemand_crawl_redirect_v1", { p_crawl: crawl, p_target: target });
+    if (!rd?.ok) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
+    if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41, on the final page
+    try { return { ...(await storePage(c, cap, job, crawl, provider, String(rd.redirected_to), fail)), redirected_to: String(rd.redirected_to) } } catch { return await fail("STORE_FAILED") }
+  }
   if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41
   try { return await storePage(c, cap, job, crawl, provider, url, fail) } catch { return await fail("STORE_FAILED") }
 }
