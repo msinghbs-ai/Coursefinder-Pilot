@@ -58,11 +58,14 @@ do $t4$
 declare s record; v jsonb; v_later boolean; n_ret int := 0; n_inc int := 0;
 begin
   for s in
-    select distinct on (o.receipt_event_id) o.receipt_event_id ev, o.target_row
-      from pipeline.pilot_write_outcomes o
-      join catalogue.course_entry_requirements er on er.id::text = o.target_row and er.status in ('inactive', 'superseded')
-     where o.reason = 'receipt_incomplete' and o.target_table = 'catalogue.course_entry_requirements'
-     order by o.receipt_event_id limit 12
+    select l.ev, l.target_row
+      from (select distinct on (o.receipt_event_id) o.receipt_event_id ev, o.target_row, o.reason, o.target_table
+              from pipeline.pilot_write_outcomes o
+             where o.target_table = 'catalogue.course_entry_requirements'
+             order by o.receipt_event_id, o.id desc) l
+      join catalogue.course_entry_requirements er on er.id::text = l.target_row and er.status in ('inactive', 'superseded')
+     where l.reason = 'receipt_incomplete'
+     order by l.ev limit 12
   loop
     v_later := exists (select 1 from pipeline.admin_control_events x
                         where x.id > s.ev and (x.detail->>'contract' = 'pilot_write_v1' or x.action = 'pilot_write_v1')
