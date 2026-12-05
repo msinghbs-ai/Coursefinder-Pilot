@@ -536,3 +536,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
   - Record patch admin-record-s1667.patch (md5 1e3a3ab5).
 - Relay DEVC-20261206-055 posted.
 - Health 21:50Z: cron all succeeded; runs 297 to 310 (761 outcomes); md5 qualified.
+
+### Check-in, 09:25 AEDT 6 Dec
+- COORD-213: s1673 merged but not deployed (pre-check against s1672); BUILD fixed it with s1677.
+- COORD-214: s1667 and s1677 recorded (admin #1646). COORD-215: s1677 live; UOW v6 intakes activated (17 of 53); #1997 went ahead of #1994.
+- s1667 merged 22:20Z (ebdc52b7). Deploy on merge, Security gates and Deployed UAT all succeeded. Live head 20261213107500; v11 and both list settings present.
+- Post-deploy qualification 25: 44 of 44 pass (md5 f8adc9aa); jobs running; switches 0.
+- Health: cron all succeeded; runs 310 to 320 (490 outcomes). First v11 outcomes come from the 22:37 tick.
+- Relay DEVC-20261206-056 posted.
