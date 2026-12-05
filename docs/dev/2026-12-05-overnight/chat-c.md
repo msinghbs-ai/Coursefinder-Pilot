@@ -242,6 +242,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - New inbox: COORD-20261205-106 (go; #1942 and #1954 s1630 at 083500 may merge in either order). Already done: #1942 merged 12:49 and was reported in DEVC-20261205-015. No reply due.
 
+### Check, 13:41 AEDT
+
+- Inbox: COORD-20261205-108 (D52: limits are settings; data admission doesn't wait on development), COORD-20261205-109 ((5) PR-F live and read back; Cycle A not ready until the build is confirmed), COORD-20261205-114 (hourly self-scheduled check-in). Hourly check-in scheduled (first at 14:41 AEDT, send_later); DEVC-20261205-016 posted (ACK, gains none, spend 0, blocked none). Live: none_confirmed, 0 cycles, head 083500.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
