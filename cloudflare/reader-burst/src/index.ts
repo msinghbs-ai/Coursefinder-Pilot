@@ -10,6 +10,7 @@
 //   - Durable Object SQLite state holds only replay ids for this instance, never platform work.
 import { DurableObject } from "cloudflare:workers";
 import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
+import { startKeepAlive } from "./keepalive.ts";
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
   READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
@@ -23,6 +24,9 @@ type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_B
 const PORT = 8080;            // fixed: the container's internal server port
 const DELIVERY_TRIES = 20;    // fixed (s1586): a result callback is retried this many times (5 s apart) before the item is reported lost; a delivery guard
 const READY_TRIES = 30;       // fixed: readiness polls after start (each 1 s), a start guard, not an operational value
+// s1640 (COORD-20261205-121 (2)): a model call that has not answered in this time is abandoned and recorded as MODEL_TIMEOUT. Answers take 5 to 25 s;
+// on 5 Dec stalled answers came back after 50 to 191 s with 1 to 24 tokens (UNREADABLE_ANSWER) and held the job past its claim lease
+const MODEL_TIMEOUT_MS = 60000;  // fixed: an API time-out (G2 keeps these in code)
 // s1618 (C43, COORD-20261205-011 (3)): claim fencing. The manifest carries the job's claim (claim_id, generation); every callback sends the claim this
 // Durable Object holds, and each heartbeat answer's "current" claim (renewed or not) replaces it before any result is sent. The platform refuses a
 // result whose claim is not the job's current one (CLAIM_STALE, CLAIM_WRONG_GENERATION, CLAIM_RECLAIMED); a refused item is not acknowledged.
@@ -202,7 +206,9 @@ export class ReaderContainer extends DurableObject<Env> {
         const raw = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(buf);
         page = { text: courseTextPage(raw, Number(sp.page_chars)), minChars: Number(sp.min_quote_chars) };
       }
-      const r = await summarise(s, SUMMARY_MODEL, (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), page);
+      const r = await summarise(s, SUMMARY_MODEL, (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+          signal: AbortSignal.timeout(MODEL_TIMEOUT_MS) })  // s1640: a stalled model answer is abandoned
+        .catch((e) => new Response(JSON.stringify({ error: (e as Error)?.name === "TimeoutError" ? "TIMEOUT" : "UNREACHABLE" }), { status: 504 })), page);
       return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason.slice(0, 120) }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
     }
     const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
@@ -261,10 +267,20 @@ export class ReaderContainer extends DurableObject<Env> {
         m.claim = cur;
         this.ctx.storage.sql.exec("update jobs set manifest = ? where id = ?", JSON.stringify(m), j.id);
       }
-      const claim = claimOf(m.claim);
+      let claim = claimOf(m.claim);
       const due = this.ctx.storage.sql.exec("select idx, tries from items where job = ? and state = 'due' order by idx", j.id).toArray() as any[];
+      // s1640: the claim is kept alive while the items run (a heartbeat every 30 s); a renewed claim is adopted before the next result
+      const ka = startKeepAlive(() => this.callback("heartbeat", j.id, {}, claim), (a) => {
+        const c = claimOf(a?.current);
+        if (c && (c.claim_id !== claim?.claim_id || c.generation !== claim?.generation)) {
+          claim = c; m.claim = c;
+          this.ctx.storage.sql.exec("update jobs set manifest = ? where id = ?", JSON.stringify(m), j.id);
+        }
+      });
+      try {
       for (const d of due) {
         if (Date.now() - t0 > chunk) break;
+        if (ka.stopRequested()) break;  // s1640: the platform asked for a stop; the job stops after the item in hand
         const it = m.items[d.idx];
         const res = cleanText(await this.readItem(m, it).catch((e) => ({ evidence_id: it.evidence_id, status: "failed", error: String((e as Error).message || e).slice(0, 120), wall_ms: 0, ...this.ident(it) })));
         // s1586: durable acknowledgement. The item is checkpointed only when the platform's answer names it as held; a refused or lost callback
@@ -282,6 +298,12 @@ export class ReaderContainer extends DurableObject<Env> {
           if (d.tries + 1 >= DELIVERY_TRIES) await this.callback("results", j.id, { results: [{ evidence_id: it.evidence_id, status: "failed", error: "DELIVERY_LOST", wall_ms: 0, ...this.ident(it) }] }, claim).catch(() => null);
           throw new Error("DELIVERY_RETRY");  // to the retry below: the next chunk starts in 5 s
         }
+      }
+      } finally { await ka.end() }
+      if (ka.stopRequested()) {  // s1640: a stop asked for by a heartbeat during the items
+        this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id);
+        await this.callback("finish", j.id, { ok: false, wall_ms: j.active_ms, physical_stopped: true }, claim).catch(() => null);
+        return;
       }
       this.ctx.storage.sql.exec("update jobs set active_ms = active_ms + ? where id = ?", Date.now() - t0, j.id);
       const left = (this.ctx.storage.sql.exec("select count(*) n from items where job = ? and state = 'due'", j.id).toArray()[0] as any).n;
