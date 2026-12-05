@@ -504,3 +504,10 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - s1666: the tick keeps to validator_jobs.tick_seconds_max (75 s).
   - #1992 (head 89ee81f4, md5 88aa6a3a). Test 47559007785 and rehearsal 47559013752 passed.
   - Record admin-record-s1666.patch (a59d8266) on f1e1f59. Merges after S2-Build's #1991 (105500).
+
+### Check-in, 06:50 AEDT 6 Dec
+- COORD-207: runs_per_tick back to 3 (event 98899); UQ v7 fees and intakes activated; s1666 and s1672 records committed.
+- Cron: validator-batch failed 19:07Z (time-out); succeeded 19:22Z and 19:37Z; validator-recheck succeeded 19:41Z.
+- #1992 (s1666): automerge added by me after #1991 merged and the record was committed. Merged (6af452c0); Deploy on merge success.
+  - Read-back: 106000 applied; tick_v1 has validator_jobs.tick_seconds_max (75); qualification still passes.
+- The 105 overwritten receipts: ALL now cannot_validate / superseded_by_newer_write (course_url_set 54, course_link_update 36, d40_scholarship_value_set 15), via the 19:41Z cron recheck.
