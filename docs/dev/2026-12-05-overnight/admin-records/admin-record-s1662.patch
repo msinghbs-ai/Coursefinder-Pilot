@@ -1,0 +1,151 @@
+From 7fe4786bd9866e13fa19670d74490c42d9673549 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 01:57:37 +1100
+Subject: [PATCH] C35 record: s1662 validator recheck reads back, S2-Dev-C
+ (Pilot #1981); s1661 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                             | 15 +++++++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md  |  1 +
+ docs/platform/TEST-REGISTER.md                    |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md      | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md          | 15 +++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md           | 15 +++++++++++++++
+ 6 files changed, 65 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index eb62d95..6874ce4 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8080,3 +8080,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1661, write validator v8 (S2-Dev-C, Pilot #1978, migration 20261213099700). A receipt that a later receipt corrects is judged with the correction applied, and a receipt's source may come from its own after.source_id when that source is registered. This clears the false invalids on the English and AER rows.
+ - C78 done: 95 Canberra courses now have the 2027 page as their primary link (FIB-026, receipts from event 97399).
+ - C79 (ECU fee year): an official site page on the university's own domain that states which year the course pages' displayed fee is for (ECU international hub: "Semester 1, 2027", "estimated first year indicative fee") is year context for those pages. It is stored with its sha256 and quoted in each receipt. The 2026 rows that came from the same unlabelled figure are superseded in the same step.
++
++### S2-Dev-C record, 6 Dec 2026 02:00 AEDT, database clock (s1662; validator lane, COORD-20261205-169)
++
++- **Release (ready to merge, ruling C35):** Pilot #1981 (head `ad8484d1`), migration `20261213100200` (md5 41eda7ab). Rehearsal 47533326527 passed and was rolled back. Rolled-back integration test 47533321093 passed (`supabase/tests/s1662_validator_recheck_readback.sql`, md5 f39fd999). Branch `s2/devc-s1662-recheck-readback`.
++- **Why:**
++  - The recheck kind of `security.pilot_write_validator_run_v1` (s1621) called the validator with the consumer read-back turned off. So every course receipt came back deferred and wrote no outcome, but was counted as validated.
++  - The first recheck runs (6 Dec 01:54, runs 160 to 162) each validated 200, wrote 0 outcomes and were marked unreconciled.
++  - The same 200 invalid receipts were picked every hour, so the corrected receipts (s1661) were never re-judged.
++- **What changes:**
++  - A recheck reads back while `validator.consumer_readbacks_per_run` (the batch's budget) lasts.
++  - A deferred answer counts as deferred, not validated, and the recheck result reports it.
++  - Reconciliation (R4) is unchanged.
++  - `run_v1` is outside the validator md5, so qualification 15 still counts. Recover is unchanged; write switches stay 0.
++- **Validator state:** s1661 (v8) has been live since 01:45, with qualification 15 (41/41, md5 40e47702).
++- **Test:** `cf-247-s1662-validator-recheck-readback-contract` (4 tests).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 3ca091c..5c15d88 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 6 Dec 2026 02:00 AEDT (database clock), S2-Dev-C: s1661 live (validator v8; qualification 15, 41/41). s1662 (validator recheck reads back and reconciles; it found recheck runs counting deferred receipts as validated) tested and rehearsed (md5 41eda7ab). Pilot #1981 is ready.
+ - 6 Dec 2026 01:30 AEDT (database clock), S2-Dev-C: s1660 live (validator v7; qualification 11, 39/39; 66 AER rows valid on quote_on_stored_page). s1661 (validator v8: corrected receipts judged with their correction; source from the row written) tested and rehearsed (md5 9af4d54b, migration 20261213099700 after s1653). Pilot #1978 is ready. Adelaide v7 under C75: intakes 339/351 (96.6%) pass; fees held on 9 basis rows (BUILD item 1).
+ - 6 Dec 2026 00:30 AEDT (database clock), S2-Dev-C: validator re-qualified for revalidate_hours 1 (qualification 9, 39/39). s1660 (validator v7, AER quote on page; renumbered from s1652) tested and rehearsed (md5 ff5c1732). Pilot #1975 is ready. Adelaide v7 admitted: fees 195/195 (9 basis), intakes 35/196 (the admitted baseline takes July from the page wording against a 2 August start date: BUILD).
+ - 5 Dec 2026 23:30 AEDT (database clock), S2-Dev-C: s1650 (admitted-baseline qualifications bind to their build; Sydney v8 bound once) rehearsed (md5 60672d74). Pilot #1974 merges after #1972.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 62fad51..f260bf0 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1351 | 5934 | 5929 | 5 |
++| Regression guards (one decision or change each) | 1352 | 5938 | 5933 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1407** | **6102** | **5967** | **135** |
++| **Total** | **1408** | **6106** | **5971** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5967 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5971 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -780,6 +780,7 @@ Local suite (`--grep-invert @deployed`): 5967 tests, one run each (desktop; phon
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
++| cf-247-s1662-validator-recheck-readback-contract | regression | CF-247 s1662 (validator lane; C58, R4): a recheck run calls the validator with the read-back allowed while validator.consumer_readbacks_per_run lasts, counts a deferred answer as deferred (not validated) and reports it, so it reconciles; changed only by exact replacements of the live s1621 run_v1; recover unchanged and never scheduled; the validator md5 is untouched; switches unchanged | 4 / 0 | desktop | no | ad8484d1 2026-12-06 | not run |
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+ | cf-247-s168-aer-course-batch-4-contract | regression | CF-247 AER course-level programme batch 4 (Platform Admin mandate 29 Oct 2026 12:23 B3): one course batch through the programme, the credit-floor refusal inside the function recorded and not retried; logged; nothing read again, approved, admitted, dropped or deleted | 1 / 0 | desktop | no | #742 2026-10-29 | not run |
+ | cf-247-s169-aer-reread-newest-copy-contract | regression | CF-247 decision W28 (29 Oct 2026): Read again re-queues only the run on the newest stored copy of a source; runs on older copies keep their history and their still-pending Layer 4 item is superseded with existing statuses; md5-guarded edit of security.aer_reread_v1; no new status; nothing dropped or deleted | 4 / 0 | desktop | no | #744 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index c31b71b..141ce58 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2264,3 +2264,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1661, write validator v8 (S2-Dev-C, Pilot #1978, migration 20261213099700). A receipt that a later receipt corrects is judged with the correction applied, and a receipt's source may come from its own after.source_id when that source is registered. This clears the false invalids on the English and AER rows.
+ - C78 done: 95 Canberra courses now have the 2027 page as their primary link (FIB-026, receipts from event 97399).
+ - C79 (ECU fee year): an official site page on the university's own domain that states which year the course pages' displayed fee is for (ECU international hub: "Semester 1, 2027", "estimated first year indicative fee") is year context for those pages. It is stored with its sha256 and quoted in each receipt. The 2026 rows that came from the same unlabelled figure are superseded in the same step.
++
++### S2-Dev-C record, 6 Dec 2026 02:00 AEDT, database clock (s1662; validator lane, COORD-20261205-169)
++
++- **Release (ready to merge, ruling C35):** Pilot #1981 (head `ad8484d1`), migration `20261213100200` (md5 41eda7ab). Rehearsal 47533326527 passed and was rolled back. Rolled-back integration test 47533321093 passed (`supabase/tests/s1662_validator_recheck_readback.sql`, md5 f39fd999). Branch `s2/devc-s1662-recheck-readback`.
++- **Why:**
++  - The recheck kind of `security.pilot_write_validator_run_v1` (s1621) called the validator with the consumer read-back turned off. So every course receipt came back deferred and wrote no outcome, but was counted as validated.
++  - The first recheck runs (6 Dec 01:54, runs 160 to 162) each validated 200, wrote 0 outcomes and were marked unreconciled.
++  - The same 200 invalid receipts were picked every hour, so the corrected receipts (s1661) were never re-judged.
++- **What changes:**
++  - A recheck reads back while `validator.consumer_readbacks_per_run` (the batch's budget) lasts.
++  - A deferred answer counts as deferred, not validated, and the recheck result reports it.
++  - Reconciliation (R4) is unchanged.
++  - `run_v1` is outside the validator md5, so qualification 15 still counts. Recover is unchanged; write switches stay 0.
++- **Validator state:** s1661 (v8) has been live since 01:45, with qualification 15 (41/41, md5 40e47702).
++- **Test:** `cf-247-s1662-validator-recheck-readback-contract` (4 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index c31b71b..141ce58 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2264,3 +2264,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1661, write validator v8 (S2-Dev-C, Pilot #1978, migration 20261213099700). A receipt that a later receipt corrects is judged with the correction applied, and a receipt's source may come from its own after.source_id when that source is registered. This clears the false invalids on the English and AER rows.
+ - C78 done: 95 Canberra courses now have the 2027 page as their primary link (FIB-026, receipts from event 97399).
+ - C79 (ECU fee year): an official site page on the university's own domain that states which year the course pages' displayed fee is for (ECU international hub: "Semester 1, 2027", "estimated first year indicative fee") is year context for those pages. It is stored with its sha256 and quoted in each receipt. The 2026 rows that came from the same unlabelled figure are superseded in the same step.
++
++### S2-Dev-C record, 6 Dec 2026 02:00 AEDT, database clock (s1662; validator lane, COORD-20261205-169)
++
++- **Release (ready to merge, ruling C35):** Pilot #1981 (head `ad8484d1`), migration `20261213100200` (md5 41eda7ab). Rehearsal 47533326527 passed and was rolled back. Rolled-back integration test 47533321093 passed (`supabase/tests/s1662_validator_recheck_readback.sql`, md5 f39fd999). Branch `s2/devc-s1662-recheck-readback`.
++- **Why:**
++  - The recheck kind of `security.pilot_write_validator_run_v1` (s1621) called the validator with the consumer read-back turned off. So every course receipt came back deferred and wrote no outcome, but was counted as validated.
++  - The first recheck runs (6 Dec 01:54, runs 160 to 162) each validated 200, wrote 0 outcomes and were marked unreconciled.
++  - The same 200 invalid receipts were picked every hour, so the corrected receipts (s1661) were never re-judged.
++- **What changes:**
++  - A recheck reads back while `validator.consumer_readbacks_per_run` (the batch's budget) lasts.
++  - A deferred answer counts as deferred, not validated, and the recheck result reports it.
++  - Reconciliation (R4) is unchanged.
++  - `run_v1` is outside the validator md5, so qualification 15 still counts. Recover is unchanged; write switches stay 0.
++- **Validator state:** s1661 (v8) has been live since 01:45, with qualification 15 (41/41, md5 40e47702).
++- **Test:** `cf-247-s1662-validator-recheck-readback-contract` (4 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index c31b71b..141ce58 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2264,3 +2264,18 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Record committed here: s1661, write validator v8 (S2-Dev-C, Pilot #1978, migration 20261213099700). A receipt that a later receipt corrects is judged with the correction applied, and a receipt's source may come from its own after.source_id when that source is registered. This clears the false invalids on the English and AER rows.
+ - C78 done: 95 Canberra courses now have the 2027 page as their primary link (FIB-026, receipts from event 97399).
+ - C79 (ECU fee year): an official site page on the university's own domain that states which year the course pages' displayed fee is for (ECU international hub: "Semester 1, 2027", "estimated first year indicative fee") is year context for those pages. It is stored with its sha256 and quoted in each receipt. The 2026 rows that came from the same unlabelled figure are superseded in the same step.
++
++### S2-Dev-C record, 6 Dec 2026 02:00 AEDT, database clock (s1662; validator lane, COORD-20261205-169)
++
++- **Release (ready to merge, ruling C35):** Pilot #1981 (head `ad8484d1`), migration `20261213100200` (md5 41eda7ab). Rehearsal 47533326527 passed and was rolled back. Rolled-back integration test 47533321093 passed (`supabase/tests/s1662_validator_recheck_readback.sql`, md5 f39fd999). Branch `s2/devc-s1662-recheck-readback`.
++- **Why:**
++  - The recheck kind of `security.pilot_write_validator_run_v1` (s1621) called the validator with the consumer read-back turned off. So every course receipt came back deferred and wrote no outcome, but was counted as validated.
++  - The first recheck runs (6 Dec 01:54, runs 160 to 162) each validated 200, wrote 0 outcomes and were marked unreconciled.
++  - The same 200 invalid receipts were picked every hour, so the corrected receipts (s1661) were never re-judged.
++- **What changes:**
++  - A recheck reads back while `validator.consumer_readbacks_per_run` (the batch's budget) lasts.
++  - A deferred answer counts as deferred, not validated, and the recheck result reports it.
++  - Reconciliation (R4) is unchanged.
++  - `run_v1` is outside the validator md5, so qualification 15 still counts. Recover is unchanged; write switches stay 0.
++- **Validator state:** s1661 (v8) has been live since 01:45, with qualification 15 (41/41, md5 40e47702).
++- **Test:** `cf-247-s1662-validator-recheck-readback-contract` (4 tests).
+-- 
+2.43.0
+

@@ -428,3 +428,10 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - COORD-187: (b) approved; migration clash with s1653 at 099500. COORD-188: s1653 live (admitted_subset).
 - #1978 rebased and renumbered to 20261213099700 (head e684ab1a, md5 9af4d54b). Rehearsal 47530463668 and test 47530468395 passed. Record admin-record-s1661.patch rebuilt (64bc881b) on admin main 786a52f.
 - Adelaide v7 qualify_v2 admitted_subset (job 87bfd05e): intakes 339/351 (96.6%) pass the subset rule. The overall fail is 9 fee period disagreements (BUILD item 1, basis-aware compare; C77). No version saved.
+
+### Check-in, 02:00 AEDT 6 Dec
+- s1661 live (#1978, migration 099700). validate_v1 v8 (md5 cfc819a9); qualification 15 passed 41/41 (md5 40e47702). v8 batch so far: 120 valid (links 70, entry 47, English 3).
+- Found: recheck runs 160 to 162 each counted 200 validated with 0 outcomes (unreconciled). run_v1 recheck called validate with p_consumer false, so every course receipt was deferred, the same 200 every hour, and corrections never re-judged.
+- s1662: recheck reads back within validator.consumer_readbacks_per_run and reports deferred.
+  - #1981 (head ad8484d1, md5 41eda7ab). Test 47533321093 and rehearsal 47533326527 passed.
+  - Record admin-record-s1662.patch (01f0f4de) on ee405e6. No requalification needed (run_v1 is outside the md5).
