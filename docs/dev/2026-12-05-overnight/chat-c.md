@@ -550,3 +550,10 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - v11 counts (latest outcome per receipt): not_a_row_write 107 (64 lifecycle proposals, 41 English holds, 2 lifecycle decision/withdrawal); no_row_named 0; receipt_incomplete 3 (pilot area); summary_without_rows and row_retired_later not reached yet. Other reasons unchanged from v10.
 - 36 AER follow-ups (98922 to 99207) are machine_check_unavailable / no_review_item. Asked COORD (DEVC-057): (a) AER re-posts them, or (b) s1668 takes the review item from the receipt they follow. I recommended (b).
 - Health: cron all succeeded; runs 322 to 330 (462 outcomes); qualification 25 matches the md5.
+
+### Check-in, 10:45 AEDT 6 Dec
+- COORD-219: s1675 live; Monash gate passed (0.911); s1668 option (b) GO; also asked for the consumer_not_showing list. COORD-220 to 222 (BUILD's university run part 2 and D61, engine once) read; nothing for me to do.
+- Built s1668 (write validator v12: a follow-up with no review item takes it from the receipt it cites): Pilot #1999 (head 72f6bca1), migration 20261213109500 (md5 e8585068), live-dry-run. Rehearsal 47582749381 and integration test 47582751736 passed; spec 4/4. Record patch admin-record-s1668.patch (md5 b20f3caa).
+- consumer_not_showing under v11 (38 receipts on 15 courses): FI fees 26, AER entry 11, descriptions 1. All consumers show the course; the Website stored item predates the write and no refresh was requested. A refresh gap, not a publish gap.
+- Health: cron succeeded; runs 331 to 339 (582 outcomes); qualification 25 matches. v11: not_a_row_write 199, receipt_incomplete 3.
+- Relay DEVC-20261206-058 posted.
