@@ -36,7 +36,7 @@ test('jobs: checkpoint after every item, a lost callback leaves the item due, a 
 test('the container still fetches nothing and holds no credential; signed calls both ways', () => {
   expect(SV).not.toMatch(/fetch\(/)
   expect(GW).toContain('const src = await fetch(String(it.url));  // the one signed read-only object')
-  expect(CB).toContain('createSignedUrl(String(it.storage_path), URL_TTL_S)')
+  expect(CB).toMatch(/signAll\(c\.storage\.from\("evidence"\)[^\n]*String\(it\.storage_path\)\), URL_TTL_S\)/)  // s1643: items are signed in batches (sign.ts) before the job opens; still the one signed read-only object each
   expect(CB).toContain('if (!safeEqual(await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\\n")), sig)) return j({ error: "UNAUTHORISED" }, 401);')
   expect(CB).toContain('const sig = await hmac(key, ["POST", "/jobs", g.job_id, String(ts), g.slot, bodySha].join("\\n"));')
   expect(JSON.parse(fs.readFileSync('.github/edge-functions.json', 'utf8')).functions['ondemand-reader-callback']).toBe(false)

@@ -9,8 +9,9 @@
 // Results are never canonical: the trusted caller admits through GDAM. Errors to callers carry fixed codes only.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { signAll, type SignStore } from "./sign.ts";
 
-const VERSION = "ondemand-reader-callback-v1.5.1";  // v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.2";  // v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -93,6 +94,13 @@ Deno.serve(async (req) => {
       const { data: items, error: ie } = await c.rpc("svc_reader_job_items_v1", { p_evidence: ids });
       if (ie) return j({ error: "ITEMS" }, 500);
       const settingsSha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(b.settings || {}))));
+      // s1643: sign every item before the job opens; nothing is opened if no item can be signed (the dispatch queue sends it again later)
+      const urls = await signAll(c.storage.from("evidence") as unknown as SignStore, (items || []).map((it: any) => String(it.storage_path)), URL_TTL_S);
+      const unsigned = (items || []).filter((it: any) => !urls.has(String(it.storage_path))).map((it: any) => String(it.evidence_id));
+      if ((items || []).length > 0 && unsigned.length === (items || []).length) {
+        console.error(JSON.stringify({ at: "SIGN", job: b.job_id || null, unsigned: unsigned.length }));
+        return j({ ok: false, refused: "SIGN_FAILED", workerVersion: VERSION }, 200);
+      }
       // s1577 (DR-1): a submission names its job id first (svc_ondemand_submit_v1); the open is idempotent per job id and has no gate but the kill switch
       const openArgs = { p_route: String(b.route), p_items: (items || []).length, p_reader_version: String(b.reader_version),
         p_settings_sha256: settingsSha, p_requested_by: String(b.requested_by), p_reason: String(b.reason) };
@@ -100,12 +108,10 @@ Deno.serve(async (req) => {
         ? await c.rpc("svc_reader_job_open_v2", { p_job: String(b.job_id), ...openArgs })
         : await c.rpc("svc_reader_job_open_v1", openArgs);
       if (ge || g?.state !== "open") return j({ ok: false, refused: g?.refused || "GATE", workerVersion: VERSION }, 200);
-      const signed = [];
-      for (const it of items || []) {
-        const s = await c.storage.from("evidence").createSignedUrl(String(it.storage_path), URL_TTL_S);
-        if (s.error || !s.data?.signedUrl) continue;
-        signed.push({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, url: s.data.signedUrl });
-      }
+      const signed = (items || []).filter((it: any) => urls.has(String(it.storage_path)))
+        .map((it: any) => ({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, url: urls.get(String(it.storage_path)) }));
+      // s1643: an item that could not be signed is logged (finish records it as failed, receipt missing); never dropped silently
+      if (unsigned.length) console.error(JSON.stringify({ at: "SIGN", job: g.job_id, unsigned: unsigned.length, evidence: unsigned.slice(0, 50) }));
       const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha,
         claim: claimOf(g.claim), items: signed });  // s1618 (C43): the job's claim, sent back with every callback
       const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
@@ -115,7 +121,7 @@ Deno.serve(async (req) => {
       const r = await fetch(base.replace(/\/$/, "") + "/jobs", { method: "POST", body: manifest, headers: { "content-type": "application/json", "x-ss-request-id": g.job_id,
         "x-ss-ts": String(ts), "x-ss-slot": g.slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
       if (!r.ok) await c.rpc("svc_reader_job_finish_v1", { p_job: g.job_id, p_ok: false, p_wall_ms: 0, p_physical_stopped: true });
-      return j({ ok: r.ok, job_id: g.job_id, slot: g.slot, items: signed.length, gateway: r.status, workerVersion: VERSION }, r.ok ? 202 : 502);
+      return j({ ok: r.ok, job_id: g.job_id, slot: g.slot, items: signed.length, unsigned: unsigned.length, gateway: r.status, workerVersion: VERSION }, r.ok ? 202 : 502);
     }
     // a callback from the container's Durable Object
     const job = req.headers.get("x-ss-job") || "", ts = Number(req.headers.get("x-ss-ts") || 0);

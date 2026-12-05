@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 const E = fs.readFileSync('supabase/functions/ondemand-reader-callback/index.ts', 'utf8')
 
 test('the callback is v1.5.1 and has one database-failure answer that logs code, job and message and answers only the code', () => {
-  expect(E).toContain('const VERSION = "ondemand-reader-callback-v1.5.1";')
+  expect(E).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.\d+";.*v1\.5\.1 \(s1637\)/)  // s1643 moved the callback to v1.5.2 (signing); the s1637 error codes stay
   const f = E.slice(E.indexOf('export function dbFail('), E.indexOf('\n}', E.indexOf('export function dbFail(')) + 2)
   expect(f).toContain('console.error(JSON.stringify({ at: what, job, code: error?.code || null, message: String(error?.message || "").slice(0, 300), hint: error?.hint || null }));')
   expect(f).toContain('return j({ error: what, code: error?.code || null, workerVersion: VERSION }, 500);')
