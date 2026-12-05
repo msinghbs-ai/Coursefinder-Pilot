@@ -207,6 +207,10 @@ Proposed mappings and the build each was tested on (none on d1e088d9900c):
 
 - New inbox: COORD-20261205-093 (info): build-timing note agreed and passed to the Platform Admin (the intended build is confirmed only after s1628's container is redeployed and its canary passes); order unchanged (#1952, #1943, #1944, #1946, then #1942). No reply due. None merged; #1942 clean at 903bb1ab.
 
+### Check, 11:36 AEDT
+
+- Inbox empty. #1952 (s1628, 078600) merged 11:34; main f31a883d. #1942 (903bb1ab): no conflict, preflight passes above 078600. Next in order: #1943, #1944, #1946 (Dev-B). Back to 10-minute checks.
+
 ## Admin record (C35)
 
 **Committed** on admin main 5151aae (admin #1605, 08:28 AEDT), byte for byte equal to `admin-records/admin-record-s1623.patch` (md5 73b4ee39). Quotes head 903bb1ab and migration md5 f848dac2.
