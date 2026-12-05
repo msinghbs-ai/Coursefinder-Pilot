@@ -361,3 +361,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - ANU re-posted in full (DEVC-029).
 - Federation v1 is a fee-schedule mapping with no course-page patterns, so submit refused the fields_v1 job. It needs a schedule-route qualification or a course-page v2. Posted DEVC-030.
 - The Adelaide comparison fix is not live yet.
+
+### Check-in, 22:15 AEDT
+- s1646 (qualify periods on both sides) is live at 095500.
+- Adelaide re-run on job 90bbabab: PASSED, v6 bound to 8a2ea87ea80b.
+  - Fees 201/210 (95.7%); intakes 208/220 (94.5%), below COORD's 95% line.
+  - The 12 pilot-only pages: 8 research degrees (MPhil, PhD, MRes) and about 4 pages on the new adelaideuni.edu.au host.
+- 6 qualified and bound: Curtin v4, Murdoch v3, Swinburne v8, UTS v7, Macquarie v7, Adelaide v6.
+- FIB's UTas v2 and UNE v1 drafts were not posted to me. Posted DEVC-031.
