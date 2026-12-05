@@ -7,6 +7,8 @@
 --   (a) Partial btree indexes on the pilot write receipts only: (detail->>'row_id', id) and (detail->>'entity_id', id), with the exact receipt
 --       predicate the validator uses, so the planner matches them.
 --   (b) Partial btree indexes on the three citing keys, each only where the key is present: corrects_event, follow_up_of, original_write_event.
+--   (c) A partial GIN index on detail->'superseded_row_ids' of pilot write receipts: the superseded loop (s1620) also matches a receipt that lists
+--       the row there, and without an index for that branch the whole OR falls back to a table scan.
 --   New indexes beside the existing ones. No column, trigger, function or row of this table changes. The validator md5 does not change (indexes
 --   are not part of it), so the current qualification still counts.
 -- Replaces: nothing.
@@ -18,6 +20,9 @@ create index if not exists admin_control_events_pilot_row_idx
   where (detail->>'contract' = 'pilot_write_v1' or action = 'pilot_write_v1');
 create index if not exists admin_control_events_pilot_entity_idx
   on pipeline.admin_control_events ((detail->>'entity_id'), id)
+  where (detail->>'contract' = 'pilot_write_v1' or action = 'pilot_write_v1');
+create index if not exists admin_control_events_pilot_superseded_rows_idx
+  on pipeline.admin_control_events using gin ((detail->'superseded_row_ids'))
   where (detail->>'contract' = 'pilot_write_v1' or action = 'pilot_write_v1');
 create index if not exists admin_control_events_corrects_event_idx
   on pipeline.admin_control_events ((detail->>'corrects_event'))
@@ -32,8 +37,8 @@ create index if not exists admin_control_events_original_write_event_idx
 do $post$
 begin
   if (select count(*) from pg_indexes where schemaname = 'pipeline' and tablename = 'admin_control_events'
-        and indexname in ('admin_control_events_pilot_row_idx', 'admin_control_events_pilot_entity_idx', 'admin_control_events_corrects_event_idx',
-                          'admin_control_events_follow_up_of_idx', 'admin_control_events_original_write_event_idx')) <> 5 then
+        and indexname in ('admin_control_events_pilot_row_idx', 'admin_control_events_pilot_entity_idx', 'admin_control_events_pilot_superseded_rows_idx',
+                          'admin_control_events_corrects_event_idx', 'admin_control_events_follow_up_of_idx', 'admin_control_events_original_write_event_idx')) <> 6 then
     raise exception 'CF247_S1665_POSTCHECK: an index is missing';
   end if;
 end

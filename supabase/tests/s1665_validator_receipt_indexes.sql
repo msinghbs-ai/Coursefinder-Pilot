@@ -1,6 +1,6 @@
 -- CF-247 s1665 integration fixture (validator receipt indexes). Run by scripts/ci/db-test.sh inside one transaction that always ends in an
 -- exception, so nothing is kept (indexes included). It passes only when the last block raises CF-DBTEST-PASSED.
--- T1: the five indexes exist, and the planner uses the row index for the validator's newer-receipt lookup.
+-- T1: the six indexes exist, and the planner uses the row index for the validator's newer-receipt lookup.
 -- T2: a validate call on an old invalid receipt (the case that took 546 ms) finishes well inside the budget, with the same state as before.
 -- T3: the validator md5 is unchanged, so the current qualification still counts.
 
@@ -9,8 +9,8 @@ declare v_plan text;
 begin
   analyze pipeline.admin_control_events;
   if (select count(*) from pg_indexes where schemaname = 'pipeline' and tablename = 'admin_control_events' and indexname like 'admin_control_events_%_idx'
-        and indexname in ('admin_control_events_pilot_row_idx', 'admin_control_events_pilot_entity_idx', 'admin_control_events_corrects_event_idx',
-                          'admin_control_events_follow_up_of_idx', 'admin_control_events_original_write_event_idx')) <> 5 then
+        and indexname in ('admin_control_events_pilot_row_idx', 'admin_control_events_pilot_entity_idx', 'admin_control_events_pilot_superseded_rows_idx',
+                          'admin_control_events_corrects_event_idx', 'admin_control_events_follow_up_of_idx', 'admin_control_events_original_write_event_idx')) <> 6 then
     raise exception 'T1.1 indexes missing';
   end if;
   execute $q$explain select x.id from pipeline.admin_control_events x
