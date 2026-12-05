@@ -33,7 +33,7 @@ begin
                order by x.recorded_at desc limit 1), ''), '\s+', ' ', 'g'))) > 0
      limit 3
   loop
-    v := security.pilot_write_validate_v1(s.ev, 0, false);
+    v := security.pilot_write_validate_v1(s.ev, 0, true);  -- with the read-back, so the outcome (and its checks) is written, not deferred
     if v->'checks'->>'machine_check' is distinct from 'quote_on_stored_page' then
       raise exception 'T2.1 receipt % machine check % (%/%)', s.ev, v->'checks'->>'machine_check', v->>'state', v->>'reason';
     end if;
