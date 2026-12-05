@@ -301,3 +301,14 @@ Known unresolved issues: Cycle A not ready: no build confirmed; none of the five
 Production or activation changes: None
 Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's container redeploy and its canary (and the reader-job fault fixed), confirm the intended build (security.reader_build_confirm_v1), requalify Curtin v2, Sydney v5, ANU v3, Adelaide v4 and Murdoch v1 on it, then save the pack (security.mdg_cycle_a_evidence_pack_v1(null, 'cycle-a', true)). A Cycle A rehearsal only on the Platform Admin's instruction
 ```
+
+### #1962 merged, 18:40 AEDT
+- COORD-128: admin #1620 (e83b114) committed the s1639, s1640 and s1641 records. COORD renumbered s1641 to 093500, and #1962 keeps 093000.
+- #1962 merged 07:32:53Z (head c88a3861, merge 29e532d9b416). On 29e532d9: Deploy on merge, Security gates and Deployed UAT all succeeded.
+- Live read-back:
+  - 20261213093000 is in history.
+  - security.mdg_cycle_proposal_set_v1 md5 f918cb71; anon cannot execute.
+  - mdg_cycle_proposal_changes: RLS on, commented, 0 rows.
+  - cycle-a proposals 6; 0 cycles; 0 confirmations.
+- db-integration-test run 47495113420 on main: s1639 passed and was rolled back (test md5 9245d7da). Afterwards the state was unchanged.
+- Posted DEVC-20261205-021. The 20-minute watch has ended; the hourly check-in continues.
