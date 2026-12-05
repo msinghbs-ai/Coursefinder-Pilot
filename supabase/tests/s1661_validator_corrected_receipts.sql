@@ -47,7 +47,7 @@ begin
     select o.receipt_event_id ev
       from pipeline.pilot_write_outcomes_latest_v1 o join pipeline.admin_control_events e on e.id = o.receipt_event_id
      where o.reason = 'receipt_incomplete' and o.missing = '{source}' and coalesce(e.detail->>'source_id', '') = ''
-       and exists (select 1 from pipeline.sources s where s.id::text = e.detail->'after'->>'source_id')
+       and exists (select 1 from pipeline.sources src where src.id::text = e.detail->'after'->>'source_id')
      order by o.receipt_event_id desc limit 3
   loop
     v := security.pilot_write_validate_v1(s.ev, 0, true);
