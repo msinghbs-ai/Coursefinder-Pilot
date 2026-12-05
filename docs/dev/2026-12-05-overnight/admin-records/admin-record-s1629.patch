@@ -1,0 +1,133 @@
+From 529579d99e4f7e4d92fceccfda19e0ce0d59c7c4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 11:46:16 +1100
+Subject: [PATCH] s1629: discovery crawl page limit (record, register, design);
+ s1628 merged and live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 7 +++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 5 +++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 7 +++++++
+ 7 files changed, 38 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index e0f51f0..82a070c 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7740,3 +7740,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
+ - **Acceptance on stored pages (COORD-20261205-088 (2); read-only probe workflow run 47444380232, the module on the stored copies, SHA-256 checked):** Queen's admission-requirements pages (saskatchewan: 21 headings, 55 links, 11,276 characters; university-transfer: 12 headings, 58 links), Carleton programme pages (environmental-studies: 8 headings, 51 links; undeclared: 3 headings, 40 links), Western Modules.cfm (ModuleID 21123: 2 headings incl. the programme h2, 55 links; 21262: 5 headings, 47 links) and the Flinders scholarship page 851f1160 (3 headings, 131 links, 7,768 characters): all read, all SHA-256 equal, no CRICOS code printed on these pages. HTML comments are now left out of the text (one remained on the Flinders page).
+ - **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
++
++### S2-Build record, 5 Dec 2026 11:45 AEDT, database clock (s1628 merged and live; s1629 discovery crawl page limit)
++
++- **s1628 merged and live (COORD-20261205-091, 092):** Pilot #1952 merged `f31a883d` (00:34:55 UTC), ahead of S2-Dev-B's #1943. Deploy on merge 47455410953 succeeded. Read back: live head `20261213078600`; `svc_ondemand_submit_v1` 9ef95a72, `reader_job_open_v2` 2f542f1c (both equal to the rehearsal); setting `page_text.max_chars` 100000; `reader_jobs_route_check` still the nine-route list until the paste file `PASTE-20261205-s1628-page-text-route.sql` is run; 14 active cron jobs. Container deploy: GO from COORD-092, after the paste file, in a quiet window, then the seven-page canary. That build also carries s1617 (page-meta body option) and C43 claim sending (s1618).
++- **s1629 (ready to merge on green, ruling C35; COORD-20261205-067 (2b)):** Pilot #1953 (head `65ffa8d5`), migration `20261213080500` (md5 c46f35e7; pre-check `ondemand_discovery_crawl_v1` md5 3a76fce6). New `security.ondemand_discovery_crawl_v2(…, p_page_limit)`: a given page limit (1 to the new setting `ondemand.crawl_page_limit_max`, 1000, range 10 to 5000) is the crawl's page limit, credit cap, spend reservation and dispatch limit, and the result says `limit_source`. Without one, v2 is the live v1 body byte for byte (the D24 limit). `ondemand_discovery_crawl_v1` keeps its five arguments, role check and grants and runs v2 with no limit; `ondemand_crawl_start_v1` and other callers are unchanged. It is a new function rather than a sixth argument on v1, because that would need the five-argument function dropped or would leave ambiguous overloads.
++- **Rehearsal (rolled back) 47456454126:** 7 of 7. Given limit 100 recorded; default 628 for Flinders (483 × 1.3); v1 equals the default; 0 and max+1 refused; grants equal (owner only); started with 100 inside the rolled-back run: limit, reservation and dispatch 100, `limit_source` argument. md5 after: v1 15eb89ae, v2 e9b9aba8, `ondemand_crawl_start_v1` unchanged 0aa07e11. No crawl row kept.
++- **Spec:** `cf-247-s1629-discovery-crawl-page-limit-contract` (5 tests; fixture `tests/fixtures/s1629/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index df4a67a..dcad349 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -516,6 +516,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
+ - 5 Dec 2026 10:07 AEDT (database clock), S2-Build: s1627 relay mailbox live (078500); s1628 page_text_v1 built and rehearsed (md5 51e7c7d8, 4 of 4), Pilot #1952; needs the paste file and a container deploy decision.
++- 5 Dec 2026 11:45 AEDT (database clock), S2-Build: s1628 merged and live (078600, f31a883d; paste file and container deploy pending); s1629 discovery crawl page limit built and rehearsed (md5 c46f35e7, 7 of 7), Pilot #1953.
+ - 5 Dec 2026 09:37 AEDT (database clock), S2-Dev-B: record addendum: s1620 rebuilt to C58/C61, s1621 to C22/D44 (recovery shipped off), s1622 rebased; new heads #1943 a3f425a5, #1944 6c24b4d2, #1946 27364aaf; qualification 32/32 and s1622 self-test 24/24 rolled back.
+ - 5 Dec 2026 08:44 AEDT (database clock), S2-Build: PR-B #1949 and s1626 #1950 live (six tmp-* functions deleted); s1627 relay mailbox built and rehearsed (md5 73acf3ea, 8 of 8), Pilot #1951 merges after PR-C to PR-F.
+ - 5 Dec 2026 08:02 AEDT (database clock), S2-Build: PR-B #1949 carries C46 and C47 (rehearsal 8 of 8); s1625 renumbered 077500; s1626 (retire the six tmp-* functions, PA-046) Pilot #1950; PR-A canary passed (job 2244ce7f).
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 2837e50..1afcf5f 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1324 | 5822 | 5817 | 5 |
++| Regression guards (one decision or change each) | 1325 | 5827 | 5822 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1380** | **5990** | **5855** | **135** |
++| **Total** | **1381** | **5995** | **5860** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5855 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5860 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -746,6 +746,7 @@ Local suite (`--grep-invert @deployed`): 5855 tests, one run each (desktop; phon
+ | cf-247-s1626-retire-tmp-functions-contract | regression | CF-247 s1626 (PA-046, Platform Admin D48, 5 Dec 2026; COORD-20261205-030 (7)): the six temporary functions of 3 Dec 2026 are on the fixed retired list with their recorded decision, have no source in the repository and are not deployable, so the Deploy edge functions workflow can delete them | 2 / 0 | desktop | no | f4b994c6 2026-12-05 | not run |
+ | cf-247-s1627-relay-mailbox-contract | regression | CF-247 s1627 (COORD-20261205-054 (5), the Platform Admin's request to end copying relays by hand): relays are kept in pipeline.chat_relays (message id unique, never overwritten), posted with security.relay_post_v1 and read with security.relay_inbox_v1, which returns each chat's unread relays (to it, to several chats, or ALL) oldest first and marks them read for that chat only; service role only, no catalogue effect | 3 / 0 | desktop | no | e7c743b5 2026-12-05 | not run |
+ | cf-247-s1628-page-text-route-contract | regression | CF-247 s1628 (COORD-20261205-067 (2a)): the page_text_v1 reader route returns, for any stored page and with no AI, the prepared page text (capped by the setting page_text.max_chars, full length reported), the title, the h1 to h3 headings, the same-host links with anchor text and the printed CRICOS codes, for HTML and markdown captures; submit accepts the route for any stored evidence and open accepts it; the route list constraint is widened only by the Platform Admin's paste file | 4 / 0 | desktop | no | 55e5bc4d 2026-12-05 | not run |
++| cf-247-s1629-discovery-crawl-page-limit-contract | regression | CF-247 s1629 (COORD-20261205-067 (2b)): a discovery crawl can be started with its own page limit (security.ondemand_discovery_crawl_v2, 1 to the setting ondemand.crawl_page_limit_max) for the C57 page-limited tests; without one the limit is exactly the D24 limit; the five-argument v1 keeps its signature, role check and callers and runs v2 with no limit | 5 / 0 | desktop | no | 65ffa8d5 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s164-aer-nz-course-identity-contract | regression | CF-247 AER NZ course-level identity (Platform Admin mandate 29 Oct 2026 12:23 B4): NZ course pages are read only with an already-approved strong NZ identity proof and a stored official page; title-only refused; AU rules unchanged; no new lane | 6 / 0 | desktop | no | #738 2026-10-29 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 6f2faec..5708d92 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -521,3 +521,8 @@ Spec `cf-247-s1603-readers-item6-contract`. Ships with the next container build
+ ## 40. Page text reader (s1628, 5 Dec 2026; COORD-20261205-067)
+ 
+ - Route `page_text_v1` (container `/page-text-v1`, module `page-text.ts`), no AI: for any stored page, the prepared text (capped by `page_text.max_chars`, full length reported), title, h1 to h3 headings, same-host links with anchor text (at most 500, total reported) and printed CRICOS codes; HTML through page-meta-v1's readers, markdown captures read for `#` headings and `[text](address)` links. Submit accepts any stored evidence. Spec `cf-247-s1628-page-text-route-contract`.
++
++## 41. Discovery crawl page limit (s1629, 5 Dec 2026; COORD-20261205-067 (2b))
++
++- `security.ondemand_discovery_crawl_v2(p_provider, p_root_url, p_include_paths, p_reason, p_via, p_page_limit)`: a discovery crawl with an optional page limit, from 1 to the pipeline setting `ondemand.crawl_page_limit_max` (1000). The given limit is the crawl's page limit, credit cap, spend reservation and dispatch limit; the result says `limit_source` (`argument` or `default`). Without one, the limit is the D24 limit (the first-crawl limit for a university with no active course, otherwise active courses × `ondemand.crawl_limit_factor`). Used for the C57 page-limited tests.
++- `security.ondemand_discovery_crawl_v1` (five arguments) is unchanged for its callers and runs v2 with no limit. Spec `cf-247-s1629-discovery-crawl-page-limit-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 8ed950a..0628403 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -1934,3 +1934,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
+ - **Acceptance on stored pages (COORD-20261205-088 (2); read-only probe workflow run 47444380232, the module on the stored copies, SHA-256 checked):** Queen's admission-requirements pages (saskatchewan: 21 headings, 55 links, 11,276 characters; university-transfer: 12 headings, 58 links), Carleton programme pages (environmental-studies: 8 headings, 51 links; undeclared: 3 headings, 40 links), Western Modules.cfm (ModuleID 21123: 2 headings incl. the programme h2, 55 links; 21262: 5 headings, 47 links) and the Flinders scholarship page 851f1160 (3 headings, 131 links, 7,768 characters): all read, all SHA-256 equal, no CRICOS code printed on these pages. HTML comments are now left out of the text (one remained on the Flinders page).
+ - **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
++
++### S2-Build record, 5 Dec 2026 11:45 AEDT, database clock (s1628 merged and live; s1629 discovery crawl page limit)
++
++- **s1628 merged and live (COORD-20261205-091, 092):** Pilot #1952 merged `f31a883d` (00:34:55 UTC), ahead of S2-Dev-B's #1943. Deploy on merge 47455410953 succeeded. Read back: live head `20261213078600`; `svc_ondemand_submit_v1` 9ef95a72, `reader_job_open_v2` 2f542f1c (both equal to the rehearsal); setting `page_text.max_chars` 100000; `reader_jobs_route_check` still the nine-route list until the paste file `PASTE-20261205-s1628-page-text-route.sql` is run; 14 active cron jobs. Container deploy: GO from COORD-092, after the paste file, in a quiet window, then the seven-page canary. That build also carries s1617 (page-meta body option) and C43 claim sending (s1618).
++- **s1629 (ready to merge on green, ruling C35; COORD-20261205-067 (2b)):** Pilot #1953 (head `65ffa8d5`), migration `20261213080500` (md5 c46f35e7; pre-check `ondemand_discovery_crawl_v1` md5 3a76fce6). New `security.ondemand_discovery_crawl_v2(…, p_page_limit)`: a given page limit (1 to the new setting `ondemand.crawl_page_limit_max`, 1000, range 10 to 5000) is the crawl's page limit, credit cap, spend reservation and dispatch limit, and the result says `limit_source`. Without one, v2 is the live v1 body byte for byte (the D24 limit). `ondemand_discovery_crawl_v1` keeps its five arguments, role check and grants and runs v2 with no limit; `ondemand_crawl_start_v1` and other callers are unchanged. It is a new function rather than a sixth argument on v1, because that would need the five-argument function dropped or would leave ambiguous overloads.
++- **Rehearsal (rolled back) 47456454126:** 7 of 7. Given limit 100 recorded; default 628 for Flinders (483 × 1.3); v1 equals the default; 0 and max+1 refused; grants equal (owner only); started with 100 inside the rolled-back run: limit, reservation and dispatch 100, `limit_source` argument. md5 after: v1 15eb89ae, v2 e9b9aba8, `ondemand_crawl_start_v1` unchanged 0aa07e11. No crawl row kept.
++- **Spec:** `cf-247-s1629-discovery-crawl-page-limit-contract` (5 tests; fixture `tests/fixtures/s1629/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 8ed950a..0628403 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -1934,3 +1934,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
+ - **Acceptance on stored pages (COORD-20261205-088 (2); read-only probe workflow run 47444380232, the module on the stored copies, SHA-256 checked):** Queen's admission-requirements pages (saskatchewan: 21 headings, 55 links, 11,276 characters; university-transfer: 12 headings, 58 links), Carleton programme pages (environmental-studies: 8 headings, 51 links; undeclared: 3 headings, 40 links), Western Modules.cfm (ModuleID 21123: 2 headings incl. the programme h2, 55 links; 21262: 5 headings, 47 links) and the Flinders scholarship page 851f1160 (3 headings, 131 links, 7,768 characters): all read, all SHA-256 equal, no CRICOS code printed on these pages. HTML comments are now left out of the text (one remained on the Flinders page).
+ - **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
++
++### S2-Build record, 5 Dec 2026 11:45 AEDT, database clock (s1628 merged and live; s1629 discovery crawl page limit)
++
++- **s1628 merged and live (COORD-20261205-091, 092):** Pilot #1952 merged `f31a883d` (00:34:55 UTC), ahead of S2-Dev-B's #1943. Deploy on merge 47455410953 succeeded. Read back: live head `20261213078600`; `svc_ondemand_submit_v1` 9ef95a72, `reader_job_open_v2` 2f542f1c (both equal to the rehearsal); setting `page_text.max_chars` 100000; `reader_jobs_route_check` still the nine-route list until the paste file `PASTE-20261205-s1628-page-text-route.sql` is run; 14 active cron jobs. Container deploy: GO from COORD-092, after the paste file, in a quiet window, then the seven-page canary. That build also carries s1617 (page-meta body option) and C43 claim sending (s1618).
++- **s1629 (ready to merge on green, ruling C35; COORD-20261205-067 (2b)):** Pilot #1953 (head `65ffa8d5`), migration `20261213080500` (md5 c46f35e7; pre-check `ondemand_discovery_crawl_v1` md5 3a76fce6). New `security.ondemand_discovery_crawl_v2(…, p_page_limit)`: a given page limit (1 to the new setting `ondemand.crawl_page_limit_max`, 1000, range 10 to 5000) is the crawl's page limit, credit cap, spend reservation and dispatch limit, and the result says `limit_source`. Without one, v2 is the live v1 body byte for byte (the D24 limit). `ondemand_discovery_crawl_v1` keeps its five arguments, role check and grants and runs v2 with no limit; `ondemand_crawl_start_v1` and other callers are unchanged. It is a new function rather than a sixth argument on v1, because that would need the five-argument function dropped or would leave ambiguous overloads.
++- **Rehearsal (rolled back) 47456454126:** 7 of 7. Given limit 100 recorded; default 628 for Flinders (483 × 1.3); v1 equals the default; 0 and max+1 refused; grants equal (owner only); started with 100 inside the rolled-back run: limit, reservation and dispatch 100, `limit_source` argument. md5 after: v1 15eb89ae, v2 e9b9aba8, `ondemand_crawl_start_v1` unchanged 0aa07e11. No crawl row kept.
++- **Spec:** `cf-247-s1629-discovery-crawl-page-limit-contract` (5 tests; fixture `tests/fixtures/s1629/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 8ed950a..0628403 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -1934,3 +1934,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Before the route can run:** (1) the Platform Admin runs `docs/paste/PASTE-20261205-s1628-page-text-route.sql` (widens `reader_jobs_route_check`; it checks the current list first); (2) the next reader container build is deployed, which changes the reader build hash Cycle A pins: a decision for Coordination (PR-F, intended build). That build also carries s1617 (page-meta body option) and the C43 claim sending.
+ - **Acceptance on stored pages (COORD-20261205-088 (2); read-only probe workflow run 47444380232, the module on the stored copies, SHA-256 checked):** Queen's admission-requirements pages (saskatchewan: 21 headings, 55 links, 11,276 characters; university-transfer: 12 headings, 58 links), Carleton programme pages (environmental-studies: 8 headings, 51 links; undeclared: 3 headings, 40 links), Western Modules.cfm (ModuleID 21123: 2 headings incl. the programme h2, 55 links; 21262: 5 headings, 47 links) and the Flinders scholarship page 851f1160 (3 headings, 131 links, 7,768 characters): all read, all SHA-256 equal, no CRICOS code printed on these pages. HTML comments are now left out of the text (one remained on the Flinders page).
+ - **Spec:** `cf-247-s1628-page-text-route-contract` (4 tests, including unit cases on HTML and markdown pages).
++
++### S2-Build record, 5 Dec 2026 11:45 AEDT, database clock (s1628 merged and live; s1629 discovery crawl page limit)
++
++- **s1628 merged and live (COORD-20261205-091, 092):** Pilot #1952 merged `f31a883d` (00:34:55 UTC), ahead of S2-Dev-B's #1943. Deploy on merge 47455410953 succeeded. Read back: live head `20261213078600`; `svc_ondemand_submit_v1` 9ef95a72, `reader_job_open_v2` 2f542f1c (both equal to the rehearsal); setting `page_text.max_chars` 100000; `reader_jobs_route_check` still the nine-route list until the paste file `PASTE-20261205-s1628-page-text-route.sql` is run; 14 active cron jobs. Container deploy: GO from COORD-092, after the paste file, in a quiet window, then the seven-page canary. That build also carries s1617 (page-meta body option) and C43 claim sending (s1618).
++- **s1629 (ready to merge on green, ruling C35; COORD-20261205-067 (2b)):** Pilot #1953 (head `65ffa8d5`), migration `20261213080500` (md5 c46f35e7; pre-check `ondemand_discovery_crawl_v1` md5 3a76fce6). New `security.ondemand_discovery_crawl_v2(…, p_page_limit)`: a given page limit (1 to the new setting `ondemand.crawl_page_limit_max`, 1000, range 10 to 5000) is the crawl's page limit, credit cap, spend reservation and dispatch limit, and the result says `limit_source`. Without one, v2 is the live v1 body byte for byte (the D24 limit). `ondemand_discovery_crawl_v1` keeps its five arguments, role check and grants and runs v2 with no limit; `ondemand_crawl_start_v1` and other callers are unchanged. It is a new function rather than a sixth argument on v1, because that would need the five-argument function dropped or would leave ambiguous overloads.
++- **Rehearsal (rolled back) 47456454126:** 7 of 7. Given limit 100 recorded; default 628 for Flinders (483 × 1.3); v1 equals the default; 0 and max+1 refused; grants equal (owner only); started with 100 inside the rolled-back run: limit, reservation and dispatch 100, `limit_source` argument. md5 after: v1 15eb89ae, v2 e9b9aba8, `ondemand_crawl_start_v1` unchanged 0aa07e11. No crawl row kept.
++- **Spec:** `cf-247-s1629-discovery-crawl-page-limit-contract` (5 tests; fixture `tests/fixtures/s1629/`).
+-- 
+2.43.0
+
