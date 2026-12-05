@@ -22,17 +22,19 @@ do $t2$
 declare s record; v jsonb; n int := 0;
 begin
   for s in
-    select e.id ev
-      from pipeline.pilot_write_outcomes_latest_v1 o
-      join pipeline.admin_control_events e on e.id = o.receipt_event_id
-      join catalogue.course_fees f on f.id::text = o.target_row
-      cross join lateral security.sync_item_readback_v1(array[f.course_id]) x
-     where o.state = 'cannot_validate' and o.reason = 'consumer_not_showing' and o.target_table = 'catalogue.course_fees'
-       and e.detail->'after'->>'status' in ('superseded', 'inactive') and f.status in ('superseded', 'inactive')
-       and o.mismatched_keys = '{}'
-       and (security.fee_readback_v2(f.id))->>'class' = 'not_admitted'
+    with cand as materialized (
+      select e.id ev, f.id fee, f.course_id
+        from pipeline.pilot_write_outcomes_latest_v1 o
+        join pipeline.admin_control_events e on e.id = o.receipt_event_id
+        join catalogue.course_fees f on f.id::text = o.target_row
+       where o.state = 'cannot_validate' and o.reason = 'consumer_not_showing' and o.target_table = 'catalogue.course_fees'
+         and e.detail->'after'->>'status' in ('superseded', 'inactive') and f.status in ('superseded', 'inactive')
+         and o.mismatched_keys = '{}'
+       order by e.id desc limit 8)  -- fixed: read-backs only for a few candidates, inside the API's time limit
+    select c.ev from cand c cross join lateral security.sync_item_readback_v1(array[c.course_id]) x
+     where (security.fee_readback_v2(c.fee))->>'class' = 'not_admitted'
        and x.website in ('showing', 'not_published') and x.zoho in ('showing', 'not_in_scope')
-     order by e.id desc limit 3
+     order by c.ev desc limit 2
   loop
     v := security.pilot_write_validate_v1(s.ev, 0, true);
     if v->>'state' not in ('valid', 'recovered') then raise exception 'T2.1 withdrawal receipt % gave %/% (checks %)', s.ev, v->>'state', v->>'reason', v->'checks'; end if;
@@ -46,17 +48,19 @@ do $t3$
 declare s record; v jsonb; n int := 0;
 begin
   for s in
-    select e.id ev
-      from pipeline.pilot_write_outcomes_latest_v1 o
-      join pipeline.admin_control_events e on e.id = o.receipt_event_id
-      join catalogue.course_intakes i on i.id::text = o.target_row
-      cross join lateral security.sync_item_readback_v1(array[i.course_id]) x
-     where o.state = 'cannot_validate' and o.reason = 'refresh_not_acknowledged' and o.target_table = 'catalogue.course_intakes'
-       and e.detail->'after'->>'status' = 'active' and i.status = 'active' and o.mismatched_keys = '{}'
-       and not exists (select 1 from pipeline.refresh_revisions r where r.course_id = i.course_id and r.requested_at >= e.created_at)
-       and x.website = 'showing' and x.zoho = 'showing' and x.website_stored_at >= e.created_at and x.zoho_stored_at >= e.created_at
-       and (security.intake_readback_v1(i.id))->>'class' = 'showing'
-     order by e.id desc limit 3
+    with cand as materialized (
+      select e.id ev, e.created_at, i.id intake, i.course_id
+        from pipeline.pilot_write_outcomes_latest_v1 o
+        join pipeline.admin_control_events e on e.id = o.receipt_event_id
+        join catalogue.course_intakes i on i.id::text = o.target_row
+       where o.state = 'cannot_validate' and o.reason = 'refresh_not_acknowledged' and o.target_table = 'catalogue.course_intakes'
+         and e.detail->'after'->>'status' = 'active' and i.status = 'active' and o.mismatched_keys = '{}'
+         and not exists (select 1 from pipeline.refresh_revisions r where r.course_id = i.course_id and r.requested_at >= e.created_at)
+       order by e.id desc limit 8)  -- fixed: read-backs only for a few candidates, inside the API's time limit
+    select c.ev from cand c cross join lateral security.sync_item_readback_v1(array[c.course_id]) x
+     where x.website = 'showing' and x.zoho = 'showing' and x.website_stored_at >= c.created_at and x.zoho_stored_at >= c.created_at
+       and (security.intake_readback_v1(c.intake))->>'class' = 'showing'
+     order by c.ev desc limit 2
   loop
     v := security.pilot_write_validate_v1(s.ev, 0, true);
     if v->>'state' not in ('valid', 'recovered') then raise exception 'T3.1 intake receipt % gave %/% (checks %)', s.ev, v->>'state', v->>'reason', v->'checks'; end if;
