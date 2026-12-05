@@ -1,0 +1,72 @@
+From 75fdb5c136f4e708316c767ba5f0e62f0b2cb241 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 09:23:16 +1100
+Subject: [PATCH] CF-247 s1675 record: renumbered to 20261213108000 above s1667
+ (Pilot #1994, head 563e1f1)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 2 ++
+ docs/platform/TEST-REGISTER.md                             | 2 +-
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 2 ++
+ 5 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 7524fcb..4d0e4f1 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8299,3 +8299,5 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1667 (Pilot #1997, 20261213107500): write validator v11 adds the receipt classes not_a_row_write, summary_without_rows and row_retired_later.
+ - Merge order: #1996, then #1994 (s1675, rebased, 20261213107000; recorded in #1644), then #1997.
+ - Register totals are recomputed as the base plus each release: 1425 / 6173 / 6038.
++
++- **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index c48b3fb..5f42157 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -789,7 +789,7 @@ Local suite (`--grep-invert @deployed`): 6038 tests, one run each (desktop; phon
+ | cf-247-s1671-burst-settle-clean-contract | regression | CF-247 s1671 (COORD-20261206-202 (1)): once a controller cycle is admitted, security.mdg_cycle_step_v1 hands over each burst member still pending whose completeness row is clean and evaluated since its start (counted unchanged or ready in settled_clean), so the bursts end drained instead of waiting for max_until | 3 / 0 | desktop | no | 77d769f 2026-12-06 | not run |
+ | cf-247-s1672-requal-lifecycle-block-refusal-contract | regression | CF-247 s1672 (COORD-204, -205; C86): a requalified (already qualified or active) mapping version keeps each passing module in pipeline.mapping_module_qualifications and the activation service reads the newest; the run gate leaves out courses on the Layer 1 lifecycle list (security.layer1_course_lifecycle_list_v1) and reports them, and the Layer 1 read carries the list; sample_only coverage counts pages matching intake_block_re; a refused capture always names its reason | 4 / 0 | desktop | no | 2e4a8a8 2026-12-06 | not run |
+ | cf-247-s1673-page-scripts-withdrawn-contract | regression | CF-247 s1673 (AER-049; COORD-204, -206; C86, D58): security.page_scripts_read_v1 asks edge ondemand-crawl (action scripts) to list a stored page's script src values and inline-script URL strings from storage with no fetch, kept in pipeline.page_script_reads with the sha256 check; a proposer's course_lifecycle_proposal_withdrawn closes a lifecycle proposal | 4 / 0 | desktop | no | 84d9f8f 2026-12-06 | not run |
+-| cf-247-s1675-shared-redirect-sample-contract | regression | CF-247 s1675 (COORD-208, -209; ENG-012): the run gate counts a shared bound address for every course bound to it; a page capture follows a redirect to an https address on the provider's hosts (recorded in ondemand_crawls.redirected_to, stored at the final address) and otherwise names the target; a sample_only pass needs at least the smaller of mapping.qualify_sample_pages and the pattern's listed pages (sample_too_small) | 3 / 0 | desktop | no | ec5b584 2026-12-06 | not run |
++| cf-247-s1675-shared-redirect-sample-contract | regression | CF-247 s1675 (COORD-208, -209; ENG-012): the run gate counts a shared bound address for every course bound to it; a page capture follows a redirect to an https address on the provider's hosts (recorded in ondemand_crawls.redirected_to, stored at the final address) and otherwise names the target; a sample_only pass needs at least the smaller of mapping.qualify_sample_pages and the pattern's listed pages (sample_too_small) | 3 / 0 | desktop | no | 563e1f1 2026-12-06 | not run |
+ | cf-247-s1676-lifecycle-list-fast-contract | regression | CF-247 s1676 (COORD-20261206-211, main-green-fix): security.layer1_course_lifecycle_list_v1 reads the layer1 events by the area index and courses by primary key (no text-cast join), so the Layer 1 read it feeds stays fast; a proposal closes on a later decision or withdrawal | 2 / 0 | desktop | no | bde9449 2026-12-06 | not run |
+ | cf-247-s1677-apply-s1673-pre-merge-check-contract | regression | CF-247 s1677 (COORD-20261206-213): s1673's page_scripts objects applied on the live state after s1676 (byte for byte, edge ondemand-crawl v1.4.0 redeployed); the migration pre-flight refuses a migration whose md5 pre-check targets a function main replaced after the branch split (check 7), and auto-merge runs it just before merging | 3 / 0 | desktop | no | b6ea2a2 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 5654e1e..fd320a1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2483,3 +2483,5 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1667 (Pilot #1997, 20261213107500): write validator v11 adds the receipt classes not_a_row_write, summary_without_rows and row_retired_later.
+ - Merge order: #1996, then #1994 (s1675, rebased, 20261213107000; recorded in #1644), then #1997.
+ - Register totals are recomputed as the base plus each release: 1425 / 6173 / 6038.
++
++- **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 5654e1e..fd320a1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2483,3 +2483,5 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1667 (Pilot #1997, 20261213107500): write validator v11 adds the receipt classes not_a_row_write, summary_without_rows and row_retired_later.
+ - Merge order: #1996, then #1994 (s1675, rebased, 20261213107000; recorded in #1644), then #1997.
+ - Register totals are recomputed as the base plus each release: 1425 / 6173 / 6038.
++
++- **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 5654e1e..fd320a1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2483,3 +2483,5 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1667 (Pilot #1997, 20261213107500): write validator v11 adds the receipt classes not_a_row_write, summary_without_rows and row_retired_later.
+ - Merge order: #1996, then #1994 (s1675, rebased, 20261213107000; recorded in #1644), then #1997.
+ - Register totals are recomputed as the base plus each release: 1425 / 6173 / 6038.
++
++- **s1675 renumbered (COORD-215):** Pilot #1994 now head `563e1f1`, rebased on main after s1667 (#1997): migration renamed `20261213107000` → `20261213108000`, content unchanged (md5 31cc32a9); its pre-checks still match live (gate 2c0cc8c5, capture a19c81aa, crawl page 221f9e75, qualify_v2 9b0b2c62). Fixture and spec follow the new name. Pre-flight and the s1677 pre-merge check pass against main `ebdc52b`. Edge `ondemand-crawl` v1.5.0 index.ts md5 66d15a6f.
+-- 
+2.43.0
+
