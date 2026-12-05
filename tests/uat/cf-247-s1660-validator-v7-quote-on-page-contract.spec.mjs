@@ -1,12 +1,12 @@
-// Guards: CF-247 s1652 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged
-// CF-247 s1652. supabase/migrations/20261213098500_cf247_s1652_validator_v7_quote_on_page.sql
+// Guards: CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged
+// CF-247 s1660. supabase/migrations/20261213099000_cf247_s1660_validator_v7_quote_on_page.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213098500_cf247_s1652_validator_v7_quote_on_page.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213099000_cf247_s1660_validator_v7_quote_on_page.sql', 'utf8')
 const S1635 = fs.readFileSync('supabase/migrations/20261213092000_cf247_s1635_validator_c62_c63.sql', 'utf8')
 const S1649 = fs.readFileSync('supabase/migrations/20261213097000_cf247_s1649_validator_v6_c70.sql', 'utf8')
-const T = fs.readFileSync('supabase/tests/s1652_validator_quote_on_page.sql', 'utf8')
+const T = fs.readFileSync('supabase/tests/s1660_validator_quote_on_page.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 const pairs = [...body.matchAll(/o := \$o\$([\s\S]*?)\$o\$;\s*n := \$n\$([\s\S]*?)\$n\$;/g)].map(m => ({ o: m[1], n: m[2] }))
 
@@ -27,8 +27,8 @@ test('each replacement takes out text the s1649 (or s1635) definitions hold, req
   expect(S1635.includes(pairs[1].o)).toBe(true)
   expect(S1649.includes(pairs[2].o)).toBe(true)
   expect((body.match(/not found once'; end if;/g) || []).length).toBe(3)
-  expect(pairs[0].n).toContain("'pilot-write-validator-v7 (s1620, C58; s1631 source correction; s1632 row absent; s1635 C62, C63; s1649 C70; s1652 quote on page)'")
-  expect(pairs[2].n).toBe("'pilot-write-validator-v7 (s1620 to s1652) + recovery-v1 (s1621)'")
+  expect(pairs[0].n).toContain("'pilot-write-validator-v7 (s1620, C58; s1631 source correction; s1632 row absent; s1635 C62, C63; s1649 C70; s1660 quote on page)'")
+  expect(pairs[2].n).toBe("'pilot-write-validator-v7 (s1620 to s1660) + recovery-v1 (s1621)'")
 })
 
 test('the quote check reads the row\'s own evidence page text and decides pass, cannot_validate or invalid', () => {
@@ -51,5 +51,5 @@ test('the integration fixture proves pass on live receipts and invalid on a quot
   expect(T).toContain("r := security.pilot_write_validator_qualify_v1(null);")
   expect(T).toContain("if n = 0 then raise exception 'T2.0")
   expect(T).toContain("is distinct from 'invalid/machine_check_failed' or v->'checks'->>'machine_check' is distinct from 'quote_not_on_page' then")
-  expect(T).toMatch(/raise exception 'CF-DBTEST-PASSED s1652/)
+  expect(T).toMatch(/raise exception 'CF-DBTEST-PASSED s1660/)
 })

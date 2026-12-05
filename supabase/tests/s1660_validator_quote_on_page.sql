@@ -1,4 +1,4 @@
--- CF-247 s1652 integration fixture (COORD-20261205-181; validator v7). Run by scripts/ci/db-test.sh inside one transaction that always ends in an
+-- CF-247 s1660 integration fixture (COORD-20261205-181; validator v7). Run by scripts/ci/db-test.sh inside one transaction that always ends in an
 -- exception, so nothing is kept (no outcome, qualification, receipt or row change). It passes only when the last block raises CF-DBTEST-PASSED.
 -- T1: the qualification pack passes on v7.
 -- T2: live aer_policy_row_write receipts whose row quote is found (independently, here) in the page text of the row's own evidence get past the
@@ -52,9 +52,9 @@ begin
   select * into e from pipeline.admin_control_events where id = (select o.receipt_event_id from pipeline.pilot_write_outcomes_latest_v1 o
                                                                   where o.target_row = er.id::text order by o.receipt_event_id desc limit 1);
   select id, content_hash, storage_path, source_id into a from pipeline.evidence_artifacts where id = er.evidence_id;
-  update catalogue.course_entry_requirements set quote = 'S1652 FIXTURE: this sentence is not on the stored page' where id = er.id;
+  update catalogue.course_entry_requirements set quote = 'S1660 FIXTURE: this sentence is not on the stored page' where id = er.id;
   insert into pipeline.admin_control_events (area, action, target, detail)
-  values (e.area, 'aer_policy_row_write', 's1652-fixture', e.detail || jsonb_build_object(
+  values (e.area, 'aer_policy_row_write', 's1660-fixture', e.detail || jsonb_build_object(
             'after', (select to_jsonb(x) from catalogue.course_entry_requirements x where x.id = er.id),
             'evidence', jsonb_build_object('id', a.id, 'sha256', a.content_hash, 'storage_path', a.storage_path), 'source_id', coalesce(e.detail->>'source_id', a.source_id::text)))
   returning id into v_id;
@@ -72,4 +72,4 @@ begin
   end if;
 end $t4$;
 
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1652 (T1 qualification pack on v7, T2 live AER quotes on their pages pass the machine check, T3 a quote not on its page is invalid, T4 switches off)'; end $done$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1660 (T1 qualification pack on v7, T2 live AER quotes on their pages pass the machine check, T3 a quote not on its page is invalid, T4 switches off)'; end $done$;
