@@ -36,9 +36,12 @@ end $t1b$;
 do $t2$
 declare t0 timestamptz; v jsonb; v_ms int; v_ev bigint;
 begin
-  select o.receipt_event_id into v_ev from pipeline.pilot_write_outcomes o
-   where o.reason in ('superseded_by_newer_write', 'value_differs') order by o.receipt_event_id limit 1;
-  if v_ev is null then raise exception 'T2.0 no old overwritten receipt to time; the case was not exercised'; end if;
+  -- the oldest overwritten receipt whose per-receipt validator lock is free now (a running batch may hold one), so the timing is the query's own
+  select c.ev into v_ev from (select distinct o.receipt_event_id ev from pipeline.pilot_write_outcomes o
+                               where o.reason in ('superseded_by_newer_write', 'value_differs') order by 1 limit 20) c
+   where pg_try_advisory_xact_lock(hashtext('cf247_s1620_pilot_write_validate'), (c.ev % 2147483647)::int)
+   order by c.ev limit 1;
+  if v_ev is null then raise exception 'T2.0 no old overwritten receipt with a free lock to time; the case was not exercised'; end if;
   t0 := clock_timestamp();
   v := security.pilot_write_validate_v1(v_ev, 0, false);
   v_ms := round(extract(epoch from clock_timestamp() - t0) * 1000);
