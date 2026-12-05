@@ -1,0 +1,148 @@
+From bf353e5652d30a727553479d9d666619135393df Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 5 Dec 2026 21:21:40 +1100
+Subject: [PATCH] s1645: qualification against admitted values (record,
+ register, design); s1643, s1644 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                 | 11 +++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md      |  1 +
+ docs/platform/TEST-REGISTER.md                        |  7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md      |  4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md          | 11 +++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md              | 11 +++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md | 11 +++++++++++
+ 7 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 33b9f9e..1cdc4ce 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -7920,3 +7920,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Merge order:** #1967 (s1644, migration 094000) merges before Dev-B's #1965 (s1642, 095000), keeping versions in order. #1966 (s1643) is edge only.
+ - **Daily cycle switch:** `mdg.daily_cycle_on` is switched on under D55 once the five Cycle A mappings are requalified and bound to 8a2ea87ea80b. Until then a cycle would run mappings never qualified on this build (independent review, finding 1).
+ - **Setting:** `pipeline.mdg.lease_max_lifetime_seconds` raised from 1800 to 14400 (event 93204), so long reader jobs can keep renewing their claim (S2-20261205-024).
++
++### S2-Build record, 5 Dec 2026 21:22 AEDT, database clock (s1643, s1644 live; s1645 qualification against admitted values)
++
++- **s1643 live:** #1966 merged 24250fae; the callback answers v1.5.2 with `unsigned: 0`. **s1644 live:** #1967 merged 4c692209; head `20261213094000`; due 40e2830e and tick 9afed917 (as rehearsed); `mdg.daily_cycle_on` = 0; job `mdg-daily-cycle` active; 17 active cron jobs.
++- **s1645 (ready to merge on green, ruling C35; FIB-015, COORD-20261205-160 (4)):** Pilot #1968 (head `53e4bb2`), migration `20261213094500` (md5 1e5cf997; pre-check v1 39c453a5).
++  - `security.uni_adapter_mapping_qualify_v2(…, p_baseline)`: `'pilot'` is v1 exactly; `'admitted'` compares each page with the course's admitted values written from it, independent of the mapping under test (one course through an active fee row written from the page; fee: active international provider tuition, never the CRICOS registered total, created before the tested version and outside any cycle of the university; intakes: active dated intakes for the year by start month, off for a university that has ever had a cycle admitted). Same thresholds and save; a passing draft is saved under `against_admitted`.
++  - Built from the live v1 by five exact replacements; `uni_adapter_mapping_qualify_v1` becomes the pilot wrapper (callers unchanged).
++  - `security.mapping_qualify_pages_v1(provider)` lists the usable pages (at most `mapping.qualify_pages_max`, 300).
++- **Rehearsal (rolled back) 47508795341:** 5 of 5 on live job b75c0b3a (v1 = v2 pilot; admitted: 265 pages, 259 with a baseline fee, 18 with intakes, nothing saved for an active version; unknown baseline refused; page helper 300 for that university, 96 for UTas; grants).
++- **Pilot use:** pages from `mapping_qualify_pages_v1`, a fields_v1 job on them with the draft, then `uni_adapter_mapping_qualify_v2(…, 'admitted')`.
++- **Spec:** `cf-247-s1645-qualify-against-admitted-contract` (4 tests; fixture `tests/fixtures/s1645/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 2d2c482..b77c142 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -536,6 +536,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 5 Dec 2026 20:42 AEDT (database clock), S2-Build: reader 8a2ea87ea80b deployed (s1640), s1641 live; s1643 dispatch signs in batches before opening (7 missing items, open-and-die jobs), Pilot #1966.
+ 
+ - 5 Dec 2026 20:50 AEDT (database clock), S2-Build: s1644 daily scheduled cycle job (D55, off until switched on), Pilot #1967.
++- 5 Dec 2026 21:22 AEDT (database clock), S2-Build: s1643 and s1644 live; s1645 mapping qualification against admitted values (FIB-015, unblocks universities without pilot capture), Pilot #1968.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 9f5f4e2..8c5b5ad 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1334 | 5862 | 5857 | 5 |
++| Regression guards (one decision or change each) | 1335 | 5866 | 5861 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1390** | **6030** | **5895** | **135** |
++| **Total** | **1391** | **6034** | **5899** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5895 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5899 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -757,6 +757,7 @@ Local suite (`--grep-invert @deployed`): 5895 tests, one run each (desktop; phon
+ | cf-247-s1643-dispatch-signing-contract | regression | CF-247 s1643 (COORD-20261205-147 (2)): a reader dispatch signs every item's object in batches (one retry each) before the job opens, so a signing failure never drops an item silently and never leaves an opened job without a worker; an item still unsigned is logged and counted, and a dispatch with no signed item opens nothing | 4 / 0 | desktop | no | 035a093 2026-12-05 | not run |
+ 
+ | cf-247-s1644-daily-scheduled-cycle-contract | regression | CF-247 s1644 (D55, COORD-20261205-150 (1)): the catalogued every-15-minute job mdg-daily-cycle, when the switch mdg.daily_cycle_on is on (off by default), starts one controller cycle a day at mdg.daily_cycle_hour over every university with an active mapping in no open cycle (at most mdg.daily_cycle_max_universities, pinned to cycle.intended_reader_build), admits and steps it through the controller's own functions and stop rules, and reports each state change to COORD (C23); a refused start is reported and not retried that day | 4 / 0 | desktop | no | 42b22ad 2026-12-05 | not run |
++| cf-247-s1645-qualify-against-admitted-contract | regression | CF-247 s1645 (FIB-015, C71 route 1): a draft mapping can qualify at any university with admitted values: security.uni_adapter_mapping_qualify_v2 compares a fields_v1 reading with the pilot's parsed reading (pilot, exactly as v1) or with the course's admitted values written from each page (admitted), kept independent of the mapping under test; v1 keeps its four arguments as the pilot wrapper; security.mapping_qualify_pages_v1 lists the usable pages | 4 / 0 | desktop | no | 53e4bb2 2026-12-05 | not run |
+ | cf-247-s162-scholarship-relationship-dp020-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A2: DP020's scholarship relationship — the Course detail read carries the course's linked scholarships, a page's research level never links every level by field alone, and an empty state says why with a working "Check scholarships for this course" | 2 / 4 | desktop | no | #738 2026-10-29 | not run |
+ | cf-247-s163-aer-country-order-contract | regression | CF-247 Platform Admin mandate 29 Oct 2026 12:23 section A4: one shared AER country order (India, Nepal, Singapore, then the other available countries A–Z) for the Course detail selector and the Entry requirements workspace country lists; the course choice survives a reload and only asks the resolver | 2 / 3 | desktop + phone | no | #738 2026-10-29 | not run |
+ | cf-247-s1639-cycle-proposal-set-contract | regression | CF-247 s1639 (ruling C64, COORD-20261205-122): a controller cycle's proposed mapping version is set only by the Platform Admin with a reason, only to a qualified or active version of that university, and every change is logged with before and after; readiness never follows the active version by itself and nothing is activated or started | 4 / 0 | desktop | no | c88a3861 2026-12-05 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 99d379a..20589b3 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -589,3 +589,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 50. Daily scheduled cycle (s1644, 5 Dec 2026; D55)
+ 
+ - Job `mdg-daily-cycle` (every 15 minutes) with `mdg.daily_cycle_on`: one controller cycle a day at `mdg.daily_cycle_hour` (Melbourne) over every university with an active mapping in no open cycle, pinned to `cycle.intended_reader_build`; admitted and stepped through the controller's functions; each state change reported to COORD (C23). Off by default. Spec `cf-247-s1644-daily-scheduled-cycle-contract`.
++
++## 51. Mapping qualification against admitted values (s1645, 5 Dec 2026; FIB-015)
++
++- `security.uni_adapter_mapping_qualify_v2(…, 'admitted')` qualifies a draft against the course's admitted values written from each page (created before the version, outside any cycle of the university; intakes only while no cycle has been admitted); `'pilot'` is the original comparison. `security.mapping_qualify_pages_v1` lists the usable pages. Spec `cf-247-s1645-qualify-against-admitted-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 51b9d47..c357674 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2104,3 +2104,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Merge order:** #1967 (s1644, migration 094000) merges before Dev-B's #1965 (s1642, 095000), keeping versions in order. #1966 (s1643) is edge only.
+ - **Daily cycle switch:** `mdg.daily_cycle_on` is switched on under D55 once the five Cycle A mappings are requalified and bound to 8a2ea87ea80b. Until then a cycle would run mappings never qualified on this build (independent review, finding 1).
+ - **Setting:** `pipeline.mdg.lease_max_lifetime_seconds` raised from 1800 to 14400 (event 93204), so long reader jobs can keep renewing their claim (S2-20261205-024).
++
++### S2-Build record, 5 Dec 2026 21:22 AEDT, database clock (s1643, s1644 live; s1645 qualification against admitted values)
++
++- **s1643 live:** #1966 merged 24250fae; the callback answers v1.5.2 with `unsigned: 0`. **s1644 live:** #1967 merged 4c692209; head `20261213094000`; due 40e2830e and tick 9afed917 (as rehearsed); `mdg.daily_cycle_on` = 0; job `mdg-daily-cycle` active; 17 active cron jobs.
++- **s1645 (ready to merge on green, ruling C35; FIB-015, COORD-20261205-160 (4)):** Pilot #1968 (head `53e4bb2`), migration `20261213094500` (md5 1e5cf997; pre-check v1 39c453a5).
++  - `security.uni_adapter_mapping_qualify_v2(…, p_baseline)`: `'pilot'` is v1 exactly; `'admitted'` compares each page with the course's admitted values written from it, independent of the mapping under test (one course through an active fee row written from the page; fee: active international provider tuition, never the CRICOS registered total, created before the tested version and outside any cycle of the university; intakes: active dated intakes for the year by start month, off for a university that has ever had a cycle admitted). Same thresholds and save; a passing draft is saved under `against_admitted`.
++  - Built from the live v1 by five exact replacements; `uni_adapter_mapping_qualify_v1` becomes the pilot wrapper (callers unchanged).
++  - `security.mapping_qualify_pages_v1(provider)` lists the usable pages (at most `mapping.qualify_pages_max`, 300).
++- **Rehearsal (rolled back) 47508795341:** 5 of 5 on live job b75c0b3a (v1 = v2 pilot; admitted: 265 pages, 259 with a baseline fee, 18 with intakes, nothing saved for an active version; unknown baseline refused; page helper 300 for that university, 96 for UTas; grants).
++- **Pilot use:** pages from `mapping_qualify_pages_v1`, a fields_v1 job on them with the draft, then `uni_adapter_mapping_qualify_v2(…, 'admitted')`.
++- **Spec:** `cf-247-s1645-qualify-against-admitted-contract` (4 tests; fixture `tests/fixtures/s1645/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 51b9d47..c357674 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2104,3 +2104,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Merge order:** #1967 (s1644, migration 094000) merges before Dev-B's #1965 (s1642, 095000), keeping versions in order. #1966 (s1643) is edge only.
+ - **Daily cycle switch:** `mdg.daily_cycle_on` is switched on under D55 once the five Cycle A mappings are requalified and bound to 8a2ea87ea80b. Until then a cycle would run mappings never qualified on this build (independent review, finding 1).
+ - **Setting:** `pipeline.mdg.lease_max_lifetime_seconds` raised from 1800 to 14400 (event 93204), so long reader jobs can keep renewing their claim (S2-20261205-024).
++
++### S2-Build record, 5 Dec 2026 21:22 AEDT, database clock (s1643, s1644 live; s1645 qualification against admitted values)
++
++- **s1643 live:** #1966 merged 24250fae; the callback answers v1.5.2 with `unsigned: 0`. **s1644 live:** #1967 merged 4c692209; head `20261213094000`; due 40e2830e and tick 9afed917 (as rehearsed); `mdg.daily_cycle_on` = 0; job `mdg-daily-cycle` active; 17 active cron jobs.
++- **s1645 (ready to merge on green, ruling C35; FIB-015, COORD-20261205-160 (4)):** Pilot #1968 (head `53e4bb2`), migration `20261213094500` (md5 1e5cf997; pre-check v1 39c453a5).
++  - `security.uni_adapter_mapping_qualify_v2(…, p_baseline)`: `'pilot'` is v1 exactly; `'admitted'` compares each page with the course's admitted values written from it, independent of the mapping under test (one course through an active fee row written from the page; fee: active international provider tuition, never the CRICOS registered total, created before the tested version and outside any cycle of the university; intakes: active dated intakes for the year by start month, off for a university that has ever had a cycle admitted). Same thresholds and save; a passing draft is saved under `against_admitted`.
++  - Built from the live v1 by five exact replacements; `uni_adapter_mapping_qualify_v1` becomes the pilot wrapper (callers unchanged).
++  - `security.mapping_qualify_pages_v1(provider)` lists the usable pages (at most `mapping.qualify_pages_max`, 300).
++- **Rehearsal (rolled back) 47508795341:** 5 of 5 on live job b75c0b3a (v1 = v2 pilot; admitted: 265 pages, 259 with a baseline fee, 18 with intakes, nothing saved for an active version; unknown baseline refused; page helper 300 for that university, 96 for UTas; grants).
++- **Pilot use:** pages from `mapping_qualify_pages_v1`, a fields_v1 job on them with the draft, then `uni_adapter_mapping_qualify_v2(…, 'admitted')`.
++- **Spec:** `cf-247-s1645-qualify-against-admitted-contract` (4 tests; fixture `tests/fixtures/s1645/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 51b9d47..c357674 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2104,3 +2104,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **Merge order:** #1967 (s1644, migration 094000) merges before Dev-B's #1965 (s1642, 095000), keeping versions in order. #1966 (s1643) is edge only.
+ - **Daily cycle switch:** `mdg.daily_cycle_on` is switched on under D55 once the five Cycle A mappings are requalified and bound to 8a2ea87ea80b. Until then a cycle would run mappings never qualified on this build (independent review, finding 1).
+ - **Setting:** `pipeline.mdg.lease_max_lifetime_seconds` raised from 1800 to 14400 (event 93204), so long reader jobs can keep renewing their claim (S2-20261205-024).
++
++### S2-Build record, 5 Dec 2026 21:22 AEDT, database clock (s1643, s1644 live; s1645 qualification against admitted values)
++
++- **s1643 live:** #1966 merged 24250fae; the callback answers v1.5.2 with `unsigned: 0`. **s1644 live:** #1967 merged 4c692209; head `20261213094000`; due 40e2830e and tick 9afed917 (as rehearsed); `mdg.daily_cycle_on` = 0; job `mdg-daily-cycle` active; 17 active cron jobs.
++- **s1645 (ready to merge on green, ruling C35; FIB-015, COORD-20261205-160 (4)):** Pilot #1968 (head `53e4bb2`), migration `20261213094500` (md5 1e5cf997; pre-check v1 39c453a5).
++  - `security.uni_adapter_mapping_qualify_v2(…, p_baseline)`: `'pilot'` is v1 exactly; `'admitted'` compares each page with the course's admitted values written from it, independent of the mapping under test (one course through an active fee row written from the page; fee: active international provider tuition, never the CRICOS registered total, created before the tested version and outside any cycle of the university; intakes: active dated intakes for the year by start month, off for a university that has ever had a cycle admitted). Same thresholds and save; a passing draft is saved under `against_admitted`.
++  - Built from the live v1 by five exact replacements; `uni_adapter_mapping_qualify_v1` becomes the pilot wrapper (callers unchanged).
++  - `security.mapping_qualify_pages_v1(provider)` lists the usable pages (at most `mapping.qualify_pages_max`, 300).
++- **Rehearsal (rolled back) 47508795341:** 5 of 5 on live job b75c0b3a (v1 = v2 pilot; admitted: 265 pages, 259 with a baseline fee, 18 with intakes, nothing saved for an active version; unknown baseline refused; page helper 300 for that university, 96 for UTas; grants).
++- **Pilot use:** pages from `mapping_qualify_pages_v1`, a fields_v1 job on them with the draft, then `uni_adapter_mapping_qualify_v2(…, 'admitted')`.
++- **Spec:** `cf-247-s1645-qualify-against-admitted-contract` (4 tests; fixture `tests/fixtures/s1645/`).
+-- 
+2.43.0
+
