@@ -1,0 +1,132 @@
+From 00e6145024884f60a9cb55ca78c1de358d4cbb38 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 02:31:27 +1100
+Subject: [PATCH] s1656: per-module qualification (record, register, design);
+ s1655 live
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 7 +++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 7 +++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 7 +++++++
+ 7 files changed, 37 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 88298ce..39a280c 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8108,3 +8108,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1661 (validator v8) is live. Records committed here: s1662, the validator recheck reads back (S2-Dev-C, Pilot #1981, migration 20261213100200), and s1655, the site map answer fix (S2-Build, Pilot #1980, migration 20261213100500). The register totals are recomputed for both (1409 / 6110 / 5975).
+ - D56 activations: Monash v7 fees (288/0) and intakes (95.3% admitted subset, sample 10/10). QUT v4 fees (159/0). QUT intakes are held until QUT's official 2027 calendar is registered: v4 dates its months from live intake rows, not from a calendar (Rule B).
+ - The first daily cycle, 60b9f9e6 at 02:00, was refused at start: "a burst of this domain and country is draining" (cycle 55b5cb89's bursts, which end at 02:59). It is marked started for the day, so it will not retry. Coordination starts a cycle for the same universities as the service once the bursts end. S2-Build will make a refused start retry rather than count as the day's run.
++
++### S2-Build record, 6 Dec 2026 02:31 AEDT, database clock (s1655 live; s1656 per-module qualification)
++
++- **s1655 live:** #1980 merged; `svc_ondemand_site_map_store_v1` 943fc29e, `ondemand_site_map_v1` 940b7e94 (both as rehearsed), setting `site_map.stale_minutes` 10. Monash run ec0eb37f awaits COORD's re-drive (map baaa624a still 'starting'; the next start closes it STALE).
++- **s1656 (ready to merge on green, ruling C35; COORD-189, -192; C44, C77):** Pilot #1982 (head `8026279`), migration `20261213101000` (md5 45473719). `uni_adapter_mapping_qualify_v2` judges fees and intakes on their own (`modules_passed`; a draft is saved when either passes) with the basis-aware fee compare (total = annual × full-time years from the registered duration; below one full-time year annual and total are the whole-course fee; `fee_basis_agree`); `mapping_module_activate_service_v1` refuses MODULE_NOT_PASSED; new `security.provider_extra_domain_service_v1` (Coordination's logged extra-domain path, third-party hosts refused); a refused daily start is not the day's run.
++- **Rehearsal (rolled back) 47536491787:** 5 of 5 (Adelaide v7 on job 87bfd05e: fees 195/195, intakes 339/351, both passed, saved as v8; MODULE_NOT_PASSED; CQU content hub approved, topuniversities.com refused; daily retry; grants).
++- **Spec:** `cf-247-s1656-per-module-qualify-contract` (4 tests; fixture `tests/fixtures/s1656/`).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 600541c..fff459c 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -550,6 +550,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 6 Dec 2026 00:38 AEDT (database clock), S2-Build: s1651, s1652 live (evaluator delivering bursts); s1653 admitted-subset intake qualification (C75), Pilot #1977; next the university run (s1654 to s1656).
+ - 6 Dec 2026 01:18 AEDT (database clock), S2-Build: s1653 live; s1654 university run part 1 (run record, site map, plan, lessons job), Pilot #1979; next s1655 fetch once, s1656 read and admit (with the entry module, the AER admit extension and the Canberra API source).
+ - 6 Dec 2026 01:54 AEDT (database clock), S2-Build: s1654 live; s1655 site map answer fix (statement time-out), Pilot #1980; next s1656 per-module qualification (with basis-aware fees, the extra-domain service path, year_context site_page, page_text empty cells, english compare).
++- 6 Dec 2026 02:31 AEDT (database clock), S2-Build: s1655 live; s1656 per-module qualification, basis-aware fees, extra-domain service path, daily retry, Pilot #1982; next s1657 entry module, AER admit extension, site_page year context, english compare, page_text empty cells.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 3f6d16c..144ff21 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1353 | 5942 | 5937 | 5 |
++| Regression guards (one decision or change each) | 1354 | 5946 | 5941 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1409** | **6110** | **5975** | **135** |
++| **Total** | **1410** | **6114** | **5979** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 5975 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 5979 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -778,6 +778,7 @@ Local suite (`--grep-invert @deployed`): 5975 tests, one run each (desktop; phon
+ | cf-247-s1653-qualify-admitted-subset-contract | regression | CF-247 s1653 (ruling C75): security.uni_adapter_mapping_qualify_v2 baseline 'admitted_subset' qualifies intakes as admitted ⊆ mapping by start date (fees exact), with mapping-only rows sampled (mapping.qualify_subset_sample) and checked against the stored page text; security.mapping_module_activate_service_v1 reads the subset figures and refuses SAMPLE_CHECK_FAILED or SAMPLE_PENDING | 4 / 0 | desktop | no | 0477b5e 2026-12-06 | not run |
+ | cf-247-s1654-university-run-part1-contract | regression | CF-247 s1654 (D59, C73, D58; COORD-174/176/178, COORD-186 (3)): the university run part 1: run record and steps, one Firecrawl map of the university's own site (security.ondemand_site_map_v1, edge ondemand-crawl action map, at most every fetch.remap_days, one credit reserved and settled) filling the download plan (course by code or exact title slug, fee list, calendar, English policy; stored addresses never fetched again), security.university_run_start_v1 recording each module's mapping or 'no mapping', and the hourly lessons-hold job | 4 / 0 | desktop | no | 6a14445 2026-12-06 | not run |
+ | cf-247-s1655-site-map-answer-fix-contract | regression | CF-247 s1655 (COORD-20261206-191): a site map's answer reaches the plan: public.svc_ondemand_site_map_store_v1 plans by equality joins (path tokens against course codes, path segments against exact title slugs) inside the statement time-out, and security.ondemand_site_map_v1 closes a map with no answer after site_map.stale_minutes (failed STALE, credit settled, run failed) before a new one | 4 / 0 | desktop | no | b855cc4 2026-12-06 | not run |
++| cf-247-s1656-per-module-qualify-contract | regression | CF-247 s1656 (COORD-189, -192; C44, C77): qualify_v2 judges fees and intakes on their own (modules_passed; a draft is saved when either passes) with the basis-aware fee compare (total = annual x full-time years; below one year, annual and total are the whole-course fee); the service activation refuses MODULE_NOT_PASSED; security.provider_extra_domain_service_v1 approves a university's own extra domain for Coordination and refuses third-party hosts; a refused daily start is not the day's run | 4 / 0 | desktop | no | 8026279 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index d1078a9..c4bf7ac 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -625,3 +625,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 60. The site map's answer reaches the plan (s1655, 6 Dec 2026)
+ 
+ - The plan is built by equality joins (path tokens against course codes, path segments against exact title slugs), inside the statement time-out at university size; a map with no answer after `site_map.stale_minutes` is closed (credit settled, run failed) before a new one. Spec `cf-247-s1655-site-map-answer-fix-contract`.
++
++## 61. Each module qualifies on its own (s1656, 6 Dec 2026; C44, C77)
++
++- `uni_adapter_mapping_qualify_v2` lists `modules_passed` and saves a draft when either module passes; fees compare by basis (total = annual × full-time years; below one year annual and total are the whole-course fee). The service activation refuses MODULE_NOT_PASSED. `security.provider_extra_domain_service_v1` is Coordination's extra-domain path. Spec `cf-247-s1656-per-module-qualify-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 57f3a24..1333cf1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2292,3 +2292,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1661 (validator v8) is live. Records committed here: s1662, the validator recheck reads back (S2-Dev-C, Pilot #1981, migration 20261213100200), and s1655, the site map answer fix (S2-Build, Pilot #1980, migration 20261213100500). The register totals are recomputed for both (1409 / 6110 / 5975).
+ - D56 activations: Monash v7 fees (288/0) and intakes (95.3% admitted subset, sample 10/10). QUT v4 fees (159/0). QUT intakes are held until QUT's official 2027 calendar is registered: v4 dates its months from live intake rows, not from a calendar (Rule B).
+ - The first daily cycle, 60b9f9e6 at 02:00, was refused at start: "a burst of this domain and country is draining" (cycle 55b5cb89's bursts, which end at 02:59). It is marked started for the day, so it will not retry. Coordination starts a cycle for the same universities as the service once the bursts end. S2-Build will make a refused start retry rather than count as the day's run.
++
++### S2-Build record, 6 Dec 2026 02:31 AEDT, database clock (s1655 live; s1656 per-module qualification)
++
++- **s1655 live:** #1980 merged; `svc_ondemand_site_map_store_v1` 943fc29e, `ondemand_site_map_v1` 940b7e94 (both as rehearsed), setting `site_map.stale_minutes` 10. Monash run ec0eb37f awaits COORD's re-drive (map baaa624a still 'starting'; the next start closes it STALE).
++- **s1656 (ready to merge on green, ruling C35; COORD-189, -192; C44, C77):** Pilot #1982 (head `8026279`), migration `20261213101000` (md5 45473719). `uni_adapter_mapping_qualify_v2` judges fees and intakes on their own (`modules_passed`; a draft is saved when either passes) with the basis-aware fee compare (total = annual × full-time years from the registered duration; below one full-time year annual and total are the whole-course fee; `fee_basis_agree`); `mapping_module_activate_service_v1` refuses MODULE_NOT_PASSED; new `security.provider_extra_domain_service_v1` (Coordination's logged extra-domain path, third-party hosts refused); a refused daily start is not the day's run.
++- **Rehearsal (rolled back) 47536491787:** 5 of 5 (Adelaide v7 on job 87bfd05e: fees 195/195, intakes 339/351, both passed, saved as v8; MODULE_NOT_PASSED; CQU content hub approved, topuniversities.com refused; daily retry; grants).
++- **Spec:** `cf-247-s1656-per-module-qualify-contract` (4 tests; fixture `tests/fixtures/s1656/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 57f3a24..1333cf1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2292,3 +2292,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1661 (validator v8) is live. Records committed here: s1662, the validator recheck reads back (S2-Dev-C, Pilot #1981, migration 20261213100200), and s1655, the site map answer fix (S2-Build, Pilot #1980, migration 20261213100500). The register totals are recomputed for both (1409 / 6110 / 5975).
+ - D56 activations: Monash v7 fees (288/0) and intakes (95.3% admitted subset, sample 10/10). QUT v4 fees (159/0). QUT intakes are held until QUT's official 2027 calendar is registered: v4 dates its months from live intake rows, not from a calendar (Rule B).
+ - The first daily cycle, 60b9f9e6 at 02:00, was refused at start: "a burst of this domain and country is draining" (cycle 55b5cb89's bursts, which end at 02:59). It is marked started for the day, so it will not retry. Coordination starts a cycle for the same universities as the service once the bursts end. S2-Build will make a refused start retry rather than count as the day's run.
++
++### S2-Build record, 6 Dec 2026 02:31 AEDT, database clock (s1655 live; s1656 per-module qualification)
++
++- **s1655 live:** #1980 merged; `svc_ondemand_site_map_store_v1` 943fc29e, `ondemand_site_map_v1` 940b7e94 (both as rehearsed), setting `site_map.stale_minutes` 10. Monash run ec0eb37f awaits COORD's re-drive (map baaa624a still 'starting'; the next start closes it STALE).
++- **s1656 (ready to merge on green, ruling C35; COORD-189, -192; C44, C77):** Pilot #1982 (head `8026279`), migration `20261213101000` (md5 45473719). `uni_adapter_mapping_qualify_v2` judges fees and intakes on their own (`modules_passed`; a draft is saved when either passes) with the basis-aware fee compare (total = annual × full-time years from the registered duration; below one full-time year annual and total are the whole-course fee; `fee_basis_agree`); `mapping_module_activate_service_v1` refuses MODULE_NOT_PASSED; new `security.provider_extra_domain_service_v1` (Coordination's logged extra-domain path, third-party hosts refused); a refused daily start is not the day's run.
++- **Rehearsal (rolled back) 47536491787:** 5 of 5 (Adelaide v7 on job 87bfd05e: fees 195/195, intakes 339/351, both passed, saved as v8; MODULE_NOT_PASSED; CQU content hub approved, topuniversities.com refused; daily retry; grants).
++- **Spec:** `cf-247-s1656-per-module-qualify-contract` (4 tests; fixture `tests/fixtures/s1656/`).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 57f3a24..1333cf1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2292,3 +2292,10 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - s1661 (validator v8) is live. Records committed here: s1662, the validator recheck reads back (S2-Dev-C, Pilot #1981, migration 20261213100200), and s1655, the site map answer fix (S2-Build, Pilot #1980, migration 20261213100500). The register totals are recomputed for both (1409 / 6110 / 5975).
+ - D56 activations: Monash v7 fees (288/0) and intakes (95.3% admitted subset, sample 10/10). QUT v4 fees (159/0). QUT intakes are held until QUT's official 2027 calendar is registered: v4 dates its months from live intake rows, not from a calendar (Rule B).
+ - The first daily cycle, 60b9f9e6 at 02:00, was refused at start: "a burst of this domain and country is draining" (cycle 55b5cb89's bursts, which end at 02:59). It is marked started for the day, so it will not retry. Coordination starts a cycle for the same universities as the service once the bursts end. S2-Build will make a refused start retry rather than count as the day's run.
++
++### S2-Build record, 6 Dec 2026 02:31 AEDT, database clock (s1655 live; s1656 per-module qualification)
++
++- **s1655 live:** #1980 merged; `svc_ondemand_site_map_store_v1` 943fc29e, `ondemand_site_map_v1` 940b7e94 (both as rehearsed), setting `site_map.stale_minutes` 10. Monash run ec0eb37f awaits COORD's re-drive (map baaa624a still 'starting'; the next start closes it STALE).
++- **s1656 (ready to merge on green, ruling C35; COORD-189, -192; C44, C77):** Pilot #1982 (head `8026279`), migration `20261213101000` (md5 45473719). `uni_adapter_mapping_qualify_v2` judges fees and intakes on their own (`modules_passed`; a draft is saved when either passes) with the basis-aware fee compare (total = annual × full-time years from the registered duration; below one full-time year annual and total are the whole-course fee; `fee_basis_agree`); `mapping_module_activate_service_v1` refuses MODULE_NOT_PASSED; new `security.provider_extra_domain_service_v1` (Coordination's logged extra-domain path, third-party hosts refused); a refused daily start is not the day's run.
++- **Rehearsal (rolled back) 47536491787:** 5 of 5 (Adelaide v7 on job 87bfd05e: fees 195/195, intakes 339/351, both passed, saved as v8; MODULE_NOT_PASSED; CQU content hub approved, topuniversities.com refused; daily retry; grants).
++- **Spec:** `cf-247-s1656-per-module-qualify-contract` (4 tests; fixture `tests/fixtures/s1656/`).
+-- 
+2.43.0
+
