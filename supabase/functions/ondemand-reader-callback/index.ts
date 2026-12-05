@@ -10,10 +10,16 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "ondemand-reader-callback-v1.5.0";  // v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.1";  // v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+// s1637 (COORD-20261205-106 (1)): a database error is logged with its code, job and message (server log only), and the answer names only the
+// fixed database code, never the message, so a failing finish or heartbeat shows its cause (on 5 Dec a bare 500 hid an 8 s statement time-out)
+export function dbFail(what: string, job: string, error: { code?: string; message?: string; hint?: string } | null): Response {
+  console.error(JSON.stringify({ at: what, job, code: error?.code || null, message: String(error?.message || "").slice(0, 300), hint: error?.hint || null }));
+  return j({ error: what, code: error?.code || null, workerVersion: VERSION }, 500);
+}
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 async function hmac(key: string, msg: string) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -123,7 +129,7 @@ Deno.serve(async (req) => {
       const results = withClaim(cleanText(b.results || []) as any[], b.claim) as any[];
       const { data, error } = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: results });
       if (!error) return j(data);
-      if (!String(error.code || "").startsWith("22") || !Array.isArray(results) || !results.length) return j({ error: "RESULTS" }, 500);
+      if (!String(error.code || "").startsWith("22") || !Array.isArray(results) || !results.length) return dbFail("RESULTS", job, error);
       // s1600: a data error (class 22) is the content, not the platform: each item is recorded alone and one the store still refuses is
       // recorded as failed (UNSTORABLE_OUTPUT, no output), so the container moves on instead of retrying it
       const acked: string[] = []; let last: any = null;
@@ -131,15 +137,15 @@ Deno.serve(async (req) => {
         let a = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: [r] });
         if (a.error && String(a.error.code || "").startsWith("22")) a = await c.rpc("svc_reader_job_results_v1", { p_job: job, p_results: [{ evidence_id: r?.evidence_id,
           status: "failed", error: "UNSTORABLE_OUTPUT", wall_ms: Number(r?.wall_ms) || 0, sha256: r?.sha256, reader_build: r?.reader_build, ...(r?.claim ? { claim: r.claim } : {}) }] });
-        if (a.error) return j({ error: "RESULTS" }, 500);
+        if (a.error) return dbFail("RESULTS", job, a.error);
         last = a.data; if (Array.isArray(a.data?.acked)) acked.push(...a.data.acked);
       }
       return j({ ...(last || {}), ok: true, acked });
     }
-    if (b.action === "heartbeat") { const { data, error } = await c.rpc("svc_reader_job_heartbeat_v1", { p_job: job }); return error ? j({ error: "HEARTBEAT" }, 500) : j(data) }
+    if (b.action === "heartbeat") { const { data, error } = await c.rpc("svc_reader_job_heartbeat_v1", { p_job: job }); return error ? dbFail("HEARTBEAT", job, error) : j(data) }
     if (b.action === "finish") {
       const { data, error } = await c.rpc("svc_reader_job_finish_v1", { p_job: job, p_ok: !!b.ok, p_wall_ms: Number(b.wall_ms) || 0, p_physical_stopped: b.physical_stopped !== false });
-      return error ? j({ error: "FINISH" }, 500) : j(data);
+      return error ? dbFail("FINISH", job, error) : j(data);
     }
     return j({ error: "UNKNOWN_ACTION" }, 400);
   } catch {
