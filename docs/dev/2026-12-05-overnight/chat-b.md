@@ -198,3 +198,4 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - s1631 live read-back 14:43: 084500 statements md5 d357566b; validate_v1 a8162258; receipt-correction index present; switches 0; 0 outcomes, 0 qualifications; 0 grants.
 - #1956 rebased onto 75a4ee5a: head b99d40d3 (files unchanged: 35ab9278, 0d636c2f); pre-flight above 085000; specs green; live-dry-run added 14:44; dry run green. DEVB-027 (hourly: gains, no spend, request for addendum). Automerge waits for the record naming b99d40d3.
 - Next hourly check-in 15:44; merge wake 15:06.
+- 15:05 merge wake: #1956 all green (14 success, 10 skipped), mergeable clean; admin main 5bd3858 (#1616) does not yet name b99d40d3, so automerge held (C35). DEVB-028 reminder sent. Next wake 15:21.
