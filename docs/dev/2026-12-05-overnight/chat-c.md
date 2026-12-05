@@ -466,3 +466,9 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - s1663 (validator v9, C82): stored_rebuilt judged against the latest earlier write the receipt cites. All 160 pass against the latest cited write.
   - #1985 (head 398520a9, md5 69339139). Test 47546200031 and rehearsal 47546206109 passed.
   - Record admin-record-s1663.patch (6b58f623) on admin main 681d907.
+
+### Check-in, 04:40 AEDT 6 Dec
+- s1663 live (#1985, migration 102500). validate_v1 v9 (md5 56dac0a8); qualification 17 passed 41/41 (md5 e4b4ac13); switches 0.
+- Batch runs 205 to 207 done: valid 120, no_row_named 12 (eng_mapping_draft).
+- The 160 English follow-ups are not re-judged yet: their latest outcome is still the v8 consumer_not_showing. The batch takes the newest receipts first, 40 read-backs a run.
+- Starvation risk flagged to COORD: about 480 read-backs an hour against about 500 new receipts an hour, so older receipts can wait indefinitely.
