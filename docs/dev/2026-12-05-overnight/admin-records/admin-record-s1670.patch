@@ -1,42 +1,75 @@
-From 98f9b7ec60488d95bf770119eba31a66fe68c41d Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Sun, 6 Dec 2026 05:02:25 +1100
-Subject: [PATCH] s1670: duration fees, pattern pages, page_label (record,
- register, design); s1659 live
+From 7b98063c49232d38f83344eff9fc35c2143a48b1 Mon Sep 17 00:00:00 2001
+From: msinghbs-ai <msingh.bs@gmail.com>
+Date: Sun, 6 Dec 2026 05:25:28 +1100
+Subject: [PATCH] s1664 validator v10 record (Pilot #1988) (#1639)
+
+* C35 record: s1664 write validator v10, S2-Dev-C (Pilot #1988); s1663 live
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+
+* COORD: s1664 record addendum; D60; burst stall cause
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01A4GjyEdrcdQx9XBz7v6zPi
+
+---------
+
+Co-authored-by: Claude <noreply@anthropic.com>
 ---
- docs/CURRENT-STATE.md                                     | 8 ++++++++
- docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md          | 1 +
- docs/platform/TEST-REGISTER.md                            | 7 ++++---
- docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md          | 4 ++++
- .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md              | 8 ++++++++
- project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md    | 8 ++++++++
- project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md     | 8 ++++++++
- 7 files changed, 41 insertions(+), 3 deletions(-)
+ docs/CURRENT-STATE.md                         | 23 +++++++++++++++++++
+ .../CONTINUOUS-DELIVERY-MASTER-PLAN.md        |  2 ++
+ docs/platform/TEST-REGISTER.md                | 16 ++++++++++---
+ .../ondemand/ONDEMAND-ENGINE-DESIGN.md        |  4 ++++
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md  | 23 +++++++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md      | 23 +++++++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md       | 23 +++++++++++++++++++
+ 7 files changed, 111 insertions(+), 3 deletions(-)
 
 diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
-index 4fe3250..e41acb4 100644
+index 4fe3250..4da9757 100644
 --- a/docs/CURRENT-STATE.md
 +++ b/docs/CURRENT-STATE.md
-@@ -8176,3 +8176,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -8176,3 +8176,26 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  ### COORD addendum, 2026-12-06 04:36 AEDT (database clock): s1663 live, UQ intakes on, s1659 record
  - s1663 (validator v9, C82) is live (head 20261213102500). UQ v5 intakes activated (D56): 492 of 498 admitted rows (98.8%), sample 10/10. UQ fees wait on the duration-aware compare.
  - Record committed here: s1659, the host list and bound links (S2-Build, Pilot #1986). Capture, discovery crawl and site map read security.provider_hosts_v1, so CQU's content hub is accepted. A run's plan takes each linked course's bound address, and the gate reports unplanned courses by reason. Rehearsal: Monash 387 of 485 (0.80); 80 stale links (off-host or outside the pattern) go to relinking under C53, and 81 courses have no link at all.
 +
++<<<<<<< HEAD
++### S2-Dev-C record, 6 Dec 2026 05:20 AEDT, database clock (s1664; COORD-20261206-201)
++
++- **Release (ready to merge, ruling C35):** Pilot #1988 (head `613951b6`), migration `20261213103500` (md5 95f29ab1). Rehearsal 47552483257 passed and was rolled back. Rolled-back integration test 47552477960 passed (`supabase/tests/s1664_validator_oldest_superseded.sql`, md5 b8f2fc0e). Branch `s2/devc-s1664-batch-oldest-superseded`.
++- **What changes (write validator v10):**
++  - (a) Each batch takes `validator.batch_oldest_share` (new setting, default 0.5, G2) of its receipts from the oldest unjudged within the lookback and the rest from the newest, worked through in turn. Older receipts are no longer starved by new ones (5 Dec: 12,969 receipts against about 480 read-backs an hour).
++  - (b) A value write is `cannot_validate` with reason `superseded_by_newer_write` (the newer receipt named; missing `newer_receipt_valid`) when the newest later pilot write receipt on the same row carries every differing field with the row's current value and is not invalid. It becomes `superseded_by_newer_valid` once that receipt is valid; otherwise it stays invalid.
++  - No outcome state is added: an applied migration may not drop the check constraint.
++  - Live: 105 value_differs invalids (FI course_url_set 54, course_link_update 36; S2 scholarship value sets 15) each have such a newer receipt. The 6 scholarship machine_check_failed stay invalid (ISSUES for S4-SCH).
++- **Validator state:** v9 (s1663) has been live since 04:35, with qualification 17 (41/41). `validator_jobs.runs_per_tick` was raised to 6 (event 98516). s1664 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1664-validator-v10-oldest-superseded-contract` (6 tests).
++
++**COORD addendum (2026-12-06 05:27 AEDT), s1664:** recorded before Pilot #1988 merges (C35). Validator v10: each batch takes `validator.batch_oldest_share` (0.5) from the oldest unjudged receipts; a value write overwritten by a newer pilot write on the same row is `cannot_validate / superseded_by_newer_write`, turning `superseded_by_newer_valid` once that write is valid. No new outcome state (that would need a constraint drop by paste file). Migration version is taken at rebase above main; S2-Build s1670 (#1987) renumbers above it. Daily-cycle burst stall cause found (clean cohort members never settle; COORD-202); fix in s1671. D60 recorded (one reader build, automatic requalify before the switch).
++=======
 +### S2-Build record, 6 Dec 2026 05:01 AEDT, database clock (s1659 live; s1670 duration fees, pattern pages, page_label)
 +
 +- **s1659 live:** #1986 merged; `ondemand_page_capture_v1` a19c81aa, `ondemand_discovery_crawl_v2` b5e693e2, `ondemand_site_map_v2` c19128cc, `university_run_start_v1` 938f7cee, `university_run_plan_gate_v1` a9ff0d97 (as rehearsed).
 +- **Daily cycle bursts (COORD-200):** not stuck. No dirty completeness keys; every pending key of 0d5672d5 (870) and 154ae8fe (763) is ready (applicable, no 2027 value read), so none can deliver; they hand over at max_until 07:15.
-+- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `d7c84f4`), migration `20261213103500` (md5 14603fd1). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
++- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `ce688a7`), migration `20261213104000` (md5 14603fd1; renumbered above DEVC s1664). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
 +- **Needs a reader container build (COORD decision; D53 requalification):** year_context url with a title naming the same year (C83), site_page (C79), empty table cells (FIB-028).
 +- **Rehearsal (rolled back) 47551120659:** 4 of 4. **Spec:** `cf-247-s1670-duration-fees-pattern-pages-contract` (4 tests; fixture `tests/fixtures/s1670/`).
++>>>>>>> 98f9b7e (s1670: duration fees, pattern pages, page_label (record, register, design); s1659 live)
 diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
-index 64397e7..199be9d 100644
+index 64397e7..a0e89fa 100644
 --- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
 +++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
-@@ -555,6 +555,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 6 Dec 2026 05:20 AEDT (database clock), S2-Dev-C: s1663 live (validator v9; qualification 17). s1664 (validator v10: batch takes the oldest share so nothing starves; overwritten writes are superseded_by_newer_write) tested and rehearsed (md5 95f29ab1). Pilot #1988 is ready.
+ - 6 Dec 2026 04:15 AEDT (database clock), S2-Dev-C: s1663 (validator v9, C82: follow-up receipts judged for delivery against the write they cite; closes 160 English follow-ups) tested and rehearsed (md5 69339139). Pilot #1985 is ready.
+ - 6 Dec 2026 02:00 AEDT (database clock), S2-Dev-C: s1661 live (validator v8; qualification 15, 41/41). s1662 (validator recheck reads back and reconciles; it found recheck runs counting deferred receipts as validated) tested and rehearsed (md5 41eda7ab). Pilot #1981 is ready.
+ - 6 Dec 2026 01:30 AEDT (database clock), S2-Dev-C: s1660 live (validator v7; qualification 11, 39/39; 66 AER rows valid on quote_on_stored_page). s1661 (validator v8: corrected receipts judged with their correction; source from the row written) tested and rehearsed (md5 9af4d54b, migration 20261213099700 after s1653). Pilot #1978 is ready. Adelaide v7 under C75: intakes 339/351 (96.6%) pass; fees held on 9 basis rows (BUILD item 1).
+@@ -555,6 +556,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
  - 6 Dec 2026 03:08 AEDT (database clock), S2-Build: s1656 live; s1657 run map depth (all hosts, course area, own code, plan gate), Pilot #1983; next s1658 english compare and entry module, then site_page year context, empty table cells, fetch once.
  - 6 Dec 2026 03:46 AEDT (database clock), S2-Build: s1657 live (Monash plan 290 of 503); s1658 sample-only intakes (C81), HTML-only qualification pages, coverage cap, run supersede, Pilot #1984; next s1659 english compare and entry module (release range s1653–s1659 then used up).
  - 6 Dec 2026 04:24 AEDT (database clock), S2-Build: s1658 live; s1659 host list in capture, crawl and map; bound links in the plan (Monash 0.80), Pilot #1986; next s1670 duration-aware fees and year_context sources (site_page, url with title, page_label), then english compare and entry module.
@@ -45,32 +78,46 @@ index 64397e7..199be9d 100644
  - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
  - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
 diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
-index 440a9f5..fa2cae5 100644
+index 440a9f5..5d4d976 100644
 --- a/docs/platform/TEST-REGISTER.md
 +++ b/docs/platform/TEST-REGISTER.md
-@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+@@ -5,11 +5,19 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
  | Category | Specs | Tests | Local suite | Deployed track |
  |---|---|---|---|---|
  | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
 -| Regression guards (one decision or change each) | 1358 | 5962 | 5957 | 5 |
-+| Regression guards (one decision or change each) | 1359 | 5966 | 5961 | 5 |
++<<<<<<< HEAD
++| Regression guards (one decision or change each) | 1359 | 5968 | 5963 | 5 |
  | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
 -| **Total** | **1414** | **6130** | **5995** | **135** |
-+| **Total** | **1415** | **6134** | **5999** | **135** |
++| **Total** | **1415** | **6136** | **6001** | **135** |
  
 -Local suite (`--grep-invert @deployed`): 5995 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6001 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++=======
++| Regression guards (one decision or change each) | 1359 | 5966 | 5961 | 5 |
++| Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
++| **Total** | **1415** | **6134** | **5999** | **135** |
++
 +Local suite (`--grep-invert @deployed`): 5999 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++>>>>>>> 98f9b7e (s1670: duration fees, pattern pages, page_label (record, register, design); s1659 live)
  
  | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
  |---|---|---|---|---|---|---|---|
-@@ -782,6 +782,7 @@ Local suite (`--grep-invert @deployed`): 5995 tests, one run each (desktop; phon
+@@ -782,11 +790,13 @@ Local suite (`--grep-invert @deployed`): 5995 tests, one run each (desktop; phon
  | cf-247-s1657-run-map-depth-contract | regression | CF-247 s1657 (COORD-20261206-194): a university run maps every host of the university (website and approved extra domains, security.ondemand_site_map_v2) and the website's course area from the active mapping; the plan matches a course by its code, the university's own code learned from its bound page address, or its exact title slug, inside the mapping's course-page pattern; the run is planned only when its plan holds course pages for university_run.min_plan_coverage of the linked courses (security.university_run_plan_gate_v1) | 4 / 0 | desktop | no | 08492c6 2026-12-06 | not run |
  | cf-247-s1658-sample-only-and-fixes-contract | regression | CF-247 s1658 (COORD-20261206-196; ruling C81): qualify_v2 baseline 'sample_only' judges first-write intakes on a checked sample (mapping.qualify_sample_pages pages; every row ok or ok_calendar; pages with rows at least mapping.activate_min_coverage), read by the service; mapping_qualify_pages_v1 lists stored HTML only; coverage never exceeds 1; a new university run supersedes an open run that fetched nothing | 4 / 0 | desktop | no | 44226be 2026-12-06 | not run |
  | cf-247-s1659-hosts-and-bound-links-contract | regression | CF-247 s1659 (COORD-20261206-197 fault, -198; D58): page capture, discovery crawl and site map test the host against security.provider_hosts_v1 (website, host aliases, approved extra domains) with the subdomain rule, so an added host is accepted (read-back); a run's plan includes each linked course's own bound address on the provider's hosts and inside the mapping pattern; the plan gate reports the remainder by reason | 4 / 0 | desktop | no | 2a1f8b5 2026-12-06 | not run |
-+| cf-247-s1670-duration-fees-pattern-pages-contract | regression | CF-247 s1670 (COORD-199, -201; C44, C77, C81, C84): qualify_v2 takes the course duration from the page's course (not evidence entity_id) so sub-year totals and annual rates agree by duration; sample_only reads on-demand captures that name the provider; security.mapping_qualify_pages_v2 lists stored HTML pages fitting a version's url_pattern and view; the mapping checker accepts year_context page_label with its quoted label | 4 / 0 | desktop | no | d7c84f4 2026-12-06 | not run |
++| cf-247-s1670-duration-fees-pattern-pages-contract | regression | CF-247 s1670 (COORD-199, -201; C44, C77, C81, C84): qualify_v2 takes the course duration from the page's course (not evidence entity_id) so sub-year totals and annual rates agree by duration; sample_only reads on-demand captures that name the provider; security.mapping_qualify_pages_v2 lists stored HTML pages fitting a version's url_pattern and view; the mapping checker accepts year_context page_label with its quoted label | 4 / 0 | desktop | no | ce688a7 2026-12-06 | not run |
  | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
  | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
  | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+ | cf-247-s1662-validator-recheck-readback-contract | regression | CF-247 s1662 (validator lane; C58, R4): a recheck run calls the validator with the read-back allowed while validator.consumer_readbacks_per_run lasts, counts a deferred answer as deferred (not validated) and reports it, so it reconciles; changed only by exact replacements of the live s1621 run_v1; recover unchanged and never scheduled; the validator md5 is untouched; switches unchanged | 4 / 0 | desktop | no | ad8484d1 2026-12-06 | not run |
+ | cf-247-s1663-validator-v9-followup-rebuilt-contract | regression | CF-247 s1663 (ruling C82; C70 a; C58): write validator v9: for the no-revision delivery proof, a receipt that cites original_write_event, follow_up_of or corrects_event is judged for stored_rebuilt against the latest earlier write it cites (recorded in checks.rebuilt_against), a receipt citing none against its own time; both consumers must still show the row; changed only by exact replacements of the live s1661 definitions; switches unchanged | 4 / 0 | desktop | no | 398520a9 2026-12-06 | not run |
++| cf-247-s1664-validator-v10-oldest-superseded-contract | regression | CF-247 s1664 (COORD-20261206-201; C58; G2): write validator v10: each batch takes validator.batch_oldest_share of its receipts from the oldest unjudged within the lookback and the rest from the newest, worked in turn, so nothing starves; a value write a newer non-invalid receipted write on the same row overwrote in every differing field is cannot_validate superseded_by_newer_write naming that receipt, otherwise invalid; no outcome state added (no constraint dropped); changed only by exact replacements of the live definitions; switches unchanged | 6 / 0 | desktop | no | 613951b6 2026-12-06 | not run |
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+ | cf-247-s168-aer-course-batch-4-contract | regression | CF-247 AER course-level programme batch 4 (Platform Admin mandate 29 Oct 2026 12:23 B3): one course batch through the programme, the credit-floor refusal inside the function recorded and not retried; logged; nothing read again, approved, admitted, dropped or deleted | 1 / 0 | desktop | no | #742 2026-10-29 | not run |
+ | cf-247-s169-aer-reread-newest-copy-contract | regression | CF-247 decision W28 (29 Oct 2026): Read again re-queues only the run on the newest stored copy of a source; runs on older copies keep their history and their still-pending Layer 4 item is superseded with existing statuses; md5-guarded edit of security.aer_reread_v1; no new status; nothing dropped or deleted | 4 / 0 | desktop | no | #744 2026-10-29 | not run |
 diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
 index 1d1cdc4..ee364a5 100644
 --- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
@@ -84,53 +131,98 @@ index 1d1cdc4..ee364a5 100644
 +
 +- `uni_adapter_mapping_qualify_v2` carries each page's course for the duration-aware fee compare; sample_only reads on-demand captures; `security.mapping_qualify_pages_v2` gives a new view's qualification pages; the mapping checker accepts year_context page_label (C84). Spec `cf-247-s1670-duration-fees-pattern-pages-contract`.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-index 9807adb..0b862a7 100644
+index 9807adb..9270019 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-@@ -2360,3 +2360,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -2360,3 +2360,26 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  ### COORD addendum, 2026-12-06 04:36 AEDT (database clock): s1663 live, UQ intakes on, s1659 record
  - s1663 (validator v9, C82) is live (head 20261213102500). UQ v5 intakes activated (D56): 492 of 498 admitted rows (98.8%), sample 10/10. UQ fees wait on the duration-aware compare.
  - Record committed here: s1659, the host list and bound links (S2-Build, Pilot #1986). Capture, discovery crawl and site map read security.provider_hosts_v1, so CQU's content hub is accepted. A run's plan takes each linked course's bound address, and the gate reports unplanned courses by reason. Rehearsal: Monash 387 of 485 (0.80); 80 stale links (off-host or outside the pattern) go to relinking under C53, and 81 courses have no link at all.
 +
++<<<<<<< HEAD
++### S2-Dev-C record, 6 Dec 2026 05:20 AEDT, database clock (s1664; COORD-20261206-201)
++
++- **Release (ready to merge, ruling C35):** Pilot #1988 (head `613951b6`), migration `20261213103500` (md5 95f29ab1). Rehearsal 47552483257 passed and was rolled back. Rolled-back integration test 47552477960 passed (`supabase/tests/s1664_validator_oldest_superseded.sql`, md5 b8f2fc0e). Branch `s2/devc-s1664-batch-oldest-superseded`.
++- **What changes (write validator v10):**
++  - (a) Each batch takes `validator.batch_oldest_share` (new setting, default 0.5, G2) of its receipts from the oldest unjudged within the lookback and the rest from the newest, worked through in turn. Older receipts are no longer starved by new ones (5 Dec: 12,969 receipts against about 480 read-backs an hour).
++  - (b) A value write is `cannot_validate` with reason `superseded_by_newer_write` (the newer receipt named; missing `newer_receipt_valid`) when the newest later pilot write receipt on the same row carries every differing field with the row's current value and is not invalid. It becomes `superseded_by_newer_valid` once that receipt is valid; otherwise it stays invalid.
++  - No outcome state is added: an applied migration may not drop the check constraint.
++  - Live: 105 value_differs invalids (FI course_url_set 54, course_link_update 36; S2 scholarship value sets 15) each have such a newer receipt. The 6 scholarship machine_check_failed stay invalid (ISSUES for S4-SCH).
++- **Validator state:** v9 (s1663) has been live since 04:35, with qualification 17 (41/41). `validator_jobs.runs_per_tick` was raised to 6 (event 98516). s1664 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1664-validator-v10-oldest-superseded-contract` (6 tests).
++
++**COORD addendum (2026-12-06 05:27 AEDT), s1664:** recorded before Pilot #1988 merges (C35). Validator v10: each batch takes `validator.batch_oldest_share` (0.5) from the oldest unjudged receipts; a value write overwritten by a newer pilot write on the same row is `cannot_validate / superseded_by_newer_write`, turning `superseded_by_newer_valid` once that write is valid. No new outcome state (that would need a constraint drop by paste file). Migration version is taken at rebase above main; S2-Build s1670 (#1987) renumbers above it. Daily-cycle burst stall cause found (clean cohort members never settle; COORD-202); fix in s1671. D60 recorded (one reader build, automatic requalify before the switch).
++=======
 +### S2-Build record, 6 Dec 2026 05:01 AEDT, database clock (s1659 live; s1670 duration fees, pattern pages, page_label)
 +
 +- **s1659 live:** #1986 merged; `ondemand_page_capture_v1` a19c81aa, `ondemand_discovery_crawl_v2` b5e693e2, `ondemand_site_map_v2` c19128cc, `university_run_start_v1` 938f7cee, `university_run_plan_gate_v1` a9ff0d97 (as rehearsed).
 +- **Daily cycle bursts (COORD-200):** not stuck. No dirty completeness keys; every pending key of 0d5672d5 (870) and 154ae8fe (763) is ready (applicable, no 2027 value read), so none can deliver; they hand over at max_until 07:15.
-+- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `d7c84f4`), migration `20261213103500` (md5 14603fd1). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
++- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `ce688a7`), migration `20261213104000` (md5 14603fd1; renumbered above DEVC s1664). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
 +- **Needs a reader container build (COORD decision; D53 requalification):** year_context url with a title naming the same year (C83), site_page (C79), empty table cells (FIB-028).
 +- **Rehearsal (rolled back) 47551120659:** 4 of 4. **Spec:** `cf-247-s1670-duration-fees-pattern-pages-contract` (4 tests; fixture `tests/fixtures/s1670/`).
++>>>>>>> 98f9b7e (s1670: duration fees, pattern pages, page_label (record, register, design); s1659 live)
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-index 9807adb..0b862a7 100644
+index 9807adb..9270019 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-@@ -2360,3 +2360,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -2360,3 +2360,26 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  ### COORD addendum, 2026-12-06 04:36 AEDT (database clock): s1663 live, UQ intakes on, s1659 record
  - s1663 (validator v9, C82) is live (head 20261213102500). UQ v5 intakes activated (D56): 492 of 498 admitted rows (98.8%), sample 10/10. UQ fees wait on the duration-aware compare.
  - Record committed here: s1659, the host list and bound links (S2-Build, Pilot #1986). Capture, discovery crawl and site map read security.provider_hosts_v1, so CQU's content hub is accepted. A run's plan takes each linked course's bound address, and the gate reports unplanned courses by reason. Rehearsal: Monash 387 of 485 (0.80); 80 stale links (off-host or outside the pattern) go to relinking under C53, and 81 courses have no link at all.
 +
++<<<<<<< HEAD
++### S2-Dev-C record, 6 Dec 2026 05:20 AEDT, database clock (s1664; COORD-20261206-201)
++
++- **Release (ready to merge, ruling C35):** Pilot #1988 (head `613951b6`), migration `20261213103500` (md5 95f29ab1). Rehearsal 47552483257 passed and was rolled back. Rolled-back integration test 47552477960 passed (`supabase/tests/s1664_validator_oldest_superseded.sql`, md5 b8f2fc0e). Branch `s2/devc-s1664-batch-oldest-superseded`.
++- **What changes (write validator v10):**
++  - (a) Each batch takes `validator.batch_oldest_share` (new setting, default 0.5, G2) of its receipts from the oldest unjudged within the lookback and the rest from the newest, worked through in turn. Older receipts are no longer starved by new ones (5 Dec: 12,969 receipts against about 480 read-backs an hour).
++  - (b) A value write is `cannot_validate` with reason `superseded_by_newer_write` (the newer receipt named; missing `newer_receipt_valid`) when the newest later pilot write receipt on the same row carries every differing field with the row's current value and is not invalid. It becomes `superseded_by_newer_valid` once that receipt is valid; otherwise it stays invalid.
++  - No outcome state is added: an applied migration may not drop the check constraint.
++  - Live: 105 value_differs invalids (FI course_url_set 54, course_link_update 36; S2 scholarship value sets 15) each have such a newer receipt. The 6 scholarship machine_check_failed stay invalid (ISSUES for S4-SCH).
++- **Validator state:** v9 (s1663) has been live since 04:35, with qualification 17 (41/41). `validator_jobs.runs_per_tick` was raised to 6 (event 98516). s1664 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1664-validator-v10-oldest-superseded-contract` (6 tests).
++
++**COORD addendum (2026-12-06 05:27 AEDT), s1664:** recorded before Pilot #1988 merges (C35). Validator v10: each batch takes `validator.batch_oldest_share` (0.5) from the oldest unjudged receipts; a value write overwritten by a newer pilot write on the same row is `cannot_validate / superseded_by_newer_write`, turning `superseded_by_newer_valid` once that write is valid. No new outcome state (that would need a constraint drop by paste file). Migration version is taken at rebase above main; S2-Build s1670 (#1987) renumbers above it. Daily-cycle burst stall cause found (clean cohort members never settle; COORD-202); fix in s1671. D60 recorded (one reader build, automatic requalify before the switch).
++=======
 +### S2-Build record, 6 Dec 2026 05:01 AEDT, database clock (s1659 live; s1670 duration fees, pattern pages, page_label)
 +
 +- **s1659 live:** #1986 merged; `ondemand_page_capture_v1` a19c81aa, `ondemand_discovery_crawl_v2` b5e693e2, `ondemand_site_map_v2` c19128cc, `university_run_start_v1` 938f7cee, `university_run_plan_gate_v1` a9ff0d97 (as rehearsed).
 +- **Daily cycle bursts (COORD-200):** not stuck. No dirty completeness keys; every pending key of 0d5672d5 (870) and 154ae8fe (763) is ready (applicable, no 2027 value read), so none can deliver; they hand over at max_until 07:15.
-+- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `d7c84f4`), migration `20261213103500` (md5 14603fd1). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
++- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `ce688a7`), migration `20261213104000` (md5 14603fd1; renumbered above DEVC s1664). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
 +- **Needs a reader container build (COORD decision; D53 requalification):** year_context url with a title naming the same year (C83), site_page (C79), empty table cells (FIB-028).
 +- **Rehearsal (rolled back) 47551120659:** 4 of 4. **Spec:** `cf-247-s1670-duration-fees-pattern-pages-contract` (4 tests; fixture `tests/fixtures/s1670/`).
++>>>>>>> 98f9b7e (s1670: duration fees, pattern pages, page_label (record, register, design); s1659 live)
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-index 9807adb..0b862a7 100644
+index 9807adb..9270019 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-@@ -2360,3 +2360,11 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+@@ -2360,3 +2360,26 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
  ### COORD addendum, 2026-12-06 04:36 AEDT (database clock): s1663 live, UQ intakes on, s1659 record
  - s1663 (validator v9, C82) is live (head 20261213102500). UQ v5 intakes activated (D56): 492 of 498 admitted rows (98.8%), sample 10/10. UQ fees wait on the duration-aware compare.
  - Record committed here: s1659, the host list and bound links (S2-Build, Pilot #1986). Capture, discovery crawl and site map read security.provider_hosts_v1, so CQU's content hub is accepted. A run's plan takes each linked course's bound address, and the gate reports unplanned courses by reason. Rehearsal: Monash 387 of 485 (0.80); 80 stale links (off-host or outside the pattern) go to relinking under C53, and 81 courses have no link at all.
 +
++<<<<<<< HEAD
++### S2-Dev-C record, 6 Dec 2026 05:20 AEDT, database clock (s1664; COORD-20261206-201)
++
++- **Release (ready to merge, ruling C35):** Pilot #1988 (head `613951b6`), migration `20261213103500` (md5 95f29ab1). Rehearsal 47552483257 passed and was rolled back. Rolled-back integration test 47552477960 passed (`supabase/tests/s1664_validator_oldest_superseded.sql`, md5 b8f2fc0e). Branch `s2/devc-s1664-batch-oldest-superseded`.
++- **What changes (write validator v10):**
++  - (a) Each batch takes `validator.batch_oldest_share` (new setting, default 0.5, G2) of its receipts from the oldest unjudged within the lookback and the rest from the newest, worked through in turn. Older receipts are no longer starved by new ones (5 Dec: 12,969 receipts against about 480 read-backs an hour).
++  - (b) A value write is `cannot_validate` with reason `superseded_by_newer_write` (the newer receipt named; missing `newer_receipt_valid`) when the newest later pilot write receipt on the same row carries every differing field with the row's current value and is not invalid. It becomes `superseded_by_newer_valid` once that receipt is valid; otherwise it stays invalid.
++  - No outcome state is added: an applied migration may not drop the check constraint.
++  - Live: 105 value_differs invalids (FI course_url_set 54, course_link_update 36; S2 scholarship value sets 15) each have such a newer receipt. The 6 scholarship machine_check_failed stay invalid (ISSUES for S4-SCH).
++- **Validator state:** v9 (s1663) has been live since 04:35, with qualification 17 (41/41). `validator_jobs.runs_per_tick` was raised to 6 (event 98516). s1664 changes the md5, so the standing jobs pause (R5) until the post-deploy qualification run passes. Write switches stay 0.
++- **Test:** `cf-247-s1664-validator-v10-oldest-superseded-contract` (6 tests).
++
++**COORD addendum (2026-12-06 05:27 AEDT), s1664:** recorded before Pilot #1988 merges (C35). Validator v10: each batch takes `validator.batch_oldest_share` (0.5) from the oldest unjudged receipts; a value write overwritten by a newer pilot write on the same row is `cannot_validate / superseded_by_newer_write`, turning `superseded_by_newer_valid` once that write is valid. No new outcome state (that would need a constraint drop by paste file). Migration version is taken at rebase above main; S2-Build s1670 (#1987) renumbers above it. Daily-cycle burst stall cause found (clean cohort members never settle; COORD-202); fix in s1671. D60 recorded (one reader build, automatic requalify before the switch).
++=======
 +### S2-Build record, 6 Dec 2026 05:01 AEDT, database clock (s1659 live; s1670 duration fees, pattern pages, page_label)
 +
 +- **s1659 live:** #1986 merged; `ondemand_page_capture_v1` a19c81aa, `ondemand_discovery_crawl_v2` b5e693e2, `ondemand_site_map_v2` c19128cc, `university_run_start_v1` 938f7cee, `university_run_plan_gate_v1` a9ff0d97 (as rehearsed).
 +- **Daily cycle bursts (COORD-200):** not stuck. No dirty completeness keys; every pending key of 0d5672d5 (870) and 154ae8fe (763) is ready (applicable, no 2027 value read), so none can deliver; they hand over at max_until 07:15.
-+- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `d7c84f4`), migration `20261213103500` (md5 14603fd1). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
++- **s1670 (ready to merge on green, ruling C35; COORD-199, -201):** Pilot #1987 (head `ce688a7`), migration `20261213104000` (md5 14603fd1; renumbered above DEVC s1664). `uni_adapter_mapping_qualify_v2` takes the course duration from the page's course (evidence entity_id is null or the provider), so sub-year totals and annual rates agree by duration (UQ v5 290/290, 37 by duration); sample_only reads on-demand captures naming the provider; new `security.mapping_qualify_pages_v2` (stored HTML fitting a version's url_pattern and view); the mapping checker accepts year_context page_label with its quoted label (C84; the reader reads it from the page text on build 8a2ea87ea80b).
 +- **Needs a reader container build (COORD decision; D53 requalification):** year_context url with a title naming the same year (C83), site_page (C79), empty table cells (FIB-028).
 +- **Rehearsal (rolled back) 47551120659:** 4 of 4. **Spec:** `cf-247-s1670-duration-fees-pattern-pages-contract` (4 tests; fixture `tests/fixtures/s1670/`).
++>>>>>>> 98f9b7e (s1670: duration fees, pattern pages, page_label (record, register, design); s1659 live)
 -- 
 2.43.0
 
