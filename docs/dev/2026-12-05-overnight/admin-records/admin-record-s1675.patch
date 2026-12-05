@@ -1,0 +1,128 @@
+From 829902bc6fc3dce671c33bba6c932d6f07ad26df Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 07:32:14 +1100
+Subject: [PATCH] s1675: shared addresses, redirects, sample size (record,
+ register, design)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ docs/CURRENT-STATE.md                                      | 6 ++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 1 +
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md           | 4 ++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 6 ++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 6 ++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 6 ++++++
+ 7 files changed, 33 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 47e544b..a419f80 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8257,3 +8257,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **D60 bundle (next):** C83 url+title, C79 site_page, FIB-028 empty cells, and FIB-037 page_text_v1 keeping links on any provider host; all are reader container changes.
+ 
+ **COORD addendum (2026-12-06 07:12 AEDT), s1673:** recorded before Pilot #1993 merges (migration 20261213106500, edge ondemand-crawl v1.4.0) (C35). s1672 and s1666 are live (head 20261213106000). `validator_jobs.runs_per_tick` is at 6 behind the 75 s tick budget (event 98907), and the batch ticks succeed. Newcastle v4 intakes were activated through the D56 service path (sample_only C81, 39 of 39 rows, coverage 230 of 231). Provider-host links in page_text_v1 go with the D60 reader build (s1674). Register totals 1421 / 6158 / 6023.
++
++### S2-Build record, 6 Dec 2026 07:31 AEDT, database clock (s1675 shared addresses, redirects, sample size)
++
++- **s1675 (ready to merge on green after #1993, ruling C35; COORD-208, -209; ENG-012):** Pilot #1994 (head `ec5b584`), migration `20261213107000` (md5 31cc32a9), edge `ondemand-crawl` v1.5.0 (md5 150a95e9). The run gate counts a course planned when its own bound address is in the plan (shared addresses); a page capture follows a redirect to an https address on the provider's hosts (new column `ondemand_crawls.redirected_to`, `public.svc_ondemand_crawl_redirect_v1`; stored at the final address) and otherwise refuses `REDIRECTED: <target>`; a sample_only pass on fewer pages than min(`mapping.qualify_sample_pages`, the pattern's listed pages) says sample_too_small.
++- **Rehearsal (rolled back) 47565672038:** 5 of 5. Monash gate 393 of 431 = 0.912, passed (26 off-host and 12 outside the pattern left for FI's relinks; 129 on the lifecycle list); CSU on-host redirect recorded and stored; sample_too_small at 6 of 20 pages.
++- **Spec:** `cf-247-s1675-shared-redirect-sample-contract` (3 tests; fixture `tests/fixtures/s1675/`); s1614 and s1673 specs' redirect and version checks updated (guards unchanged).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 6cbfdac..14cf3fa 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -562,6 +562,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ - 6 Dec 2026 05:40 AEDT (database clock), S2-Build: s1671 burst settle (admitted cycle bursts end drained), Pilot #1989, after s1670; next D60 reader build (s1672), the gate lifecycle exclusion, sample_only block-aware coverage.
+ - 6 Dec 2026 06:18 AEDT (database clock), S2-Build: s1670, s1671 live; s1672 requalification kept per module, Layer 1 lifecycle list in the gate, intake block coverage, refusal reason, Pilot #1991; next page_scripts route, then D60 reader build, then english compare and entry module.
+ - 6 Dec 2026 06:54 AEDT (database clock), S2-Build: s1672 live; s1673 page_scripts (storage only) and lifecycle withdrawal, Pilot #1993; next D60 reader build (C83, C79, FIB-028, FIB-037 provider-host links) with the requalify-and-switch job, then english compare and entry module.
++- 6 Dec 2026 07:31 AEDT (database clock), S2-Build: s1675 shared addresses (Monash gate 0.91), redirects on own hosts, sample size, Pilot #1994 after s1673; next D60 reader build (s1674).
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1622 (service identities behind C25, rulings C45 and D43; hashed-token capabilities, C25 gate in the service entry, shipped off with no token and no grant) built and rehearsed with s1620 and s1621 (migration md5 7d68a181, self-test 24/24), Pilot #1946 held for this record (C35), after #1943 and #1944.
+ - 5 Dec 2026 06:55 AEDT (database clock), S2-Dev-B: s1621 (validator recovery and qualification harness; R1 to R5, 23 rolled-back fixture cases, rolled-back concurrency tests; qualification bound to the validator build and settings, C45) built and rehearsed with s1620 (migration md5 6359be51), Pilot #1944 held for this record (C35), after #1943.
+ - 5 Dec 2026 06:05 AEDT (database clock), S2-Dev-B: s1620 (validator outcomes for pilot write receipts; five states, append-only, read-only validation; routes on the stable action code) built and rehearsed on 2,571 receipts (migration md5 ff5b2ef6), Pilot #1943 held for this record (C35), for 077000 and 078000, and for the plan §2/§3 check.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index f1e8850..e232863 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1365 | 5990 | 5985 | 5 |
++| Regression guards (one decision or change each) | 1366 | 5993 | 5988 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1421** | **6158** | **6023** | **135** |
++| **Total** | **1422** | **6161** | **6026** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6023 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6026 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -788,6 +788,7 @@ Local suite (`--grep-invert @deployed`): 6023 tests, one run each (desktop; phon
+ | cf-247-s1671-burst-settle-clean-contract | regression | CF-247 s1671 (COORD-20261206-202 (1)): once a controller cycle is admitted, security.mdg_cycle_step_v1 hands over each burst member still pending whose completeness row is clean and evaluated since its start (counted unchanged or ready in settled_clean), so the bursts end drained instead of waiting for max_until | 3 / 0 | desktop | no | 77d769f 2026-12-06 | not run |
+ | cf-247-s1672-requal-lifecycle-block-refusal-contract | regression | CF-247 s1672 (COORD-204, -205; C86): a requalified (already qualified or active) mapping version keeps each passing module in pipeline.mapping_module_qualifications and the activation service reads the newest; the run gate leaves out courses on the Layer 1 lifecycle list (security.layer1_course_lifecycle_list_v1) and reports them, and the Layer 1 read carries the list; sample_only coverage counts pages matching intake_block_re; a refused capture always names its reason | 4 / 0 | desktop | no | 2e4a8a8 2026-12-06 | not run |
+ | cf-247-s1673-page-scripts-withdrawn-contract | regression | CF-247 s1673 (AER-049; COORD-204, -206; C86, D58): security.page_scripts_read_v1 asks edge ondemand-crawl (action scripts) to list a stored page's script src values and inline-script URL strings from storage with no fetch, kept in pipeline.page_script_reads with the sha256 check; a proposer's course_lifecycle_proposal_withdrawn closes a lifecycle proposal | 4 / 0 | desktop | no | 84d9f8f 2026-12-06 | not run |
++| cf-247-s1675-shared-redirect-sample-contract | regression | CF-247 s1675 (COORD-208, -209; ENG-012): the run gate counts a shared bound address for every course bound to it; a page capture follows a redirect to an https address on the provider's hosts (recorded in ondemand_crawls.redirected_to, stored at the final address) and otherwise names the target; a sample_only pass needs at least the smaller of mapping.qualify_sample_pages and the pattern's listed pages (sample_too_small) | 3 / 0 | desktop | no | ec5b584 2026-12-06 | not run |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+index 2596abe..41529ec 100644
+--- a/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
++++ b/docs/platform/ondemand/ONDEMAND-ENGINE-DESIGN.md
+@@ -657,3 +657,7 @@ After s1631, no PR is ever raised to change a switch, a limit or a route.
+ ## 68. page_scripts; lifecycle withdrawal (s1673, 6 Dec 2026; D58, C86)
+ 
+ - `security.page_scripts_read_v1` lists a stored page's script src values and inline-script URL strings through edge `ondemand-crawl` action scripts (storage only, no fetch), kept in `pipeline.page_script_reads`; `course_lifecycle_proposal_withdrawn` closes a lifecycle proposal. Spec `cf-247-s1673-page-scripts-withdrawn-contract`.
++
++## 69. Shared addresses; redirects on own hosts; sample size (s1675, 6 Dec 2026)
++
++- The run gate counts a shared bound address for every course bound to it; page capture follows a redirect to an https address on the provider's hosts and otherwise names the target; a sample_only pass needs enough pages. Spec `cf-247-s1675-shared-redirect-sample-contract`.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 9cca241..230102a 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2441,3 +2441,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **D60 bundle (next):** C83 url+title, C79 site_page, FIB-028 empty cells, and FIB-037 page_text_v1 keeping links on any provider host; all are reader container changes.
+ 
+ **COORD addendum (2026-12-06 07:12 AEDT), s1673:** recorded before Pilot #1993 merges (migration 20261213106500, edge ondemand-crawl v1.4.0) (C35). s1672 and s1666 are live (head 20261213106000). `validator_jobs.runs_per_tick` is at 6 behind the 75 s tick budget (event 98907), and the batch ticks succeed. Newcastle v4 intakes were activated through the D56 service path (sample_only C81, 39 of 39 rows, coverage 230 of 231). Provider-host links in page_text_v1 go with the D60 reader build (s1674). Register totals 1421 / 6158 / 6023.
++
++### S2-Build record, 6 Dec 2026 07:31 AEDT, database clock (s1675 shared addresses, redirects, sample size)
++
++- **s1675 (ready to merge on green after #1993, ruling C35; COORD-208, -209; ENG-012):** Pilot #1994 (head `ec5b584`), migration `20261213107000` (md5 31cc32a9), edge `ondemand-crawl` v1.5.0 (md5 150a95e9). The run gate counts a course planned when its own bound address is in the plan (shared addresses); a page capture follows a redirect to an https address on the provider's hosts (new column `ondemand_crawls.redirected_to`, `public.svc_ondemand_crawl_redirect_v1`; stored at the final address) and otherwise refuses `REDIRECTED: <target>`; a sample_only pass on fewer pages than min(`mapping.qualify_sample_pages`, the pattern's listed pages) says sample_too_small.
++- **Rehearsal (rolled back) 47565672038:** 5 of 5. Monash gate 393 of 431 = 0.912, passed (26 off-host and 12 outside the pattern left for FI's relinks; 129 on the lifecycle list); CSU on-host redirect recorded and stored; sample_too_small at 6 of 20 pages.
++- **Spec:** `cf-247-s1675-shared-redirect-sample-contract` (3 tests; fixture `tests/fixtures/s1675/`); s1614 and s1673 specs' redirect and version checks updated (guards unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 9cca241..230102a 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2441,3 +2441,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **D60 bundle (next):** C83 url+title, C79 site_page, FIB-028 empty cells, and FIB-037 page_text_v1 keeping links on any provider host; all are reader container changes.
+ 
+ **COORD addendum (2026-12-06 07:12 AEDT), s1673:** recorded before Pilot #1993 merges (migration 20261213106500, edge ondemand-crawl v1.4.0) (C35). s1672 and s1666 are live (head 20261213106000). `validator_jobs.runs_per_tick` is at 6 behind the 75 s tick budget (event 98907), and the batch ticks succeed. Newcastle v4 intakes were activated through the D56 service path (sample_only C81, 39 of 39 rows, coverage 230 of 231). Provider-host links in page_text_v1 go with the D60 reader build (s1674). Register totals 1421 / 6158 / 6023.
++
++### S2-Build record, 6 Dec 2026 07:31 AEDT, database clock (s1675 shared addresses, redirects, sample size)
++
++- **s1675 (ready to merge on green after #1993, ruling C35; COORD-208, -209; ENG-012):** Pilot #1994 (head `ec5b584`), migration `20261213107000` (md5 31cc32a9), edge `ondemand-crawl` v1.5.0 (md5 150a95e9). The run gate counts a course planned when its own bound address is in the plan (shared addresses); a page capture follows a redirect to an https address on the provider's hosts (new column `ondemand_crawls.redirected_to`, `public.svc_ondemand_crawl_redirect_v1`; stored at the final address) and otherwise refuses `REDIRECTED: <target>`; a sample_only pass on fewer pages than min(`mapping.qualify_sample_pages`, the pattern's listed pages) says sample_too_small.
++- **Rehearsal (rolled back) 47565672038:** 5 of 5. Monash gate 393 of 431 = 0.912, passed (26 off-host and 12 outside the pattern left for FI's relinks; 129 on the lifecycle list); CSU on-host redirect recorded and stored; sample_too_small at 6 of 20 pages.
++- **Spec:** `cf-247-s1675-shared-redirect-sample-contract` (3 tests; fixture `tests/fixtures/s1675/`); s1614 and s1673 specs' redirect and version checks updated (guards unchanged).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 9cca241..230102a 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2441,3 +2441,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - **D60 bundle (next):** C83 url+title, C79 site_page, FIB-028 empty cells, and FIB-037 page_text_v1 keeping links on any provider host; all are reader container changes.
+ 
+ **COORD addendum (2026-12-06 07:12 AEDT), s1673:** recorded before Pilot #1993 merges (migration 20261213106500, edge ondemand-crawl v1.4.0) (C35). s1672 and s1666 are live (head 20261213106000). `validator_jobs.runs_per_tick` is at 6 behind the 75 s tick budget (event 98907), and the batch ticks succeed. Newcastle v4 intakes were activated through the D56 service path (sample_only C81, 39 of 39 rows, coverage 230 of 231). Provider-host links in page_text_v1 go with the D60 reader build (s1674). Register totals 1421 / 6158 / 6023.
++
++### S2-Build record, 6 Dec 2026 07:31 AEDT, database clock (s1675 shared addresses, redirects, sample size)
++
++- **s1675 (ready to merge on green after #1993, ruling C35; COORD-208, -209; ENG-012):** Pilot #1994 (head `ec5b584`), migration `20261213107000` (md5 31cc32a9), edge `ondemand-crawl` v1.5.0 (md5 150a95e9). The run gate counts a course planned when its own bound address is in the plan (shared addresses); a page capture follows a redirect to an https address on the provider's hosts (new column `ondemand_crawls.redirected_to`, `public.svc_ondemand_crawl_redirect_v1`; stored at the final address) and otherwise refuses `REDIRECTED: <target>`; a sample_only pass on fewer pages than min(`mapping.qualify_sample_pages`, the pattern's listed pages) says sample_too_small.
++- **Rehearsal (rolled back) 47565672038:** 5 of 5. Monash gate 393 of 431 = 0.912, passed (26 off-host and 12 outside the pattern left for FI's relinks; 129 on the lifecycle list); CSU on-host redirect recorded and stored; sample_too_small at 6 of 20 pages.
++- **Spec:** `cf-247-s1675-shared-redirect-sample-contract` (3 tests; fixture `tests/fixtures/s1675/`); s1614 and s1673 specs' redirect and version checks updated (guards unchanged).
+-- 
+2.43.0
+
