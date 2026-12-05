@@ -457,3 +457,12 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - The 160 consumer_not_showing are eng_receipt_fix receipts from 12:24Z. Website and Zoho are both "showing" (the stored item equals the live builder), but stored at 11:48 to 11:49Z, before the receipt, so stored_rebuilt is false.
   - They are receipt-only follow-ups ("reversible: none needed (receipt only)"), so no rebuild ever follows them.
   - Rule gap in C70 (a). Proposed options to COORD (DEVC-041); not built.
+
+### Check-in, 04:15 AEDT 6 Dec
+- COORD-196: daily cycle 44517841 running (10 universities); Deakin v8 activated; C81.
+- COORD-197: daily cycle admitted (C23 passed); ruling C82 = option A.
+- COORD-198: Monash plan gate 0.58.
+- Validator health: md5 qualified; batch runs 191 to 199 and recheck runs 194 to 196 done.
+- s1663 (validator v9, C82): stored_rebuilt judged against the latest earlier write the receipt cites. All 160 pass against the latest cited write.
+  - #1985 (head 398520a9, md5 69339139). Test 47546200031 and rehearsal 47546206109 passed.
+  - Record admin-record-s1663.patch (6b58f623) on admin main 681d907.
