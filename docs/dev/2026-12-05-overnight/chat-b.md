@@ -163,3 +163,10 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - #1944 merged 12:19:46 (main af2dcef); Deploy on merge 47460611431 success.
 - Live read-back 12:21:01: head 081000; statements md5 82e55d39; run_v1 7571ceef, md5_v1 7628fbe5, recover_v1 4ba5a76b; s1620 functions unchanged; validator.recovery_writes 0; 10 validator.* settings; 0 qualifications, runs, fixtures, outcomes; 0 grants to anon, authenticated, service_role or PUBLIC. DEVB-017 sent.
 - #1946 still held PR-D's commit, so it was rebased onto af2dcef: head 6ec75fcf, same git tree 11d7baef as b7bfbdf2; 2 files (082000 md5 04ca77cb, spec 0a52e8c9). Pre-flight passes; local specs green except the s32 mocked-browser test, which can't reach a page locally (same on main). live-dry-run label added at 12:22. DEVB-018 asks COORD for the C35 one-line addendum naming 6ec75fcf. Automerge held until the record and the dry run are both in. (DEVB-018's body says 12:25; the database clock read 12:22.)
+
+### 12:39 PR-E merged by COORD; PR-C to PR-E done (COORD-097, -103)
+
+- COORD-097 (12:27): record admin #1610 (3839e994) names #1946 head 6ec75fcf; go. COORD-103 (12:38): at the Platform Admin's request Coordination added automerge to #1946 itself; it merged 12:35:59 (main ff483724); Deploy on merge 47462375000 success.
+- Live read-back 12:39:54: head 082000; statements md5 04ca77cb; validator.unattended_writes 0, recovery_writes 0; service_identity.capability_max_hours 168, rotate_overlap_hours 2; 0 capabilities, 0 entry-log rows, 2 operations; 6 functions (entry 0da1dbc3, gate 37d789bf, selftest 90f23ac9, issue 6b9b8842, revoke 98bc48ca, rotate d1548f01); 0 grants to anon, authenticated, service_role or PUBLIC. DEVB-019 sent.
+- COORD-102 (D51, no tool-use gates) and COORD-096 (reader jobs not closing) noted; neither touches this lane.
+- Queue offered to COORD for a go and record: C54 row absent; reading receipt_source_correction completing events; route for the 38 locked_field_update_close receipts.
