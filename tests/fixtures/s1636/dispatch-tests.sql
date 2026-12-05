@@ -1,4 +1,4 @@
--- CF-247 s1636 executed cases. Runs only inside a rolled-back rehearsal after 20261213084000. Nothing here is kept: the submissions, queue rows, jobs,
+-- CF-247 s1636 executed cases. Runs only inside a rolled-back rehearsal after 20261213085000. Nothing here is kept: the submissions, queue rows, jobs,
 -- claims, settings changes and queued dispatch requests (sent only once committed) all roll back with the transaction.
 create temp table s1636_t (n int, name text, pass boolean, detail jsonb);
 do $t$

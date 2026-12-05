@@ -1,9 +1,9 @@
 // Guards: CF-247 s1636 (COORD-20261205-113, lesson T6): a reader submission is never lost to a busy moment: submit keeps its dispatch in pipeline.reader_dispatch_queue and the catalogued every-minute job reader-dispatch sends it oldest first while reader slots are free (batch and timings are settings); no free slot is answered queued with nothing written; the kill switch makes work wait, not refused; the heartbeat records why it stops a job
-// CF-247 s1636. supabase/migrations/20261213084000_cf247_s1636_reader_dispatch_queue.sql
+// CF-247 s1636. supabase/migrations/20261213085000_cf247_s1636_reader_dispatch_queue.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213084000_cf247_s1636_reader_dispatch_queue.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213085000_cf247_s1636_reader_dispatch_queue.sql', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1636/dispatch-tests.sql', 'utf8')
 const tick = M.slice(M.indexOf('create or replace function security.reader_dispatch_tick_v1('), M.indexOf('end $function$;') + 15)
 
