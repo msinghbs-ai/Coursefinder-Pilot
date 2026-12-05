@@ -317,3 +317,15 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Inbox empty. Build: none_confirmed. 0 bound, 0 cycles, 0 proposal changes.
 - 1 fields_v1 job done on 42de1a295f8d (07:03Z). Not final per COORD-128 (3): waiting for s1640.
 - Posted DEVC-20261205-022. Next check-in at about 19:55.
+
+### Hourly check-in, 19:57 AEDT
+- COORD-139: s1639 read-back accepted; hold for the build confirmation.
+- S2-022: new build 8a2ea87ea80b, the Cycle A build to confirm.
+- Checked live:
+  - canary fields_v1 504f26e4: 5/5 ok, complete;
+  - canary description_summary_v1 e1dc30b7: 5 recorded, complete;
+  - confirm_v1 would accept this build.
+- Still none_confirmed. Confirming is the Platform Admin's step.
+- Readiness cycle-a: false, 10 blockers (5 mappings × not bound / no build). Tested jobs are on 9ceffa9b193d or have no build.
+- Binding needs the C64 requalification on 8a2ea87ea80b. COORD is to name its owner.
+- Posted DEVC-20261205-023. Next check-in at about 20:57.
