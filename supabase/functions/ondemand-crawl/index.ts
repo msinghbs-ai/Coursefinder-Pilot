@@ -17,16 +17,15 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { robotsAllows } from "../coverage-sweep/extract.ts";
-import { pageIsEnglish, sameAddress } from "./page.ts";  // s1614
+import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";  // s1614; s1647 challengeMarker
 
-const VERSION = "ondemand-crawl-v1.1.0";
+const VERSION = "ondemand-crawl-v1.2.0";  // v1.2.0 (s1647): challenge pages told apart from pages with a captcha form; every refusal's reason recorded on the crawl
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;  // fixed: Firecrawl API time-out
 const PAGE_FC_TIMEOUT_MS = 45000;  // fixed: API time-out of one Firecrawl page read
 const DIRECT_TIMEOUT_MS = 15000;  // fixed: direct page read time-out
 const ROBOTS_TIMEOUT_MS = 8000;  // fixed: robots.txt read time-out
 const UA = "CourseFinder-Pilot/ondemand-page-1.1";
-const CHALLENGE = /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i;
 
 type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
 type Capture = { html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
@@ -40,8 +39,9 @@ async function readPage(c: any, url: string, read: string, provider: string): Pr
     try {
       const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html" }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
       const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
-      if (html && !CHALLENGE.test(html)) return { html, markdown: "", via: "direct", credits: 0, finalUrl: r.url || url };
-      directError = r.ok ? "DIRECT_NOT_READABLE" : `DIRECT_HTTP_${r.status}`;
+      const mark = html ? challengeMarker(html) : null;  // s1647
+      if (html && !mark) return { html, markdown: "", via: "direct", credits: 0, finalUrl: r.url || url };
+      directError = !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE";
     } catch { directError = "DIRECT_FAILED" }
   }
   const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
@@ -51,7 +51,10 @@ async function readPage(c: any, url: string, read: string, provider: string): Pr
     { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
   const credits = Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
   const html = String(r?.html || "");
-  if (!r?.accepted || !html || CHALLENGE.test(html)) return { html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: `FIRECRAWL_NOT_READABLE_${r?.code ?? "NO_ANSWER"}` };
+  // s1647: the reason names what failed (not accepted, empty, or the challenge marker), after the direct read's own reason
+  const mark = html ? challengeMarker(html) : null;
+  const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
+  if (why) return { html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: (directError ? directError + "; " : "") + why };
   return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
 }
 
@@ -63,7 +66,11 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
   // nothing read and nothing charged: the start fails and settles at 0
   if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }
   await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: job, p_error: null });
-  const fail = async (code: string): Promise<Outcome> => { await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: false, p_credits: cap.credits, p_refused: 1 }); return { ok: false, code, credits: cap.credits } };
+  const fail = async (code: string): Promise<Outcome> => {
+    await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: false, p_credits: cap.credits, p_refused: 1 });
+    await c.rpc("svc_ondemand_crawl_reason_v1", { p_crawl: crawl, p_code: code });  // s1647: the refusal's reason is kept on the crawl
+    return { ok: false, code, credits: cap.credits };
+  };
   if (cap.error) return await fail(cap.error);
   if (!sameAddress(cap.finalUrl, url)) return await fail("REDIRECTED");  // the stored page must be the address asked for
   if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41

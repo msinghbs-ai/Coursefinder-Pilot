@@ -90,7 +90,7 @@ test('the page writer records a capture only at its requested address and labels
 })
 
 test('edge: robots.txt, then the direct read, then one Firecrawl scrape through the shared client, in English', () => {
-  expect(F).toContain('const VERSION = "ondemand-crawl-v1.1.0";')
+  expect(F).toMatch(/const VERSION = "ondemand-crawl-v1\.\d+\.\d+";/)  // s1647 moved it to v1.2.0 (challenge markers, refusal reasons); the s1614 order of reads stays
   expect(F).toContain('if (b.action === "page") { const out = await capturePage(c, b);')
   const robots = F.indexOf('if (!robotsAllows(robots, u.pathname + u.search)) return')
   const direct = F.indexOf('const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9"')
