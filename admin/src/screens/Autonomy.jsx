@@ -168,7 +168,11 @@ const roadblockStepColumns = [
   ['Version', step => `${num(step.version)} · ${step.active ? 'Active' : 'Inactive'}`],
   ['Step', step => `${num(step.position)}. ${step.label ?? words(step.action_kind)}`],
   ['Setting', step => step.enabled === true ? 'On' : step.enabled === false ? 'Off' : unavailable],
-  ['Executor', step => step.executor_exists === true ? 'Yes' : step.executor_exists === false ? 'Not built' : unavailable],
+  ['Executor', step => {
+    if (step.executor_exists === false) return 'Not built'
+    if (step.executor_exists !== true) return unavailable
+    return step.execution_mode === 'observation' ? 'Yes · Observation only' : 'Yes'
+  }],
 ]
 
 function groupPlaybookSteps(rows) {
@@ -197,7 +201,7 @@ export function Roadblocks({ screen }) {
       rows={read.data.map(row => ({ key: row.gap_id, item: row }))}/>}
     <section className="stack" aria-labelledby="roadblock-classes">
       <h2 id="roadblock-classes">Roadblock classes</h2>
-      {classes && <p className="muted small">Setting shows whether the step is on or off. Executor shows whether the code that runs the step exists.</p>}
+      {classes && <p className="muted small">Setting shows whether the step is on or off. Executor shows whether the code exists. Observation-only steps check progress or evidence.</p>}
       {classes && !hasClassDetail && <p className="notice" role="status">Totals by class are not available yet.</p>}
       {!classes && !detail.loading && !playbooks.loading && <Empty>{unavailable}</Empty>}
       {classes?.length === 0 && <Empty>No roadblock classes recorded.</Empty>}
