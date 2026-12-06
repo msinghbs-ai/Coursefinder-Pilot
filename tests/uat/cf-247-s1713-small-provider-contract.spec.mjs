@@ -48,3 +48,13 @@ test('preserves fee columns and the exact scope of each accordion', () => {
   expect(d.accordions).toEqual([{ heading: 'All diploma courses', quote: 'IELTS 6.0' }])
   expect(providerDocumentStructure(source, 12).complete).toBe(false)
 })
+
+test('C91 binds printed provider and scope before extracting a minimum', () => {
+  const page = '<details><summary>All international Diploma courses offered by Example College</summary><p>Minimum IELTS Academic overall score of 6.5 with no band below 6.0.</p></details>'
+  const rows = providerDocumentStructure(page, 4000).english
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({ international: true, level: 'Diploma', provider: 'Example College', test: 'IELTS', overall: 6.5 })
+  expect(rows[0].quote).toContain('6.5')
+  expect(providerDocumentStructure(page + '<p>Except the nursing course.</p>', 4000).english).toEqual([])
+  expect(providerDocumentStructure(page.replace('All international Diploma courses offered by Example College', 'Some Diploma courses'), 4000).english).toEqual([])
+})

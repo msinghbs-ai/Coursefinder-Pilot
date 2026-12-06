@@ -1,8 +1,24 @@
 // AER HTML table geometry and source-contained HTML accordion sections. Output is evidence, never an admission.
+import { elrRead } from "./elr-det-reader.ts";
 import { htmlNearestHeading, htmlTableGrid } from "./entry-html-table.ts";
 
 function printed(markup: string) {
   return markup.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+}
+
+// A scope must be printed on the source. SQL resolves the provider and study-level names against the live registry.
+function universalScope(label: string) {
+  const m = label.trim().match(/^all\s+(?:(international)\s+)?(?:(.{1,65}?)\s+)?(?:courses|programs|programmes|qualifications)\s+(?:at|offered by|provided by)\s+(.{2,180}?)\s*[.:]?$/i);
+  return m ? { international: !!m[1], level: m[2] || null, provider: m[3], scope_quote: label.trim() } : null;
+}
+
+function englishFromBlock(label: string, body: string) {
+  const scope = universalScope(label);
+  if (!scope || !body || body.length > 1000) return [];
+  return elrRead(body).filter(r => r.strength === "stated_minimum" && r.flags.length === 0 &&
+      r.value.overall !== undefined && body.includes(r.quote))
+    .map(r => ({ ...scope, test: r.key === "cambridge" ? (r.value.level === "C2" ? "CPE" : r.value.level === "C1" ? "CAE" : null) :
+      r.key.toUpperCase(), overall: r.value.overall, components: r.value.components || {}, quote: r.quote }));
 }
 
 export function providerDocumentStructure(html: string, maxChars: number) {
@@ -35,5 +51,14 @@ export function providerDocumentStructure(html: string, maxChars: number) {
     if (!fits(heading.length + quote.length)) break;
     accordions.push({ heading, quote });
   }
-  return { version: "provider-document-v1", complete, tables, accordions };
+  const caveats = /\b(except(?:ion|ions|ed)?|exclud(?:e|es|ed|ing)|higher requirements?|course[- ]specific|different requirements?|does not apply|superseded|archived|no longer applies)\b/i.test(printed(source));
+  const policies = complete && !caveats ? [
+    ...accordions.flatMap(section => englishFromBlock(section.heading, section.quote)),
+    ...tables.flatMap(table => table.cells.flatMap((row, index) => {
+      if (table.headerRows[index]) return [];
+      if (row.length >= 2 && universalScope(row[0])) return englishFromBlock(row[0], row.slice(1).join(" "));
+      return englishFromBlock(table.caption || table.heading, row.join(" "));
+    })),
+  ] : [];
+  return { version: "provider-document-v1", complete, tables, accordions, scope_caveats: caveats, english: policies };
 }

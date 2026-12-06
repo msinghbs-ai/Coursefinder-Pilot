@@ -522,3 +522,86 @@ end $fn$;
 revoke all on function security.small_provider_read_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_read','read','security.small_provider_read_stage_v1(uuid,text,jsonb)'::regprocedure,'Read retained documents by provider and validate fenced job and evidence identities.');
+create table pipeline.small_provider_write_receipts (
+ run_id uuid not null references pipeline.small_provider_runs(run_id), class_key text not null references pipeline.small_provider_page_classes(class_key),
+ course_id uuid references catalogue.courses(id),target_table text not null,row_id uuid not null,
+ event_id bigint not null unique references pipeline.admin_control_events(id),primary key(run_id,target_table,row_id)
+);
+alter table pipeline.small_provider_write_receipts enable row level security;
+revoke all on pipeline.small_provider_write_receipts from public,anon,authenticated,service_role;
+
+-- Every offered value has an independently verified reader receipt, a verbatim score and scope, and the same provider's stored page.
+create function security.small_provider_english_candidates_v1(p_run uuid)
+returns table(course_id uuid,test_id uuid,score numeric,components jsonb,evidence_id uuid,sha256 text,source_url text,quote text,scope_quote text)
+language sql stable set search_path='' as $fn$
+ with policies as materialized (
+ select distinct w.provider_id,w.evidence_id,w.sha256,e.source_url,x.test,x.overall,x.components,x.quote,x.scope_quote,x.level,x.international
+ from pipeline.small_provider_work_items w join pipeline.small_provider_runs stream on stream.run_id=w.run_id and stream.provider_id=w.provider_id
+ join pipeline.university_runs u on u.id=w.run_id and u.template_key='provider.small' and not u.sandbox
+ join catalogue.providers p on p.id=w.provider_id and security.small_provider_eligible_v1(p.id)
+ join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
+   and e.storage_path is not null and security.provider_page_host_v1(p.id,e.source_url)='own'
+ join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.route='page_text_v1' and rd.state='done'
+ join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.reader_build=rd.build and raw.route=rd.route
+ join pipeline.small_provider_structures st on st.evidence_id=e.id and st.sha256=e.content_hash and st.provider_id=p.id and st.version='provider-document-v1' and st.state='done'
+ cross join lateral jsonb_to_recordset(st.result->'english') x(test text,overall numeric,components jsonb,quote text,scope_quote text,level text,international boolean,provider text)
+ where w.run_id=p_run and w.class_key='english_policy' and st.result->'complete'='true'::jsonb and st.result->'scope_caveats'='false'::jsonb
+   and lower(btrim(x.provider)) in (lower(btrim(p.canonical_name)),lower(btrim(p.display_name)),lower(btrim(p.short_name)))
+   and x.overall>0 and jsonb_typeof(x.components)='object' and btrim(x.quote)<>'' and btrim(x.scope_quote)<>''
+   and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),x.quote)>0 and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),x.scope_quote)>0
+   and not exists(select from pipeline.provider_fact_sources fs where fs.provider_id=p.id and fs.url=e.source_url and fs.kind='english_policy' and
+     (fs.decision is not null and fs.decision not in ('approved','accepted') or fs.evidence_id is not null and fs.evidence_id<>e.id))
+   and not exists(select from pipeline.provider_policy_proposals pp where pp.provider_id=p.id and pp.url=e.source_url and pp.kind='english_policy'
+     and pp.content_hash=e.content_hash and pp.status='rejected')
+ ), scoped as (
+ select c.id course_id,t.id test_id,p.* from policies p join ref.english_tests t on t.code=p.test and t.status='active'
+ join catalogue.courses c on c.provider_id=p.provider_id and c.lifecycle_status='active' and (not p.international or c.open_to_international is true)
+ left join ref.study_levels l on l.id=c.study_level_id and l.status='active'
+ where p.level is null or lower(btrim(p.level)) in (lower(l.name),replace(l.code,'_',' '))
+ ), unambiguous as (
+ select course_id,test_id from scoped group by course_id,test_id having count(distinct jsonb_build_array(overall,components))=1
+ )
+ select distinct on (x.course_id,x.test_id) x.course_id,x.test_id,x.overall,x.components,x.evidence_id,x.sha256,x.source_url,x.quote,x.scope_quote
+ from scoped x join unambiguous ok using(course_id,test_id) order by x.course_id,x.test_id,x.evidence_id,x.quote,x.scope_quote;
+$fn$;
+revoke all on function security.small_provider_english_candidates_v1(uuid) from public,anon,authenticated,service_role;
+
+create function security.small_provider_english_apply_v1(p_run uuid) returns integer language plpgsql security definer set search_path='' as $fn$
+declare run pipeline.university_runs; candidate record; src uuid; previous_url text; after_row catalogue.course_english_requirements; event bigint; written int:=0;
+begin
+ select * into strict run from pipeline.university_runs where id=p_run for update;
+ if run.template_key is distinct from 'provider.small' or run.sandbox or not security.small_provider_eligible_v1(run.provider_id) or not exists(
+   select from pipeline.small_provider_runs s where s.run_id=p_run and s.provider_id=run.provider_id) then return 0; end if;
+ for candidate in select c.*,e.storage_path from security.small_provider_english_candidates_v1(p_run) c join pipeline.evidence_artifacts e on e.id=c.evidence_id
+   where not exists(select from catalogue.course_english_requirements prior where prior.course_id=c.course_id and prior.english_test_id=c.test_id)
+   order by c.source_url,c.course_id,c.test_id loop
+   if previous_url is distinct from candidate.source_url then
+     perform pg_advisory_xact_lock(hashtextextended(run.provider_id::text||':'||candidate.source_url,0));
+     select s.id into src from pipeline.sources s where s.provider_id=run.provider_id and s.source_type='provider_english_requirements' and s.url=candidate.source_url
+       and s.status='active' order by s.id limit 1;
+     if src is null and not exists(select from pipeline.sources s where s.provider_id=run.provider_id and s.url=candidate.source_url and s.source_type='provider_english_requirements') then
+       insert into pipeline.sources(provider_id,country_id,source_type,url,label,metadata)
+       select p.id,p.country_id,'provider_english_requirements',candidate.source_url,coalesce(p.display_name,p.canonical_name)||' English requirements',
+         jsonb_build_object('decision','C91','facts',jsonb_build_array('english_requirement')) from catalogue.providers p where p.id=run.provider_id returning id into src;
+     end if;
+     previous_url:=candidate.source_url;
+   end if;
+   if src is null then continue; end if;
+   insert into catalogue.course_english_requirements(course_id,english_test_id,overall_score,component_scores,notes,source_id,evidence_id,source_requirement_key,status,last_verified_at)
+    values(candidate.course_id,candidate.test_id,candidate.score,candidate.components,candidate.scope_quote||'. '||candidate.quote,src,candidate.evidence_id,
+      'c91:'||candidate.evidence_id||':'||candidate.test_id,'active',now())
+    on conflict(course_id,english_test_id) do nothing returning * into after_row;
+   if after_row.id is null then continue; end if;
+   insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','eng_write_policy_row',after_row.id::text,
+     jsonb_build_object('contract','pilot_write_v1','by','provider.small','lane','BUILD','batch',p_run,'write','insert','decision','D57/C91 COORD-282',
+        'field','english_requirement','table','catalogue.course_english_requirements','row_id',after_row.id,'course_id',candidate.course_id,'provider_id',run.provider_id,
+        'source_id',src,'evidence',jsonb_build_object('id',candidate.evidence_id,'sha256',candidate.sha256,'url',candidate.source_url,'storage_path',candidate.storage_path),
+        'scope_quote',candidate.scope_quote,'quote',candidate.quote,'reason','Explicit provider-wide or named-level minimum on the retained official source',
+        'before',null,'after',to_jsonb(after_row),'reversible',true,'reverse',jsonb_build_object('status','inactive'))) returning id into event;
+   insert into pipeline.small_provider_write_receipts(run_id,class_key,course_id,target_table,row_id,event_id)
+     values(p_run,'english_policy',candidate.course_id,'catalogue.course_english_requirements',after_row.id,event);
+   written:=written+1;
+ end loop;
+ return written;
+end $fn$;
+revoke all on function security.small_provider_english_apply_v1(uuid) from public,anon,authenticated,service_role;
