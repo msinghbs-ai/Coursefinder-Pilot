@@ -106,7 +106,13 @@ begin
   elsif p_module='scholarships' and event.detail->>'table'='scholarship.scholarships' then
     select jsonb_build_object('stable_key',x.stable_key,'component',x.award_applies_to_fee_type,'basis',x.award_duration_basis,'academic_year',x.academic_year,
       'amount',x.award_amount,'percentage',x.award_percentage,'currency',x.award_currency_code,'is_maximum',x.award_value_is_maximum,
-      'award_name',x.name) into strict expected from scholarship.scholarships x where x.id=row_id and x.provider_id=p_provider and x.evidence_id=art.id;
+      'award_name',x.name,'scholarship_id',x.id) into strict expected from scholarship.scholarships x where x.id=row_id and x.provider_id=p_provider and x.evidence_id=art.id;
+    -- The independently recorded receipt describes whether the Layer 4 hold was preserved.
+    if event.detail @> '{"publication_hold_preserved":true}' then
+      if event.detail#>>'{after,publication_status}' is distinct from 'unpublished' then
+        raise exception 'Held scholarship receipt has no unpublished after-state'; end if;
+      expected:=expected||jsonb_build_object('hold','Layer 4','publish',false);
+    end if;
     key:=(expected->>'stable_key')||':'||(expected->>'component')||':'||(expected->>'academic_year');
   else raise exception 'Receipt table does not match the module'; end if;
   -- A changed baseline is a new reviewed example with a new receipt. Replays retain the original snapshot.
@@ -192,6 +198,13 @@ begin
           if line ~* '(up to|maximum|between .+ and|[0-9]\s*[-–]\s*[$0-9])' then continue; end if;
           candidate:=jsonb_build_object('stable_key',c.expected->>'stable_key','component',rule->>'applies_to','amount',money::numeric,'currency',rule->>'currency',
             'academic_year',editions[1]::int,'basis',rule->>'duration_basis','is_maximum',false);
+          if c.expected ? 'hold' then
+            select candidate||jsonb_build_object('publish',s.publication_status='published','hold',
+              case when not g.publishable and 'held after hand-check'=any(g.missing) then 'Layer 4' end)
+              into candidate from scholarship.scholarships s cross join lateral security.scholarship_publishability_for_v1(array[s.id]) g
+              where s.id=(c.expected->>'scholarship_id')::uuid and s.provider_id=c.provider_id and s.evidence_id=c.evidence_id limit 1;
+            if candidate is null then continue; end if;
+          end if;
           if not choices @> jsonb_build_array(candidate) then choices:=choices||jsonb_build_array(candidate); end if;
         end loop;
       exception when invalid_regular_expression then continue; end;

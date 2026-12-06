@@ -24,3 +24,17 @@ begin
   proof:=security.engine_module_comparison_v1('component_compare',c.expected,got);
   if proof->>'verdict' is distinct from 'agree' then raise exception 'Stored award page did not reproduce the reviewed component and edition: %',proof; end if;
 end $stored$;
+
+-- A held, printed amount does not clear a Layer 4 publication decision.
+do $hold$
+declare f record; case_id bigint; c pipeline.module_comparison_cases;
+begin
+  select v.provider_id,fx.* into strict f from pipeline.uni_adapter_mapping_versions v
+    cross join lateral jsonb_to_recordset(v.mapping#>'{scholarships,fixtures}') as fx(expected jsonb,evidence_id uuid,receipt bigint)
+    where fx.expected @> '{"hold":"Layer 4","publish":false}' order by v.version desc limit 1;
+  case_id:=public.svc_module_compare_case_v1(f.provider_id,'scholarships',f.evidence_id,f.receipt,'{}');
+  select * into strict c from pipeline.module_comparison_cases where id=case_id;
+  if not c.expected @> '{"hold":"Layer 4","publish":false}' then raise exception 'Registration lost the receipt hold'; end if;
+  if security.engine_module_comparison_v1('component_compare',c.expected,c.expected-'hold')->>'verdict' is distinct from 'disagree' then
+    raise exception 'Missing hold proof qualified a held amount'; end if;
+end $hold$;
