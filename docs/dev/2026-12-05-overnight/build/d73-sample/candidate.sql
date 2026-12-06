@@ -217,6 +217,14 @@ language sql immutable strict set search_path='' as $fn$
 $fn$;
 revoke all on function security.field_extract_field_passed_v1(bigint,bigint,bigint,numeric) from public,anon,authenticated,service_role;
 
+create function security.field_extract_sample_measured_v1() returns boolean language sql stable security definer set search_path='' as $fn$
+ select count(*)=200 and count(required_provider)=19 and count(page_id)=200 and bool_and(
+   exists(select from pipeline.field_extract_reads r where r.page_id=s.page_id and r.state='done' and r.claimed_at is not null)
+   and not exists(select from pipeline.field_extract_reads r where r.page_id=s.page_id and r.state not in ('done','held')))
+ from pipeline.field_extract_sample_slots s;
+$fn$;
+revoke all on function security.field_extract_sample_measured_v1() from public,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION security.field_extract_agreement_v1()
  RETURNS TABLE(field text, expected bigint, assessed bigint, agreed bigint, eligible boolean)
  LANGUAGE sql
@@ -229,10 +237,55 @@ AS $function$
    left join pipeline.field_extract_verdicts v on v.page_id=p.id and v.field=f.field
    where p.phase='sample' and p.prompt_version='field-extract-ai-v1' group by f.field
  )
- select field,expected,assessed,agreed,not exists(select from pipeline.field_extract_sample_slots where page_id is null)
+ select field,expected,assessed,agreed,security.field_extract_sample_measured_v1()
    and security.field_extract_field_passed_v1(expected,assessed,agreed,security.pipeline_num_v1('ai_reader.agreement_min',0.95))
    and field=any(security.field_extract_fields_v1()) from grades;
 $function$;
+
+
+create table pipeline.field_extract_sample_reports(
+ relay_id text primary key references pipeline.chat_relays(msg_id),
+ prompt_version text not null,grades jsonb not null,reported_at timestamptz not null default now()
+);
+alter table pipeline.field_extract_sample_reports enable row level security;
+revoke all on pipeline.field_extract_sample_reports from public,anon,authenticated,service_role;
+
+create function security.field_extract_report_v1() returns boolean language plpgsql security definer set search_path='' as $fn$
+declare grades jsonb; previous jsonb; lines text; cost numeric; unpriced integer; stamp text; relay text; result jsonb;
+begin
+ if not exists(select from pipeline.field_extract_verdicts)
+   or not exists(select from pipeline.platform_toolset_settings s where s.toolset_key='pipeline' and s.key='ai_reader.authorised_until'
+      and now()<(s.value#>>'{}')::timestamptz)
+   or exists(select from pipeline.chat_relays where from_code='BUILD' and type='CLOSE BUILD' and created_at>='2026-12-06T12:30:00+11:00')
+   or not pg_try_advisory_xact_lock(hashtext('field_extract.report')) then return false; end if;
+ if not security.field_extract_sample_measured_v1() then return false; end if;
+ select jsonb_object_agg(a.field,jsonb_build_object('agreed',a.agreed,'assessed',a.assessed,'expected',a.expected,'eligible',a.eligible)),
+   string_agg(format('%s %s/%s agree (%s%%), %s',a.field,a.agreed,a.expected,round(100*a.agreed::numeric/a.expected,2),
+     case when a.eligible then 'qualified for coverage' else 'held as proposals' end),E'\n' order by a.field)
+ into grades,lines from security.field_extract_agreement_v1() a where a.expected>0 and a.assessed=a.expected;
+ if grades is null then return false; end if;
+ select r.grades into previous from pipeline.field_extract_sample_reports r where prompt_version='field-extract-ai-v1' order by reported_at desc,relay_id desc limit 1;
+ if previous is not distinct from grades then return false; end if;
+ select coalesce(sum(r.actual_usd),0),count(*) filter(where r.claimed_at is not null and r.actual_usd is null)
+ into cost,unpriced from pipeline.field_extract_sample_slots s join pipeline.field_extract_reads r on r.page_id=s.page_id;
+ select to_char(now() at time zone 'Australia/Sydney','YYYYMMDD-HH24MI') into stamp;
+ relay:='BUILD-'||stamp;
+ result:=security.relay_post_v1('BUILD','COORD',relay,'COORD-20261206-300','RESULT: D73 measured sample agreement',
+   format(E'FROM: BUILD  TO: COORD  AT: %s AEDT\nDONE 200 sampled courses, all 19 named providers represented.\nLIVE READ-BACK\n%s\nNEXT 3 dispatch eligible fields, verify D74 blank-only receipts, read back Website and Zoho.\nSPEND sample US$%s actual recorded, %s claims awaiting final cost.',stamp,lines,cost,unpriced));
+ if result->>'ok' is distinct from 'true' or result->>'duplicate'='true' then return false; end if;
+ insert into pipeline.field_extract_sample_reports(relay_id,prompt_version,grades) values(relay,'field-extract-ai-v1',grades);
+ return true;
+end $fn$;
+revoke all on function security.field_extract_report_v1() from public,anon,authenticated,service_role;
+
+create function security.field_extract_verdict_report_v1() returns trigger language plpgsql security definer set search_path='' as $fn$
+begin
+ perform security.field_extract_report_v1();
+ return null;
+end $fn$;
+revoke all on function security.field_extract_verdict_report_v1() from public,anon,authenticated,service_role;
+create trigger field_extract_verdict_report after insert or update on pipeline.field_extract_verdicts
+for each statement execute function security.field_extract_verdict_report_v1();
 
 
 create or replace function security.field_extract_coverage_v1(p_scope text) returns integer
@@ -335,6 +388,7 @@ begin
  if not pg_try_advisory_xact_lock(hashtext('field_extract.dispatch')) then return jsonb_build_object('state','busy'); end if;
  if exists(select from pipeline.field_extract_sample_slots where page_id is null) then selected:=security.field_extract_sample_v1(); perform security.field_extract_bind_missing_v1(); end if;
  select s.value#>>'{}' into scope_setting from pipeline.platform_toolset_settings s where s.toolset_key='pipeline' and s.key='ai_reader.coverage_scope';
+ perform security.field_extract_report_v1(); -- retry a minute collision or a verdict received before the last settlement
  coverage_count:=security.field_extract_coverage_v1(scope_setting);
  update pipeline.field_extract_pages set state='queued',lease=null where state='preparing' and sent_at<now()-interval '10 minutes'; -- fixed: replay only a free retained-object read
  for page in select p.id,e.storage_path,p.page_sha256 from pipeline.field_extract_pages p join pipeline.evidence_artifacts e on e.id=p.evidence_id
