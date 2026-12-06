@@ -116,10 +116,10 @@ language sql stable security definer set search_path='' as $fn$
   from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and not u.sandbox
   left join pipeline.reader_job_manifests manifest on manifest.job_id=q.job_id
   left join lateral (
-    select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('case_id',c.id,
+    select jsonb_agg(jsonb_build_object('case_id',c.id,
       'course_id',c.expected->'course_id','expected',c.expected,'observed',item->'observed',
       'receipt',c.receipt_id,'evidence_id',c.evidence_id,'sha256',c.evidence_sha256,
-      'comparison',item->'comparison')) order by c.id) cases
+      'comparison',item->'comparison') order by c.id) cases
     from pipeline.module_comparison_results r
     cross join lateral jsonb_array_elements(case when jsonb_typeof(r.result->'details')='array'
       then r.result->'details' else '[]'::jsonb end) item
