@@ -193,7 +193,7 @@ test('a retired exception control remains hidden on decision-capable data', asyn
 
 test('Home and Exceptions fit at phone width @responsive', async ({ page }) => {
   expect(page.viewportSize().width).toBeLessThanOrEqual(480)
-  await signIn(page, 6, { ...reads, admin_brain_streams_v1: streams })
+  await signIn(page, 6, { ...reads, admin_brain_streams_v1: streams, admin_brain_exceptions_v1: [{ ...sampleException, decision: null }] })
   await page.goto(base)
   await expect(page.getByText('Open exceptions', { exact: true })).toBeVisible()
   await expect(page.getByText('23 missing', { exact: true })).toBeVisible()
@@ -202,5 +202,7 @@ test('Home and Exceptions fit at phone width @responsive', async ({ page }) => {
   expect((await exceptions.boundingBox()).height).toBeGreaterThanOrEqual(44)
   await exceptions.click()
   await expect(page.getByRole('heading', { name: 'Qualification dispatch blocked' })).toBeVisible()
+  await page.getByRole('button', { name: 'Record a decision' }).click()
+  await expect(page.getByLabel('Reason', { exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })

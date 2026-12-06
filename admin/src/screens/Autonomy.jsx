@@ -172,7 +172,7 @@ function byOpeningDay(items) {
 export function Exceptions({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const controls = useControlState()
-  const canDecide = controlVisible('brain.exception.decide', access, controls.state)
+  const canDecide = !controls.loading && controlVisible('brain.exception.decide', access, controls.state)
   const [notice, setNotice] = useState('')
   const days = Array.isArray(read.data) ? byOpeningDay(read.data) : null
   return <BrainScreen screen={screen} read={read}>
@@ -276,7 +276,7 @@ export function Digest({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const overview = useRpc(screen.reads[1])
   const controls = useControlState()
-  const canChoose = overview.data && Object.hasOwn(overview.data, 'digest_delivery')
+  const canChoose = !controls.loading && overview.data && Object.hasOwn(overview.data, 'digest_delivery')
     && controlVisible('brain.digest.delivery', access, controls.state)
   function refresh() {
     read.reload()
