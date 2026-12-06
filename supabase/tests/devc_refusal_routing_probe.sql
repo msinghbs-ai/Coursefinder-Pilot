@@ -106,13 +106,13 @@ revoke all on function security.brain_requalify_owner_v1(uuid,text) from public,
 
 create function security.brain_requalify_refusal_evidence_v1(p_run uuid) returns jsonb
 language sql stable security definer set search_path='' as $fn$
-  select jsonb_strip_nulls(jsonb_build_object(
+  select jsonb_build_object(
     'class_key','qualification_dispatch_blocked','run_id',q.run_id,'provider_id',q.provider_id,
     'module',q.module,'version',q.draft_version,'job_id',q.job_id,
     'reason',coalesce(q.result->>'hold',u.report#>>'{held,reason}'),
     'reason_evidence',q.result->'hold_evidence','disagreeing_cases',coalesce(comparison.cases,'[]'),
     'cases_available',comparison.cases is not null,'manifest_items',manifest.items_count
-  ))
+  )
   from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and not u.sandbox
   left join pipeline.reader_job_manifests manifest on manifest.job_id=q.job_id
   left join lateral (
