@@ -808,3 +808,81 @@ begin
  return jsonb_build_object('written',verified,'rule','calendar-v3-nearest-start','claimed',result->'claimed','held',result->'held');
 end $fn$;
 revoke all on function security.small_provider_intakes_v1(uuid) from public,anon,authenticated,service_role;
+-- Only the registered native caller can submit. The standard intake worker independently
+-- reopens the named copy and runs gdam_entry_matrix_admit_v1 after checking all quotes.
+create function security.small_provider_entry_submit_v1(p_run uuid) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+ u pipeline.university_runs; doc record; x record; proof jsonb; rows jsonb; scope_index integer; idx integer;
+ outcome jsonb; reason text; module_name constant text:='native-l1-small-entry'; submitted int:=0;
+ cap int:=security.pipeline_num_v1('structured_intake.max_proofs',8)::int; intake_result jsonb; v_candidate_key text; item uuid;
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
+ or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then
+    return jsonb_build_object('submitted',0,'reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+ for doc in
+   select distinct on (e.id) e.id,e.content_hash hash,e.source_url url,st.result->'matrix' matrix,
+       regexp_replace(raw.output->>'text','[[:space:]]+',' ','g') body,p.canonical_name,p.display_name,p.short_name
+   from pipeline.small_provider_work_items w join catalogue.providers p on p.id=w.provider_id
+   join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
+    and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=u.provider_id
+   join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='page_text_v1'
+   join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.route=rd.route and raw.reader_build=rd.build
+   join pipeline.small_provider_structures st on st.provider_id=u.provider_id and st.evidence_id=e.id and st.sha256=e.content_hash and st.state='done' and st.version='provider-document-v1'
+   where w.run_id=p_run and w.provider_id=u.provider_id and w.class_key='entry_policy' and security.provider_page_host_v1(p.id,e.source_url)='own'
+   and st.result->'complete'='true'::jsonb and st.result->'scope_caveats'='false'::jsonb and jsonb_typeof(st.result->'matrix')='array'
+   and not exists(select from pipeline.small_provider_document_outcomes o where o.run_id=p_run and o.class_key='entry_policy' and o.evidence_id=e.id) order by e.id
+ loop
+   reason:=null; proof:='[]'; rows:='[]'; item:=null; intake_result:=null;
+   v_candidate_key:='small-entry:'||u.provider_id||':'||md5(doc.url)||':'||doc.hash;
+   for x in select a.*,c.iso_alpha2 cc,l.id level_id from jsonb_to_recordset(doc.matrix)
+     a(country text,qualification text,grade text,value numeric,quote text,scope_quote text,level text,provider text,international boolean)
+     left join ref.countries c on lower(c.name)=lower(a.country)
+     left join ref.study_levels l on lower(l.name)=lower(a.level) and l.status='active' loop
+     if x.cc is null or x.level_id is null or x.international is not true
+       or not coalesce(lower(x.provider)=any(array[lower(doc.display_name),lower(doc.canonical_name),lower(doc.short_name)]),false)
+       or x.scope_quote is null or length(x.scope_quote) not between 8 and 300
+       or x.quote is null or length(x.quote) not between 8 and 300 or doc.body is null
+       or strpos(doc.body,x.scope_quote)=0 or strpos(doc.body,x.quote)=0
+       or not coalesce(security.gdam_printed_v1(x.scope_quote,x.level) and security.gdam_printed_v1(x.scope_quote,x.provider)
+          and security.gdam_printed_v1(x.quote,x.qualification) and security.gdam_printed_v1(x.quote,x.country)
+          and security.gdam_printed_v1(x.quote,x.grade),false)
+       or x.value is null or x.value<=0 or x.value>100 or not coalesce(x.grade ~ '^[0-9]{1,3}([.][0-9]+)?[ ]*%$',false)
+       or x.value<>replace(btrim(x.grade,'% '),' ','')::numeric then
+       reason:='ENTRY_ROW_SCOPE_OR_QUOTE_UNPROVED'; exit; end if;
+     select (q.n-1)::int into scope_index from jsonb_array_elements(proof) with ordinality q(v,n) where q.v->>'quote'=x.scope_quote limit 1;
+     if scope_index is null then
+       scope_index:=jsonb_array_length(proof);
+       proof:=proof||jsonb_build_array(jsonb_build_object('source','provider.small','final_url',doc.url,'sha256',doc.hash,'quote',x.scope_quote));
+     end if;
+     idx:=jsonb_array_length(proof);
+     proof:=proof||jsonb_build_array(jsonb_build_object('source','provider.small','final_url',doc.url,'sha256',doc.hash,'quote',x.quote));
+     if jsonb_array_length(proof)>cap then reason:='ENTRY_SOURCE_EXCEEDS_VERIFIER_PROOF_LIMIT'; exit; end if;
+     rows:=rows||jsonb_build_array(jsonb_build_object('country_code',x.cc,'country_name',x.country,'qualification_name',x.qualification,
+       'min_grade',x.grade,'min_value',x.value,'grade_scale','percentage','study_level',x.level,'quote_index',idx,'level_quote_index',scope_index));
+   end loop;
+   if reason is null and jsonb_array_length(rows)=0 then reason:='NO_PROVEN_PROVIDER_ENTRY_ROWS'; end if;
+   if reason is null then
+     -- The policy source is admitted for reading only when the structural and signed
+     -- readers agree. Existing holds, a stale copy or a different registrant stay held.
+     insert into pipeline.entry_matrix_sources(provider_id,url,found_via,status,read_via,evidence_id,content_hash,read_at)
+     values(u.provider_id,doc.url,'search','read','stored',doc.id,doc.hash,now()) on conflict(provider_id,url) do nothing;
+     if not exists(select from pipeline.entry_matrix_sources s where s.provider_id=u.provider_id and s.url=doc.url
+       and s.status='read' and s.content_hash=doc.hash and s.evidence_id=doc.id) then reason:='REGISTERED_ENTRY_SOURCE_HELD_OR_CHANGED'; end if;
+   end if;
+   if reason is null then
+     intake_result:=security.native_intake_submit_v1(module_name,'provider.small:'||p_run,jsonb_build_array(jsonb_build_object(
+       'domain','aer','scope','provider_minimum','provider_id',u.provider_id,'provisional_key',v_candidate_key,
+       'facts',jsonb_build_object('source_url',doc.url,'complete',false,'rows',rows),'proof',proof)));
+     select i.id into item from pipeline.structured_intake_items i where i.submitter=module_name and i.provider_id=u.provider_id and i.candidate_key=v_candidate_key;
+     if item is null then reason:='INTAKE_REFUSED_OR_ALREADY_OWNED'; else submitted:=submitted+(intake_result->>'received')::int; end if;
+   end if;
+   outcome:=jsonb_strip_nulls(jsonb_build_object('reason',coalesce(reason,'ENTRY_VERIFICATION_REQUIRED'),'item_id',item,'intake',intake_result));
+   insert into pipeline.small_provider_document_outcomes values(p_run,'entry_policy',doc.id,outcome);
+ end loop;
+ return jsonb_build_object('submitted',submitted);
+end $fn$;
+revoke all on function security.small_provider_entry_submit_v1(uuid) from public,anon,authenticated,service_role;
+insert into pipeline.native_intake_modules(module_key,layer,caller_proc,domains,enabled,owner_lane,reason,change_ref)
+values('native-l1-small-entry','l1','security.small_provider_entry_submit_v1(uuid)',array['aer'],true,'BUILD','Stream B provider entry evidence is verified by the standard GDAM worker on the retained copy','CF-247 s1713');

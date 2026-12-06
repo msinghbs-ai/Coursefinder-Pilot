@@ -21,9 +21,33 @@ function englishFromBlock(label: string, body: string) {
       r.key.toUpperCase(), overall: r.value.overall, components: r.value.components || {}, quote: r.quote }));
 }
 
+type SourceTable = { heading: string; caption: string; cells: string[][]; headerRows: boolean[] };
+
+// C74 accepts country credentials at a named provider and level. An extra column can
+// carry an exception or prerequisite, so these tables must go to the richer reader.
+function matrixFromTable(table: SourceTable) {
+  const scope = universalScope(table.caption || table.heading);
+  if (!scope?.international || !scope.level || !table.headerRows[0]) return [];
+  const header = table.cells[0].map(cell => cell.toLowerCase().trim());
+  const country = header.findIndex(h => /^(country|country of qualification)$/.test(h));
+  const qualification = header.findIndex(h => /^(qualification|qualification name|credential)$/.test(h));
+  const grade = header.findIndex(h => /^(minimum grade|minimum score|minimum result)$/.test(h));
+  if (header.length !== 3 || [country, qualification, grade].includes(-1)) return [];
+  const rows = [];
+  for (const [index, cells] of table.cells.slice(1).entries()) {
+    if (table.headerRows[index + 1] || cells.length !== header.length || cells.some(cell => !cell.trim())) return [];
+    const score = cells[grade].match(/^([0-9]{1,3}(?:\.[0-9]+)?)\s*%$/);
+    const quote = cells.join(" ").replace(/\s+/g, " ").trim();
+    if (!score || Number(score[1]) <= 0 || Number(score[1]) > 100 || quote.length < 8 || quote.length > 300) return [];
+    rows.push({ ...scope, country: cells[country], qualification: cells[qualification],
+      grade: cells[grade], value: Number(score[1]), quote });
+  }
+  return rows;
+}
+
 export function providerDocumentStructure(html: string, maxChars: number) {
   const source = html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, " ");
-  const tables: { heading: string; caption: string; cells: string[][]; headerRows: boolean[] }[] = [];
+  const tables: SourceTable[] = [];
   const accordions: { heading: string; quote: string }[] = [];
   let used = 0;
   let complete = true;
@@ -60,5 +84,6 @@ export function providerDocumentStructure(html: string, maxChars: number) {
       return englishFromBlock(table.caption || table.heading, row.join(" "));
     })),
   ] : [];
-  return { version: "provider-document-v1", complete, tables, accordions, scope_caveats: caveats, english: policies };
+  return { version: "provider-document-v1", complete, tables, accordions, scope_caveats: caveats, english: policies,
+    matrix: complete && !caveats ? tables.flatMap(matrixFromTable) : [] };
 }

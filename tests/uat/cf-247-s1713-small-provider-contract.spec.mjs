@@ -58,3 +58,13 @@ test('C91 binds printed provider and scope before extracting a minimum', () => {
   expect(providerDocumentStructure(page + '<p>Except the nursing course.</p>', 4000).english).toEqual([])
   expect(providerDocumentStructure(page.replace('All international Diploma courses offered by Example College', 'Some Diploma courses'), 4000).english).toEqual([])
 })
+
+test('C74 retains the country, credential, percentage and named international scope on a complete academic table', () => {
+  const source = '<h2>All international Diploma courses offered by Example College</h2><table><tr><th>Country</th><th>Qualification</th><th>Minimum grade</th></tr><tr><td>India</td><td>Senior School Certificate</td><td>65%</td></tr></table>'
+  const rows = providerDocumentStructure(source, 4000).matrix
+  expect(rows).toHaveLength(1)
+  expect(rows[0]).toMatchObject({country:'India', qualification:'Senior School Certificate', level:'Diploma', value:65, provider:'Example College', quote:'India Senior School Certificate 65%'})
+  for (const change of [source.replace('international ', ''), source.replace('65%', '65'), source.replace('</tr><tr>', '<th>Prerequisites</th></tr><tr>'), source + '<p>Except Nursing.</p>']) {
+    expect(providerDocumentStructure(change, 4000).matrix).toEqual([])
+  }
+})
