@@ -744,3 +744,67 @@ begin
  return total;
 end $fn$;
 revoke all on function security.small_provider_fee_apply_v1(uuid) from public,anon,authenticated,service_role;
+create function security.small_provider_intakes_v1(p_run uuid) returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare u pipeline.university_runs; courses uuid[]; owned uuid[]; proof jsonb; old_rows jsonb; checks jsonb; result jsonb; changed record; ev bigint;
+ verified int:=0; year_expected int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
+ cap int:=greatest(1,security.pipeline_num_v1('intake_dates.rule_b_qualify_row_limit',3000)::int);
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
+    or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then
+    return jsonb_build_object('reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+ if not exists(select from pipeline.small_provider_work_items w join pipeline.provider_policy_proposals pp on pp.provider_id=w.provider_id
+    and pp.kind='intake_calendar' and pp.status='approved' and pp.evidence_id=w.evidence_id and pp.content_hash=w.sha256 and pp.url=coalesce(w.captured_url,w.url)
+    where w.run_id=p_run and w.class_key='intake_calendar') then return jsonb_build_object('written',0,'reason','CURRENT_APPROVED_CALENDAR_REQUIRED'); end if;
+ perform pg_advisory_xact_lock(hashtext('cf247 intake dates apply'));
+ checks:=security.intake_rule_b_qualify_one_v1(u.provider_id);
+ if checks->>'status'='qualified' then
+   if not security.intake_rule_b_list_by_rule_v1(u.provider_id,checks) then return jsonb_build_object('written',0,'reason','RULE_B_LIST_GATE'); end if;
+ elsif checks->>'status' is distinct from 'listed' then return jsonb_build_object('written',0,'reason','RULE_B_NOT_QUALIFIED','checks',checks-'sample'); end if;
+ select array_agg(c.id) into courses from catalogue.courses c where c.provider_id=u.provider_id and c.lifecycle_status='active'
+ and not security.layer4_entity_or_parent_blocked('course',c.id,'operational');
+ if courses is null then return jsonb_build_object('written',0,'reason','NO_ELIGIBLE_COURSES'); end if;
+ with planned as materialized (select * from security.intake_dates_plan_v3(courses,cap) where outcome='filled'),
+ exact as (
+  select distinct on (a.intake_id) a.course_id,a.intake_id,a.new_start,a.new_deadline,a.calendar_evidence_id,w.sha256,a.calendar_url,e.storage_path,a.page_quote,a.start_quote,a.rule
+  from planned a join pipeline.small_provider_work_items w on w.run_id=p_run and w.class_key='intake_calendar' and w.evidence_id=a.calendar_evidence_id
+   and coalesce(w.captured_url,w.url)=a.calendar_url and w.provider_id=a.provider_id
+  join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=a.calendar_url and e.storage_path is not null
+  join pipeline.provider_policy_proposals pp on pp.id=a.proposal_id and pp.provider_id=u.provider_id and pp.status='approved'
+    and pp.evidence_id=e.id and pp.content_hash=e.content_hash and pp.url=e.source_url
+  join pipeline.small_provider_reads rd on rd.run_id=p_run and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='calendar_v1'
+  join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.route=rd.route and raw.reader_build=rd.build
+  where a.rule='calendar-v3-nearest-start' and a.provider_id=u.provider_id and a.new_start is not null and extract(year from a.new_start)=year_expected
+   and coalesce(btrim(a.page_quote),'')<>'' and coalesce(btrim(a.start_quote),'')<>'' and security.provider_page_host_v1(u.provider_id,e.source_url)='own'
+   and exists(select from jsonb_array_elements(raw.output->'rows') z where z->>'date'=a.new_start::text and coalesce(btrim(z->>'quote'),'')<>'')
+  order by a.intake_id
+ ), safe_courses as (
+   select course_id from planned group by course_id having bool_and(exists(select from exact x where x.intake_id=planned.intake_id))
+ )
+ select array_agg(distinct x.course_id),jsonb_object_agg(x.intake_id::text,to_jsonb(x)) into owned,proof from exact x join safe_courses using(course_id);
+ if owned is null then return jsonb_build_object('written',0,'reason','NO_MATCHING_RULE_B_DATE_AND_COURSE_WORDING'); end if;
+ perform 1 from catalogue.course_intakes i where i.course_id=any(owned) order by i.id for update;
+ select jsonb_object_agg(i.id::text,to_jsonb(i)) into old_rows from catalogue.course_intakes i where i.course_id=any(owned);
+ begin
+   result:=security.intake_dates_apply_governed_v1(owned,'provider.small:'||p_run,cap);
+   for changed in select i.*,to_jsonb(i) after_row,old_rows->i.id::text before_row,proof->i.id::text matched from catalogue.course_intakes i
+     where i.course_id=any(owned) and to_jsonb(i) is distinct from old_rows->i.id::text loop
+     if changed.matched is null or changed.before_row is null or changed.before_row->>'start_date' is not null
+       or changed.start_date::text is distinct from changed.matched->>'new_start' or changed.intake_year is distinct from year_expected
+       or changed.after_row-array['start_date','application_deadline','intake_year'] is distinct from changed.before_row-array['start_date','application_deadline','intake_year']
+       or changed.application_deadline::text is distinct from coalesce(changed.before_row->>'application_deadline',changed.matched->>'new_deadline')
+     then raise sqlstate 'P1713' using message='PLANNER_WRITE_OUTSIDE_SIGNED_CALENDAR_BATCH'; end if;
+     insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','pilot_write_v1',changed.id::text,jsonb_build_object(
+       'contract','pilot_write_v1','by','provider.small','lane','BUILD','batch',p_run,'field','intake','table','catalogue.course_intakes','row_id',changed.id,'course_id',changed.course_id,
+       'provider_id',u.provider_id,'source_id',changed.source_id,'write','update','reason','Rule B approved calendar and exact course month wording, confirmed by the signed calendar reader',
+       'quote',changed.matched->'start_quote','course_quote',changed.matched->'page_quote','evidence',jsonb_build_object('id',changed.matched->'calendar_evidence_id',
+       'url',changed.matched->'calendar_url','sha256',changed.matched->'sha256','storage_path',changed.matched->'storage_path'),
+       'before',changed.before_row,'after',changed.after_row,'reversible',true)) returning id into ev;
+     insert into pipeline.small_provider_write_receipts values(p_run,'intake_calendar',changed.course_id,'catalogue.course_intakes',changed.id,ev);
+     verified:=verified+1;
+   end loop;
+ exception when sqlstate 'P1713' then return jsonb_build_object('written',0,'reason',sqlerrm);
+ end;
+ return jsonb_build_object('written',verified,'rule','calendar-v3-nearest-start','claimed',result->'claimed','held',result->'held');
+end $fn$;
+revoke all on function security.small_provider_intakes_v1(uuid) from public,anon,authenticated,service_role;
