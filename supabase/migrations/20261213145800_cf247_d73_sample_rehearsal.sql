@@ -316,6 +316,7 @@ AS $function$
 declare page record; pending record; ticket uuid; selected int:=0; prepares int:=0; reads int:=0; active_fields text[];
   per_tick int:=greatest(0,security.pipeline_num_v1('fetch.batch_per_tick',10)::int);
   byte_limit int:=security.pipeline_num_v1('entry.pdf_max_bytes',0)::int;
+  sydney_day timestamptz:=date_trunc('day',now() at time zone 'Australia/Sydney') at time zone 'Australia/Sydney'; sydney_spent numeric;
   scope_setting text; coverage_count int:=0; route pipeline.ai_service_routes; gate jsonb; cap numeric; spent numeric; calls int;
   boundary timestamptz:=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
 begin
@@ -347,18 +348,19 @@ begin
    return jsonb_build_object('state','route_held','prepared_requests',prepares); end if;
  active_fields:=security.field_extract_fields_v1();
  select count(*),coalesce(sum(coalesce(actual_usd,cap_usd)),0) into calls,spent from pipeline.field_extract_reads where reserved_at>=boundary;
+ select coalesce(sum(coalesce(actual_usd,cap_usd)),0) into sydney_spent from pipeline.field_extract_reads where reserved_at>=sydney_day;
  for pending in select r.id, live.fields
    from pipeline.field_extract_reads r join pipeline.field_extract_pages p on p.id=r.page_id left join pipeline.field_extract_priorities rank on rank.provider_id=p.provider_id
    cross join lateral (select array(select unnest(r.fields) intersect select unnest(security.field_extract_dispatch_fields_v1(r.page_id)) order by 1) fields) live
    where cardinality(live.fields)>0 and r.state='queued' and r.fields && active_fields and p.state='ready' and (p.phase='coverage' or exists(select from pipeline.field_extract_sample_slots s where s.page_id=p.id))
    order by coalesce(rank.wave,3),rank.position nulls last,p.selected_at,p.id,r.part limit per_tick for update of r skip locked loop
-   cap:=least(security.pipeline_num_v1('ai_reader.call_cap_usd',0),least(200,route.daily_usd_cap)-spent,(gate->>'room_usd')::numeric);
+   cap:=least(security.pipeline_num_v1('ai_reader.call_cap_usd',0),least(200,route.daily_usd_cap)-spent,200-sydney_spent,(gate->>'room_usd')::numeric);
    exit when cap<=0 or calls>=route.daily_calls_cap or not security.small_provider_budget_room_v1(0,cap);
    ticket:=gen_random_uuid();
    update pipeline.field_extract_reads set state='reserved',fields=pending.fields,cap_usd=cap,reserved_at=now(),
      ticket_hash=sha256(convert_to(ticket::text,'UTF8')) where id=pending.id;
    perform pipeline.svc_pilot_submit_nonce('ondemand-reader-callback',jsonb_build_object('action','field_extract','id',pending.id,'ticket',ticket));
-   reads:=reads+1; spent:=spent+cap; calls:=calls+1;
+   reads:=reads+1; spent:=spent+cap; sydney_spent:=sydney_spent+cap; calls:=calls+1;
  end loop;
  return jsonb_build_object('state','ready','selected',selected,'coverage_selected',coverage_count,'prepared_requests',prepares,'model_requests',reads);
 end $function$;
@@ -427,3 +429,28 @@ begin
    raise exception 'anonymous qualification accepted';
  exception when insufficient_privilege then null; end;
 end $test$;
+
+-- After all observed fields pass, missing named positions still block expansion.
+-- The following controls are synthetic and run only inside the rollback transaction.
+do $agreement_cases$
+declare field_name text; old_total bigint; old_assessed bigint;
+begin
+ insert into pipeline.field_extract_verdicts(page_id,field,verifier_version,verdict,evidence)
+ select s.page_id,f,'rollback-only','agree','{"fixture":true}' from pipeline.field_extract_sample_slots s
+ join pipeline.field_extract_pages p on p.id=s.page_id cross join lateral unnest(p.reference_fields) f;
+ if exists(select from pipeline.field_extract_sample_slots where page_id is null)
+ and exists(select from security.field_extract_agreement_v1() where eligible) then raise exception 'missing named course released full coverage'; end if;
+ -- Separately test the independent field threshold on a complete synthetic roster.
+ update pipeline.field_extract_sample_slots s set page_id=spare.id, course_id=spare.course_id
+ from (select slot,row_number() over(order by slot) seq from pipeline.field_extract_sample_slots where page_id is null) empty
+ join (select p.id,p.course_id,row_number() over(order by p.id) seq from pipeline.field_extract_pages p where p.phase='sample'
+    and not exists(select from pipeline.field_extract_sample_slots occupied where occupied.course_id=p.course_id)) spare using(seq)
+ where s.slot=empty.slot;
+ insert into pipeline.field_extract_verdicts(page_id,field,verifier_version,verdict,evidence)
+ select s.page_id,f,'rollback-only','agree','{"fixture":true}' from pipeline.field_extract_sample_slots s
+ join pipeline.field_extract_pages p on p.id=s.page_id cross join lateral unnest(p.reference_fields) f on conflict do nothing;
+ update pipeline.field_extract_verdicts set verdict='disagree' where field='english';
+ if exists(select from security.field_extract_agreement_v1() where eligible and field='english')
+ or not exists(select from security.field_extract_agreement_v1() where field='fee' and eligible) then
+  raise exception 'passing fees and failing English did not get independent decisions'; end if;
+end $agreement_cases$;
