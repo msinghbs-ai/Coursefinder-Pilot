@@ -57,10 +57,62 @@ create table pipeline.page_moved_jobs (
  provider_id uuid not null references catalogue.providers(id), old_url text not null, edition int not null,
  course_id uuid references catalogue.courses(id), candidate_url text, evidence_id uuid references pipeline.evidence_artifacts(id),
  sha256 text check(sha256~'^[0-9a-f]{64}$'), reader_job uuid references pipeline.reader_job_manifests(job_id),
+ planned_url text, capture_id uuid references pipeline.ondemand_crawls(id), text_job uuid references pipeline.reader_job_manifests(job_id),
  detail jsonb not null default '{}', updated_at timestamptz not null default now()
 );
 alter table pipeline.page_moved_jobs enable row level security;
 revoke all on pipeline.page_moved_jobs from public,anon,authenticated,service_role;
+
+-- Reuse a single course-specific address from the stored map, including a year-normalised
+-- path only if the map actually returned that address. Never send a constructed URL.
+create function security.page_moved_prepare_v1(p_gap bigint) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare j pipeline.page_moved_jobs; urls text[]; stored pipeline.evidence_artifacts; capture jsonb; request jsonb; state_now text;
+begin
+ select * into strict j from pipeline.page_moved_jobs where gap_id=p_gap for update;
+ if j.planned_url is null then
+  with mapped as (
+   select f.url from pipeline.university_fetch_plans f where f.provider_id=j.provider_id and f.course_id=j.course_id and f.map_id is not null and f.kind='course'
+   union select u.url from pipeline.university_site_maps m join pipeline.site_map_returns b on b.map_id=m.id cross join lateral unnest(b.urls) u(url)
+    join catalogue.courses c on c.id=j.course_id where m.provider_id=j.provider_id and m.state='done'
+    and (u.url~*('(^|[^a-z0-9])'||case when c.course_code~*'^[0-9]{6}[a-z0-9]$' then c.course_code else '(?!)' end||'([^a-z0-9]|$)')
+      or regexp_replace(u.url,'([/&?=])(?:19|20)[0-9]{2}(?=[/&?.#]|$)','\1{edition}','g') =
+         regexp_replace(j.old_url,'([/&?=])(?:19|20)[0-9]{2}(?=[/&?.#]|$)','\1{edition}','g'))
+  ) select array_agg(url order by url) into urls from mapped where url~'^https://' and security.provider_page_host_v1(j.provider_id,url)='own'
+    and security.course_relink_url_norm_v1(url)<>security.course_relink_url_norm_v1(j.old_url)
+    and not security.page_refused_v1(j.course_id,url)
+    and not exists(select from regexp_matches(url,'(?:^|[^0-9])((?:19|20)[0-9]{2})(?=[^0-9]|$)','g') y where y[1]<>j.edition::text);
+  if cardinality(urls) is distinct from 1 then return jsonb_build_object('status','failed','reason','NO_UNIQUE_MAPPED_CAPTURE_TARGET','count',coalesce(cardinality(urls),0)); end if;
+  update pipeline.page_moved_jobs set planned_url=urls[1],updated_at=now() where gap_id=p_gap returning * into j;
+ end if;
+ select * into stored from pipeline.evidence_artifacts where source_url=j.planned_url and mime_type='text/html' and storage_path is not null
+  and content_hash~'^[0-9a-f]{64}$' and (valid_to is null or valid_to>now()) order by captured_at desc,id limit 1;
+ if stored.id is null then
+  if j.capture_id is null then
+   select id into j.capture_id from pipeline.ondemand_crawls where provider_id=j.provider_id and page_url=j.planned_url
+    and created_at>=now()-make_interval(days=>security.pipeline_num_v1('fetch.remap_days',30)::int) order by created_at desc limit 1;
+   if j.capture_id is null then
+    capture:=security.ondemand_page_capture_v2(j.provider_id,j.planned_url,'Moved course page '||p_gap,'mapping_build','direct_first',null);
+    j.capture_id:=(capture->>'crawl_id')::uuid;
+   end if;
+   if j.capture_id is null then return jsonb_build_object('status','failed','reason','DIRECT_CAPTURE_REFUSED','detail',capture); end if;
+   update pipeline.page_moved_jobs set capture_id=j.capture_id,updated_at=now() where gap_id=p_gap;
+  end if;
+  select state into state_now from pipeline.ondemand_crawls where id=j.capture_id;
+  return jsonb_build_object('status',case when state_now in ('starting','running') then 'wait' else 'failed' end,'reason','DIRECT_CAPTURE_'||upper(coalesce(state_now,'MISSING')),'crawl_id',j.capture_id);
+ end if;
+ if exists(select from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
+    where r.evidence_id=stored.id and r.evidence_sha256=stored.content_hash and r.route='page_text_v1' and r.status='ok' and i.fenced) then
+  return jsonb_build_object('status','failed','reason','SIGNED_PAGE_HAS_NO_CURRENT_UNIQUE_COURSE_PROOF','evidence_id',stored.id); end if;
+ if j.text_job is null then
+  request:=public.svc_ondemand_submit_v1(j.provider_id,'page_text_v1',array[stored.id],'brain-page-moved',null,j.edition,'Exact course code check '||p_gap);
+  if jsonb_typeof(request->'jobs') is distinct from 'array' or jsonb_array_length(request->'jobs')<>1 then raise exception 'Move text read refused'; end if;
+  update pipeline.page_moved_jobs set text_job=(request#>>'{jobs,0}')::uuid,updated_at=now() where gap_id=p_gap returning * into j;
+ end if;
+ select state into state_now from pipeline.reader_jobs where id=j.text_job;
+ return jsonb_build_object('status',case when state_now in ('done','failed','refused','stopped') then 'failed' else 'wait' end,'reason','SIGNED_COURSE_READ_'||upper(coalesce(state_now,'QUEUED')),'job_id',j.text_job);
+end $fn$;
+revoke all on function security.page_moved_prepare_v1(bigint) from public,anon,authenticated,service_role;
 
 create function security.page_moved_step_v1(p_gap bigint,p_action text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
@@ -95,6 +147,7 @@ begin
  end if;
  if j.course_id is null then return jsonb_build_object('status','failed','reason','MISSING_COURSE'); end if;
  select array_agg(url order by url) into found_urls from security.page_moved_proof_v1(j.course_id,j.old_url,j.edition);
+ if coalesce(cardinality(found_urls),0)=0 and p_action='course_code_filter' then return security.page_moved_prepare_v1(p_gap); end if;
  if cardinality(found_urls) is distinct from 1 then return jsonb_build_object('status','failed','reason','EXACT_SIGNED_CURRENT_COURSE_URL_NOT_UNIQUE',
    'course_id',j.course_id,'candidate_count',coalesce(cardinality(found_urls),0)); end if;
  select * into strict proof from security.page_moved_proof_v1(j.course_id,j.old_url,j.edition) where url=found_urls[1];
