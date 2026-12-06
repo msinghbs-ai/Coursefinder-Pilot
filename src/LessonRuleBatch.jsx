@@ -81,26 +81,26 @@ export default function LessonRuleBatch({ job, onDone }) {
           </details>)}
         </details>
         {item.decision !== 'pending' ? <p>{humanLabel(item.decision)} · {item.reason}</p> : <>
-          <label>Decision <select value={f.decision || ''} onChange={e => set(item.id, { decision: e.target.value })}>
+          <label>Decision <select aria-label="Decision" value={f.decision || ''} onChange={e => set(item.id, { decision: e.target.value })}>
             <option value="">Leave pending</option><option value="approved">Approve configuration</option><option value="rejected">Reject</option>
           </select></label>
           {f.decision === 'approved' && <>
-            <label>Configuration <select value={f.kind || ''} onChange={e => set(item.id, { kind: e.target.value, target: '', value: '', module: '', version: '' })}>
+            <label>Configuration <select aria-label="Configuration" value={f.kind || ''} onChange={e => set(item.id, { kind: e.target.value, target: '', value: '', module: '', version: '' })}>
               <option value="">Select configuration</option><option value="draft">Save a new mapping draft</option>
               <option value="activate">Activate a qualified mapping through D56</option><option value="recovery">Change a recovery rule</option>
               <option value="setting">Change a setting</option>
             </select></label>
             {f.kind === 'draft' && <label>Mapping specification (JSON) <textarea value={f.value || ''} onChange={e => set(item.id, { value: e.target.value })}/></label>}
             {f.kind === 'activate' && <>
-              <label>Module <select value={f.module || ''} onChange={e => set(item.id, { module: e.target.value })}>
+              <label>Module <select aria-label="Module" value={f.module || ''} onChange={e => set(item.id, { module: e.target.value })}>
                 <option value="">Select module</option>{data.modules.map(m => <option key={m.module} value={m.module}>{m.label}</option>)}
               </select></label>
-              <label>Qualified version <select value={f.version || ''} onChange={e => set(item.id, { version: e.target.value })}>
+              <label>Qualified version <select aria-label="Qualified version" value={f.version || ''} onChange={e => set(item.id, { version: e.target.value })}>
                 <option value="">Select version</option>{data.versions.filter(v => v.provider === key.provider_id && ['qualified','active'].includes(v.state)).map(v => <option key={v.version} value={v.version}>{v.version} ({v.state})</option>)}
               </select></label>
             </>}
             {f.kind === 'setting' && <>
-              <label>Setting <select value={f.target || ''} onChange={e => set(item.id, { target: e.target.value, value: '' })}>
+              <label>Setting <select aria-label="Setting" value={f.target || ''} onChange={e => set(item.id, { target: e.target.value, value: '' })}>
                 <option value="">Select setting</option>{data.settings.map(s => {
                   const id = JSON.stringify([s.toolset, s.key])
                   return <option key={id} value={id}>{s.toolset} · {s.label} ({s.key})</option>
@@ -110,7 +110,7 @@ export default function LessonRuleBatch({ job, onDone }) {
                 <label>New value {setting.kind === 'list' && '(JSON list)'} <input value={f.value || ''} onChange={e => set(item.id, { value: e.target.value })}/></label></>}
             </>}
             {f.kind === 'recovery' && <>
-              <label>Recovery rule <select value={f.target || ''} onChange={e => set(item.id, { target: e.target.value })}>
+              <label>Recovery rule <select aria-label="Recovery rule" value={f.target || ''} onChange={e => set(item.id, { target: e.target.value })}>
                 <option value="">Select rule</option>{data.recovery.map(r => <option key={r.key} value={r.key}>{r.key}</option>)}
               </select></label>
               {recovery && <p>Approval will {recovery.enabled ? 'pause' : 'enable'} this rule. Its action is {humanLabel(recovery.action)}.</p>}
