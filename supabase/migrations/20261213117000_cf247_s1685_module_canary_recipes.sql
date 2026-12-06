@@ -82,6 +82,7 @@ begin
   return opened;
 end $fn$;
 revoke all on function security.module_canary_start_v1() from public,anon,authenticated,service_role;
+comment on table pipeline.module_canary_checks is 's1685: saved specimen expectation, reader provenance and result for a single sandbox workflow, including operational refusals.';
 
 create function security.module_canary_stage_v1(p_run uuid,p_kind text)
 returns jsonb language plpgsql security definer set search_path='' as $fn$
@@ -257,6 +258,7 @@ begin
   return jsonb_build_object('status','checked','trials',(select count(*) from pipeline.recipe_trials where run_id=p_run));
 end $fn$;
 revoke all on function security.workflow_recipe_trial_v1(uuid) from public,anon,authenticated,service_role;
+comment on table pipeline.recipe_trials is 's1685: auditable result of each zero-credit trial of an active source mapping against a target university stored page, and its draft version when compatible.';
 
 CREATE OR REPLACE FUNCTION security.workflow_stage_v1(p_run uuid, p_kind text, p_config jsonb)
  RETURNS jsonb
@@ -563,4 +565,15 @@ begin
   -- A different university can still write.
   insert into canary_fence_probe select id from catalogue.courses where provider_id<>example.provider_id limit 1;
   if (select count(*) from canary_fence_probe)<>1 then raise exception 'Hold escaped its university'; end if;
+  -- A successful subsequent specimen releases this hold only after a fresh matching result.
+  update pipeline.module_canary_checks set checked_at=null,outcome=null where run_id=r;
+  update pipeline.reader_job_results set output='{"fee":{"amount":12345}}' where job_id=j;
+  update pipeline.university_runs set state='reading',ended_at=null where id=r;
+  answer:=security.module_canary_stage_v1(r,'validate');
+  if answer->'detail'->>'outcome' is distinct from 'PASS' or exists(select from pipeline.module_golden_pages where id=v_specimen and held)
+    or exists(select from pipeline.enrichment_flags where entity_key=v_specimen::text and state='raised') then raise exception 'Passing reread did not release its specimen: %',answer; end if;
+  update pipeline.module_canary_checks set checked_at=null,outcome=null where run_id=r;
+  update pipeline.reader_job_items set outcome='reused' where job_id=j;
+  answer:=security.module_canary_stage_v1(r,'validate');
+  if answer->>'reason' is distinct from 'READER_PROVENANCE_FAILED' then raise exception 'A cached result was accepted: %',answer; end if;
 end $cases$;
