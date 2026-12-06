@@ -1,6 +1,10 @@
 -- CF-247 s1713, COORD-282/286. Provider-scoped discovery and receipt-based processing.
--- Replaces: nothing.
+-- Replaces: public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text).
 -- Retires: nothing.
+do $pre$ begin
+ if md5(pg_get_functiondef('public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text)'::regprocedure))
+    is distinct from '8c2fd867a3d147eddb3e90c20fefdd75' then raise exception 's1713: live site-map callback changed'; end if;
+end $pre$;
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
 values('pipeline','provider.small_scope','Small provider workflow scope','Country and eligible provider types for the small-provider queue. University types are always outside this workflow.',
  'text','{"country":"AU","excluded_types":["university","university_college"]}',null,null,'scope',3560,'Workflow','security.small_provider_eligible_v1','COORD-282 / D18');
@@ -28,6 +32,30 @@ insert into pipeline.small_provider_page_classes values
  ('english_policy','english_policy','english_policy',array['english','english_policy'],'C91','english'),
  ('entry_policy',null,'entry_policy',array['entry','entry_policy'],'C74/C91','entry');
 
+create table pipeline.small_provider_runs (
+ run_id uuid primary key references pipeline.university_runs(id),provider_id uuid not null references catalogue.providers(id),
+ courses_at_start integer not null check(courses_at_start>0), map_id uuid references pipeline.university_site_maps(id),
+ started_at timestamptz not null default now(), unique(run_id,provider_id)
+);
+comment on table pipeline.small_provider_runs is 'Stream B provider work, ranked by active course count, with the governed site map ID retained across retries.';
+alter table pipeline.small_provider_runs enable row level security;
+revoke all on pipeline.small_provider_runs from public,anon,authenticated,service_role;
+
+alter table pipeline.small_provider_page_classes add column url_path_pattern text;
+update pipeline.small_provider_page_classes set url_path_pattern=case class_key
+ when 'fee_schedule' then '(^|[/_-])(tuition|fees?|fee[-_]schedule)([/_.-]|$)'
+ when 'intake_calendar' then '(academic[-_]calendar|key[-_]dates|important[-_]dates|term[-_]dates|intake[-_]dates|semester[-_]dates)'
+ when 'english_policy' then '(english[-_](language|entry|requirements|proficiency)|ielts)'
+ when 'entry_policy' then '(entry[-_](requirements|criteria)|admission[-_](requirements|criteria|policy)|international[-_]admissions)' end;
+alter table pipeline.small_provider_page_classes alter column url_path_pattern set not null;
+
+create table pipeline.small_provider_map_pages (
+ map_id uuid not null references pipeline.university_site_maps(id), class_key text not null references pipeline.small_provider_page_classes(class_key),
+ url text not null,primary key(map_id,class_key,url)
+);
+alter table pipeline.small_provider_map_pages enable row level security;
+revoke all on pipeline.small_provider_map_pages from public,anon,authenticated,service_role;
+
 create function security.small_provider_pages_v1(p_provider uuid)
 returns table(class_key text,url text,evidence_id uuid,sha256 text,mime_type text,source text) language sql stable set search_path='' as $fn$
  with eligible as materialized (select p_provider id where security.small_provider_eligible_v1(p_provider)),
@@ -40,13 +68,19 @@ returns table(class_key text,url text,evidence_id uuid,sha256 text,mime_type tex
    union all select 'entry_policy',e.url,e.evidence_id,'entry_matrix_source' from eligible p join pipeline.entry_matrix_sources e on e.provider_id=p.id
    union all select k.class_key,f.url,f.evidence_id,'owned_site_map' from eligible p join pipeline.university_fetch_plans f on f.provider_id=p.id
    join pipeline.small_provider_page_classes k on k.map_kind=f.kind where f.course_id is null
+   union all select h.class_key,h.url,null::uuid,'provider_map_path' from eligible p
+   join pipeline.university_site_maps m on m.provider_id=p.id and m.state='done'
+       and m.finished_at>now()-make_interval(days=>security.pipeline_num_v1('fetch.remap_days',30)::int)
+   join pipeline.small_provider_map_pages h on h.map_id=m.id
    union all select k.class_key,s->>'url',null::uuid,'adapter_source' from latest
    cross join lateral jsonb_array_elements(case when jsonb_typeof(mapping->'sources')='array' then mapping->'sources' else '[]' end) s
    join pipeline.small_provider_page_classes k on (s->>'class')=any(k.mapping_classes)
  ), owned as (
    select x.*,e.id retained,e.content_hash,e.mime_type,e.captured_at from candidates x
-   left join pipeline.evidence_artifacts e on e.id=x.evidence_id and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
-     and e.source_url=x.url and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=p_provider
+   left join lateral (select a.* from pipeline.evidence_artifacts a where a.source_url=x.url
+     and (x.evidence_id is null or a.id=x.evidence_id) and a.storage_path is not null and a.content_hash ~ '^[0-9a-f]{64}$'
+     and pipeline.evidence_provider_v1(a.entity_id,a.metadata,a.id)=p_provider order by a.captured_at desc,a.id limit 1) e on true -- provider-bound retained copy
+
    where x.url ~ '^https://[A-Za-z0-9.-]+(/|$)' and security.provider_page_host_v1(p_provider,x.url)='own'
  )
  select distinct on (o.class_key,o.url) o.class_key,o.url,o.retained,o.content_hash,o.mime_type,o.source from owned o
@@ -70,7 +104,7 @@ language plpgsql security definer set search_path='' as $fn$
 declare r pipeline.university_runs; total int; retained int;
 begin
  select * into strict r from pipeline.university_runs where id=p_run for update;
- if r.sandbox or r.template_key is distinct from 'provider.small' or p_kind<>'provider_pages' or not security.small_provider_eligible_v1(r.provider_id) then
+ if r.sandbox or r.template_key is distinct from 'provider.small' or not exists(select from pipeline.small_provider_runs x where x.run_id=p_run and x.provider_id=r.provider_id) or p_kind is distinct from 'provider_pages' or not security.small_provider_eligible_v1(r.provider_id) then
    return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE','no_step',true); end if;
  insert into pipeline.small_provider_work_items(run_id,provider_id,class_key,url,evidence_id,sha256,mime_type,source)
  select r.id,r.provider_id,x.class_key,x.url,x.evidence_id,x.sha256,x.mime_type,x.source from security.small_provider_pages_v1(r.provider_id) x
@@ -87,15 +121,6 @@ insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,v
  ('pipeline','provider.small_parallel','Concurrent small providers','Maximum concurrent providers across small-provider work.','number','8',1,100,'providers',3561,'Workflow','security.small_provider_start_v1','COORD-282'),
  ('pipeline','provider.small_revisit_days','Small-provider revisit interval','Minimum interval between completed workflows for the same provider.','number','7',1,365,'days',3562,'Workflow','security.small_provider_start_v1','COORD-282');
 
-create table pipeline.small_provider_runs (
- run_id uuid primary key references pipeline.university_runs(id),provider_id uuid not null references catalogue.providers(id),
- courses_at_start integer not null check(courses_at_start>0), map_id uuid references pipeline.university_site_maps(id),
- started_at timestamptz not null default now(), unique(run_id,provider_id)
-);
-comment on table pipeline.small_provider_runs is 'Stream B provider work, ranked by active course count, with the governed site map ID retained across retries.';
-alter table pipeline.small_provider_runs enable row level security;
-revoke all on pipeline.small_provider_runs from public,anon,authenticated,service_role;
-
 create function security.small_provider_start_v1() returns integer language plpgsql security definer set search_path='' as $fn$
 declare t pipeline.workflow_templates; rec record; work uuid; capacity int; opened int:=0;
 begin
@@ -105,13 +130,14 @@ begin
  select greatest(0,security.pipeline_num_v1('provider.small_parallel',8)::int-count(*)::int) into capacity
    from pipeline.small_provider_runs s join pipeline.university_runs u on u.id=s.run_id
    where u.ended_at is null and u.state not in ('done','failed','refused') and u.next_at is not null;
- for rec in select c.provider_id,count(*)::int courses from catalogue.courses c
-   where c.lifecycle_status='active' and security.small_provider_eligible_v1(c.provider_id)
+ for rec in with course_counts as materialized (
+   select provider_id,count(*)::int courses from catalogue.courses where lifecycle_status='active' group by provider_id
+ ) select c.provider_id,c.courses from course_counts c where security.small_provider_eligible_v1(c.provider_id)
    and not exists(select from pipeline.university_runs u where u.provider_id=c.provider_id and not u.sandbox
       and u.state not in ('done','failed','refused') and u.ended_at is null)
    and not exists(select from pipeline.small_provider_runs s where s.provider_id=c.provider_id
       and s.started_at>now()-make_interval(days=>ceil(security.pipeline_num_v1('provider.small_revisit_days',7))::int))
-   group by c.provider_id order by count(*) desc,c.provider_id limit capacity loop
+   order by c.courses desc,c.provider_id limit capacity loop
    insert into pipeline.university_runs(provider_id,trigger,reason,requested_by,template_key,template_version,scope_kind,scope_id,stage_seq,next_at,sandbox)
    values(rec.provider_id,'scheduled','COORD-282 provider scope',t.template_key,t.template_key,t.version,'source',rec.provider_id,1,now(),false) returning id into work;
    insert into pipeline.small_provider_runs(run_id,provider_id,courses_at_start) values(work,rec.provider_id,rec.courses);
@@ -120,6 +146,23 @@ begin
  return opened;
 end $fn$;
 revoke all on function security.small_provider_start_v1() from public,anon,authenticated,service_role;
+
+-- svc_fc_spend writes its worst-case units to coverage_vendor_usage under this same lock;
+-- settlement corrects that row. Count each usage once and include every AI lane on the UTC ledger day.
+create function security.small_provider_paid_room_v1(p_credits numeric) returns boolean language plpgsql security definer set search_path='' as $fn$
+declare boundary timestamptz:=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
+ price numeric:=security.pipeline_num_v1('ops_cost.fc_usd_per_credit',0);
+ cap numeric:=security.pipeline_num_v1('budgets.paid_daily_cap_usd',0);
+ credits numeric; ai numeric;
+begin
+ if p_credits is null or p_credits<=0 or price<=0 or cap<=0 then return false; end if;
+ perform pg_advisory_xact_lock(hashtext('fc_spend:root'));
+ select coalesce(sum(u.units),0) into credits from pipeline.coverage_vendor_usage u join pipeline.layer2_acquisition_providers v
+    on v.id=u.acquisition_provider_id where v.provider_key='firecrawl' and u.at>=boundary;
+ select coalesce(sum(cost_usd),0) into ai from pipeline.ai_spend_ledger where at>=boundary;
+ return ai+(credits+p_credits)*price<=cap;
+end $fn$;
+revoke all on function security.small_provider_paid_room_v1(numeric) from public,anon,authenticated,service_role;
 
 create function security.small_provider_site_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare r pipeline.university_runs; stream pipeline.small_provider_runs; site text; m pipeline.university_site_maps; ans jsonb;
@@ -139,7 +182,16 @@ begin
  if p_kind is distinct from 'small_provider_map' or site is null or security.provider_page_host_v1(r.provider_id,site) is distinct from 'own' then
    return jsonb_build_object('status','held','reason','OWNED_WEBSITE_REQUIRED','no_step',true); end if;
  if stream.map_id is null then
+   select id into stream.map_id from pipeline.university_site_maps
+   where provider_id=r.provider_id and state='done' and include_paths='{}'::text[]
+     and root_url='https://www.'||security.site_host_v1(site) and started_at>now()-make_interval(days=>security.pipeline_num_v1('fetch.remap_days',30)::int)
+   order by started_at desc limit 1;
+   if found then update pipeline.small_provider_runs set map_id=stream.map_id where run_id=p_run; end if;
+ end if;
+ if stream.map_id is null then
    -- Pass no university-run ID: this template consumes provider policies, not the university course-link plan gate.
+   if not security.small_provider_paid_room_v1(1) then
+     return jsonb_build_object('status','wait','reason','PLATFORM_PAID_CAP','no_step',true); end if;
    ans:=security.ondemand_site_map_v2(r.provider_id,security.site_host_v1(site),null,'Stream B owned provider map '||p_run,'claude_session',null);
    update pipeline.small_provider_runs set map_id=(ans->>'map_id')::uuid where run_id=p_run returning * into stream;
  end if;
@@ -152,3 +204,91 @@ revoke all on function security.small_provider_site_v1(uuid,text,jsonb) from pub
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_website','plan','security.small_provider_site_v1(uuid,text,jsonb)'::regprocedure,'Resolve an in-scope provider website through D67.'),
  ('small_provider_map','plan','security.small_provider_site_v1(uuid,text,jsonb)'::regprocedure,'Reuse or reserve the existing scoped provider site map.');
+
+CREATE OR REPLACE FUNCTION public.svc_ondemand_site_map_store_v1(p_map uuid, p_urls text[], p_credits numeric, p_error text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare m pipeline.university_site_maps%rowtype; v_site text; v_pat text; v_on text[]; v_planned int := 0; v_stored int := 0; v_counts jsonb;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  select * into m from pipeline.university_site_maps x where x.id = p_map and x.state = 'starting' for update;
+  if m.id is null then return jsonb_build_object('ok', false, 'code', 'UNKNOWN_MAP'); end if;
+  perform security.spend_settle_v1(m.reservation_key, coalesce(p_credits, case when p_error is null then 1 else 0 end), case when p_error is null then 'site map done' else 'site map failed: ' || left(p_error, 120) end);
+  perform security.on_demand_close_v1(m.request_id);
+  if p_error is not null then
+    update pipeline.university_site_maps set state = 'failed', refused = left(p_error, 300), credits = coalesce(p_credits, 0), finished_at = now() where id = p_map;
+    if m.run_id is not null then
+      insert into pipeline.university_run_steps (run_id, step, detail) values (m.run_id, 'map', jsonb_build_object('map_id', p_map, 'error', left(p_error, 300)));
+      update pipeline.university_runs set report = report || jsonb_build_object('map_failed', coalesce(report->'map_failed', '{}'::jsonb) || jsonb_build_object(p_map::text, left(p_error, 200))) where id = m.run_id;
+      perform security.university_run_plan_gate_v1(m.run_id);  -- s1657
+    end if;
+    return jsonb_build_object('ok', true, 'state', 'failed');
+  end if;
+  -- s1657: the map's own host (the website or an approved extra domain), without www or path
+  v_site := lower(regexp_replace(regexp_replace(m.root_url, '^https?://(www\.)?', '', 'i'), '[/:?#].*$', ''));
+  -- s1657: a course page also fits the course-page pattern of the university's active fees or intakes mapping, when it has one
+  v_pat := (select nullif(x.mapping->>'url_pattern', '') from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions x on x.provider_id = s.provider_id and x.version = s.active_version
+             where s.provider_id = m.provider_id and s.module in ('fees', 'intakes') and s.active_version is not null order by s.module limit 1);
+  -- only the university's own site (or its subdomains), under the include paths when given, without fragments
+  v_on := array(select distinct regexp_replace(u, '#.*$', '') from unnest(coalesce(p_urls, '{}'::text[])) u
+                 where lower(regexp_replace(regexp_replace(u, '^https?://', '', 'i'), '[/:?#].*$', '')) ~ ('(^|\.)' || replace(v_site, '.', '\.') || '$')
+                   and (cardinality(m.include_paths) = 0 or exists (select 1 from unnest(m.include_paths) ip where coalesce(substring(u from '^https?://[^/]+(/[^?#]*)'), '/') like ip || '%')));
+  -- Stream B keeps eligible first-party policy candidates before the university course classifier narrows the map.
+  if exists(select from pipeline.small_provider_runs b where b.map_id=p_map and b.provider_id=m.provider_id)
+    and security.small_provider_eligible_v1(m.provider_id) then
+    insert into pipeline.small_provider_map_pages(map_id,class_key,url)
+    select p_map,k.class_key,u.url from unnest(v_on) u(url) join pipeline.small_provider_page_classes k
+       on lower(substring(u.url from '^https://[^/]+(/[^?#]*)')) ~ k.url_path_pattern
+    where u.url ~ '^https://[A-Za-z0-9.-]+(/|$)' and security.provider_page_host_v1(m.provider_id,u.url)='own'
+    on conflict do nothing;
+  end if;
+  -- the plan (C73): a course page carries the course's own code or its exact title slug; fee lists, calendars and English policy pages by their words
+  -- s1655: set-based, by equality: the address's path tokens against course codes, its path segments against exact title slugs (one course only)
+  with u as (select x u, lower(x) l, regexp_replace(lower(x), '^https?://[^/]+', '') path from unnest(v_on) x),
+  c as (select co.id, lower(nullif(btrim(co.course_code), '')) code,
+               nullif(trim(both '-' from regexp_replace(lower(coalesce(co.canonical_title, co.display_title, '')), '[^a-z0-9]+', '-', 'g')), '') slug
+          from catalogue.courses co where co.provider_id = m.provider_id and co.lifecycle_status = 'active'),
+  -- s1657: the university's own course code, learned from the course's bound page address (its last token with a digit, not a year): Monash's
+  -- pages carry m3709 where course_code holds the CRICOS code; a token two courses share is not used
+  own0 as (select g.course_id, lower(substring(regexp_replace(e.source_url, '[?#].*$', '') from '([A-Za-z0-9]*[0-9][A-Za-z0-9]*)/?$')) oc
+             from pipeline.coverage_course_pages g join pipeline.evidence_artifacts e on e.id = g.evidence_id join catalogue.courses co on co.id = g.course_id
+            where co.provider_id = m.provider_id and co.lifecycle_status = 'active' and g.status = 'bound'),
+  own as (select o.oc, min(o.course_id::text)::uuid course_id from own0 o where o.oc ~ '^[a-z0-9]{4,}$' and o.oc !~ '^(19|20)[0-9]{2}$'
+           group by o.oc having count(distinct o.course_id) = 1),
+  tok as (select distinct u.u, t.t from u cross join lateral regexp_split_to_table(u.path, '[^a-z0-9]+') t(t) where length(t.t) >= 4),
+  seg as (select distinct u.u, s.s from u cross join lateral regexp_split_to_table(regexp_replace(u.path, '[?#].*$', ''), '/') s(s) where s.s <> ''),
+  bycode as (select z.u, (array_agg(z.id order by z.l desc, z.id))[1] id
+               from (select tok.u, c.id, length(c.code) l from tok join c on c.code = tok.t and c.code ~ '^[a-z0-9]{4,}$'
+                     union all select tok.u, own.course_id, length(own.oc) from tok join own on own.oc = tok.t) z group by z.u),
+  byslug as (select seg.u, case when count(distinct c.id) = 1 then min(c.id::text)::uuid end id from seg join c on c.slug = seg.s group by seg.u),
+  k as (select u.u, case when v_pat is null or u.u ~* v_pat then coalesce(bc.id, bs.id) end course_id,
+               case when v_pat is not null and u.u !~* v_pat then null when bc.id is not null then 'code' when bs.id is not null then 'title_slug' end match_by,
+               case when (bc.id is not null or bs.id is not null) and (v_pat is null or u.u ~* v_pat) then 'course'
+                    when u.l ~ '(fee|tuition)' then 'fee_list'
+                    when u.l ~ '(academic-calendar|key-dates|important-dates|term-dates|semester-dates|teaching-periods|calendar)' then 'calendar'
+                    when u.l ~ '(english-language|english-requirements|english-proficiency|elp|ielts)' then 'english_policy' end kind
+          from u left join bycode bc on bc.u = u.u left join byslug bs on bs.u = u.u),
+  ins as (insert into pipeline.university_fetch_plans (provider_id, url, kind, course_id, match_by, map_id, evidence_id, state)
+          select m.provider_id, k.u, k.kind, k.course_id, k.match_by, p_map, e.id, case when e.id is null then 'planned' else 'stored' end
+            from k left join lateral (select ea.id from pipeline.evidence_artifacts ea where lower(ea.source_url) = lower(k.u) and ea.storage_path is not null
+                                       order by ea.captured_at desc nulls last limit 1) e on true
+           where k.kind is not null
+          on conflict (provider_id, url) do update set map_id = excluded.map_id, course_id = coalesce(excluded.course_id, pipeline.university_fetch_plans.course_id),
+                                                    match_by = coalesce(excluded.match_by, pipeline.university_fetch_plans.match_by), updated_at = now()
+          returning kind, state)
+  select coalesce(jsonb_object_agg(z.kind, z.n), '{}'::jsonb), coalesce(sum(z.n) filter (where true), 0)::int, coalesce(sum(z.s), 0)::int into v_counts, v_planned, v_stored
+    from (select kind, count(*) n, count(*) filter (where state = 'stored') s from ins group by kind) z;
+  update pipeline.university_site_maps set state = 'done', urls_total = coalesce(cardinality(p_urls), 0), urls_on_site = cardinality(v_on), planned = v_planned,
+         already_stored = v_stored, credits = coalesce(p_credits, 1), finished_at = now() where id = p_map;
+  if m.run_id is not null then
+    insert into pipeline.university_run_steps (run_id, step, n_in, n_out, credits, detail)
+    values (m.run_id, 'map', coalesce(cardinality(p_urls), 0), cardinality(v_on), coalesce(p_credits, 1), jsonb_build_object('map_id', p_map, 'method', 'map_filter_scrape')),
+           (m.run_id, 'plan', cardinality(v_on), v_planned, 0, jsonb_build_object('map_id', p_map, 'by_kind', v_counts, 'already_stored', v_stored, 'method', 'plan_fetch_extract'));
+    update pipeline.university_runs set report = report || jsonb_build_object('plan', coalesce(report->'plan', '{}'::jsonb) || jsonb_build_object(p_map::text, jsonb_build_object('by_kind', v_counts, 'already_stored', v_stored))) where id = m.run_id;
+    perform security.university_run_plan_gate_v1(m.run_id);  -- s1657: once every map of the run has answered
+  end if;
+  return jsonb_build_object('ok', true, 'state', 'done', 'urls', coalesce(cardinality(p_urls), 0), 'on_site', cardinality(v_on), 'planned', v_planned, 'already_stored', v_stored, 'by_kind', v_counts);
+end $function$;
