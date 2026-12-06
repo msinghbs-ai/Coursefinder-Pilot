@@ -70,11 +70,17 @@ begin
   returning id into foreign_receipt;
   if security.brain_small_provider_readback_v1(run,array[own_receipt])#>>'{results,0,status}'
     is distinct from 'D57_VALIDATION_PENDING' then raise exception 'Receipt passed before the validator wrote an outcome'; end if;
+  update pipeline.university_runs set stage_state=jsonb_build_object('d57_receipts',jsonb_build_array(own_receipt))
+  where id=run;
+  if security.brain_small_provider_validate_stage_v1(run,'small_provider_validate_receipts','{}')->>'status'
+      is distinct from 'wait' then raise exception 'Configured Stream B stage failed to wait for proof'; end if;
   insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,target_table,target_row,validator_version)
   values (own_receipt,'valid','matches','coverage','pilot_write_v1','catalogue.courses',own_course::text,'s1699 rollback fixture'),
          (foreign_receipt,'valid','matches','coverage','pilot_write_v1','catalogue.courses',foreign_course::text,'s1699 rollback fixture');
   if security.brain_small_provider_readback_v1(run,array[own_receipt])->'passed' is distinct from 'true'::jsonb then
     raise exception 'An in-scope validated D57 receipt failed read-back'; end if;
+  if security.brain_small_provider_validate_stage_v1(run,'small_provider_validate_receipts','{}')->>'status'
+      is distinct from 'done' then raise exception 'Configured Stream B stage failed to advance on a validated receipt'; end if;
   answer:=security.brain_small_provider_readback_v1(run,array[own_receipt,foreign_receipt]);
   if answer->'passed' is distinct from 'false'::jsonb or answer#>>'{results,1,status}' is distinct from 'D57_TARGET_OUT_OF_SCOPE'
     then raise exception 'A foreign provider receipt passed Stream B scope: %',answer; end if;

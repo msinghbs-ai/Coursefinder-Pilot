@@ -182,6 +182,43 @@ begin
 end $fn$;
 revoke all on function security.brain_small_provider_readback_v1(uuid,bigint[]) from public,anon,authenticated,service_role;
 
+-- Build stages pass the exact write-event IDs for their field in stage_state.
+create function security.brain_small_provider_validate_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare
+  batch jsonb;
+  receipts bigint[];
+  proof jsonb;
+begin
+  if p_kind is distinct from 'small_provider_validate_receipts' then
+    return jsonb_build_object('status','held','reason','D57_STAGE_KIND_MISMATCH');
+  end if;
+  select stage_state->'d57_receipts' into batch from pipeline.university_runs where id=p_run;
+  if jsonb_typeof(batch) is distinct from 'array' then
+    return jsonb_build_object('status','held','reason','D57_EXACT_BATCH_REQUIRED');
+  end if;
+  if jsonb_array_length(batch) not between 1 and 1000
+    or exists(select from jsonb_array_elements_text(batch) id where id is null or id !~ '^[1-9][0-9]{0,17}$') then
+    return jsonb_build_object('status','held','reason','D57_EXACT_BATCH_REQUIRED');
+  end if;
+  select array_agg(id::bigint) into receipts from jsonb_array_elements_text(batch) id;
+  proof:=security.brain_small_provider_readback_v1(p_run,receipts);
+  if proof->'passed'='true'::jsonb then
+    return jsonb_build_object('status','done','n_out',proof->'verified','detail',proof);
+  elsif proof->'results' @> '[{"status":"D57_VALIDATION_PENDING"}]'::jsonb and not exists (
+    select from jsonb_array_elements(proof->'results') r
+    where r->>'status' not in ('verified','D57_VALIDATION_PENDING')
+  ) then
+    return jsonb_build_object('status','wait','reason','D57_VALIDATION_PENDING');
+  end if;
+  return jsonb_build_object('status','held','reason',coalesce(proof->>'reason','D57_BATCH_READBACK_HELD'),'detail',proof);
+end $fn$;
+revoke all on function security.brain_small_provider_validate_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description)
+values('small_provider_validate_receipts','validate','security.brain_small_provider_validate_stage_v1(uuid,text,jsonb)'::regprocedure,
+  'Check the exact Stage B D57 receipt list against the latest validator outcome and provider scope before publishing.');
+
 insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
 values('brain-streams',null,'select security.brain_streams_capture_v1()',md5('select security.brain_streams_capture_v1()'),
   '43 * * * *','A',4,true,'live',10000,interval '3 hours','COORD-283 hourly AU coverage by provider type and field.');
@@ -191,4 +228,5 @@ values('brain-streams','Platform upkeep',27,'Record AU Streams coverage',
 
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1699','20261213135250',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
-from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()','security.brain_small_provider_readback_v1(uuid,bigint[])']) f;
+from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()','security.brain_small_provider_readback_v1(uuid,bigint[])',
+  'security.brain_small_provider_validate_stage_v1(uuid,text,jsonb)']) f;
