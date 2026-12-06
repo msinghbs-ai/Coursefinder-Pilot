@@ -156,6 +156,7 @@ begin
         and not exists (
           select from pipeline.workflow_refusal_parks parked
           join pipeline.gap_register gap on gap.id=parked.gap_id and gap.state='open'
+          join pipeline.brain_gap_progress progress on progress.gap_id=gap.id and progress.state<>'solved'
           where (parked.provider_id,parked.workflow_module)=(draft.provider_id,m.module)
             and parked.template_key='university.requalify'
             and parked.input_sha256=security.workflow_requalify_input_sha_v1(draft.mapping,m.module,st.active_version)
