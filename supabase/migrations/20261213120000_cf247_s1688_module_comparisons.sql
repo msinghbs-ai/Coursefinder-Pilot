@@ -40,6 +40,9 @@ begin
     e:=security.engine_english_bands_v1(e); o:=security.engine_english_bands_v1(o);
     if e is null or o is null then return jsonb_build_object('verdict','unproved_bands'); end if;
     required:=array['test']; compared:=array['test','overall','bands','score_grade','subtest_grades'];
+  elsif kind='matrix_compare' and e->>'matrix_kind'='course_policy' then
+    required:=array['matrix_kind','course_id','kind','audience','curriculum_heading','description','quote'];
+    compared:=required||array['country_id','min_grade','min_value','grade_scale','min_entry_score','min_entry_score_basis','benchmark_band'];
   elsif kind='matrix_compare' then
     required:=array['country_code','qualification_name','curriculum_heading'];
     compared:=required||array['matrix_kind','benchmark_band','course_id','level_label','min_grade','min_value','grade_scale','conditions','audience','edition','intake_year','routes','aer_level'];
@@ -84,6 +87,30 @@ insert into pipeline.module_registry(module,label,fields,compare_kind,admit_targ
 ('entry','Entry requirements','["country_code","qualification_name","curriculum_heading","min_grade","grade_scale","routes"]','matrix_compare','{"table":"catalogue.provider_entry_matrix","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','entry-tables-v1','C76 heading-proved curriculum matrix'),
 ('scholarships','Scholarship components and editions','["stable_key","component","basis","academic_year","amount","currency","is_maximum"]','component_compare','{"table":"scholarship.scholarships","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','page-text-v1','D62 compare each printed component, edition and publication hold independently');
 
+-- A reviewed passage belongs to exactly one headed section of the returned page.
+create function security.engine_entry_passage_v1(doc jsonb, heading text, quote text) returns text
+language plpgsql immutable set search_path='' as $fn$
+declare lines text[]:=string_to_array(replace(doc->>'text',chr(13),''),chr(10)); line text; section text:='';
+        started boolean:=false; found integer:=0; rank int; other_rank int; needle text:=btrim(regexp_replace(quote,'[[:space:]]+',' ','g'));
+begin
+  if nullif(needle,'') is null or nullif(btrim(heading),'') is null or lines is null or jsonb_typeof(doc->'headings') is distinct from 'array' then return null; end if;
+  select min((h->>'level')::int) into rank from jsonb_array_elements(doc->'headings') h where h->>'text'=heading and h->>'level' ~ '^[1-6]$' having count(*)=1;
+  if rank is null then return null; end if;
+  foreach line in array lines loop
+    line:=btrim(line);
+    if line=heading then found:=found+1; started:=true;
+    elsif started then
+      select min((h->>'level')::int) into other_rank from jsonb_array_elements(doc->'headings') h where h->>'text'=line and h->>'level' ~ '^[1-6]$';
+      if other_rank<=rank then started:=false; end if;
+    end if;
+    if started then section:=section||' '||line; end if;
+  end loop;
+  section:=btrim(regexp_replace(section,'[[:space:]]+',' ','g'));
+  if found=1 and strpos(section,needle)>0 and strpos(substr(section,strpos(section,needle)+length(needle)),needle)=0 then return substr(section,strpos(section,needle),length(needle)); end if;
+  return null;
+end $fn$;
+revoke all on function security.engine_entry_passage_v1(jsonb,text,text) from public,anon,authenticated,service_role;
+
 create function public.svc_module_compare_case_v1(p_provider uuid,p_module text,p_evidence uuid,p_receipt bigint,p_identity jsonb)
 returns bigint language plpgsql security definer set search_path='' as $fn$
 declare row_id uuid; event pipeline.admin_control_events; art pipeline.evidence_artifacts; expected jsonb; key text; n bigint; agreement text;
@@ -97,6 +124,15 @@ begin
       from catalogue.course_english_requirements x join catalogue.courses c on c.id=x.course_id join ref.english_tests t on t.id=x.english_test_id
       where c.provider_id=p_provider and x.id=row_id and x.evidence_id=art.id and x.status='active';
     key:=(expected->>'course_id')||':'||(expected->>'test');
+  elsif p_module='entry' and event.detail->>'table'='catalogue.course_entry_requirements' then
+    select jsonb_strip_nulls(jsonb_build_object('matrix_kind','course_policy','course_id',x.course_id,'kind',x.kind,'audience',x.audience,
+      'curriculum_heading',p_identity->>'curriculum_heading','description',x.description,'quote',x.quote,'country_id',x.country_id,
+      'min_grade',x.min_grade,'min_value',x.min_value,'grade_scale',x.grade_scale,'min_entry_score',x.min_entry_score,'min_entry_score_basis',x.min_entry_score_basis,'benchmark_band',x.benchmark_band))
+      into strict expected from catalogue.course_entry_requirements x join catalogue.courses course on course.id=x.course_id
+      where course.provider_id=p_provider and x.id=row_id and x.status='active' and x.evidence_id=art.id and x.quote=event.detail->>'quote'
+        and exists(select from pipeline.reader_job_results t where t.evidence_id=art.id and t.evidence_sha256=art.content_hash and t.route='page_text_v1' and t.status='ok'
+          and security.engine_entry_passage_v1(t.output,p_identity->>'curriculum_heading',x.quote) is not null);
+    key:=row_id::text;
   elsif p_module='entry' and event.detail->>'table'='catalogue.provider_entry_matrix' then
     if nullif(btrim(p_identity->>'curriculum_heading'),'') is null or not exists(select from pipeline.reader_job_results t where t.evidence_id=art.id and t.evidence_sha256=art.content_hash and t.status='ok'
       and t.route='page_text_v1' and exists(select from jsonb_array_elements(coalesce(t.output->'headings','[]')) h where lower(coalesce(h->>'text',h#>>'{}'))=lower(p_identity->>'curriculum_heading'))) then raise exception 'Curriculum heading must be proved in the stored page'; end if;
@@ -208,6 +244,21 @@ begin
     if security.engine_module_comparison_v1('band_compare',candidate||jsonb_build_object('test',c.expected->>'test'),obs)->>'verdict' is distinct from 'agree' then return null; end if;
     return obs;
   elsif c.module='entry' then
+    if c.expected->>'matrix_kind'='course_policy' then
+      if route<>'page_text_v1' then return null; end if;
+      for rule in select value from jsonb_array_elements(mapping#>'{entry,policy_rules}') loop
+        if jsonb_typeof(rule->'course_ids') is distinct from 'array' or not (rule->'course_ids' ? (c.expected->>'course_id')) then continue; end if;
+        heading:=rule->>'curriculum_heading'; line:=security.engine_entry_passage_v1(o,heading,rule->>'quote');
+        if line is null then continue; end if;
+        -- Only a typed destination and a literal line in the selected section can supply a course policy.
+        -- Structured thresholds and country-specific rules need their own independently extracted values.
+        obs:=jsonb_build_object('matrix_kind','course_policy','course_id',c.expected->'course_id','kind',rule->>'kind',
+           'audience',rule->>'audience','curriculum_heading',heading,'description',line,'quote',line);
+        choices:=choices||jsonb_build_array(obs);
+      end loop;
+      if jsonb_array_length(choices)=1 then return choices->0; end if;
+      return null;
+    end if;
     if route<>'entry_tables_v1' or o->'proven' is distinct from 'true'::jsonb then return null; end if;
     for item in select value from jsonb_array_elements(coalesce(o#>'{result,rows}','[]')||coalesce(o#>'{result,qualification_rows}','[]')) loop
       if lower(item->>'country_code') is distinct from lower(c.expected->>'country_code')
@@ -266,8 +317,8 @@ begin
   select array_agg(distinct evidence_id order by evidence_id) into ids from pipeline.module_comparison_cases where provider_id=p_provider and module=p_module;
   if ids is null then return jsonb_build_object('refused','No reviewed baseline receipts'); end if;
   if cardinality(ids)>security.pipeline_num_v1('cloudflare_reader.job_items_max',2000) then return jsonb_build_object('refused','Evaluation set exceeds reader job capacity'); end if;
-  route:=coalesce(p_route,case when p_module='english' and v.mapping ? 'english' then 'page_text_v1' else replace(reg.reader_route,'-','_') end);
-  if route<>replace(reg.reader_route,'-','_') and not (p_module='english' and route='page_text_v1') then raise exception 'Route does not read this module'; end if;
+  route:=coalesce(p_route,case when p_module='english' and v.mapping ? 'english' or p_module='entry' and jsonb_typeof(v.mapping#>'{entry,policy_rules}')='array' then 'page_text_v1' else replace(reg.reader_route,'-','_') end);
+  if route<>replace(reg.reader_route,'-','_') and not (p_module in ('english','entry') and route='page_text_v1') then raise exception 'Route does not read this module'; end if;
   label:='e4-'||p_module||'-'||job;
   if route<>'entry_tables_v1' then return public.svc_ondemand_submit_v1(p_provider,route,ids,'module-qualification',v.mapping,null,p_reason,label); end if;
   -- Entry table extraction uses the same reference lists, parser and signed queue as the existing AER reader.
@@ -386,5 +437,5 @@ end $integrate$;
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array[
 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)','security.mapping_module_activate_service_v1(uuid,text,integer,text)',
-'security.engine_english_policy_observation_v1(text,text,text)','security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
+'security.engine_entry_passage_v1(jsonb,text,text)','security.engine_english_policy_observation_v1(text,text,text)','security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
 'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)']) s;

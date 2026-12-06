@@ -55,3 +55,23 @@ begin
   m:=jsonb_set(f.mapping,'{english,levels,HDR,IELTS,overall}','8');
   if security.engine_module_observation_v1(c,m,f.output,'page_text_v1') is not null then raise exception 'Unprinted configured band was accepted'; end if;
 end $english$;
+
+-- Compare the course admission against the literal line in its own programme section.
+do $course_policy$
+declare f record; c pipeline.module_comparison_cases; spec jsonb; obs jsonb; case_id bigint;
+begin
+  select x.course_id,course.provider_id,x.kind,x.audience,x.quote,t.output,x.evidence_id,e.id receipt into strict f
+    from catalogue.course_entry_requirements x join catalogue.courses course on course.id=x.course_id
+    join pipeline.admin_control_events e on e.detail->>'contract'='pilot_write_v1' and e.detail->>'table'='catalogue.course_entry_requirements' and e.detail->>'row_id'=x.id::text
+    join pipeline.reader_job_results t on t.evidence_id=x.evidence_id and t.evidence_sha256=e.detail#>>'{evidence,sha256}' and t.route='page_text_v1' and t.status='ok'
+    where x.status='active' and x.quote='Arts (QA) English.' and t.output->>'title' like '%International Baccalaureate%' and t.output ? 'headings' order by e.id limit 1;
+  case_id:=public.svc_module_compare_case_v1(f.provider_id,'entry',f.evidence_id,f.receipt,'{"curriculum_heading":"Arts"}');
+  select * into strict c from pipeline.module_comparison_cases where id=case_id;
+  spec:=jsonb_build_object('entry',jsonb_build_object('policy_rules',jsonb_build_array(jsonb_build_object('course_ids',jsonb_build_array(f.course_id),
+    'curriculum_heading','Arts','quote',f.quote,'kind',f.kind,'audience',f.audience))));
+  obs:=security.engine_module_observation_v1(c,spec,f.output,'page_text_v1');
+  if security.engine_module_comparison_v1('matrix_compare',c.expected,obs)->>'verdict' is distinct from 'agree' then raise exception 'Stored Queen''s course policy failed: % %',c.expected,obs; end if;
+  if security.engine_module_observation_v1(c,jsonb_set(spec,'{entry,policy_rules,0,curriculum_heading}','"Smith Commerce"'),f.output,'page_text_v1') is not null then
+    raise exception 'Neighbouring programme inherited the Arts line'; end if;
+  if security.engine_module_observation_v1(c,jsonb_set(spec,'{entry,policy_rules,0,course_ids}','[]'),f.output,'page_text_v1') is not null then raise exception 'Unbound course received the policy'; end if;
+end $course_policy$;
