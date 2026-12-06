@@ -13,7 +13,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "firecrawl-monitor-webhook-v2.0.0";
+import { inspectMonitor, recordDelivery } from "./delivery.ts";
+
+const VERSION = "firecrawl-monitor-webhook-v2.1.0";
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;   // fixed: Firecrawl API time-out
 const CHECK_PAGES = 5;         // fixed: pages of a check's results read to find one URL
@@ -136,6 +138,21 @@ Deno.serve(async (req) => {
     const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "firecrawl-monitor-webhook", p_nonce: nonce });
     if (!ok) return j({ error: "UNAUTHORISED" }, 401);
     const b = await req.json().catch(() => ({}));
+    if (b?.action === "audit") {
+      const key = await fcKey(c);
+      const webhook = Deno.env.get("SUPABASE_URL") + "/functions/v1/firecrawl-monitor-webhook";
+      if (!key || !Array.isArray(b.monitors)) return j({error:"MONITOR_AUDIT_UNAVAILABLE"},503);
+      for (const m of b.monitors) {
+        let report;
+        try {
+          const remote = await fc(key,"GET","/monitor/" + encodeURIComponent(m.id));
+          report = remote.ok ? inspectMonitor(remote.d,{...m,webhook}) : {state:"unknown",reason:"MONITOR_GET_FAILED"};
+        } catch { report = {state:"unknown",reason:"MONITOR_GET_UNAVAILABLE"}; }
+        const ack = await c.rpc("svc_monitor_inventory_record_v1",{p_id:m.id,p_ticket:b.ticket,p_result:report});
+        if (ack.error) return j({error:"MONITOR_AUDIT_RECORD_FAILED"},503);
+      }
+      return j({ok:true,version:VERSION});
+    }
     if (b?.action === "register") {
       const { error } = await c.rpc("svc_monitor_control_v1", { p_pause: false });
       if (error) return j({ error: "MONITOR_CONTROL_FAILED" }, 503);
@@ -155,15 +172,13 @@ Deno.serve(async (req) => {
   let env: any; try { env = JSON.parse(new TextDecoder().decode(raw)) } catch { return j({ error: "INVALID_INPUT" }, 400) }
   const type = String(env?.type || ""), meta = env?.metadata || {}, items: any[] = Array.isArray(env?.data) ? env.data : [];
   const work: Promise<unknown>[] = [];
-  for (const it of items) {
-    const { data } = await c.rpc("svc_monitor_event_v1", { p: { webhook_id: String(env?.webhookId || env?.id || ""), event_type: type, monitor_id: it?.monitorId, check_id: it?.checkId,
+  const result = await recordDelivery(items, async it => c.rpc("svc_monitor_event_v1", { p: { webhook_id: String(env?.webhookId || env?.id || ""), event_type: type, monitor_id: it?.monitorId, check_id: it?.checkId,
       provider_id: meta?.provider_id || null, url: it?.url || null, page_status: it?.status || null, is_meaningful: it?.isMeaningful ?? null, diff: it?.diff ?? null,
-      summary: it?.summary ?? null, payload: { ...it, diff: undefined } } });
-    const d = data as any;
-    if (!d || d.duplicate) continue;
+      summary: it?.summary ?? null, payload: { ...it, diff: undefined } } }), (it, d) => {
     if (d.route) work.push(archiveAndRoute(c, { id: d.id, provider_id: d.provider_id }, it, env));
     if (d.over_cap) work.push(pauseAll(c, (d.monitor_ids || []) as string[]));
-  }
+  });
   if (work.length) EdgeRuntime.waitUntil(Promise.allSettled(work));
-  return j({ ok: true });
+  console.info(JSON.stringify({ event: "firecrawl_monitor_delivery", type, ...result }));
+  return j(result, result.status);
 });
