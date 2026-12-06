@@ -332,6 +332,7 @@ declare
   reporting_year integer:=extract(year from (now() at time zone 'Australia/Melbourne'))::integer
     +security.pipeline_num_v1('d74.intake_reporting_year_ahead',1)::integer;
 begin
+  if not pg_try_advisory_xact_lock(hashtext('d74 fee schedule cohort')) then return 0; end if;
   for item in
     with cohort(provider_id) as (
       values ('fac03540-a412-4c76-a5ab-cd338d7760db'::uuid), -- Edith Cowan
@@ -404,20 +405,25 @@ where action_kind='year_context_read' and toolset_key='pipeline';
 
 do $worker$
 declare
-  d text:=pg_get_functiondef('security.brain_governed_work_v1(integer)'::regprocedure);
+  d text:=pg_get_functiondef('security.brain_governed_classes_v1(integer,text[])'::regprocedure);
+  predecessor text;
   kickoff text:=$old$  if coalesce(p_limit,0)<1 then return 0; end if;$old$;
-  routing text:=$old$          and step.success_test=step.action_kind||'_receipt'))$old$;
+  routing text:=$old$           and step.success_test=step.action_kind||'_receipt'))$old$;
   handler text:=$old$    elsif item.action_kind='observe_plan_gate' then$old$;
 begin
-  if md5(d)<>'1cc28694b0558dd299438bf26808bc13'
+  select r.functions->>'security.brain_governed_classes_v1(integer,text[])' into strict predecessor
+  from pipeline.release_records r where r.release='s1719' and r.migration_version='20261213145200';
+  if md5(d) is distinct from predecessor
     or (length(d)-length(replace(d,kickoff,'')))/length(kickoff)<>1
     or (length(d)-length(replace(d,routing,'')))/length(routing)<>1
     or (length(d)-length(replace(d,handler,'')))/length(handler)<>1 then
     raise exception 's1733: D68 governed worker changed';
   end if;
   d:=replace(d,kickoff,kickoff||$new$
-  perform security.brain_fee_schedule_cohort_v1();$new$);
-  d:=replace(d,routing,$new$          and step.success_test=step.action_kind||'_receipt')
+  if p_classes is null or p_classes && array['fee_year_missing','fee_schedule_source_missing','fee_list_missing'] then
+    perform security.brain_fee_schedule_cohort_v1();
+  end if;$new$);
+  d:=replace(d,routing,$new$           and step.success_test=step.action_kind||'_receipt')
           or (a.class_key in ('fee_year_missing','fee_schedule_source_missing','fee_list_missing')
             and r.execution_mode='registered_service'
             and (step.action_kind,step.success_test) in (
@@ -432,3 +438,12 @@ begin
       end;
 $new$||handler);
 end $worker$;
+
+insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
+select 'd74-fee-schedules',null,command,md5(command),'*/2 * * * *','A',7,true,'live',30000,interval '15 minutes',
+  'Process only the registered D-4 fee schedule roadblocks through the existing dispatcher.'
+from (values ($sql$select security.brain_governed_classes_v1(security.pipeline_num_v1('brain.batch_size',20)::integer,
+  array['fee_year_missing','fee_schedule_source_missing','fee_list_missing'])$sql$)) commands(command);
+insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
+values('d74-fee-schedules','Platform upkeep',27,'Recover older university fees',
+  'Checks registered and retained fee schedules, then submits qualified rows to the existing fee writer and D57.',6,false,null);
