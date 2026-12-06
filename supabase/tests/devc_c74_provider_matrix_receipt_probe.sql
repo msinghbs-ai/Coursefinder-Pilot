@@ -16,6 +16,10 @@ language sql stable security definer set search_path='' as $fn$
       and matrix.study_level_id is not null and matrix.status='active' and matrix.valid_to is null
       and matrix.run_id::text=event.detail->>'matrix_run' and matrix.source_id::text=event.detail->>'source_id'
       and matrix.quote=event.detail->>'quote'
+      and (event.detail->'after') @> jsonb_build_object('study_level_id',matrix.study_level_id,
+        'country_id',matrix.country_id,'qualification_name',matrix.qualification_name,'min_grade',matrix.min_grade,
+        'min_value',matrix.min_value,'grade_scale',matrix.grade_scale,'audience',matrix.audience,
+        'intake_year',matrix.intake_year,'conditions',matrix.conditions,'benchmark_band',matrix.benchmark_band)
     join pipeline.structured_intake_items item
       on item.id=case when pg_input_is_valid(event.detail->>'item','uuid') then (event.detail->>'item')::uuid end
       and item.provider_id=u.provider_id and item.course_id is null and item.created_at>=u.started_at
@@ -44,6 +48,51 @@ language sql stable security definer set search_path='' as $fn$
 $fn$;
 revoke all on function security.brain_small_provider_c74_receipt_v1(uuid,bigint) from public,anon,authenticated,service_role;
 
+-- The registration and hook below are rehearsed together. They alter the validator fingerprint.
+insert into pipeline.pilot_write_validator_targets(table_name,id_column,kind,compare_keys,consumer_scope,
+  lock_entity,lock_entity_column,lock_fields,receipt_requires,note)
+values('catalogue.provider_entry_matrix','id','value',
+  array['provider_id','course_id','matrix_kind','study_level_id','country_id','qualification_name','min_grade',
+    'min_value','grade_scale','benchmark_band','conditions','audience','intake_year','status','quote','source_id','evidence_id','run_id'],
+  'none','provider','provider_id',array['entry_matrix','entry_requirements','all'],array['item','matrix_run','provider_id','batch'],
+  'C74 provider-minimum matrix values require exact native, provider and retained-copy proof. Consumer publication is a provider-field stage.');
+
+do $register$
+declare
+  d text:=pg_get_functiondef('security.pilot_write_validate_v1(bigint,integer,boolean)'::regprocedure);
+  r text:=pg_get_functiondef('security.brain_small_provider_readback_v1(uuid,bigint[])'::regprocedure);
+  source_anchor text:=$old$    if v_src is null then v_missing := v_missing || 'source'::text;$old$;
+  proof_anchor text:=$old$  if v_state is null and t.consumer_scope = 'scholarship' then$old$;
+  read_anchor text:=$old$        when b.state<>'valid' then 'D57_VALIDATION_HELD'$old$;
+begin
+  if md5(d)<>'8351a82fa9552ad76f2c33842f0c80c9' or md5(r)<>'2c56f25bc4f8bfcaebc3b77d9ddef66a'
+    or strpos(d,'    -- C58 checks: source, course identity, evidence parts'||chr(10)||source_anchor)=0
+    or (length(d)-length(replace(d,proof_anchor,'')))/length(proof_anchor)<>1
+    or (length(r)-length(replace(r,read_anchor,'')))/length(read_anchor)<>1 then
+    raise exception 'DEVC: a reviewed C74 integration baseline changed'; end if;
+  d:=replace(d,'    -- C58 checks: source, course identity, evidence parts'||chr(10)||source_anchor,
+    '    -- C58 checks: source, course identity, evidence parts'||chr(10)||source_anchor||$new$
+    elsif t.table_name='catalogue.provider_entry_matrix' then
+      v_checks:=v_checks||jsonb_build_object('source',case when exists (
+        select from pipeline.entry_matrix_sources s where s.id=case when pg_input_is_valid(v_src,'uuid') then v_src::uuid end
+          and s.provider_id::text=v_row->>'provider_id' and s.status<>'inactive'
+      ) then 'exists' else 'missing' end);$new$);
+  d:=replace(d,proof_anchor,$new$  if v_state is null and t.table_name='catalogue.provider_entry_matrix' then
+    if security.brain_small_provider_c74_receipt_v1(
+      case when pg_input_is_valid(e.detail->>'batch','uuid') then (e.detail->>'batch')::uuid end,p_event) then
+      v_checks:=v_checks||jsonb_build_object('machine_check','c74_native_provider_receipt');
+    else
+      v_state:='cannot_validate'; v_reason:='c74_native_provider_receipt_missing';
+      v_missing:=v_missing||'c74_provider_matrix_proof'::text;
+    end if;
+  end if;
+$new$||proof_anchor);
+  r:=replace(r,read_anchor,read_anchor||$new$
+        when b.target_table='catalogue.provider_entry_matrix' and security.brain_small_provider_c74_receipt_v1(p_run,b.receipt) then 'verified'$new$);
+  execute d;
+  execute r;
+end $register$;
+
 do $proof$
 declare
   sample catalogue.provider_entry_matrix;
@@ -53,6 +102,7 @@ declare
   item_id uuid:=gen_random_uuid();
   receipt bigint;
   details jsonb;
+  decision jsonb;
 begin
   select m.* into strict sample from catalogue.provider_entry_matrix m
     join catalogue.providers p on p.id=m.provider_id and p.lifecycle_status='active'
@@ -81,13 +131,18 @@ begin
     array[sample.evidence_id],'fixture',sample.created_at-interval '1 second');
   details:=jsonb_build_object('contract','pilot_write_v1','by','provider.small','batch',workflow_id,
     'field','p_entry_matrix','table','catalogue.provider_entry_matrix','row_id',sample.id,'provider_id',sample.provider_id,
-    'source_id',sample.source_id,'quote',sample.quote,'matrix_run',sample.run_id,'item',item_id,
+    'source_id',sample.source_id,'quote',sample.quote,'matrix_run',sample.run_id,'item',item_id,'after',to_jsonb(sample),
     'evidence',jsonb_build_object('id',sample.evidence_id,'sha256',sample.content_hash,'url',sample.source_url,'storage_path',source_path));
   insert into pipeline.admin_control_events(area,action,target,detail)
     values('ondemand_pilot','pilot_write_v1',sample.id::text,details) returning id into receipt;
   if not security.brain_small_provider_c74_receipt_v1(workflow_id,receipt)
     or security.brain_small_provider_c74_receipt_v1(unrelated_workflow,receipt) then
     raise exception 'DEVC: exact admitted matrix proof or unrelated workflow fence failed'; end if;
+  decision:=security.pilot_write_validate_v1(receipt,0,true);
+  if decision->>'state' is distinct from 'valid'
+    or security.brain_small_provider_readback_v1(workflow_id,array[receipt])->'passed' is distinct from 'true'::jsonb then
+    raise exception 'DEVC: exact C74 admission did not pass D57 in the governed rollout: %',decision;
+  end if;
   update pipeline.admin_control_events set detail=jsonb_set(details,'{provider_id}',to_jsonb(gen_random_uuid())) where id=receipt;
   if security.brain_small_provider_c74_receipt_v1(workflow_id,receipt) then
     raise exception 'DEVC: a foreign provider receipt passed C74'; end if;
@@ -96,8 +151,9 @@ begin
     raise exception 'DEVC: a changed artifact hash passed C74'; end if;
   update pipeline.admin_control_events set detail=details where id=receipt;
   update pipeline.structured_intake_items set status='held' where id=item_id;
-  if security.brain_small_provider_c74_receipt_v1(workflow_id,receipt) then
-    raise exception 'DEVC: an intake hold passed as an admitted row'; end if;
+  if security.brain_small_provider_c74_receipt_v1(workflow_id,receipt)
+    or security.brain_small_provider_readback_v1(workflow_id,array[receipt])->'passed' is distinct from 'false'::jsonb then
+    raise exception 'DEVC: an intake hold passed as an admitted row despite latest valid proof'; end if;
 end $proof$;
 
-do $done$ begin raise exception 'CF-DBTEST-PASSED DEVC C74 ownership (exact provider, native intake, matrix and artifact proof; rejected foreign, stale and held cases)'; end $done$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED DEVC C74 D57 (exact provider and native proof, registry routing, read-back and refusals)'; end $done$;
