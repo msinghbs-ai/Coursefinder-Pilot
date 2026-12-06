@@ -36,6 +36,8 @@ test('absent evidence and malformed fields retain separate outcomes', () => {
   expect(courseFieldProposals({fee:[],other:[]},['fee'],quote)).toBeNull()
   expect(courseFieldProposals({fee:[fee]},['fee'],quote.replace(' ', '  ')).fee.invalid).toBe(1)
   expect(courseFieldProposals({fee:[{...fee,year:2026}]},['fee'],quote).fee.invalid).toBe(1)
+  expect(courseFieldProposals({fee:[{...fee,amount:99000}]},['fee'],quote).fee.invalid).toBe(1)
+  expect(courseFieldProposals({fee:[{...fee,basis:'semester'}]},['fee'],quote).fee.invalid).toBe(1)
   expect(courseFieldProposals({fee:[{...fee,basis:null}]},['fee'],quote).fee.invalid).toBe(1)
 })
 
