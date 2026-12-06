@@ -11,7 +11,7 @@ create table pipeline.field_extract_pages (
  course_id uuid not null references catalogue.courses(id), provider_id uuid not null references catalogue.providers(id),
  evidence_id uuid not null references pipeline.evidence_artifacts(id), page_sha256 text not null check(page_sha256 ~ '^[a-f0-9]{64}$'),
  source_url text not null, prompt_version text not null, phase text not null check(phase in ('sample','coverage')),
- reference_fields text[] not null, reference_values jsonb not null, priority boolean not null, selected_at timestamptz not null default now(),
+ requested_fields text[] not null, reference_fields text[] not null, reference_values jsonb not null, priority boolean not null, selected_at timestamptz not null default now(),
  state text not null default 'queued' check(state in ('queued','preparing','ready','held')),
  lease uuid, prepared_at timestamptz, sent_at timestamptz, reason text, page_text text, text_sha256 text,
  unique(course_id,page_sha256,prompt_version)
@@ -32,10 +32,20 @@ comment on table pipeline.field_extract_reads is 'Records one immutable text spa
 alter table pipeline.field_extract_reads enable row level security;
 revoke all on pipeline.field_extract_reads from public,anon,authenticated,service_role;
 
+create table pipeline.field_extract_verdicts (
+ page_id uuid not null references pipeline.field_extract_pages(id), field text not null check(field in ('fee','intakes','english','entry','description')),
+ verifier_version text not null, verdict text not null check(verdict in ('agree','disagree','invalid','unverifiable')),
+ evidence jsonb not null check(jsonb_typeof(evidence)='object'), verified_at timestamptz not null default now(), primary key(page_id,field)
+);
+comment on table pipeline.field_extract_verdicts is 'Independent deterministic verifier outcomes. Only the governed verifier writes this table. The model never supplies a verdict.';
+alter table pipeline.field_extract_verdicts enable row level security;
+revoke all on pipeline.field_extract_verdicts from public,anon,authenticated,service_role;
+
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
 values
  ('pipeline','ai_reader.on','Course field reader','Enable the course field reader for the authorised scope.','number','0',0,1,'switch',9150,'Workflow','security.field_extract_tick_v1','D73'),
  ('pipeline','ai_reader.fields','Course fields','Enabled field names for the pinned quote reader.','text','["fee","intakes","english","entry","description"]',null,null,'fields',9151,'Workflow','security.field_extract_fields_v1','D73'),
+ ('pipeline','ai_reader.coverage_scope','Reader coverage scope','Sample only, priority universities or all Australian universities after independent field agreement.','text','"sample"',null,null,'scope',9159,'Workflow','security.field_extract_coverage_v1','D73'),
  ('pipeline','ai_reader.sample_pages','Sample pages','Distinct retained courses in the stratified comparison sample.','number','200',1,2000,'pages',9152,'Workflow','security.field_extract_sample_v1','D73'),
  ('pipeline','ai_reader.priority_window','Priority university window','On-demand window identifying the priority providers for this sample.','text','null',null,null,'window UUID',9153,'Workflow','security.field_extract_sample_v1','D73'),
  ('pipeline','ai_reader.chunk_chars','Passage size','Maximum characters in one quoted passage; long pages are divided without discarding the tail.','number','9000',256,11000,'characters',9154,'Workflow','public.svc_field_extract_prepare_v1','D73'),
@@ -82,11 +92,49 @@ create function security.field_extract_fields_v1() returns text[] language sql s
    from pipeline.field_extract_reads r cross join lateral unnest(r.fields) f(field)
    where r.state='done' or r.reason='INVALID_FIELD_ANSWER' group by r.page_id,f.field
  ), rates as (
-   select field,avg(invalid::int) fraction from observations group by field
+   select field,avg(invalid::int) fraction from (
+     select page_id,field,bool_or(invalid) invalid from (
+       select page_id,field,invalid from observations union all select page_id,field,verdict='invalid' from pipeline.field_extract_verdicts
+     ) all_results group by page_id,field
+   ) by_page group by field
  ) select coalesce(array_agg(e.field order by e.field),'{}') from enabled e left join rates r using(field)
  where coalesce(r.fraction,0)<=security.pipeline_num_v1('ai_reader.invalid_stop_rate',0.02);
 $fn$;
 revoke all on function security.field_extract_fields_v1() from public,anon,authenticated,service_role;
+
+create function security.field_extract_frame_v1(p_priority uuid[]) returns table(provider_id uuid,course_id uuid,evidence_id uuid,sha text,source_url text,priority boolean,refs text)
+language sql stable security definer set search_path='' as $fn$
+   select g.provider_id,c.id course_id,e.id evidence_id,e.content_hash sha,e.source_url,
+     g.provider_id=any(p_priority) priority, concat_ws(',',case when exists(select from catalogue.course_fees f where f.course_id=c.id
+       and f.status='active' and f.audience='international' and f.amount is not null and f.fee_year=extract(year from now() at time zone 'Australia/Sydney')::int+1) then 'fee' end,
+       case when exists(select from catalogue.course_intakes i where i.course_id=c.id and i.status='active' and i.start_date is not null
+         and extract(year from i.start_date)=extract(year from now() at time zone 'Australia/Sydney')+1) then 'intakes' end,
+       case when exists(select from catalogue.course_english_requirements x where x.course_id=c.id and x.status='active') then 'english' end,
+       case when exists(select from catalogue.course_entry_requirements x where x.course_id=c.id and x.status='active') then 'entry' end,
+       case when nullif(btrim(c.description),'') is not null then 'description' end) refs
+   from pipeline.coverage_course_pages g join catalogue.courses c on c.id=g.course_id and c.provider_id=g.provider_id
+   join catalogue.providers p on p.id=g.provider_id join ref.countries ct on ct.id=p.country_id and ct.iso_alpha2='AU'
+   join ref.provider_types t on t.id=p.provider_type_id and t.code in ('university','university_college')
+   join pipeline.evidence_artifacts e on e.id=g.evidence_id and e.source_url=g.url
+   where c.lifecycle_status='active' and c.open_to_international and g.read_status='read' and g.status='bound'
+     and e.storage_path is not null and e.content_hash ~ '^[a-f0-9]{64}$' and e.mime_type like 'text/%'
+     and (e.entity_id=c.id or e.metadata->>'course_id'=c.id::text)
+     and (g.identity_basis='cricos_code' or exists(select from catalogue.course_links l where l.course_id=c.id and l.url=g.url and l.status='active' and l.is_primary));
+$fn$;
+revoke all on function security.field_extract_frame_v1(uuid[]) from public,anon,authenticated,service_role;
+
+create function security.field_extract_agreement_v1() returns table(field text,expected bigint,assessed bigint,agreed bigint,eligible boolean)
+language sql stable security definer set search_path='' as $fn$
+ with grades as (
+   select f.field,count(*) expected,count(v.page_id) assessed,count(*) filter(where v.verdict='agree') agreed
+   from pipeline.field_extract_pages p cross join lateral unnest(p.reference_fields) f(field)
+   left join pipeline.field_extract_verdicts v on v.page_id=p.id and v.field=f.field
+   where p.phase='sample' and p.prompt_version='field-extract-ai-v1' group by f.field
+ )
+ select field,expected,assessed,agreed,assessed=expected and agreed::numeric/expected>=security.pipeline_num_v1('ai_reader.agreement_min',0.95)
+   and field=any(security.field_extract_fields_v1()) from grades;
+$fn$;
+revoke all on function security.field_extract_agreement_v1() from public,anon,authenticated,service_role;
 
 create function security.field_extract_sample_v1(p_window uuid) returns integer language plpgsql security definer set search_path='' as $fn$
 declare window_providers uuid[]; wanted int:=security.pipeline_num_v1('ai_reader.sample_pages',200)::int; inserted integer;
@@ -96,29 +144,14 @@ begin
  select provider_ids into strict window_providers from pipeline.on_demand_requests where id=p_window and state='open' and expires_at>now()
  and 'central'=any(purpose_groups);
  with candidates as materialized (
-   select g.provider_id,c.id course_id,e.id evidence_id,e.content_hash sha,e.source_url,
-     g.provider_id=any(window_providers) priority, concat_ws(',',case when exists(select from catalogue.course_fees f where f.course_id=c.id
-       and f.status='active' and f.audience='international' and f.amount is not null and f.fee_year=extract(year from now() at time zone 'Australia/Sydney')::int+1) then 'fee' end,
-       case when exists(select from catalogue.course_intakes i where i.course_id=c.id and i.status='active' and i.start_date is not null
-         and extract(year from i.start_date)=extract(year from now() at time zone 'Australia/Sydney')+1) then 'intakes' end,
-       case when exists(select from pipeline.course_attribute_coverage x where x.course_id=c.id and x.attribute='english' and x.state='admitted') then 'english' end,
-       case when exists(select from pipeline.course_attribute_coverage x where x.course_id=c.id and x.attribute='academic_entry' and x.state='admitted') then 'entry' end,
-       case when nullif(btrim(c.description),'') is not null then 'description' end) refs
-   from pipeline.coverage_course_pages g join catalogue.courses c on c.id=g.course_id and c.provider_id=g.provider_id
-   join catalogue.providers p on p.id=g.provider_id join ref.countries ct on ct.id=p.country_id and ct.iso_alpha2='AU'
-   join ref.provider_types t on t.id=p.provider_type_id and t.code in ('university','university_college')
-   join pipeline.evidence_artifacts e on e.id=g.evidence_id and e.source_url=g.url
-   where c.lifecycle_status='active' and c.open_to_international and g.read_status='read' and g.status='bound'
-     and e.storage_path is not null and e.content_hash ~ '^[a-f0-9]{64}$' and e.mime_type like 'text/%'
-     and (e.entity_id=c.id or e.metadata->>'course_id'=c.id::text)
-     and (g.identity_basis='cricos_code' or exists(select from catalogue.course_links l where l.course_id=c.id and l.url=g.url and l.status='active' and l.is_primary))
+  select * from security.field_extract_frame_v1(window_providers)
  ), ranked as (
     select *,row_number() over(partition by provider_id order by md5(course_id::text||sha)) as pos
     from candidates where refs<>''
  ), sample as (
     select * from ranked order by pos,priority desc,md5(provider_id::text) limit wanted
- ) insert into pipeline.field_extract_pages(course_id,provider_id,evidence_id,page_sha256,source_url,prompt_version,phase,reference_fields,reference_values,priority)
- select course_id,provider_id,evidence_id,sha,source_url,'field-extract-ai-v1','sample',string_to_array(refs,','),jsonb_strip_nulls(jsonb_build_object(
+ ) insert into pipeline.field_extract_pages(course_id,provider_id,evidence_id,page_sha256,source_url,prompt_version,phase,requested_fields,reference_fields,reference_values,priority)
+ select course_id,provider_id,evidence_id,sha,source_url,'field-extract-ai-v1','sample',array['fee','intakes','english','entry','description'],string_to_array(refs,','),jsonb_strip_nulls(jsonb_build_object(
    'fee',(select jsonb_agg(to_jsonb(f) order by f.id) from catalogue.course_fees f where f.course_id=s.course_id and f.status='active'
      and f.audience='international' and f.amount is not null and f.fee_year=extract(year from now() at time zone 'Australia/Sydney')::int+1),
    'intakes',(select jsonb_agg(to_jsonb(i) order by i.id) from catalogue.course_intakes i where i.course_id=s.course_id and i.status='active'
@@ -133,6 +166,31 @@ begin
 end $fn$;
 revoke all on function security.field_extract_sample_v1(uuid) from public,anon,authenticated,service_role;
 
+create function security.field_extract_coverage_v1(p_scope text,p_window uuid) returns integer language plpgsql security definer set search_path='' as $fn$
+declare priority_ids uuid[]; qualified text[]; n integer;
+begin
+ if p_scope is null or p_scope not in ('priority','all') or p_window is null then return 0; end if;
+ select provider_ids into priority_ids from pipeline.on_demand_requests where id=p_window and 'central'=any(purpose_groups);
+ if coalesce(cardinality(priority_ids),0)=0 then return 0; end if;
+ select array_agg(field order by field) into qualified from security.field_extract_agreement_v1() where eligible;
+ if qualified is null then return 0; end if;
+ -- Freeze the qualified field cohort for a coverage wave. An enabled field with an incomplete sample stays in the sample queue.
+ if exists(select from security.field_extract_agreement_v1() where field=any(security.field_extract_fields_v1()) and assessed<expected) then return 0; end if;
+ with candidates as (
+   select f.*,array(select unnest(qualified) except select unnest(string_to_array(f.refs,',')) order by 1) missing
+   from security.field_extract_frame_v1(priority_ids) f where (p_scope='all' or f.priority)
+     and not exists(select from pipeline.field_extract_pages seen where seen.course_id=f.course_id and seen.page_sha256=f.sha and seen.prompt_version='field-extract-ai-v1')
+ ), batch as (
+   select * from candidates where cardinality(missing)>0 order by priority desc,provider_id,course_id
+   limit security.pipeline_num_v1('fetch.batch_per_tick',10)::integer
+ )
+ insert into pipeline.field_extract_pages(course_id,provider_id,evidence_id,page_sha256,source_url,prompt_version,phase,requested_fields,reference_fields,reference_values,priority)
+ select course_id,provider_id,evidence_id,sha,source_url,'field-extract-ai-v1','coverage',missing,'{}','{}',priority from batch on conflict do nothing;
+ get diagnostics n=row_count;
+ return n;
+end $fn$;
+revoke all on function security.field_extract_coverage_v1(text,uuid) from public,anon,authenticated,service_role;
+
 create function public.svc_field_extract_prepare_v1(p_id uuid,p_lease uuid,p_sha text,p_text text,p_error text) returns boolean
 language plpgsql security definer set search_path='' as $fn$
 declare page pipeline.field_extract_pages; fields_live text[]; chunk int; stride int;
@@ -144,7 +202,7 @@ begin
    update pipeline.field_extract_pages set state='held',lease=null,reason=coalesce(left(p_error,160),'STORED_PAGE_NOT_VERIFIED') where id=p_id;
    return false;
  end if;
- fields_live:=security.field_extract_fields_v1();
+ select coalesce(array_agg(f order by f),'{}') into fields_live from unnest(page.requested_fields) f where f=any(security.field_extract_fields_v1());
  chunk:=least(11000,greatest(256,security.pipeline_num_v1('ai_reader.chunk_chars',9000)::int));
  stride:=chunk-least(chunk/2,greatest(0,security.pipeline_num_v1('ai_reader.overlap_chars',500)::int));
  update pipeline.field_extract_pages set state='ready',lease=null,prepared_at=now(),page_text=p_text,text_sha256=encode(sha256(convert_to(p_text,'UTF8')),'hex')
@@ -161,17 +219,19 @@ create function security.field_extract_tick_v1() returns jsonb language plpgsql 
 declare page record; pending record; ticket uuid; selected int:=0; prepares int:=0; reads int:=0; active_fields text[];
   per_tick int:=greatest(0,security.pipeline_num_v1('fetch.batch_per_tick',10)::int);
   byte_limit int:=security.pipeline_num_v1('entry.pdf_max_bytes',0)::int;
-  window_id uuid; route pipeline.ai_service_routes; gate jsonb; cap numeric; spent numeric; calls int;
+  window_id uuid; scope_setting text; coverage_count int:=0; route pipeline.ai_service_routes; gate jsonb; cap numeric; spent numeric; calls int;
   boundary timestamptz:=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
 begin
  if security.pipeline_num_v1('ai_reader.on',0)<>1 then return jsonb_build_object('state','off'); end if;
  if not pg_try_advisory_xact_lock(hashtext('field_extract.dispatch')) then return jsonb_build_object('state','busy'); end if;
- if not exists(select from pipeline.field_extract_pages where phase='sample') then
-   select (s.value#>>'{}')::uuid into window_id from pipeline.platform_toolset_settings s
+ select (s.value#>>'{}')::uuid into window_id from pipeline.platform_toolset_settings s
      where s.toolset_key='pipeline' and s.key='ai_reader.priority_window';
+ if not exists(select from pipeline.field_extract_pages where phase='sample') then
    if window_id is null then return jsonb_build_object('state','priority_window_required'); end if;
    selected:=security.field_extract_sample_v1(window_id);
  end if;
+ select s.value#>>'{}' into scope_setting from pipeline.platform_toolset_settings s where s.toolset_key='pipeline' and s.key='ai_reader.coverage_scope';
+ coverage_count:=security.field_extract_coverage_v1(scope_setting,window_id);
  update pipeline.field_extract_pages set state='queued',lease=null where state='preparing' and sent_at<now()-interval '10 minutes'; -- fixed: replay only a free retained-object read
  for page in select p.id,e.storage_path,p.page_sha256 from pipeline.field_extract_pages p join pipeline.evidence_artifacts e on e.id=p.evidence_id
    and e.content_hash=p.page_sha256 and e.source_url=p.source_url where p.state='queued' order by p.priority desc,p.selected_at,p.id
@@ -203,7 +263,7 @@ begin
    perform pipeline.svc_pilot_submit_nonce('ondemand-reader-callback',jsonb_build_object('action','field_extract','id',pending.id,'ticket',ticket));
    reads:=reads+1; spent:=spent+cap; calls:=calls+1;
  end loop;
- return jsonb_build_object('state','ready','selected',selected,'prepared_requests',prepares,'model_requests',reads);
+ return jsonb_build_object('state','ready','selected',selected,'coverage_selected',coverage_count,'prepared_requests',prepares,'model_requests',reads);
 end $fn$;
 revoke all on function security.field_extract_tick_v1() from public,anon,authenticated,service_role;
 
@@ -274,6 +334,7 @@ values('course-field-reader','Platform upkeep',20,'Course field evidence reader'
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1716','20261213144000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'security.small_provider_budget_room_v1(numeric,numeric)','security.field_extract_fields_v1()','security.field_extract_sample_v1(uuid)',
+ 'security.field_extract_frame_v1(uuid[])','security.field_extract_agreement_v1()','security.field_extract_coverage_v1(text,uuid)',
  'security.field_extract_tick_v1()','public.svc_field_extract_prepare_v1(uuid,uuid,text,text,text)',
  'public.field_extract_gateway_claim_v1(uuid,uuid)','public.svc_field_extract_answer_v1(uuid,jsonb)']) f;
 -- CF-247 s1716. Rolled back on the authorised project. The model response is a fixture, with no vendor or network call.
@@ -304,4 +365,13 @@ begin
  if public.svc_field_extract_answer_v1(r.id,answer)->>'already_recorded' is distinct from 'true' then raise exception 'double settlement'; end if;
  if exists(select from unnest(security.field_extract_fields_v1()) f where f='entry') then raise exception 'invalid field did not stop'; end if;
  if (select count(*) from pipeline.ai_spend_ledger where source='field_extract_ai_v1' and source_id=r.id::text and cost_usd=0.001)<>1 then raise exception 'ledger mismatch'; end if;
+ if security.field_extract_coverage_v1('all',win)<>0 then raise exception 'coverage opened without independent field verdicts'; end if;
+ insert into pipeline.field_extract_verdicts(page_id,field,verifier_version,verdict,evidence)
+ select p0.id,f,'rollback-fixture',case when f='fee' then 'agree' else 'disagree' end,'{"fixture":true}' from pipeline.field_extract_pages p0
+ cross join lateral unnest(p0.reference_fields) f where p0.phase='sample';
+ if (select array_agg(field order by field) from security.field_extract_agreement_v1() where eligible) is distinct from array['fee'] then
+   raise exception 'independent sample denominator failed'; end if;
+ if security.field_extract_coverage_v1('sample',win)<>0 or security.field_extract_coverage_v1('priority',win)=0 then raise exception 'scoped coverage did not dispatch'; end if;
+ if exists(select from pipeline.field_extract_pages p0 where p0.phase='coverage' and (not p0.priority or p0.requested_fields<>array['fee']))
+ then raise exception 'unqualified field or university enqueued'; end if;
 end $cases$;
