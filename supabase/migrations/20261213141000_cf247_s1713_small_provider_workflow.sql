@@ -886,3 +886,64 @@ end $fn$;
 revoke all on function security.small_provider_entry_submit_v1(uuid) from public,anon,authenticated,service_role;
 insert into pipeline.native_intake_modules(module_key,layer,caller_proc,domains,enabled,owner_lane,reason,change_ref)
 values('native-l1-small-entry','l1','security.small_provider_entry_submit_v1(uuid)',array['aer'],true,'BUILD','Stream B provider entry evidence is verified by the standard GDAM worker on the retained copy','CF-247 s1713');
+-- A new provider-wide calendar enters the existing proposals queue. The ordinary
+-- calendar approval and course-wording checks decide whether any date can be used.
+create function security.small_provider_calendar_submit_v1(p_run uuid) returns integer
+language plpgsql security definer set search_path='' as $fn$
+declare
+ u pipeline.university_runs; d record; z jsonb; periods jsonb; period_keys text[]; label text; day date;
+ src uuid; result jsonb; why text; submitted int:=0;
+ target_year int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
+ or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then return 0; end if;
+ for d in select distinct on (e.id) e.id,e.content_hash,e.source_url,r.output->'rows' calendar,
+    regexp_replace(t.output->>'text','[[:space:]]+',' ','g') full_text from pipeline.small_provider_work_items w
+   join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.storage_path is not null
+    and e.source_url=coalesce(w.captured_url,w.url) and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=u.provider_id
+   join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='calendar_v1'
+   join pipeline.reader_job_item_results r on (r.job_id,r.evidence_id,r.route,r.reader_build,r.evidence_sha256)=(rd.job_id,rd.evidence_id,rd.route,rd.build,rd.sha256)
+   join pipeline.small_provider_reads tx on tx.run_id=w.run_id and tx.evidence_id=e.id and tx.sha256=e.content_hash and tx.state='done' and tx.route='page_text_v1' and tx.build=rd.build
+   join pipeline.reader_job_item_results t on (t.job_id,t.evidence_id,t.route,t.reader_build,t.evidence_sha256)=(tx.job_id,tx.evidence_id,tx.route,tx.build,tx.sha256)
+   where w.run_id=p_run and w.provider_id=u.provider_id and w.class_key='intake_calendar' and security.provider_page_host_v1(w.provider_id,e.source_url)='own'
+   and not exists(select from pipeline.small_provider_document_outcomes o where o.run_id=p_run and o.class_key=w.class_key and o.evidence_id=e.id) order by e.id
+ loop
+   src:=null; result:=null; why:=null; periods:='[]'; period_keys:='{}';
+   if jsonb_typeof(d.calendar) is distinct from 'array' or d.full_text is null then why:='CALENDAR_READER_NO_ROWS';
+   elsif d.full_text ~* '\m(except|excludes?|campus-specific|course-specific|previous calendar|superseded)\M' then why:='CALENDAR_SCOPE_EXCEPTION';
+   else
+     for z in select value from jsonb_array_elements(d.calendar) loop
+       label:=lower(btrim(z->>'period'));
+       if label is null or label !~ '^(semester|session|trimester|term|study period|teaching period) [1-6]$' or label=any(period_keys)
+          or nullif(z->>'campus','') is not null or coalesce(z->>'date','') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          or coalesce(z->>'quote','') !~* '\m(starts?|commences?|begins?|teaching|classes|week 1)\M'
+          or z->>'quote' ~* '\m(census|exam|exams|ends?|withdrawal|deadline|orientation|break|recommences?)\M'
+          or strpos(d.full_text,z->>'quote')=0 then why:='CALENDAR_PERIOD_SCOPE_OR_QUOTE_UNPROVED'; exit; end if;
+       begin day:=(z->>'date')::date;
+       exception when datetime_field_overflow or invalid_datetime_format then why:='CALENDAR_INVALID_PRINTED_DATE'; exit; end;
+       if extract(year from day)<>target_year or day::text<>z->>'date' then why:='CALENDAR_EDITION_MISMATCH'; exit; end if;
+       period_keys:=array_append(period_keys,label);
+       periods:=periods||jsonb_build_array(jsonb_build_object('period',replace(label,' period ','_period '),'months',jsonb_build_array(extract(month from day)::int),
+        'years',jsonb_build_array(target_year),'quotes',jsonb_build_array(z->>'quote'),'starts',jsonb_build_array(jsonb_build_object('year',target_year,
+        'month',extract(month from day)::int,'day',extract(day from day)::int,'date',day,'quote',z->>'quote')),'deadlines','[]'::jsonb));
+     end loop;
+   end if;
+   if why is null and jsonb_array_length(periods)=0 then why:='CALENDAR_READER_NO_ROWS'; end if;
+   if why is null then
+     insert into pipeline.provider_fact_sources(provider_id,kind,url,found_via,status,evidence_id,content_hash,read_at)
+     values(u.provider_id,'intake_calendar',d.source_url,'search','read',d.id,d.content_hash,now()) on conflict do nothing;
+     select s.id into src from pipeline.provider_fact_sources s where s.provider_id=u.provider_id and s.kind='intake_calendar'
+       and s.url=d.source_url and s.evidence_id=d.id and s.content_hash=d.content_hash and s.decision is distinct from 'rejected' and s.status in ('read','parsed') for update;
+     if src is null then why:='CALENDAR_SOURCE_HELD_OR_CHANGED';
+     elsif exists(select from pipeline.provider_policy_proposals pp where pp.fact_source_id=src and pp.status not in ('superseded','no_values')) then why:='EXISTING_CALENDAR_DECISION_OR_PROPOSAL';
+     else
+       result:=public.svc_provider_policy_record(src,jsonb_build_object('parser','provider-small-calendar-v1','periods',periods));
+       if result->>'status'='proposed' then submitted:=submitted+1; end if;
+     end if;
+   end if;
+   insert into pipeline.small_provider_document_outcomes values(p_run,'intake_calendar',d.id,jsonb_strip_nulls(jsonb_build_object('reason',coalesce(why,'CALENDAR_SUBMITTED_FOR_APPROVAL'),'proposal',result)));
+ end loop;
+ return submitted;
+end $fn$;
+revoke all on function security.small_provider_calendar_submit_v1(uuid) from public,anon,authenticated,service_role;
