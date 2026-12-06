@@ -884,3 +884,46 @@ Tab key `operator-sop` · Curator and above
 | `#administration` | Models & services › Services & limits |
 
 Old tab addresses inside a page (for example `#coverage?tab=progress`) are redirected in `resolveTarget` in `src/nav-map.js`.
+
+## StudySearch Admin v2.0
+
+The separate `studysearch-admin` Worker registers these routes in `admin/src/lib/screens.js` and draws them through `admin/src/screens/Shell.jsx`. Home opens for every Admin role. Its Autonomy figures require Platform Admin.
+
+| Section | Screen | Address | Opens from | Component | Server reads |
+|---|---|---|---|---|---|
+| Overview | Home | `#/` | Curator | `admin/src/screens/Autonomy.jsx` | `admin_brain_overview_v1` |
+| Catalogue | Courses | `#/courses` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Providers | `#/providers` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Provider contacts | `#/provider-contacts` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Scholarships | `#/scholarships` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Entry requirements | `#/entry-requirements` | Curator | Placeholder | `admin_aer` |
+| Catalogue | Rankings & statistics | `#/rankings` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Destination data | `#/destination-data` | Curator | Placeholder | `admin_destination_overview` |
+| Catalogue | Reference data | `#/reference-data` | Curator | Placeholder | — |
+| Autonomy | Roadblocks | `#/roadblocks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_roadblocks_v1` |
+| Autonomy | Playbooks | `#/playbooks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_playbooks_v1`, `admin_brain_learning_v1` |
+| Autonomy | Exceptions | `#/exceptions` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_exceptions_v1` |
+| Autonomy | Onboarding | `#/onboarding` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_onboarding_v1` |
+| Autonomy | Learning | `#/learning` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_learning_v1` |
+| Autonomy | Digest | `#/digest` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_digest_v1` |
+| Control plane | Universities & mappings | `#/mappings` | PIM Admin | `admin/src/screens/Mappings.jsx` | `admin_mapping_overview_v1`, `admin_mapping_modules_v1` |
+| Control plane | Jobs, burst & spend | `#/jobs` | PIM Admin | `admin/src/screens/Jobs.jsx` | `admin_jobs_overview_v1` |
+| Control plane | Layer 4 inbox | `#/layer4` | Curator | Placeholder | `admin_layer4_inbox_summary_v1`, `layer4_review_desk_v1` |
+| Control plane | Requests inbox | `#/requests` | Platform Admin | `admin/src/screens/Requests.jsx` | `admin_inbox_v1` |
+| Control plane | Sources & editions | `#/sources` | Curator | Placeholder | `admin_sources_v1` |
+| Control plane | Routes & builds | `#/routes` | PIM Admin | Placeholder | — |
+| Control plane | Rules | `#/rules` | PIM Admin | Placeholder | — |
+| Control plane | Maintenance & freshness | `#/maintenance` | Curator | Placeholder | — |
+| Control plane | Countries | `#/countries` | PIM Admin | Placeholder | — |
+| Quality | Evidence | `#/evidence` | Curator | Placeholder | `admin_evidence_v1` |
+| Quality | Human edits | `#/human-edits` | Pipeline Operator | Placeholder | `admin_layer4_inbox` |
+| Consumers & AI | Consumers & API | `#/consumers` | Pipeline Operator | Placeholder | `admin_api_usage` |
+| Consumers & AI | AI routes | `#/ai` | Curator | Placeholder | — |
+| Portal | Portal settings & branding | `#/portal-settings` | Platform Admin | `admin/src/screens/PortalSettings.jsx` | `admin_portal_settings_v1` |
+| Portal | Branches & teams | `#/branches` | Platform Admin | `admin/src/screens/Branches.jsx` | `portal_branches_v1` |
+| Access | Users & roles | `#/users` | Platform Admin | `admin/src/screens/Users.jsx` | `admin-user-management`, `portal_branches_v1` |
+| Access | Sign-in & email | `#/sign-in` | Platform Admin | `admin/src/screens/SignInEmail.jsx` | `admin_auth_template_settings_read`, `admin_email_delivery_read` |
+| Governance | Owners & approvals | `#/owners` | Curator | Placeholder | — |
+| Governance | Settings | `#/settings` | Platform Admin | Placeholder | — |
+| Governance | Go-live checklist | `#/go-live` | Platform Admin | Placeholder | — |
+| Help | Guides | `#/guides` | Curator | Placeholder | — |

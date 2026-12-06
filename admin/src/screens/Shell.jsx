@@ -11,8 +11,14 @@ import Users from './Users.jsx'
 import SignInEmail from './SignInEmail.jsx'
 import Branches from './Branches.jsx'
 import Requests from './Requests.jsx'
+import { Home, Roadblocks, Playbooks, Exceptions, Onboarding, Learning, Digest } from './Autonomy.jsx'
 
-const BUILT = { mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users, 'sign-in': SignInEmail, branches: Branches, requests: Requests }
+const BUILT = {
+  home: Home, roadblocks: Roadblocks, playbooks: Playbooks, exceptions: Exceptions,
+  onboarding: Onboarding, learning: Learning, digest: Digest,
+  mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users,
+  'sign-in': SignInEmail, branches: Branches, requests: Requests,
+}
 
 export default function Shell({ session, access, loading, error, route, onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false)

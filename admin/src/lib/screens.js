@@ -12,10 +12,10 @@ const VIEWER = 1   // fixed: role rule; the Admin itself opens from Curator, so 
 
 const S = (section, id, label, path, minRank, state, reads, contract, from, summary) => ({ section, id, label, title: label, path, minRank, state, reads, contract, from, summary })
 
-export const SECTIONS = ['', 'Catalogue', 'Control plane', 'Quality', 'Consumers & AI', 'Portal', 'Access', 'Governance', 'Help']
+export const SECTIONS = ['', 'Catalogue', 'Autonomy', 'Control plane', 'Quality', 'Consumers & AI', 'Portal', 'Access', 'Governance', 'Help']
 
 export const SCREENS = [
-  S('', 'home', 'Home', '/', CURATOR, 'contract', ['admin_home_summary_v1'], 'C1', 'Dashboard', 'Service levels and what needs attention.'),
+  S('', 'home', 'Home', '/', CURATOR, 'built', ['admin_brain_overview_v1'], null, 'Dashboard', 'What the engine handles and what needs a person.'),
 
   S('Catalogue', 'courses', 'Courses', '/courses', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Courses', 'Every course, with its sources and evidence.'),
   S('Catalogue', 'providers', 'Providers', '/providers', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Providers (Providers, Campuses, Logos, Archived)', 'Providers, their campuses, logos and archive.'),
@@ -25,6 +25,13 @@ export const SCREENS = [
   S('Catalogue', 'rankings', 'Rankings & statistics', '/rankings', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Rankings & statistics', 'THE, ARWU, QS, QILT and PRISMS, side by side.'),
   S('Catalogue', 'destination', 'Destination data', '/destination-data', CURATOR, 'ready', ['admin_destination_overview'], null, 'Destination data', 'Country and city datasets the website and Zoho read.'),
   S('Catalogue', 'reference', 'Reference data', '/reference-data', CURATOR, 'ready', [], null, 'Reference data', 'Key dates, reference sites, the API field dictionary and grade scales.'),
+
+  S('Autonomy', 'roadblocks', 'Roadblocks', '/roadblocks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_roadblocks_v1'], null, '— (new, D70)', 'Recent problems and what the engine did with them.'),
+  S('Autonomy', 'playbooks', 'Playbooks', '/playbooks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_playbooks_v1', 'admin_brain_learning_v1'], null, '— (new, D70)', 'Steps the engine takes to solve each kind of problem.'),
+  S('Autonomy', 'exceptions', 'Exceptions', '/exceptions', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_exceptions_v1'], null, '— (new, D70)', 'Problems that need a person, grouped by the day they opened.'),
+  S('Autonomy', 'onboarding', 'Onboarding', '/onboarding', PLATFORM_ADMIN_RANK, 'planned', ['admin_brain_onboarding_v1'], null, 'Layer 2/3 Build & enrich (onboarding)', 'Check which steps are complete for each country and university.'),
+  S('Autonomy', 'learning', 'Learning', '/learning', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_learning_v1'], null, '— (new, D70)', 'Repeated fixes and weekly suggestions to improve playbooks.'),
+  S('Autonomy', 'digest', 'Digest', '/digest', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_digest_v1'], null, '— (new, D70)', 'What the engine opened, solved and spent each hour.'),
 
   S('Control plane', 'mappings', 'Universities & mappings', '/mappings', PIM_ADMIN_RANK, 'built', ['admin_mapping_overview_v1', 'admin_mapping_modules_v1'], 'C2', 'Layer 2/3 Build & enrich (part)', 'Per university and field: draft, qualified and active mapping versions, with evidence. Activate and Roll back for the Platform Admin.'),
   S('Control plane', 'jobs', 'Jobs, burst & spend', '/jobs', PIM_ADMIN_RANK, 'built', ['admin_jobs_overview_v1'], 'C3', 'Scheduled jobs, Platform health (part)', 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use.'),
