@@ -1,4 +1,4 @@
--- CF-247 s1753 executed cases. Runs only inside a rolled-back rehearsal after 20261213153000. The map row, window and request roll back.
+-- CF-247 s1753 executed cases. Runs only inside a rolled-back rehearsal after 20261213160100. The map row, window and request roll back.
 create temp table s1753_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare aut uuid := '39301fa8-bff2-4389-bbcd-32d8415fae04'; r jsonb; e text; n int;

@@ -1,9 +1,9 @@
 // Guards: CF-247 s1753 (COORD-20261207-324, -327 item 4): a university's own sitemap is read by plain HTTP (Tier 1, $0): robots.txt first, an index followed only on the provider's hosts within sitemap.child_max and sitemap.url_max, each file stored with its sha256 and address before the plan is filled; no Firecrawl, no spend reservation, a challenge never bypassed
-// CF-247 s1753. supabase/migrations/20261213153000_cf247_s1753_first_party_sitemap.sql; supabase/functions/ondemand-crawl/index.ts v1.9.0
+// CF-247 s1753. supabase/migrations/20261213160100_cf247_s1753_first_party_sitemap.sql; supabase/functions/ondemand-crawl/index.ts v1.9.0
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213153000_cf247_s1753_first_party_sitemap.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213160100_cf247_s1753_first_party_sitemap.sql', 'utf8')
 const E = fs.readFileSync('supabase/functions/ondemand-crawl/index.ts', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1753/s1753-tests.sql', 'utf8')
 
