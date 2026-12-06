@@ -119,6 +119,20 @@ begin
     extract(year from (now() at time zone 'Australia/Sydney'))::integer+1));$new$);
 end $baseline$;
 
+do $agreement$
+declare
+  d text:=pg_get_functiondef('security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)'::regprocedure);
+  anchor text:=$old$    v_int_pass := (r->>'sample_rows')::int > 0 and (r->>'sample_ok')::int = (r->>'sample_rows')::int$old$;
+begin
+  if md5(d)<>'32f47a71ac5259f43e5bb2515886c098'
+    or (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 then
+    raise exception 'DEVC D74: first-write agreement contract changed';
+  end if;
+  execute replace(d,anchor,$new$    v_int_pass := (r->>'sample_rows')::int > 0
+                  and (r->>'sample_ok')::numeric / greatest((r->>'sample_rows')::numeric,1)
+                    >= security.pipeline_num_v1('mapping.qualify_intake_agree_min',0.9)$new$);
+end $agreement$;
+
 create table pipeline.d74_field_batches (
   id uuid primary key default gen_random_uuid(),
   provider_id uuid not null references catalogue.providers(id),
@@ -191,7 +205,11 @@ begin
   select jsonb_agg(to_jsonb(x) order by x.evidence_id,x.row_number),
     array_agg(distinct x.course_id) filter(where x.reason='ROW_VERIFIED')
     into proof,course_ids from (
-      select * from security.d74_intake_proofs_v1(p_provider,p_job,p_year)
+      select v.* from security.d74_intake_proofs_v1(p_provider,p_job,p_year) v
+      where not exists(select from pipeline.d74_row_dispositions seen join pipeline.d74_field_batches prior on prior.id=seen.batch_id
+        where prior.provider_id=p_provider and prior.job_id=p_job and prior.field='intakes' and prior.reporting_year=p_year
+        and (seen.evidence_id,seen.row_number)=(v.evidence_id,v.row_number))
+      order by v.evidence_id,v.row_number
       limit greatest(0,least(coalesce(p_limit,0),40))
     ) x;
   if proof is null then return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_INTAKE_ROWS'); end if;
@@ -202,11 +220,14 @@ begin
     perform security.mdg_present_v1(fenced);
     source:=security.coverage_sweep_source(p_provider);
   end if;
-  for item in select * from jsonb_to_recordset(proof) as r(evidence_id uuid,row_number bigint,
+  for item in select r.*,exists(select from catalogue.course_intakes i where i.course_id=r.course_id
+    and i.intake_year=p_year and i.status='active' and i.start_date is not null) filled_after_fence
+  from jsonb_to_recordset(proof) as r(evidence_id uuid,row_number bigint,
     course_id uuid,campus_id uuid,start_date date,intake_label text,quote text,sha256 text,reason text)
   loop
     disposition:=item.reason;
     event_id:=null;
+    if disposition='ROW_VERIFIED' and item.filled_after_fence then disposition:='FIELD_ALREADY_FILLED'; end if;
     if disposition='ROW_VERIFIED' and source is null then disposition:='NATIVE_SOURCE_MISSING'; end if;
     if disposition='ROW_VERIFIED' then
       begin
@@ -232,7 +253,7 @@ begin
           admitted_courses:=array_append(admitted_courses,item.course_id);
           disposition:='ADMITTED';
         end if;
-      exception when integrity_constraint_violation or check_violation then
+      exception when integrity_constraint_violation or no_data_found then
         event_id:=null;
         disposition:='NATIVE_ROW_REFUSED';
       end;
@@ -255,6 +276,7 @@ declare
   job uuid:='26f90126-d3b0-405c-aaff-244a021acac2';
   counts jsonb;
   applied jsonb;
+  qualification jsonb;
   receipt_count integer;
 begin
   select jsonb_object_agg(p.reason,p.count) into counts from (
@@ -276,6 +298,12 @@ begin
     or security.d74_baseline_v1('de6d32b0-f91b-4dd0-a3da-a542f1aba5f2','intakes',2027) is distinct from 'sample_only'
     or security.d74_baseline_v1('de6d32b0-f91b-4dd0-a3da-a542f1aba5f2','fees',2027) is distinct from 'admitted' then
     raise exception 'DEVC D74: qualification did not choose the native baseline appropriate to each field';
+  end if;
+  qualification:=security.uni_adapter_mapping_qualify_v2(provider,3,job,'DEVC D74 rolled-back sample agreement','sample_only');
+  if (qualification->>'sample_rows')::integer<>26 or (qualification->>'sample_ok')::integer<>24
+    or qualification->'passed' is distinct from 'true'::jsonb
+    or not (qualification->'modules_passed' ? 'intakes') then
+    raise exception 'DEVC D74: 24 verified intakes out of 26 did not meet the configured agreement: %',qualification;
   end if;
   applied:=security.d74_intake_batch_v1(provider,job,2027,40);
   select count(*) into receipt_count from pipeline.d74_row_dispositions d
