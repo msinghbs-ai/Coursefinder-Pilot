@@ -66,6 +66,9 @@ export const CONTROLS = [
   { id: 'brain.digest.delivery', screen: 'digest', label: 'Save delivery choice',
     drives: { kind: 'function', name: 'public.admin_brain_digest_delivery_v1' }, via: { rpc: 'admin_brain_digest_delivery_v1' },
     formalisedBy: 's1697', minRank: PLATFORM_ADMIN_RANK },
+  { id: 'brain.playbook.step', screen: 'playbooks', label: 'Review step switch',
+    drives: { kind: 'function', name: 'public.admin_brain_playbook_step_switch_v1' }, via: { rpc: 'admin_brain_playbook_step_switch_v1' },
+    formalisedBy: 's1697', minRank: PLATFORM_ADMIN_RANK },
 ]
 
 export const controlById = id => CONTROLS.find(c => c.id === id) || null

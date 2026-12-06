@@ -4,7 +4,7 @@ import { useRpc } from '../lib/api.js'
 import { ago, duration, num, usd, when } from '../lib/format.js'
 import { controlVisible } from '../lib/controls.js'
 import { useControlState } from '../lib/controlState.js'
-import { DigestDelivery, ExceptionDecision, ExceptionReceipt } from './BrainControls.jsx'
+import { DigestDelivery, ExceptionDecision, ExceptionReceipt, PlaybookSwitch, playbookCandidates } from './BrainControls.jsx'
 
 const unavailable = 'Not available yet'
 const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', dateStyle: 'short' })
@@ -203,9 +203,12 @@ export function Exceptions({ screen, access }) {
   </BrainScreen>
 }
 
-export function Playbooks({ screen }) {
+export function Playbooks({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const learning = useRpc(screen.reads[1])
+  const controls = useControlState()
+  const canSwitch = !controls.loading && controlVisible('brain.playbook.step', access, controls.state)
+  const [notice, setNotice] = useState('')
   const rankings = new Map()
   for (const rank of learning.data?.rankings ?? []) {
     const key = `${rank.class_key}:${rank.version}:${rank.position}`
@@ -220,7 +223,20 @@ export function Playbooks({ screen }) {
     ['Median time', row => row.ranking ? (Number(row.ranking.median_ms) === 0 ? '0 s' : duration(row.ranking.median_ms)) : '—'],
     ['Last weekly review', row => row.ranking ? `Step ${row.position} → ${row.ranking.recommended_position}` : '—'],
   ]
+  if (canSwitch && Array.isArray(read.data) && read.data.some(row => Object.hasOwn(row, 'e3_candidates'))) {
+    columns.push(['Step switch', row => {
+      const candidates = playbookCandidates(row)
+      if (!row.active || row.position == null) return '—'
+      if (!candidates.length) return 'No eligible evidence'
+      return <PlaybookSwitch step={row} candidates={candidates} onSaved={changed => {
+        setNotice(`Step ${changed.position} switched ${changed.enabled ? 'on' : 'off'} in playbook version ${changed.version}.`)
+        read.reload()
+        learning.reload()
+      }}/>
+    }])
+  }
   return <BrainScreen screen={screen} read={read}>
+    {notice && <p className="notice ok" role="status">{notice}</p>}
     {Array.isArray(read.data) && <Rows empty="No playbooks recorded." columns={columns} rows={read.data.map(row => {
       const key = `${row.class_key}:${row.version}:${row.position}`
       return { key, item: { ...row, ranking: rankings.get(key) } }
