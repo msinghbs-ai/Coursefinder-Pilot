@@ -1,38 +1,21 @@
-From 9a1fa85af5131a6ea40ae4fed115c0b70bd556a9 Mon Sep 17 00:00:00 2001
-From: Mandeep Singh <msingh.bs@gmail.com>
-Date: Mon, 7 Dec 2026 02:44:26 +1100
-Subject: [PATCH] Record s1751 identity, relinking and D57 gates under
- COORD-322
-
----
- docs/CURRENT-STATE.md                                      | 2 ++
- docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md          | 2 ++
- docs/platform/2026-12-07-gap-closure-plan.md               | 2 ++
- docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 2 ++
- docs/platform/TEST-REGISTER.md                             | 2 +-
- project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 2 ++
- project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 2 ++
- project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 2 ++
- 8 files changed, 15 insertions(+), 1 deletion(-)
-
 diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
-index 49dcfae5..d4cb0252 100644
+index f88c76a3..abebdd7e 100644
 --- a/docs/CURRENT-STATE.md
 +++ b/docs/CURRENT-STATE.md
-@@ -8579,3 +8579,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
- 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+@@ -8587,3 +8587,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, S3-DEVC, s1746 (D74 international view, COORD-20261207-322). An exact official course URL with a domestic studentType query remains held as DOMESTIC_VIEW_SELECTED in the fee, intake and English proof routes, even when a signed reader marks the document international. A fragment or a similar substring does not establish a domestic selection. Three Murdoch intake observations had the conflicting reader flag and had made zero admissions at preflight. Pilot 54579472 passed exact rollback 47667973131, test MD5 c80edc62, using the retained Murdoch evidence and a matching reader flag. One source contract passed. This is an upstream field proof change and does not alter the validator fingerprint.
  
- 7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+ 7 December 2026, BUILD s1750, Pilot #2045. COORD-322 supersedes COORD-320 and the provisional BUILD s1740 record. D73 reserves the full 19-provider sample, binds the Platform Admin decision to the single deployed gateway model and prompt version, and records its source-verified digest. The shadow registry is audit-only. A signed individual qualification and independent field measurement remain required. Numbered rehearsal 47668523154 passed (19b09fef).
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
 diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
-index 3908853c..098eb6ad 100644
+index 76372a50..8ccec3cd 100644
 --- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
 +++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
-@@ -210,3 +210,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
- 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
- 
+@@ -212,3 +212,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
  7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+ 
+ 7 December 2026, BUILD s1750, Pilot #2045. COORD-322 supersedes COORD-320 and the provisional BUILD s1740 record. D73 reserves the full 19-provider sample, binds the Platform Admin decision to the single deployed gateway model and prompt version, and records its source-verified digest. The shadow registry is audit-only. A signed individual qualification and independent field measurement remain required. Numbered rehearsal 47668523154 passed (19b09fef).
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
 diff --git a/docs/platform/2026-12-07-gap-closure-plan.md b/docs/platform/2026-12-07-gap-closure-plan.md
@@ -46,61 +29,62 @@ index d7ed407f..e31375a1 100644
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
 diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
-index 0caf0521..b6b0734c 100644
+index 7abacb9e..f182b9ac 100644
 --- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
 +++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
-@@ -1938,3 +1938,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
- 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+@@ -1946,3 +1946,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 7 December 2026, S3-DEVC, s1746 (D74 international view, COORD-20261207-322). An exact official course URL with a domestic studentType query remains held as DOMESTIC_VIEW_SELECTED in the fee, intake and English proof routes, even when a signed reader marks the document international. A fragment or a similar substring does not establish a domestic selection. Three Murdoch intake observations had the conflicting reader flag and had made zero admissions at preflight. Pilot 54579472 passed exact rollback 47667973131, test MD5 c80edc62, using the retained Murdoch evidence and a matching reader flag. One source contract passed. This is an upstream field proof change and does not alter the validator fingerprint.
  
- 7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+ 7 December 2026, BUILD s1750, Pilot #2045. COORD-322 supersedes COORD-320 and the provisional BUILD s1740 record. D73 reserves the full 19-provider sample, binds the Platform Admin decision to the single deployed gateway model and prompt version, and records its source-verified digest. The shadow registry is audit-only. A signed individual qualification and independent field measurement remain required. Numbered rehearsal 47668523154 passed (19b09fef).
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
 diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
-index f38409c1..a5a78b3a 100644
+index d5921124..e3234620 100644
 --- a/docs/platform/TEST-REGISTER.md
 +++ b/docs/platform/TEST-REGISTER.md
-@@ -855,10 +855,10 @@ Local suite (`--grep-invert @deployed`): 6198 tests, one run each (desktop; phon
- | cf-247-s1740-d73-prompt-qualification | regression | COORD-317 individual model and prompt qualification is visible to the Platform Admin. | 0 / 1 | desktop | no | 53ff3cd7 2026-12-07 | not run |
- | cf-247-s1740-requalify-owner-routing-contract | regression | COORD-293 routes exact typed refusal evidence to the assigned owners and defers the same refused evidence before a repeat reader call. | 2 / 0 | desktop | no | 78993d81 2026-12-07 | passing |
- | cf-247-s1741-mapping-autoswitch-contract | regression | D72 uses the existing dispatcher for separately audited D56 activation and rolls back only measured first-cycle invalid writes above the approved limit. | 2 / 0 | desktop | no | dbf82f36 2026-12-07 | passing |
+@@ -852,7 +852,6 @@ Local suite (`--grep-invert @deployed`): 6199 tests, one run each (desktop; phon
+ | cf-247-s1738-d74-course-monitors-contract | regression | D74 D-9 observes each active admitted Australian course link on its configured cadence, retaining changed exact evidence and using the existing signed recheck. | 2 / 0 | desktop | no | 709fa2ce 2026-12-07 | passing |
+ | cf-247-s1739-d74-writer-domains-contract | regression | D74 D-10 registers one governor per field, serialises competing fee routes and retires the exact replaced writer in the same migration. | 2 / 0 | desktop | no | b9471bad 2026-12-07 | passing |
+ | cf-247-s174-universities-paging-contract | regression | CF-247 decision W33 (30 Oct 2026): Layer 2/3 › Universities reads one page at a time from admin_layer23('universities_page'), with its filters, search and order on the server and its page size a setting | 2 / 3 | desktop | no | #748 2026-10-30 | not run |
 -| cf-247-s1741-page-moved-contract | regression | COORD-320 activates native page relinking only for exact, mapped and signed current-course evidence. | 2 / 0 | desktop | no | ? ? | not run |
  | cf-247-s1742-validator-refresh-recheck-contract | regression | E2 course refresh acknowledgements resume stale consumer validations using the existing bounded, qualified and reconciled recheck. | 2 / 0 | desktop | no | 46059787 2026-12-07 | passing |
  | cf-247-s1743-c74-provider-matrix-validation-contract | regression | COORD-282 C74 provider-minimum receipts pass D57 only for the same provider, admitted matrix run and exact retained official quote. | 2 / 0 | desktop | no | 0877957e 2026-12-07 | passing |
+ | cf-247-s1744-requalify-owner-routing-contract | regression | COORD-293 routes exact typed refusal evidence to the assigned owners and defers the same refused evidence before a repeat reader call. | 2 / 0 | desktop | no | c61195f8 2026-12-07 | passing |
+@@ -860,6 +859,7 @@ Local suite (`--grep-invert @deployed`): 6199 tests, one run each (desktop; phon
+ | cf-247-s1746-d74-international-url-contract | regression | COORD-322 and D74 require explicitly domestic official URLs to stay held in all three international field proof routes. | 1 / 0 | desktop | no | 54579472 2026-12-07 | passing |
  | cf-247-s175-coverage-bind-code-proof-contract | regression | CF-247 decision W31 (course-page identity and eligibility, 30 Oct 2026): the site-map binder (security.coverage_bind_v2) never re-scores, demotes or releases a page the reader has proved with a code or manual proof unless it is refused, and its release step only releases rows it bound itself; the labelled NZQA number rule in the reader's identity() applies to New Zealand pages only; md5-guarded edit, no re-binding, re-reading or promotion in the migration, identity gates unchanged | 5 / 0 | desktop | no | #748 2026-10-30 | not run |
+ | cf-247-s1750-d73-prompt-qualification | regression | COORD-317 individual model and prompt qualification is visible to the Platform Admin. | 0 / 1 | desktop | no | ? ? | not run |
 +| cf-247-s1751-page-moved-contract | regression | COORD-320 activates native page relinking only for exact, mapped and signed current-course evidence. | 2 / 0 | desktop | no | ? ? | not run |
  | cf-247-s176-aer-review-path-contract | regression | CF-247 decisions A1–A3 (Platform Admin 30 Oct 2026 06:53): AER items take the evidence-aware review path only: Approve except leaves explicit rows unadmitted and identifiable with reviewer, reason and lineage; AER kinds are skipped by generic bulk and batch decide; AER admission and rejection are the Platform Admin's; W28 re-reads never touch excluded rows | 7 / 2 | desktop | no | #751 2026-10-30 | not run |
  | cf-247-s177-aer-bulk-reread-newest-copy-contract | regression | CF-247 decision A5 (Platform Admin 30 Oct 2026 06:53): bulk Read again (public.admin_entry_matrix_reread) re-queues only the run on each source's newest stored copy (W28 ordering); older copies are never enqueued and keep their history, their proposed rows and pending Layer 4 item are superseded; unknown, never-read and already-waiting sources are skipped and reported; held_unparsed stays re-readable in bulk; the return is additive; the governed snapshot keeps its recorded md5s (Option A); md5-guarded; no re-read executed by the migration | 7 / 0 | desktop | no | #751 2026-10-30 | not run |
  | cf-247-s178-admin-read-snapshots-contract | regression | CF-247 decision W34 cached snapshots (Platform Admin 30 Oct 2026 06:53): the four slow admin reads (course_coverage, pipeline_jobs_page, providers_page, courses_page) are fast without loosening any budget; course_coverage answers from a derived, single-flight snapshot that shows when it was built and whether it is stale; drill-downs stay live; permission checks unchanged | 4 / 2 | desktop | no | #757 2026-10-30 | not run |
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-index 0866d4e1..47c23fbf 100644
+index d9a90288..a9281807 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-@@ -2763,3 +2763,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
- 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+@@ -2771,3 +2771,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, S3-DEVC, s1746 (D74 international view, COORD-20261207-322). An exact official course URL with a domestic studentType query remains held as DOMESTIC_VIEW_SELECTED in the fee, intake and English proof routes, even when a signed reader marks the document international. A fragment or a similar substring does not establish a domestic selection. Three Murdoch intake observations had the conflicting reader flag and had made zero admissions at preflight. Pilot 54579472 passed exact rollback 47667973131, test MD5 c80edc62, using the retained Murdoch evidence and a matching reader flag. One source contract passed. This is an upstream field proof change and does not alter the validator fingerprint.
  
- 7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+ 7 December 2026, BUILD s1750, Pilot #2045. COORD-322 supersedes COORD-320 and the provisional BUILD s1740 record. D73 reserves the full 19-provider sample, binds the Platform Admin decision to the single deployed gateway model and prompt version, and records its source-verified digest. The shadow registry is audit-only. A signed individual qualification and independent field measurement remain required. Numbered rehearsal 47668523154 passed (19b09fef).
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-index 9bd000ad..40bf41b5 100644
+index d1662121..ca60a76e 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-@@ -2763,3 +2763,5 @@ S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the
- 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+@@ -2771,3 +2771,5 @@ S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the
+ 7 December 2026, S3-DEVC, s1746 (D74 international view, COORD-20261207-322). An exact official course URL with a domestic studentType query remains held as DOMESTIC_VIEW_SELECTED in the fee, intake and English proof routes, even when a signed reader marks the document international. A fragment or a similar substring does not establish a domestic selection. Three Murdoch intake observations had the conflicting reader flag and had made zero admissions at preflight. Pilot 54579472 passed exact rollback 47667973131, test MD5 c80edc62, using the retained Murdoch evidence and a matching reader flag. One source contract passed. This is an upstream field proof change and does not alter the validator fingerprint.
  
- 7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+ 7 December 2026, BUILD s1750, Pilot #2045. COORD-322 supersedes COORD-320 and the provisional BUILD s1740 record. D73 reserves the full 19-provider sample, binds the Platform Admin decision to the single deployed gateway model and prompt version, and records its source-verified digest. The shadow registry is audit-only. A signed individual qualification and independent field measurement remain required. Numbered rehearsal 47668523154 passed (19b09fef).
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-index 0866d4e1..47c23fbf 100644
+index d9a90288..a9281807 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-@@ -2763,3 +2763,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
- 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+@@ -2771,3 +2771,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, S3-DEVC, s1746 (D74 international view, COORD-20261207-322). An exact official course URL with a domestic studentType query remains held as DOMESTIC_VIEW_SELECTED in the fee, intake and English proof routes, even when a signed reader marks the document international. A fragment or a similar substring does not establish a domestic selection. Three Murdoch intake observations had the conflicting reader flag and had made zero admissions at preflight. Pilot 54579472 passed exact rollback 47667973131, test MD5 c80edc62, using the retained Murdoch evidence and a matching reader flag. One source contract passed. This is an upstream field proof change and does not alter the validator fingerprint.
  
- 7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+ 7 December 2026, BUILD s1750, Pilot #2045. COORD-322 supersedes COORD-320 and the provisional BUILD s1740 record. D73 reserves the full 19-provider sample, binds the Platform Admin decision to the single deployed gateway model and prompt version, and records its source-verified digest. The shadow registry is audit-only. A signed individual qualification and independent field measurement remain required. Numbered rehearsal 47668523154 passed (19b09fef).
 +
 +7 December 2026, BUILD s1751, Pilot #2046. COORD-322 supersedes COORD-320 and the provisional BUILD s1741 record. The page_moved playbook enables all three registered steps at deploy. The exact stored URL, signed course CRICOS, target edition and international status precede the native writer and D57. The D74 consumer owns row rechecks. Earlier behavioural rollback passed (6c979ee9). Numbered rehearsal 47668532026 passed (2b451c4a).
--- 
-2.56.1
-
