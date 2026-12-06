@@ -11,7 +11,7 @@ end $pre$;
 create table pipeline.mapping_builds (
  gap_id bigint primary key references pipeline.brain_gap_progress(gap_id), provider_id uuid not null references catalogue.providers(id),
  edition integer not null, initial_version integer, saved_version integer, blocks jsonb not null default '{}',
- proofs jsonb not null default '{}', created_at timestamptz not null default now(), last_work_at timestamptz, text_jobs uuid[], field_job uuid references pipeline.reader_jobs(id),
+ proofs jsonb not null default '{}', created_at timestamptz not null default now(), last_work_at timestamptz, text_jobs uuid[], field_job uuid references pipeline.reader_job_manifests(job_id),
  foreign key(provider_id,saved_version) references pipeline.uni_adapter_mapping_versions(provider_id,version)
 );
 comment on table pipeline.mapping_builds is 'D68 mapping build: draft components, evidence and the exact native version saved for one university gap.';
