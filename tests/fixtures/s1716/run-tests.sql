@@ -35,4 +35,6 @@ begin
  if security.field_extract_coverage_v1('sample',win)<>0 or security.field_extract_coverage_v1('priority',win)=0 then raise exception 'scoped coverage did not dispatch'; end if;
  if exists(select from pipeline.field_extract_pages p0 where p0.phase='coverage' and (not p0.priority or p0.requested_fields<>array['fee']))
  then raise exception 'unqualified field or university enqueued'; end if;
+ if exists(select from pipeline.field_extract_pages c where phase='coverage' and cardinality(security.field_extract_dispatch_fields_v1(c.id))>0)
+ then raise exception 'scope revoked before claim but a paid coverage field survived'; end if;
 end $cases$;
