@@ -1,10 +1,30 @@
 -- CF-247 s1717. Preserve returned map URLs and classify first-party policy candidates without re-reading the provider for each URL.
--- Replaces: public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text).
+-- Replaces: public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text), security.provider_crawl_root_v1(uuid).
 -- Retires: nothing.
 do $pre$ begin
  if md5(pg_get_functiondef('public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text)'::regprocedure)) is distinct from 'a1ea1ee4443256d20d86bf4bb55f0f2d'
  then raise exception 's1717: live map callback has changed'; end if;
+ if md5(pg_get_functiondef('security.provider_crawl_root_v1(uuid)'::regprocedure)) is distinct from '167acde5e985de623deed907cc72f9bc'
+ then raise exception 's1717: live provider crawl-root resolver changed'; end if;
 end $pre$;
+
+create or replace function security.provider_crawl_root_v1(p_provider uuid) returns text language sql stable security definer set search_path='' as $fn$
+ with latest as (
+   select mapping from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and state<>'retired'
+   order by version desc limit 1
+ ), candidates as (
+   select case s->>'class' when 'course_directory' then 1 else 2 end priority,ord,
+     split_part(btrim(s->>'url'),'#',1) url from latest
+   cross join lateral jsonb_array_elements(case when jsonb_typeof(mapping->'sources')='array' then mapping->'sources' else '[]' end)
+     with ordinality source(s,ord) where s->>'class' in ('course_directory','website')
+   union all select 3,0,split_part(btrim(website),'#',1) from catalogue.providers where id=p_provider
+ ), transport as (
+   select priority,ord,regexp_replace(url,'^http://','https://','i') url from candidates
+ )
+ select url from transport where url ~ '^https://[a-zA-Z0-9.-]+([/?][^[:space:][:cntrl:]]*)?$'
+   and position(chr(92) in url)=0 and security.provider_page_host_v1(p_provider,url)='own'
+ order by priority,ord limit 1;
+$fn$;
 
 create table pipeline.site_map_returns (
  map_id uuid primary key references pipeline.university_site_maps(id),
@@ -141,4 +161,4 @@ values('site-map-store-retry','Platform upkeep',20,'Recover stored site maps','C
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1717','20261213143500',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text)','public.svc_site_map_return_v1(uuid,text[],numeric)',
- 'security.site_map_store_retry_v1()']) f;
+ 'security.site_map_store_retry_v1()','security.provider_crawl_root_v1(uuid)']) f;
