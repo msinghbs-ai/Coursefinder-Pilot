@@ -1,8 +1,8 @@
-// Guard: CF-247 s1696 opens typed crawl roadblocks through E3b using the existing D68 scheduler.
+// Guards: CF-247 s1696 opens typed crawl roadblocks through E3b using the existing D68 scheduler.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const sql = fs.readFileSync('supabase/migrations/20261213133250_cf247_s1696_brain_crawl_detector.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261213135500_cf247_s1696_brain_crawl_detector.sql', 'utf8')
 
 test('uses a bounded crawl intake and excludes D68-only gaps from automatic D63 planning', () => {
   expect(sql).toContain('brain_crawl_ingest_v1(batch_size - opened_count)')
