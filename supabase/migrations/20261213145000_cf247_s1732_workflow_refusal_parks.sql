@@ -46,7 +46,7 @@ declare
   work pipeline.workflow_requalifications;
   max_attempts integer:=security.pipeline_num_v1('workflow.same_refusal_attempts',2)::integer;
   since_at timestamptz:=now()-make_interval(hours=>security.pipeline_num_v1('workflow.requalify_lookback_hours',72)::integer);
-  attempts jsonb;
+  recorded_attempts jsonb;
   same_reason boolean;
   selected_class text;
   selected_version integer;
@@ -77,9 +77,9 @@ begin
   select jsonb_agg(jsonb_build_object('step_id',r.id,'run_id',r.run_id,'at',r.at,'credits',r.credits,
       'reason',r.detail->>'reason','answer',r.detail->>'answer') order by r.at desc,r.id desc),
     bool_and(r.detail->>'status' in ('held','refused') and (r.detail->>'reason') is not distinct from p_reason)
-  into attempts,same_reason from recent r;
-  if same_reason is distinct from true or coalesce(jsonb_array_length(attempts),0)<max_attempts
-    or attempts#>>'{0,run_id}' is distinct from p_run::text then return null; end if;
+  into recorded_attempts,same_reason from recent r;
+  if same_reason is distinct from true or coalesce(jsonb_array_length(recorded_attempts),0)<max_attempts
+    or recorded_attempts#>>'{0,run_id}' is distinct from p_run::text then return null; end if;
 
   if work.run_id is not null then
     select security.workflow_requalify_input_sha_v1(v.mapping,work.module,work.base_version) into input_sha
@@ -99,7 +99,7 @@ begin
   select p.gap_id into gap from pipeline.workflow_refusal_parks p where p.roadblock_key=park_key;
   if gap is null then
     evidence:=jsonb_strip_nulls(jsonb_build_object('class_key',selected_class,'run_id',p_run,'seq',p_seq,
-      'stage',p_stage,'reason',p_reason,'attempts',attempts,'draft_version',work.draft_version,
+      'stage',p_stage,'reason',p_reason,'attempts',recorded_attempts,'draft_version',work.draft_version,
       'module',producer_module,'job_id',work.job_id,'input_sha256',input_sha,'hold_evidence',work.result->'hold_evidence'));
     flag:=security.flag_raise_v1('workflow_run',p_run::text,run.provider_id,producer_module,'workflow_refusal_parked',
       p_reason,'hard','workflow-retry','auto',evidence,park_key,null);
@@ -116,14 +116,14 @@ begin
   end if;
   update pipeline.university_runs u set next_at=null,lease_until=null,state='refused',ended_at=coalesce(u.ended_at,now()),
     report=coalesce(u.report,'{}')||jsonb_build_object('refusal_park',
-      jsonb_build_object('gap_id',gap,'class_key',selected_class,'attempts',jsonb_array_length(attempts),'reason',p_reason))
+      jsonb_build_object('gap_id',gap,'class_key',selected_class,'attempts',jsonb_array_length(recorded_attempts),'reason',p_reason))
   where u.id=p_run;
   if work.run_id is not null then
     update pipeline.workflow_requalifications q set finished_at=coalesce(q.finished_at,now()),
       result=q.result||jsonb_build_object('refusal_gap_id',gap,'hold',p_reason)
     where q.run_id=p_run;
   end if;
-  return jsonb_build_object('gap_id',gap,'class_key',selected_class,'attempts',jsonb_array_length(attempts));
+  return jsonb_build_object('gap_id',gap,'class_key',selected_class,'attempts',jsonb_array_length(recorded_attempts));
 end $fn$;
 revoke all on function security.workflow_park_refusal_v1(uuid,integer,text,text) from public,anon,authenticated,service_role;
 
