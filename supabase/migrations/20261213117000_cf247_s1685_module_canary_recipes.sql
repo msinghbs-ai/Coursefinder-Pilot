@@ -148,6 +148,10 @@ begin
     end if;
   end if;
   update pipeline.module_canary_checks set checked_at=now(),outcome=verdict,actual=v_actual where run_id=p_run;
+  if verdict not in ('PASS','SPECIMEN_REVISED','CONFIGURATION_SUPERSEDED') then
+    update pipeline.university_runs set state='failed',ended_at=now() where id=p_run;
+    return jsonb_build_object('status','held','n_held',1,'reason',verdict,'detail',evidence);
+  end if;
   return jsonb_build_object('status','done','n_out',(verdict='PASS')::int,'n_held',(verdict not in ('PASS','SPECIMEN_REVISED','CONFIGURATION_SUPERSEDED'))::int,'detail',evidence);
 end $fn$;
 revoke all on function security.module_canary_stage_v1(uuid,text) from public,anon,authenticated,service_role;
@@ -189,7 +193,10 @@ begin
     join pipeline.evidence_artifacts art on art.id=cp.evidence_id
     where course.provider_id=r.provider_id and course.lifecycle_status='active' and cp.status='bound'
       and art.storage_path is not null and art.mime_type='text/html' and pipeline.evidence_provider_v1(art.entity_id,art.metadata,art.id)=r.provider_id
-    order by exists(select from pipeline.page_script_reads pr where pr.evidence_id=art.id and pr.state='done' and pr.sha256_matches) desc,
+    order by exists(select from pipeline.mapping_module_qualifications q join pipeline.mapping_module_state s
+        on (s.provider_id,s.module,s.active_version)=(q.provider_id,q.module,q.version)
+        join pipeline.reader_job_items i on i.job_id=q.job_id and i.evidence_id=art.id and i.status='ok' where s.provider_id=r.provider_id) desc,
+      exists(select from pipeline.page_script_reads pr where pr.evidence_id=art.id and pr.state='done' and pr.sha256_matches) desc,
       exists(select from pipeline.reader_job_results rr where rr.evidence_id=art.id and rr.route='page_text_v1' and rr.status='ok') desc,art.id limit 1;
   if e.id is null then return jsonb_build_object('status','no owned sample'); end if;
   select * into page from pipeline.page_script_reads where evidence_id=e.id and storage_path=e.storage_path order by requested_at desc limit 1;
@@ -197,6 +204,9 @@ begin
     begin
       perform security.page_scripts_read_v1(e.id,'D62 recipe markers on a stored course page','workflow-plan');
     exception when others then return jsonb_build_object('status','stored script read unavailable','code',sqlstate); end;
+    return jsonb_build_object('status','stored script read requested');
+  end if;
+  if page.state='starting' and now()-page.requested_at<make_interval(mins=>ceil(security.pipeline_num_v1('workflow.wait_minutes',5))::int) then
     return jsonb_build_object('status','stored script read requested');
   end if;
   if page.state<>'done' or page.sha256_matches is not true then return jsonb_build_object('status','no verified markers'); end if;
@@ -265,7 +275,8 @@ begin
     return security.module_canary_stage_v1(p_run,p_kind);
   end if;
   if p_kind = 'plan' then
-    perform security.workflow_recipe_trial_v1(p_run);
+    a := security.workflow_recipe_trial_v1(p_run);
+    if a->>'status'='stored script read requested' then return jsonb_build_object('status','wait','reason','reading stored template markers'); end if;
     a := security.university_run_plan_gate_v1(p_run);
     if coalesce((a->>'waiting')::boolean, false) then return jsonb_build_object('status', 'wait', 'reason', 'site map running', 'detail', a); end if;
     -- the gate records its own plan step (no_step) and closes a run below the minimum
