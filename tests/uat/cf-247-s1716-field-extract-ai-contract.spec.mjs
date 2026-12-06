@@ -30,15 +30,18 @@ test('the registered pinned reader returns a cited proposal and the actual spend
 })
 
 test('absent evidence and malformed fields retain separate outcomes', () => {
-  const answer = {fee:[{...fee,quote:'Other tuition'}],description:[{quote,passage:'Unprinted overview'}],entry:[],english:42}
-  expect(courseFieldProposals(answer,['fee','description','entry','english'],quote)).toEqual({
-    fee:{proposals:[],invalid:1}, description:{proposals:[],invalid:1}, entry:{proposals:[],invalid:0}, english:{proposals:[],invalid:1}})
-  expect(courseFieldProposals({entry:[],other:[]},['entry'],quote)).toBeNull()
+  const answer = {fee:[{...fee,quote:'Other tuition'}],intakes:[],english:42}
+  expect(courseFieldProposals(answer,['fee','intakes','english'],quote)).toEqual({
+    fee:{proposals:[],invalid:1}, intakes:{proposals:[],invalid:0}, english:{proposals:[],invalid:1}})
+  expect(courseFieldProposals({fee:[],other:[]},['fee'],quote)).toBeNull()
+  expect(courseFieldProposals({fee:[fee]},['fee'],quote.replace(' ', '  ')).fee.invalid).toBe(1)
+  expect(courseFieldProposals({fee:[{...fee,year:2026}]},['fee'],quote).fee.invalid).toBe(1)
+  expect(courseFieldProposals({fee:[{...fee,basis:null}]},['fee'],quote).fee.invalid).toBe(1)
 })
 
 test('bad page identity, unknown model and unregistered fields stop before vendor I/O', async () => {
   const noCall = () => { throw Error('unexpected vendor or ledger call') }
-  for (const overrides of [{page_sha256:'x'},{fields:['other']},{fields:['fee','fee']}]) {
+  for (const overrides of [{page_sha256:'x'},{fields:['entry']},{fields:['description']},{fields:['other']},{fields:['fee','fee']}]) {
     expect((await readCourseFields({...input,...overrides},env,{fetch:noCall},noCall)).status).toBe(400)
   }
   expect((await readCourseFields(input,{...env,MODEL:'another-model'},{fetch:noCall},noCall)).status).toBe(503)
