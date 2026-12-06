@@ -605,3 +605,64 @@ begin
  return written;
 end $fn$;
 revoke all on function security.small_provider_english_apply_v1(uuid) from public,anon,authenticated,service_role;
+-- Derive label/value pairs from each proven HTML row or a line from the existing ruled PDF geometry reader.
+-- A code and its fee must occur on the same row (D5/C17).
+create function security.small_provider_fee_rows_v1(p_run uuid)
+returns table(evidence_id uuid,sha256 text,url text,course_id uuid,code text,fee_year int,amount numeric,quote text)
+language sql stable set search_path='' as $fn$
+with scope as materialized (
+ select distinct w.evidence_id,w.sha256,e.source_url url,w.provider_id,e.mime_type from pipeline.small_provider_work_items w
+ join pipeline.small_provider_runs s on s.run_id=w.run_id and s.provider_id=w.provider_id
+ join pipeline.university_runs u on u.id=w.run_id and not u.sandbox and u.template_key='provider.small'
+ join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
+    and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=w.provider_id
+ where w.run_id=p_run and w.class_key='fee_schedule' and security.small_provider_eligible_v1(w.provider_id)
+ and security.provider_page_host_v1(w.provider_id,e.source_url)='own'
+), html_rows as (
+ select s.*,concat_ws(' ',t->>'heading',t->>'caption') context, pair.cells
+ from scope s join pipeline.small_provider_structures st on st.provider_id=s.provider_id and st.evidence_id=s.evidence_id and st.sha256=s.sha256 and st.state='done'
+ cross join lateral jsonb_array_elements(st.result->'tables') t
+ cross join lateral jsonb_array_elements(t->'cells') with ordinality rr(row_cells,pos)
+ cross join lateral (select jsonb_agg(jsonb_build_object('h',t#>>array['cells','0',(v.ord-1)::text],'v',v.val) order by v.ord) cells
+   from jsonb_array_elements_text(rr.row_cells) with ordinality v(val,ord)) pair
+ where s.mime_type ilike '%html%' and st.result->'complete'='true'::jsonb and rr.pos>1
+   and (t#>'{headerRows,0}')='true'::jsonb and t#>array['headerRows',(rr.pos-1)::text]='false'::jsonb
+   and jsonb_array_length(rr.row_cells)=jsonb_array_length(t#>'{cells,0}')
+), pdf_rows as (
+ select s.*, ''::text context, pair.cells from scope s join pipeline.small_provider_reads rd on rd.run_id=p_run and rd.evidence_id=s.evidence_id and rd.sha256=s.sha256
+    and rd.route='pdf_tables' and rd.state='done'
+ join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=s.evidence_id and raw.route=rd.route and raw.evidence_sha256=s.sha256
+   and raw.reader_build=rd.build and raw.status='ok' and raw.output#>>'{pdf,status}'='ok' and raw.output->>'source_sha256'=s.sha256
+ cross join lateral regexp_split_to_table(raw.output#>>'{pdf,text}',E'\n') line
+ cross join lateral (select jsonb_agg(jsonb_build_object('h',btrim(split_part(cell,':',1)),'v',btrim(substr(cell,strpos(cell,':')+1)))) cells
+   from regexp_split_to_table(btrim(line,'|'),'[|]') cell where strpos(cell,':')>1) pair
+ where s.mime_type ilike '%pdf%' and line like '|%|'
+), all_rows as (select * from html_rows union all select * from pdf_rows),
+ parsed as (
+ select a.*,c.code,c.price,c.fee_label,c.line,concat_ws(' ',a.context,c.fee_label) fee_context
+ from all_rows a cross join lateral (
+   select max(upper(btrim(x.v))) filter(where identity_col) code,max(x.v) filter(where price_col) price,max(x.h) filter(where price_col) fee_label,
+     string_agg(x.h||': '||x.v,' | ') line from (
+     select v.*,v.h ~* '^(cricos|cricos (course )?(code|number))$' identity_col,
+       v.h ~* '(tuition|fees?)' and v.h !~* '(deposit|domestic|materials?|application|registration|non.tuition|per.credit|per.unit|scholarship|discount)' price_col
+     from jsonb_to_recordset(a.cells) v(h text,v text)
+   ) x having count(*) filter(where identity_col)=1 and count(*) filter(where price_col)=1
+ ) c
+ where c.code ~ '^[0-9]{6,7}[A-Z]$' and c.price ~* '^([ ]*(AUD[ ]*\$?|A\$|\$)[ ]*)?([0-9]{1,3}(,[0-9]{3})+|[0-9]+)(\.[0-9]{2})?$'
+), dated as (
+ select b.*,y.yr,regexp_replace(b.price,'[^0-9.]','','g')::numeric numeric_price
+ from parsed b cross join lateral (select min(z[1])::int yr from regexp_matches(b.fee_context,'\m(20[0-9]{2})\M','g') z having count(distinct z[1])=1) y
+ where b.fee_context ~* '\minternational\M' and b.fee_context ~* '(annual|per (academic )?year|one full.time year)'
+ and (b.fee_context||' '||b.price) ~* '(\mAUD\M|Australian dollars|A\$)' and b.fee_context !~* '(total|semester|trimester|domestic|subject to|prior year|former)'
+ and y.yr=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int
+), bound as (
+ select d.*,c.course_id from dated d cross join lateral (
+   select (array_agg(distinct cr.course_id))[1] course_id from catalogue.course_registrations cr join catalogue.courses c on c.id=cr.course_id
+   where lower(cr.scheme)='cricos' and upper(btrim(cr.registration_code))=d.code and c.provider_id=d.provider_id and c.lifecycle_status='active'
+   having count(distinct cr.course_id)=1) c where d.numeric_price>0
+)
+select distinct on (b.evidence_id,b.code) b.evidence_id,b.sha256,b.url,b.course_id,b.code,b.yr,b.numeric_price,b.line
+from bound b where not exists(select from bound other where other.course_id=b.course_id and other.yr=b.yr and other.numeric_price<>b.numeric_price)
+order by b.evidence_id,b.code,b.line;
+$fn$;
+revoke all on function security.small_provider_fee_rows_v1(uuid) from public,anon,authenticated,service_role;
