@@ -22,6 +22,18 @@ create function security.small_provider_eligible_v1(p_provider uuid) returns boo
 $fn$;
 revoke all on function security.small_provider_eligible_v1(uuid) from public,anon,authenticated,service_role;
 
+-- Older provider-fact captures carry the source registration ID. Require the exact
+-- reciprocal registration, retained URL and byte hash before using that identity.
+create function security.small_provider_evidence_owned_v1(p_provider uuid,p_artifact pipeline.evidence_artifacts)
+returns boolean language sql stable strict set search_path='' as $fn$
+ with resolved as (select pipeline.evidence_provider_v1(p_artifact.entity_id,p_artifact.metadata,p_artifact.id) provider_id),
+ registered as (select s.provider_id from pipeline.provider_fact_sources s where s.id::text=p_artifact.metadata->>'provider_fact_source_id'
+    and s.evidence_id=p_artifact.id and s.content_hash=p_artifact.content_hash and s.url=p_artifact.source_url)
+ select coalesce((select provider_id=p_provider from resolved),(select provider_id=p_provider from registered),false)
+    and (not (p_artifact.metadata ? 'provider_fact_source_id') or exists(select from registered where provider_id=p_provider));
+$fn$;
+revoke all on function security.small_provider_evidence_owned_v1(uuid,pipeline.evidence_artifacts) from public,anon,authenticated,service_role;
+
 create table pipeline.small_provider_page_classes (
  class_key text primary key, fact_kind text, map_kind text, mapping_classes text[] not null,
  admission_rule text not null, module text references pipeline.module_registry(module)
@@ -82,7 +94,7 @@ returns table(class_key text,url text,evidence_id uuid,sha256 text,mime_type tex
    select x.*,e.id retained,e.content_hash,e.mime_type,e.captured_at from candidates x
    left join lateral (select a.* from pipeline.evidence_artifacts a where a.source_url=x.url
      and (x.evidence_id is null or a.id=x.evidence_id) and a.storage_path is not null and a.content_hash ~ '^[0-9a-f]{64}$'
-     and pipeline.evidence_provider_v1(a.entity_id,a.metadata,a.id)=p_provider order by a.captured_at desc,a.id limit 1) e on true -- provider-bound retained copy
+     and security.small_provider_evidence_owned_v1(p_provider,a) order by a.captured_at desc,a.id limit 1) e on true -- provider-bound retained copy
 
    where x.url ~ '^https://[A-Za-z0-9.-]+(/|$)' and security.provider_page_host_v1(p_provider,x.url)='own'
  )
@@ -378,7 +390,7 @@ begin
  join pipeline.evidence_artifacts doc on doc.id=cp.evidence_id and doc.source_url=cp.url and doc.content_hash=cp.sha256 and doc.storage_path is not null
  where s.run_id=p_run and w.run_id=s.run_id and w.url=s.url and c.page_url=s.url and w.evidence_id is null
  and c.provider_id=r.provider_id and w.provider_id=r.provider_id and c.state='done' and cp.sha256 ~ '^[0-9a-f]{64}$'
- and security.provider_page_host_v1(r.provider_id,doc.source_url)='own' and pipeline.evidence_provider_v1(doc.entity_id,doc.metadata,doc.id)=r.provider_id;
+ and security.provider_page_host_v1(r.provider_id,doc.source_url)='own' and security.small_provider_evidence_owned_v1(r.provider_id,doc);
 
  select count(*),count(w.evidence_id),count(*) filter(where w.evidence_id is null and security.provider_page_host_v1(r.provider_id,w.url)='own'
    and (s.crawl_id is null or c.state in ('starting','running'))) into total,retained,pending from pipeline.small_provider_work_items w
@@ -415,7 +427,7 @@ begin
  if not found then return false; end if;
  why:=case when p_error is not null then left(p_error,150)
    when p_hash is distinct from x.sha256 or not exists(select from pipeline.evidence_artifacts e where e.id=x.evidence_id
-     and e.content_hash=x.sha256 and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=x.provider_id
+     and e.content_hash=x.sha256 and e.storage_path is not null and security.small_provider_evidence_owned_v1(x.provider_id,e)
      and security.provider_page_host_v1(x.provider_id,e.source_url)='own') then 'SOURCE_IDENTITY_CHANGED'
    when not security.small_provider_eligible_v1(x.provider_id) then 'PROVIDER_SMALL_OUT_OF_SCOPE'
    when p_result->>'version' is distinct from x.version or jsonb_typeof(p_result->'tables') is distinct from 'array'
@@ -440,7 +452,7 @@ begin
  where x.provider_id=p_provider and x.state='reading' and x.lease_until<=now() and x.attempts>=p_attempts;
  update pipeline.small_provider_structures x set state='held',reason='SOURCE_IDENTITY_CHANGED',lease_until=null
  where x.provider_id=p_provider and x.state in ('reading','queued') and not exists(select from pipeline.evidence_artifacts e
-   where e.id=x.evidence_id and e.content_hash=x.sha256 and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=p_provider
+   where e.id=x.evidence_id and e.content_hash=x.sha256 and e.storage_path is not null and security.small_provider_evidence_owned_v1(p_provider,e)
    and security.provider_page_host_v1(p_provider,e.source_url)='own');
  with docs as materialized (
    select x.id,e.storage_path path,x.sha256,
@@ -491,7 +503,7 @@ begin
  cross join lateral (select case when w.mime_type ilike '%pdf%' then 'pdf_tables' else 'page_text_v1' end route
    union all select 'calendar_v1' where w.class_key='intake_calendar' and (w.mime_type ilike '%html%' or w.mime_type ilike '%markdown%' or w.mime_type='text/plain')) k
  where w.run_id=p_run and w.provider_id=r.provider_id and security.provider_page_host_v1(r.provider_id,e.source_url)='own'
-   and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=r.provider_id on conflict do nothing;
+   and security.small_provider_evidence_owned_v1(r.provider_id,e) on conflict do nothing;
 
  for batch in with todo as (select x.*,row_number() over(partition by x.route,x.build order by x.evidence_id) rn from pipeline.small_provider_reads x where x.run_id=p_run and x.state='queued')
    select route,t.build,array_agg(evidence_id order by evidence_id) ids from todo t group by route,t.build,(rn-1)/max_items order by route,(rn-1)/max_items loop
@@ -621,7 +633,7 @@ with scope as materialized (
  join pipeline.small_provider_runs s on s.run_id=w.run_id and s.provider_id=w.provider_id
  join pipeline.university_runs u on u.id=w.run_id and not u.sandbox and u.template_key='provider.small'
  join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
-    and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=w.provider_id
+    and e.storage_path is not null and security.small_provider_evidence_owned_v1(w.provider_id,e)
  where w.run_id=p_run and w.class_key='fee_schedule' and security.small_provider_eligible_v1(w.provider_id)
  and security.provider_page_host_v1(w.provider_id,e.source_url)='own'
 ), html_rows as (
@@ -752,8 +764,8 @@ revoke all on function security.small_provider_fee_apply_v1(uuid) from public,an
 -- The approved calendar may print a US-style date which calendar_v1 does not
 -- parse. Match the complete printed date in the exact quote on signed page text.
 create function security.small_provider_printed_date_v1(p_quote text,p_day date) returns boolean
-language sql immutable strict set search_path='' as $fn$
- select exists(select from unnest(array[p_day::text,to_char(p_day,'FMDD FMMonth YYYY'),to_char(p_day,'FMDD Mon YYYY'),
+language sql stable strict set search_path='' as $fn$
+ select exists(select from unnest(array[to_char(p_day,'YYYY-MM-DD'),to_char(p_day,'FMDD FMMonth YYYY'),to_char(p_day,'FMDD Mon YYYY'),
    to_char(p_day,'FMMonth FMDD, YYYY'),to_char(p_day,'FMMonth FMDD YYYY'),to_char(p_day,'Mon FMDD, YYYY')]) fmt
    where lower(p_quote) ~ ('(^|[^[:alnum:]])'||lower(fmt)||'([^[:alnum:]]|$)'));
 $fn$;
@@ -851,7 +863,7 @@ begin
        regexp_replace(raw.output->>'text','[[:space:]]+',' ','g') body,p.canonical_name,p.display_name,p.short_name
    from pipeline.small_provider_work_items w join catalogue.providers p on p.id=w.provider_id
    join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
-    and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=u.provider_id
+    and e.storage_path is not null and security.small_provider_evidence_owned_v1(u.provider_id,e)
    join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='page_text_v1'
    join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.route=rd.route and raw.reader_build=rd.build
    join pipeline.small_provider_structures st on st.provider_id=u.provider_id and st.evidence_id=e.id and st.sha256=e.content_hash and st.state='done' and st.version='provider-document-v1'
@@ -926,7 +938,7 @@ begin
  for d in select distinct on (e.id) e.id,e.content_hash,e.source_url,r.output->'rows' calendar,
     regexp_replace(t.output->>'text','[[:space:]]+',' ','g') full_text from pipeline.small_provider_work_items w
    join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.storage_path is not null
-    and e.source_url=coalesce(w.captured_url,w.url) and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=u.provider_id
+    and e.source_url=coalesce(w.captured_url,w.url) and security.small_provider_evidence_owned_v1(u.provider_id,e)
    join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='calendar_v1'
    join pipeline.reader_job_item_results r on (r.job_id,r.evidence_id,r.route,r.reader_build,r.evidence_sha256)=(rd.job_id,rd.evidence_id,rd.route,rd.build,rd.sha256)
    join pipeline.small_provider_reads tx on tx.run_id=w.run_id and tx.evidence_id=e.id and tx.sha256=e.content_hash and tx.state='done' and tx.route='page_text_v1' and tx.build=rd.build
