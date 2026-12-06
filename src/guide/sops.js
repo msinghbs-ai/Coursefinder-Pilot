@@ -45,7 +45,7 @@ const step = (o) => o
 
 export const SOPS = [
   {
-    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.85', audience: 'Platform Admin (role rank 6)',
+    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.86', audience: 'Platform Admin (role rank 6)',
     purpose: 'How the Platform Admin runs StudySearch day to day: the approvals only you can give, the budgets and models you own, and the checks that keep automatic admission trustworthy.',
     owns: ['Admitting university adapters (Layer 2/3 › Universities)', 'Approving central pages: fee schedules, English policies, academic calendars', 'AI models, their order, AI admission and the AI allowances', 'Firecrawl and OpenRouter budgets and service keys', 'Onboarding settings, Retry and Stop', 'Users and roles; new countries; go-live'],
     schedule: [
@@ -121,6 +121,7 @@ export const SOPS = [
       { trigger: 'Break-glass only: a change that drops or deletes, or an operation no governed action covers (Decision 268)', action: 'Run SQL in the Supabase SQL editor for project fxcwkweaxjtknorudmwp only when the change control names it as break-glass; check the expected counts it states. Routine operations are governed actions, not SQL.', where: 'Supabase SQL editor (break-glass)' },
     ],
     watch: [
+      'In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.',
       'Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.',
       'English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.',
       'Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.',
@@ -137,7 +138,8 @@ export const SOPS = [
       'Scholarships withdrawn by the nightly review: a jump means a rule changed or a site moved its pages.',
     ],
     escalate: ['A job that fails the same way after a fix, a worker refusing work ("invalid key", "nonce"), or data written where it should not be: pause the job, note what you saw, raise it with the platform engineer with the change-control reference (CF-247).'],
-    changes: [{ version: '2.85', date: '6 Dec 2026', release: '2.17.0', change: 'Check adapter source watches, weekly Firecrawl credits and overdue deliveries.' },
+    changes: [{ version: '2.86', date: '6 Dec 2026', release: '2.17.0', change: 'Review engine activity, playbooks and exceptions in the new StudySearch Admin.' },
+      { version: '2.85', date: '6 Dec 2026', release: '2.17.0', change: 'Check adapter source watches, weekly Firecrawl credits and overdue deliveries.' },
       { version: '2.84', date: '6 Dec 2026', release: '2.17.0', change: 'Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason.' },
       { version: '2.83', date: '6 Dec 2026', release: '2.17.0', change: 'Review evidenced fixes in Task manager and decide their configuration as a batch.' },
       { version: '2.82', date: '22 Nov 2026', release: '2.16.84', change: 'Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year.' },
