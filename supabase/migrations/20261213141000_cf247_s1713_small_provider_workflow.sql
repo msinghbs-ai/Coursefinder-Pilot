@@ -557,7 +557,8 @@ language sql stable set search_path='' as $fn$
  select c.id course_id,t.id test_id,p.* from policies p join ref.english_tests t on t.code=p.test and t.status='active'
  join catalogue.courses c on c.provider_id=p.provider_id and c.lifecycle_status='active' and (not p.international or c.open_to_international is true)
  left join ref.study_levels l on l.id=c.study_level_id and l.status='active'
- where p.level is null or lower(btrim(p.level)) in (lower(l.name),replace(l.code,'_',' '))
+ where not security.layer4_entity_or_parent_blocked('course',c.id,'operational')
+ and (p.level is null or lower(btrim(p.level)) in (lower(l.name),replace(l.code,'_',' ')))
  ), unambiguous as (
  select course_id,test_id from scoped group by course_id,test_id having count(distinct jsonb_build_array(overall,components))=1
  )
@@ -666,3 +667,80 @@ from bound b where not exists(select from bound other where other.course_id=b.co
 order by b.evidence_id,b.code,b.line;
 $fn$;
 revoke all on function security.small_provider_fee_rows_v1(uuid) from public,anon,authenticated,service_role;
+create table pipeline.small_provider_document_outcomes (
+ run_id uuid not null references pipeline.small_provider_runs(run_id),class_key text not null references pipeline.small_provider_page_classes(class_key),
+ evidence_id uuid not null references pipeline.evidence_artifacts(id),outcome jsonb not null,primary key(run_id,class_key,evidence_id)
+);
+alter table pipeline.small_provider_document_outcomes enable row level security;
+revoke all on pipeline.small_provider_document_outcomes from public,anon,authenticated,service_role;
+
+create function security.small_provider_fee_apply_v1(p_run uuid) returns integer language plpgsql security definer set search_path='' as $fn$
+declare u pipeline.university_runs; document record; candidate record; reg pipeline.fee_schedule_registrations; qual jsonb; cricos text; sk text; src uuid;
+ f catalogue.course_fees; outcome jsonb; applied jsonb; fence jsonb; event_id bigint; total integer:=0; doc_written int; referenced_ids uuid[];
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if u.template_key is distinct from 'provider.small' or u.sandbox or not security.small_provider_eligible_v1(u.provider_id) or not exists(
+  select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then return 0; end if;
+ select min(upper(btrim(pr.registration_code))) into cricos from catalogue.provider_registrations pr where pr.provider_id=u.provider_id and lower(pr.registration_scheme)='cricos'
+   and coalesce(pr.status,'active') not in ('inactive','cancelled','archived') having count(distinct upper(btrim(pr.registration_code)))=1;
+ if cricos is null then return 0; end if;
+ if exists(select from catalogue.provider_registrations pr where pr.provider_id<>u.provider_id and lower(pr.registration_scheme)='cricos'
+     and upper(btrim(pr.registration_code))=cricos and coalesce(pr.status,'active') not in ('inactive','cancelled','archived')) then return 0; end if;
+ for document in select x.evidence_id,x.sha256,x.url,x.fee_year,jsonb_agg(jsonb_build_object('course_cricos',x.code,'amount',x.amount) order by x.code) fee_rows,
+     array_agg(x.course_id order by x.course_id) ids from security.small_provider_fee_rows_v1(p_run) x
+    where not exists(select from pipeline.small_provider_document_outcomes o where o.run_id=p_run and o.class_key='fee_schedule' and o.evidence_id=x.evidence_id)
+    group by x.evidence_id,x.sha256,x.url,x.fee_year order by x.evidence_id loop
+   doc_written:=0; outcome:=null; qual:=null; reg:=null; src:=null;
+   begin
+     perform pg_advisory_xact_lock(hashtextextended(u.provider_id::text||':'||document.url,0));
+     if (select count(*) from pipeline.fee_schedule_registrations x where x.provider_cricos=cricos and x.url=document.url and x.fee_year=document.fee_year)>1 then
+       outcome:=jsonb_build_object('reason','AMBIGUOUS_SCHEDULE'); raise sqlstate 'P1713'; end if;
+     select * into reg from pipeline.fee_schedule_registrations x where x.provider_cricos=cricos and x.url=document.url and x.fee_year=document.fee_year;
+     if not found then
+       sk:='small_'||lower(cricos)||'_'||document.fee_year||'_'||md5(document.url);
+       insert into pipeline.fee_schedule_registrations(schedule_key,provider_cricos,url,fee_year,basis,label,format,reason)
+       select sk,cricos,document.url,document.fee_year,'annual','International annual tuition '||document.fee_year,
+        case when e.mime_type ilike '%html%' then 'html' end,'D5/C17 course-code rows, subject to C77 preview' from pipeline.evidence_artifacts e
+        where e.id=document.evidence_id returning * into reg;
+     end if;
+     if reg.state is distinct from 'active' or reg.capture_only or reg.basis not in ('annual','indicative_annual') or reg.fee_period<>'year' then
+       outcome:=jsonb_build_object('reason','REGISTERED_SCHEDULE_SCOPE_HELD'); raise sqlstate 'P1713'; end if;
+     -- Do not leave an unqualified automatically discovered schedule active if the C77 preview fails.
+     qual:=security.fee_schedule_source_register_v1(reg.schedule_key,public.svc_fee_schedule_registrations_v1()->reg.schedule_key,document.evidence_id,document.sha256,document.fee_rows);
+     if qual->'registered' is distinct from 'true'::jsonb then outcome:=qual; raise sqlstate 'P1713'; end if;
+     src:=(qual->>'source_id')::uuid;
+     select array_agg(c.id order by c.id) into referenced_ids from catalogue.courses c where c.id=any(document.ids) and c.provider_id=u.provider_id and c.lifecycle_status='active'
+       and not security.layer4_entity_or_parent_blocked('course',c.id,'operational') and not exists(select from catalogue.course_fees f0
+         where f0.course_id=c.id and f0.fee_year=document.fee_year and f0.fee_type='provider_current_tuition' and f0.audience='international');
+     fence:=security.mdg_fence_claim_many_v1(coalesce(referenced_ids,'{}'::uuid[]),'fees','provider.small:'||p_run);
+     for candidate in select x.* from security.small_provider_fee_rows_v1(p_run) x where x.evidence_id=document.evidence_id and fence->'claimed' ? x.course_id::text loop
+       -- Recheck after claiming, including historic withdrawals, and refuse ambiguous registrations even when the duplicate is inactive.
+       if exists(select from catalogue.course_fees f0 where f0.course_id=candidate.course_id and f0.fee_year=document.fee_year and f0.fee_type='provider_current_tuition' and f0.audience='international')
+        or exists(select from catalogue.course_registrations r0 join catalogue.courses c0 on c0.id=r0.course_id where c0.provider_id=u.provider_id and c0.id<>candidate.course_id
+          and lower(r0.scheme)='cricos' and upper(btrim(r0.registration_code))=candidate.code) then continue; end if;
+       sk:='stream_b:'||reg.schedule_key||':'||lower(candidate.code);
+       applied:=public.svc_coursefacts_apply_record(src,document.evidence_id,cricos,candidate.code,sk,document.url,document.sha256,
+        jsonb_build_object('fee_amount',candidate.amount,'fee_year',document.fee_year,'fee_basis','annual','currency_code','AUD','audience','international',
+                           'fee_key',sk,'fee_notes',candidate.quote,'identity_match',true,'extraction_worker','provider.small'),true);
+       if applied->>'course_id' is distinct from candidate.course_id::text then raise exception 'Course identity changed during D5 admission'; end if;
+       select * into strict f from catalogue.course_fees f0 where f0.course_id=candidate.course_id and f0.source_id=src and f0.source_fee_key=sk
+         and f0.amount=candidate.amount and f0.evidence_id=document.evidence_id and f0.status='active';
+       insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','pilot_write_v1',f.id::text,jsonb_build_object('contract','pilot_write_v1',
+          'by','provider.small','batch',p_run,'lane','BUILD','field','international_fee','table','catalogue.course_fees','row_id',f.id,'course_id',f.course_id,
+          'provider_id',u.provider_id,'source_id',src,'quote',candidate.quote,'write','insert','reason','D5/C17 exact registered CRICOS row in C77-qualified annual international fee schedule',
+          'evidence',jsonb_build_object('id',document.evidence_id,'url',document.url,'sha256',document.sha256,
+          'storage_path',(select storage_path from pipeline.evidence_artifacts where id=document.evidence_id)),'before',null,'after',to_jsonb(f),'reversible',true,
+          'reverse',jsonb_build_object('status','inactive'))) returning id into event_id;
+       insert into pipeline.small_provider_write_receipts values(p_run,'fee_schedule',f.course_id,'catalogue.course_fees',f.id,event_id);
+       doc_written:=doc_written+1;
+     end loop;
+     perform security.mdg_fence_release_v1(fence,'Stream B fee batch completed');
+     outcome:=jsonb_build_object('registered',true,'schedule',reg.schedule_key,'written',doc_written,'preview',qual->'preview','held_fences',fence->'held');
+   exception when sqlstate 'P1713' then null;
+   end;
+   insert into pipeline.small_provider_document_outcomes values(p_run,'fee_schedule',document.evidence_id,outcome);
+   total:=total+doc_written;
+ end loop;
+ return total;
+end $fn$;
+revoke all on function security.small_provider_fee_apply_v1(uuid) from public,anon,authenticated,service_role;
