@@ -182,7 +182,7 @@ begin
              where e.detail->>'course_id' = q.scope_key and o.validated_at > q.at and o.reason = 'consumer_not_showing') >= coalesce((rr.action->>'flag_after_rechecks')::int, 2)
            and not exists (select 1 from pipeline.recovery_actions a3 where a3.rule_key = rr.rule_key and a3.scope_key = q.scope_key and a3.action = 'raise_flag' and a3.at > q.at) then
           perform security.flag_raise_v1('course', q.scope_key, null, 'consumer', 'consumer_not_rebuilt_after_refresh', 'still not showing after the reconciler''s refresh and 2 rechecks',
-                                         'hard', 'reconciler', 'system', jsonb_build_object('rule', rr.rule_key, 'requested_at', q.at), null, null);
+                                         'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key, 'requested_at', q.at), null, null);
           insert into pipeline.recovery_actions (rule_key, scope_key, action) values (rr.rule_key, q.scope_key, 'raise_flag');
         end if;
       end loop;
@@ -191,7 +191,7 @@ begin
                 where t.enabled and t.max_age is not null and coalesce(t.last_started_at, t.created_at) < now() - t.max_age
                   and not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = t.target_code and a2.at > now() - t.max_age) loop
         perform security.flag_raise_v1('job', q.target_code, null, 'schedule', 'job_overdue', 'not started within ' || q.max_age || ' (last ' || coalesce(q.last_started_at::text, 'never') || ')',
-                                       'hard', 'reconciler', 'system', jsonb_build_object('rule', rr.rule_key), null, null);
+                                       'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key), null, null);
         insert into pipeline.recovery_actions (rule_key, scope_key, action) values (rr.rule_key, q.target_code, 'raise_flag');
         v_n := v_n + 1;
       end loop;
@@ -201,7 +201,7 @@ begin
                 where u.template_key is not null and u.state not in ('done', 'failed', 'refused') and u.next_at < now() - make_interval(mins => v_age)
                   and not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = u.id::text and a2.at > u.next_at) loop
         perform security.flag_raise_v1('workflow_run', q.id::text, q.provider_id, 'dispatch', 'workflow_run_overdue', 'due since ' || q.next_at || ' and not advanced',
-                                       'hard', 'reconciler', 'system', jsonb_build_object('rule', rr.rule_key), null, null);
+                                       'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key), null, null);
         insert into pipeline.recovery_actions (rule_key, scope_key, action) values (rr.rule_key, q.id::text, 'raise_flag');
         v_n := v_n + 1;
       end loop;
@@ -213,14 +213,14 @@ begin
                 where u.template_key is not null and u.state not in ('done', 'failed', 'refused') and w.max_age is not null and s.since < now() - w.max_age
                   and not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = u.id::text || ':' || u.stage_seq) loop
         perform security.flag_raise_v1('workflow_run', q.id::text, q.provider_id, q.stage_kind, 'workflow_stage_too_old', 'in stage ' || q.stage_kind || ' since ' || q.since || ': ' || coalesce(q.reason, ''),
-                                       'hard', 'reconciler', 'system', jsonb_build_object('rule', rr.rule_key, 'max_age', q.max_age), null, null);
+                                       'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key, 'max_age', q.max_age), null, null);
         insert into pipeline.recovery_actions (rule_key, scope_key, action) select rr.rule_key, q.id::text || ':' || u.stage_seq, 'raise_flag' from pipeline.university_runs u where u.id = q.id;
         v_n := v_n + 1;
       end loop;
     elsif rr.rule_key = 'release_record_mismatch' then
       for q in select x->>'release' release, x->'mismatches' mm from jsonb_array_elements(security.release_verify_v1(null)) x where not (x->>'ok')::boolean loop
         if not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = q.release and a2.at > now() - interval '1 day') then
-          perform security.flag_raise_v1('release', q.release, null, 'deploy', 'release_record_mismatch', left(q.mm::text, 500), 'hard', 'reconciler', 'system', jsonb_build_object('rule', rr.rule_key, 'mismatches', q.mm), null, null);
+          perform security.flag_raise_v1('release', q.release, null, 'deploy', 'release_record_mismatch', left(q.mm::text, 500), 'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key, 'mismatches', q.mm), null, null);
           insert into pipeline.recovery_actions (rule_key, scope_key, action, result) values (rr.rule_key, q.release, 'raise_flag', jsonb_build_object('mismatches', q.mm));
           v_n := v_n + 1;
         end if;
