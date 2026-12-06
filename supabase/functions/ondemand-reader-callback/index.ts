@@ -11,7 +11,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { signAll, type SignStore } from "./sign.ts";
 
-const VERSION = "ondemand-reader-callback-v1.5.2";  // v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.3";  // v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -66,18 +66,26 @@ Deno.serve(async (req) => {
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
-      if (b.action === "engine_pilot_plan") {
+      if (b.action === "provider_quote_health") {
+        const response = await fetch("https://studysearch-engine-pilot.techm.workers.dev/provider-quote-health", {signal:AbortSignal.timeout(10000)});
+        const health = response.ok ? await response.json() : null;
+        if (health?.version !== "provider-small-quotes-v1") return j({error:"PROVIDER_QUOTE_RUNTIME_UNAVAILABLE"},503);
+        const receipt = await c.rpc("svc_small_provider_runtime_v1", {p_version:health.version,p_ticket:b.ticket});
+        return j({ok:receipt.data === true,workerVersion:VERSION},receipt.data === true ? 200 : 409);
+      }
+      if (b.action === "engine_pilot_plan" || b.action === "small_provider_quotes") {
+        const quoteRead = b.action === "small_provider_quotes";
         const id = String(b.id || ""), ticket = String(b.ticket || ""), anon = Deno.env.get("SUPABASE_ANON_KEY");
         if (!anon || ![id,ticket].every(x => /^[0-9a-f-]{36}$/.test(x))) return j({ error: "PILOT_GATEWAY_UNAVAILABLE" }, 503);
         let answer: any;
         try {
-          const upstream = await fetch("https://studysearch-engine-pilot.techm.workers.dev/plan", { method: "POST",
+          const upstream = await fetch(quoteRead ? "https://studysearch-engine-pilot.techm.workers.dev/provider-quotes" : "https://studysearch-engine-pilot.techm.workers.dev/plan", { method: "POST",
             headers: { "content-type": "application/json", apikey: anon }, body: JSON.stringify({ p_request: id, p_ticket: ticket }),
             signal: AbortSignal.timeout(110000) });
           answer = await upstream.json().catch(() => ({ error: "PILOT_RESPONSE_UNKNOWN" }));
           if (!upstream.ok && !answer?.error) answer = { error: "PILOT_HTTP_ERROR" };
         } catch { answer = { error: "PILOT_BILL_UNKNOWN" }; }
-        const result = await c.rpc("svc_engine_pilot_answer_v1", { p_request: id, p_answer: answer });
+        const result = await c.rpc(quoteRead ? "svc_small_provider_quote_answer_v1" : "svc_engine_pilot_answer_v1", { p_request: id, p_answer: answer });
         if (result.error) return dbFail("PILOT_RECORD", id, result.error);
         return j({ ok: true, workerVersion: VERSION });
       }
