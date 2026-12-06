@@ -102,6 +102,15 @@ Deno.serve(async (req) => {
         return j({ ok: false, refused: "SIGN_FAILED", workerVersion: VERSION }, 200);
       }
       // s1577 (DR-1): a submission names its job id first (svc_ondemand_submit_v1); the open is idempotent per job id and has no gate but the kill switch
+      const contexts = new Map<string, { provider_hosts: string[]; site_years: unknown[] }>();
+      if (["fields_v1", "page_text_v1", "crawl_page", "reparse"].includes(b.route)) {
+        for (const id of new Set<string>((items || []).map((it: any) => it.provider_id).filter(Boolean))) {
+          const mapping = b.settings?.mappings?.[id] || b.settings?.mapping || {};
+          const ctx = await c.rpc("svc_reader_provider_context_v1", { p_provider: id, p_mapping: mapping });
+          if (ctx.error) return dbFail("READER_PROVIDER_CONTEXT", b.job_id, ctx.error);
+          contexts.set(id, ctx.data);
+        }
+      }
       const openArgs = { p_route: String(b.route), p_items: (items || []).length, p_reader_version: String(b.reader_version),
         p_settings_sha256: settingsSha, p_requested_by: String(b.requested_by), p_reason: String(b.reason) };
       const { data: g, error: ge } = /^[0-9a-f-]{36}$/.test(String(b.job_id || ""))
@@ -109,7 +118,7 @@ Deno.serve(async (req) => {
         : await c.rpc("svc_reader_job_open_v1", openArgs);
       if (ge || g?.state !== "open") return j({ ok: false, refused: g?.refused || "GATE", workerVersion: VERSION }, 200);
       const signed = (items || []).filter((it: any) => urls.has(String(it.storage_path)))
-        .map((it: any) => ({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, url: urls.get(String(it.storage_path)) }));
+        .map((it: any) => ({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, ...contexts.get(it.provider_id), url: urls.get(String(it.storage_path)) }));
       // s1643: an item that could not be signed is logged (finish records it as failed, receipt missing); never dropped silently
       if (unsigned.length) console.error(JSON.stringify({ at: "SIGN", job: g.job_id, unsigned: unsigned.length, evidence: unsigned.slice(0, 50) }));
       const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha,

@@ -46,7 +46,7 @@ Deno.serve({ port: 8080 }, async (req) => {
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const page = new TextDecoder().decode(raw), text = plainText(page), year = Number(j.fee_year);
-      return out(200, { ok: true, request_id: rid, ...readFields(text, j.mapping || {}, year, j.url || null, page) });  // s1576: markup for the cricos meta tag
+      return out(200, { ok: true, request_id: rid, ...readFields(text, j.mapping || {}, year, j.url || null, page, j.site_years || []) });  // s1576: markup for the cricos meta tag
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }

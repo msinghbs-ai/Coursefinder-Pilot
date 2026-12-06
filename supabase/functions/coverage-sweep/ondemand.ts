@@ -12,7 +12,7 @@ export type Mapping = {
   calendar?: { year?: number; periods?: Record<string, string>; months?: Record<string, string | string[]>; scope?: { campuses?: string[]; levels?: string[]; offerings?: string[] } }
   // s1588 (D11, Platform Admin 3 Dec 19:16): the page's own statement of its course-entry year (its text or its URL). Inherited by the intake section
   // only; never taken from the fee year. Every entry names {year} (C32).
-  year_context?: { source: "text" | "url"; re: string }[]
+  year_context?: { source: "text" | "url" | "page_label" | "site_page"; re: string; quote?: string; evidence_id?: string; sha256?: string }[]
 }
 
 // s1581: a university's intake patterns, by kind (the pilot's four): dated (the page prints the day, month and year), row (a period, its
@@ -22,31 +22,48 @@ export type IntakePattern = { kind: "dated" | "row" | "named" | "session" | "mon
 // s1588 (D11): "session" (a teaching period with no year on its line) and "month" (a month only) take their year from the page's own
 // year_context, never from the fee year. A date comes only from the official calendar (Rule B): a session by its period name, a month by
 // calendar.months when exactly one period starts that month. The row carries calendar.scope; the writer dates it only for a course proven inside it.
-export function pageYear(text: string, url: string | null | undefined, m: Mapping, year: number): { year: number; quote: string } | null {
-  for (const c of m.year_context || []) {
-    if (!anchored(c.re)) continue  // C32
-    for (const y of [year, year + 1]) {
-      const r = rx(yearize(c.re, y))?.exec(c.source === "url" ? String(url || "") : text)
-      if (r) return { year: y, quote: (c.source === "url" ? "URL: " : "") + r[0].replace(/\s+/g, " ").slice(0, 160) }
-    }
-  }
-  return null
-}
-// s1588 (D13, Platform Admin 3 Dec 20:22): every year the page's own year_context proves, so a conflict can be held
-export function pageYears(text: string, url: string | null | undefined, m: Mapping, year: number): number[] {
-  const out = new Set<number>()
+type SiteYear = { evidence_id: string; sha256: string; source_url: string; quote: string }
+type YearEvidence = { title?: string; sites?: SiteYear[] }
+type YearProof = { year: number; quote: string; site?: SiteYear }
+
+function yearProofs(text: string, url: string | null | undefined, m: Mapping, year: number, proof: YearEvidence) {
+  const matches: YearProof[] = []
   for (const c of m.year_context || []) {
     if (!anchored(c.re)) continue
-    for (const y of [year - 1, year, year + 1]) if (rx(yearize(c.re, y))?.test(c.source === "url" ? String(url || "") : text)) out.add(y)
+    const site = c.source === "site_page" ? proof.sites?.find(s => s.evidence_id === c.evidence_id && s.sha256 === c.sha256 && s.quote === c.quote) : undefined
+    if (c.source === "site_page" && !site) continue
+    const source = site ? site.quote : c.source === "url" ? String(url || "") : text
+    for (const y of [year - 1, year, year + 1]) {
+      const match = rx(yearize(c.re, y))?.exec(source)
+      if (!match || !new RegExp("\\b" + y + "\\b").test(match[0])) continue
+      let quote = match[0].replace(/\s+/g, " ").slice(0, 160)
+      if (c.source === "url") {
+        const years = new Set(proof.title?.match(/\b20\d{2}\b/g) || [])
+        if (years.size !== 1 || !years.has(String(y))) continue
+        quote = "URL: " + quote + " | Title: " + proof.title
+      }
+      if (site) quote = site.quote
+      matches.push({ year: y, quote, ...(site ? { site } : {}) })
+    }
   }
-  return [...out]
+  return matches
+}
+
+export function pageYear(text: string, url: string | null | undefined, m: Mapping, year: number, proof: YearEvidence = {}): YearProof | null {
+  const matches = yearProofs(text, url, m, year, proof)
+  if (new Set(matches.map(m => m.year)).size !== 1 || matches[0].year < year) return null
+  return matches[0]
+}
+
+export function pageYears(text: string, url: string | null | undefined, m: Mapping, year: number, proof: YearEvidence = {}): number[] {
+  return [...new Set(yearProofs(text, url, m, year, proof).map(m => m.year))]
 }
 // s1588 (D13): a fee with no year beside it takes the page's own year, only when the mapping says so (fee.year_from_page), the page proves exactly
 // one year through year_context, it is the target year, and no other year sits in the fee block. Otherwise held: year_conflict or no_page_year.
-export function readFeePageYear(text: string, url: string | null | undefined, m: Mapping, year: number): { status: string; fee?: { amount: number; quote: string; year: number; year_basis: string; year_quote: string; index: number } } {
+export function readFeePageYear(text: string, url: string | null | undefined, m: Mapping, year: number, proof: YearEvidence = {}): { status: string; fee?: { amount: number; quote: string; year: number; year_basis: string; year_quote: string; year_evidence?: SiteYear; index: number } } {
   const p = m.patterns?.fee_page_year
   if (!p || !m.fee?.year_from_page) return { status: "no_fee_pattern" }
-  const ys = pageYears(text, url, m, year)
+  const ys = pageYears(text, url, m, year, proof)
   if (!ys.length) return { status: "no_page_year" }
   if (ys.length > 1 || ys[0] !== year) return { status: "year_conflict" }
   const re = rx(p)
@@ -58,7 +75,8 @@ export function readFeePageYear(text: string, url: string | null | undefined, m:
   if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
   const amount = Number(String(r[1] || "").replace(/,/g, ""))
   if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return { status: "no_match" }
-  return { status: "read", fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), year, year_basis: "page", year_quote: pageYear(text, url, m, year)?.quote ?? "", index: r.index } }
+  const anchor = pageYear(text, url, m, year, proof)!
+  return { status: "read", fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), year, year_basis: anchor.site ? "site_page" : "page", year_quote: anchor.quote, ...(anchor.site ? { year_evidence: anchor.site } : {}), index: r.index } }
 }
 
 // s1588 (SS-Pilot B2): the part of the stored markup a simple class selector names ("tag.a.b" or ".a.b"), balanced on its own tag. Text scanning, not
@@ -273,10 +291,10 @@ export function officialLink(url: string | null | undefined, m: { url_pattern?: 
 export type IntakeRow = { period: string; campus: string; date: string | null; year: number; kind: string; quote: string; year_basis?: string; year_quote?: string; calendar_scope?: unknown }
 // s1581: every intake pattern of the mapping (the legacy single pattern too); each row keeps the words it was read from; a page date is used only
 // when the page prints the day, month and year (dated); a row or named session takes its date only from the university's official calendar (Rule B)
-export function readIntakesV2(text: string, m: Mapping, year: number, url?: string | null): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match" | "bad_pattern"; month_only_seen: boolean } {
+export function readIntakesV2(text: string, m: Mapping, year: number, url?: string | null, proof: YearEvidence = {}): { rows: IntakeRow[]; status: "read" | "no_intake_pattern" | "no_match" | "bad_pattern"; month_only_seen: boolean } {
   const pats: IntakePattern[] = [...(m.patterns?.intakes || [])]
   if (m.patterns?.intake) pats.push({ kind: "row", re: m.patterns.intake })
-  const py = pageYear(text, url, m, year)  // s1588 (D11)
+  const py = pageYear(text, url, m, year, proof)  // s1588 (D11)
   const usable = pats.filter((p) => (["dated", "row", "named"].includes(p.kind) && anchored(p.re)) || (["session", "month"].includes(p.kind) && !!py))  // C32 / D11
   const monthOnly = /\b(start dates?|intakes?|commencing)\b[^\n]{0,80}?\b(January|February|March|April|May|June|July|August|September|October|November|December)\b(?![^\n]{0,12}\b20\d\d)/i.test(text)
   if (!usable.length) return { rows: [], status: "no_intake_pattern", month_only_seen: monthOnly }
@@ -310,7 +328,7 @@ export function readIntakesV2(text: string, m: Mapping, year: number, url?: stri
       if (seen.has(key)) continue
       seen.add(key)
       rows.push({ period, campus, date, year: y, kind: p.kind, quote: r[0].replace(/\s+/g, " ").slice(0, 200),
-        ...(inherited ? { year_basis: "page", year_quote: py!.quote, calendar_scope: m.calendar?.scope ?? null } : {}) })
+        ...(inherited ? { year_basis: py!.site ? "site_page" : "page", ...(py!.site ? { year_evidence: py!.site } : {}), year_quote: py!.quote, calendar_scope: m.calendar?.scope ?? null } : {}) })
     }
   }
   return { rows, status: rows.length ? "read" : bad.length === usable.length ? "bad_pattern" : "no_match", month_only_seen: monthOnly }
@@ -324,7 +342,7 @@ export function readIntakeRows(text: string, m: Mapping, year: number): { period
 }
 
 // one entry point for the fields-v1 route (edge engine and container run the same code)
-export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
+export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "", sites: SiteYear[] = []) {
   // s1588 (SS-Pilot B2): a mapping that names the international fee block by its markup reads the fee from that block only; without the block
   // the fee is held (not_international_view), never read from the page's first (domestic) block
   const scoped = m.page_view?.html_scope ? scopeHtml(raw, m.page_view.html_scope) : null
@@ -334,11 +352,13 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
   const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
   const range = hasFee && feeRangeRefused(feeText, m, year)
   let fee: any = hasFee && intl && !range ? (() => { const f = readFee(feeText, m, year); return f ? { ...f, year } : null })() : null
-  const intakes = readIntakesV2(text, m, year, url)
+  const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(raw)?.[1] ?? /^#\s+(.+)$/m.exec(raw)?.[1]
+  const proof = { title: prepareText(title || ""), sites }
+  const intakes = readIntakesV2(text, m, year, url, { title: proof.title })
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
   let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
   if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year
-    const pf = readFeePageYear(feeText, url, m, year)
+    const pf = readFeePageYear(feeText, url, m, year, proof)
     feeStatus = pf.status === "read" && !intl ? "not_international_view" : pf.status
     fee = feeStatus === "read" ? pf.fee : null
   }

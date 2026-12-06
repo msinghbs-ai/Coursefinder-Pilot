@@ -10,12 +10,12 @@ const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondeman
 const M = fs.readFileSync('supabase/migrations/20261213053000_cf247_s1588_reader_d11_d13_entry_tables.sql', 'utf8')
 const base = { page_view: { type: 'none' }, discovery: { method: 'map' }, identity: { rule: 'title' } }
 
-test('D11: month intakes take the URL year and a calendar date; a 2026 page gives nothing for 2027', () => {
+test('D11: month intakes take the matching URL and title year and a calendar date; a 2026 page gives nothing for 2027', () => {
   const m = { ...base, year_context: [{ source: 'url', re: '/study/degrees/{year}/' }],
     patterns: { intakes: [{ kind: 'month', re: 'Start date[\\s\\S]{0,120}?(?<month>February)' }, { kind: 'month', re: 'Start date[\\s\\S]{0,140}?(?<month>July)' }] },
     calendar: { year: 2027, periods: { 'Semester 1': '2027-02-22', 'Semester 2': '2027-08-02' }, months: { February: 'Semester 1', July: 'Semester 2' }, scope: { campuses: ['Adelaide'] } } }
   const text = 'Start date Exact start date is outlined in the course timetable. February, July'
-  const r = od.readIntakesV2(text, m, 2027, 'https://x.edu.au/study/degrees/2027/bachelor/int/')
+  const r = od.readIntakesV2(text, m, 2027, 'https://x.edu.au/study/degrees/2027/bachelor/int/', { title: '2027 degree entry' })
   expect(r.rows.map((x) => [x.period, x.date, x.year_basis])).toEqual([['Semester 1', '2027-02-22', 'page'], ['Semester 2', '2027-08-02', 'page']])
   expect(r.rows[0].calendar_scope).toEqual({ campuses: ['Adelaide'] })
   expect(od.readIntakesV2(text, m, 2027, 'https://x.edu.au/study/degrees/2026/bachelor/int/').status).toBe('no_intake_pattern')
