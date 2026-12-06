@@ -68,6 +68,29 @@ comment on table pipeline.entry_run_comparison_cases is 'Reviewed matrix rows wi
 alter table pipeline.entry_run_comparison_cases enable row level security;
 revoke all on pipeline.entry_run_comparison_cases from public,anon,authenticated,service_role;
 
+-- Independent admissions supply the comparison denominator, including reviewed examples absent from a draft's own fixtures.
+create view pipeline.module_comparison_admissions as
+select m.provider_id,'entry'::text as module,m.id as row_id,m.evidence_id,m.content_hash as sha256,
+ m.run_id as entry_run_id,null::bigint as receipt_id
+from catalogue.provider_entry_matrix m
+join pipeline.entry_matrix_runs r on r.id=m.run_id and r.provider_id=m.provider_id and r.source_id=m.source_id
+ and r.content_hash=m.content_hash and r.state='done' and r.rows_admitted>0
+join pipeline.evidence_artifacts a on a.id=m.evidence_id and a.content_hash=m.content_hash and a.storage_path is not null
+where m.status='active' and m.content_hash ~ '^[0-9a-f]{64}$' and m.country_code is not null
+ and security.engine_entry_column_v1(m.quote,m.qualification_name,m.min_grade)
+union all
+select s.provider_id,'scholarships',s.id,s.evidence_id,a.content_hash,null::uuid,review.id
+from scholarship.scholarships s
+join pipeline.evidence_artifacts a on a.id=s.evidence_id and a.storage_path is not null and a.content_hash ~ '^[0-9a-f]{64}$'
+join lateral (
+ select e.id from pipeline.admin_control_events e where e.detail->>'contract'='pilot_write_v1'
+   and e.detail->>'table'='scholarship.scholarships' and e.detail->>'row_id'=s.id::text
+   and e.detail#>>'{evidence,id}'=s.evidence_id::text and e.detail#>>'{evidence,sha256}'=a.content_hash
+ order by e.id desc limit 1
+) review on true
+where s.lifecycle_status is distinct from 'retired';
+revoke all on pipeline.module_comparison_admissions from public,anon,authenticated,service_role;
+
 create view pipeline.current_module_comparison_cases as
 select x.* from pipeline.module_comparison_cases x join pipeline.english_comparison_baselines b
  using(provider_id,module,subject_key,evidence_id,receipt_id) where x.module='english'
@@ -157,7 +180,7 @@ begin
         raise exception 'Held scholarship receipt has no unpublished after-state'; end if;
       expected:=expected||jsonb_build_object('hold','Layer 4','publish',false);
     end if;
-    key:=(expected->>'stable_key')||':'||(expected->>'component')||':'||(expected->>'academic_year');
+    key:=row_id::text;
   else raise exception 'Receipt table does not match the module'; end if;
   expected:=expected||jsonb_build_object('reference_kind',case when p_module='scholarships' then 'scholarship' when expected->>'matrix_kind'='course_policy' then 'course_policy' else 'matrix' end,'reference_id',row_id);
   expected:=expected||jsonb_build_object('reference_hash',security.module_reference_hash_v1(expected->>'reference_kind',row_id,p_provider,art.id));
@@ -320,6 +343,23 @@ begin
   if jsonb_array_length(choices)=1 then return choices->0; end if;
   return null;
 end $fn$;
+create function security.module_comparison_prepare_v1(p_provider uuid,p_module text) returns void
+language plpgsql security definer set search_path='' as $fn$
+declare admission record;
+begin
+ if p_module='english' then perform security.english_comparison_prepare_v1(p_provider); return; end if;
+ for admission in select a.* from pipeline.module_comparison_admissions a where a.provider_id=p_provider and a.module=p_module
+   and not exists(select from pipeline.entry_run_comparison_cases c where c.provider_id=a.provider_id and c.subject_key=a.row_id::text
+     and c.evidence_id=a.evidence_id and c.entry_run_id=a.entry_run_id)
+   and not exists(select from pipeline.module_comparison_cases c where c.provider_id=a.provider_id and c.module=a.module
+     and c.subject_key=a.row_id::text and c.evidence_id=a.evidence_id and c.receipt_id=a.receipt_id)
+   order by a.row_id,a.evidence_id loop
+   if admission.entry_run_id is not null then perform public.svc_entry_matrix_compare_case_v1(admission.row_id);
+   else perform public.svc_module_compare_case_v1(p_provider,p_module,admission.evidence_id,admission.receipt_id,'{}'); end if;
+ end loop;
+end $fn$;
+revoke all on function security.module_comparison_prepare_v1(uuid,text) from public,anon,authenticated,service_role;
+
 create or replace function public.svc_module_compare_submit_v1(p_provider uuid,p_version int,p_module text,p_reason text,p_route text default null) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare v pipeline.uni_adapter_mapping_versions; reg pipeline.module_registry; ids uuid[]; route text; job uuid:=gen_random_uuid(); label text;
@@ -328,7 +368,7 @@ begin
   if nullif(btrim(p_reason),'') is null then raise exception 'Comparison reason required'; end if;
   select * into strict reg from pipeline.module_registry where module=p_module and compare_kind in ('band_compare','matrix_compare','component_compare');
   select * into strict v from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and version=p_version and state<>'retired';
-  if p_module='english' then perform security.english_comparison_prepare_v1(p_provider); end if;
+  perform security.module_comparison_prepare_v1(p_provider,p_module);
   select array_agg(distinct evidence_id order by evidence_id) into ids from pipeline.current_module_comparison_cases where provider_id=p_provider and module=p_module;
   if ids is null then return jsonb_build_object('refused','No reviewed baseline receipts'); end if;
   if cardinality(ids)>security.pipeline_num_v1('cloudflare_reader.job_items_max',2000) then return jsonb_build_object('refused','Evaluation set exceeds reader job capacity'); end if;
@@ -362,11 +402,14 @@ end $fn$;
 
 create function security.reviewed_module_cohort_v1(p_provider uuid,p_module text) returns text language sql stable set search_path='' as $fn$
   select case when p_module='english' then security.english_comparison_cohort_v1(p_provider) else
-    (select encode(sha256(convert_to(coalesce(jsonb_agg(jsonb_build_array(x.subject_key,x.evidence_id,x.receipt_id,x.expected,e.content_hash,
-        security.module_reference_hash_v1(x.expected->>'reference_kind',(x.expected->>'reference_id')::uuid,p_provider,x.evidence_id))
-      order by x.subject_key,x.evidence_id,x.id)::text,'[]'),'UTF8')),'hex')
-     from pipeline.current_module_comparison_cases x join pipeline.evidence_artifacts e on e.id=x.evidence_id
-     where x.provider_id=p_provider and x.module=p_module) end
+    encode(sha256(convert_to(jsonb_build_array(
+      (select jsonb_agg(jsonb_build_array(x.subject_key,x.evidence_id,x.receipt_id,x.expected,e.content_hash,
+         security.module_reference_hash_v1(x.expected->>'reference_kind',(x.expected->>'reference_id')::uuid,p_provider,x.evidence_id))
+         order by x.subject_key,x.evidence_id,x.id) from pipeline.current_module_comparison_cases x
+       join pipeline.evidence_artifacts e on e.id=x.evidence_id where x.provider_id=p_provider and x.module=p_module),
+      (select jsonb_agg(jsonb_build_array(a.row_id,a.evidence_id,a.sha256,a.entry_run_id,a.receipt_id) order by a.row_id,a.evidence_id)
+       from pipeline.module_comparison_admissions a where a.provider_id=p_provider and a.module=p_module)
+    )::text,'UTF8')),'hex') end
 $fn$;
 revoke all on function security.reviewed_module_cohort_v1(uuid,text) from public,anon,authenticated,service_role;
 create or replace function security.engine_module_qualify_v1(p_provider uuid,p_version int,p_job uuid,p_module text,p_reason text)
@@ -387,7 +430,7 @@ begin
     return jsonb_build_object('passed',false,'reason','Completed job on the declared mapping and route required'); end if;
   -- Each distinct current case is in the denominator, including a missing job item. No cherry-picked subset of one mapping qualifies the module.
   if p_module='english' and j.route='fields_v1' and m.mapping ? 'english' then return jsonb_build_object('passed',false,'reason','English policy mappings require a policy-page read'); end if;
-  if p_module='english' then perform security.english_comparison_prepare_v1(p_provider); end if;
+  perform security.module_comparison_prepare_v1(p_provider,p_module);
   if p_module='english' and exists(select from pipeline.module_comparison_cases x join pipeline.english_comparison_baselines b using(provider_id,module,subject_key,evidence_id,receipt_id)
       where x.provider_id=p_provider and x.expected is distinct from b.expected) then
     return jsonb_build_object('passed',false,'reason','Admitted scores changed without a fresh review receipt'); end if;
@@ -455,4 +498,4 @@ select 's1711','20261213122000',jsonb_object_agg(f,md5(pg_get_functiondef(f::reg
  'public.svc_entry_matrix_compare_case_v1(uuid)',
  'security.engine_entry_passage_v1(jsonb,text,text)',
  'public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)',
- 'security.reviewed_module_cohort_v1(uuid,text)']) f;
+ 'security.module_comparison_prepare_v1(uuid,text)','security.reviewed_module_cohort_v1(uuid,text)']) f;

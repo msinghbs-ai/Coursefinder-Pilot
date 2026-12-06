@@ -18,3 +18,13 @@ test('qualification counts each reviewed identity once, checks its canonical row
     'it.fenced', 'raw.stored_by_job=p_job', 'raw.reader_build=j.reader_build', 'security.reviewed_module_cohort_v1',
     'security.mapping_module_activate_service_v1']) expect(sql).toContain(marker)
 })
+
+
+test('submission and qualification include eligible admissions outside the draft and bind new receipts to D56', () => {
+  expect(sql.match(/perform security\.module_comparison_prepare_v1\(p_provider,p_module\)/g)).toHaveLength(2)
+  for (const proof of ['r.provider_id=m.provider_id and r.source_id=m.source_id',
+    "r.content_hash=m.content_hash and r.state='done' and r.rows_admitted>0",
+    "e.detail#>>'{evidence,sha256}'=a.content_hash", 'order by e.id desc limit 1',
+    'from pipeline.module_comparison_admissions a where a.provider_id=p_provider and a.module=p_module'])
+    expect(sql).toContain(proof)
+})
