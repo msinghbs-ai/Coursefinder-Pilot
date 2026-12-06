@@ -1,4 +1,4 @@
-// Guard: CF-247 s1696 opens typed crawl roadblocks through E3b using the existing D68 scheduler.
+// Guards: CF-247 s1696 opens typed crawl roadblocks through E3b using the existing D68 scheduler.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
