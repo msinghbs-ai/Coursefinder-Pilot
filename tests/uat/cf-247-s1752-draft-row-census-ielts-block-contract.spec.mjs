@@ -1,9 +1,9 @@
 // Guards: CF-247 s1752 (COORD-20261207-324, ENG-20261207-110): a draft's row check carries its evidence census (pages, international view, CRICOS, pattern hits, reader statuses, D74 reasons) and is re-checked when a stored answer has none; D74 English prefers the complete named IELTS block of the retained page and holds a cut or partly labelled block (IELTS_BLOCK_INCOMPLETE), never copying a default
-// CF-247 s1752. supabase/migrations/20261213148600_cf247_s1752_draft_row_census_ielts_block.sql
+// CF-247 s1752. supabase/migrations/20261213150100_cf247_s1752_draft_row_census_ielts_block.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213148600_cf247_s1752_draft_row_census_ielts_block.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213150100_cf247_s1752_draft_row_census_ielts_block.sql', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1752/s1752-tests.sql', 'utf8')
 
 test('the named IELTS block: complete or held, a component only from words naming it or a rule for every component', () => {

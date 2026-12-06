@@ -1,4 +1,4 @@
--- CF-247 s1752 executed cases. Runs only inside a rolled-back rehearsal after 20261213148600. Every batch, row and receipt rolls back.
+-- CF-247 s1752 executed cases. Runs only inside a rolled-back rehearsal after 20261213150100. Every batch, row and receipt rolls back.
 create temp table s1752_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare r jsonb; ok boolean; g bigint; p uuid; c1 int; c2 int; a jsonb := '{}'::jsonb; b jsonb := '{}'::jsonb; q jsonb := '{}'::jsonb;
