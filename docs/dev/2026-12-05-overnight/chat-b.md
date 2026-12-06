@@ -250,3 +250,4 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - 08:02 hourly: no user reply, so no SQL. Main unchanged at 6af452c0 (s1666) and still red on layer1-operations-deployed.spec.mjs:46 (flaky; not Dev-B's lane). Admin 0f990e7 (#1644). Next 09:03.
 - 09:04 hourly: no user reply, so no SQL. Main moved to 326e7d25 (s1677) and is green again (deployed UAT passed). Admin 31eef11 (#1646). Next 10:04.
 - 10:05 hourly: no user reply, so no SQL. Main 57f2ad08 (s1675), green; Dev-C's validator v11 (s1667, #1997) merged. Admin 5f391bc (#1647). Next 11:05.
+- 11:07 hourly: no user reply, so no SQL. Main 8597946a (Dev-C's validator v12 s1668 #1999; s1678), green. Admin 40b7f7e (#1652). Check-ins now 3-hourly while the user is away; next 14:07.
