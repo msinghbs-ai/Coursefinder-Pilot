@@ -119,11 +119,143 @@ begin
     extract(year from (now() at time zone 'Australia/Sydney'))::integer+1));$new$);
 end $baseline$;
 
+create table pipeline.d74_field_batches (
+  id uuid primary key default gen_random_uuid(),
+  provider_id uuid not null references catalogue.providers(id),
+  job_id uuid not null references pipeline.reader_jobs(id),
+  field text not null references pipeline.module_registry(module),
+  reporting_year integer not null,
+  state text not null check (state in ('running','awaiting_readback','done','stopped')),
+  publication jsonb,
+  created_at timestamptz not null default now(),
+  completed_at timestamptz
+);
+create table pipeline.d74_row_dispositions (
+  batch_id uuid not null references pipeline.d74_field_batches(id),
+  evidence_id uuid not null references pipeline.evidence_artifacts(id),
+  row_number bigint not null,
+  course_id uuid references catalogue.courses(id),
+  quote text,
+  sha256 text,
+  reason text not null,
+  receipt_id bigint unique references pipeline.admin_control_events(id),
+  primary key(batch_id,evidence_id,row_number)
+);
+alter table pipeline.d74_field_batches enable row level security;
+alter table pipeline.d74_row_dispositions enable row level security;
+revoke all on pipeline.d74_field_batches,pipeline.d74_row_dispositions from public,anon,authenticated,service_role;
+
+create function security.d74_batch_readback_v1(p_batch uuid) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  batch pipeline.d74_field_batches;
+  total integer;
+  invalid integer;
+  valid integer;
+  state_after text;
+begin
+  select * into strict batch from pipeline.d74_field_batches b where b.id=p_batch for update;
+  select count(*),count(*) filter(where o.state='invalid'),count(*) filter(where o.state='valid')
+    into total,invalid,valid
+  from pipeline.d74_row_dispositions d left join lateral (
+    select state from pipeline.pilot_write_outcomes v where v.receipt_event_id=d.receipt_id order by v.id desc limit 1
+  ) o on true where d.batch_id=p_batch and d.receipt_id is not null;
+  state_after:=case when batch.state='stopped' or security.d74_batch_must_stop_v1(total,invalid) then 'stopped'
+    when total=invalid+valid then 'done' else 'awaiting_readback' end;
+  update pipeline.d74_field_batches b set state=state_after,completed_at=case when state_after in ('done','stopped')
+    then coalesce(b.completed_at,now()) end where b.id=p_batch;
+  return jsonb_build_object('batch',p_batch,'state',state_after,'written',total,'valid',valid,'invalid',invalid);
+end $fn$;
+revoke all on function security.d74_batch_readback_v1(uuid) from public,anon,authenticated,service_role;
+
+create function security.d74_intake_batch_v1(p_provider uuid,p_job uuid,p_year integer,p_limit integer) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  batch uuid;
+  item record;
+  proof jsonb;
+  fenced jsonb;
+  intended jsonb;
+  source uuid;
+  row_id uuid;
+  event_id bigint;
+  course_ids uuid[];
+  admitted_courses uuid[]:='{}';
+  disposition text;
+begin
+  if not pg_try_advisory_xact_lock(hashtext('d74-intakes:'||p_provider)) then return jsonb_build_object('state','busy'); end if;
+  if exists(select from pipeline.d74_field_batches b where b.provider_id=p_provider and b.field='intakes'
+    and b.reporting_year=p_year and b.state in ('awaiting_readback','stopped')) then
+    return jsonb_build_object('state','held','reason','PRIOR_D57_BATCH_PENDING_OR_STOPPED');
+  end if;
+  select jsonb_agg(to_jsonb(x) order by x.evidence_id,x.row_number),
+    array_agg(distinct x.course_id) filter(where x.reason='ROW_VERIFIED')
+    into proof,course_ids from (
+      select * from security.d74_intake_proofs_v1(p_provider,p_job,p_year)
+      limit greatest(0,least(coalesce(p_limit,0),40))
+    ) x;
+  if proof is null then return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_INTAKE_ROWS'); end if;
+  insert into pipeline.d74_field_batches(provider_id,job_id,field,reporting_year,state)
+    values(p_provider,p_job,'intakes',p_year,'running') returning id into batch;
+  if cardinality(course_ids)>0 then
+    fenced:=security.mdg_governed_begin_v1('d74:'||batch,course_ids,array['intakes'],null);
+    perform security.mdg_present_v1(fenced);
+    source:=security.coverage_sweep_source(p_provider);
+  end if;
+  for item in select * from jsonb_to_recordset(proof) as r(evidence_id uuid,row_number bigint,
+    course_id uuid,campus_id uuid,start_date date,intake_label text,quote text,sha256 text,reason text)
+  loop
+    disposition:=item.reason;
+    event_id:=null;
+    if disposition='ROW_VERIFIED' and source is null then disposition:='NATIVE_SOURCE_MISSING'; end if;
+    if disposition='ROW_VERIFIED' then
+      begin
+        insert into catalogue.course_intakes(course_id,intake_year,intake_label,start_date,campus_id,status,
+          source_id,evidence_id,confidence,source_intake_key)
+        values(item.course_id,p_year,item.intake_label,item.start_date,item.campus_id,'active',source,item.evidence_id,0.95,
+          'd74:'||item.start_date||':'||coalesce(item.campus_id::text,'all'))
+        on conflict (course_id,source_id,source_intake_key) where source_id is not null and source_intake_key is not null
+          do nothing returning id into row_id;
+        if row_id is null then
+          disposition:='NATIVE_FENCE_OR_DUPLICATE';
+        else
+          intended:=jsonb_build_object('course_id',item.course_id,'intake_year',p_year,'intake_label',item.intake_label,
+            'start_date',item.start_date,'campus_id',item.campus_id,'status','active','source_id',source,'evidence_id',item.evidence_id);
+          insert into pipeline.admin_control_events(area,action,target,detail)
+            select 'intakes','pilot_write_v1',row_id::text,jsonb_build_object('contract','pilot_write_v1','by','D74',
+              'method','row_verified','table','catalogue.course_intakes','row_id',row_id,'provider_id',p_provider,
+              'course_id',item.course_id,'source_id',source,'batch',batch,'reader_job_id',p_job,
+              'write','insert','quote',item.quote,'after',intended,
+              'evidence',jsonb_build_object('id',e.id,'sha256',item.sha256,'url',e.source_url,'storage_path',e.storage_path))
+            from pipeline.evidence_artifacts e where e.id=item.evidence_id and e.content_hash=item.sha256
+            returning id into strict event_id;
+          admitted_courses:=array_append(admitted_courses,item.course_id);
+          disposition:='ADMITTED';
+        end if;
+      exception when integrity_constraint_violation or check_violation then
+        event_id:=null;
+        disposition:='NATIVE_ROW_REFUSED';
+      end;
+    end if;
+    insert into pipeline.d74_row_dispositions values(batch,item.evidence_id,item.row_number,item.course_id,
+      item.quote,item.sha256,disposition,event_id);
+  end loop;
+  if fenced is not null then perform security.mdg_governed_end_v1(fenced,'d74_intakes'); end if;
+  if cardinality(admitted_courses)>0 then
+    update pipeline.d74_field_batches b set publication=security.gdam_publish_v1(
+      array(select distinct course from unnest(admitted_courses) course),'courses','intakes') where b.id=batch;
+  end if;
+  return security.d74_batch_readback_v1(batch);
+end $fn$;
+revoke all on function security.d74_intake_batch_v1(uuid,uuid,integer,integer) from public,anon,authenticated,service_role;
+
 do $test$
 declare
   provider uuid:='0e1532b8-de30-4761-87fe-460684608633';
   job uuid:='26f90126-d3b0-405c-aaff-244a021acac2';
   counts jsonb;
+  applied jsonb;
+  receipt_count integer;
 begin
   select jsonb_object_agg(p.reason,p.count) into counts from (
     select reason,count(*) from security.d74_intake_proofs_v1(provider,job,2027) group by reason
@@ -145,5 +277,17 @@ begin
     or security.d74_baseline_v1('de6d32b0-f91b-4dd0-a3da-a542f1aba5f2','fees',2027) is distinct from 'admitted' then
     raise exception 'DEVC D74: qualification did not choose the native baseline appropriate to each field';
   end if;
-  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intake proofs, field baselines and strict two per cent stop: %',counts;
+  applied:=security.d74_intake_batch_v1(provider,job,2027,40);
+  select count(*) into receipt_count from pipeline.d74_row_dispositions d
+    join pipeline.admin_control_events e on e.id=d.receipt_id
+      and e.detail->>'contract'='pilot_write_v1' and e.detail->>'method'='row_verified'
+      and e.detail#>>'{evidence,sha256}'=d.sha256 and e.detail->>'quote'=d.quote
+    join catalogue.course_intakes i on i.id::text=e.detail->>'row_id' and i.course_id=d.course_id
+    where d.batch_id::text=applied->>'batch';
+  if receipt_count<>3 or applied->>'state' is distinct from 'awaiting_readback'
+    or security.d74_intake_batch_v1(provider,job,2027,40)->>'reason'
+      is distinct from 'PRIOR_D57_BATCH_PENDING_OR_STOPPED' then
+    raise exception 'DEVC D74: Canberra row admission, receipts or readback gate failed: % / %',applied,receipt_count;
+  end if;
+  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra row admission, exact receipts and the strict two per cent gate: %',counts;
 end $test$;
