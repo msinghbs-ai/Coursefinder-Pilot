@@ -792,7 +792,7 @@ begin
  if courses is null then return jsonb_build_object('written',0,'reason','NO_ELIGIBLE_COURSES'); end if;
  with planned as materialized (select * from security.intake_dates_plan_v3(courses,cap) where outcome='filled'),
  exact as (
-  select distinct on (a.intake_id) a.course_id,a.intake_id,a.new_start,a.new_deadline,a.calendar_evidence_id,w.sha256,a.calendar_url,e.storage_path,a.page_quote,a.start_quote,a.rule
+  select distinct on (a.intake_id) a.course_id,a.intake_id,a.new_start,a.new_deadline,a.calendar_evidence_id,w.sha256,a.calendar_url,e.storage_path,wording.quote page_quote,ci.evidence_id course_evidence_id,a.start_quote,a.rule
   from planned a join pipeline.small_provider_work_items w on w.run_id=p_run and w.class_key='intake_calendar' and w.evidence_id=a.calendar_evidence_id
    and coalesce(w.captured_url,w.url)=a.calendar_url and w.provider_id=a.provider_id
   join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=a.calendar_url and e.storage_path is not null
@@ -801,9 +801,16 @@ begin
   join pipeline.small_provider_reads rd on rd.run_id=p_run and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='page_text_v1'
   join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.route=rd.route and raw.reader_build=rd.build
   join catalogue.course_intakes ci on ci.id=a.intake_id and ci.course_id=a.course_id
+  -- The governed planner can concatenate an adapter diagnosis with a separate
+  -- retained quote. Bind only the verbatim component to this course and intake.
+  cross join lateral (select f.quote from pipeline.field_enrich_items f join pipeline.evidence_artifacts ce on ce.id=f.evidence_id
+    where f.course_id=ci.course_id and f.evidence_id=ci.evidence_id and f.field='intakes' and f.state='filled'
+      and ce.storage_path is not null and ce.content_hash ~ '^[0-9a-f]{64}$' and security.provider_page_host_v1(u.provider_id,ce.source_url)='own'
+      and security.small_provider_evidence_owned_v1(u.provider_id,ce) and f.quote=any(string_to_array(a.page_quote,' | '))
+      and f.quote !~* '^adapter pattern:' and ci.intake_label ~* '^[a-z]+$'
+      and lower(f.quote) ~ ('\m'||lower(ci.intake_label)||'\M') order by length(f.quote) desc,f.quote limit 1) wording
   where a.rule='calendar-v3-nearest-start' and a.provider_id=u.provider_id and a.new_start is not null and extract(year from a.new_start)=year_expected
    and coalesce(btrim(a.page_quote),'')<>'' and coalesce(btrim(a.start_quote),'')<>'' and security.provider_page_host_v1(u.provider_id,e.source_url)='own'
-   and a.page_quote !~* '^adapter pattern:'
    and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),regexp_replace(a.start_quote,'[[:space:]]+',' ','g'))>0
    and a.start_quote !~* '\m(exams?|census|recommences?|holidays?|deadline|withdrawal)\M'
    and ((a.start_quote ~* '\m(starts?|commences?|begins?|week 1)\M' and security.small_provider_printed_date_v1(a.start_quote,a.new_start))
@@ -834,7 +841,7 @@ begin
      insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','pilot_write_v1',changed.id::text,jsonb_build_object(
        'contract','pilot_write_v1','by','provider.small','lane','BUILD','batch',p_run,'field','intake','table','catalogue.course_intakes','row_id',changed.id,'course_id',changed.course_id,
        'provider_id',u.provider_id,'source_id',changed.source_id,'write','update','reason','Rule B approved calendar date and course month wording confirmed against the signed source',
-       'quote',changed.matched->'start_quote','course_quote',changed.matched->'page_quote','evidence',jsonb_build_object('id',changed.matched->'calendar_evidence_id',
+       'quote',changed.matched->'start_quote','course_quote',changed.matched->'page_quote','course_evidence_id',changed.matched->'course_evidence_id','evidence',jsonb_build_object('id',changed.matched->'calendar_evidence_id',
        'url',changed.matched->'calendar_url','sha256',changed.matched->'sha256','storage_path',changed.matched->'storage_path'),
        'before',changed.before_row,'after',changed.after_row,'reversible',true)) returning id into ev;
      insert into pipeline.small_provider_write_receipts values(p_run,'intake_calendar',changed.course_id,'catalogue.course_intakes',changed.id,ev);
