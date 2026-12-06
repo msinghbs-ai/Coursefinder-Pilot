@@ -446,10 +446,10 @@ begin
   ) selected;
   if jsonb_array_length(native_rows) is distinct from 20 then raise exception 'DEVC: missing retained intake sample'; end if;
   insert into pipeline.reader_jobs(id,route,reader_version,slot,items_total,state,requested_by,reason)
-    values(native_job,'fields_v1','DEVC-autoswitch-fixture','reader-01',0,'done','fixture','DEVC autoswitch fixture');
+    values(native_job,'fields_v1','DEVC-autoswitch-fixture','reader-01',20,'done','fixture','DEVC autoswitch fixture');
   insert into pipeline.reader_job_manifests(job_id,route,domains,reader_version,mappings,items,items_count,settings_json_sha256)
     values(native_job,'fields_v1',array['intakes'],'DEVC-autoswitch-fixture',
-      jsonb_build_array(jsonb_build_object('provider_id',p,'mapping_version',13,'mapping_state','active')),'[]',0,repeat('a',64));
+      jsonb_build_array(jsonb_build_object('provider_id',p,'mapping_version',13,'mapping_state','active')),'[]',20,repeat('a',64));
   insert into pipeline.mdg_cycles(country_id,provider_ids,domains,jobs,reason,requested_by,job_domains)
     select pr.country_id,array[p],array['intakes'],jsonb_build_array(native_job),'DEVC native first cycle','workflow:'||cycle_id,
       jsonb_build_object(native_job::text,'intakes') from catalogue.providers pr where pr.id=p returning id into native_cycle;
