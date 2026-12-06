@@ -70,8 +70,8 @@ insert into pipeline.brain_action_routes(action_kind,toolset_key,target,executio
     'An active schedule registration, scoped hashed artifact, existing preview and the s1711 C77 basis-aware comparison.'),
   ('mapping_draft','pipeline','security.uni_adapter_mapping_save_v1(uuid,jsonb,text,jsonb,text,text)'::regprocedure,'registered_service',
     'Provider-scoped C80 validation for a new draft. Activation remains in D56.'),
-  ('requalify','pipeline','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)'::regprocedure,'registered_service',
-    'Existing module checks on the completed, pinned, matching reader job. Activation remains in D56.'),
+  ('requalify','pipeline','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)'::regprocedure,'pending_gate',
+    'The engine needs a governed requalify stage to produce a completed, pinned reader job. Activation remains in D56.'),
   ('ai_plan','openrouter','security.engine_pilot_start_v1()'::regprocedure,'registered_service',
     'Existing D63 capped planning, sandbox and review path. A single gap may use only its own reservation and plan.');
 
