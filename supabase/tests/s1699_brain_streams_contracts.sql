@@ -85,4 +85,24 @@ begin
   if answer->'passed' is distinct from 'false'::jsonb or answer#>>'{results,1,status}' is distinct from 'D57_TARGET_OUT_OF_SCOPE'
     then raise exception 'A foreign provider receipt passed Stream B scope: %',answer; end if;
 end $readback$;
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, signed Admin contracts and exact D57 read-back)'; end $done$;
+-- COORD-285. Re-run the real failed Sydney English submission in rollback.
+do $unbound_policy$
+declare
+  run constant uuid:='d98a3aa9-9e4e-4f02-ad69-31759613c404';
+  ticket pipeline.workflow_requalifications;
+  answer jsonb;
+begin
+  if not exists(select from pipeline.university_runs u where u.id=run and u.next_at is not null
+    and u.report->'manifest_retry'->>'reason' like 'STAGE_ERROR: Qualification job lacks%') then
+    raise exception 'The affected Sydney English run was not re-queued with its original hold evidence';
+  end if;
+  answer:=security.workflow_advance_v1(run);
+  select * into strict ticket from pipeline.workflow_requalifications where run_id=run;
+  if answer#>>'{answer,status}' is distinct from 'wait' or ticket.job_id is null
+    or not exists (
+      select from pipeline.reader_job_manifests m where m.job_id=ticket.job_id and m.route='page_text_v1'
+        and m.items_count>0 and m.mappings @> jsonb_build_array(jsonb_build_object('provider_id',ticket.provider_id,
+          'mapping_version',ticket.draft_version,'mapping_sha256',ticket.mapping_sha256))
+    ) then raise exception 'The canonical first-party policy did not submit the exact pin: %',answer; end if;
+end $unbound_policy$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, exact D57 read-back and live held-policy replay)'; end $done$;

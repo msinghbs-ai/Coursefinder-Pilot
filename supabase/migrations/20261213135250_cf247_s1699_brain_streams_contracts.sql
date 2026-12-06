@@ -1,5 +1,5 @@
 -- CF-247 s1699, COORD-283. Hourly AU field coverage and signed Admin reads for Streams and Onboarding.
--- Replaces: nothing.
+-- Replaces: security.workflow_requalify_pin_v1 and security.workflow_requalify_stage_v1.
 -- Retires: nothing.
 
 create table pipeline.brain_streams_hourly (
@@ -226,7 +226,92 @@ insert into pipeline.automation_catalogue(jobname,area,sort,label,description,co
 values('brain-streams','Platform upkeep',27,'Record AU Streams coverage',
   'Captures hourly AU course field coverage and denominators for each registered provider type.',6,true,null);
 
+-- Some provider-owned policy pages predate the generic provider metadata.
+-- Accept the missing header only when the queued job and all stored source items prove the same owner.
+do $pre$
+begin
+  if md5(pg_get_functiondef('security.workflow_requalify_pin_v1(uuid,uuid,integer,text)'::regprocedure))
+       is distinct from '8aa7516ea353180ba714cee1b6c8968f'
+    or md5(pg_get_functiondef('security.workflow_requalify_stage_v1(uuid,text,jsonb)'::regprocedure))
+       is distinct from '4487eb581356085ebeb7fc2d1f2913be' then
+    raise exception 's1699: P0 requalify baseline changed';
+  end if;
+end $pre$;
+
+create or replace function security.workflow_requalify_pin_v1(p_job uuid,p_provider uuid,p_version int,p_sha256 text)
+returns void language plpgsql security definer set search_path='' as $fn$
+declare
+  pinned pipeline.uni_adapter_mapping_versions;
+  manifest pipeline.reader_job_manifests;
+  queued_settings jsonb;
+  exact_slot boolean;
+begin
+  select * into pinned from pipeline.uni_adapter_mapping_versions v where (v.provider_id,v.version)=(p_provider,p_version)
+    and encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex')=p_sha256;
+  if not found then raise exception using errcode='PZ057',message='Qualification mapping hash did not match the requesting draft'; end if;
+  select * into manifest from pipeline.reader_job_manifests where job_id=p_job and pilot_tag='module-qualification' for update;
+  if not found then raise exception using errcode='PZ057',message='Qualification job did not record a manifest'; end if;
+
+  exact_slot:=jsonb_array_length(manifest.mappings)=1 and manifest.mappings->0->>'provider_id'=p_provider::text
+    and manifest.mappings->0->>'mapping_sha256'=p_sha256;
+  if exact_slot is not true then
+    select d.body->'settings' into queued_settings from pipeline.reader_dispatch_queue d where d.job_id=p_job;
+    if jsonb_array_length(manifest.mappings) is distinct from 0 or manifest.route is distinct from 'page_text_v1'
+      or manifest.items_count is distinct from jsonb_array_length(manifest.items) or manifest.items_count=0
+      or queued_settings->'mapping' is distinct from pinned.mapping
+      or encode(sha256(convert_to(queued_settings::text,'UTF8')),'hex') is distinct from manifest.settings_json_sha256
+      or exists (
+        select from jsonb_array_elements(manifest.items) item where not exists (
+          select from pipeline.evidence_artifacts e
+          cross join lateral (select pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id) as provider_id) resolved
+          where e.id::text=item->>'evidence_id' and e.content_hash=item->>'sha256' and e.storage_path is not null
+            and (resolved.provider_id=p_provider or (resolved.provider_id is null
+              and e.source_url ~ '^https?://[A-Za-z0-9.-]+([/?#]|$)'
+              and security.provider_page_host_v1(p_provider,e.source_url)='own'
+              and (e.entity_id=p_provider or exists (
+                select from pipeline.current_module_comparison_cases c
+                where c.provider_id=p_provider and c.evidence_id=e.id and c.evidence_sha256=e.content_hash
+                  and c.module in ('english','entry','scholarships')
+              ))))
+        )
+      ) then raise exception using errcode='PZ057',message='Qualification job did not prove the exact provider and manifest'; end if;
+  end if;
+
+  update pipeline.reader_job_manifests m
+  set mappings=jsonb_build_array(coalesce(m.mappings->0,'{}')||jsonb_build_object('provider_id',p_provider,
+    'mapping_version',p_version,'mapping_state',pinned.state,'mapping_sha256',p_sha256))
+  where m.job_id=p_job;
+end $fn$;
+
+do $typed$
+declare d text:=pg_get_functiondef('security.workflow_requalify_stage_v1(uuid,text,jsonb)'::regprocedure);
+  submit_start constant text:=$a$  if work.job_id is null then
+    if work.module$a$;
+  submit_end constant text:=$a$    perform security.workflow_requalify_pin_v1(job,work.provider_id,work.draft_version,work.mapping_sha256);
+    update pipeline.workflow_requalifications$a$;
+begin
+  if strpos(d,submit_start)=0 or strpos(d,submit_end)=0 then raise exception 's1699: requalify submission baseline changed'; end if;
+  d:=replace(d,submit_start,$a$  if work.job_id is null then
+    begin
+    if work.module$a$);
+  d:=replace(d,submit_end,$a$    perform security.workflow_requalify_pin_v1(job,work.provider_id,work.draft_version,work.mapping_sha256);
+    exception when sqlstate 'PZ057' then
+      return security.workflow_requalify_hold_v1(p_run,'READER_MANIFEST_UNPROVEN',jsonb_build_object('reason',sqlerrm));
+    end;
+    update pipeline.workflow_requalifications$a$);
+  execute d;
+end $typed$;
+
+-- A failed manifest guard rolled back the first submission. Resume just that class of held runs.
+update pipeline.university_runs u set next_at=now(),lease_until=null,
+  report=(u.report-'held')||jsonb_build_object('manifest_retry',u.report->'held','manifest_retry_at',now())
+from pipeline.workflow_requalifications q
+where q.run_id=u.id and q.job_id is null and q.finished_at is null and u.template_key='university.requalify'
+  and u.state not in ('done','failed','refused') and u.next_at is null
+  and u.report#>>'{held,reason}'='STAGE_ERROR: Qualification job lacks the exact provider and mapping manifest';
+
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1699','20261213135250',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
 from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()','security.brain_small_provider_readback_v1(uuid,bigint[])',
-  'security.brain_small_provider_validate_stage_v1(uuid,text,jsonb)']) f;
+  'security.brain_small_provider_validate_stage_v1(uuid,text,jsonb)','security.workflow_requalify_pin_v1(uuid,uuid,integer,text)',
+  'security.workflow_requalify_stage_v1(uuid,text,jsonb)']) f;
