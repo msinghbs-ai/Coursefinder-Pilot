@@ -8,3 +8,19 @@ begin
   if security.engine_module_comparison_v1('matrix_compare',m,m-'curriculum_heading')->>'verdict'='agree' or security.engine_module_comparison_v1('matrix_compare',m,m||'{"grade_scale":"GPA"}')->>'verdict'='agree' then raise exception 'Ungrounded curriculum or wrong scale accepted'; end if;
   if security.engine_module_comparison_v1('component_compare',a,a||'{"academic_year":2026}')->>'verdict'='agree' or security.engine_module_comparison_v1('component_compare',a,a||'{"component":"tuition_offset"}')->>'verdict'='agree' or security.engine_module_comparison_v1('component_compare',a,a||'{"publish":true}')->>'verdict'='agree' then raise exception 'Wrong edition, component or publication status accepted'; end if;
 end $cases$;
+
+-- Exercise an existing, independently receipted scholarship specimen against the actual stored page reader.
+do $stored$
+declare f record; c pipeline.module_comparison_cases; outrow jsonb; got jsonb; proof jsonb; case_id bigint;
+begin
+  select v.provider_id,v.mapping,fx.* into strict f from pipeline.uni_adapter_mapping_versions v
+    cross join lateral jsonb_to_recordset(v.mapping#>'{scholarships,fixtures}') as fx(expected jsonb,evidence_id uuid,receipt bigint)
+    where fx.expected ? 'amount' and not fx.expected ? 'hold' and exists(select from pipeline.reader_job_results raw where raw.evidence_id=fx.evidence_id and raw.route='page_text_v1' and raw.status='ok')
+    order by v.version desc limit 1;
+  case_id:=public.svc_module_compare_case_v1(f.provider_id,'scholarships',f.evidence_id,f.receipt,'{}');
+  select * into strict c from pipeline.module_comparison_cases where id=case_id;
+  select output into strict outrow from pipeline.reader_job_results raw where raw.evidence_id=c.evidence_id and raw.evidence_sha256=c.evidence_sha256 and raw.route='page_text_v1' and raw.status='ok' order by recorded_at desc limit 1;
+  got:=security.engine_module_observation_v1(c,f.mapping,outrow,'page_text_v1');
+  proof:=security.engine_module_comparison_v1('component_compare',c.expected,got);
+  if proof->>'verdict' is distinct from 'agree' then raise exception 'Stored award page did not reproduce the reviewed component and edition: %',proof; end if;
+end $stored$;

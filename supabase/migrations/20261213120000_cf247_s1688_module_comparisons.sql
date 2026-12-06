@@ -125,6 +125,8 @@ declare k jsonb; obs jsonb; item jsonb; candidate jsonb; choices jsonb:='[]'; co
         section boolean; money text; edition text; match_count int; v_course_id uuid; policy jsonb; rule jsonb; lvl jsonb; selector jsonb; score text;
         precedence int; chosen int; ambiguous boolean:=false; level_code text; title text; proof boolean; actual_rule text;
 begin
+  if jsonb_typeof(o) is distinct from 'object' then return null; end if;
+  if route='page_text_v1' and nullif(btrim(o->>'text'),'') is null then return null; end if;
   if c.module='english' then
     -- Direct reading represents the precise course only when its identity is bound to this page.
     v_course_id:=(c.expected->>'course_id')::uuid;
