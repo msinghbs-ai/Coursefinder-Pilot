@@ -37,10 +37,13 @@ create table pipeline.reader_build_trials (
 create unique index reader_build_one_running on pipeline.reader_build_trials(state) where state='running';
 create table pipeline.reader_build_trial_modules (
   trial_id uuid not null references pipeline.reader_build_trials(id),provider_id uuid not null,module text not null,version integer not null,
-  mapping_sha256 text not null,baseline jsonb not null,job_id uuid unique,result jsonb,
+  mapping_sha256 text not null,baseline_year integer not null,baseline jsonb not null,job_id uuid unique,result jsonb,
   primary key(trial_id,provider_id,module),foreign key(provider_id,version) references pipeline.uni_adapter_mapping_versions(provider_id,version)
 );
 create table pipeline.reader_job_transports (job_id uuid primary key, versioned_build text check(versioned_build~'^[0-9a-f]{12}$'),bound_at timestamptz not null default now());
+comment on table pipeline.reader_build_trials is 'D60 candidate builds, the prior intended build and the outcome of the complete requalification workflow.';
+comment on table pipeline.reader_build_trial_modules is 'D60 snapshot of the active module version, admitted evidence cohort, comparison year, candidate job and result.';
+comment on table pipeline.reader_job_transports is 'Immutable pool selection for each dispatched job, used again on probes and restarts after a build change.';
 revoke all on pipeline.reader_build_trials,pipeline.reader_build_trial_modules,pipeline.reader_job_transports from public,anon,authenticated,service_role;
 
 create function public.svc_reader_transport_v1(p_job uuid,p_action text) returns jsonb language plpgsql security definer set search_path='' as $fn$
@@ -101,9 +104,13 @@ begin
   if provider is null then return jsonb_build_object('refused','No active module roster'); end if;
   who:=coalesce(auth.uid()::text,auth.role()); yr:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
   insert into pipeline.reader_build_trials(candidate,prior_build,year,requested_by,reason) values(p_build,prior,yr,who,p_reason) returning * into t;
-  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline)
-    select t.id,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex'),security.reader_build_baseline_v1(s.provider_id,s.module,yr)
-    from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on (v.provider_id,v.version)=(s.provider_id,s.active_version) where s.active_version is not null;
+  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline_year,baseline)
+    select t.id,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex'),coalesce(mf.fee_year,yr),security.reader_build_baseline_v1(s.provider_id,s.module,coalesce(mf.fee_year,yr))
+    from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on (v.provider_id,v.version)=(s.provider_id,s.active_version)
+    left join lateral (select q.job_id from pipeline.mapping_module_qualifications q where (q.provider_id,q.module,q.version)=(s.provider_id,s.module,s.active_version)
+      and q.reader_build=prior order by q.saved_at desc,q.id desc limit 1) last_q on true
+    left join pipeline.reader_job_manifests mf on mf.job_id=coalesce(last_q.job_id,nullif(coalesce(v.qualification#>>'{against_admitted,job}',v.qualification#>>'{against_pilot,job}'),'')::uuid)
+    where s.active_version is not null;
   insert into pipeline.university_runs(provider_id,trigger,reason,requested_by,template_key,template_version,scope_kind,scope_id,stage_seq,next_at,sandbox,build)
     values(provider,'on_demand',p_reason,who,'reader.build',1,'source',t.id,1,now(),true,p_build) returning id into work;
   update pipeline.reader_build_trials set run_id=work where id=t.id;
@@ -116,7 +123,7 @@ create function security.reader_build_module_v1(t pipeline.reader_build_trials,m
 language plpgsql security definer set search_path='' as $fn$
 declare ids uuid[]; job uuid; j pipeline.reader_jobs; spec jsonb; a jsonb; proof jsonb; chosen text; agr numeric; cov numeric; total int;
 begin
-  if m.baseline is distinct from security.reader_build_baseline_v1(m.provider_id,m.module,t.year) then return jsonb_build_object('passed',false,'reason','Admitted baseline changed'); end if;
+  if m.baseline is distinct from security.reader_build_baseline_v1(m.provider_id,m.module,m.baseline_year) then return jsonb_build_object('passed',false,'reason','Admitted baseline changed'); end if;
   select mapping into spec from pipeline.uni_adapter_mapping_versions where provider_id=m.provider_id and version=m.version and state in ('active','qualified')
     and encode(sha256(convert_to(mapping::text,'UTF8')),'hex')=m.mapping_sha256;
   if spec is null then return jsonb_build_object('passed',false,'reason','Active mapping changed'); end if;
@@ -125,7 +132,7 @@ begin
   if m.job_id is null then
     if cardinality(ids)>security.pipeline_num_v1('cloudflare_reader.job_items_max',2000) then return jsonb_build_object('passed',false,'reason','Complete cohort exceeds reader capacity','pages',cardinality(ids)); end if;
     if m.module in ('fees','intakes') then
-      a:=public.svc_ondemand_submit_v1(m.provider_id,'fields_v1',ids,'reader-build',spec,t.year,t.reason,'d60-'||gen_random_uuid()||'@'||t.candidate);
+      a:=public.svc_ondemand_submit_v1(m.provider_id,'fields_v1',ids,'reader-build',spec,m.baseline_year,t.reason,'d60-'||gen_random_uuid()||'@'||t.candidate);
     else
       a:=public.svc_module_compare_submit_v1(m.provider_id,m.version,m.module,t.reason);
     end if;
@@ -191,7 +198,7 @@ begin
     perform 1 from pipeline.platform_toolset_settings where toolset_key='pipeline' and key='cycle.intended_reader_build' for update;
     select exists(select from (select provider_id,module,active_version from pipeline.mapping_module_state where active_version is not null) s
        full join (select * from pipeline.reader_build_trial_modules where trial_id=t.id) x using(provider_id,module)
-       where s.active_version is distinct from x.version or x.baseline is distinct from security.reader_build_baseline_v1(x.provider_id,x.module,t.year)
+       where s.active_version is distinct from x.version or x.baseline is distinct from security.reader_build_baseline_v1(x.provider_id,x.module,x.baseline_year)
         or x.mapping_sha256 is distinct from (select encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex') from pipeline.uni_adapter_mapping_versions v where (v.provider_id,v.version)=(x.provider_id,x.version))
         or (x.result->>'agreement')::numeric<security.pipeline_num_v1('mapping.activate_min_agree',0.95) or (x.result->>'coverage')::numeric<security.pipeline_num_v1('mapping.activate_min_coverage',0.9)) into stale;
     if stale or t.prior_build is distinct from (security.reader_build_intended_v1()->>'build') then fails:='["Roster, evidence, thresholds or intended build changed"]'; end if;

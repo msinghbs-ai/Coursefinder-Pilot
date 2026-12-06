@@ -13,8 +13,8 @@ begin
   insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,sandbox,build,stage_seq,next_at)
     values(s.provider_id,'on_demand','Rolled back D60 fixture','reader.build',1,'source',t,true,'0123456789ab',1,now()) returning id into job;
   update pipeline.reader_build_trials set run_id=job where id=t;
-  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline)
-    values(t,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(s.mapping::text,'UTF8')),'hex'),'{"ids":[],"rows":0,"missing":1}');
+  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline_year,baseline)
+    values(t,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(s.mapping::text,'UTF8')),'hex'),2027,'{"ids":[],"rows":0,"missing":1}');
   answer:=security.reader_requalify_stage_v1(job,'requalify','{}');
   if answer->>'status' is distinct from 'held' or (select state from pipeline.reader_build_trials where id=t) is distinct from 'held'
     or security.reader_build_intended_v1() is distinct from prior then raise exception 'Failed candidate moved intended build: %',answer; end if;
@@ -32,8 +32,8 @@ begin
   insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,sandbox,build,stage_seq,next_at)
     values(s.provider_id,'on_demand','Rolled back D60 roster','reader.build',1,'source',t,true,'0123456789ab',1,now()) returning id into job;
   update pipeline.reader_build_trials set run_id=job where id=t;
-  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline,result)
-    values(t,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(s.mapping::text,'UTF8')),'hex'),
+  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline_year,baseline,result)
+    values(t,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(s.mapping::text,'UTF8')),'hex'),2027,
       security.reader_build_baseline_v1(s.provider_id,s.module,2027),'{"passed":true,"agreement":1,"coverage":1}');
   answer:=security.reader_requalify_stage_v1(job,'requalify','{}');
   if answer->>'status' is distinct from 'held' or answer->'detail' is distinct from '["Roster, evidence, thresholds or intended build changed"]'::jsonb
