@@ -274,7 +274,7 @@ revoke all on function security.website_queue_checks_v1(uuid) from public,anon,a
 
 -- The private dispatcher alone may adopt. Re-check every prerequisite under the provider and attempt locks.
 create function security.website_accept_v1(p_attempt uuid) returns boolean language plpgsql security definer set search_path='' as $fn$
-declare a pipeline.website_discovery_attempts; rule pipeline.website_rule_versions; result jsonb; proof jsonb; url text;
+declare a pipeline.website_discovery_attempts; rule pipeline.website_rule_versions; v_decision jsonb; proof jsonb; url text;
   previous text; base pipeline.uni_adapter_mapping_versions; mapping jsonb; sources jsonb; draft jsonb;
 begin
  select * into strict a from pipeline.website_discovery_attempts where id=p_attempt for update;
@@ -283,12 +283,12 @@ begin
  if exists(select from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id
    where c.attempt_id=a.id and p.state<>'done') then return false; end if;
  select * into strict rule from pipeline.website_rule_versions where version=a.rule_version;
- result:=security.website_signal_decision_v1(a.id,rule.weights,rule.threshold);
- if result->>'outcome' is distinct from 'accept' then return false; end if;
+ v_decision:=security.website_signal_decision_v1(a.id,rule.weights,rule.threshold);
+ if v_decision->>'outcome' is distinct from 'accept' then return false; end if;
  select jsonb_agg(jsonb_build_object('signal',s.signal,'authority',s.authority,'evidence',s.evidence_id) order by s.signal,s.authority,s.evidence_id)
- into proof from pipeline.website_discovery_signals s where s.attempt_id=a.id and s.host=result->>'host';
+ into proof from pipeline.website_discovery_signals s where s.attempt_id=a.id and s.host=v_decision->>'host';
  select 'https://'||c.host||'/' into url from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id
- where c.attempt_id=a.id and c.host=result->>'host' and p.state='done' and p.action='check' and c.evidence_id is not null;
+ where c.attempt_id=a.id and c.host=v_decision->>'host' and p.state='done' and p.action='check' and c.evidence_id is not null;
  if url is null then return false; end if;
  perform pg_advisory_xact_lock(hashtext('uni_mapping:'||a.provider_id::text));
  select website into strict previous from catalogue.providers where id=a.provider_id for update;
@@ -303,7 +303,7 @@ begin
  end if;
  draft:=security.uni_adapter_mapping_save_v1(a.provider_id,jsonb_set(mapping,'{sources}',sources),'draft','{}',
    'D67 engine-validated website source','website-discovery:'||a.id);
- update pipeline.website_discovery_attempts set state='accepted',finished_at=now(),decision=result||jsonb_build_object(
+ update pipeline.website_discovery_attempts set state='accepted',finished_at=now(),decision=v_decision||jsonb_build_object(
    'previous_website',previous,'website',url,'prior_mapping_version',base.version,'draft',draft->'version','rule_version',a.rule_version,'evidence',proof)
  where id=a.id;
  return true;
