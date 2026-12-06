@@ -6,5 +6,5 @@ test('scope and owned page evidence are checked at collection', () => {
   expect(sql).toContain("not in ('university','university_college')")
   expect(sql).toContain("r.template_key is distinct from 'provider.small'")
   expect(sql).toContain("security.provider_page_host_v1(p_provider,x.url)='own'")
-  expect(sql).toContain('pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=p_provider')
+  expect(sql).toContain('security.small_provider_evidence_owned_v1(p_provider,a)')
 })

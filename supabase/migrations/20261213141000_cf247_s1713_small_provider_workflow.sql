@@ -509,17 +509,31 @@ begin
 end $fn$;
 revoke all on function security.small_provider_budget_room_v1(numeric,numeric) from public,anon,authenticated,service_role;
 
+-- pdf_tables supplies narrative text even when it proves that the PDF has no
+-- ruled table. Use it only for a full, hash-verified read of every page.
+create function security.small_provider_signed_text_v1(p_run uuid,p_evidence uuid,p_hash text)
+returns table(job_id uuid,build text,body text,complete boolean) language sql stable set search_path='' as $fn$
+ select rd.job_id,rd.build,
+   case rd.route when 'page_text_v1' then r.output->>'text' else r.output#>>'{pdf,text}' end,
+   case rd.route when 'page_text_v1' then r.output->'text_truncated'='false'::jsonb
+    else r.output#>>'{pdf,status}'='no_table' and r.output->>'source_sha256'=rd.sha256 and jsonb_typeof(r.output->'doc_pages')='number'
+       and r.output->'read_pages'=r.output->'doc_pages' and (r.output->>'doc_pages')::integer>0 end
+ from pipeline.small_provider_reads rd join pipeline.reader_job_item_results r on
+  (r.job_id,r.evidence_id,r.route,r.reader_build,r.evidence_sha256)=(rd.job_id,rd.evidence_id,rd.route,rd.build,rd.sha256)
+ where rd.run_id=p_run and rd.evidence_id=p_evidence and rd.sha256=p_hash and rd.state='done' and r.status='ok'
+ and (rd.route='page_text_v1' or (rd.route='pdf_tables' and r.output#>>'{pdf,status}'='no_table'
+   and r.output->>'source_sha256'=rd.sha256 and r.output->'doc_pages'=r.output->'read_pages'));
+$fn$;
+revoke all on function security.small_provider_signed_text_v1(uuid,uuid,text) from public,anon,authenticated,service_role;
 create function security.small_provider_quote_source_v1(q pipeline.small_provider_quote_reads) returns text
 language sql stable set search_path='' as $fn$
- select r.output->>'text' from pipeline.small_provider_work_items w join pipeline.university_runs u on u.id=w.run_id
+ select txt.body from pipeline.small_provider_work_items w join pipeline.university_runs u on u.id=w.run_id
  join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
- join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash
- join pipeline.reader_job_item_results r on (r.job_id,r.evidence_id,r.route,r.reader_build,r.evidence_sha256)=(rd.job_id,rd.evidence_id,rd.route,rd.build,rd.sha256)
+ cross join lateral security.small_provider_signed_text_v1(w.run_id,e.id,e.content_hash) txt
  where w.run_id=q.run_id and w.provider_id=q.provider_id and w.class_key=q.class_key and w.evidence_id=q.evidence_id and w.sha256=q.sha256
  and u.template_key='provider.small' and not u.sandbox and u.provider_id=w.provider_id and security.small_provider_eligible_v1(w.provider_id)
  and security.small_provider_evidence_owned_v1(w.provider_id,e) and security.provider_page_host_v1(w.provider_id,e.source_url)='own'
- and rd.job_id=q.job_id and rd.state='done' and rd.route='page_text_v1' and rd.build=q.reader_build
- and r.status='ok' and r.output->'text_truncated'='false'::jsonb and length(r.output->>'text') between 1 and 12000 limit 1;
+ and txt.job_id=q.job_id and txt.build=q.reader_build and txt.complete and length(txt.body) between 1 and 12000 limit 1;
 $fn$;
 revoke all on function security.small_provider_quote_source_v1(pipeline.small_provider_quote_reads) from public,anon,authenticated,service_role;
 
@@ -592,7 +606,8 @@ begin
  for candidate in select distinct w.class_key,rd.evidence_id,rd.sha256,rd.build,rd.job_id
    from pipeline.small_provider_work_items w join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=w.evidence_id and rd.sha256=w.sha256
    left join pipeline.small_provider_structures st on st.evidence_id=w.evidence_id and st.sha256=w.sha256 and st.provider_id=u.provider_id and st.version='provider-document-v1'
-   where w.run_id=p_run and w.provider_id=u.provider_id and rd.route='page_text_v1' and rd.state='done'
+   where w.run_id=p_run and w.provider_id=u.provider_id and rd.state='done' and (rd.route='page_text_v1' or (rd.route='pdf_tables'
+     and exists(select from security.small_provider_signed_text_v1(p_run,rd.evidence_id,rd.sha256) t where t.complete and t.job_id=rd.job_id)))
     and (st.id is null or (st.state='done' and st.result->'complete'='true'::jsonb and st.result->'scope_caveats'='false'::jsonb
      and jsonb_array_length(coalesce(st.result->(case w.class_key when 'english_policy' then 'english' when 'entry_policy' then 'matrix' else 'tables' end),'[]'))=0))
     and (w.class_key<>'intake_calendar' or not exists(select from pipeline.small_provider_reads cr join pipeline.reader_job_item_results res on res.job_id=cr.job_id
@@ -719,14 +734,13 @@ language sql stable set search_path='' as $fn$
  join catalogue.providers p on p.id=w.provider_id and security.small_provider_eligible_v1(p.id)
  join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
    and e.storage_path is not null and security.provider_page_host_v1(p.id,e.source_url)='own'
- join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.route='page_text_v1' and rd.state='done'
- join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.reader_build=rd.build and raw.route=rd.route
+ cross join lateral security.small_provider_signed_text_v1(w.run_id,e.id,e.content_hash) txt
  cross join lateral security.small_provider_policy_facts_v1(p_run,p.id,e.id,e.content_hash,'english_policy') st(result)
  cross join lateral jsonb_to_recordset(st.result->'english') x(test text,overall numeric,components jsonb,quote text,scope_quote text,level text,international boolean,provider text)
  where w.run_id=p_run and w.class_key='english_policy' and st.result->'complete'='true'::jsonb and st.result->'scope_caveats'='false'::jsonb
    and lower(btrim(x.provider)) in (lower(btrim(p.canonical_name)),lower(btrim(p.display_name)),lower(btrim(p.short_name)))
    and x.overall>0 and jsonb_typeof(x.components)='object' and btrim(x.quote)<>'' and btrim(x.scope_quote)<>''
-   and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),x.quote)>0 and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),x.scope_quote)>0
+   and strpos(regexp_replace(txt.body,'[[:space:]]+',' ','g'),x.quote)>0 and strpos(regexp_replace(txt.body,'[[:space:]]+',' ','g'),x.scope_quote)>0
    and not exists(select from pipeline.provider_fact_sources fs where fs.provider_id=p.id and fs.url=e.source_url and fs.kind='english_policy' and
      (fs.decision is not null and fs.decision not in ('approved','accepted') or fs.evidence_id is not null and fs.evidence_id<>e.id))
    and not exists(select from pipeline.provider_policy_proposals pp where pp.provider_id=p.id and pp.url=e.source_url and pp.kind='english_policy'
@@ -1036,13 +1050,12 @@ begin
     return jsonb_build_object('submitted',0,'reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
  for doc in
    select distinct on (e.id) e.id,e.content_hash hash,e.source_url url,st.result->'matrix' matrix,
-       regexp_replace(raw.output->>'text','[[:space:]]+',' ','g') body,p.canonical_name,p.display_name,p.short_name
+       regexp_replace(txt.body,'[[:space:]]+',' ','g') body,p.canonical_name,p.display_name,p.short_name
    from pipeline.small_provider_work_items w join catalogue.providers p on p.id=w.provider_id
    join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url)
     and e.storage_path is not null and security.small_provider_evidence_owned_v1(u.provider_id,e)
-   join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='page_text_v1'
-   join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.route=rd.route and raw.reader_build=rd.build
-   cross join lateral security.small_provider_policy_facts_v1(p_run,u.provider_id,e.id,e.content_hash,'entry_policy') st(result)
+   cross join lateral security.small_provider_signed_text_v1(w.run_id,e.id,e.content_hash) txt
+ cross join lateral security.small_provider_policy_facts_v1(p_run,u.provider_id,e.id,e.content_hash,'entry_policy') st(result)
    where w.run_id=p_run and w.provider_id=u.provider_id and w.class_key='entry_policy' and security.provider_page_host_v1(p.id,e.source_url)='own'
    and st.result->'complete'='true'::jsonb and st.result->'scope_caveats'='false'::jsonb and jsonb_typeof(st.result->'matrix')='array' and jsonb_array_length(st.result->'matrix')>0
    and not exists(select from pipeline.small_provider_document_outcomes o where o.run_id=p_run and o.class_key='entry_policy' and o.evidence_id=e.id) order by e.id
@@ -1111,16 +1124,15 @@ begin
  select * into strict u from pipeline.university_runs where id=p_run for update;
  if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
  or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then return 0; end if;
- for d in select distinct on (e.id) e.id,e.content_hash,e.source_url,case when jsonb_array_length(r.output->'rows')>0 then r.output->'rows' else coalesce(
-      (select q.answer#>'{facts,calendar}' from pipeline.small_provider_quote_reads q where q.run_id=p_run and q.class_key=w.class_key
-       and q.evidence_id=e.id and q.sha256=e.content_hash and q.reader_build=tx.build and q.state='done' and q.answer#>'{facts,scope_caveats}'='false'::jsonb),'[]') end calendar,
-    regexp_replace(t.output->>'text','[[:space:]]+',' ','g') full_text from pipeline.small_provider_work_items w
+ for d in select distinct on (e.id) e.id,e.content_hash,e.source_url,case when jsonb_array_length(r.output->'rows')>0 then r.output->'rows' else q.answer#>'{facts,calendar}' end calendar,
+    regexp_replace(txt.body,'[[:space:]]+',' ','g') full_text from pipeline.small_provider_work_items w
    join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.storage_path is not null
     and e.source_url=coalesce(w.captured_url,w.url) and security.small_provider_evidence_owned_v1(u.provider_id,e)
-   join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='calendar_v1'
-   join pipeline.reader_job_item_results r on (r.job_id,r.evidence_id,r.route,r.reader_build,r.evidence_sha256)=(rd.job_id,rd.evidence_id,rd.route,rd.build,rd.sha256)
-   join pipeline.small_provider_reads tx on tx.run_id=w.run_id and tx.evidence_id=e.id and tx.sha256=e.content_hash and tx.state='done' and tx.route='page_text_v1' and tx.build=rd.build
-   join pipeline.reader_job_item_results t on (t.job_id,t.evidence_id,t.route,t.reader_build,t.evidence_sha256)=(tx.job_id,tx.evidence_id,tx.route,tx.build,tx.sha256)
+   cross join lateral security.small_provider_signed_text_v1(w.run_id,e.id,e.content_hash) txt
+   left join pipeline.small_provider_reads rd on rd.run_id=w.run_id and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='calendar_v1' and rd.build=txt.build
+   left join pipeline.reader_job_item_results r on (r.job_id,r.evidence_id,r.route,r.reader_build,r.evidence_sha256)=(rd.job_id,rd.evidence_id,rd.route,rd.build,rd.sha256)
+   left join pipeline.small_provider_quote_reads q on q.run_id=w.run_id and q.class_key=w.class_key and q.evidence_id=e.id and q.sha256=e.content_hash
+     and q.reader_build=txt.build and q.state='done' and q.answer#>'{facts,scope_caveats}'='false'::jsonb
    where w.run_id=p_run and w.provider_id=u.provider_id and w.class_key='intake_calendar' and security.provider_page_host_v1(w.provider_id,e.source_url)='own'
    and not exists(select from pipeline.small_provider_document_outcomes o where o.run_id=p_run and o.class_key=w.class_key and o.evidence_id=e.id) order by e.id
  loop
