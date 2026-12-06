@@ -78,3 +78,99 @@ language sql stable security definer set search_path='' as $fn$
  order by target_year desc,(id is not null) desc,priority,checked.url limit 1;
 $fn$;
 revoke all on function security.calendar_gap_source_v1(uuid,int) from public,anon,authenticated,service_role;
+
+create function security.calendar_gap_step_v1(p_gap bigint,p_action text) returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare j pipeline.calendar_gap_jobs; candidate record; receipt jsonb; proposed jsonb; capture jsonb; existing pipeline.calendar_qualify_decisions;
+ source_id uuid; new_proposal uuid; job uuid; read_route text; text_result jsonb; calendar_result jsonb; check_result record; current_status text;
+begin
+ select * into strict j from pipeline.calendar_gap_jobs where gap_id=p_gap for update;
+ receipt:=security.calendar_gap_decision_v1(j.provider_id,j.edition);
+ if receipt is not null then return jsonb_build_object('status','solved','decision',receipt); end if;
+ if p_action='calendar_official_source_lookup' then
+   if j.source_url is null then
+     select * into candidate from security.calendar_gap_source_v1(j.provider_id,j.edition);
+     if not found then return jsonb_build_object('status','failed','reason','NO_OFFICIAL_CALENDAR_SOURCE'); end if;
+     update pipeline.calendar_gap_jobs set source_url=candidate.url,evidence_id=candidate.evidence_id,sha256=candidate.sha,updated_at=now() where gap_id=p_gap;
+   end if;
+   return jsonb_build_object('status','advance');
+ end if;
+ if p_action='calendar_stored_read' and j.evidence_id is null then
+   if j.crawl_id is null then
+     select c.id into j.crawl_id from pipeline.ondemand_crawls c where c.provider_id=j.provider_id and c.page_url=j.source_url
+      and c.created_at>=now()-make_interval(days=>security.pipeline_num_v1('fetch.remap_days',30)::int)
+      order by c.created_at desc limit 1;
+     if j.crawl_id is null then
+       capture:=security.ondemand_page_capture_v2(j.provider_id,j.source_url,'Missing university calendar '||p_gap,'mapping_build','direct_first',null);
+       j.crawl_id:=(capture->>'crawl_id')::uuid;
+     end if;
+     if j.crawl_id is null then return jsonb_build_object('status','failed','reason','CALENDAR_CAPTURE_REFUSED','detail',capture); end if;
+     update pipeline.calendar_gap_jobs set crawl_id=j.crawl_id,updated_at=now() where gap_id=p_gap;
+   end if;
+   select e.id,e.content_hash into j.evidence_id,j.sha256 from pipeline.ondemand_crawl_pages cp join pipeline.evidence_artifacts e on e.id=cp.evidence_id
+     and e.content_hash=cp.sha256 and e.source_url=cp.url and e.storage_path is not null
+    where cp.crawl_id=j.crawl_id and e.source_url=j.source_url and (e.valid_to is null or e.valid_to>now()) order by cp.stored_at desc limit 1;
+   if j.evidence_id is null then
+      select state into current_status from pipeline.ondemand_crawls where id=j.crawl_id;
+      return jsonb_build_object('status',case when current_status in ('starting','running') then 'wait' else 'failed' end,
+        'reason','CALENDAR_CAPTURE_'||upper(coalesce(current_status,'MISSING')),'crawl_id',j.crawl_id);
+   end if;
+   update pipeline.calendar_gap_jobs set evidence_id=j.evidence_id,sha256=j.sha256,updated_at=now() where gap_id=p_gap;
+ end if;
+ if not exists(select from pipeline.evidence_artifacts e where e.id=j.evidence_id and e.content_hash=j.sha256 and e.source_url=j.source_url
+  and e.storage_path is not null and (e.valid_to is null or e.valid_to>now()) and security.provider_page_host_v1(j.provider_id,j.source_url)='own') then
+  return jsonb_build_object('status','failed','reason','CALENDAR_SOURCE_CHANGED'); end if;
+
+ if p_action in ('calendar_stored_read','calendar_read') then
+   read_route:=case p_action when 'calendar_stored_read' then 'page_text_v1' else 'calendar_v1' end;
+   job:=case p_action when 'calendar_stored_read' then j.text_job else j.calendar_job end;
+   if job is null then
+     select r.job_id into job from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
+      join pipeline.reader_job_manifests m on m.job_id=r.job_id
+      where r.evidence_id=j.evidence_id and r.evidence_sha256=j.sha256 and r.route=read_route and r.status='ok' and i.fenced
+        and (read_route='page_text_v1' or m.fee_year=j.edition) order by r.recorded_at desc limit 1;
+     if job is null then
+       proposed:=public.svc_ondemand_submit_v1(j.provider_id,read_route,array[j.evidence_id],'brain-calendar',null,j.edition,'Calendar gap '||p_gap);
+       if jsonb_typeof(proposed->'jobs') is distinct from 'array' or jsonb_array_length(proposed->'jobs')<>1 then raise exception 'Calendar read refused'; end if;
+       job:=(proposed#>>'{jobs,0}')::uuid;
+     end if;
+     update pipeline.calendar_gap_jobs set text_job=case when read_route='page_text_v1' then job else text_job end,
+       calendar_job=case when read_route='calendar_v1' then job else calendar_job end,updated_at=now() where gap_id=p_gap;
+   end if;
+   if exists(select from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
+       where r.job_id=job and r.evidence_id=j.evidence_id and r.evidence_sha256=j.sha256 and r.route=read_route and r.status='ok' and i.fenced) then
+     return jsonb_build_object('status','advance','job',job,'sha256',j.sha256); end if;
+   select state into current_status from pipeline.reader_jobs where id=job;
+   return jsonb_build_object('status',case when current_status in ('refused','failed','stopped','done') then 'failed' else 'wait' end,
+    'reason','CALENDAR_READER_'||upper(coalesce(current_status,'QUEUED')),'job',job);
+ end if;
+ if p_action<>'calendar_qualify' then raise exception 'Unknown calendar action %',p_action; end if;
+ if j.proposal_id is null then
+   select r.output into text_result from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
+     where r.job_id=j.text_job and r.evidence_id=j.evidence_id and r.evidence_sha256=j.sha256 and r.route='page_text_v1' and r.status='ok' and i.fenced;
+   select r.output into calendar_result from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
+     where r.job_id=j.calendar_job and r.evidence_id=j.evidence_id and r.evidence_sha256=j.sha256 and r.route='calendar_v1' and r.status='ok' and i.fenced;
+   if text_result->'text_truncated' is distinct from 'false'::jsonb then return jsonb_build_object('status','failed','reason','CALENDAR_TEXT_INCOMPLETE'); end if;
+   proposed:=security.calendar_gap_periods_v1(text_result->>'text',calendar_result->'rows',j.edition);
+   if not proposed ? 'periods' then return proposed||jsonb_build_object('status','failed'); end if;
+   perform pg_advisory_xact_lock(hashtextextended('calendar-gap-source:'||j.provider_id||':'||j.source_url,0));
+   insert into pipeline.provider_fact_sources(provider_id,kind,url,found_via,status,evidence_id,content_hash,read_at)
+     values(j.provider_id,'intake_calendar',j.source_url,'search','read',j.evidence_id,j.sha256,now()) on conflict do nothing;
+   select f.id into source_id from pipeline.provider_fact_sources f where f.provider_id=j.provider_id and f.kind='intake_calendar' and f.url=j.source_url
+      and f.evidence_id=j.evidence_id and f.content_hash=j.sha256 and f.decision is distinct from 'rejected' and f.status in ('read','parsed') for update;
+   if source_id is null then return jsonb_build_object('status','failed','reason','FACT_SOURCE_CHANGED_OR_REJECTED'); end if;
+   select id,status into new_proposal,current_status from pipeline.provider_policy_proposals where fact_source_id=source_id and status not in ('superseded','no_values')
+    order by created_at desc limit 1;
+   if new_proposal is null then
+     proposed:=public.svc_provider_policy_record(source_id,proposed||jsonb_build_object('parser','brain-calendar-v1'));
+     new_proposal:=(proposed->>'id')::uuid;
+   end if;
+   update pipeline.calendar_gap_jobs set proposal_id=new_proposal,updated_at=now() where gap_id=p_gap returning * into j;
+ end if;
+ select * into check_result from security.calendar_qualify_check_v1(j.proposal_id);
+ if check_result.qualifies is not true or check_result.edition_year is distinct from j.edition or check_result.evidence_id is distinct from j.evidence_id
+  or check_result.content_hash is distinct from j.sha256 then
+  return jsonb_build_object('status','failed','reason',coalesce(check_result.reason,'RULE_B_NOT_QUALIFIED'),'proposal_id',j.proposal_id); end if;
+ -- The native qualification dispatcher writes the decision. A check alone cannot clear the gap.
+ return jsonb_build_object('status','wait','reason','GOVERNED_CALENDAR_DECISION_PENDING','proposal_id',j.proposal_id);
+end $fn$;
+revoke all on function security.calendar_gap_step_v1(bigint,text) from public,anon,authenticated,service_role;
