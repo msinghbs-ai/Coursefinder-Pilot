@@ -260,7 +260,8 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-crawl", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED", workerVersion: VERSION }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
-      if (b.action === "page" || b.action === "mapping_document") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
+      if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
+      if (b.action === "mapping_document") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
       if (b.action === "provider_health") {
         const { data, error } = await c.rpc("svc_small_provider_runtime_v1", { p_version: VERSION, p_ticket: b.ticket });
