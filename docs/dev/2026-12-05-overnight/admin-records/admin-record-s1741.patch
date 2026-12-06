@@ -1,0 +1,117 @@
+From 5ad2b19d9a0b84eb92aaffbfd4a90650380532e4 Mon Sep 17 00:00:00 2001
+From: Mandeep Singh <msingh.bs@gmail.com>
+Date: Mon, 7 Dec 2026 02:41:03 +1100
+Subject: [PATCH] Record s1741 native course identity and B-2 activation before
+ Pilot #2046
+
+---
+ docs/CURRENT-STATE.md                                      | 2 ++
+ docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md          | 2 ++
+ docs/platform/2026-12-07-gap-closure-plan.md               | 2 ++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 2 ++
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 2 ++
+ 8 files changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 60ae408e..49dcfae5 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8577,3 +8577,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
+ 
+ 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index b0eaaf12..3908853c 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -208,3 +208,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 7 December 2026, BUILD. B-3a s1719, Pilot #2039. Four calendar_missing steps look up the owned calendar, read its retained bytes, extract edition-specific teaching starts and verify the native Rule B decision. The receipt must match provider, year, approved proposal, source URL and hash. Gaps wait for native approval. Daily discovery and a five-minute mapping and calendar work target share the existing rollup dispatchers. Rehearsal 47658544250 rolled back the migration, and behavioural rehearsal 47658826709 recorded the source lookup and refused conflicting dates and scope. Two local guards passed. Production decisions and costs require a live read-back after deployment.
+ 
+ 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+diff --git a/docs/platform/2026-12-07-gap-closure-plan.md b/docs/platform/2026-12-07-gap-closure-plan.md
+index e3b9eb76..d7ed407f 100644
+--- a/docs/platform/2026-12-07-gap-closure-plan.md
++++ b/docs/platform/2026-12-07-gap-closure-plan.md
+@@ -60,3 +60,5 @@ COORD, 07 Dec 2026 00:05 AEDT. Based on the live database at 23:54 to 00:02, 06
+ ## 4. Order of value tonight
+ 
+ D-1 (intake rows live), then B-3 (modules for the 11), then D-2 (fees for 14), then B-2 (links), then D-3 (bounded retries). The rest follows.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 174a1851..0caf0521 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1936,3 +1936,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
+ 
+ 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 8ea6ac82..f38409c1 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 7 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1421 | 6163 | 6158 | 5 |
++| Regression guards (one decision or change each) | 1422 | 6165 | 6160 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1477** | **6331** | **6196** | **135** |
++| **Total** | **1478** | **6333** | **6198** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6196 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6198 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -855,6 +855,7 @@ Local suite (`--grep-invert @deployed`): 6196 tests, one run each (desktop; phon
+ | cf-247-s1740-d73-prompt-qualification | regression | COORD-317 individual model and prompt qualification is visible to the Platform Admin. | 0 / 1 | desktop | no | 53ff3cd7 2026-12-07 | not run |
+ | cf-247-s1740-requalify-owner-routing-contract | regression | COORD-293 routes exact typed refusal evidence to the assigned owners and defers the same refused evidence before a repeat reader call. | 2 / 0 | desktop | no | 78993d81 2026-12-07 | passing |
+ | cf-247-s1741-mapping-autoswitch-contract | regression | D72 uses the existing dispatcher for separately audited D56 activation and rolls back only measured first-cycle invalid writes above the approved limit. | 2 / 0 | desktop | no | dbf82f36 2026-12-07 | passing |
++| cf-247-s1741-page-moved-contract | regression | COORD-320 activates native page relinking only for exact, mapped and signed current-course evidence. | 2 / 0 | desktop | no | ? ? | not run |
+ | cf-247-s1742-validator-refresh-recheck-contract | regression | E2 course refresh acknowledgements resume stale consumer validations using the existing bounded, qualified and reconciled recheck. | 2 / 0 | desktop | no | 46059787 2026-12-07 | passing |
+ | cf-247-s1743-c74-provider-matrix-validation-contract | regression | COORD-282 C74 provider-minimum receipts pass D57 only for the same provider, admitted matrix run and exact retained official quote. | 2 / 0 | desktop | no | 0877957e 2026-12-07 | passing |
+ | cf-247-s175-coverage-bind-code-proof-contract | regression | CF-247 decision W31 (course-page identity and eligibility, 30 Oct 2026): the site-map binder (security.coverage_bind_v2) never re-scores, demotes or releases a page the reader has proved with a code or manual proof unless it is refused, and its release step only releases rows it bound itself; the labelled NZQA number rule in the reader's identity() applies to New Zealand pages only; md5-guarded edit, no re-binding, re-reading or promotion in the migration, identity gates unchanged | 5 / 0 | desktop | no | #748 2026-10-30 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 5be47c80..0866d4e1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2761,3 +2761,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
+ 
+ 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index abb9bcf8..9bd000ad 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2761,3 +2761,5 @@ S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
+ 
+ 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 5be47c80..0866d4e1 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2761,3 +2761,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
+ 
+ 7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
++
++7 December 2026, BUILD s1741, Pilot #2046. The page_moved playbook enables map, course_code_filter and course_relink on deploy. La Trobe and Western Sydney share the first wave. A retained, mapped, owned international course URL must prove the target edition and a unique course CRICOS. Existing maps and signed reader requests are reused. The native official-link writer publishes and validates a D57 receipt. DEVC s1737 owns the subsequent D74 row reconsideration. Unproved and domestic pages stay held.
+-- 
+2.56.1
+
