@@ -114,6 +114,7 @@ begin
       and security.structured_intake_url_v1(s.url)=security.structured_intake_url_v1(m.source_url)
     join pipeline.evidence_artifacts e on e.id=m.evidence_id and e.content_hash=m.content_hash and e.storage_path is not null and e.source_url=m.source_url
     where coalesce(t.code,'') not in ('university','university_college') and m.status='active' and m.valid_to is null
+      and security.small_provider_eligible_v1(p.id)
       and m.matrix_kind='provider_minimum' and m.course_id is null and m.study_level_id is not null
       and security.provider_page_host_v1(m.provider_id,m.source_url)='own' order by m.id limit 1;
   select storage_path into strict source_path from pipeline.evidence_artifacts where id=sample.evidence_id;
@@ -142,6 +143,18 @@ begin
   if decision->>'state' is distinct from 'valid'
     or security.brain_small_provider_readback_v1(workflow_id,array[receipt])->'passed' is distinct from 'true'::jsonb then
     raise exception 'DEVC: exact C74 admission did not pass D57 in the governed rollout: %',decision;
+  end if;
+  insert into pipeline.small_provider_runs(run_id,provider_id,courses_at_start)
+  select workflow_id,sample.provider_id,count(*)::integer from catalogue.courses c
+    where c.provider_id=sample.provider_id and c.lifecycle_status='active';
+  insert into pipeline.small_provider_write_receipts(run_id,class_key,target_table,row_id,event_id)
+  values(workflow_id,'entry_policy','catalogue.provider_entry_matrix',sample.id,receipt);
+  update pipeline.university_runs set stage_state=jsonb_build_object('d57_receipts',jsonb_build_array(receipt)) where id=workflow_id;
+  decision:=security.small_provider_validate_v1(workflow_id,'small_provider_validate','{}'::jsonb);
+  if decision->>'reason' is distinct from 'D57_EXACT_BATCH_VERIFIED'
+    or not exists(select from pipeline.small_provider_field_validation v where v.run_id=workflow_id
+      and v.class_key='entry_policy' and v.state='verified') then
+    raise exception 'DEVC: the released s1713 validation stage did not verify the registered C74 field: %',decision;
   end if;
   update pipeline.admin_control_events set detail=jsonb_set(details,'{provider_id}',to_jsonb(gen_random_uuid())) where id=receipt;
   if security.brain_small_provider_c74_receipt_v1(workflow_id,receipt) then
