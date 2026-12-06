@@ -25,3 +25,29 @@ begin
  insert into pipeline.website_discovery_signals values(attempt,'other.example','directory','directory_register',evidence,'{}');
  if security.website_signal_decision_v1(attempt,weights,5)->>'host' is distinct from 'provider.example' then raise exception 'Directory veto absent'; end if;
 end $cases$;
+
+-- The rolled-back workflow uses the normal dispatcher. pg_net requests remain in this transaction's queue.
+do $stage$
+declare provider uuid; test_run uuid; a pipeline.website_discovery_attempts; first_ticket uuid; result jsonb; evidence uuid;
+begin
+ select p.id into strict provider from catalogue.providers p where nullif(btrim(p.website),'') is null
+   and not exists(select from pipeline.university_runs r where r.provider_id=p.id and r.ended_at is null) order by p.id limit 1;
+ insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,stage_seq)
+ values(provider,'on_demand','D67 rollback stage','university.standard',2,1) returning id into test_run;
+ result:=security.workflow_advance_v1(test_run);
+ select x.* into strict a from pipeline.website_discovery_attempts x where x.run_id=test_run;
+ first_ticket:=a.registry_ticket;
+ if a.registry_dispatches<>1 or first_ticket is null or public.svc_website_registry_input_v1(a.id,first_ticket) is null then raise exception 'First registry dispatch failed %',result; end if;
+ perform security.website_discover_stage_v1(test_run,'website_discover','{}');
+ if (select registry_dispatches from pipeline.website_discovery_attempts where id=a.id)<>1 then raise exception 'Live lease dispatched twice'; end if;
+ update pipeline.website_discovery_attempts set registry_due=now()-interval '1 minute' where id=a.id;
+ perform security.website_discover_stage_v1(test_run,'website_discover','{}');
+ select x.* into strict a from pipeline.website_discovery_attempts x where x.id=a.id;
+ if first_ticket=a.registry_ticket or a.registry_dispatches<>2 or public.svc_website_registry_input_v1(a.id,first_ticket) is not null then raise exception 'Expired lease was not fenced'; end if;
+ if public.svc_website_registry_complete_v1(a.id,a.registry_ticket) then raise exception 'Unretained register response completed the step'; end if;
+ select id into strict evidence from pipeline.evidence_artifacts where storage_path is not null limit 1;
+ insert into pipeline.website_registry_reads values(a.id,'ror','https://api.ror.org/v2/organizations?affiliation=fixture',repeat('1',64),evidence,now());
+ if public.svc_website_registry_complete_v1(a.id,first_ticket) or not public.svc_website_registry_complete_v1(a.id,a.registry_ticket) then raise exception 'Current completion or stale ticket fence failed'; end if;
+ if public.svc_website_registry_complete_v1(a.id,a.registry_ticket) then raise exception 'Duplicate completion'; end if;
+ if not exists(select from pipeline.workflow_stages where template_key='university.standard' and version=1 and seq=1 and engine_kind is null) then raise exception 'Existing run lost the pinned template'; end if;
+end $stage$;
