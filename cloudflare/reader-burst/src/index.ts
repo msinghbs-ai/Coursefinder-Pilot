@@ -74,25 +74,19 @@ export default {
     // s1580 (DR-1, C36): POST /jobs/<id>/restart, signed the same way: kills the slot's container and resets its Durable Object; the job resumes
     // from its checkpoint at the next alarm
     const isRestart = req.method === "POST" && /^\/jobs\/[0-9a-f-]{36}\/restart$/.test(url.pathname);
-    if (!isStatus && !isRestart && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs", "/engine-pilot"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
+    if (!isStatus && !isRestart && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
     const rid = req.headers.get("x-ss-request-id") || "", ts = Number(req.headers.get("x-ss-ts") || 0), slot = req.headers.get("x-ss-slot") || "";
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
     if (!env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
     if (!/^[0-9a-f-]{36}$/.test(rid) || !/^[0-9a-f]{64}$/.test(bodySha) || !/^[0-9a-f]{64}$/.test(sig)) return refuse(401, "UNAUTHENTICATED", rid);
     if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > Number(env.SIG_SKEW_S)) return refuse(401, "UNAUTHENTICATED", rid);
-    if (url.pathname === "/engine-pilot" ? slot !== "engine-pilot" : !env.READER_SLOTS.split(",").map((s) => s.trim()).includes(slot)) return refuse(403, "SLOT_NOT_PERMITTED", rid);
+    if (!env.READER_SLOTS.split(",").map((s) => s.trim()).includes(slot)) return refuse(403, "SLOT_NOT_PERMITTED", rid);
     const want = await hmac(env.READER_BURST_SIGNING_KEY, [req.method === "GET" ? "GET" : "POST", url.pathname, rid, String(ts), slot, bodySha].join("\n"));
     if (!same(want, sig)) return refuse(401, "UNAUTHENTICATED", rid);
     const len = Number(req.headers.get("content-length") || 0);
     if (!isStatus && (!len || len > Number(env.MAX_BODY_BYTES))) return refuse(413, "BODY_SIZE", rid);  // a status GET has no body
     const body = await req.arrayBuffer();
     if (body.byteLength !== len || hex(await crypto.subtle.digest("SHA-256", body)) !== bodySha) return refuse(400, "BODY_HASH", rid);
-    if (url.pathname === "/engine-pilot") {
-      if (!env.MODEL_GATEWAY) return refuse(503, "MODEL_GATEWAY_NOT_BOUND", rid);
-      const plan = JSON.parse(new TextDecoder().decode(body));
-      if (plan?.id !== rid) return refuse(400, "PLAN_ID_MISMATCH", rid);
-      return env.MODEL_GATEWAY.fetch("https://model-gateway/v1/engine-pilot", { method: "POST", body });
-    }
     // only now is the slot's Durable Object (and so its container) reached
     if (isStatus) return env.READER_CONTAINER.getByName(slot).jobStatus(url.pathname.split("/")[2]);
     if (isRestart) return env.READER_CONTAINER.getByName(slot).restartJob(url.pathname.split("/")[2]);

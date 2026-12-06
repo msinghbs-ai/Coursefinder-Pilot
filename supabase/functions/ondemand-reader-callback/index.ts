@@ -67,17 +67,12 @@ Deno.serve(async (req) => {
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "engine_pilot_plan") {
-        const id = String(b.id || ""), slot = "engine-pilot";
-        const key = Deno.env.get("READER_BURST_SIGNING_KEY"), base = Deno.env.get("READER_BURST_URL");
-        if (!key || !base || !/^[0-9a-f-]{36}$/.test(id)) return j({ error: "PILOT_GATEWAY_UNAVAILABLE" }, 503);
-        const path = "/engine-pilot", ts = String(Math.floor(Date.now() / 1000));
-        const body = JSON.stringify({ id, cap_usd: b.cap_usd, context: b.context, prompt: b.prompt });
-        const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
-        const sig = await hmac(key, ["POST", path, id, ts, slot, hash].join("\n"));
+        const id = String(b.id || ""), ticket = String(b.ticket || ""), anon = Deno.env.get("SUPABASE_ANON_KEY");
+        if (!anon || ![id,ticket].every(x => /^[0-9a-f-]{36}$/.test(x))) return j({ error: "PILOT_GATEWAY_UNAVAILABLE" }, 503);
         let answer: any;
         try {
-          const upstream = await fetch(base.replace(/\/$/, "") + path, { method: "POST", body,
-            headers: { "content-type": "application/json", "x-ss-request-id": id, "x-ss-ts": ts, "x-ss-slot": slot, "x-ss-body-sha256": hash, "x-ss-signature": sig },
+          const upstream = await fetch("https://studysearch-engine-pilot.techm.workers.dev/plan", { method: "POST",
+            headers: { "content-type": "application/json", apikey: anon }, body: JSON.stringify({ p_request: id, p_ticket: ticket }),
             signal: AbortSignal.timeout(110000) });
           answer = await upstream.json().catch(() => ({ error: "PILOT_RESPONSE_UNKNOWN" }));
           if (!upstream.ok && !answer?.error) answer = { error: "PILOT_HTTP_ERROR" };

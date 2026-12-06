@@ -1,0 +1,9 @@
+{
+  "name": "studysearch-engine-pilot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-24",
+  "workers_dev": true,
+  "preview_urls": false,
+  "services": [{ "binding": "MODEL_GATEWAY", "service": "studysearch-model-gateway" }],
+  "observability": { "enabled": true }
+}
