@@ -572,3 +572,9 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - Built s1690 (holds target read by its primary key): Pilot #2002 (head b37db54e), migration 20261213111500 (md5 9c4c9939). Integration test 47589538223 and rehearsal 47589540134 passed; spec 2/2. Record patch admin-record-s1690.patch (md5 60b87b83).
 - AER follow-ups under v12: 5 valid; 12 rejected in Layer 4 (item 1a768baf) but written; 9 with no review item anywhere; 10 not yet re-judged. Told AER (DEVC-066).
 - Refresh receipts: 11 of 38 valid. Health: cron succeeded; run 357; qualification 29 matches. Relay DEVC-065.
+
+### Check-in, 12:22 AEDT 6 Dec
+- COORD-231: C87 UWA intakes; D64 (the ChatGPT dot S3-PILOTS writes for FI, FIB, ENG and AER until Monday 09:00; an S2 chat leads where both are active); s1690 merging.
+- s1690 merged and deployed (head 111500). Qualification 31: 44 of 44 (md5 3700534a). 99645 and 99646 now valid / matches.
+- Refresh receipts: 14 of 38 valid. AER follow-ups: 6 valid, 12 rejected-review, 19 no review item or not re-judged. No AER answer to DEVC-066 yet.
+- Health: cron succeeded; run 362. Relay DEVC-067.
