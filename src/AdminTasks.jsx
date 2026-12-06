@@ -21,6 +21,7 @@ import{Button,Badge,Loading,SectionTitle,EmptyRow,fmtDateTime,fmtNumber}from'./u
 import{Running as BackgroundJobs}from'./Progress'
 import{plainError}from'./lib/errors'
 import LessonRuleBatch from './LessonRuleBatch'
+import EnginePilotReview from './EnginePilotReview'
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
@@ -164,7 +165,7 @@ export default function AdminTasks({rank=0,onError}){
     <p className="sd-desc" data-task-running-link>The jobs by stage of the journey: <a className="cf-link" href="#layer-2-discovery">Layer 2/3 Build &amp; enrich › Operations</a>.</p>
     {job&&<section className="m-panel" data-task-detail={job.id}>
       <SectionTitle icon={ListChecks} title={job.title} subtitle={`${label(job.kind)} · ${job.state} · started by ${job.requested_by_name||''} · reason: ${job.reason}`} action={<Button compact onClick={()=>setOpen('')}>Close</Button>}/>
-       {job.kind==='lesson_rule_approval' ? (rank>=6 && <LessonRuleBatch key={job.id} job={job} onDone={()=>load(job.id)}/>) : <TaskResult job={job} onAdmit={job.kind==='qualify_adapters'&&job.state==='done'&&canAdmit?()=>startAdmit(job):null}/>}
+       {job.kind==='engine_pilot_approval' ? (rank>=6 && <EnginePilotReview key={job.id} job={job} onDone={()=>load(job.id)}/>) : job.kind==='lesson_rule_approval' ? (rank>=6 && <LessonRuleBatch key={job.id} job={job} onDone={()=>load(job.id)}/>) : <TaskResult job={job} onAdmit={job.kind==='qualify_adapters'&&job.state==='done'&&canAdmit?()=>startAdmit(job):null}/>}
     </section>}
   </div>
 }
