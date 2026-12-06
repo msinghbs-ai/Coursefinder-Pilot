@@ -68,6 +68,7 @@ create table pipeline.page_moved_jobs (
  bound_evidence_id uuid references pipeline.evidence_artifacts(id), planned_url text, capture_id uuid references pipeline.ondemand_crawls(id), text_job uuid references pipeline.reader_submissions(job_id),
  detail jsonb not null default '{}', updated_at timestamptz not null default now(), map_id uuid references pipeline.university_site_maps(id)
 );
+comment on table pipeline.page_moved_jobs is 'Pins the original address, signed course evidence and native official-link receipt for each moved-page repair.';
 alter table pipeline.page_moved_jobs enable row level security;
 revoke all on pipeline.page_moved_jobs from public,anon,authenticated,service_role;
 
