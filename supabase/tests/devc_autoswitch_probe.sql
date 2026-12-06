@@ -63,6 +63,32 @@ language sql stable security definer set search_path='' as $fn$
 $fn$;
 revoke all on function security.mapping_autoswitch_candidates_v1(integer) from public,anon,authenticated,service_role;
 
+-- Preserve the original service signature and write the actor on the immutable event at insert.
+do $activation$
+declare
+  d text:=pg_get_functiondef('security.mapping_module_activate_service_v1(uuid,text,integer,text)'::regprocedure);
+  signature text:=$old$p_version integer, p_reason text)$old$;
+  actor_check text:=$old$  if p_module is null or p_module not in ('fees','intakes','english','entry','scholarships') then$old$;
+begin
+  if md5(d)<>'877368ff10dbd42b9ced657953e40660'
+    or (length(d)-length(replace(d,signature,'')))/length(signature)<>1
+    or (length(d)-length(replace(d,actor_check,'')))/length(actor_check)<>1 then
+    raise exception 'DEVC: D56 activation baseline changed'; end if;
+  d:=replace(d,signature,'p_version integer, p_reason text, p_actor_label text)');
+  d:=replace(d,actor_check,$new$  if coalesce(p_actor_label,'') not in ('coordination','autoswitch') then
+    raise exception 'INVALID_INPUT: unknown activation actor' using errcode='22023'; end if;
+$new$||actor_check);
+  d:=replace(d,$old$'actor', 'coordination'$old$,$new$'actor', p_actor_label$new$);
+  d:=replace(d,$old$null, 'coordination', btrim(p_reason)$old$,$new$null, p_actor_label, btrim(p_reason)$new$);
+  d:=replace(d,$old$' (coordination): '$old$,$new$' (' || p_actor_label || '): '$new$);
+  execute d;
+end $activation$;
+revoke all on function security.mapping_module_activate_service_v1(uuid,text,integer,text,text) from public,anon,authenticated,service_role;
+create or replace function security.mapping_module_activate_service_v1(p_provider uuid,p_module text,p_version integer,p_reason text) returns jsonb
+language sql security definer set search_path='' as $fn$
+  select security.mapping_module_activate_service_v1(p_provider,p_module,p_version,p_reason,'coordination')
+$fn$;
+
 create function security.mapping_autoswitch_apply_v1(p_provider uuid,p_module text,p_version integer,p_proof text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare
@@ -81,11 +107,10 @@ begin
     (a.provider_id,a.module,a.version,a.qualification_key)=(p_provider,p_module,p_version,p_proof)) then
     return jsonb_build_object('deferred','activation_already_decided');
   end if;
-  result:=security.mapping_module_activate_service_v1(p_provider,p_module,p_version,switch_reason);
+  result:=security.mapping_module_activate_service_v1(p_provider,p_module,p_version,switch_reason,'autoswitch');
   if result->'activated'='true'::jsonb then
     select id into strict event_id from pipeline.mapping_module_activations where provider_id=p_provider and module=p_module
       and action='activate' and version=p_version and reason=switch_reason;
-    update pipeline.mapping_module_activations set actor_label='autoswitch' where id=event_id;
   end if;
   insert into pipeline.mapping_autoswitch_attempts(provider_id,module,version,qualification_key,previous_version,activation_id,activation)
     values(p_provider,p_module,p_version,p_proof,last_version,event_id,result);
