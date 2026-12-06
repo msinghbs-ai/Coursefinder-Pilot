@@ -6,6 +6,9 @@ export async function bridge(req: Request, env: Env, readClaim = fetch) {
   if (req.method === 'GET' && path === '/provider-quote-health') {
     return env.MODEL_GATEWAY.fetch('https://model-gateway/v1/provider-quote-health', {method:'GET'});
   }
+  if (req.method === 'GET' && path === '/field-extract-health') {
+    return env.MODEL_GATEWAY.fetch('https://model-gateway/v1/field-extract-health', {method:'GET'});
+  }
   const routes = new Map([
     ['/plan', ['engine_pilot_gateway_claim_v1', 'engine-pilot']],
     ['/provider-quotes', ['small_provider_gateway_claim_v1', 'provider-quotes']],
