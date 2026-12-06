@@ -36,4 +36,11 @@ begin
  where r.run_id=u and r.row_id=x.intake_id and i.start_date=x.start_date and i.application_deadline is not distinct from x.application_deadline
    and a.detail#>>'{evidence,id}'=x.evidence_id::text and a.detail->>'course_quote'=x.page_quote) then raise exception 'Calendar receipt lost course wording or date identity'; end if;
  if security.small_provider_intakes_v1(u)->>'written' is distinct from '0' then raise exception 'Rule B retry duplicated its write'; end if;
+ update pipeline.university_runs set stage_state=jsonb_build_object('d57_receipts',(select jsonb_agg(event_id order by event_id) from pipeline.small_provider_write_receipts where run_id=u)) where id=u;
+ out:=security.small_provider_validate_v1(u,'small_provider_validate','{}');
+ if out->>'status' is distinct from 'done' then raise exception 'D57 validation: %, %',out,(select jsonb_agg(jsonb_build_object('state',v.state,'reason',v.reason,'checks',v.checks)) from pipeline.pilot_write_outcomes v join pipeline.small_provider_write_receipts wr on wr.event_id=v.receipt_event_id where wr.run_id=u); end if;
+ out:=security.small_provider_publish_stage_v1(u,'small_provider_publish','{}');
+ if out->>'status' is distinct from 'done' or (out->>'n_out')::int<>0 or exists(select from pipeline.small_provider_publications where run_id=u) then raise exception 'Attempted publication of unserved course: %',out; end if;
+ out:=security.small_provider_report_stage_v1(u,'small_provider_report','{}');
+ if out->>'status' is distinct from 'done' or not exists(select from pipeline.small_provider_course_dispositions where run_id=u and course_id=x.course_id and class_key='intake_calendar' and disposition='operational_hold' and reason='FIELD_BATCH_CONTAINS_UNPUBLISHED_COURSE') then raise exception 'D57 intake readback: %, %',out, (select jsonb_agg(to_jsonb(d)) from pipeline.small_provider_consumer_results d join pipeline.small_provider_write_receipts wr using(event_id) where wr.run_id=u); end if;
 end $case$;

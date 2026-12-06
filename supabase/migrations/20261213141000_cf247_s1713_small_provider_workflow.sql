@@ -1238,10 +1238,21 @@ insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_admit','admit','security.small_provider_admit_stage_v1(uuid,text,jsonb)'::regprocedure,'Admit scoped provider facts and retain the exact write event identifiers.');
 -- Compare the receipt list captured by admission with the immutable local links,
 -- then use DEVC's receipt verifier in exact batches (its contract allows 1..1000).
+create table pipeline.small_provider_field_validation (
+ run_id uuid not null references pipeline.small_provider_runs(run_id),class_key text not null references pipeline.small_provider_page_classes(class_key),
+ state text not null check(state in ('waiting','verified','held')),reason text,first_checked_at timestamptz not null default now(),
+ checked_at timestamptz not null default now(),primary key(run_id,class_key)
+);
+alter table pipeline.small_provider_field_validation enable row level security;
+revoke all on pipeline.small_provider_field_validation from public,anon,authenticated,service_role;
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
+ values('pipeline','provider.small_sync_wait_minutes','Wait for consumer rebuilds','Time to allow a requested consumer revision before recording a field hold. A later run may revisit.',
+ 'number','60',1,1440,'minutes',3564,'Workflow','security.small_provider_validate_v1','COORD-282 / D57');
 create function security.small_provider_validate_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare u pipeline.university_runs; ids bigint[]; batch record; candidate record; checked jsonb; submitted integer:=0;
- confirmed int:=0; pending int:=0; blocked int:=0; budget int:=greatest(0,security.pipeline_num_v1('validator.consumer_readbacks_per_run',40)::int);
+ field record; part_ids bigint[]; bad text; first_check timestamptz; state_key text; held_fields int:=0; waiting_fields int:=0;
+ confirmed int:=0; budget int:=greatest(0,security.pipeline_num_v1('validator.consumer_readbacks_per_run',40)::int);
  stop_at timestamptz:=clock_timestamp()+make_interval(secs=>greatest(1,security.pipeline_num_v1('workflow.dispatch_tick_seconds_max',20)::int)/2.0);
 begin
  select * into strict u from pipeline.university_runs where id=p_run for update;
@@ -1263,21 +1274,38 @@ begin
     perform security.pilot_write_validate_v1(candidate.event_id,0,true);
     submitted:=submitted+1;
  end loop;
- for batch in select array_agg(id order by n) receipt_ids from unnest(ids) with ordinality x(id,n) group by (n-1)/1000 order by (n-1)/1000 loop
-   checked:=security.brain_small_provider_readback_v1(p_run,batch.receipt_ids);
-   if checked->'passed'='true'::jsonb then confirmed:=confirmed+cardinality(batch.receipt_ids);
-   elsif jsonb_typeof(checked->'results')='array' then
-     select confirmed+count(*) filter(where a->>'status'='verified'),
-       pending+count(*) filter(where a->>'status'='D57_VALIDATION_PENDING'
-          or a->>'validator_reason' in ('consumer_not_showing','refresh_not_acknowledged','matches_after_invalid')),
-       blocked+count(*) filter(where a->>'status' not in ('verified','D57_VALIDATION_PENDING')
-          and coalesce(a->>'validator_reason','') not in ('consumer_not_showing','refresh_not_acknowledged','matches_after_invalid'))
-     into confirmed,pending,blocked from jsonb_array_elements(checked->'results') a;
-   else return jsonb_build_object('status','held','reason',coalesce(checked->>'reason','D57_EXACT_BATCH_REQUIRED')); end if;
+ for field in select r.class_key,array_agg(r.event_id order by r.event_id) receipt_ids
+    from pipeline.small_provider_write_receipts r where r.run_id=p_run group by r.class_key order by r.class_key loop
+   state_key:='verified'; bad:=null;
+   select first_checked_at into first_check from pipeline.small_provider_field_validation where run_id=p_run and class_key=field.class_key;
+   for part_ids in select array_agg(id order by n) from unnest(field.receipt_ids) with ordinality x(id,n) group by (n-1)/1000 order by (n-1)/1000 loop
+     checked:=security.brain_small_provider_readback_v1(p_run,part_ids);
+     if checked->'passed'='true'::jsonb then confirmed:=confirmed+cardinality(part_ids); continue; end if;
+     if jsonb_typeof(checked->'results') is distinct from 'array' then
+       return jsonb_build_object('status','held','reason',coalesce(checked->>'reason','D57_EXACT_BATCH_REQUIRED')); end if;
+     for batch in select r.course_id,sd.publication_status,v->>'status' status,v->>'validator_reason' reason from jsonb_array_elements(checked->'results') v
+       join pipeline.small_provider_write_receipts r on r.event_id=(v->>'receipt')::bigint and r.run_id=p_run and r.class_key=field.class_key
+       left join search.course_documents sd on sd.course_id=r.course_id where v->>'status'<>'verified' loop
+       if batch.reason='consumer_not_showing' and batch.publication_status='unpublished' then
+         state_key:='held'; bad:='FIELD_BATCH_CONTAINS_UNPUBLISHED_COURSE'; exit;
+       elsif batch.status<>'D57_VALIDATION_PENDING' and coalesce(batch.reason,'') not in ('consumer_not_showing','refresh_not_acknowledged','matches_after_invalid') then
+         state_key:='held'; bad:=coalesce(batch.reason,batch.status); exit;
+       else
+         state_key:='waiting'; bad:=coalesce(batch.reason,batch.status);
+       end if;
+     end loop;
+     exit when state_key='held';
+   end loop;
+   if state_key='waiting' and now()>=first_check+make_interval(mins=>security.pipeline_num_v1('provider.small_sync_wait_minutes',60)::int) then
+     state_key:='held'; bad:='D57_READBACK_TIMEOUT_'||upper(bad);
+   end if;
+   insert into pipeline.small_provider_field_validation(run_id,class_key,state,reason) values(p_run,field.class_key,state_key,bad)
+   on conflict(run_id,class_key) do update set state=excluded.state,reason=excluded.reason,checked_at=now();
+   if state_key='held' then held_fields:=held_fields+1; elsif state_key='waiting' then waiting_fields:=waiting_fields+1; end if;
  end loop;
- return jsonb_build_object('status',case when blocked>0 then 'held' when confirmed=cardinality(ids) then 'done' else 'wait' end,
-   'reason',case when blocked>0 then 'D57_BATCH_READBACK_HELD' when pending>0 then 'D57_VALIDATION_PENDING' else 'D57_EXACT_BATCH_VERIFIED' end,
-   'detail',jsonb_build_object('receipts',cardinality(ids),'verified',confirmed,'pending',pending,'held',blocked,'checked_now',submitted));
+ return jsonb_build_object('status',case when waiting_fields>0 then 'wait' else 'done' end,
+   'reason',case when waiting_fields>0 then 'D57_VALIDATION_PENDING' when held_fields>0 then 'D57_FIELD_BATCH_HELD' else 'D57_EXACT_BATCH_VERIFIED' end,
+   'detail',jsonb_build_object('receipts',cardinality(ids),'verified',confirmed,'pending_fields',waiting_fields,'held_fields',held_fields,'checked_now',submitted));
 end $fn$;
 revoke all on function security.small_provider_validate_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
@@ -1299,12 +1327,11 @@ begin
  then return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
  select coalesce(array_agg(event_id order by event_id),'{}'::bigint[]) into all_ids from pipeline.small_provider_write_receipts where run_id=p_run;
  if u.stage_state->'d57_receipts' is distinct from to_jsonb(all_ids) then return jsonb_build_object('status','held','reason','D57_EXACT_BATCH_REQUIRED'); end if;
- for part in select array_agg(e order by pos) ids from unnest(all_ids) with ordinality a(e,pos) group by (pos-1)/1000 loop
-   result:=security.brain_small_provider_readback_v1(p_run,part.ids);
-   if result->'passed' is distinct from 'true'::jsonb then return jsonb_build_object('status','held','reason','D57_BATCH_CHANGED_BEFORE_PUBLISH'); end if;
- end loop;
+ if exists(select from pipeline.small_provider_write_receipts r left join pipeline.small_provider_field_validation f
+    on f.run_id=r.run_id and f.class_key=r.class_key where r.run_id=p_run and (f.state is null or f.state='waiting')) then
+    return jsonb_build_object('status','held','reason','D57_FIELD_BATCH_NOT_VALIDATED'); end if;
  for grp in with owned as (
-     select w.*,k.module from pipeline.small_provider_write_receipts w join pipeline.small_provider_page_classes k using(class_key) where w.run_id=p_run
+     select w.*,k.module from pipeline.small_provider_write_receipts w join pipeline.small_provider_page_classes k using(class_key) join pipeline.small_provider_field_validation f using(run_id,class_key) where w.run_id=p_run and f.state='verified'
    ), affected as (
      select o.class_key,c.id from owned o join catalogue.courses c on c.id=o.course_id and c.lifecycle_status='active' and c.provider_id=u.provider_id
      union select o.class_key,c.id from owned o join catalogue.provider_entry_matrix m on o.target_table='catalogue.provider_entry_matrix'
@@ -1312,6 +1339,10 @@ begin
      join catalogue.courses c on c.provider_id=m.provider_id and c.lifecycle_status='active' and c.open_to_international and c.study_level_id=m.study_level_id
    ) select o.class_key,o.module,array_agg(o.event_id order by o.event_id) ids,
      array(select distinct a.id from affected a where a.class_key=o.class_key order by a.id) courses from owned o group by o.class_key,o.module order by o.class_key loop
+   for part in select array_agg(e order by pos) ids from unnest(grp.ids) with ordinality a(e,pos) group by (pos-1)/1000 loop
+     result:=security.brain_small_provider_readback_v1(p_run,part.ids);
+     if result->'passed' is distinct from 'true'::jsonb then return jsonb_build_object('status','held','reason','D57_BATCH_CHANGED_BEFORE_PUBLISH'); end if;
+   end loop;
    if cardinality(grp.courses)=0 then return jsonb_build_object('status','held','reason','NO_CURRENT_COURSES_FOR_ADMITTED_ROWS'); end if;
    select * into previous from pipeline.small_provider_publications p where p.run_id=p_run and p.class_key=grp.class_key;
    if found and previous.receipt_ids=grp.ids and previous.courses=grp.courses and (previous.result->>'acknowledged')::int=cardinality(grp.courses)
@@ -1344,6 +1375,9 @@ declare receipt pipeline.small_provider_write_receipts; u pipeline.university_ru
 begin
  select * into strict receipt from pipeline.small_provider_write_receipts where event_id=p_event;
  select * into strict u from pipeline.university_runs where id=receipt.run_id;
+ if exists(select from pipeline.small_provider_field_validation f where f.run_id=receipt.run_id and f.class_key=receipt.class_key and f.state='held') then
+   return (select jsonb_build_object('class','not_showing','reason',f.reason) from pipeline.small_provider_field_validation f
+     where f.run_id=receipt.run_id and f.class_key=receipt.class_key); end if;
  if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
  or not exists(select from pipeline.small_provider_publications pub where pub.run_id=u.id and pub.class_key=receipt.class_key
    and pub.receipt_ids @> array[p_event] and (pub.result->>'acknowledged')::int=cardinality(pub.courses))
