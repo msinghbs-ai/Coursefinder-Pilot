@@ -42,7 +42,7 @@ begin
       end if;
       begin
         actual := md5(pg_get_functiondef(fingerprint.key::regprocedure));
-      exception when undefined_function or invalid_schema_name or invalid_text_representation or syntax_error then
+      exception when others then
         actual := null;
       end;
       if actual is null or fingerprint.value is null or fingerprint.value !~ '^[0-9a-f]{1,32}$'
