@@ -107,6 +107,28 @@ test('each live screen uses its own read and missing Onboarding has a plain stat
   }
 })
 
+test('Playbooks refreshes the steps and the weekly review together', async ({ page }) => {
+  let position = 2
+  let attempts = 4
+  const calls = await signIn(page, 6, {
+    ...reads,
+    admin_brain_playbooks_v1: () => [{ ...reads.admin_brain_playbooks_v1[0], attempts }],
+    admin_brain_learning_v1: () => ({
+      ...reads.admin_brain_learning_v1,
+      rankings: [{ ...reads.admin_brain_learning_v1.rankings[0], recommended_position: position }],
+    }),
+  })
+  await page.goto(`${base}/#/playbooks`)
+  await expect(page.getByText('Step 1 → 2', { exact: true })).toBeVisible()
+  position = 3
+  attempts = 6
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(page.getByText('Step 1 → 3', { exact: true })).toBeVisible()
+  await expect(page.getByText('50% of 6 attempts', { exact: true })).toBeVisible()
+  expect(calls.filter(name => name === 'admin_brain_learning_v1')).toHaveLength(2)
+  expect(calls.filter(name => name === 'admin_brain_playbooks_v1')).toHaveLength(2)
+})
+
 test('a finished roadblock shows its elapsed time and affected provider', async ({ page }) => {
   await signIn(page, 6, { ...reads, admin_brain_roadblocks_v1: [
     { ...sampleException, state: 'solved', provider_id: 42, finished_at: '2026-12-06T07:00:00Z' },

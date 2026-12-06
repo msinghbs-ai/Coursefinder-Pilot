@@ -228,6 +228,10 @@ export function Playbooks({ screen, access }) {
     const key = `${rank.class_key}:${rank.version}:${rank.position}`
     if (!rankings.has(key)) rankings.set(key, rank)
   }
+  function refresh() {
+    read.reload()
+    learning.reload()
+  }
   const columns = [
     ['Roadblock', row => row.label],
     ['Version', row => row.version == null ? 'Awaiting a playbook' : `${num(row.version)} · ${row.active ? 'Active' : 'Inactive'}`],
@@ -244,13 +248,16 @@ export function Playbooks({ screen, access }) {
       if (!candidates.length) return 'No eligible evidence'
       return <PlaybookSwitch step={row} candidates={candidates} onSaved={changed => {
         setNotice(`Step ${changed.position} switched ${changed.enabled ? 'on' : 'off'} in playbook version ${changed.version}.`)
-        read.reload()
-        learning.reload()
+        refresh()
       }}/>
     }])
   }
-  return <BrainScreen screen={screen} read={read}>
+  return <BrainScreen screen={screen} read={{
+    ...read, reload: refresh, loading: read.loading || learning.loading,
+    ms: Math.max(read.ms ?? 0, learning.ms ?? 0),
+  }}>
     {notice && <p className="notice ok" role="status">{notice}</p>}
+    {read.data && learning.error && <p className="notice" role="status">Weekly playbook review is unavailable.</p>}
     {Array.isArray(read.data) && <Rows empty="No playbooks recorded." columns={columns} rows={read.data.map(row => {
       const key = `${row.class_key}:${row.version}:${row.position}`
       return { key, item: { ...row, ranking: rankings.get(key) } }
