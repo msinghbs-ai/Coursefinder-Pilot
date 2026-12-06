@@ -8,6 +8,10 @@ language sql stable security definer set search_path='' as $proof$
       result.evidence_sha256,retained.printed,identity.course_id
     from pipeline.reader_jobs job
     join pipeline.reader_job_manifests manifest on manifest.job_id=job.id
+    join catalogue.providers provider on provider.id=p_provider and provider.lifecycle_status='active'
+    join ref.countries country on country.id=provider.country_id and country.iso_alpha2='AU'
+    join ref.provider_types provider_type on provider_type.id=provider.provider_type_id
+      and provider_type.code in ('university','university_college')
     join pipeline.reader_job_item_results result on result.job_id=job.id and result.status='ok'
     join pipeline.evidence_artifacts e on e.id=result.evidence_id
     left join lateral (
@@ -23,7 +27,7 @@ language sql stable security definer set search_path='' as $proof$
       where lower(cr.scheme)='cricos' and upper(btrim(cr.registration_code))=upper(result.output->>'cricos')
       having count(distinct c.id)=1
     ) identity on true
-    where job.id=p_job and job.route='fields_v1' and job.state='done' and coalesce(job.completed_at,job.created_at)>=now()-interval '7 days'
+    where job.id=p_job and job.route='fields_v1' and job.state='done' and coalesce(job.finished_at,job.created_at)>=now()-interval '7 days'
       and exists(select from jsonb_array_elements(manifest.mappings) m where m->>'provider_id'=p_provider::text)
   ), reads as (
     select p.*,r.fact,r.ordinal,
@@ -78,6 +82,43 @@ language sql immutable set search_path='' as $threshold$
 $threshold$;
 revoke all on function security.d74_batch_must_stop_v1(integer,integer) from public,anon,authenticated,service_role;
 
+create function security.d74_baseline_v1(p_provider uuid,p_module text,p_year integer) returns text
+language plpgsql stable security definer set search_path='' as $fn$
+declare
+  sample_size integer:=security.pipeline_num_v1('mapping.qualify_sample_pages',20)::integer;
+  admitted integer;
+begin
+  if p_module='fees' then
+    select count(*) into admitted from (select f.id from catalogue.course_fees f join catalogue.courses c
+      on c.id=f.course_id and c.provider_id=p_provider and c.lifecycle_status='active'
+      where f.status='active' and f.audience='international' and f.fee_year=p_year
+        and f.fee_type='provider_current_tuition' and f.evidence_id is not null
+      limit sample_size) sample;
+    return case when admitted<sample_size then 'sample_only' else 'admitted' end;
+  elsif p_module='intakes' then
+    select count(*) into admitted from (select i.id from catalogue.course_intakes i join catalogue.courses c
+      on c.id=i.course_id and c.provider_id=p_provider and c.lifecycle_status='active'
+      where i.status='active' and i.intake_year=p_year and i.start_date is not null and i.evidence_id is not null
+      limit sample_size) sample;
+    return case when admitted<sample_size then 'sample_only' else 'admitted_subset' end;
+  end if;
+  raise exception 'D74: unsupported field baseline';
+end $fn$;
+revoke all on function security.d74_baseline_v1(uuid,text,integer) from public,anon,authenticated,service_role;
+
+do $baseline$
+declare
+  d text:=pg_get_functiondef('security.workflow_requalify_stage_v1(uuid,text,jsonb)'::regprocedure);
+  anchor text:=$old$case when work.module='intakes' then 'admitted_subset' else 'admitted' end);$old$;
+begin
+  if md5(d)<>'001451288e921a90e2cf9d7574ce1eeb'
+    or (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 then
+    raise exception 'DEVC D74: field baseline contract changed';
+  end if;
+  execute replace(d,anchor,$new$security.d74_baseline_v1(work.provider_id,work.module,
+    extract(year from (now() at time zone 'Australia/Sydney'))::integer+1));$new$);
+end $baseline$;
+
 do $test$
 declare
   provider uuid:='0e1532b8-de30-4761-87fe-460684608633';
@@ -99,5 +140,10 @@ begin
     or security.d74_batch_must_stop_v1(0,0) then
     raise exception 'DEVC D74: the strict two per cent batch stop did not hold';
   end if;
-  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intake proofs and strict two per cent stop: %',counts;
+  if security.d74_baseline_v1(provider,'fees',2027) is distinct from 'sample_only'
+    or security.d74_baseline_v1('de6d32b0-f91b-4dd0-a3da-a542f1aba5f2','intakes',2027) is distinct from 'sample_only'
+    or security.d74_baseline_v1('de6d32b0-f91b-4dd0-a3da-a542f1aba5f2','fees',2027) is distinct from 'admitted' then
+    raise exception 'DEVC D74: qualification did not choose the native baseline appropriate to each field';
+  end if;
+  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intake proofs, field baselines and strict two per cent stop: %',counts;
 end $test$;
