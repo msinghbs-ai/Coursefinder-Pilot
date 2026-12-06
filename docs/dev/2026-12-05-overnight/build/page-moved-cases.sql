@@ -55,3 +55,16 @@ begin
  update pipeline.page_moved_jobs set sha256=repeat('0',64) where gap_id=gp;
  if security.page_moved_official_v1(gp)->>'reason' is distinct from 'NATIVE_OFFICIAL_BINDING_REQUIRED' then raise exception 'wrong retained bytes accepted'; end if;
 end $official$;
+
+-- Provider isolation, the exact retained URL and the international view are independent checks.
+do $held_view$
+declare observation record; sample record;
+begin
+ select b.provider_id,d.evidence_id,b.reporting_year into strict sample from pipeline.d74_field_batches b
+ join pipeline.d74_row_dispositions d on d.batch_id=b.id join pipeline.evidence_artifacts e on e.id=d.evidence_id
+ where d.reason='OFFICIAL_COURSE_BINDING_MISSING' and e.source_url ilike '%studentType=dom&%' limit 1;
+ select * into strict observation from security.page_moved_held_identity_v1(sample.provider_id,sample.evidence_id,sample.reporting_year);
+ if observation.reason is distinct from 'DOMESTIC_COURSE_VIEW' then raise exception 'Domestic retained page escaped: %',observation.reason; end if;
+ if exists(select from security.page_moved_held_identity_v1(gen_random_uuid(),sample.evidence_id,sample.reporting_year)) then
+   raise exception 'Held evidence crossed providers'; end if;
+end $held_view$;
