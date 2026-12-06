@@ -1,4 +1,4 @@
-// Guards: D68, amended D70 (COORD-275 and COORD-278), s1699, s1697 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
+// Guards: D68, amended D70 (COORD-275 and COORD-278), COORD-291, s1699, s1697 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
 import { expect, test } from '@playwright/test'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
@@ -103,6 +103,7 @@ test('each live screen uses its own read and missing Onboarding has a plain stat
   ]) {
     await page.goto(`${base}/#/${path}`)
     await expect(page.getByText(value, { exact: true })).toBeVisible()
+    if (path === 'playbooks') await expect(page.getByRole('button', { name: /^Review switch/ })).toHaveCount(0)
   }
 })
 
@@ -156,6 +157,42 @@ test('an exception decision uses the signed RPC and requires a reason', async ({
   await expect(page.getByText('Qualification needs a new review.', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Record a decision' })).toHaveCount(0)
   expect(submissions).toEqual([{ p_gap_id: 134, p_choice: 'escalate', p_reason: 'Qualification needs a new review.' }])
+})
+
+test('a playbook switch needs eligible evidence and records a reason against the current step', async ({ page }) => {
+  const submissions = []
+  const jobId = '00000000-0000-0000-0000-000000000019'
+  const [playbook] = reads.admin_brain_playbooks_v1
+  let active = { ...playbook, e3_candidates: [
+    { candidate_id: 19, job_id: jobId, provider_name: 'Example University', resolved_holds: 8 },
+  ] }
+  const other = { ...playbook, class_key: 'blocked', label: 'Workflow blocked', e3_candidates: [] }
+  await signIn(page, 6, {
+    ...reads,
+    admin_brain_playbooks_v1: () => [active, other],
+    admin_brain_playbook_step_switch_v1: payload => {
+      submissions.push(payload)
+      active = { ...active, version: 2, enabled: false, e3_candidates: [] }
+      return { step: { class_key: 'stall', previous_version: 1, version: 2, position: 1, enabled: false } }
+    },
+  })
+  await page.goto(`${base}/#/playbooks`)
+  await expect(page.getByRole('button', { name: 'Review switch off' })).toHaveCount(1)
+  await expect(page.getByText('No eligible evidence', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Review switch off' }).click()
+  const save = page.getByRole('button', { name: 'Switch step off' })
+  await expect(save).toBeDisabled()
+  await page.getByLabel('Evidence candidate').selectOption({ label: 'Example University · 8 holds resolved · Evidence 19' })
+  await expect(save).toBeDisabled()
+  await page.getByLabel('Reason', { exact: true }).fill('  The evidence supports switching this step off.  ')
+  await save.click()
+  await expect(page.getByText('Step 1 switched off in playbook version 2.')).toBeVisible()
+  await expect(page.getByText('2 · Active', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Review switch/ })).toHaveCount(0)
+  expect(submissions).toEqual([{
+    p_job: jobId, p_candidate_id: 19, p_class: 'stall', p_version: 1,
+    p_position: 1, p_enabled: false, p_reason: 'The evidence supports switching this step off.',
+  }])
 })
 
 test('digest delivery uses the saved channel and writes only on Save delivery choice', async ({ page }) => {

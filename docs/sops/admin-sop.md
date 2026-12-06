@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.88; reviewed-release=2.17.0; source-commit=c196485c4c82+local; content-sha256=58d025fb031207b6321db537b03c8179c358267b85c9f586023179356d854779 -->
+<!-- sop-export: id=admin-sop; version=2.89; reviewed-release=2.17.0; source-commit=f2954501b581+local; content-sha256=91e6b4248911f73614d907a6991d7bc6487c82392cfb2786ca2290025eee363a -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.88 (reviewed for platform release v2.17.0)  
+**Version:** 2.89 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -131,6 +131,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 - In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.
 - On Home, Australian course coverage shows how many active courses have each field and how many are missing it, by provider type. Fees and dated intakes follow the reporting year shown. Use Onboarding to see due and held workflow runs, provider stages and register sources by country.
 - In Exceptions, choose Record a decision on an undecided item. Select Acknowledge, Mark for escalation or Dismiss, give a reason and save. Dismiss takes the item out of the decision queue. In Digest, choose Push or Email and select Save delivery choice.
+- In Playbooks, open Review switch on or Review switch off when eligible evidence is available. Choose the evidence, give a reason and save. Check the new version shown after the switch. Existing runs keep their version.
 - Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
 - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
 - Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.
@@ -154,6 +155,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.89 | 6 Dec 2026 | v2.17.0 | Switch a playbook step with eligible evidence and a reason in the new StudySearch Admin. |
 | 2.88 | 6 Dec 2026 | v2.17.0 | Record exception decisions with a reason and save the Digest delivery choice in the new StudySearch Admin. |
 | 2.87 | 6 Dec 2026 | v2.17.0 | Read Australian course coverage and onboarding counts in the new StudySearch Admin. |
 | 2.86 | 6 Dec 2026 | v2.17.0 | Review engine activity, playbooks and exceptions in the new StudySearch Admin. |
