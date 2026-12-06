@@ -9,6 +9,16 @@ declare
   hold_high bigint;
   fixture_key text:='s1697-'||gen_random_uuid();
 begin
+  if (select count(*) from pipeline.brain_playbook_steps s where (s.class_key,s.version) in
+      (('missing_website',2),('fee_list_missing',1),('pdf_layout_unproven',1),('policy_level_unspecified',1))
+      and not s.enabled)<>9
+    or not exists(select from pipeline.brain_playbook_steps where class_key='policy_level_unspecified'
+      and position=2 and success_test='c91_all_courses_or_named_level_proven')
+    or not exists(select from pipeline.brain_playbook_steps where class_key='pdf_layout_unproven'
+      and position=1 and action_kind='pdf_layout_check') then
+    raise exception 's1697: small-provider drafts do not preserve proof gates';
+  end if;
+
   select id into strict provider from catalogue.providers order by id limit 1;
   select coalesce(max(version),0)+1 into old_draft from pipeline.uni_adapter_mapping_versions where provider_id=provider;
   latest_draft:=old_draft+1;

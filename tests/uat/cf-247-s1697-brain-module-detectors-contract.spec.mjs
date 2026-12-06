@@ -18,3 +18,11 @@ test('uses original plan-gap identities and a strict five per cent E3 threshold'
   expect(sql).toContain("e.adoption->'activated'='true'::jsonb")
   expect(sql).not.toMatch(/net\.http_(get|post)\s*\(/)
 })
+
+test('keeps small-provider steps gated by owned evidence and explicit C91 scope', () => {
+  expect(sql).toContain("('missing_website',2,1,'registry_website_lookup'")
+  expect(sql).toContain("('fee_list_missing',1,3,'schedule_preview'")
+  expect(sql).toContain("('pdf_layout_unproven',1,1,'pdf_layout_check'")
+  expect(sql).toContain("'c91_all_courses_or_named_level_proven'")
+  expect(sql).toContain('end,s.success_test,1,false')
+})

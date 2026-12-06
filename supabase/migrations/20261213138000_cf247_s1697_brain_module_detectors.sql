@@ -22,6 +22,46 @@ insert into pipeline.brain_playbooks(class_key,version,active) values ('plan_gat
 insert into pipeline.brain_playbook_steps(class_key,version,position,action_kind,toolset_key,estimated_usd,success_test,max_attempts,enabled)
 values ('plan_gate_failure',1,1,'observe_plan_gate','pipeline',0,'d63_qualified_adoption_receipt',1,false);
 
+-- COORD-283. The small-provider stream uses the existing missing-website class.
+-- Each additional draft keeps its proof and paid dispatch gates visible.
+insert into pipeline.brain_roadblock_classes(class_key,label,detector,scope_kind,escalation) values
+  ('fee_list_missing','Official fee list missing','scoped provider fee-source search receipt','provider','exhausted'),
+  ('pdf_layout_unproven','PDF fee layout unproven','exact layout and code-column proof missing','provider','exhausted'),
+  ('policy_level_unspecified','Policy level unspecified','official page with no stated scope','module','exhausted');
+
+insert into pipeline.brain_action_routes(action_kind,toolset_key,target,execution_mode,required_gate) values
+  ('registry_website_lookup','pipeline',null,'pending_gate',
+    'Use the D67 provider-bound registry evidence with exact identity and country before considering external search.'),
+  ('pdf_layout_check','pipeline',null,'pending_gate',
+    'Pin the official PDF hash and prove the course-code, fee, year and basis columns in the same printed layout.'),
+  ('policy_level_scope','pipeline',null,'pending_gate',
+    'C91 requires an official policy quote stating all courses or an exact named level before any course-wide use.');
+
+insert into pipeline.brain_playbooks(class_key,version,active) values
+  ('missing_website',2,false),('fee_list_missing',1,false),('pdf_layout_unproven',1,false),
+  ('policy_level_unspecified',1,false);
+
+with steps(class_key,version,position,action_kind,success_test) as (values
+  ('missing_website',2,1,'registry_website_lookup','d67_registry_website_proof'),
+  ('missing_website',2,2,'search','d67_official_provider_website_proof'),
+  ('fee_list_missing',1,1,'official_source_lookup','official_fee_source_verified'),
+  ('fee_list_missing',1,2,'map','official_fee_list_identified'),
+  ('fee_list_missing',1,3,'schedule_preview','official_cricos_schedule_previewed'),
+  ('pdf_layout_unproven',1,1,'pdf_layout_check','pdf_code_year_amount_basis_proven'),
+  ('pdf_layout_unproven',1,2,'schedule_preview','pdf_layout_accepted_by_preview'),
+  ('policy_level_unspecified',1,1,'official_source_lookup','current_official_policy_verified'),
+  ('policy_level_unspecified',1,2,'policy_level_scope','c91_all_courses_or_named_level_proven')
+)
+insert into pipeline.brain_playbook_steps(class_key,version,position,action_kind,toolset_key,estimated_usd,success_test,max_attempts,enabled)
+select s.class_key,s.version,s.position,s.action_kind,r.toolset_key,
+  case s.action_kind
+    when 'map' then security.pipeline_num_v1('ops_cost.fc_usd_per_credit',0.00099)
+    when 'search' then coalesce((select value::text::numeric/1000
+      from pipeline.platform_toolset_settings where toolset_key='serper' and key='usd_per_1k_credits'),0.001)
+    else 0
+  end,s.success_test,1,false
+from steps s left join pipeline.brain_action_routes r using (action_kind);
+
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
   ('pipeline','brain.module_lookback_hours','Module and hold intake lookback','Hours of draft and E3 cohort evidence checked at each D68 firing.',
     'number','48',3,336,'hours',3546,'Job sizes','security.brain_module_inputs_v1','D68'),
