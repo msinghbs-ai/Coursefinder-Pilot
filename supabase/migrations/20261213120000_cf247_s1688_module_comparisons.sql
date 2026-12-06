@@ -71,7 +71,9 @@ revoke all on function security.engine_module_comparison_v1(text,jsonb,jsonb) fr
 create table pipeline.module_comparison_cases (
   id bigint generated always as identity primary key,provider_id uuid not null references catalogue.providers(id),
   module text not null references pipeline.module_registry(module), subject_key text not null, evidence_id uuid not null references pipeline.evidence_artifacts(id),
-  evidence_sha256 text not null check(evidence_sha256 ~ '^[0-9a-f]{64}$'), expected jsonb not null, receipt_id bigint not null references pipeline.admin_control_events(id),
+  evidence_sha256 text not null check(evidence_sha256 ~ '^[0-9a-f]{64}$'), expected jsonb not null, receipt_id bigint references pipeline.admin_control_events(id),
+  entry_run_id uuid references pipeline.entry_matrix_runs(id),check(num_nonnulls(receipt_id,entry_run_id)=1),
+  unique(provider_id,module,subject_key,evidence_id,entry_run_id),
   unique(provider_id,module,subject_key,evidence_id,receipt_id)
 );
 comment on table pipeline.module_comparison_cases is 'E4: reviewed, receipt-backed course/test, curriculum or scholarship component examples against which a new reader job is compared.';
@@ -94,6 +96,35 @@ create or replace function security.mapping_module_field_v1(p_module text) retur
   select coalesce((select r.admit_target->>'legacy_field' from pipeline.module_registry r where r.module=p_module),
     case p_module when 'fees' then 'fee' when 'intakes' then 'intakes' when 'english' then 'english' when 'delivery' then 'delivery' end)
 $fn$;
+
+-- Prove the named credential and its value in the same column, even where adjacent curricula print other grades.
+create function security.engine_entry_column_v1(quoted text,credential text,grade text) returns boolean
+language sql immutable set search_path='' as $fn$
+  with lines as (select regexp_split_to_array(replace(quoted,chr(13),''),chr(10)) a),
+  cells as (select regexp_split_to_array(a[1],'[ ]*[|][ ]*') headers,regexp_split_to_array(a[2],'[ ]*[|][ ]*') grades from lines where cardinality(a)=2)
+  select coalesce((select cardinality(headers)=cardinality(grades) and cardinality(array_positions(headers,credential))=1
+    and btrim(grades[array_position(headers,credential)])=grade from cells),false)
+$fn$;
+revoke all on function security.engine_entry_column_v1(text,text,text) from public,anon,authenticated,service_role;
+
+-- The AER writer records a completed admission run. Its active row, source and exact stored bytes are the baseline.
+create function public.svc_entry_matrix_compare_case_v1(p_row uuid) returns bigint
+language plpgsql security definer set search_path='' as $fn$
+declare x catalogue.provider_entry_matrix; art pipeline.evidence_artifacts; run pipeline.entry_matrix_runs; n bigint;
+begin
+  select * into strict x from catalogue.provider_entry_matrix where id=p_row and status='active';
+  select * into strict art from pipeline.evidence_artifacts where id=x.evidence_id and content_hash=x.content_hash and storage_path is not null;
+  select * into strict run from pipeline.entry_matrix_runs where id=x.run_id and provider_id=x.provider_id and source_id=x.source_id
+    and content_hash=art.content_hash and state='done' and rows_admitted>0;
+  if not security.engine_entry_column_v1(x.quote,x.qualification_name,x.min_grade) then raise exception 'Stored admission lacks a column-proved credential and grade'; end if;
+  insert into pipeline.module_comparison_cases(provider_id,module,subject_key,evidence_id,evidence_sha256,expected,entry_run_id)
+    values(x.provider_id,'entry',x.id::text,art.id,art.content_hash,to_jsonb(x)||jsonb_build_object('curriculum_heading',x.qualification_name),run.id)
+    on conflict do nothing;
+  select id into strict n from pipeline.module_comparison_cases where provider_id=x.provider_id and module='entry' and subject_key=x.id::text and evidence_id=art.id and entry_run_id=run.id;
+  return n;
+end $fn$;
+revoke all on function public.svc_entry_matrix_compare_case_v1(uuid) from public,anon,authenticated;
+grant execute on function public.svc_entry_matrix_compare_case_v1(uuid) to service_role;
 
 -- A reviewed passage belongs to exactly one headed section of the returned page.
 create function security.engine_entry_passage_v1(doc jsonb, heading text, quote text) returns text
@@ -273,7 +304,8 @@ begin
         or lower(item->>'qualification_name') is distinct from lower(c.expected->>'qualification_name') then continue; end if;
       -- A neighbouring country's generic grade is insufficient. Require the returned excerpt or its explicit heading to contain the complete reviewed heading.
       heading:=c.expected->>'curriculum_heading';
-      if item->>'curriculum_heading' is distinct from heading and position(lower(heading) in lower(coalesce(item->>'quote','')))=0 then continue; end if;
+      if item->>'curriculum_heading' is distinct from heading and
+         (item->>'qualification_name' is distinct from heading or not security.engine_entry_column_v1(item->>'quote',heading,item->>'min_grade')) then continue; end if;
       choices:=choices||jsonb_build_array(item||jsonb_build_object('curriculum_heading',heading,'edition',coalesce(item->'edition',o#>'{result,edition}'),'intake_year',coalesce(item->'intake_year',o#>'{result,intake_year}')));
     end loop;
   elsif c.module='scholarships' then
@@ -369,11 +401,11 @@ begin
   sig:=encode(sha256(convert_to(m.mapping::text,'UTF8')),'hex');
   if j.state<>'done' or coalesce(j.reader_build,'') !~ '^[0-9a-f]{12}$' or not exists(select from jsonb_array_elements(manifest.mappings) mp
       where mp->>'provider_id'=p_provider::text and mp->>'mapping_version'=p_version::text and mp->>'mapping_sha256'=sig)
-     or not (j.route=replace(reg.reader_route,'-','_') or (p_module='english' and j.route='page_text_v1')) then
+     or not (j.route=replace(reg.reader_route,'-','_') or (p_module in ('english','entry') and j.route='page_text_v1')) then
     return jsonb_build_object('passed',false,'reason','Completed job on the declared mapping and route required'); end if;
   -- Each distinct current case is in the denominator, including a missing job item. No cherry-picked subset of one mapping qualifies the module.
   for c in select distinct on (subject_key,evidence_id) * from pipeline.module_comparison_cases where provider_id=p_provider and module=p_module
-     order by subject_key,evidence_id,receipt_id desc loop
+     order by subject_key,evidence_id,id desc loop
     total:=total+1;
     select raw.output into output from pipeline.reader_job_item_results raw join pipeline.reader_job_items it using(job_id,evidence_id,route)
       join pipeline.evidence_artifacts e on e.id=raw.evidence_id and e.content_hash=raw.evidence_sha256
@@ -384,7 +416,7 @@ begin
     verdict:=security.engine_module_comparison_v1(reg.compare_kind,c.expected,observed);
     attempted:=attempted+(verdict->>'verdict' in ('agree','disagree'))::integer;
     agree:=agree+(verdict->>'verdict'='agree')::integer;
-    details:=details||jsonb_build_object('case_id',c.id,'evidence',c.evidence_id,'receipt',c.receipt_id,'observed',observed,'comparison',verdict);
+    details:=details||jsonb_build_object('case_id',c.id,'evidence',c.evidence_id,'receipt',c.receipt_id,'entry_run',c.entry_run_id,'observed',observed,'comparison',verdict);
   end loop;
   minimum:=ceil(security.pipeline_num_v1('mapping.compare_min_cases',2))::int;
   coverage:=attempted::numeric/nullif(total,0); agreement:=agree::numeric/nullif(attempted,0);
@@ -444,7 +476,7 @@ $guard$||substring(a from gate_start for gate_end-gate_start)||E'  end if;\n'||s
   execute a;
 end $integrate$;
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array['security.mapping_module_field_v1(text)',
+select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array['security.engine_entry_column_v1(text,text,text)','public.svc_entry_matrix_compare_case_v1(uuid)','security.mapping_module_field_v1(text)',
 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)','security.mapping_module_activate_service_v1(uuid,text,integer,text)',
 'security.engine_entry_passage_v1(jsonb,text,text)','security.engine_english_policy_observation_v1(text,text,text)','security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
 'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)']) s;
@@ -526,3 +558,18 @@ begin
     raise exception 'Neighbouring programme inherited the Arts line'; end if;
   if security.engine_module_observation_v1(c,jsonb_set(spec,'{entry,policy_rules,0,course_ids}','[]'),f.output,'page_text_v1') is not null then raise exception 'Unbound course received the policy'; end if;
 end $course_policy$;
+
+do $matrix$
+declare x catalogue.provider_entry_matrix; c pipeline.module_comparison_cases; n bigint; raw jsonb; obs jsonb;
+begin
+  select x0.* into strict x from catalogue.provider_entry_matrix x0 join pipeline.entry_matrix_runs r on r.id=x0.run_id and r.content_hash=x0.content_hash and r.state='done' and r.rows_admitted>0
+    join pipeline.evidence_artifacts a on a.id=x0.evidence_id and a.content_hash=x0.content_hash and a.storage_path is not null
+    where x0.status='active' and x0.country_code is not null and x0.qualification_name='GaoKao' and security.engine_entry_column_v1(x0.quote,x0.qualification_name,x0.min_grade) limit 1;
+  n:=public.svc_entry_matrix_compare_case_v1(x.id);
+  select * into strict c from pipeline.module_comparison_cases where id=n;
+  raw:=jsonb_build_object('proven',true,'result',jsonb_build_object('rows',jsonb_build_array(to_jsonb(x))));
+  obs:=security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1');
+  if security.engine_module_comparison_v1('matrix_compare',c.expected,obs)->>'verdict' is distinct from 'agree' then raise exception 'Stored matrix column failed'; end if;
+  raw:=jsonb_set(raw,'{result,rows,0,min_grade}','"neighbouring grade"');
+  if security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1') is not null then raise exception 'Misaligned table value accepted'; end if;
+end $matrix$;

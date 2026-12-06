@@ -76,3 +76,18 @@ begin
     raise exception 'Neighbouring programme inherited the Arts line'; end if;
   if security.engine_module_observation_v1(c,jsonb_set(spec,'{entry,policy_rules,0,course_ids}','[]'),f.output,'page_text_v1') is not null then raise exception 'Unbound course received the policy'; end if;
 end $course_policy$;
+
+do $matrix$
+declare x catalogue.provider_entry_matrix; c pipeline.module_comparison_cases; n bigint; raw jsonb; obs jsonb;
+begin
+  select x0.* into strict x from catalogue.provider_entry_matrix x0 join pipeline.entry_matrix_runs r on r.id=x0.run_id and r.content_hash=x0.content_hash and r.state='done' and r.rows_admitted>0
+    join pipeline.evidence_artifacts a on a.id=x0.evidence_id and a.content_hash=x0.content_hash and a.storage_path is not null
+    where x0.status='active' and x0.country_code is not null and x0.qualification_name='GaoKao' and security.engine_entry_column_v1(x0.quote,x0.qualification_name,x0.min_grade) limit 1;
+  n:=public.svc_entry_matrix_compare_case_v1(x.id);
+  select * into strict c from pipeline.module_comparison_cases where id=n;
+  raw:=jsonb_build_object('proven',true,'result',jsonb_build_object('rows',jsonb_build_array(to_jsonb(x))));
+  obs:=security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1');
+  if security.engine_module_comparison_v1('matrix_compare',c.expected,obs)->>'verdict' is distinct from 'agree' then raise exception 'Stored matrix column failed'; end if;
+  raw:=jsonb_set(raw,'{result,rows,0,min_grade}','"neighbouring grade"');
+  if security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1') is not null then raise exception 'Misaligned table value accepted'; end if;
+end $matrix$;
