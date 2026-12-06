@@ -8,6 +8,7 @@ declare
   v_hash text:=encode(sha256(convert_to(v_key,'UTF8')),'hex');
   v_gap bigint;
   result jsonb;
+  proof jsonb;
 begin
   select c.id,c.provider_id,allowed.host into strict example
   from catalogue.courses c
@@ -27,8 +28,18 @@ begin
   v_gap:=security.engine_gap_open_v1('canary_drift','university',example.provider_id::text,example.provider_id,'fees',
     jsonb_build_object('evidence_id',v_evidence,'sha256',v_hash,'course_id',example.id),'s1694-fixture',v_key);
   result:=security.brain_stored_read_v1(v_gap);
-  if result->>'status' is distinct from 'verified' or result->>'reader_job_id' is distinct from v_job::text or result ? 'text'
-    then raise exception 's1694: valid proof missing or leaked content: %',result; end if;
+  if result->>'status' is distinct from 'verified' or result->>'reader_job_id' is distinct from v_job::text or result ? 'text' then
+    select jsonb_build_object('scope',g.provider_id=cp.provider_id,'binding',cp.status,'read',cp.read_status,
+      'owner',pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=g.provider_id,
+      'hash',e.content_hash=g.evidence->>'sha256','course',cp.course_id::text=g.evidence->>'course_id',
+      'host',lower(substring(e.source_url from '(?i)^https?://([a-z0-9.-]+)(?:/|[?#]|$)')),
+      'allowed',security.provider_hosts_v1(g.provider_id),'valid',e.valid_to is null or e.valid_to>now(),
+      'text',exists(select from pipeline.reader_job_results j where j.job_id=v_job and j.evidence_sha256=e.content_hash and j.status='ok'))
+    into proof
+    from pipeline.gap_register g join pipeline.evidence_artifacts e on e.id=v_evidence
+    join pipeline.coverage_course_pages cp on cp.course_id=example.id where g.id=v_gap;
+    raise exception 's1694: valid proof missing or leaked content: %, predicates %',result,proof;
+  end if;
 
   update pipeline.gap_register set evidence=jsonb_set(evidence,'{sha256}',to_jsonb(repeat('9',64))) where id=v_gap;
   if security.brain_stored_read_v1(v_gap)->>'status' is distinct from 'no_verified_stored_read'
