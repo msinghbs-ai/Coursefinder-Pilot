@@ -66,6 +66,13 @@ Deno.serve(async (req) => {
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+      if (b.action === "provider_quote_health") {
+        const response = await fetch("https://studysearch-engine-pilot.techm.workers.dev/provider-quote-health", {signal:AbortSignal.timeout(10000)});
+        const health = response.ok ? await response.json() : null;
+        if (health?.version !== "provider-small-quotes-v1") return j({error:"PROVIDER_QUOTE_RUNTIME_UNAVAILABLE"},503);
+        const receipt = await c.rpc("svc_small_provider_runtime_v1", {p_version:health.version,p_ticket:b.ticket});
+        return j({ok:receipt.data === true,workerVersion:VERSION},receipt.data === true ? 200 : 409);
+      }
       if (b.action === "engine_pilot_plan" || b.action === "small_provider_quotes") {
         const quoteRead = b.action === "small_provider_quotes";
         const id = String(b.id || ""), ticket = String(b.ticket || ""), anon = Deno.env.get("SUPABASE_ANON_KEY");

@@ -79,6 +79,7 @@ export default {
     const u = new URL(req.url)
     const ledger = env.SPEND.get(env.SPEND.idFromName("daily"))
     if (req.method === "POST" && u.pathname === "/v1/engine-pilot") return pilotPlan(await req.json().catch(() => null), env, ledger)
+    if (req.method === "GET" && u.pathname === "/v1/provider-quote-health") return Response.json({ version: "provider-small-quotes-v1" });
     if (req.method === "POST" && u.pathname === "/v1/provider-quotes") return readProviderQuotes(await req.json().catch(() => null), env, ledger)
     if (req.method === "GET" && u.pathname === "/v1/spend") return ledger.fetch("https://ledger/get")
     if (req.method !== "POST" || u.pathname !== "/v1/chat") return j({ error: "NOT_FOUND" }, 404)

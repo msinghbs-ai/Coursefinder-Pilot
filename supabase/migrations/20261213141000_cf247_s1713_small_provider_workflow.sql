@@ -178,10 +178,12 @@ begin
  if p_kind='small_provider_website' then
    if site is not null and security.provider_page_host_v1(r.provider_id,site)='own' then return jsonb_build_object('status','done','n_unchanged',1,'no_step',true); end if;
    if to_regprocedure('security.website_discover_stage_v1(uuid,text,jsonb)') is null then
-     return jsonb_build_object('status','wait','reason','D67_WEBSITE_DISCOVERY_PENDING','no_step',true); end if;
+     return jsonb_build_object('status','done','n_held',1,'state',jsonb_build_object('website_hold','D67_WEBSITE_DISCOVERY_PENDING'),'no_step',true); end if;
    execute 'select security.website_discover_stage_v1($1,$2,$3)' using p_run,'website_discover'::text,p_config into ans;
    return ans;
  end if;
+ if p_kind='small_provider_map' and nullif(r.stage_state->>'website_hold','') is not null then
+   return jsonb_build_object('status','done','n_held',1,'reason',r.stage_state->>'website_hold','no_step',true); end if;
  if p_kind is distinct from 'small_provider_map' or site is null or security.provider_page_host_v1(r.provider_id,site) is distinct from 'own' then
    return jsonb_build_object('status','held','reason','OWNED_WEBSITE_REQUIRED','no_step',true); end if;
  if stream.map_id is null then
@@ -1431,7 +1433,7 @@ begin
        and (e.overall_score is not null or e.score_grade is not null)) then 'EXISTING_ACTIVE_VALUE'
       when d.class_key='entry_policy' and exists(select from catalogue.course_entry_requirements e where e.course_id=c.id and e.status='active') then 'EXISTING_ACTIVE_VALUE'
       when security.layer4_entity_or_parent_blocked('course',c.id,'operational') then 'LAYER4_OPERATIONAL_HOLD'
-      when inv.pages is null then 'PROVIDER_PAGE_NOT_IDENTIFIED'
+      when inv.pages is null then coalesce(u.stage_state->>'website_hold','PROVIDER_PAGE_NOT_IDENTIFIED')
       when inv.copies=0 then 'NO_VERIFIED_COPY'
       when d.class_key='fee_schedule' then 'CODE_KEYED_EDITION_FEE_NOT_ADMITTED'
       when d.class_key='intake_calendar' then coalesce(u.stage_state#>>'{intake_decision,reason}','NO_APPLICABLE_APPROVED_CALENDAR_DATE')
@@ -1460,7 +1462,7 @@ create table pipeline.small_provider_runtime (
 );
 alter table pipeline.small_provider_runtime enable row level security;
 revoke all on pipeline.small_provider_runtime from public,anon,authenticated,service_role;
-insert into pipeline.small_provider_runtime(version) values('ondemand-crawl-v1.7.0');
+insert into pipeline.small_provider_runtime(version) values('ondemand-crawl-v1.7.0'),('provider-small-quotes-v1');
 
 create function public.svc_small_provider_runtime_v1(p_version text,p_ticket uuid) returns boolean
 language plpgsql security definer set search_path='' as $fn$
@@ -1475,13 +1477,17 @@ create function security.small_provider_runtime_ready_v1() returns boolean
 language plpgsql security definer set search_path='' as $fn$
 declare runtime pipeline.small_provider_runtime;
 begin
- select * into strict runtime from pipeline.small_provider_runtime where version='ondemand-crawl-v1.7.0' for update;
- if runtime.confirmed_at is not null then return true; end if;
- if runtime.sent_at is null or runtime.sent_at<=now()-make_interval(mins=>greatest(1,security.pipeline_num_v1('workflow.lease_minutes',10)::int)) then
-    update pipeline.small_provider_runtime set pending=gen_random_uuid(),sent_at=now() where version=runtime.version returning * into runtime;
-    perform pipeline.svc_pilot_submit_nonce('ondemand-crawl',jsonb_build_object('action','provider_health','ticket',runtime.pending));
- end if;
- return false;
+ for runtime in select * from pipeline.small_provider_runtime where confirmed_at is null order by version for update loop
+   if runtime.sent_at is null or runtime.sent_at<=now()-make_interval(mins=>greatest(1,security.pipeline_num_v1('workflow.lease_minutes',10)::int)) then
+     update pipeline.small_provider_runtime set pending=gen_random_uuid(),sent_at=now() where version=runtime.version returning * into runtime;
+     if runtime.version='ondemand-crawl-v1.7.0' then
+       perform pipeline.svc_pilot_submit_nonce('ondemand-crawl',jsonb_build_object('action','provider_health','ticket',runtime.pending));
+     elsif runtime.version='provider-small-quotes-v1' then
+       perform pipeline.svc_pilot_submit_nonce('ondemand-reader-callback',jsonb_build_object('action','provider_quote_health','ticket',runtime.pending));
+     end if;
+   end if;
+ end loop;
+ return not exists(select from pipeline.small_provider_runtime where confirmed_at is null);
 end $fn$;
 revoke all on function security.small_provider_runtime_ready_v1() from public,anon,authenticated,service_role;
 
@@ -1501,3 +1507,42 @@ from pipeline.rollup_targets where target_code='workflow-dispatch';
 insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
 values('small-provider-start','Platform upkeep',20,'Australian small-provider workflow',
  'Ranks Australian non-university providers by active course count, checks deployed worker readiness and fills the configured number of parallel provider slots.',6,true,null);
+
+insert into pipeline.release_records(release,migration_version,functions)
+select 's1713','20261213141000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+ 'public.small_provider_gateway_claim_v1(uuid,uuid)',
+ 'public.svc_ondemand_crawl_page_v1(text,text,text,text)',
+ 'public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text)',
+ 'public.svc_small_provider_quote_answer_v1(uuid,jsonb)',
+ 'public.svc_small_provider_runtime_v1(text,uuid)',
+ 'public.svc_small_provider_structure_record_v1(uuid,uuid,text,jsonb,text)',
+ 'security.ondemand_page_capture_v2(uuid,text,text,text,text,text)',
+ 'security.small_provider_admit_stage_v1(uuid,text,jsonb)',
+ 'security.small_provider_budget_room_v1(numeric,numeric)',
+ 'security.small_provider_calendar_submit_v1(uuid)',
+ 'security.small_provider_collect_v1(uuid,text,jsonb)',
+ 'security.small_provider_eligible_v1(uuid)',
+ 'security.small_provider_english_apply_v1(uuid)',
+ 'security.small_provider_english_candidates_v1(uuid)',
+ 'security.small_provider_entry_submit_v1(uuid)',
+ 'security.small_provider_evidence_owned_v1(uuid,pipeline.evidence_artifacts)',
+ 'security.small_provider_fee_apply_v1(uuid)',
+ 'security.small_provider_fee_rows_v1(uuid)',
+ 'security.small_provider_fetch_v1(uuid,text,jsonb)',
+ 'security.small_provider_intakes_v1(uuid)',
+ 'security.small_provider_matrix_receipts_v1(uuid)',
+ 'security.small_provider_pages_v1(uuid)',
+ 'security.small_provider_policy_facts_v1(uuid,uuid,uuid,text,text)',
+ 'security.small_provider_printed_date_v1(text,date)',
+ 'security.small_provider_publish_stage_v1(uuid,text,jsonb)',
+ 'security.small_provider_quote_dispatch_v1(uuid)',
+ 'security.small_provider_quote_source_v1(pipeline.small_provider_quote_reads)',
+ 'security.small_provider_read_stage_v1(uuid,text,jsonb)',
+ 'security.small_provider_receipt_showing_v1(bigint)',
+ 'security.small_provider_report_stage_v1(uuid,text,jsonb)',
+ 'security.small_provider_runtime_ready_v1()',
+ 'security.small_provider_signed_text_v1(uuid,uuid,text)',
+ 'security.small_provider_site_v1(uuid,text,jsonb)',
+ 'security.small_provider_start_v1()',
+ 'security.small_provider_structure_dispatch_v1(uuid,uuid,int)',
+ 'security.small_provider_validate_v1(uuid,text,jsonb)']) f;

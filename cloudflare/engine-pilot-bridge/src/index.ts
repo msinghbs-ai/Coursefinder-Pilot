@@ -3,6 +3,9 @@ const claimUrl = 'https://fxcwkweaxjtknorudmwp.supabase.co/rest/v1/rpc/engine_pi
 type Env = { MODEL_GATEWAY: { fetch: (url: string, init: RequestInit) => Promise<Response> } }
 export async function bridge(req: Request, env: Env, readClaim = fetch) {
   const path = new URL(req.url).pathname
+  if (req.method === 'GET' && path === '/provider-quote-health') {
+    return env.MODEL_GATEWAY.fetch('https://model-gateway/v1/provider-quote-health', {method:'GET'});
+  }
   const quoteRead = path === '/provider-quotes'
   if (req.method !== 'POST' || (path !== '/plan' && !quoteRead)) return new Response(null, { status: 404 })
   const key = req.headers.get('apikey') || ''
