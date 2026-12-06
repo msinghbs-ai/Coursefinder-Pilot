@@ -190,5 +190,5 @@ values('brain-streams','Platform upkeep',27,'Record AU Streams coverage',
   'Captures hourly AU course field coverage and denominators for each registered provider type.',6,true,null);
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1699','20261213139000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
+select 's1699','20261213135250',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
 from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()','security.brain_small_provider_readback_v1(uuid,bigint[])']) f;

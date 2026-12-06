@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const sql = fs.readFileSync('supabase/migrations/20261213139000_cf247_s1699_brain_streams_contracts.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261213135250_cf247_s1699_brain_streams_contracts.sql', 'utf8')
 
 test('captures per-type active AU coverage at the course denominator', () => {
   expect(sql).toContain("country.iso_alpha2='AU'")
