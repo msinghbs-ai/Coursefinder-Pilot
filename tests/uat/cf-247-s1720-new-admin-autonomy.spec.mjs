@@ -1,4 +1,4 @@
-// Guards: D68, amended D70 (COORD-275 and COORD-278), COORD-291, COORD-310, s1699, s1697 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
+// Guards: D68, amended D70 (COORD-275 and COORD-278), COORD-291, COORD-310, s1699, s1697, s1731 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
 import { expect, test } from '@playwright/test'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
@@ -86,11 +86,13 @@ test('Home reads engine activity and opens exceptions by Sydney day', async ({ p
   await expect(page.getByRole('button', { name: 'Record a decision' })).toHaveCount(0)
 })
 
-test('a Curator opens Home without reading Brain data and cannot open Exceptions', async ({ page }) => {
+test('a Curator opens Home without reading Brain data and cannot open protected Autonomy screens', async ({ page }) => {
   const calls = await signIn(page, 3)
   await page.goto(base)
   await expect(page.getByText('Autonomy figures are available to Platform Admins.')).toBeVisible()
   await page.goto(`${base}/#/exceptions`)
+  await expect(page.getByRole('alert')).toHaveText('This screen needs a higher role than yours.')
+  await page.goto(`${base}/#/university-funnel`)
   await expect(page.getByRole('alert')).toHaveText('This screen needs a higher role than yours.')
   expect(calls.filter(name => name.startsWith('admin_brain_'))).toEqual([])
 })
@@ -99,12 +101,38 @@ test('each live screen uses its own read and missing Onboarding has a plain stat
   await signIn(page)
   for (const [path, value] of [
     ['roadblocks', 'Needs a person'], ['playbooks', 'Step 1 → 2'], ['learning', 'Retry with source'], ['digest', 'Hourly reports'],
-    ['onboarding', 'Not available yet'],
+    ['onboarding', 'Not available yet'], ['university-funnel', 'Not available yet'],
   ]) {
     await page.goto(`${base}/#/${path}`)
     await expect(page.getByText(value, { exact: true })).toBeVisible()
     if (path === 'playbooks') await expect(page.getByRole('button', { name: /^Review switch/ })).toHaveCount(0)
   }
+})
+
+test('University funnel filters the signed D74 results and displays holds separately', async ({ page }) => {
+  await signIn(page, 6, { ...reads, admin_brain_overview_v1: { ...sampleOver, d74_funnel: [
+    { provider_id: '00000000-0000-0000-0000-000000000021', provider: 'Example University', field: 'intakes',
+      pages_stored: 12, pages_read: 10, rows_ok: 4, admitted: 3, already_filled: 2, d57_valid: 1,
+      held_by_reason: { OFFICIAL_COURSE_BINDING_MISSING: 6 } },
+    { provider_id: '00000000-0000-0000-0000-000000000022', provider: 'Second University', field: 'english',
+      pages_stored: 2, pages_read: 2, rows_ok: 0, admitted: 0, already_filled: 1, d57_valid: 0, held_by_reason: {} },
+  ] } })
+  await page.goto(`${base}/#/university-funnel`)
+  await expect(page.getByRole('heading', { name: 'University funnel' })).toBeVisible()
+  const results = page.getByRole('region', { name: 'D74 results' })
+  const intake = results.getByRole('row', { name: /Example University/ })
+  await expect(intake.getByRole('cell')).toHaveText([
+    'Example University', 'Intakes', '12', '10', '4', '3', '2', '1', 'Official course binding missing · 6',
+  ])
+  await expect(results.getByText('Refused runs by reason are not available yet.')).toBeVisible()
+  const search = results.getByRole('searchbox', { name: 'Find a university' })
+  await search.fill('second')
+  await expect(intake).toHaveCount(0)
+  await expect(results.getByRole('row', { name: /Second University/ }).getByRole('cell')).toHaveText([
+    'Second University', 'English', '2', '2', '0', '0', '1', '0', 'None recorded',
+  ])
+  await search.fill('unknown university')
+  await expect(results.getByText('No university matches.')).toBeVisible()
 })
 
 test('Playbooks refreshes the steps and the weekly review together', async ({ page }) => {

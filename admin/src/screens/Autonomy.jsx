@@ -230,6 +230,45 @@ function byOpeningDay(items) {
   return [...groups.entries()]
 }
 
+const universityFunnelColumns = [
+  ['University', row => row.provider],
+  ['Field', row => words(row.field)],
+  ['Pages stored', row => count(row.pages_stored)],
+  ['Pages read', row => count(row.pages_read)],
+  ['Rows verified', row => count(row.rows_ok)],
+  ['Admitted', row => count(row.admitted)],
+  ['Already filled', row => count(row.already_filled)],
+  ['D57 checks passed', row => count(row.d57_valid)],
+  ['Held by reason', row => {
+    if (row.held_by_reason == null) return unavailable
+    const reasons = Object.entries(row.held_by_reason)
+    if (!reasons.length) return 'None recorded'
+    return <ul>{reasons.map(([reason, total]) => <li key={reason}>
+      {words(reason.toLowerCase())} · {count(total)}
+    </li>)}</ul>
+  }],
+]
+
+export function UniversityFunnel({ screen }) {
+  const read = useRpc(screen.reads[0])
+  const [search, setSearch] = useState('')
+  const funnel = read.data?.d74_funnel
+  const query = search.trim().toLocaleLowerCase('en-AU')
+  const matches = Array.isArray(funnel) ? funnel.filter(row => row.provider?.toLocaleLowerCase('en-AU').includes(query)) : null
+  return <BrainScreen screen={screen} read={read}>
+    {read.data && !matches && <Empty>{unavailable}</Empty>}
+    {matches && <section className="card stack" aria-labelledby="university-funnel-results">
+      <h2 id="university-funnel-results">D74 results</h2>
+      <p className="muted small">Universities and fields appear once D74 records a decision.</p>
+      <label>Find a university<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
+      <Rows columns={universityFunnelColumns}
+        empty={funnel.length ? 'No university matches.' : 'No D74 results recorded.'}
+        rows={matches.map(row => ({ key: `${row.provider_id}:${row.field}`, item: row }))}/>
+      <p className="notice" role="status">Refused runs by reason are not available yet.</p>
+    </section>}
+  </BrainScreen>
+}
+
 export function Exceptions({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const controls = useControlState()
