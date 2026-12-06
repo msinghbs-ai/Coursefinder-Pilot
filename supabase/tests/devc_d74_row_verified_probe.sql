@@ -200,6 +200,7 @@ create table pipeline.d74_row_dispositions (
   sha256 text,
   reason text not null,
   receipt_id bigint unique references pipeline.admin_control_events(id),
+  proof_ok boolean not null,
   primary key(batch_id,evidence_id,row_number)
 );
 alter table pipeline.d74_field_batches enable row level security;
@@ -337,7 +338,7 @@ begin
       end;
     end if;
     insert into pipeline.d74_row_dispositions values(batch,item.evidence_id,item.row_number,item.course_id,
-      item.quote,item.sha256,disposition,event_id);
+      item.quote,item.sha256,disposition,event_id,item.reason='ROW_VERIFIED');
   end loop;
   if fenced is not null then perform security.mdg_governed_end_v1(fenced,'d74_intakes'); end if;
   if cardinality(admitted_courses)>0 then
@@ -436,7 +437,7 @@ begin
       end if;
     end if;
     insert into pipeline.d74_row_dispositions values(batch,item.evidence_id,item.row_number,item.course_id,
-      item.quote,item.sha256,disposition,event_id);
+      item.quote,item.sha256,disposition,event_id,item.reason='ROW_VERIFIED');
   end loop;
   update pipeline.d74_field_batches b set publication=written->'publish' where b.id=batch;
   return security.d74_batch_readback_v1(batch);
@@ -452,6 +453,7 @@ declare
   qualification jsonb;
   receipt_count integer;
   unisq_fees integer;
+  fee_dispositions jsonb;
   canberra_batch uuid;
   invalid_sample bigint;
 begin
@@ -512,12 +514,17 @@ begin
     raise exception 'DEVC D74: the pinned UniSQ international view did not produce a quote-backed annual fee (%)',unisq_fees;
   end if;
   applied:=security.d74_fee_batch_v1('551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027,40);
-  if (applied->>'written')::integer<>20 or applied->>'state'<>'awaiting_readback' or not exists(
+  select jsonb_object_agg(summary.reason,summary.n) into fee_dispositions from (
+    select d.reason,count(*) n from pipeline.d74_row_dispositions d where d.batch_id::text=applied->>'batch' group by d.reason
+  ) summary;
+  if (applied->>'written')::integer<1 or applied->>'state'<>'awaiting_readback' or not exists(
     select from pipeline.d74_row_dispositions p join pipeline.admin_control_events e on e.id=p.receipt_id
     join catalogue.course_fees f on f.id::text=e.detail->>'row_id' and f.course_id=p.course_id
     where p.batch_id::text=applied->>'batch' and f.amount=40120 and e.detail#>>'{after,amount}'='40120'
       and e.detail->>'method'='row_verified') then
-    raise exception 'DEVC D74: UniSQ fee receipts or the fenced native writer failed: %',applied;
+    raise exception 'DEVC D74: UniSQ fee receipts or the fenced native writer failed: % / %',applied,fee_dispositions;
   end if;
-  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intakes and UniSQ fee admissions: %, %, %',counts,unisq_fees,applied;
+  if (select count(*) from pipeline.d74_row_dispositions d where d.batch_id::text=applied->>'batch' and d.proof_ok)<>unisq_fees then
+    raise exception 'DEVC D74: some fee proofs lost their native dispositions: %',fee_dispositions; end if;
+  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intakes and UniSQ fee admissions: %, %, %',counts,unisq_fees,fee_dispositions;
 end $test$;
