@@ -195,3 +195,4 @@ Head 20261213076000 (075000 and 076000 live); results 72fdc7e7, finish 8da15c2c,
 - 09:23 AEDT s1675 renumbered to 20261213108000 (COORD-215): Pilot #1994 head 563e1f1; admin record admin-records/admin-record-s1675-renumber.patch (md5 7df88d7a); replaces the unapplied s1675-rebase patch.
 - 10:07 AEDT s1678 Carleton cookie capture and API source (COORD-216): Pilot #1998; admin record admin-records/admin-record-s1678.patch (md5 4e2cd14e).
 - 10:42 AEDT D61/D62 engine design v0.1 (COORD-222, -223): admin-records/admin-d61-design.patch (md5 fc8c2a39), adds admin docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md.
+- 11:14 AEDT HANDOVER BUILD posted (BUILD-20261206-1114). Engine design v0.2 (D63 as E3b): admin-records/admin-d63-design-v0.2.patch (md5 21728fab).

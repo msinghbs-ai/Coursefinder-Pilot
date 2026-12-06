@@ -1,0 +1,89 @@
+From 8a16b16ea40c03f2240ed0c6d8eb2139e9ce83b5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 11:14:51 +1100
+Subject: [PATCH] D61/D62/D63 engine design v0.2: D63 as E3b; answers recorded
+ (S2-Build; COORD-224, -226)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDnyTt3fNDatruyZPMc
+---
+ .../2026-12-06-D61-D62-ENGINE-DESIGN.md       | 44 ++++++++++++++++---
+ 1 file changed, 38 insertions(+), 6 deletions(-)
+
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index 21f6c1b..b6f97fd 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -1,7 +1,7 @@
+-# Engine once, everything else is configuration: D61 and D62 design (v0.1)
++# Engine once, everything else is configuration: D61, D62 and D63 design (v0.2)
+ 
+ S2-Build, 6 Dec 2026, 10:42 AEDT (database clock). In answer to COORD-20261206-222 (D61) and COORD-20261206-223 (D62), after COORD-20261206-220 (university run part 2).
+-Status: **design for review. No migration is written yet.**
++Status: **v0.1 recorded (admin #1652). v0.2 (11:14 AEDT, database clock) adds D63 (COORD-20261206-224) as E3b and records the answers in COORD-20261206-226.** E1 is in build.
+ 
+ ## 1. What the Platform Admin asked for
+ 
+@@ -109,10 +109,41 @@ New kinds (for example `requalify`, §5) are engine releases. Everything per uni
+ - Resilient: stalls found by the platform against stalls found by a chat (target: none by chat).
+ - Self-improving: rules promoted per week, recipe reuse rate, and the share of holds closed by rules.
+ 
++## 4.4 D63: the self-piloting engine (E3b, on the same tables)
++
++When no existing configuration or reader solves a gap, the engine runs a pilot of its own.
++
++- **Gap register:** `pipeline.gap_register` (gap kind, scope, field or module, evidence, opened_by, state open | planned | approved | piloting | adopted | rejected | closed). Rows come from:
++  - coverage gaps (a field missing for a university or country);
++  - holds above 5% with no rule (`lessons-hold`);
++  - `pipeline.counsellor_feedback` and the inbox data-gap kinds;
++  - a new country or source class;
++  - drift-canary failures;
++  - reconciler give-ups.
++- **Stage kind `ai_plan`:**
++  - A pinned model goes through the gateway. Page text is fenced (`fenceUntrusted`), and the request sets `data_collection: deny` (s811).
++  - It works over the stored evidence and a small sample, and writes one plan into `pipeline.ai_improvement_proposals` (with `ai_proposal_events`).
++  - The plan holds: the need (spec version, rule, source, or a new engine kind), the steps, the estimated AI and Firecrawl cost, the time, the expected gain, the evaluation set and the acceptance criteria.
++  - The planning call is capped by a setting (`engine_pilot.plan_cost_cap_usd`).
++- **Approval as a job:**
++  - `pipeline.admin_job_kinds` gains `engine_pilot_approval`, one item in the existing approvals inbox showing the cost and time. The Platform Admin approves, adjusts or rejects it.
++  - Nothing runs or spends before approval, except the capped planning call.
++- **Sandbox run:**
++  - An approved plan starts a run with `university_runs.sandbox = true`: the same dispatcher and stage kinds, but `admit` and `publish` write nothing to the catalogue.
++  - It qualifies against the plan's acceptance criteria.
++- **Adoption:**
++  - A passing plan's output is spec or rule rows (a mapping version, a rule, a source), switched on through the D56 gate.
++  - Only a plan whose need is a new engine kind becomes a release request.
++- **Freshness and intelligence:**
++  - Cadence rows come from freshness rules: field windows, publishing windows, and the rollover runbook PA-017.
++  - Intelligence templates (new sources, changed pages, new courses, regulator changes) feed the gap register.
++- **Measures (DEVC):** gaps opened and closed by engine pilots; days from gap to plan to adoption; estimated against actual cost.
++
+ ## 5. How the held items fit
+ 
+ - **D60 (s1674) reader build**: C83, C79, FIB-028 and FIB-037 stay container code. They are engine fixes, and their settings arrive through job settings, not code. The requalify-and-switch job becomes the `requalify` stage kind in a `reader.build` template.
+ - **English compare (C80)**: the `band_compare` kind. **Entry module (C76)**: a `module_registry` row using `matrix_compare`.
++- **Scholarship component and edition compare** (S4-SCH, ACU v3 draft): a compare kind in E4, beside `band_compare` (ENG, 14 drafts waiting) and `matrix_compare` (AER).
+ 
+ ## 6. Build order
+ 
+@@ -125,12 +156,13 @@ Engine release E1, rehearsed on Monash run ded2c7b7 (fees and intakes v7):
+ Then:
+ - **E2**: dead-man rows, recovery rules, the reconciler, release records and the verifier.
+ - **E3**: rule candidates, golden pages, fingerprints.
++- **E3b (D63)**: gap register, `ai_plan`, `engine_pilot_approval`, sandbox runs, adoption, freshness cadence and intelligence templates.
+ - **E4**: compare kinds for english and entry, the requalify kind (D60), and moving the country chain onto `country.onboard`.
+ 
+ Cron stays at 21 active jobs: every new job is a rollup target.
+ 
+-## 7. Questions for COORD and the Platform Admin
++## 7. Answers (COORD-20261206-226, 10:48 AEDT)
+ 
+-1. Generalise `university_runs` (proposed) or add a new `workflow_runs` table? Generalising keeps tonight's Monash run and steps as they are.
+-2. Default cadence for a university run: 7 days? Default open-run cap: 3 per country?
+-3. Switch-off rule for `mdg-daily-cycle`: after two universities have run end to end through the engine (proposed), or on the Platform Admin's word?
++1. `university_runs` is generalised: one run table for every scope, no second table.
++2. Cadence 7 days and 3 open runs per country, both settings (G2) with a label, range, unit and `used_by`.
++3. `mdg-daily-cycle` retires automatically once two universities have run end to end and the reconciler is live: that change marks it `retiring` and switches it off (Decision 260).
+-- 
+2.43.0
+
