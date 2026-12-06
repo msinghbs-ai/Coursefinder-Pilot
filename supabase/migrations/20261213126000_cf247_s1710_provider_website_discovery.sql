@@ -97,7 +97,7 @@ revoke all on pipeline.website_discovery_signals from public,anon,authenticated,
 create function security.website_signal_decision_v1(p_attempt uuid,p_weights jsonb,p_threshold numeric) returns jsonb
 language sql stable set search_path='' as $fn$
  with signals as (
-   select s.host,s.signal,count(distinct s.authority) as authorities
+   select s.host,s.signal,least(count(distinct s.authority),count(distinct s.evidence_id)) as authorities
    from pipeline.website_discovery_signals s where s.attempt_id=p_attempt group by s.host,s.signal
  ), scored as (
    select host,
@@ -106,7 +106,7 @@ language sql stable set search_path='' as $fn$
      bool_or(signal='directory') directory
    from signals group by host
  ), ranked as (
-   select sc.*, (select count(distinct s.authority) from pipeline.website_discovery_signals s where s.attempt_id=p_attempt and s.host=sc.host
+   select sc.*, (select least(count(distinct s.authority),count(distinct s.evidence_id)) from pipeline.website_discovery_signals s where s.attempt_id=p_attempt and s.host=sc.host
        and s.signal in ('name','contact','country_suffix','https_redirect','register_host')) sources
    from scored sc where not sc.directory
  ), candidates as (
