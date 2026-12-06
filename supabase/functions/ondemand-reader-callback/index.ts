@@ -148,23 +148,20 @@ Deno.serve(async (req) => {
           contexts.set(id, ctx.data);
         }
       }
+      const jobId = /^[a-f0-9-]{36}$/.test(String(b.job_id || "")) ? String(b.job_id) : crypto.randomUUID();
+      const { base, key, build } = await transport(jobId, "dispatch");
+      const callbackRoot = Deno.env.get("READER_CALLBACK_KEY");
+      if (build && !callbackRoot) return j({ error: "CALLBACK_NOT_CONFIGURED" }, 503);
+      const pin = /@([a-f0-9]{12})$/.exec(String(b.reader_version))?.[1];
+      if (build && pin && pin !== build) return j({ error: "BUILD_MISMATCH" }, 409);
       const openArgs = { p_route: String(b.route), p_items: (items || []).length, p_reader_version: String(b.reader_version),
         p_settings_sha256: settingsSha, p_requested_by: String(b.requested_by), p_reason: String(b.reason) };
-      const { data: g, error: ge } = /^[0-9a-f-]{36}$/.test(String(b.job_id || ""))
-        ? await c.rpc("svc_reader_job_open_v2", { p_job: String(b.job_id), ...openArgs })
-        : await c.rpc("svc_reader_job_open_v1", openArgs);
+      const { data: g, error: ge } = await c.rpc("svc_reader_job_open_v2", { p_job: jobId, ...openArgs });
       if (ge || g?.state !== "open") return j({ ok: false, refused: g?.refused || "GATE", workerVersion: VERSION }, 200);
       const signed = (items || []).filter((it: any) => urls.has(String(it.storage_path)))
         .map((it: any) => ({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, ...contexts.get(it.provider_id), url: urls.get(String(it.storage_path)) }));
       // s1643: an item that could not be signed is logged (finish records it as failed, receipt missing); never dropped silently
       if (unsigned.length) console.error(JSON.stringify({ at: "SIGN", job: g.job_id, unsigned: unsigned.length, evidence: unsigned.slice(0, 50) }));
-      const { base, key, build } = await transport(g.job_id, "dispatch");
-      const callbackRoot = Deno.env.get("READER_CALLBACK_KEY");
-      if (build && !callbackRoot) return j({ error: "CALLBACK_NOT_CONFIGURED" }, 503);
-      if (build) {
-        const pin = /@([a-f0-9]{12})$/.exec(b.reader_version)?.[1];
-        if (pin && pin !== build) return j({ error: "BUILD_MISMATCH" }, 409);
-      }
       const manifest = JSON.stringify({ ...(build ? { callback_key: await hmac(callbackRoot!, "D60 callback " + build + " " + g.job_id) } : {}), job_id: g.job_id, route: b.route, reader_version: build && !b.reader_version.endsWith("@" + build) ? b.reader_version + "@" + build : b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha,
         claim: claimOf(g.claim), items: signed });  // s1618 (C43): the job's claim, sent back with every callback
       if (!base || !key) return j({ ok: false, error: "NOT_CONFIGURED" }, 503);

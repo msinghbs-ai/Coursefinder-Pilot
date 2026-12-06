@@ -48,7 +48,8 @@ declare build text; label text;
 begin
   if p_action not in ('dispatch','restart','probe') or p_job is null then raise exception 'Unknown reader transport request'; end if;
   if p_action='dispatch' then
-    select reader_version into strict label from pipeline.reader_jobs where id=p_job;
+    select coalesce((select reader_version from pipeline.reader_submissions where job_id=p_job),
+                    (select reader_version from pipeline.reader_jobs where id=p_job)) into label;
     select t.candidate into build from pipeline.reader_build_trial_modules m join pipeline.reader_build_trials t on t.id=m.trial_id where m.job_id=p_job;
     if build is null then
       -- An ordinary explicit pin stays on its previously released pool. Unpinned jobs take the current intended build.
@@ -185,7 +186,7 @@ begin
     from pipeline.reader_build_trial_modules where trial_id=t.id and result->'passed' is distinct from 'true'::jsonb;
   if fails is null then
     -- Freeze the roster and baseline only for the final compare-and-switch transaction.
-    lock table pipeline.mapping_module_state,pipeline.uni_adapter_mapping_versions,pipeline.module_comparison_cases,
+    lock table pipeline.mapping_module_state,pipeline.uni_adapter_mapping_versions,pipeline.module_comparison_cases,pipeline.evidence_artifacts,
       catalogue.courses,catalogue.course_fees,catalogue.course_intakes in share mode nowait;
     perform 1 from pipeline.platform_toolset_settings where toolset_key='pipeline' and key='cycle.intended_reader_build' for update;
     select exists(select from (select provider_id,module,active_version from pipeline.mapping_module_state where active_version is not null) s

@@ -20,3 +20,22 @@ begin
     or security.reader_build_intended_v1() is distinct from prior then raise exception 'Failed candidate moved intended build: %',answer; end if;
   if not exists(select from pipeline.mapping_module_state m where (m.provider_id,m.module,m.active_version)=(s.provider_id,s.module,s.active_version)) then raise exception 'Prior activation was lost'; end if;
 end $cases$;
+
+-- A green result on an incomplete roster must never switch the build.
+do $roster$
+declare s record; t uuid; job uuid; prior jsonb; answer jsonb;
+begin
+  prior:=security.reader_build_intended_v1();
+  select m.*,v.mapping into strict s from pipeline.mapping_module_state m join pipeline.uni_adapter_mapping_versions v
+    on (v.provider_id,v.version)=(m.provider_id,m.active_version) where m.active_version is not null order by m.provider_id,m.module limit 1;
+  insert into pipeline.reader_build_trials(candidate,prior_build,year,reason,requested_by) values('0123456789ab',prior->>'build',2027,'Rolled back roster case','test fixture') returning id into t;
+  insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,sandbox,build,stage_seq,next_at)
+    values(s.provider_id,'on_demand','Rolled back D60 roster','reader.build',1,'source',t,true,'0123456789ab',1,now()) returning id into job;
+  update pipeline.reader_build_trials set run_id=job where id=t;
+  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline,result)
+    values(t,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(s.mapping::text,'UTF8')),'hex'),
+      security.reader_build_baseline_v1(s.provider_id,s.module,2027),'{"passed":true,"agreement":1,"coverage":1}');
+  answer:=security.reader_requalify_stage_v1(job,'requalify','{}');
+  if answer->>'status' is distinct from 'held' or answer->'detail' is distinct from '["Roster, evidence, thresholds or intended build changed"]'::jsonb
+    or security.reader_build_intended_v1() is distinct from prior then raise exception 'Stale roster switch: %',answer; end if;
+end $roster$;

@@ -352,7 +352,7 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
   const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
   const range = hasFee && feeRangeRefused(feeText, m, year)
   let fee: any = hasFee && intl && !range ? (() => { const f = readFee(feeText, m, year); return f ? { ...f, year } : null })() : null
-  const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(raw)?.[1] ?? /^#\s+(.+)$/m.exec(raw)?.[1]
+  const title = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(raw)?.[1] ?? (!/<(?:html|head|body|script)\b/i.test(raw) ? /^#[ \t]+(.+)$/m.exec(raw)?.[1] : undefined)
   const proof = { title: prepareText(title || ""), sites }
   const intakes = readIntakesV2(text, m, year, url, { title: proof.title })
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
