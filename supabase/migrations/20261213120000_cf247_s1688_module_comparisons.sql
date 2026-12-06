@@ -121,7 +121,7 @@ grant execute on function public.svc_module_compare_case_v1(uuid,text,uuid,bigin
 -- Re-read output only. The expected score, amount or grade never selects a winning observation.
 create function security.engine_module_observation_v1(c pipeline.module_comparison_cases,mapping jsonb,o jsonb,route text)
 returns jsonb language plpgsql stable set search_path='' as $fn$
-declare k jsonb; obs jsonb; item jsonb; candidate jsonb; choices jsonb:='[]'; contents text; heading text; line text; parts text[]; editions text[];
+declare obs jsonb; item jsonb; candidate jsonb; choices jsonb:='[]'; contents text; heading text; line text; parts text[]; editions text[];
         section boolean; money text; edition text; match_count int; v_course_id uuid; policy jsonb; rule jsonb; lvl jsonb; selector jsonb; score text;
         precedence int; chosen int; ambiguous boolean:=false; level_code text; title text; proof boolean; actual_rule text;
 begin
