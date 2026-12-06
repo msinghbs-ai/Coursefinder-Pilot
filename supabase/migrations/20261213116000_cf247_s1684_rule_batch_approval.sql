@@ -46,8 +46,8 @@ begin
     proposal := to_jsonb(candidate);
     identity_key := proposal - array['resolved_holds','hold_events','fix_events'];
     if job is null then
-      insert into pipeline.admin_jobs(kind,lane,state,title,reason)
-      values ('lesson_rule_approval','lessons','paused','Review repeated fixes','D62 threshold met. Waiting for a Platform Admin decision.')
+      insert into pipeline.admin_jobs(kind,lane,state,title,requested_by,reason)
+      values ('lesson_rule_approval','lessons','paused','Review repeated fixes',security.system_actor_id(),'D62 threshold met. Waiting for a Platform Admin decision.')
       returning id into job;
     end if;
     insert into pipeline.lesson_rule_decisions(candidate_key,candidate_digest,evidence,job_id)
