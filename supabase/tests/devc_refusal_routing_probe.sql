@@ -376,7 +376,7 @@ begin
   for stored_case in select q.* from pipeline.workflow_requalifications q where q.run_id in (intake_run,fee_run)
   loop
     outcome:=security.uni_adapter_mapping_qualify_v2(stored_case.provider_id,stored_case.draft_version,stored_case.job_id,
-      stored_case.result#>>'{hold_evidence,baseline}','DEVC rolled-back comparison evidence');
+      'DEVC rolled-back comparison evidence',stored_case.result#>>'{hold_evidence,baseline}');
     if not exists(select from jsonb_array_elements(outcome#>array['refusal_cases',stored_case.module]) c
       join pipeline.evidence_artifacts e on e.id::text=c->>'evidence_id' and e.content_hash=c->>'sha256'
       join catalogue.courses course on course.id::text=c->>'course_id' and course.provider_id=stored_case.provider_id
