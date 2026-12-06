@@ -1296,6 +1296,9 @@ begin
      end loop;
      exit when state_key='held';
    end loop;
+   if state_key='waiting' and bad='consumer_not_showing' then
+     perform security.small_provider_refresh_visible_v1(p_run,field.class_key);
+   end if;
    if state_key='waiting' and now()>=first_check+make_interval(mins=>security.pipeline_num_v1('provider.small_sync_wait_minutes',60)::int) then
      state_key:='held'; bad:='D57_READBACK_TIMEOUT_'||upper(bad);
    end if;
@@ -1317,6 +1320,34 @@ create table pipeline.small_provider_publications (
 alter table pipeline.small_provider_publications enable row level security;
 revoke all on pipeline.small_provider_publications from public,anon,authenticated,service_role;
 
+-- C70 requires a post-receipt revision when rebuilding a stored projection leaves
+-- its hash and timestamp unchanged. Refresh only a complete already-visible field
+-- batch whose other D57 checks passed. The next validation pass must verify it.
+create function security.small_provider_refresh_visible_v1(p_run uuid,p_class text) returns boolean
+language plpgsql security definer set search_path='' as $fn$
+declare ids bigint[]; v_courses uuid[]; module_name text; proof jsonb;
+begin
+ select array_agg(r.event_id order by r.event_id),array_agg(distinct r.course_id order by r.course_id),max(k.module)
+ into ids,v_courses,module_name from pipeline.small_provider_write_receipts r join pipeline.small_provider_page_classes k using(class_key)
+ join pipeline.university_runs u on u.id=r.run_id and u.template_key='provider.small' and not u.sandbox
+ join pipeline.small_provider_runs stream on stream.run_id=u.id and stream.provider_id=u.provider_id
+ left join catalogue.courses c on c.id=r.course_id and c.provider_id=u.provider_id and c.lifecycle_status='active'
+ left join search.course_documents d on d.course_id=c.id
+ left join lateral(select o.* from pipeline.pilot_write_outcomes o where o.receipt_event_id=r.event_id order by o.id desc limit 1) v on true
+ where r.run_id=p_run and r.class_key=p_class and security.small_provider_eligible_v1(u.provider_id)
+ having count(*)>0 and bool_and(coalesce(c.id is not null and d.publication_status='published' and (
+    v.state='valid' or (v.state='cannot_validate' and v.reason='consumer_not_showing' and v.checks->'stored_rebuilt'='false'::jsonb
+    and v.consumer->>'website'='showing' and v.consumer->>'zoho'='showing')),false))
+ and bool_and((security.small_provider_visible_value_v1(r.event_id)->>'class') is not distinct from 'showing');
+ if ids is null or exists(select from pipeline.small_provider_publications where run_id=p_run and class_key=p_class
+   and receipt_ids=ids and (result->>'acknowledged')::int=cardinality(v_courses)) then return false; end if;
+ if not pg_try_advisory_xact_lock(hashtext('cf247:search_course_documents_writer')) then return false; end if;
+ proof:=security.gdam_publish_v1(v_courses,'courses',module_name);
+ insert into pipeline.small_provider_publications values(p_run,p_class,ids,v_courses,proof,now())
+ on conflict(run_id,class_key) do update set receipt_ids=excluded.receipt_ids,courses=excluded.courses,result=excluded.result,at=excluded.at;
+ return (proof->>'acknowledged')::int=cardinality(v_courses);
+end $fn$;
+revoke all on function security.small_provider_refresh_visible_v1(uuid,text) from public,anon,authenticated,service_role;
 create function security.small_provider_publish_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare u pipeline.university_runs; grp record; part record; count_rows int:=0; all_ids bigint[]; result jsonb; previous pipeline.small_provider_publications;
@@ -1369,19 +1400,14 @@ create table pipeline.small_provider_consumer_results (
 alter table pipeline.small_provider_consumer_results enable row level security;
 revoke all on pipeline.small_provider_consumer_results from public,anon,authenticated,service_role;
 
-create function security.small_provider_receipt_showing_v1(p_event bigint) returns jsonb
+create function security.small_provider_visible_value_v1(p_event bigint) returns jsonb
 language plpgsql stable security definer set search_path='' as $fn$
 declare receipt pipeline.small_provider_write_receipts; u pipeline.university_runs; english record; web jsonb; zoho jsonb; w bool; z bool;
 begin
  select * into strict receipt from pipeline.small_provider_write_receipts where event_id=p_event;
  select * into strict u from pipeline.university_runs where id=receipt.run_id;
- if exists(select from pipeline.small_provider_field_validation f where f.run_id=receipt.run_id and f.class_key=receipt.class_key and f.state='held') then
-   return (select jsonb_build_object('class','not_showing','reason',f.reason) from pipeline.small_provider_field_validation f
-     where f.run_id=receipt.run_id and f.class_key=receipt.class_key); end if;
- if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
- or not exists(select from pipeline.small_provider_publications pub where pub.run_id=u.id and pub.class_key=receipt.class_key
-   and pub.receipt_ids @> array[p_event] and (pub.result->>'acknowledged')::int=cardinality(pub.courses))
- then return jsonb_build_object('class','not_showing','reason','VERIFIED_PUBLICATION_REQUIRED'); end if;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id) then
+   return jsonb_build_object('class','not_showing','reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
  if receipt.target_table='catalogue.provider_entry_matrix' then
    -- Matrix projection is specific to the applicant's country and study level.
    -- Require the target's own registered consumer read-back as the platform adds it.
@@ -1411,6 +1437,23 @@ begin
    and x->'min_overall_score'=to_jsonb(english.overall_score) and (x->>'min_band_score')::numeric is not distinct from english.band) into z;
  return jsonb_build_object('class',case when w and z then 'showing' else 'not_showing' end,'website',w,'zoho',z,
    'reason',case when w and z then null when not w and not z then 'NEITHER_CONSUMER' when not w then 'WEBSITE_MISSING' else 'ZOHO_MISSING' end);
+end $fn$;
+revoke all on function security.small_provider_visible_value_v1(bigint) from public,anon,authenticated,service_role;
+
+create function security.small_provider_receipt_showing_v1(p_event bigint) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare receipt pipeline.small_provider_write_receipts; u pipeline.university_runs;
+begin
+ select * into strict receipt from pipeline.small_provider_write_receipts where event_id=p_event;
+ select * into strict u from pipeline.university_runs where id=receipt.run_id;
+ if exists(select from pipeline.small_provider_field_validation f where f.run_id=receipt.run_id and f.class_key=receipt.class_key and f.state='held') then
+   return (select jsonb_build_object('class','not_showing','reason',f.reason) from pipeline.small_provider_field_validation f
+     where f.run_id=receipt.run_id and f.class_key=receipt.class_key); end if;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
+ or not exists(select from pipeline.small_provider_publications pub where pub.run_id=u.id and pub.class_key=receipt.class_key
+   and pub.receipt_ids @> array[p_event] and (pub.result->>'acknowledged')::int=cardinality(pub.courses))
+ then return jsonb_build_object('class','not_showing','reason','VERIFIED_PUBLICATION_REQUIRED'); end if;
+ return security.small_provider_visible_value_v1(p_event);
 end $fn$;
 revoke all on function security.small_provider_receipt_showing_v1(bigint) from public,anon,authenticated,service_role;
 create table pipeline.small_provider_course_dispositions (
@@ -1573,6 +1616,8 @@ select 's1713','20261213141000',jsonb_object_agg(f,md5(pg_get_functiondef(f::reg
  'security.small_provider_quote_source_v1(pipeline.small_provider_quote_reads)',
  'security.small_provider_read_stage_v1(uuid,text,jsonb)',
  'security.small_provider_receipt_showing_v1(bigint)',
+ 'security.small_provider_visible_value_v1(bigint)',
+ 'security.small_provider_refresh_visible_v1(uuid,text)',
  'security.small_provider_report_stage_v1(uuid,text,jsonb)',
  'security.small_provider_runtime_ready_v1()',
  'security.small_provider_signed_text_v1(uuid,uuid,text)',
