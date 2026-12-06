@@ -1,7 +1,7 @@
 // Guards: E4 and D56 qualify entry and scholarship modules using current reviewed evidence, distinct cases, printed grades, award components and editions. A Layer 4 hold survives qualification.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
-const sql = fs.readFileSync('supabase/migrations/20261213122000_cf247_s1700_entry_scholarship_comparisons.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261213122000_cf247_s1711_entry_scholarship_comparisons.sql', 'utf8')
 
 test('each course policy and matrix admission is grounded in its own section or column', () => {
   for (const marker of ['security.engine_entry_passage_v1', 'cardinality(array_positions(headers,credential))=1', 'grades[array_position(headers,credential)]',

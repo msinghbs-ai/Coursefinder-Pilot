@@ -1,4 +1,4 @@
--- CF-247 s1700. E4. Compare reviewed entry matrices and scholarship components on a fresh reader job.
+-- CF-247 s1711. E4. Compare reviewed entry matrices and scholarship components on a fresh reader job.
 -- Replaces: public.svc_module_compare_submit_v1(uuid,integer,text,text,text), security.engine_module_comparison_v1(text,jsonb,jsonb), security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text), security.engine_module_qualify_v1(uuid,integer,uuid,text,text), security.mapping_module_activate_service_v1(uuid,text,integer,text), security.mapping_module_field_v1(text), security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text).
 -- Retires: nothing.
 do $pre$
@@ -14,7 +14,7 @@ begin
    ('security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)','4e7abd37cb272fc2220610d20750fa34')
  ) p(signature,expected_md5) loop
   if md5(pg_get_functiondef(predecessor.signature::regprocedure)) is distinct from predecessor.expected_md5 then
-   raise exception 's1700 predecessor changed: %',predecessor.signature;
+   raise exception 's1711 predecessor changed: %',predecessor.signature;
   end if;
  end loop;
 end $pre$;
@@ -442,7 +442,7 @@ begin
 end $integrate$;
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1700','20261213122000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+select 's1711','20261213122000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
  'security.engine_module_comparison_v1(text,jsonb,jsonb)',
  'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)',
