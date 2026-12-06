@@ -11,7 +11,7 @@ end $pre$;
 create table pipeline.mapping_builds (
  gap_id bigint primary key references pipeline.brain_gap_progress(gap_id), provider_id uuid not null references catalogue.providers(id),
  edition integer not null, initial_version integer, saved_version integer, blocks jsonb not null default '{}',
- proofs jsonb not null default '{}', created_at timestamptz not null default now(), last_work_at timestamptz, text_jobs uuid[],
+ proofs jsonb not null default '{}', created_at timestamptz not null default now(), last_work_at timestamptz, text_jobs uuid[], field_job uuid references pipeline.reader_jobs(id),
  foreign key(provider_id,saved_version) references pipeline.uni_adapter_mapping_versions(provider_id,version)
 );
 comment on table pipeline.mapping_builds is 'D68 mapping build: draft components, evidence and the exact native version saved for one university gap.';
@@ -102,7 +102,11 @@ language sql stable security definer set search_path='' as $fn$
      or exists(select from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
        where r.evidence_id=e.id and r.route='page_text_v1' and r.status='ok' and i.fenced and r.evidence_sha256=e.content_hash
          and ((c.course_code~'^[0-9]{6}[A-Za-z0-9]$' and (r.output->>'text')~*('(^|[^a-z0-9])'||c.course_code||'([^a-z0-9]|$)'))
-           or (length(c.canonical_title)>12 and lower(split_part(r.output->>'title',' | ',1))=lower(c.canonical_title)))))
+           or (length(c.canonical_title)>12 and
+              (lower(split_part(r.output->>'title',' | ',1))=lower(c.canonical_title)
+              or exists(select from jsonb_array_elements(case when jsonb_typeof(r.output->'headings')='array' then r.output->'headings' else '[]' end) hd
+                where hd->>'level'='1' and lower(hd->>'text')=lower(c.canonical_title)))
+              and not exists(select from catalogue.courses c2 where c2.provider_id=c.provider_id and c2.id<>c.id and c2.lifecycle_status='active' and lower(c2.canonical_title)=lower(c.canonical_title))))))
  ) select distinct on(f.course_id) f.course_id,f.evidence_id,f.sha,f.url from candidates f
  where f.sha~'^[0-9a-f]{64}$' and exists(select from hosts,unnest(allowed) h where security.site_host_v1(f.url)=h or security.site_host_v1(f.url) like '%.'||h)
  order by f.course_id,f.captured_at desc nulls last,f.evidence_id;
@@ -148,6 +152,7 @@ begin
    order by f.course_id,(f.url~('(^|[^0-9])'||b.edition||'([^0-9]|$)')) desc,(f.match_by='code') desc,f.updated_at desc,f.id
    ) choices order by edition_match desc,code_match desc,id limit greatest(0,cap-used-remaining)
  loop
+   -- The signed direct-document reader cannot spend vendor credits. The native capture still requires its normal reservation.
    if not security.small_provider_budget_room_v1(call_cap,0) then exit; end if;
    ans:=security.ondemand_page_capture_v2(b.provider_id,planned.url,'mapping build '||p_gap,'mapping_build','direct_first',null);
    if ans ? 'crawl_id' then insert into pipeline.mapping_build_pages values(p_gap,planned.id,(ans->>'crawl_id')::uuid) on conflict do nothing; end if;
@@ -230,11 +235,16 @@ begin
     select t.*,c.course_code, t.body~*('(^|[^a-z0-9])'||c.course_code||'([^a-z0-9]|$)') printed_code
     from security.mapping_build_text_v1(p_gap) t join catalogue.courses c on c.id=t.course_id where c.course_code~'^[0-9]{6}[A-Za-z0-9]$'
     and t.body~*'international (student(s| tuition)? fees|tuition fees|student tuition|students.{0,42}(tuition|indicative fee|entry requirements))'
-   ) select count(*) filter(where printed_code),count(*) filter(where printed_code and url~*'([/?&=])(international|international-students)([/&#?]|$)'),
+   ) select count(*) filter(where printed_code),count(*) filter(where printed_code and url~*'([/?&=])(international|international-students|int)([/&#?]|$)'),
      coalesce(jsonb_agg(jsonb_build_object('course',course_id,'evidence_id',evidence_id,'sha256',sha,'code',course_code) order by course_id) filter(where printed_code),'[]')
    into n,checked,evidence from matched;
-   if n>=min_courses then fragments:=jsonb_build_object('page_view',jsonb_build_object('type',case when checked=n then 'intl_url' else 'none' end),
-     'identity',jsonb_build_object('rule','cricos_on_page'),'patterns',jsonb_build_object('cricos','\b([0-9]{6}[A-Za-z0-9])\b'));
+   if n>=min_courses then
+     fragments:=jsonb_build_object('page_view',jsonb_build_object('type',case when checked=n then 'intl_url' else 'none' end),
+       'identity',jsonb_build_object('rule','cricos_or_title'));
+     if (select count(distinct t.course_id) from security.mapping_build_text_v1(p_gap) t join catalogue.courses c on c.id=t.course_id
+         where c.course_code~'^[0-9]{6}[A-Za-z]$' and t.body~*('CRICOS[[:space:]]+(course[[:space:]]+)?code[:[:space:]]+'||c.course_code||'([^[:alnum:]]|$)'))>=min_courses then
+       fragments:=fragments||jsonb_build_object('identity',jsonb_build_object('rule','cricos_on_page'),'patterns',jsonb_build_object('cricos','CRICOS\s+(?:course\s+)?code[:\s]+([0-9]{6}[A-Za-z])\b'));
+     end if;
 
    end if;
  elsif p_action='mine_patterns' then
@@ -263,6 +273,37 @@ begin
      fragments:=security.mapping_fill_missing_v1(fragments,jsonb_build_object('patterns',jsonb_build_object('intakes',jsonb_build_array(jsonb_build_object('kind','dated','re',pattern)))));
      evidence:=evidence||candidate.proofs;
    end if;
+   -- Reuse course-bound English observations only when a single, literal IELTS passage and a unique catalogue title agree.
+   with samples as (
+     select t.*,c.canonical_title title,r.output#>>'{ielts,quote}' quote,r.output#>'{ielts,overall}' overall,
+       security.engine_english_policy_observation_v1(t.body,r.output#>>'{ielts,quote}','IELTS') observation
+     from security.mapping_build_text_v1(p_gap) t join catalogue.courses c on c.id=t.course_id and c.provider_id=b.provider_id
+     join pipeline.reader_job_item_results r on r.evidence_id=t.evidence_id and r.evidence_sha256=t.sha and r.route='fields_v1' and r.status='ok'
+     join pipeline.reader_job_items i on (i.job_id,i.evidence_id,i.route)=(r.job_id,r.evidence_id,r.route) and i.fenced
+     where r.output->'international_view'='true'::jsonb and nullif(r.output#>>'{ielts,quote}','') is not null
+      and strpos(t.body,r.output#>>'{ielts,quote}')>0
+      and not exists(select from catalogue.courses dup where dup.provider_id=c.provider_id and dup.lifecycle_status='active' and dup.id<>c.id and dup.canonical_title=c.canonical_title)
+   ), unambiguous as (
+    select course_id,title,evidence_id,sha,min(quote) quote,(jsonb_agg(observation)->0) observed from samples
+    where observation->'overall'=overall group by course_id,title,evidence_id,sha having count(distinct observation)=1
+   ) select jsonb_build_object('english',jsonb_build_object('evidence',jsonb_agg(jsonb_build_object('id',evidence_id,'sha256',sha) order by course_id),
+    'rules',jsonb_agg(jsonb_build_object('rule_id',course_id,'level',course_id,'precedence',1,
+      'match',jsonb_build_object('exact_titles',jsonb_build_array(title))) order by course_id),
+    'levels',jsonb_object_agg(course_id::text,jsonb_build_object('IELTS',observed,'quote',quote)))) into picked
+    from unambiguous having count(*)>=min_courses;
+   fragments:=security.mapping_fill_missing_v1(fragments,coalesce(picked,'{}'));
+   -- Entry tables use exact official source, edition, signed layout and column-proved comparison records.
+   select jsonb_build_object('entry',jsonb_build_object('route','entry_tables_v1','edition',b.edition,
+     'evidence',jsonb_agg(distinct jsonb_build_object('id',src.evidence_id,'sha256',src.content_hash,'url',src.url)))) into picked
+   from pipeline.entry_matrix_sources src join pipeline.evidence_artifacts e on e.id=src.evidence_id and e.content_hash=src.content_hash and e.source_url=src.url
+   join pipeline.current_module_comparison_cases c on c.provider_id=src.provider_id and c.module='entry'
+     and c.evidence_id=e.id and c.evidence_sha256=e.content_hash and c.expected->>'intake_year'=b.edition::text
+   where src.provider_id=b.provider_id and e.storage_path is not null and security.provider_page_host_v1(b.provider_id,src.url)='own'
+     and exists(select from pipeline.reader_job_item_results r join pipeline.reader_job_items i using(job_id,evidence_id,route)
+       where r.evidence_id=e.id and r.evidence_sha256=e.content_hash and r.route='entry_tables_v1' and r.status='ok' and i.fenced
+        and r.output->'proven'='true'::jsonb and r.output#>>'{result,intake_year}'=b.edition::text)
+   having count(distinct c.subject_key)>=min_courses;
+   fragments:=security.mapping_fill_missing_v1(fragments,coalesce(picked,'{}'));
  elsif p_action='calendar_lookup' then
    -- Preserve calendar scope and refuse conflicting dates for a printed period across approved sources.
    with decisions as (
@@ -286,6 +327,8 @@ begin
    select s.* into candidate from catalogue.provider_identifiers i join pipeline.fee_schedule_registrations s on s.provider_cricos=i.identifier
    where i.provider_id=b.provider_id and lower(i.scheme) like '%cricos%' and (i.valid_to is null or i.valid_to>=current_date)
    and s.fee_year=b.edition and s.state='active' and s.skip_vet and not s.capture_only and security.provider_page_host_v1(b.provider_id,s.url)='own'
+   and not exists(select from pipeline.fee_schedule_registrations other where other.provider_cricos=s.provider_cricos
+      and other.fee_year=s.fee_year and other.state='active' and not other.capture_only and other.skip_vet and other.url<>s.url)
    order by s.updated_at desc,s.schedule_key limit 1;
    if found then
      fragments:=jsonb_build_object('fee_schedule',jsonb_build_object('key','cricos','edition',b.edition,'url',candidate.url,'skip_vet',true,'registration',candidate.schedule_key));
@@ -310,7 +353,7 @@ begin
  perform pg_advisory_xact_lock(hashtext('uni_mapping:'||b.provider_id::text));
  select * into latest from pipeline.uni_adapter_mapping_versions where provider_id=b.provider_id and state<>'retired' order by version desc limit 1;
  proposed:=security.mapping_fill_missing_v1(coalesce(latest.mapping,'{}'),b.blocks);
- if proposed is distinct from coalesce(latest.mapping,'{}') then proposed:=jsonb_set(proposed,'{author}','"brain"'); end if;
+ if proposed is distinct from coalesce(latest.mapping,'{}') and not proposed ? 'author' then proposed:=jsonb_set(proposed,'{author}','"brain"'); end if;
  checks:=security.uni_adapter_mapping_check_v1(proposed);
  if b.blocks='{}' and latest.version is null then return jsonb_build_object('status','failed','reason','NO_PROVEN_BLOCK','proofs',b.proofs); end if;
  -- A partial draft is permitted by the native save API. The missing evidence remains visible and cannot qualify or activate it.
@@ -336,27 +379,32 @@ revoke all on pipeline.mapping_build_row_checks from public,anon,authenticated,s
 
 create function security.mapping_build_qualify_v1(p_gap bigint) returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare b pipeline.mapping_builds; v pipeline.uni_adapter_mapping_versions; ids uuid[]; response jsonb; job uuid; previous jsonb;
- module_key text; target text; results jsonb:='{}'; open_count int:=0; incomplete jsonb; submitted jsonb;
+ module_key text; target text; results jsonb:='{}'; open_count int:=0; refused_count int:=0; incomplete jsonb; submitted jsonb;
 begin
  select * into strict b from pipeline.mapping_builds where gap_id=p_gap for update;
  select * into strict v from pipeline.uni_adapter_mapping_versions where provider_id=b.provider_id and version=b.saved_version;
  if v.state='retired' then return jsonb_build_object('status','failed','reason','DRAFT_RETIRED'); end if;
  if nullif(v.mapping->>'url_pattern','') is null or coalesce(v.mapping#>>'{page_view,type}','not_found')='not_found' then
    return jsonb_build_object('status','failed','reason','COURSE_PATTERN_OR_INTERNATIONAL_VIEW_UNPROVEN'); end if;
- select coalesce(jsonb_object_agg(c.module,c.missing) filter(where not c.complete),'{}') into incomplete from security.mapping_structure_v1(b.provider_id) c;
- select m.job_id into job from pipeline.reader_job_manifests m where m.pilot_tag='module-qualification' and m.route='fields_v1'
+ if v.version is distinct from (select max(version) from pipeline.uni_adapter_mapping_versions where provider_id=b.provider_id and state<>'retired') then
+   return jsonb_build_object('status','failed','reason','DRAFT_SUPERSEDED','version',v.version); end if;
+ select m.job_id into job from pipeline.reader_job_manifests m where (b.field_job is null or m.job_id=b.field_job) and m.pilot_tag='module-qualification' and m.route='fields_v1'
    and m.mappings#>>'{0,provider_id}'=b.provider_id::text and m.mappings#>>'{0,mapping_version}'=b.saved_version::text
    and m.mappings#>>'{0,mapping_sha256}'=encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex') and m.fee_year=b.edition order by m.created_at desc limit 1;
  if job is null then
    select array_agg(evidence_id order by course_id) into ids from pipeline.mapping_build_sample where gap_id=p_gap and url~(v.mapping->>'url_pattern');
    if ids is null then return jsonb_build_object('status','failed','reason','NO_PINNED_COURSE_PAGES'); end if;
+   ids:=ids[1:greatest(1,security.pipeline_num_v1('cloudflare_reader.job_items_max',2000)::int)];
    submitted:=public.svc_ondemand_submit_v1(b.provider_id,'fields_v1',ids,'module-qualification',v.mapping,b.edition,'mapping auto-builder '||p_gap);
    if jsonb_typeof(submitted->'jobs') is distinct from 'array' or jsonb_array_length(submitted->'jobs')<>1 then
-      return jsonb_build_object('status','wait','reason','QUALIFICATION_DISPATCH_REFUSED','detail',submitted); end if;
+      raise exception 'Qualification dispatch did not produce one job: %',submitted; end if;
    job:=(submitted#>>'{jobs,0}')::uuid;
    perform security.workflow_requalify_pin_v1(job,b.provider_id,v.version,encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex'));
+   update pipeline.mapping_builds set field_job=job where gap_id=p_gap;
    return jsonb_build_object('status','wait','reason','QUALIFICATION_SUBMITTED','job',job);
  end if;
+ if exists(select from pipeline.reader_jobs j where j.id=job and (j.state in ('failed','refused','stopped') or (j.finished_at is not null and j.state<>'done'))) then
+   return jsonb_build_object('status','failed','reason','QUALIFICATION_READER_TERMINATED','job',job); end if;
  if not exists(select from pipeline.reader_jobs j where j.id=job and j.state='done') then
    return jsonb_build_object('status','wait','reason','QUALIFICATION_READER_PENDING','job',job); end if;
  foreach module_key in array array['fees','intakes','english'] loop
@@ -374,10 +422,13 @@ begin
    insert into pipeline.mapping_build_row_checks(gap_id,module,job_id,result) values(p_gap,module_key,job,response)
      on conflict(gap_id,module,job_id) do update set result=excluded.result,checked_at=now();
    results:=results||jsonb_build_object(module_key,response); if response->>'state'='stopped' then return jsonb_build_object('status','failed','reason','D74_BATCH_STOPPED','module',module_key,'receipt',response); end if;
-   if response->>'state' is distinct from 'done' or coalesce((response->>'valid')::integer,0)=0 then open_count:=open_count+1; end if;
+   if response->>'state'='done' and coalesce((response->>'valid')::integer,0)=0 then refused_count:=refused_count+1;
+   elsif response->>'state' is distinct from 'done' then open_count:=open_count+1; end if;
  end loop;
- return jsonb_build_object('status',case when open_count>0 then 'wait' when incomplete<>'{}' then 'failed' else 'solved' end,
-   'reason',case when open_count>0 then 'D74_ROW_CHECK_PENDING' when incomplete<>'{}' then 'MAPPING_BLOCKS_UNPROVEN' end,'version',v.version,
+ select coalesce(jsonb_object_agg(key,value) filter(where value->>'status'<>'complete'),'{}') into incomplete
+   from jsonb_each(security.mapping_completeness_v1(b.provider_id)->'modules');
+ return jsonb_build_object('status',case when open_count>0 then 'wait' when refused_count>0 or incomplete<>'{}' then 'failed' else 'solved' end,
+   'reason',case when open_count>0 then 'D74_ROW_CHECK_PENDING' when refused_count>0 then 'NO_VERIFIED_ROWS' when incomplete<>'{}' then 'MAPPING_BLOCKS_UNPROVEN' end,'version',v.version,
    'job',job,'row_checks',results,'missing',incomplete);
 end $fn$;
 revoke all on function security.mapping_build_qualify_v1(bigint) from public,anon,authenticated,service_role;
@@ -455,6 +506,16 @@ exception when invalid_regular_expression or invalid_parameter_value or invalid_
 end $fn$;
 revoke all on function security.mapping_completeness_v1(uuid) from public,anon,authenticated,service_role;
 
+create function public.admin_mapping_completeness_v1(p_provider uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+begin
+ if auth.uid() is null or coalesce(security.current_role_rank(),0)<6 then
+   raise exception 'Signed Platform Admin required' using errcode='42501'; end if;
+ return security.mapping_completeness_v1(p_provider);
+end $fn$;
+revoke all on function public.admin_mapping_completeness_v1(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.admin_mapping_completeness_v1(uuid) to authenticated;
+
 create function security.mapping_build_open_v1(p_provider uuid) returns bigint language plpgsql security definer set search_path='' as $fn$
 declare snapshot jsonb; signature text; gap bigint; flag bigint; yr int; last_source timestamptz; last_pilot int;
 begin
@@ -468,7 +529,10 @@ begin
  if not exists(select from jsonb_each(snapshot->'modules') m where m.value->>'status'<>'complete') then return null; end if;
  yr:=(snapshot->>'edition')::int;
  select max(version) into last_pilot from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and created_by is distinct from 'brain';
- select max(created_at) into last_source from pipeline.university_fetch_plans where provider_id=p_provider;
+ select greatest(
+   (select max(updated_at) from pipeline.university_fetch_plans where provider_id=p_provider),
+   (select max(greatest(approved_at,withdrawn_at)) from pipeline.calendar_qualify_decisions where provider_id=p_provider and edition_year=yr)
+ ) into last_source;
  signature:='mapping:'||yr||':'||coalesce(last_pilot,0)||':'||coalesce(extract(epoch from last_source)::text,'0');
  if exists(select from pipeline.gap_register where scope_kind='university' and scope_key=p_provider::text and module='mapping' and source_key=signature) then return null; end if;
  gap:=security.engine_gap_open_v1('d68_roadblock','university',p_provider::text,p_provider,'mapping',snapshot,'brain-detector',signature);
@@ -629,7 +693,7 @@ select 's1718','20261213144500',jsonb_object_agg(f,md5(pg_get_functiondef(f::reg
  'security.mapping_build_pages_v1(uuid)','security.mapping_build_fetch_v1(bigint)','security.mapping_build_text_v1(bigint)',
  'security.mapping_build_regex_literal_v1(text)','security.mapping_build_derive_v1(bigint,text)','security.mapping_build_save_v1(bigint)',
  'security.mapping_build_qualify_v1(bigint)','security.mapping_build_open_v1(uuid)','security.mapping_build_sweep_v1()',
- 'security.mapping_build_onboard_v1()','security.brain_governed_work_v1(integer)','security.ondemand_page_capture_v2(uuid,text,text,text,text,text)']) f;
+ 'security.mapping_build_onboard_v1()','public.admin_mapping_completeness_v1(uuid)','security.brain_governed_work_v1(integer)','security.ondemand_page_capture_v2(uuid,text,text,text,text,text)']) f;
 -- Transaction-only cases. All samples come from exact signed reader output, under its original course and provider.
 do $cases$
 declare original jsonb:='{"patterns":{"fee":"pilot-explicit","skip":[],"disabled":{}},"flag":false,"empty":null}';
@@ -680,6 +744,12 @@ begin
      select mapping into strict doc from pipeline.uni_adapter_mapping_versions where provider_id=pid and version=v and state='draft' and created_by='brain';
      if doc->>'url_pattern' is null or doc#>>'{page_view,type}' is null then raise exception 'ECU URL and international view unproved %',doc; end if;
      if (security.mapping_build_save_v1(g)->>'version')::int is distinct from v then raise exception 'duplicate saved version'; end if;
+     res:=security.mapping_build_qualify_v1(g);
+     if res->>'reason' is distinct from 'QUALIFICATION_SUBMITTED' or res->>'job' is null then raise exception 'ECU did not submit exact draft: %',res; end if;
+     if security.mapping_build_qualify_v1(g)->>'job' is distinct from res->>'job' then raise exception 'qualification retry scheduled another job'; end if;
+     if not exists(select from pipeline.reader_job_manifests m where m.job_id=(res->>'job')::uuid and m.items_count=3 and m.pilot_tag='module-qualification'
+       and m.mappings#>>'{0,mapping_version}'=v::text and m.mappings#>>'{0,mapping_sha256}'=encode(sha256(convert_to(doc::text,'UTF8')),'hex'))
+       then raise exception 'unbound qualification manifest'; end if;
    end if;
  end loop;
  select jsonb_agg(to_jsonb(x) order by x.provider_id,x.module) into active_after from pipeline.mapping_module_state x;
