@@ -123,6 +123,48 @@ language sql stable security definer set search_path='' as $fees$
 $fees$;
 revoke all on function security.d74_fee_proofs_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
 
+create function security.d74_english_proofs_v1(p_provider uuid,p_job uuid,p_year integer)
+returns table(evidence_id uuid,row_number bigint,course_id uuid,overall numeric,minimum_band numeric,
+  quote text,sha256 text,reason text)
+language sql stable security definer set search_path='' as $english$
+  with readings as (
+    select p.*,p.output#>>'{ielts,quote}' quote,
+      case when p.output#>>'{ielts,overall}' ~ '^[0-9]([.][05])?$' then (p.output#>>'{ielts,overall}')::numeric end overall,
+      case when p.output#>>'{ielts,lowest_band}' ~ '^[0-9]([.][05])?$' then (p.output#>>'{ielts,lowest_band}')::numeric end minimum_band
+    from security.d74_course_pages_v1(p_provider,p_job) p
+    where jsonb_typeof(p.output->'ielts')='object'
+  ), patterns as (
+    select r.*,replace(trim_scale(overall)::text,'.','[.]')
+      ||case when trunc(overall)=overall then '([.]0)?' else '' end overall_number,
+      replace(trim_scale(minimum_band)::text,'.','[.]')
+      ||case when trunc(minimum_band)=minimum_band then '([.]0)?' else '' end minimum_number
+    from readings r
+  )
+  select e.evidence_id,1::bigint,e.course_id,e.overall,e.minimum_band,e.quote,e.content_hash,
+    case
+      when e.storage_path is null or e.content_hash is null or e.evidence_sha256 is distinct from e.content_hash
+        then 'RETAINED_HASH_MISMATCH'
+      when e.bound is distinct from true then 'OFFICIAL_COURSE_BINDING_MISSING'
+      when e.output->'international_view' is distinct from 'true'::jsonb then 'INTERNATIONAL_VIEW_UNPROVED'
+      when e.source_url !~ ('/'||p_year||'([/?#]|$)') then 'REPORTING_YEAR_PAGE_UNPROVED'
+      when e.printed is null or not coalesce(security.gdam_printed_v1(e.printed,e.quote),false) then 'QUOTE_NOT_ON_PAGE'
+      when e.overall is null or e.overall not between 4 and 9 or e.minimum_band is null
+        or e.minimum_band not between 4 and e.overall then 'IELTS_BAND_OUT_OF_RANGE'
+      when not coalesce(e.quote ~* '\mIELTS\M' and e.quote !~* '\mgeneral training\M' and
+        e.quote ~* ('(overall[[:space:]]+(score[[:space:]]+)?(of[[:space:]]+)?'
+          ||e.overall_number||'(?![.0-9])|(^|[^.0-9])'||e.overall_number||'[[:space:]]+overall\M)'),false)
+        then 'IELTS_OVERALL_UNPROVED'
+      when not coalesce(e.quote ~* ('(no[[:space:]]+band([[:space:]]+score)?[[:space:]]+below[[:space:]]+'
+        ||e.minimum_number||'(?![.0-9])|minimum[[:space:]]+(score[[:space:]]+)?(of[[:space:]]+)?'
+        ||e.minimum_number||'[[:space:]]+in[[:space:]]+each)'),false) then 'IELTS_COMPONENT_MINIMUM_UNPROVED'
+      when exists(select from catalogue.course_english_requirements r where r.course_id=e.course_id and r.status='active')
+        then 'FIELD_ALREADY_FILLED'
+      else 'ROW_VERIFIED'
+    end
+  from patterns e order by e.evidence_id
+$english$;
+revoke all on function security.d74_english_proofs_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
+
 create function security.d74_batch_must_stop_v1(p_written integer,p_invalid integer) returns boolean
 language sql immutable set search_path='' as $threshold$
   select p_written>0 and p_invalid::bigint*100>p_written::bigint*2
@@ -526,5 +568,12 @@ begin
   end if;
   if (select count(*) from pipeline.d74_row_dispositions d where d.batch_id::text=applied->>'batch' and d.proof_ok)<>unisq_fees then
     raise exception 'DEVC D74: some fee proofs lost their native dispositions: %',fee_dispositions; end if;
+  if not exists(select from security.d74_english_proofs_v1(provider,job,2027) p
+    where p.evidence_id='822da5c1-cae9-426c-bab1-a2ffda4ded19'
+      and p.overall=7 and p.minimum_band=7 and p.reason='FIELD_ALREADY_FILLED')
+    or not exists(select from security.d74_english_proofs_v1(provider,job,2027) p
+    where p.evidence_id='49c8a7cd-7d88-4bae-ba6d-cfbc5a2ee4f0'
+      and p.reason='OFFICIAL_COURSE_BINDING_MISSING') then
+    raise exception 'DEVC D74: exact IELTS proof or existing requirement and link guards failed'; end if;
   raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intakes and UniSQ fee admissions: %, %, %',counts,unisq_fees,fee_dispositions;
 end $test$;
