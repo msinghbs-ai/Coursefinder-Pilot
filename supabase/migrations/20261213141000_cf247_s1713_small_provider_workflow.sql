@@ -558,6 +558,8 @@ language sql stable set search_path='' as $fn$
  join catalogue.courses c on c.provider_id=p.provider_id and c.lifecycle_status='active' and (not p.international or c.open_to_international is true)
  left join ref.study_levels l on l.id=c.study_level_id and l.status='active'
  where not security.layer4_entity_or_parent_blocked('course',c.id,'operational')
+ and not exists(select from pipeline.manual_locks ml where ((ml.entity='course' and ml.entity_id=c.id) or (ml.entity='provider' and ml.entity_id=c.provider_id))
+   and ml.field in ('english','english_requirements','all'))
  and (p.level is null or lower(btrim(p.level)) in (lower(l.name),replace(l.code,'_',' ')))
  ), unambiguous as (
  select course_id,test_id from scoped group by course_id,test_id having count(distinct jsonb_build_array(overall,components))=1
@@ -598,7 +600,7 @@ begin
         'field','english_requirement','table','catalogue.course_english_requirements','row_id',after_row.id,'course_id',candidate.course_id,'provider_id',run.provider_id,
         'source_id',src,'evidence',jsonb_build_object('id',candidate.evidence_id,'sha256',candidate.sha256,'url',candidate.source_url,'storage_path',candidate.storage_path),
         'scope_quote',candidate.scope_quote,'quote',candidate.quote,'reason','Explicit provider-wide or named-level minimum on the retained official source',
-        'before',null,'after',to_jsonb(after_row),'reversible',true,'reverse',jsonb_build_object('status','inactive'))) returning id into event;
+        'before',null,'after',to_jsonb(after_row),'reversible',true,'reverse',jsonb_build_object('status','withdrawn'))) returning id into event;
    insert into pipeline.small_provider_write_receipts(run_id,class_key,course_id,target_table,row_id,event_id)
      values(p_run,'english_policy',candidate.course_id,'catalogue.course_english_requirements',after_row.id,event);
    written:=written+1;
@@ -1102,3 +1104,51 @@ end $fn$;
 revoke all on function security.small_provider_publish_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_publish','publish','security.small_provider_publish_stage_v1(uuid,text,jsonb)'::regprocedure,'Publish an entire verified provider/field course batch and preserve its revision acknowledgement.');
+create table pipeline.small_provider_consumer_results (
+ event_id bigint primary key references pipeline.small_provider_write_receipts(event_id),
+ class text not null,reason text,detail jsonb not null,checked_at timestamptz not null default now()
+);
+alter table pipeline.small_provider_consumer_results enable row level security;
+revoke all on pipeline.small_provider_consumer_results from public,anon,authenticated,service_role;
+
+create function security.small_provider_receipt_showing_v1(p_event bigint) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare receipt pipeline.small_provider_write_receipts; u pipeline.university_runs; english record; web jsonb; zoho jsonb; w bool; z bool;
+begin
+ select * into strict receipt from pipeline.small_provider_write_receipts where event_id=p_event;
+ select * into strict u from pipeline.university_runs where id=receipt.run_id;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
+ or not exists(select from pipeline.small_provider_publications pub where pub.run_id=u.id and pub.class_key=receipt.class_key
+   and pub.receipt_ids @> array[p_event] and (pub.result->>'acknowledged')::int=cardinality(pub.courses))
+ then return jsonb_build_object('class','not_showing','reason','VERIFIED_PUBLICATION_REQUIRED'); end if;
+ if receipt.target_table='catalogue.provider_entry_matrix' then
+   -- Matrix projection is specific to the applicant's country and study level.
+   -- Require the target's own registered consumer read-back as the platform adds it.
+   declare target_fn regprocedure; answer jsonb; answer_sql text; begin
+     select to_regprocedure(t.readback_fn) into target_fn from pipeline.pilot_write_validator_targets t where t.table_name=receipt.target_table;
+     if target_fn is null then return jsonb_build_object('class','not_showing','reason','C74_CONSUMER_READBACK_UNAVAILABLE'); end if;
+     select format('select %I.%I($1)',n.nspname,p.proname) into strict answer_sql from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
+       where p.oid=target_fn and n.nspname='security' and p.proargtypes='2950'::oidvector and p.prorettype='jsonb'::regtype;
+     execute answer_sql into answer using receipt.row_id;
+     return answer;
+   end;
+ end if;
+ if not exists(select from catalogue.courses c where c.id=receipt.course_id and c.provider_id=u.provider_id and c.lifecycle_status='active') then
+   return jsonb_build_object('class','not_showing','reason','COURSE_NO_LONGER_IN_SCOPE'); end if;
+ if receipt.target_table='catalogue.course_fees' then return security.fee_readback_v2(receipt.row_id);
+ elsif receipt.target_table='catalogue.course_intakes' then return security.intake_readback_v1(receipt.row_id);
+ elsif receipt.target_table<>'catalogue.course_english_requirements' then return jsonb_build_object('class','not_showing','reason','UNKNOWN_TARGET'); end if;
+ select c.course_code,t.code,e.overall_score,(select min(v::numeric) from jsonb_each_text(e.component_scores) b(k,v) where v ~ '^[0-9]+([.][0-9]+)?$') band
+ into english from catalogue.course_english_requirements e join catalogue.courses c on c.id=e.course_id join ref.english_tests t on t.id=e.english_test_id
+ where e.id=receipt.row_id and c.id=receipt.course_id and e.status='active';
+ if not found or english.course_code is null then return jsonb_build_object('class','not_showing','reason','ACTIVE_ROW_OR_COURSE_CODE_MISSING'); end if;
+ web:=public.website_v3_course(english.course_code);
+ zoho:=public.zoho_v3_course(english.course_code);
+ select exists(select from jsonb_array_elements(coalesce(web#>'{item,english_requirements}','[]')) x where x->>'test_code'=english.code
+   and x->'min_overall_score'=to_jsonb(english.overall_score) and (x->>'min_band_score')::numeric is not distinct from english.band) into w;
+ select exists(select from jsonb_array_elements(coalesce(zoho#>'{item,english_requirements}','[]')) x where x->>'test_code'=english.code
+   and x->'min_overall_score'=to_jsonb(english.overall_score) and (x->>'min_band_score')::numeric is not distinct from english.band) into z;
+ return jsonb_build_object('class',case when w and z then 'showing' else 'not_showing' end,'website',w,'zoho',z,
+   'reason',case when w and z then null when not w and not z then 'NEITHER_CONSUMER' when not w then 'WEBSITE_MISSING' else 'ZOHO_MISSING' end);
+end $fn$;
+revoke all on function security.small_provider_receipt_showing_v1(bigint) from public,anon,authenticated,service_role;
