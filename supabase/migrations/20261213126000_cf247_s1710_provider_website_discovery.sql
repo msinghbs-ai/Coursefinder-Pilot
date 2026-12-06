@@ -30,7 +30,14 @@ CREATE OR REPLACE FUNCTION security.ondemand_crawl_start_v1(p_provider uuid, p_r
  SET search_path TO ''
 AS $function$
 declare v pipeline.uni_adapter_mapping_versions%rowtype; v_id uuid := gen_random_uuid(); v_n int; v_limit int; v_paths text[]; v_req jsonb; v_res jsonb; v_root text; v_why text;
-        v_open_via text := case when p_via in ('claude_session', 'admin_screen', 'fi', 'aer', 'desc', 's1') then p_via else 'claude_session' end;  v_root := security.provider_crawl_root_v1(p_provider);
+        v_open_via text := case when p_via in ('claude_session', 'admin_screen', 'fi', 'aer', 'desc', 's1') then p_via else 'claude_session' end;  -- D24: the request table allows these two
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
+    raise exception 'Platform Admin or the service required' using errcode = '42501';
+  end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'INVALID_INPUT: a reason is required' using errcode = '22023'; end if;
+  select * into v from pipeline.uni_adapter_mapping_versions x where x.provider_id = p_provider and x.state in ('qualified', 'active') order by x.version desc limit 1;
+  v_root := security.provider_crawl_root_v1(p_provider);
   if v.provider_id is null and v_root is not null then
     return security.ondemand_discovery_crawl_v1(p_provider, v_root, '{}'::text[], p_reason, p_via);
   end if;
