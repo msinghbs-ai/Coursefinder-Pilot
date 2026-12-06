@@ -167,10 +167,11 @@ begin
   if p_kind = 'plan' then
     a := security.university_run_plan_gate_v1(p_run);
     if coalesce((a->>'waiting')::boolean, false) then return jsonb_build_object('status', 'wait', 'reason', 'site map running', 'detail', a); end if;
-    if coalesce((a->'gate'->>'passed')::boolean, (a->>'passed')::boolean, false) then
-      return jsonb_build_object('status', 'done', 'n_in', a->'gate'->'linked', 'n_out', a->'gate'->'planned', 'detail', a);
+    -- the gate records its own plan step (no_step) and closes a run below the minimum
+    if coalesce((a->>'passed')::boolean, false) then
+      return jsonb_build_object('status', 'done', 'no_step', true, 'n_in', a->'linked_courses', 'n_out', a->'planned_courses', 'detail', a);
     end if;
-    return jsonb_build_object('status', 'held', 'reason', 'PLAN_GATE_BELOW', 'detail', a);
+    return jsonb_build_object('status', 'held', 'no_step', true, 'reason', 'PLAN_GATE_BELOW', 'detail', a);
   elsif p_kind = 'fetch' then
     -- settle the captures already started
     for q in select f.id, c.state, c.refused, c.pages_stored, p.evidence_id, p.sha256, f.last_sha256 from pipeline.university_fetch_plans f
@@ -271,7 +272,8 @@ begin
     a := jsonb_build_object('status', 'held', 'reason', 'STAGE_ERROR: ' || left(sqlerrm, 300));
   end;
   v_step := case s.stage_kind when 'report' then 'publish' else s.stage_kind end;  -- university_run_steps names seven steps; the report is kept on the run
-  if a->>'status' in ('done', 'held') or coalesce((a->>'n_in')::int, 0) + coalesce((a->>'n_out')::int, 0) + coalesce((a->>'n_held')::int, 0) > 0 then
+  if not coalesce((a->>'no_step')::boolean, false)
+     and (a->>'status' in ('done', 'held') or coalesce((a->>'n_in')::int, 0) + coalesce((a->>'n_out')::int, 0) + coalesce((a->>'n_held')::int, 0) > 0) then
     insert into pipeline.university_run_steps (run_id, step, module, n_in, n_out, n_unchanged, n_held, held_by_reason, credits, detail)
     values (p_run, v_step, null, coalesce((a->>'n_in')::int, 0), coalesce((a->>'n_out')::int, 0), coalesce((a->>'n_unchanged')::int, 0), coalesce((a->>'n_held')::int, 0),
             coalesce(a->'held_by_reason', '{}'::jsonb), coalesce((a->>'credits')::numeric, 0),
