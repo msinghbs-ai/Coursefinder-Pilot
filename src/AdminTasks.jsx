@@ -20,6 +20,7 @@ import{ScholarshipJourney}from'./ui-v1/ScholarshipJourneyView'
 import{Button,Badge,Loading,SectionTitle,EmptyRow,fmtDateTime,fmtNumber}from'./ui-kit'
 import{Running as BackgroundJobs}from'./Progress'
 import{plainError}from'./lib/errors'
+import LessonRuleBatch from './LessonRuleBatch'
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
@@ -140,14 +141,14 @@ export default function AdminTasks({rank=0,onError}){
           <td><button type="button" className="tm-link" onClick={()=>setOpen(open===j.id?'':j.id)}>{j.title}</button><br/><small className="sl-sub">{label(j.kind)}</small></td>
           <td><Badge tone={STATE_TONE[j.state]||'neutral'}>{j.state}</Badge>{j.cancel_requested&&j.state==='running'&&<small className="sl-sub"> cancelling…</small>}{j.pause_requested&&j.state==='running'&&<small className="sl-sub"> pausing…</small>}</td>
           <td className="tm-progress-cell"><Progress progress={taskProgress(j,pulse?.jobs?.[j.id])} state={j.state}/><small className="sl-sub" data-task-line>{taskLine(j,pulse?.jobs?.[j.id],Number(pulse?.per_lane||1))}</small>{j.state==='running'&&j.status&&<small className="sl-sub" data-task-status>{taskStatusLine(j.status)}</small>}<TaskBlocked st={j.status}/></td>
-          <td>{SCH_KINDS.has(j.kind)?<>{j.result?.phase_detail||'Starting'}{j.result?.new_scholarships?` · ${fmtNumber(j.result.new_scholarships)} new`:''}{j.result?.credits!=null?` · ${fmtNumber(j.result.credits)} credit(s)`:''}</>:j.kind==='qualify_adapters'?<>{fmtNumber(j.result?.passing||0)} with a passing field</>:<>{fmtNumber(j.result?.passing||0)} admitted</>}{Number(j.result?.errors||0)>0&&<>, <span className="tm-err">{fmtNumber(j.result.errors)} error(s)</span></>}{j.error&&<><br/><span className="tm-err">{j.error}</span></>}</td>
+          <td>{j.kind==='lesson_rule_approval'?<>{j.args?.candidates} candidates</>:SCH_KINDS.has(j.kind)?<>{j.result?.phase_detail||'Starting'}{j.result?.new_scholarships?` · ${fmtNumber(j.result.new_scholarships)} new`:''}{j.result?.credits!=null?` · ${fmtNumber(j.result.credits)} credit(s)`:''}</>:j.kind==='qualify_adapters'?<>{fmtNumber(j.result?.passing||0)} with a passing field</>:<>{fmtNumber(j.result?.passing||0)} admitted</>}{Number(j.result?.errors||0)>0&&<>, <span className="tm-err">{fmtNumber(j.result.errors)} error(s)</span></>}{j.error&&<><br/><span className="tm-err">{j.error}</span></>}</td>
           {/* v2.15.307: a task an enrichment plan started says so; automatic plans run as the Platform Admin who switched them on */}
           <td>{j.args?.plan_mode?<><span data-task-plan={j.args.plan_mode}>{j.args.plan_mode==='auto'?'Enrichment plan (automatic)':'Enrichment plan (Run now)'}</span><br/><small className="sl-sub">{j.args.plan_mode==='auto'?'runs as ':'by '}{j.requested_by_name}</small></>:j.requested_by_name}</td>
           <td>{fmtDateTime(j.finished_at||j.started_at||j.created_at)}</td>
           <td className="tm-actions">
             {['queued','running'].includes(j.state)&&(kinds[j.kind]?kinds[j.kind].can_pause:!SCH_KINDS.has(j.kind))&&<Button compact disabled={busy||j.pause_requested} onClick={()=>act('pause',{id:j.id},`Pause "${j.title}" at the next provider?`)}><Pause size={13}/> Pause</Button>}
-            {j.state==='paused'&&<Button compact disabled={busy} onClick={()=>act('resume',{id:j.id},`Resume "${j.title}"?`)}><Play size={13}/> Resume</Button>}
-            {['queued','running','paused'].includes(j.state)&&<Button compact disabled={busy||j.cancel_requested} onClick={()=>act('cancel',{id:j.id},`Cancel "${j.title}"? Work done so far is kept.`)}><Square size={13}/> Cancel</Button>}
+            {j.state==='paused'&&j.kind!=='lesson_rule_approval'&&<Button compact disabled={busy} onClick={()=>act('resume',{id:j.id},`Resume "${j.title}"?`)}><Play size={13}/> Resume</Button>}
+            {j.kind!=='lesson_rule_approval'&&['queued','running','paused'].includes(j.state)&&<Button compact disabled={busy||j.cancel_requested} onClick={()=>act('cancel',{id:j.id},`Cancel "${j.title}"? Work done so far is kept.`)}><Square size={13}/> Cancel</Button>}
           </td>
         </tr>)}
       </tbody></table></div>
@@ -163,7 +164,7 @@ export default function AdminTasks({rank=0,onError}){
     <p className="sd-desc" data-task-running-link>The jobs by stage of the journey: <a className="cf-link" href="#layer-2-discovery">Layer 2/3 Build &amp; enrich › Operations</a>.</p>
     {job&&<section className="m-panel" data-task-detail={job.id}>
       <SectionTitle icon={ListChecks} title={job.title} subtitle={`${label(job.kind)} · ${job.state} · started by ${job.requested_by_name||''} · reason: ${job.reason}`} action={<Button compact onClick={()=>setOpen('')}>Close</Button>}/>
-      <TaskResult job={job} onAdmit={job.kind==='qualify_adapters'&&job.state==='done'&&canAdmit?()=>startAdmit(job):null}/>
+       {job.kind==='lesson_rule_approval' ? (rank>=6 && <LessonRuleBatch key={job.id} job={job} onDone={()=>load(job.id)}/>) : <TaskResult job={job} onAdmit={job.kind==='qualify_adapters'&&job.state==='done'&&canAdmit?()=>startAdmit(job):null}/>}
     </section>}
   </div>
 }
