@@ -50,11 +50,11 @@ revoke all on function security.brain_small_provider_c74_receipt_v1(uuid,bigint)
 
 -- The registration and hook below are rehearsed together. They alter the validator fingerprint.
 insert into pipeline.pilot_write_validator_targets(table_name,id_column,kind,compare_keys,consumer_scope,
-  lock_entity,lock_entity_column,lock_fields,receipt_requires,note)
+  lock_entity,lock_entity_column,lock_fields,note)
 values('catalogue.provider_entry_matrix','id','value',
   array['provider_id','course_id','matrix_kind','study_level_id','country_id','qualification_name','min_grade',
     'min_value','grade_scale','benchmark_band','conditions','audience','intake_year','status','quote','source_id','evidence_id','run_id'],
-  'none','provider','provider_id',array['entry_matrix','entry_requirements','all'],array['item','matrix_run','provider_id','batch'],
+  'none','provider','provider_id',array['entry_matrix','entry_requirements','all'],
   'C74 provider-minimum matrix values require exact native, provider and retained-copy proof. Consumer publication is a provider-field stage.');
 
 do $register$
