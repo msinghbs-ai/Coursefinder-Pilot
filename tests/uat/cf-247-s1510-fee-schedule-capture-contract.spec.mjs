@@ -5,7 +5,7 @@ import fs from 'node:fs'
 
 const W = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 const SQL = fs.readFileSync('supabase/migrations/20261210111000_cf247_s1510_fee_schedule_capture.sql', 'utf8')
-const cap = W.slice(W.indexOf('if (mode === "capture") {'), W.indexOf('if (mode === "dry_run" || mode === "apply") {'))
+const cap = W.slice(W.indexOf('if (mode === "capture") {'), W.indexOf('if (mode === "dry_run" || mode === "apply"', W.indexOf('if (mode === "capture") {')))
 
 test('s1510: capture reads once, respects robots.txt, never spends and never writes fees', () => {
   expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.([7-9]|[1-9][0-9])";/)  // v0.9.7 or later (s1602: v0.9.8)

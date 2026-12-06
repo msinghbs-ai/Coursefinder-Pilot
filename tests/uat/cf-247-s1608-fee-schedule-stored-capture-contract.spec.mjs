@@ -51,8 +51,9 @@ test('the existing parser reads those rows unchanged: the annual amount, the fir
 
 test('the capture is used only when the site refuses the direct read, before the paid route, and only after its address and sha-256 are checked', () => {
   const at = (s) => E.indexOf(s)
-  expect(at('if (rr.ok) b = new Uint8Array')).toBeLessThan(at('else if (t(body.storage_path) && [401, 403, 406, 429].includes(rr.status))'))
-  expect(at('else if (t(body.storage_path) && [401, 403, 406, 429].includes(rr.status))')).toBeLessThan(at('svc_coverage_firecrawl'))
+  expect(at('if (rr?.ok) b = new Uint8Array')).toBeGreaterThan(-1)
+  expect(at('if (rr?.ok) b = new Uint8Array')).toBeLessThan(at('else if (registerSource || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status)))'))
+  expect(at('else if (registerSource || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status)))')).toBeLessThan(at('svc_coverage_firecrawl'))
   expect(E).toContain('c.rpc("svc_fee_schedule_stored_capture_v1", { p_storage_path: t(body.storage_path), p_url: sc.url })')
   expect(E).toContain('if (want !== await hex(stored) && want !== await hex(b)) throw Error("stored capture differs from its recorded sha-256; nothing read")')
   expect(E).toContain('via = "stored_capture"')
