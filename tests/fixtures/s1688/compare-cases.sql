@@ -38,3 +38,20 @@ begin
   if security.engine_module_comparison_v1('component_compare',c.expected,c.expected-'hold')->>'verdict' is distinct from 'disagree' then
     raise exception 'Missing hold proof qualified a held amount'; end if;
 end $hold$;
+
+-- Use an admitted research-course receipt, the matching mapping and the independently stored policy page.
+do $english$
+declare f record; c pipeline.module_comparison_cases; answer jsonb; case_id bigint; m jsonb;
+begin
+  select v.provider_id,v.mapping,event.id receipt,raw.evidence_id,raw.output into strict f from pipeline.uni_adapter_mapping_versions v
+    join catalogue.providers p on p.id=v.provider_id and p.canonical_name='Charles Sturt University'
+    join pipeline.admin_control_events event on event.detail->>'policy_rule'='CSU-HDR' and event.detail->>'contract'='pilot_write_v1'
+    join pipeline.reader_job_results raw on raw.evidence_id=(event.detail#>>'{evidence,id}')::uuid and raw.evidence_sha256=event.detail#>>'{evidence,sha256}' and raw.route='page_text_v1' and raw.status='ok'
+    where v.mapping ? 'english' order by v.version desc,event.id desc limit 1;
+  case_id:=public.svc_module_compare_case_v1(f.provider_id,'english',f.evidence_id,f.receipt,'{}');
+  select * into strict c from pipeline.module_comparison_cases where id=case_id;
+  answer:=security.engine_module_observation_v1(c,f.mapping,f.output,'page_text_v1');
+  if security.engine_module_comparison_v1('band_compare',c.expected,answer)->>'verdict' is distinct from 'agree' then raise exception 'Admitted HDR band failed independent source comparison: %',answer; end if;
+  m:=jsonb_set(f.mapping,'{english,levels,HDR,IELTS,overall}','8');
+  if security.engine_module_observation_v1(c,m,f.output,'page_text_v1') is not null then raise exception 'Unprinted configured band was accepted'; end if;
+end $english$;

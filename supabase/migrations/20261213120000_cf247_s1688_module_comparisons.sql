@@ -124,6 +124,43 @@ end $fn$;
 revoke all on function public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb) from public,anon,authenticated;
 grant execute on function public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb) to service_role;
 
+-- Read a reviewed quote from the new page output. The receipt may mark one omission with an ellipsis.
+-- The surrounding source must independently name the same test and print a complete, unambiguous numeric tuple.
+create function security.engine_english_policy_observation_v1(txt text,quoted text,test_code text) returns jsonb language plpgsql immutable set search_path='' as $fn$
+declare page text:=lower(regexp_replace(txt,'[[:space:]]+',' ','g')); parts text[]; start_at int; stop_at int;
+        snippet text; rest text; total text[]; floor text[]; band text; vals text[]; bands jsonb:='{}'; outrow jsonb; test_pattern text;
+begin
+  if nullif(btrim(quoted),'') is null or nullif(page,'') is null then return null; end if;
+  parts:=regexp_split_to_array(lower(btrim(regexp_replace(quoted,'[[:space:]]+',' ','g'))),'[ ]*([.]{3}|…)[ ]*');
+  if cardinality(parts) not between 1 and 2 or array_position(parts,'') is not null then return null; end if;
+  start_at:=strpos(page,parts[1]);
+  if start_at=0 or strpos(substr(page,start_at+length(parts[1])),parts[1])>0 then return null; end if;
+  snippet:=parts[1];
+  if cardinality(parts)=2 then
+    rest:=substr(page,start_at+length(parts[1]),1000); -- fixed: prevent a quoted omission joining distant sections of the page
+    stop_at:=strpos(rest,parts[2]);
+    if stop_at=0 or strpos(substr(rest,stop_at+length(parts[2])),parts[2])>0 then return null; end if;
+    snippet:=snippet||left(rest,stop_at-1+length(parts[2]));
+  end if;
+  test_pattern:=case test_code when 'IELTS' then 'ielts' when 'PTE' then 'pte|pearson test of english' when 'TOEFL_IBT' then 'toefl' end;
+  if test_pattern is null or snippet !~* test_pattern or
+    (test_code<>'IELTS' and snippet ~* 'ielts') or (test_code<>'PTE' and snippet ~* 'pte|pearson test of english') or
+    (test_code<>'TOEFL_IBT' and snippet ~* 'toefl') then return null; end if;
+  select array_agg(distinct m[1]) into total from regexp_matches(snippet,'(?:overall(?: score)?|total score)[ :]*(?:of )?([0-9]+(?:[.][0-9]+)?)','g') m;
+  if cardinality(total) is distinct from 1 then return null; end if;
+  outrow:=jsonb_build_object('test',test_code,'overall',total[1]::numeric);
+  select array_agg(distinct m[1]) into floor from regexp_matches(snippet,'(?:no (?:individual )?(?:score|band|component) (?:below|less than|lower than)|minimum(?: score)? in each (?:band|component)(?: of)?)[ :]+([0-9]+(?:[.][0-9]+)?)','g') m;
+  if cardinality(floor)>1 then return null; end if;
+  if cardinality(floor)=1 then outrow:=outrow||jsonb_build_object('min_each',floor[1]::numeric); end if;
+  foreach band in array array['listening','reading','speaking','writing'] loop
+    select array_agg(distinct m[1]) into vals from regexp_matches(snippet,band||'[ :]+([0-9]+(?:[.][0-9]+)?)','g') m;
+    if cardinality(vals)>1 then return null; end if;
+    if cardinality(vals)=1 then bands:=bands||jsonb_build_object(band,vals[1]::numeric); end if;
+  end loop;
+  return outrow||jsonb_build_object('bands',bands);
+end $fn$;
+revoke all on function security.engine_english_policy_observation_v1(text,text,text) from public,anon,authenticated,service_role;
+
 -- Re-read output only. The expected score, amount or grade never selects a winning observation.
 create function security.engine_module_observation_v1(c pipeline.module_comparison_cases,mapping jsonb,o jsonb,route text)
 returns jsonb language plpgsql stable set search_path='' as $fn$
@@ -162,11 +199,14 @@ begin
       if proof is null or chosen is not null then ambiguous:=true; exit; end if;
       chosen:=precedence; actual_rule:=rule->>'rule_id'; lvl:=policy->'levels'->(rule->>'level');
     end loop;
-    if ambiguous or actual_rule is distinct from c.expected->>'policy_rule' or lvl is null or nullif(lvl->>'quote','') is null
-      or position(lower(lvl->>'quote') in lower(o->>'text'))=0 then return null; end if;
+    if ambiguous or actual_rule is distinct from c.expected->>'policy_rule' or lvl is null then return null; end if;
     candidate:=lvl->(c.expected->>'test');
-    if jsonb_typeof(candidate)<>'object' then return null; end if;
-    return candidate||jsonb_build_object('test',c.expected->>'test');
+    if jsonb_typeof(candidate) is distinct from 'object' then return null; end if;
+    select event.detail->>'quote' into line from pipeline.admin_control_events event where event.id=c.receipt_id and event.detail->>'policy_rule'=actual_rule;
+    obs:=security.engine_english_policy_observation_v1(o->>'text',line,c.expected->>'test');
+    if obs is null then obs:=security.engine_english_policy_observation_v1(o->>'text',lvl->>'quote',c.expected->>'test'); end if;
+    if security.engine_module_comparison_v1('band_compare',candidate||jsonb_build_object('test',c.expected->>'test'),obs)->>'verdict' is distinct from 'agree' then return null; end if;
+    return obs;
   elsif c.module='entry' then
     if route<>'entry_tables_v1' or o->'proven' is distinct from 'true'::jsonb then return null; end if;
     for item in select value from jsonb_array_elements(coalesce(o#>'{result,rows}','[]')||coalesce(o#>'{result,qualification_rows}','[]')) loop
@@ -346,5 +386,5 @@ end $integrate$;
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array[
 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)','security.mapping_module_activate_service_v1(uuid,text,integer,text)',
-'security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
+'security.engine_english_policy_observation_v1(text,text,text)','security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
 'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)']) s;
