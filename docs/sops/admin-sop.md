@@ -1,4 +1,4 @@
-<!-- sop-export: id=admin-sop; version=2.94; reviewed-release=2.17.0; source-commit=7eaaec476e39+local; content-sha256=2319667e530f4bc610b801f11ad36e3a912db5601b9f47b22d37d54e20035274 -->
+<!-- sop-export: id=admin-sop; version=2.94; reviewed-release=2.17.0; source-commit=c71ab9dbdc84+local; content-sha256=d0966f5f17f95d7eeb64ef037c2d413c09744167ad09ce81d1dd80b7ffd78e13 -->
 # StudySearch – Platform Admin SOP
 
 **Version:** 2.94 (reviewed for platform release v2.17.0)  
@@ -129,7 +129,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 ## 8. What to pay attention to
 
 - In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.
-- In Roadblocks, check Time open to see how long a roadblock has been open or how long it was open before it finished. Scope shows the provider number when the provider name is unavailable. In Roadblock classes, read the counts for queued, solved and in exception, then check each step’s setting and executor. Observation-only steps check progress or evidence.
+- In Roadblocks, check Time open to see how long a roadblock has been open or how long it was open before it finished. Scope shows the provider number when the provider name is unavailable. In Roadblock classes, read the counts for queued, solved and in exception, then check each step’s setting and executor. Observation-only steps check progress or evidence. When the class read is unavailable, the screen shows the first page of playbook steps.
 - On Home, Australian course coverage shows how many active courses have each field and how many are missing it, by provider type. Fees and dated intakes follow the reporting year shown. Use Onboarding to see due and held workflow runs, provider stages and register sources by country.
 - In Exceptions, choose Record a decision on an undecided item. Select Acknowledge, Mark for escalation or Dismiss, give a reason and save. Dismiss takes the item out of the decision queue. If the result is unclear, use Refresh to check which decision was recorded. In Digest, choose Push or Email and select Save delivery choice.
 - In Playbooks, use Refresh to reload the steps and the weekly review. Open Review switch on or Review switch off when eligible evidence is available. Choose the evidence, give a reason and save. Check the new version shown after the switch. Existing runs keep their version.

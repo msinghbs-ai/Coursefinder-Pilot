@@ -136,7 +136,7 @@ test('Roadblocks keeps the live step settings when class totals and executor sta
   await expect(classes.getByRole('heading', { name: 'Workflow stalled' })).toBeVisible()
   await expect(classes.getByRole('cell', { name: 'On', exact: true })).toBeVisible()
   await expect(classes.getByRole('cell', { name: 'Not available yet', exact: true })).toBeVisible()
-  await expect(classes.getByText('Totals by class are not available yet.')).toBeVisible()
+  await expect(classes.getByRole('status')).toHaveText('Showing the first page of playbook steps. Totals by class are not available yet.')
   await expect(classes.getByRole('cell', { name: 'Not built', exact: true })).toHaveCount(0)
 })
 
