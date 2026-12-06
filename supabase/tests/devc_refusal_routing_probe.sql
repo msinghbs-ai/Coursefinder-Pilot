@@ -113,7 +113,8 @@ language sql stable security definer set search_path='' as $fn$
     'reason_evidence',q.result->'hold_evidence','disagreeing_cases',coalesce(comparison.cases,'[]'),
     'cases_available',comparison.cases is not null,'manifest_items',manifest.items_count
   )
-  from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and not u.sandbox
+  from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and u.template_key='university.requalify'
+      and u.trigger='scheduled' and u.requested_by='workflow-requalify-start'
   left join pipeline.reader_job_manifests manifest on manifest.job_id=q.job_id
   left join lateral (
     select jsonb_agg(jsonb_build_object('case_id',c.id,
@@ -151,7 +152,8 @@ begin
   if book_version is null then return jsonb_build_object('blocked','qualification_playbook_missing'); end if;
   for item in
     select q.provider_id,q.module,q.draft_version,q.run_id
-    from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and not u.sandbox
+    from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and u.template_key='university.requalify'
+      and u.trigger='scheduled' and u.requested_by='workflow-requalify-start'
     where u.started_at>=now()-make_interval(hours=>security.pipeline_num_v1('workflow.requalify_lookback_hours',72)::integer)
       and ((q.finished_at is not null and u.state='refused' and q.result ? 'hold')
        or (q.finished_at is null and u.next_at is null and u.state not in ('done','failed','refused')
