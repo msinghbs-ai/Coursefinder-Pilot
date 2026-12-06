@@ -174,3 +174,58 @@ begin
  return jsonb_build_object('status','wait','reason','GOVERNED_CALENDAR_DECISION_PENDING','proposal_id',j.proposal_id);
 end $fn$;
 revoke all on function security.calendar_gap_step_v1(bigint,text) from public,anon,authenticated,service_role;
+
+create function security.calendar_gap_open_v1(p_provider uuid,p_year int) returns bigint
+language plpgsql security definer set search_path='' as $fn$
+declare src record; signature text; gap bigint; flag bigint; proof jsonb;
+begin
+ perform pg_advisory_xact_lock(hashtextextended('calendar-gap:'||p_provider||':'||p_year,0));
+ if not exists(select from catalogue.providers p join ref.provider_types t on t.id=p.provider_type_id
+   where p.id=p_provider and p.lifecycle_status='active' and t.code in ('university','university_college')
+   and exists(select from catalogue.courses c where c.provider_id=p.id and c.lifecycle_status='active' and c.open_to_international)) then return null; end if;
+ if security.calendar_gap_decision_v1(p_provider,p_year) is not null or exists(select from pipeline.calendar_gap_jobs j
+  join pipeline.brain_gap_progress g using(gap_id) where j.provider_id=p_provider and j.edition=p_year and g.state='queued') then return null; end if;
+ select * into src from security.calendar_gap_source_v1(p_provider,p_year);
+ signature:='calendar:'||p_year||':'||md5(coalesce(src.url,'')||':'||coalesce(src.sha,''));
+ if exists(select from pipeline.gap_register g where g.gap_kind='d68_roadblock' and g.scope_kind='university' and g.scope_key=p_provider::text
+   and g.module='calendar' and g.source_key=signature) then return null; end if;
+ proof:=jsonb_build_object('class_key','calendar_missing','edition',p_year,'url',src.url,'expected_sha256',src.sha);
+ gap:=security.engine_gap_open_v1('d68_roadblock','university',p_provider::text,p_provider,'calendar',proof,'brain-detector',signature);
+ insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
+  values('university_calendar',gap::text,p_provider,'calendar','calendar_missing','No approved main teaching calendar for the target edition','brain-detector','soft',proof) returning id into flag;
+ insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version) values(gap,flag,'calendar_missing',1);
+ insert into pipeline.calendar_gap_jobs(gap_id,provider_id,edition) values(gap,p_provider,p_year);
+ return gap;
+end $fn$;
+revoke all on function security.calendar_gap_open_v1(uuid,int) from public,anon,authenticated,service_role;
+
+create function security.calendar_gap_sweep_v1() returns int language plpgsql security definer set search_path='' as $fn$
+declare candidate record; opened int:=0; cap int:=security.pipeline_num_v1('mapping.autobuild_batch',12)::int;
+ yr int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
+begin
+ if not pg_try_advisory_xact_lock(hashtextextended('calendar-gap-sweep',0)) then return 0; end if;
+ for candidate in select distinct p.id from catalogue.providers p join ref.provider_types t on t.id=p.provider_type_id
+   where p.lifecycle_status='active' and t.code in ('university','university_college') and (
+    exists(select from pipeline.mapping_builds b where b.provider_id=p.id and b.edition=yr)
+    or exists(select from pipeline.university_fetch_plans f where f.provider_id=p.id and f.kind='calendar')
+    or exists(select from pipeline.provider_fact_sources s where s.provider_id=p.id and s.kind='intake_calendar' and s.decision is distinct from 'rejected'))
+   order by p.id loop
+    if security.calendar_gap_open_v1(candidate.id,yr) is not null then opened:=opened+1; end if;
+    exit when opened>=cap;
+ end loop;
+ return opened;
+end $fn$;
+revoke all on function security.calendar_gap_sweep_v1() from public,anon,authenticated,service_role;
+
+insert into pipeline.brain_roadblock_classes(class_key,label,detector,scope_kind,escalation)
+ values('calendar_missing','Missing approved teaching calendar','Target edition calendar sources and missing Rule B decision','provider','exhausted');
+insert into pipeline.brain_playbooks(class_key,version,active) values('calendar_missing',1,true);
+insert into pipeline.brain_action_routes(action_kind,toolset_key,target,execution_mode,required_gate)
+select k,'pipeline','security.calendar_gap_step_v1(bigint,text)'::regprocedure,'registered_service',g from (values
+ ('calendar_official_source_lookup','Owned provider fact source or scoped university calendar plan'),
+ ('calendar_stored_read','Current retained official bytes, matched SHA and a fenced page-text result'),
+ ('calendar_read','Edition-pinned calendar reader on the same official bytes'),
+ ('calendar_qualify','Dated verbatim starts and native approved Rule B decision for this provider and edition')) actions(k,g);
+insert into pipeline.brain_playbook_steps(class_key,version,position,action_kind,toolset_key,estimated_usd,success_test,max_attempts,enabled)
+select 'calendar_missing',1,pos,k,'pipeline',0,k||'_receipt',2,true from
+ unnest(array['calendar_official_source_lookup','calendar_stored_read','calendar_read','calendar_qualify']) with ordinality a(k,pos);
