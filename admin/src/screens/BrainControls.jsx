@@ -50,9 +50,15 @@ export function ExceptionDecision({ gapId, onSaved }) {
     setBusy(true)
     setError(null)
     try {
-      await rpc(controlById('brain.exception.decide').via.rpc, {
-        p_gap_id: gapId, p_choice: choice, p_reason: reason.trim(),
+      const explanation = reason.trim()
+      const decision = await rpc(controlById('brain.exception.decide').via.rpc, {
+        p_gap_id: gapId, p_choice: choice, p_reason: explanation,
       })
+      if (!decision || String(decision.gap_id) !== String(gapId) || decision.choice !== choice
+          || decision.reason !== explanation || !decision.decided_at) {
+        setError({ message: 'Refresh to check whether the decision was recorded.' })
+        return
+      }
       setSaved(true)
       onSaved()
     } catch (failure) {
