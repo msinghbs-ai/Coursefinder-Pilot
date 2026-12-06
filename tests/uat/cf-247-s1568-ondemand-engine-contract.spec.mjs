@@ -42,7 +42,8 @@ test('4b worker: stored capture first, every fetch reserved and settled once, a 
 
 test('4c: fee-schedule-etl reads its schedules from data; the code list is retired', () => {
   expect(ETL).toContain('c.rpc("svc_fee_schedule_registrations_v1", {})')
-  expect(ETL).toContain('let SCHEDULES: Record<string, Schedule> = {};')
+  expect(ETL).toContain('const SCHEDULES = schedulesFrom(reg);')
+  expect(ETL).toContain('for (const [k, v] of Object.entries(rows || {}))')
   expect(ETL).not.toContain('federation_2026_commencing: {')
   expect(REG).toContain("where r.state = 'active'")
   expect(REG).toContain("('uow_intl_2027', '00102E',")
