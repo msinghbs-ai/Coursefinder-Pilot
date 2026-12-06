@@ -76,8 +76,9 @@ begin
   if exists(select from security.pilot_write_refresh_recheck_candidates_v1(10000) where id=fixture) or later_result is null then
     raise exception 'DEVC: the same acknowledgement caused a second attempt'; end if;
   select count(*) into expected from (
-    select id from unnest(ids) id cross join lateral(select o.state,o.reason from pipeline.pilot_write_outcomes o
-      where o.receipt_event_id=id order by o.id desc limit 1) last
+    select tracked.receipt_id from unnest(ids) tracked(receipt_id) cross join lateral(
+      select o.state,o.reason from pipeline.pilot_write_outcomes o
+      where o.receipt_event_id=tracked.receipt_id order by o.id desc limit 1) last
     where last.state='cannot_validate' and last.reason='consumer_not_showing'
   ) pending;
   select count(*) into ready from security.pilot_write_refresh_recheck_candidates_v1(10000) c where c.id=any(ids);
