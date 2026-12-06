@@ -317,6 +317,101 @@ begin
 end $fn$;
 revoke all on function security.d74_intake_batch_v1(uuid,uuid,integer,integer) from public,anon,authenticated,service_role;
 
+create function security.d74_fee_batch_v1(p_provider uuid,p_job uuid,p_year integer,p_limit integer) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  batch uuid;
+  selected jsonb;
+  requests jsonb;
+  written jsonb;
+  fenced jsonb;
+  source uuid;
+  courses uuid[];
+  item record;
+  writer_row jsonb;
+  event_id bigint;
+  disposition text;
+  expected jsonb;
+begin
+  if not pg_try_advisory_xact_lock(hashtext('d74-fees:'||p_provider)) then return jsonb_build_object('state','busy'); end if;
+  if exists(select from pipeline.d74_field_batches b where b.provider_id=p_provider and b.field='fees'
+    and b.reporting_year=p_year and b.state in ('awaiting_readback','stopped')) then
+    return jsonb_build_object('state','held','reason','PRIOR_D57_BATCH_PENDING_OR_STOPPED');
+  end if;
+  with proofs as (
+    select p.* from security.d74_fee_proofs_v1(p_provider,p_job,p_year) p
+      where not exists(select from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id=d.batch_id
+        where b.provider_id=p_provider and b.job_id=p_job and b.field='fees' and b.reporting_year=p_year
+          and (d.evidence_id,d.row_number)=(p.evidence_id,p.row_number))
+  ), unique_fees as (
+    select p.course_id,(array_agg(p.evidence_id order by p.evidence_id))[1] chosen,count(distinct p.amount) amounts
+    from proofs p where p.reason='ROW_VERIFIED' group by p.course_id
+  )
+  select jsonb_agg(to_jsonb(p) order by p.evidence_id),
+    array_agg(distinct p.course_id) filter(where p.reason='ROW_VERIFIED')
+    into selected,courses
+  from (select v.evidence_id,v.row_number,v.course_id,v.amount,v.quote,v.sha256,
+    case when u.amounts>1 then 'CONFLICTING_VERIFIED_AMOUNTS'
+      when u.chosen is distinct from v.evidence_id and v.reason='ROW_VERIFIED' then 'DUPLICATE_VERIFIED_FEE'
+      else v.reason end reason
+    from proofs v left join unique_fees u on u.course_id=v.course_id and v.reason='ROW_VERIFIED'
+    order by v.evidence_id limit greatest(0,least(coalesce(p_limit,0),40))) p;
+  if selected is null then return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_FEE_ROWS'); end if;
+  insert into pipeline.d74_field_batches(provider_id,job_id,field,reporting_year,state)
+    values(p_provider,p_job,'fees',p_year,'running') returning id into batch;
+  if cardinality(courses)>0 then
+    fenced:=security.mdg_governed_begin_v1('d74:'||batch,courses,array['fees'],null);
+    source:=security.coverage_sweep_source(p_provider);
+    select jsonb_agg(jsonb_build_object('course_id',p.course_id,'amount',p.amount,'audience','international',
+      'fee_type','provider_current_tuition','fee_year',p_year,'period','year','currency_code','AUD',
+      'source_id',source,'evidence_id',p.evidence_id,'row_text',p.quote,'source_fee_key','d74:'||p.course_id||':'||p_year,
+      'notes','D74 quote-backed annual international fee','confidence',0.95,
+      'course_years',case lower(c.duration_unit) when 'years' then c.duration_value
+        when 'semesters' then c.duration_value/2 when 'months' then c.duration_value/12
+        when 'weeks' then c.duration_value/52 end) order by p.evidence_id)
+      into requests
+    from jsonb_to_recordset(selected) p(course_id uuid,amount numeric,evidence_id uuid,quote text,reason text)
+    join catalogue.courses c on c.id=p.course_id
+    where p.reason='ROW_VERIFIED' and source is not null and not exists(select from catalogue.course_fees f
+      where f.course_id=p.course_id and f.status='active' and f.audience='international' and f.fee_year=p_year);
+    if requests is not null then written:=security.native_fee_admit_v1(requests,fenced,'d74:'||batch); end if;
+    perform security.mdg_governed_end_v1(fenced,'d74_fees');
+  end if;
+  for item in select * from jsonb_to_recordset(selected) p(evidence_id uuid,row_number bigint,course_id uuid,
+    amount numeric,quote text,sha256 text,reason text)
+  loop
+    disposition:=item.reason;
+    event_id:=null;
+    if disposition='ROW_VERIFIED' then
+      select x into writer_row from jsonb_array_elements(written->'rows') x
+        where x->>'course_id'=item.course_id::text and x->>'source_fee_key'='d74:'||item.course_id||':'||p_year;
+      disposition:=case when source is null then 'NATIVE_SOURCE_MISSING'
+        when writer_row is null then 'FIELD_ALREADY_FILLED'
+        when writer_row->>'outcome'='admitted' then 'ADMITTED'
+        else coalesce(writer_row->>'reason',writer_row->>'outcome','NATIVE_ROW_REFUSED') end;
+      if disposition='ADMITTED' then
+        select security.fee_annualise_v1(item.amount,'year',null,(x->>'course_years')::numeric)
+          into strict expected from jsonb_array_elements(requests) x where x->>'course_id'=item.course_id::text;
+        insert into pipeline.admin_control_events(area,action,target,detail)
+          select 'fees','pilot_write_v1',writer_row->>'fee_id',jsonb_build_object('contract','pilot_write_v1','by','D74',
+            'method','row_verified','table','catalogue.course_fees','row_id',writer_row->>'fee_id','provider_id',p_provider,
+            'course_id',item.course_id,'source_id',source,'batch',batch,'reader_job_id',p_job,'write','insert','quote',item.quote,
+            'after',jsonb_build_object('course_id',item.course_id,'fee_year',p_year,'audience','international',
+              'fee_type','provider_current_tuition','amount',expected->'amount','basis',expected->'basis',
+              'currency_code','AUD','status','active','source_id',source,'evidence_id',item.evidence_id),
+            'evidence',jsonb_build_object('id',e.id,'sha256',item.sha256,'url',e.source_url,'storage_path',e.storage_path))
+          from pipeline.evidence_artifacts e where e.id=item.evidence_id and e.content_hash=item.sha256
+          returning id into strict event_id;
+      end if;
+    end if;
+    insert into pipeline.d74_row_dispositions values(batch,item.evidence_id,item.row_number,item.course_id,
+      item.quote,item.sha256,disposition,event_id);
+  end loop;
+  update pipeline.d74_field_batches b set publication=written->'publish' where b.id=batch;
+  return security.d74_batch_readback_v1(batch);
+end $fn$;
+revoke all on function security.d74_fee_batch_v1(uuid,uuid,integer,integer) from public,anon,authenticated,service_role;
+
 do $test$
 declare
   provider uuid:='0e1532b8-de30-4761-87fe-460684608633';
@@ -373,5 +468,13 @@ begin
       where evidence_id='08c06147-fdf2-437e-ba94-69a0858ffec9' and amount=40120 and reason='ROW_VERIFIED') then
     raise exception 'DEVC D74: the pinned UniSQ international view did not produce a quote-backed annual fee (%)',unisq_fees;
   end if;
-  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra row admission, exact receipts and % UniSQ annual fee proofs: %',unisq_fees,counts;
+  applied:=security.d74_fee_batch_v1('551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027,40);
+  if (applied->>'written')::integer<1 or applied->>'state'<>'awaiting_readback' or not exists(
+    select from pipeline.d74_row_dispositions p join pipeline.admin_control_events e on e.id=p.receipt_id
+    join catalogue.course_fees f on f.id::text=e.detail->>'row_id' and f.course_id=p.course_id
+    where p.batch_id::text=applied->>'batch' and f.amount=40120 and e.detail#>>'{after,amount}'='40120'
+      and e.detail->>'method'='row_verified') then
+    raise exception 'DEVC D74: UniSQ fee receipts or the fenced native writer failed: %',applied;
+  end if;
+  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra intakes and UniSQ fee admissions: %, %, %',counts,unisq_fees,applied;
 end $test$;
