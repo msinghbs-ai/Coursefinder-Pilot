@@ -405,13 +405,10 @@ do $worker$
 declare
   d text:=pg_get_functiondef('security.brain_governed_work_v1(integer)'::regprocedure);
   kickoff text:=$old$  if coalesce(p_limit,0)<1 then return 0; end if;$old$;
-  routing text:=$old$      where (step.class_key,step.version)=(a.class_key,a.version) and step.enabled and r.execution_mode='observation'
-        and (step.action_kind,step.success_test) in (
-          ('observe_plan_gate','d63_qualified_adoption_receipt'),('stored_read','owned_course_artifact_read'),
-          ('requalify','pinned_draft_passes_module_qualification'),('mapping_activation_handoff','d56_activation_gate_receipt'))$old$;
+  routing text:=$old$          and step.success_test=step.action_kind||'_receipt'))$old$;
   handler text:=$old$    elsif item.action_kind='observe_plan_gate' then$old$;
 begin
-  if md5(d)<>'992dd04d031cc8f4456b3a41e4724e57'
+  if md5(d)<>'1cc28694b0558dd299438bf26808bc13'
     or (length(d)-length(replace(d,kickoff,'')))/length(kickoff)<>1
     or (length(d)-length(replace(d,routing,'')))/length(routing)<>1
     or (length(d)-length(replace(d,handler,'')))/length(handler)<>1 then
@@ -419,15 +416,18 @@ begin
   end if;
   d:=replace(d,kickoff,kickoff||$new$
   perform security.brain_fee_schedule_cohort_v1();$new$);
-  d:=replace(d,routing,$new$      where (step.class_key,step.version)=(a.class_key,a.version) and step.enabled
-        and ((r.execution_mode='observation' and (step.action_kind,step.success_test) in (
-          ('observe_plan_gate','d63_qualified_adoption_receipt'),('stored_read','owned_course_artifact_read'),
-          ('requalify','pinned_draft_passes_module_qualification'),('mapping_activation_handoff','d56_activation_gate_receipt')))
-          or (a.class_key in ('fee_year_missing','fee_schedule_source_missing','fee_list_missing') and r.execution_mode='registered_service'
+  d:=replace(d,routing,$new$          and step.success_test=step.action_kind||'_receipt')
+          or (a.class_key in ('fee_year_missing','fee_schedule_source_missing','fee_list_missing')
+            and r.execution_mode='registered_service'
             and (step.action_kind,step.success_test) in (
               ('year_context_read','fee_year_and_basis_proven'),('schedule_preview','official_cricos_schedule_previewed'),
               ('registration_row','exact_schedule_source_qualified'),('schedule_apply','qualified_schedule_applied'))))$new$);
   execute replace(d,handler,$new$    elsif item.action_kind in ('year_context_read','schedule_preview','registration_row','schedule_apply') then
-      observation:=security.brain_fee_schedule_step_v1(item.gap_id,item.action_kind);
+      begin
+        observation:=security.brain_fee_schedule_step_v1(item.gap_id,item.action_kind);
+      exception when others then
+        observation:=jsonb_build_object('status','failed','reason','FEE_SCHEDULE_EXECUTOR_ERROR',
+          'sqlstate',sqlstate,'detail',left(sqlerrm,300));
+      end;
 $new$||handler);
 end $worker$;
