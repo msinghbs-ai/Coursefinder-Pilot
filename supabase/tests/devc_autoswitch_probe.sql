@@ -118,6 +118,94 @@ begin
 end $fn$;
 revoke all on function security.mapping_autoswitch_apply_v1(uuid,text,integer,text) from public,anon,authenticated,service_role;
 
+create table pipeline.mapping_autoswitch_cycle_receipts (
+  attempt_id bigint not null references pipeline.mapping_autoswitch_attempts(id),
+  workflow_id uuid not null references pipeline.university_runs(id),
+  native_cycle_id uuid not null references pipeline.mdg_cycles(id),
+  native_job_id uuid not null references pipeline.reader_jobs(id),
+  row_id uuid not null,
+  receipt_id bigint unique not null references pipeline.admin_control_events(id),
+  primary key(attempt_id,workflow_id,row_id)
+);
+alter table pipeline.mapping_autoswitch_cycle_receipts enable row level security;
+revoke all on pipeline.mapping_autoswitch_cycle_receipts from public,anon,authenticated,service_role;
+
+create function security.mapping_autoswitch_capture_mdg_v1(p_cycle uuid,p_job uuid,p_module text,p_rows jsonb) returns integer
+language plpgsql security definer set search_path='' as $fn$
+declare
+  scoped record;
+  target regclass;
+  item record;
+  row_data jsonb;
+  artifact pipeline.evidence_artifacts;
+  receipt bigint;
+  captured integer:=0;
+begin
+  target:=case p_module when 'fees' then 'catalogue.course_fees'::regclass
+    when 'intakes' then 'catalogue.course_intakes'::regclass end;
+  if target is null or jsonb_typeof(p_rows) is distinct from 'array' then return 0; end if;
+  if jsonb_array_length(p_rows)=0 then return 0; end if;
+  select a.id attempt_id,a.provider_id,a.version,u.id workflow_id into scoped
+  from pipeline.mdg_cycles cy join pipeline.university_runs u on cy.requested_by='workflow:'||u.id
+    and u.stage_state->>'cycle'=cy.id::text and u.template_key='university.standard' and not u.sandbox
+  join pipeline.mapping_autoswitch_attempts a on a.provider_id=u.provider_id and a.module=p_module
+    and a.activation_id is not null and a.rollback_id is null and a.attempted_at<=u.started_at
+    and u.mapping_versions->>p_module=a.version::text
+  join pipeline.mapping_module_state state on (state.provider_id,state.module,state.active_version)=(a.provider_id,a.module,a.version)
+  join pipeline.reader_job_manifests manifest on manifest.job_id=p_job
+  where cy.id=p_cycle and cy.jobs ? p_job::text
+    and coalesce(cy.job_domains->>p_job::text,'both') in (p_module,'both')
+    and exists(select from jsonb_array_elements(case when jsonb_typeof(manifest.mappings)='array'
+      then manifest.mappings else '[]'::jsonb end) m
+      where m->>'provider_id'=a.provider_id::text and m->>'mapping_version'=a.version::text)
+    and not exists(select from pipeline.university_runs earlier where earlier.provider_id=u.provider_id and not earlier.sandbox
+      and earlier.template_key=u.template_key and earlier.mapping_versions->>p_module=a.version::text
+      and earlier.started_at>=a.attempted_at and (earlier.started_at,earlier.id)<(u.started_at,u.id))
+  order by a.attempted_at desc,a.id desc limit 1;
+  if not found then return 0; end if;
+  for item in
+    with written as (
+      select distinct case when p_module='fees' then r->>'fee_id' else r->>'intake_id' end row_key,r->>'course_id' course_key
+      from jsonb_array_elements(p_rows) r where r->>'outcome'='admitted'
+    )
+    select w.row_key::uuid row_id,w.course_key::uuid course_id from written w
+    where pg_input_is_valid(w.row_key,'uuid') and pg_input_is_valid(w.course_key,'uuid')
+      and not exists(select from pipeline.mapping_autoswitch_cycle_receipts e where e.attempt_id=scoped.attempt_id
+        and e.workflow_id=scoped.workflow_id and e.row_id::text=w.row_key)
+    order by 1
+  loop
+    execute format('select to_jsonb(x) from %s x join catalogue.courses c on c.id=x.course_id
+      where x.id=$1 and c.id=$2 and c.provider_id=$3',target)
+      into row_data using item.row_id,item.course_id,scoped.provider_id;
+    if row_data is null then continue; end if;
+    select * into artifact from pipeline.evidence_artifacts e where e.id=(row_data->>'evidence_id')::uuid;
+    insert into pipeline.admin_control_events(area,action,target,detail)
+      values(p_module,'autoswitch_first_cycle_write',item.row_id::text,
+        jsonb_build_object('contract','pilot_write_v1','by','autoswitch','write','insert','table',target::text,
+          'row_id',item.row_id,'course_id',item.course_id,'provider_id',scoped.provider_id,'source_id',row_data->'source_id',
+          'batch',scoped.workflow_id,'cycle_id',p_cycle,'reader_job_id',p_job,'mapping_version',scoped.version,
+          'after',row_data,'evidence',jsonb_build_object('id',artifact.id,'sha256',artifact.content_hash,'storage_path',artifact.storage_path)))
+      returning id into receipt;
+    insert into pipeline.mapping_autoswitch_cycle_receipts values
+      (scoped.attempt_id,scoped.workflow_id,p_cycle,p_job,item.row_id,receipt);
+    captured:=captured+1;
+  end loop;
+  return captured;
+end $fn$;
+revoke all on function security.mapping_autoswitch_capture_mdg_v1(uuid,uuid,text,jsonb) from public,anon,authenticated,service_role;
+
+do $capture$
+declare
+  d text:=pg_get_functiondef('security.mdg_cycle_admit_v1(uuid)'::regprocedure);
+  anchor text:=$old$    v_i := case when v_dom in ('intakes', 'both') then security.reader_job_admit_intakes_governed_v1(jb::uuid, 'mdg_cycle:' || p_cycle) end;$old$;
+begin
+  if md5(d)<>'d253da6f2f06caeb4d751a7c30c53afe' or (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 then
+    raise exception 'DEVC: native admission writer integration baseline changed'; end if;
+  execute replace(d,anchor,anchor||$new$
+    perform security.mapping_autoswitch_capture_mdg_v1(p_cycle,jb::uuid,'fees',v_f#>'{admit,rows}');
+    perform security.mapping_autoswitch_capture_mdg_v1(p_cycle,jb::uuid,'intakes',v_i#>'{admit,rows}');$new$);
+end $capture$;
+
 create function security.mapping_autoswitch_cycle_evidence_v1(p_attempt bigint) returns jsonb
 language plpgsql stable security definer set search_path='' as $fn$
 declare
@@ -138,6 +226,9 @@ begin
   if not found or cycle.state<>'done' or cycle.ended_at is null then
     return jsonb_build_object('status','first_cycle_pending','cycle',cycle.id);
   end if;
+  select array_agg(x.receipt_id order by x.receipt_id) into ids from pipeline.mapping_autoswitch_cycle_receipts x
+    where x.attempt_id=p_attempt and x.workflow_id=cycle.id;
+  if ids is null then
   if jsonb_typeof(cycle.stage_state->'d57_receipts') is distinct from 'array'
     or exists(select from jsonb_array_elements_text(
       case when jsonb_typeof(cycle.stage_state->'d57_receipts')='array'
@@ -152,6 +243,7 @@ begin
   where (switched.module,e.detail->>'table') in (('fees','catalogue.course_fees'),('intakes','catalogue.course_intakes'),
     ('entry','catalogue.course_entry_requirements'),('entry','catalogue.provider_entry_matrix'),
     ('english','catalogue.course_english_requirements'),('scholarships','catalogue.scholarships'));
+  end if;
   if ids is null then return jsonb_build_object('status','first_cycle_no_attributed_writes','cycle',cycle.id); end if;
   select count(*),count(v.id),count(*) filter(where v.state='invalid') into captured,measured,invalid from unnest(ids) x
   left join lateral(select o.id,o.state from pipeline.pilot_write_outcomes o where o.receipt_event_id=x order by o.id desc limit 1) v on true;
@@ -318,9 +410,12 @@ declare
   proof text;
   after_switch jsonb;
   cycle_id uuid;
-  attempt_id bigint;
+  fixture_attempt bigint;
   receipt bigint;
   all_receipts bigint[]:='{}';
+  native_cycle uuid;
+  native_job uuid:=gen_random_uuid();
+  native_rows jsonb;
   outcome jsonb;
 begin
   select provider_id into strict p from pipeline.workflow_requalifications where run_id='8321f673-a61c-49f4-a660-605bd61c86e6';
@@ -330,10 +425,10 @@ begin
   after_switch:=security.mapping_autoswitch_apply_v1(p,'intakes',13,proof);
   if after_switch->'activated' is distinct from 'true'::jsonb then
     raise exception 'DEVC: the passing intakes version failed the real D56 service: %',after_switch; end if;
-  select id into strict attempt_id from pipeline.mapping_autoswitch_attempts where provider_id=p and module='intakes' and version=13;
+  select id into strict fixture_attempt from pipeline.mapping_autoswitch_attempts where provider_id=p and module='intakes' and version=13;
   if security.mapping_autoswitch_apply_v1(p,'intakes',13,proof)->>'deferred' is distinct from 'activation_already_decided'
     or not exists(select from pipeline.mapping_module_activations a join pipeline.mapping_autoswitch_attempts s on s.activation_id=a.id
-      where s.id=attempt_id and a.actor_label='autoswitch' and a.previous_version=6 and a.version=13) then
+      where s.id=fixture_attempt and a.actor_label='autoswitch' and a.previous_version=6 and a.version=13) then
     raise exception 'DEVC: an activation was repeated or not explicitly attributed'; end if;
   if has_function_privilege('authenticated','security.mapping_autoswitch_apply_v1(uuid,text,integer,text)','execute')
     or position('mapping_module_activate_service_v1(' in pg_get_functiondef('security.workflow_requalify_stage_v1(uuid,text,jsonb)'::regprocedure))>0 then
@@ -342,25 +437,39 @@ begin
   insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,started_at,ended_at,state,mapping_versions)
     values(p,'scheduled','DEVC first-cycle rollback','university.standard',1,'university',p,now(),now(),'done','{"intakes":13}')
     returning id into cycle_id;
-  if security.mapping_autoswitch_cycle_evidence_v1(attempt_id)->>'status' is distinct from 'first_cycle_receipt_attribution_missing' then
+  if security.mapping_autoswitch_cycle_evidence_v1(fixture_attempt)->>'status' is distinct from 'first_cycle_receipt_attribution_missing' then
     raise exception 'DEVC: an unattributed course cycle was treated as proof'; end if;
+  select jsonb_agg(jsonb_build_object('outcome','admitted','course_id',selected.course_id,'intake_id',selected.id) order by selected.id)
+  into native_rows from (
+    select i.id,i.course_id from catalogue.course_intakes i join catalogue.courses c on c.id=i.course_id and c.provider_id=p
+    where i.status='active' and i.evidence_id is not null order by i.id limit 20
+  ) selected;
+  if jsonb_array_length(native_rows) is distinct from 20 then raise exception 'DEVC: missing retained intake sample'; end if;
+  insert into pipeline.reader_jobs(id,route,reader_version,slot,items_total,state,requested_by,reason)
+    values(native_job,'fields_v1','DEVC-autoswitch-fixture','reader-01',0,'done','fixture','DEVC autoswitch fixture');
+  insert into pipeline.reader_job_manifests(job_id,route,domains,reader_version,mappings,items,items_count,settings_json_sha256)
+    values(native_job,'fields_v1',array['intakes'],'DEVC-autoswitch-fixture',
+      jsonb_build_array(jsonb_build_object('provider_id',p,'mapping_version',13,'mapping_state','active')),'[]',0,repeat('a',64));
+  insert into pipeline.mdg_cycles(country_id,provider_ids,domains,jobs,reason,requested_by,job_domains)
+    select pr.country_id,array[p],array['intakes'],jsonb_build_array(native_job),'DEVC native first cycle','workflow:'||cycle_id,
+      jsonb_build_object(native_job::text,'intakes') from catalogue.providers pr where pr.id=p returning id into native_cycle;
+  update pipeline.university_runs set stage_state=jsonb_build_object('cycle',native_cycle) where id=cycle_id;
+  if security.mapping_autoswitch_capture_mdg_v1(native_cycle,native_job,'intakes',native_rows)<>20
+    or security.mapping_autoswitch_capture_mdg_v1(native_cycle,native_job,'intakes',native_rows)<>0 then
+    raise exception 'DEVC: the native first-cycle receipt link was incomplete or duplicated'; end if;
+  select array_agg(r.receipt_id order by r.receipt_id) into all_receipts
+  from pipeline.mapping_autoswitch_cycle_receipts r where r.attempt_id=fixture_attempt and r.workflow_id=cycle_id;
   for i in 1..20 loop
-    insert into pipeline.admin_control_events(area,action,target,detail)
-    values('intakes','pilot_write_v1','DEVC autoswitch proof',
-      jsonb_build_object('contract','pilot_write_v1','provider_id',p,'batch',cycle_id,'mapping_version',13,'table','catalogue.course_intakes'))
-    returning id into receipt;
-    all_receipts:=array_append(all_receipts,receipt);
     insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,validator_version)
-      values(receipt,case when i=1 then 'invalid' else 'valid' end,'DEVC fixture','intakes','pilot_write_v1','DEVC fixture');
+      values(all_receipts[i],case when i=1 then 'invalid' else 'valid' end,'DEVC fixture','intakes','pilot_write_v1','DEVC fixture');
   end loop;
-  update pipeline.university_runs set stage_state=jsonb_build_object('d57_receipts',all_receipts) where id=cycle_id;
-  outcome:=security.mapping_autoswitch_rollback_v1(attempt_id);
+  outcome:=security.mapping_autoswitch_rollback_v1(fixture_attempt);
   if outcome->'rolled_back' is distinct from 'false'::jsonb or (outcome#>>'{evidence,pct_invalid}')::numeric<>5 then
     raise exception 'DEVC: exactly five per cent was rolled back or incorrectly measured: %',outcome; end if;
 
   insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,validator_version)
     values(all_receipts[2],'invalid','DEVC fixture','intakes','pilot_write_v1','DEVC fixture');
-  outcome:=security.mapping_autoswitch_rollback_v1(attempt_id);
+  outcome:=security.mapping_autoswitch_rollback_v1(fixture_attempt);
   if outcome->'rolled_back' is distinct from 'true'::jsonb or outcome->>'to_version' is distinct from '6'
     or not exists(select from pipeline.mapping_module_state where provider_id=p and module='intakes' and active_version=6)
     or not exists(select from pipeline.enrichment_flags where provider_id=p and reason_code='autoswitch_first_cycle_invalid') then
