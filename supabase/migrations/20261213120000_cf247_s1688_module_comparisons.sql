@@ -200,6 +200,47 @@ begin
 end $fn$;
 revoke all on function security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text) from public,anon,authenticated,service_role;
 
+create function public.svc_module_compare_submit_v1(p_provider uuid,p_version int,p_module text,p_reason text,p_route text default null) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare v pipeline.uni_adapter_mapping_versions; reg pipeline.module_registry; ids uuid[]; route text; job uuid:=gen_random_uuid(); label text;
+        settings jsonb; maps jsonb; quals jsonb; sample jsonb; reference jsonb;
+begin
+  if nullif(btrim(p_reason),'') is null then raise exception 'Comparison reason required'; end if;
+  select * into strict reg from pipeline.module_registry where module=p_module and compare_kind in ('band_compare','matrix_compare','component_compare');
+  select * into strict v from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and version=p_version and state<>'retired';
+  select array_agg(distinct evidence_id order by evidence_id) into ids from pipeline.module_comparison_cases where provider_id=p_provider and module=p_module;
+  if ids is null then return jsonb_build_object('refused','No reviewed baseline receipts'); end if;
+  if cardinality(ids)>security.pipeline_num_v1('cloudflare_reader.job_items_max',2000) then return jsonb_build_object('refused','Evaluation set exceeds reader job capacity'); end if;
+  route:=coalesce(p_route,case when p_module='english' and v.mapping ? 'english' then 'page_text_v1' else replace(reg.reader_route,'-','_') end);
+  if route<>replace(reg.reader_route,'-','_') and not (p_module='english' and route='page_text_v1') then raise exception 'Route does not read this module'; end if;
+  label:='e4-'||p_module||'-'||job;
+  if route<>'entry_tables_v1' then return public.svc_ondemand_submit_v1(p_provider,route,ids,'module-qualification',v.mapping,null,p_reason,label); end if;
+  -- Entry table extraction uses the same reference lists, parser and signed queue as the existing AER reader.
+  -- Bind the reviewed mapping version directly to each item's settings and to the input manifest.
+  select jsonb_object_agg(x::text,jsonb_build_object('mapping',coalesce(v.mapping#>array['entry','mappings_by_evidence',x::text],v.mapping#>'{entry,table_mapping}'),
+      'version',p_provider||':v'||p_version,'provider_country',country.iso_alpha2)) into maps
+    from unnest(ids) x join catalogue.providers p on p.id=p_provider join ref.countries country on country.id=p.country_id;
+  if maps is null or exists(select from jsonb_each(maps) d where jsonb_typeof(d.value->'mapping') is distinct from 'object') then
+    return jsonb_build_object('refused','Entry version lacks a reviewed table mapping for a sample'); end if;
+  quals:=public.svc_aer_qualifications_v1();
+  settings:=jsonb_build_object('refs',public.svc_entry_country_refs_v1(),'quals',case when (quals->>'on')::boolean then quals->'qualifications' else '[]'::jsonb end,
+    'aliases',case when security.pipeline_num_v1('reading.entry_country_aliases_on',0)>=1 then coalesce(security.toolset_setting('pipeline','reading.entry_country_aliases'),'{}') else '{}'::jsonb end,
+    'opts',jsonb_build_object('minRows',security.pipeline_num_v1('reading.entry_html_table_min_rows',5)),'mappings_by_evidence',maps);
+  select jsonb_agg(jsonb_build_object('evidence_id',e.id,'sha256',e.content_hash) order by e.id) into sample from pipeline.evidence_artifacts e
+    where e.id=any(ids) and e.storage_path is not null and e.mime_type='text/html' and exists(select from pipeline.entry_matrix_sources s where s.provider_id=p_provider and s.evidence_id=e.id);
+  if jsonb_array_length(sample) is distinct from cardinality(ids) then return jsonb_build_object('refused','Entry sample no longer has its owned stored HTML'); end if;
+  insert into pipeline.reader_submissions(job_id,provider_ids,route,pilot_tag,items,reader_version,requested_by,reason)
+    values(job,array[p_provider],route,'module-qualification',cardinality(ids),label,'module-qualification',p_reason);
+  insert into pipeline.reader_job_manifests(job_id,route,domains,pilot_tag,reader_version,mappings,items,items_count,settings_json_sha256)
+    values(job,route,array[p_module],'module-qualification',label,jsonb_build_array(jsonb_build_object('provider_id',p_provider,'mapping_version',p_version,'mapping_sha256',encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex'))),
+      sample,cardinality(ids),encode(sha256(convert_to(settings::text,'UTF8')),'hex'));
+  insert into pipeline.reader_dispatch_queue(job_id,body) values(job,jsonb_build_object('action','dispatch','job_id',job,'route',route,'evidence_ids',ids,'settings',settings,'reader_version',label,'requested_by','module-qualification','reason',p_reason));
+  perform security.reader_dispatch_tick_v1(security.pipeline_num_v1('batch.reader_dispatch',16)::int);
+  return jsonb_build_object('jobs',jsonb_build_array(job),'items',cardinality(ids),'route',route);
+end $fn$;
+revoke all on function public.svc_module_compare_submit_v1(uuid,int,text,text,text) from public,anon,authenticated;
+grant execute on function public.svc_module_compare_submit_v1(uuid,int,text,text,text) to service_role;
+
 create function security.engine_module_qualify_v1(p_provider uuid,p_version int,p_job uuid,p_module text,p_reason text)
 returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare m pipeline.uni_adapter_mapping_versions; j pipeline.reader_jobs; reg pipeline.module_registry; sig text; output jsonb; observed jsonb;
@@ -238,7 +279,18 @@ begin
     and coverage>=security.pipeline_num_v1(reg.qualify->>'coverage_setting',0.9),false));
   insert into pipeline.module_comparison_results(provider_id,module,version,job_id,reader_build,mapping_sha256,result)
     values(p_provider,p_module,p_version,p_job,j.reader_build,sig,result) on conflict(provider_id,module,version,job_id) do update set result=excluded.result,saved_at=now();
-  return result;
+  saved:=p_version;
+  if result->'passed'='true'::jsonb and m.state='draft' then
+    perform pg_advisory_xact_lock(hashtext('uni_mapping:'||p_provider));
+    reason:='s1688 '||p_module||' '||p_job||' from v'||p_version;
+    select version into saved from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and source_ref=reason and mapping=m.mapping and state in ('qualified','active') order by version desc limit 1;
+    if saved is null then
+      saved:=(security.uni_adapter_mapping_save_v1(p_provider,m.mapping,'qualified',jsonb_build_object('against_admitted',result),p_reason,reason)->>'version')::int;
+    end if;
+    insert into pipeline.module_comparison_results(provider_id,module,version,job_id,reader_build,mapping_sha256,result)
+      values(p_provider,p_module,saved,p_job,j.reader_build,sig,result) on conflict(provider_id,module,version,job_id) do update set result=excluded.result;
+  end if;
+  return result||jsonb_build_object('saved',jsonb_build_object('version',saved),'modules_passed',case when result->'passed'='true'::jsonb then jsonb_build_array(p_module) else '[]'::jsonb end);
 end $fn$;
 revoke all on function security.engine_module_qualify_v1(uuid,int,uuid,text,text) from public,anon,authenticated,service_role;
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
@@ -266,8 +318,8 @@ begin
     select x.result,x.reader_build,x.saved_at into r_mq from pipeline.module_comparison_results x where (x.provider_id,x.module,x.version)=(p_provider,p_module,p_version)
       and x.mapping_sha256=encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex') order by x.saved_at desc,x.id desc limit 1;
     r:=r_mq.result; v_agree:=(r->>'agreement')::numeric; v_cov:=(r->>'coverage')::numeric;
-    v_figs:=jsonb_build_object('module',p_module,'agreement',v_agree,'coverage',v_cov,'intended_build',v_build,'bound_build',r_mq.reader_build,'job',r->'job','version_tested',p_version);
-    v_why:=case when v.state='retired' then 'RETIRED' when v_conf.id is null then 'BUILD_NOT_CONFIRMED'
+    v_figs:=jsonb_build_object('module',p_module,'agreement',v_agree,'coverage',v_cov,'intended_build',v_build,'bound_build',r_mq.reader_build,'job',r->'job','version_tested',r->'version_tested');
+    v_why:=case when v.state not in ('qualified','active') then 'NOT_QUALIFIED' when v_conf.id is null then 'BUILD_NOT_CONFIRMED'
       when r_mq.reader_build is distinct from v_build then 'WRONG_BUILD' when r_mq.saved_at<v_conf.confirmed_at then 'REQUALIFY_ON_CONFIRMED_BUILD'
       when r->'passed' is distinct from 'true'::jsonb then 'COMPARISON_DID_NOT_PASS'
       when (r->>'cases')::int<ceil(security.pipeline_num_v1('mapping.compare_min_cases',2)) then 'INSUFFICIENT_EVIDENCE'
@@ -279,5 +331,5 @@ end $integrate$;
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array[
 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)','security.mapping_module_activate_service_v1(uuid,text,integer,text)',
-'security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)',
+'security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
 'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)']) s;
