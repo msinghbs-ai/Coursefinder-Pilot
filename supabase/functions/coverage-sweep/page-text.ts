@@ -102,7 +102,7 @@ export function readPageText(raw: string, pageUrl: string | null | undefined, o:
     const md = readMarkdown(page, pageUrl ?? null, pats, o.provider_hosts || [])
     return { ...base, format: "markdown", title: md.title, headings: md.headings, links: md.links, links_total: md.total, host: md.host, codes: md.codes, codes_status: md.status }
   }
-  const meta = readPageMeta(page, pageUrl, { patterns: { codes: pats }, provider_hosts: o.provider_hosts })
+  const meta = readPageMeta(page, pageUrl, { patterns: { codes: pats } }, o.provider_hosts)
   return { ...base, format: "html", title: meta.title?.text ?? (meta.h1[0]?.text ?? null), headings: meta.headings,
            links: meta.links.map((l) => ({ href: l.href, text: l.text })), links_total: meta.links_total, host: meta.host,
            codes: meta.codes.map((c) => ({ code: c.code, kind: c.kind, quote: c.quote })), codes_status: meta.codes_status }

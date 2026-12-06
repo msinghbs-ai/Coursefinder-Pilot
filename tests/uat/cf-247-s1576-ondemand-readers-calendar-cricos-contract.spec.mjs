@@ -27,5 +27,5 @@ test('fields-v1 reads the CRICOS code as the engine does, from the page markup t
   expect(f.cricos).toBe('119111E')
   expect(f.cricos_codes).toEqual(['119111E'])
   const S = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
-  expect(S).toContain('...readFields(text, j.mapping || {}, year, j.url || null, page)')
+  expect(S).toContain('...readFields(text, j.mapping || {}, year, j.url || null, page, j.site_years || [])')
 })

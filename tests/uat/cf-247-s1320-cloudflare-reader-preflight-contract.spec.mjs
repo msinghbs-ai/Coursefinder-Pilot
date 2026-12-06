@@ -42,7 +42,11 @@ test('the reader Worker: isolated, signature checked before any container starts
   expect(cfg.vars.READER_SLOTS).toBe('reader-01,reader-02,reader-03,reader-04,reader-05,reader-06,reader-07,reader-08,reader-09,reader-10,reader-11,reader-12,reader-13,reader-14,reader-15,reader-16')  // s1574 (D8, Platform Admin 3 Dec 14:36): the gateway lists 16; setting cloudflare_reader.slots decides how many are used
   expect(cfg.vars.IDLE_MS).toBe('300000')
   const src = rb('src/index.ts')
-  expect(src.indexOf('same(want, sig)')).toBeLessThan(src.indexOf('getByName(slot)'))
+  const boot = src.indexOf('getByName(slot)')
+  for (const marker of ['same(await hmac(env.READER_BURST_SIGNING_KEY, signed), sig)', 'answer?.ok !== true || answer.build !== env.READER_BUILD']) {
+    expect(src.indexOf(marker)).toBeGreaterThan(0)
+    expect(src.indexOf(marker)).toBeLessThan(boot)
+  }
   expect(src.indexOf('BODY_HASH')).toBeLessThan(src.indexOf('getByName(slot)'))
   expect(src).toContain('enableInternet: false')
   expect(src).toContain('"REPLAYED"')
@@ -51,7 +55,9 @@ test('the reader Worker: isolated, signature checked before any container starts
   const BOUND = 'this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat"'
   expect(src.split(BOUND).length - 1).toBe(1)
   expect(cfg.services).toEqual([{ binding: 'MODEL_GATEWAY', service: 'studysearch-model-gateway' }])
-  expect(src.replace(BOUND, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
+  const verifier = 'fetch("https://fxcwkweaxjtknorudmwp.supabase.co/functions/v1/ondemand-reader-callback"'
+  expect(src.split(verifier)).toHaveLength(2)
+  expect(src.replace(BOUND, '').replace(verifier, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
 })
 
 test('the container reuses the existing reader modules byte for byte, is offline and writes nothing', () => {
