@@ -79,6 +79,8 @@ const CounsellorApp=lazyPage(()=>import('./ui-v1/CounsellorApp.jsx')) // s990: t
 // while this tab was open, the page reloads once to pick up the new release instead of showing an error.
 function lazyPage(load,name='default'){return React.lazy(()=>lazyLoader(load,name))} // s1203: a stale tab after a deploy reloads once (src/lib/chunkReload.js)
 const EvidenceWorkspace=lazyPage(()=>import('./EvidenceWorkspace'))
+const AutonomyOverview=lazyPage(()=>import('./AutonomyOverview'))
+const AutonomyUnavailable=lazyPage(()=>import('./AutonomyOverview'),'AutonomyUnavailable')
 const ModelsServices=lazyPage(()=>import('./ModelsServices'))
 // v2.16.0 (Platform Admin 13 Nov 2026 19:14): Models & services › AI is one page of four panes; AiConfig.jsx is retired
 const AiModelsServices=lazyPage(()=>import('./AiModelsServices'))
@@ -417,6 +419,9 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
   function pageBody(){
     switch(pageKey){
       case'dashboard':return <DashboardHome onError={onError} rank={rank} actorId={actorId} navigate={navigate}/>
+      case'autonomy':
+        if(tab==='overview')return <AutonomyOverview/>
+        return <AutonomyUnavailable/>
       case'guide':return tab==='admin-sop'||tab==='operator-sop'?<Sop key={tab} id={tab} rank={rank} navigate={navigate}/>:tab==='role-guides'?<RoleGuides rank={rank} navigate={navigate}/>:<PlatformGuide rank={rank} navigate={navigate}/>
       case'courses':return <Catalogue key="course" type="course" onError={onError} navigate={navigate} initialId={focusId} rank={rank} preset={presetOf(routeParams)}/>
       case'providers':

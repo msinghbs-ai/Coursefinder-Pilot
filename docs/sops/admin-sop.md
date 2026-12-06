@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.85; reviewed-release=2.17.0; source-commit=c7fc7102c308+local; content-sha256=e4b983e0ce601e1d9194a5fcf08716bfef4be778a5809a649d257c8a0fc0a70b -->
+<!-- sop-export: id=admin-sop; version=2.86; reviewed-release=2.17.0; source-commit=6124d5e57713+local; content-sha256=c4c0678a0cbc67992851aee48403bdac50b2029cb3427c72a1939994881c6abe -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.85 (reviewed for platform release v2.17.0)  
+**Version:** 2.86 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -57,6 +57,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 | 6 | Platform Admin | Open Refresh adapter monitor watches in Scheduled jobs › Automations. For a silent monitor, check its latest delivery, the adapter source URL and the remaining weekly Firecrawl credits. _(Scheduled jobs › Automations)_ | A missing delivery delays the refresh for that university. An archived change starts a run for the registered source. | The watch has a recent delivery, or its hold and owner are recorded. |
 | 7 | Platform Admin | Scheduled jobs › Automations: "Failed in the last 24 hours". Open each failed job and read its last error (Platform guide › Signal → action). _(Scheduled jobs › Automations)_ | A job failing every run means its stage has stopped. | Every repeated failure is fixed, paused with a note, or raised with the platform engineer. |
 | 8 | Platform Admin | Dashboard: read the five cards and Active failures (genuine failures and warnings, worst first), then open Layer 4 Review › Review by rule and note the largest rule groups. _(Dashboard)_ | One view of what is failing and what waits for a person. | You know today's queue. |
+| 9 | Platform Admin | Open Autonomy › Overview. When figures are available, check universities with automatic admission on, engine runs by status and today’s Firecrawl credits. _(Autonomy › Overview)_ | The overview shows how much work the platform handles and where crawl credits go. |  |
 
 ### Morning: decisions only you can make
 
@@ -151,6 +152,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.86 | 6 Dec 2026 | v2.17.0 | Read automated admission, engine runs and crawl credits on Autonomy › Overview. |
 | 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
 | 2.84 | 6 Dec 2026 | v2.17.0 | Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason. |
 | 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
