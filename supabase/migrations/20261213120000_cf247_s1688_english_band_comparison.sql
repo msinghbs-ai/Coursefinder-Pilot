@@ -101,9 +101,10 @@ revoke all on function security.english_comparison_prepare_v1(uuid) from public,
 
 -- Read a reviewed quote from the new page output. The receipt may mark one omission with an ellipsis.
 -- The surrounding source must independently name the same test and print a complete, unambiguous numeric tuple.
-create function security.engine_english_policy_observation_v1(txt text,quoted text,test_code text) returns jsonb language plpgsql immutable set search_path='' as $fn$
+create function security.engine_english_policy_observation_v1(txt text,quoted text,test_code text) returns jsonb language plpgsql stable set search_path='' as $fn$
 declare page text:=lower(regexp_replace(txt,'[[:space:]]+',' ','g')); parts text[]; start_at int; stop_at int;
-        snippet text; rest text; total text[]; floor text[]; band text; vals text[]; bands jsonb:='{}'; outrow jsonb; test_pattern text;
+        snippet text; rest text; total text[]; floor text[]; band text; vals text[]; bands jsonb:='{}'; outrow jsonb; names text[]; words text;
+        grades text[]; subgrades jsonb:='{}';
 begin
   if nullif(btrim(quoted),'') is null or nullif(page,'') is null then return null; end if;
   parts:=regexp_split_to_array(lower(btrim(regexp_replace(quoted,'[[:space:]]+',' ','g'))),'[ ]*([.]{3}|…)[ ]*');
@@ -117,13 +118,15 @@ begin
     if stop_at=0 or strpos(substr(rest,stop_at+length(parts[2])),parts[2])>0 then return null; end if;
     snippet:=snippet||left(rest,stop_at-1+length(parts[2]));
   end if;
-  test_pattern:=case test_code when 'IELTS' then 'ielts' when 'PTE' then 'pte|pearson test of english' when 'TOEFL_IBT' then 'toefl' end;
-  if test_pattern is null or snippet !~* test_pattern or
-    (test_code<>'IELTS' and snippet ~* 'ielts') or (test_code<>'PTE' and snippet ~* 'pte|pearson test of english') or
-    (test_code<>'TOEFL_IBT' and snippet ~* 'toefl') then return null; end if;
+  words:=' '||regexp_replace(snippet,'[^[:alnum:]]+',' ','g')||' ';
+  select array_agg(t.code) into names from ref.english_tests t where t.status='active' and
+    (strpos(words,' '||lower(replace(t.code,'_',' '))||' ')>0 or strpos(words,' '||lower(t.name)||' ')>0
+     or (t.code='PTE' and strpos(words,' pearson test of english ')>0));
+  if names is distinct from array[test_code] or (test_code<>'TOEFL_IBT' and strpos(words,' toefl ')>0) then return null; end if;
   select array_agg(distinct m[1]) into total from regexp_matches(snippet,'(?:overall(?: score)?|total score)[ :]*(?:of )?([0-9]+(?:[.][0-9]+)?)','g') m;
-  if cardinality(total) is distinct from 1 then return null; end if;
-  outrow:=jsonb_build_object('test',test_code,'overall',total[1]::numeric);
+  select array_agg(distinct upper(m[1])) into grades from regexp_matches(snippet,'overall grade[ :]+(?:of )?([a-e][+]?)(?![[:alnum:]+])','g') m;
+  if cardinality(total)>1 or cardinality(grades)>1 or (total is null and grades is null) then return null; end if;
+  outrow:=jsonb_strip_nulls(jsonb_build_object('test',test_code,'overall',total[1]::numeric,'score_grade',grades[1]));
   select array_agg(distinct m[1]) into floor from regexp_matches(snippet,'(?:no (?:individual )?(?:score|band|component) (?:below|less than|lower than)|minimum(?: score)? in each (?:band|component)(?: of)?)[ :]+([0-9]+(?:[.][0-9]+)?)','g') m;
   if cardinality(floor)>1 then return null; end if;
   if cardinality(floor)=1 then outrow:=outrow||jsonb_build_object('min_each',floor[1]::numeric); end if;
@@ -131,7 +134,11 @@ begin
     select array_agg(distinct m[1]) into vals from regexp_matches(snippet,band||'[ :]+([0-9]+(?:[.][0-9]+)?)','g') m;
     if cardinality(vals)>1 then return null; end if;
     if cardinality(vals)=1 then bands:=bands||jsonb_build_object(band,vals[1]::numeric); end if;
+    select array_agg(distinct upper(m[1])) into grades from regexp_matches(snippet,band||'(?: grade)?[ :]+([a-e][+]?)(?![[:alnum:]+])','g') m;
+    if cardinality(grades)>1 then return null; end if;
+    if cardinality(grades)=1 then subgrades:=subgrades||jsonb_build_object(band,grades[1]); end if;
   end loop;
+  if subgrades<>'{}' then outrow:=outrow||jsonb_build_object('subtest_grades',subgrades); end if;
   return outrow||jsonb_build_object('bands',bands);
 end $fn$;
 revoke all on function security.engine_english_policy_observation_v1(text,text,text) from public,anon,authenticated,service_role;
@@ -167,6 +174,8 @@ begin
       selector:=rule->'match';
       if jsonb_typeof(selector)='object' and selector ? 'study_levels' and selector-array['study_levels']='{}' then proof:=selector->'study_levels' ? level_code;
       elsif jsonb_typeof(selector)='object' and jsonb_typeof(selector->'exact_titles')='array' and selector-array['exact_titles']='{}' then proof:=selector->'exact_titles' ? title;
+      elsif jsonb_typeof(selector->'exact_titles')='string' and selector-array['exact_titles']='{}' then
+        proof:=title=any(regexp_split_to_array(selector->>'exact_titles','[[:space:]]*;[[:space:]]*'));
       elsif selector is null and rule->'default'='true'::jsonb then proof:=true;
       else proof:=null; end if;
       if proof is false then continue; end if;
@@ -331,3 +340,12 @@ begin
   m:=jsonb_set(f.mapping,'{english,levels,HDR,IELTS,overall}','8');
   if security.engine_module_observation_v1(c,m,f.output,'page_text_v1') is not null then raise exception 'Unprinted configured band was accepted'; end if;
 end $english$;
+
+do $grade$
+declare sample text:='Occupational English Test overall grade C+ reading grade C+ writing grade B listening grade B speaking grade C+';
+        mixed text:='IELTS and Duolingo English Test overall score 7 reading 7'; got jsonb;
+begin
+  got:=security.engine_english_policy_observation_v1(sample,sample,'OET');
+  if got->>'score_grade' is distinct from 'C+' or got#>>'{subtest_grades,writing}' is distinct from 'B' or got ? 'overall' then raise exception 'Grade-only evidence was changed'; end if;
+  if security.engine_english_policy_observation_v1(mixed,mixed,'IELTS') is not null then raise exception 'Mixed test passage accepted'; end if;
+end $grade$;
