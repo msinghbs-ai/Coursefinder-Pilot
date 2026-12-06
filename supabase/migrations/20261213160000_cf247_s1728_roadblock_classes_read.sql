@@ -7,7 +7,7 @@
 --   - counts {queued, solved, exception} from pipeline.brain_gap_progress (its three states);
 --   - steps, every version and position: active (the playbook version), action_kind, toolset_key, enabled, max_attempts, estimated_usd,
 --     success_test, execution_mode and target from pipeline.brain_action_routes, and executor_exists with executor_reason:
---       registered: a route registered_service or observation whose target function exists (to_regprocedure);
+--       registered: a route registered_service or observation whose target (a regprocedure) still exists in pg_proc;
 --       no_route: the step's action kind has no route;
 --       pending_gate: the route is pending_gate (no executor written);
 --       no_target: the route names no target;
