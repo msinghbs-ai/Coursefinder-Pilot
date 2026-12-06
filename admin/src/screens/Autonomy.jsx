@@ -202,7 +202,7 @@ export function Roadblocks({ screen }) {
     <section className="stack" aria-labelledby="roadblock-classes">
       <h2 id="roadblock-classes">Roadblock classes</h2>
       {classes && <p className="muted small">Setting shows whether the step is on or off. Executor shows whether the code exists. Observation-only steps check progress or evidence.</p>}
-      {classes && !hasClassDetail && <p className="notice" role="status">Totals by class are not available yet.</p>}
+      {classes && !hasClassDetail && <p className="notice" role="status">Showing the first page of playbook steps. Totals by class are not available yet.</p>}
       {!classes && !detail.loading && !playbooks.loading && <Empty>{unavailable}</Empty>}
       {classes?.length === 0 && <Empty>No roadblock classes recorded.</Empty>}
       {classes?.map(group => <section key={group.class_key} className="card stack">
