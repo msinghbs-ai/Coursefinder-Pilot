@@ -36,7 +36,8 @@ import { readProviderDocument, retainedDocumentBytes } from "./provider-document
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.8.0";  // s1738: direct checks of admitted course pages
+const VERSION = "ondemand-crawl-v1.9.0";  // s1753: the university's own sitemap read by plain HTTP ($0)
+// was v1.8.0 (s1738): direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
 // was v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
 // was v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
@@ -279,6 +280,55 @@ async function readScripts(c: any, b: any): Promise<Outcome> {
   return { ok: !!rec?.ok, scripts: out.scripts.length, inline_urls: out.inline_urls.length, sha256_matches: out.sha256_matches };
 }
 
+// s1753 (COORD-20261207-324, Tier 1, $0): the university's own sitemap read by plain HTTP. robots.txt first (its Sitemap: lines name the files;
+// otherwise /sitemap.xml); a sitemap index is followed only to files on the provider's hosts, at most b.child_max files; only addresses on the
+// provider's hosts are kept, at most b.url_max. Each file read is stored once (sha256) and recorded with its address before the plan is filled.
+// No Firecrawl; a challenge or refusal is reported, never bypassed.
+async function sitemapSite(c: any, b: any): Promise<Outcome> {
+  const id = String(b.map_id || ""), provider = String(b.provider_id || "")
+  const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : []
+  const answer = async (urls: string[], error: string | null) => (await c.rpc("svc_ondemand_site_map_store_v1", { p_map: id, p_urls: urls, p_credits: 0, p_error: error })).data
+  const childMax = Math.max(1, Math.min(Number(b.child_max) || 1, 500)), urlMax = Math.max(1, Number(b.url_max) || 1)
+  let origin = ""; try { origin = new URL(String(b.url)).origin } catch { await answer([], "BAD_URL"); return { ok: false, code: "BAD_URL" } }
+  if (!ownHost(origin + "/", hosts)) { await answer([], "NOT_OWN_HOST"); return { ok: false, code: "NOT_OWN_HOST" } }
+  const robots = await fetch(origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) }).then((r) => r.ok ? r.text() : "").catch(() => "")
+  const named = [...robots.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map((m) => m[1]).filter((u) => ownHost(u, hosts))
+  const queue: string[] = named.length ? named : [origin + "/sitemap.xml"]
+  const seen = new Set<string>(), urls = new Set<string>(), sources: any[] = []
+  while (queue.length && seen.size < childMax && urls.size < urlMax) {
+    const at = queue.shift()!; if (seen.has(at)) continue; seen.add(at)
+    let u: URL; try { u = new URL(at) } catch { continue }
+    if (!ownHost(at, hosts) || !robotsAllows(robots, u.pathname + u.search)) { sources.push({ url: at, error: "ROBOTS_OR_HOST" }); continue }
+    let bytes = new Uint8Array(), status = 0
+    try {
+      const r = await fetch(u, { redirect: "manual", headers: { "user-agent": UA, accept: "application/xml,text/xml,*/*" }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) })
+      status = r.status
+      const loc = r.headers.get("location")
+      if (r.status >= 300 && r.status < 400 && loc) { await r.body?.cancel(); const next = new URL(loc, at).toString(); if (ownHost(next, hosts)) queue.unshift(next); continue }
+      if (r.ok) bytes = new Uint8Array(await r.arrayBuffer())
+    } catch { sources.push({ url: at, error: "DIRECT_FAILED" }); continue }
+    if (!bytes.length) { sources.push({ url: at, error: `DIRECT_HTTP_${status}` }); continue }
+    if (at.endsWith(".gz")) { try { bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) } catch { sources.push({ url: at, error: "GZIP_UNREADABLE" }); continue } }
+    const xml = new TextDecoder().decode(bytes)
+    if (!/<(urlset|sitemapindex)\b/i.test(xml)) { sources.push({ url: at, error: challengeMarker(xml) ? "CHALLENGE" : "NOT_A_SITEMAP" }); continue }
+    const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].replace(/&amp;/g, "&")).filter((x) => ownHost(x, hosts))
+    const index = /<sitemapindex\b/i.test(xml)
+    if (index) for (const x of locs) { if (!seen.has(x)) queue.push(x) } else for (const x of locs) { if (urls.size < urlMax) urls.add(x.split("#")[0]) }
+    const sha = hex(await crypto.subtle.digest("SHA-256", bytes))
+    const path = `layer2/sitemaps/${provider}/${id}/${sha}.xml.gz`
+    const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true })
+    sources.push({ url: at, sha256: sha, storage_path: up.error ? null : path, kind: index ? "index" : "urlset", locs: locs.length, error: up.error ? "STORAGE_REFUSED" : null })
+  }
+  const rec = await c.rpc("svc_site_map_sources_v1", { p_map: id, p_sources: sources })
+  if (rec.error) { await answer([], "SOURCES_NOT_RECORDED"); return { ok: false, code: "SOURCES_NOT_RECORDED" } }
+  const list = [...urls]
+  if (!list.length) { await answer([], sources.find((x) => x.error)?.error || "NO_ADDRESSES"); return { ok: false, code: "NO_ADDRESSES", sources: sources.length } }
+  const saved = await c.rpc("svc_site_map_return_v1", { p_map: id, p_urls: list, p_credits: 0 })
+  if (saved.error || saved.data !== true) return { ok: false, code: saved.error?.code || "MAP_RETURN_REFUSED", urls: list.length }
+  const stored = (await answer(list, null))
+  return { ok: !!stored?.ok, code: stored?.ok ? undefined : String(stored?.code || "STORE_REFUSED"), urls: list.length, sources: sources.length, planned: stored?.planned ?? 0 }
+}
+
 // s1654 (C73, D58): one Firecrawl map of the university's own site; the database keeps its own addresses and fills the plan
 async function mapSite(c: any, b: any): Promise<Outcome> {
   const id = String(b.map_id || "");
@@ -315,6 +365,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       if (b.action === "mapping_document") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
+      if (b.action === "sitemap") { const out = await sitemapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1753
       if (b.action === "provider_health") {
         const { data, error } = await c.rpc("svc_small_provider_runtime_v1", { p_version: VERSION, p_ticket: b.ticket });
         return j({ ok: data === true && !error, workerVersion: VERSION }, error || !data ? 409 : 200);
