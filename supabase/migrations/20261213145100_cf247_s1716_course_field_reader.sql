@@ -364,12 +364,11 @@ insert into pipeline.automation_catalogue(jobname,area,sort,label,description,co
 values('course-field-reader','Platform upkeep',20,'Course field evidence reader','Reads retained course pages for independent verification of quoted proposals.',6,true,null);
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1716','20261213144700',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+select 's1716','20261213145100',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'security.small_provider_budget_room_v1(numeric,numeric)','security.field_extract_fields_v1()','security.field_extract_sample_v1()',
  'security.field_extract_frame_v1()','security.field_extract_agreement_v1()','security.field_extract_coverage_v1(text)',
  'security.field_extract_dispatch_fields_v1(uuid)','security.field_extract_tick_v1()','public.svc_field_extract_prepare_v1(uuid,uuid,text,text,text)',
  'public.field_extract_gateway_claim_v1(uuid,uuid)','public.svc_field_extract_answer_v1(uuid,jsonb)']) f;
-
 -- CF-247 s1716. Rolled back on the authorised project. The model response is a fixture, with no vendor or network call.
 do $cases$
 declare n int; p pipeline.field_extract_pages; r pipeline.field_extract_reads;
