@@ -65,6 +65,14 @@ begin
    saved:=public.svc_website_check_capture_v1(ck,'https://www.example.edu.au/',digest,12,'{"printed_identifier":true}');
    if public.svc_website_check_capture_v1(ck,'https://www.example.edu.au/',digest,12,'{"printed_identifier":true}') is distinct from saved
      or not exists(select from pipeline.website_discovery_signals where attempt_id=a.id and signal='printed_identifier' and evidence_id=saved) then raise exception 'Candidate receipt was not retained once'; end if;
+   if security.website_accept_v1(a.id) then raise exception 'Adopted without completing the candidate check'; end if;
+   perform public.svc_provider_website_check_record(ck,'{"answers":true,"third_party":false,"cricos_on_site":true}');
+   if not security.website_accept_v1(a.id) or not security.website_accept_v1(a.id) then raise exception 'Completed unconflicted retained proof was not accepted idempotently'; end if;
+   if not exists(select from pipeline.website_discovery_attempts d join catalogue.providers p on p.id=d.provider_id
+     join pipeline.uni_adapter_mapping_versions m on m.provider_id=p.id and m.version=(d.decision->>'draft')::int
+     where d.id=a.id and d.state='accepted' and p.website='https://example.edu.au/' and m.state='draft'
+       and m.mapping->'sources' @> '[{"class":"website","url":"https://example.edu.au/"}]'::jsonb)
+   then raise exception 'Website, draft or decision evidence missing'; end if;
  end;
  if not exists(select from pipeline.workflow_stages where template_key='university.standard' and version=1 and seq=1 and engine_kind is null) then raise exception 'Existing run lost the pinned template'; end if;
 end $stage$;

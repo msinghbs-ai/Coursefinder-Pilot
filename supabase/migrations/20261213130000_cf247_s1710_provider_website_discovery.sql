@@ -272,6 +272,44 @@ begin
 end $fn$;
 revoke all on function security.website_queue_checks_v1(uuid) from public,anon,authenticated,service_role;
 
+-- The private dispatcher alone may adopt. Re-check every prerequisite under the provider and attempt locks.
+create function security.website_accept_v1(p_attempt uuid) returns boolean language plpgsql security definer set search_path='' as $fn$
+declare a pipeline.website_discovery_attempts; rule pipeline.website_rule_versions; result jsonb; proof jsonb; url text;
+  previous text; base pipeline.uni_adapter_mapping_versions; mapping jsonb; sources jsonb; draft jsonb;
+begin
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt for update;
+ if a.state='accepted' then return true; end if;
+ if a.state<>'collecting' or a.registry_done_at is null then return false; end if;
+ if exists(select from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id
+   where c.attempt_id=a.id and p.state<>'done') then return false; end if;
+ select * into strict rule from pipeline.website_rule_versions where version=a.rule_version;
+ result:=security.website_signal_decision_v1(a.id,rule.weights,rule.threshold);
+ if result->>'outcome' is distinct from 'accept' then return false; end if;
+ select jsonb_agg(jsonb_build_object('signal',s.signal,'authority',s.authority,'evidence',s.evidence_id) order by s.signal,s.authority,s.evidence_id)
+ into proof from pipeline.website_discovery_signals s where s.attempt_id=a.id and s.host=result->>'host';
+ select 'https://'||c.host||'/' into url from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id
+ where c.attempt_id=a.id and c.host=result->>'host' and p.state='done' and p.action='check' and c.evidence_id is not null;
+ if url is null then return false; end if;
+ perform pg_advisory_xact_lock(hashtext('uni_mapping:'||a.provider_id::text));
+ select website into strict previous from catalogue.providers where id=a.provider_id for update;
+ if nullif(btrim(previous),'') is not null then return false; end if;
+ select * into base from pipeline.uni_adapter_mapping_versions where provider_id=a.provider_id and state<>'retired' order by version desc limit 1;
+ mapping:=coalesce(base.mapping,'{}');
+ sources:=coalesce(mapping->'sources','[]');
+ if jsonb_typeof(mapping) is distinct from 'object' or jsonb_typeof(sources) is distinct from 'array' then return false; end if;
+ if not security.provider_website_adopt_v1(a.provider_id,url) then return false; end if;
+ if not exists(select from jsonb_array_elements(sources) x where x->>'class'='website' and x->>'url'=url) then
+   sources:=sources||jsonb_build_array(jsonb_build_object('class','website','url',url));
+ end if;
+ draft:=security.uni_adapter_mapping_save_v1(a.provider_id,jsonb_set(mapping,'{sources}',sources),'draft','{}',
+   'D67 engine-validated website source','website-discovery:'||a.id);
+ update pipeline.website_discovery_attempts set state='accepted',finished_at=now(),decision=result||jsonb_build_object(
+   'previous_website',previous,'website',url,'prior_mapping_version',base.version,'draft',draft->'version','rule_version',a.rule_version,'evidence',proof)
+ where id=a.id;
+ return true;
+end $fn$;
+revoke all on function security.website_accept_v1(uuid) from public,anon,authenticated,service_role;
+
 -- workflow_advance_v1 pins template versions, handles retries and only calls registered private handlers.
 create function security.website_discover_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
@@ -300,7 +338,10 @@ begin
      registry_dispatches=registry_dispatches+1 where id=a.id;
    perform pipeline.svc_pilot_submit_nonce('coverage-sweep',jsonb_build_object('mode','website_registry','attempt',a.id,'ticket',ticket));
  end if;
- if a.registry_done_at is not null then perform security.website_queue_checks_v1(a.id); end if;
+ if a.registry_done_at is not null then
+   perform security.website_queue_checks_v1(a.id);
+   if security.website_accept_v1(a.id) then return jsonb_build_object('status','done','n_changed',1,'no_step',true); end if;
+ end if;
  return jsonb_build_object('status','wait','detail',jsonb_build_object('attempt',a.id,'rule_version',a.rule_version,'registry_complete',a.registry_done_at is not null),'no_step',true);
 end $fn$;
 revoke all on function security.website_discover_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
