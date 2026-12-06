@@ -251,6 +251,23 @@ begin
  if g.evidence ? 'held_evidence' then
   select * into proof from security.page_moved_held_identity_v1(g.provider_id,(g.evidence->>'held_evidence')::uuid,yr);
   if not found then return jsonb_build_object('status','failed','reason','D74_HELD_EVIDENCE_MISSING'); end if;
+  if proof.reason='SIGNED_PAGE_TEXT_MISSING' and p_action='map' then
+   -- A deterministic read of existing bytes. Reuse another lane's matching manifest at every state.
+   perform pg_advisory_xact_lock(hashtextextended('retained-page-text:'||proof.evidence_id,0));
+   select m.job_id,coalesce(r.state,'queued') state into verified from pipeline.reader_job_manifests m
+    left join pipeline.reader_jobs r on r.id=m.job_id where m.route='page_text_v1'
+    and m.items @> jsonb_build_array(jsonb_build_object('evidence_id',proof.evidence_id,'sha256',proof.sha256))
+    order by m.created_at desc,m.job_id limit 1;
+   if found then
+    return jsonb_build_object('status',case when verified.state in ('done','failed','refused','stopped') then 'failed' else 'wait' end,
+     'reason','RETAINED_COURSE_TEXT_'||upper(verified.state),'job_id',verified.job_id,'evidence_id',proof.evidence_id);
+   end if;
+   submitted:=public.svc_ondemand_submit_v1(g.provider_id,'page_text_v1',array[proof.evidence_id],'brain-page-moved',null,yr,
+     'Signed text of retained D74 course evidence for gap '||p_gap);
+   if jsonb_typeof(submitted->'jobs') is distinct from 'array' or jsonb_array_length(submitted->'jobs')<>1 then
+    raise exception 'Signed held course text submission refused'; end if;
+   return jsonb_build_object('status','wait','reason','RETAINED_COURSE_TEXT_REQUESTED','job_id',submitted#>>'{jobs,0}','evidence_id',proof.evidence_id);
+  end if;
   if proof.reason<>'EXACT_HELD_COURSE' then return jsonb_build_object('status','failed','reason',proof.reason,'evidence_id',proof.evidence_id); end if;
   if p_action='map' then
    insert into pipeline.page_moved_jobs(gap_id,provider_id,old_url,edition,course_id,candidate_url,evidence_id,sha256,reader_job,detail)
@@ -404,14 +421,18 @@ begin
   join ref.provider_types t on t.id=p.provider_type_id and t.code in ('university','university_college')
   join ref.countries country on country.id=p.country_id and country.iso_alpha2='AU'
   where cp.url~'^https?://' and security.page_moved_stale_edition_v1(cp.url,yr)
-  ) select distinct on (wave.pos,priority.pos,c.provider_id,(c.held_evidence is null),c.signature)
+  ), awaiting as (select distinct on (wave.pos,priority.pos,c.provider_id,(c.held_evidence is null),c.signature)
+    wave.pos as wave_rank,priority.pos as native_rank,
     c.course_id,c.provider_id,c.url,c.signature,c.held_evidence
   from candidates c left join priority on priority.provider_id=c.provider_id
   left join lateral (select min(pos) pos from jsonb_array_elements_text(security.toolset_setting('pipeline','relink.gap_provider_order'))
     with ordinality ranks(id,pos) where ranks.id=c.provider_id::text) wave on true
   where not exists(select from pipeline.gap_register g where g.gap_kind='d68_roadblock' and g.scope_kind='university'
     and g.scope_key=c.provider_id::text and g.module='links' and g.source_key=c.signature)
-  order by wave.pos nulls last,priority.pos nulls last,c.provider_id,(c.held_evidence is null),c.signature limit cap
+  order by wave.pos nulls last,priority.pos nulls last,c.provider_id,(c.held_evidence is null),c.signature
+  ), ranked as (
+   select a.*,row_number() over(partition by a.provider_id order by (a.held_evidence is null),a.signature) as provider_turn from awaiting a
+  ) select * from ranked order by (coalesce(wave_rank,2147483647)>2),provider_turn,wave_rank nulls last,native_rank nulls last,provider_id limit cap
  loop
   proof:=jsonb_build_object('class_key','page_moved','course_id',item.course_id,'old_url',item.url,'edition',yr);
   if item.held_evidence is not null then proof:=proof||jsonb_build_object('held_evidence',item.held_evidence); end if;
