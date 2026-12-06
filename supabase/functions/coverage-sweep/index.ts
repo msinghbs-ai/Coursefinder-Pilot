@@ -284,6 +284,12 @@ const flat = (s: string) => String(s || "").toLowerCase().normalize("NFKD").repl
 // so the database and the Task manager show where OpenRouter starts to push back.
 // v0.22.1: stored copies are gzip (course pages) or plain (contact page snapshots); read either. v0.79.0: one loader for enrich_ai and aer_v2_shadow
 // deno-lint-ignore no-explicit-any
+function checkWebsiteUpload(error: { message: string } | null) {
+  if (!error || error.message === "The resource already exists" ||
+      ("statusCode" in error && String(error.statusCode) === "409")) return;
+  throw error;
+}
+
 async function readEvidenceCopy(c: any, path: string): Promise<string> {
   const { data, error } = await c.storage.from("evidence").download(path); if (error || !data) throw Error(error?.message || "missing");
   const buf = new Uint8Array(await data.arrayBuffer());
@@ -646,7 +652,7 @@ async function handle(req: Request): Promise<Response> {
         const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x => x.toString(16).padStart(2, "0")).join("");
         const path = "layer2/website-discovery/" + provider.provider_id + "/" + sha + ".json";
         const saved = await c.storage.from("evidence").upload(path, bytes, { contentType: "application/json", upsert: false });
-        if (saved.error && String(saved.error.statusCode) !== "409" && saved.error.message !== "The resource already exists") throw saved.error;
+        checkWebsiteUpload(saved.error);
         return await rpc("svc_website_registry_evidence_v1", { p_attempt: attempt, p_ticket: ticket, p_authority: authority, p_url: url,
           p_sha: sha, p_bytes: bytes.length, p_candidates: candidates });
       };
@@ -658,7 +664,7 @@ async function handle(req: Request): Promise<Response> {
         const source = new TextDecoder().decode(bytes);
         let addresses: string[];
         if (file.format === "cricos_csv") addresses = nationalRegisterWebsites(source, file, scanRows);
-        else if (file.format === "ircc_html") addresses = dliRegisterWebsites(source, file.code);
+        else if (file.format === "ircc_html") addresses = dliRegisterWebsites(source, file.code).filter((url): url is string => typeof url === "string");
         else if (file.format === "nzqa_json") {
           const batch = JSON.parse(source);
           const entries = Array.isArray(batch) ? batch : batch?.providers;
@@ -838,7 +844,7 @@ async function handle(req: Request): Promise<Response> {
       const sha = await sha256(bytes);
       const path = "layer2/website-discovery/" + input.provider_id + "/" + sha + ".json";
       const saved = await c.storage.from("evidence").upload(path,bytes,{contentType:"application/json",upsert:false});
-      if (saved.error && String(saved.error.statusCode) !== "409" && saved.error.message !== "The resource already exists") throw saved.error;
+      checkWebsiteUpload(saved.error);
       return j({ok:await record(sha,bytes.length,candidates,null),mode});
     }
     // v1.0.63 (s1343): the entry reader's route to the qualified Cloudflare reader (signed as in mode burst_read). It returns the positioned pages
@@ -1424,7 +1430,7 @@ async function handle(req: Request): Promise<Response> {
             const digest = await sha256(bytes);
             const path = `layer2/website-discovery/${it.provider_id}/${digest}.html`;
             const upload = await c.storage.from("evidence").upload(path, bytes, { contentType: "text/html", upsert: false });
-            if (upload.error && String(upload.error.statusCode) !== "409" && upload.error.message !== "The resource already exists") throw upload.error;
+            checkWebsiteUpload(upload.error);
             const receipt = await rpc("svc_website_check_capture_v1", { p_check: it.id, p_url: url,
               p_sha: digest, p_bytes: bytes.byteLength, p_proof: proof });
             res.website_evidence_id ??= receipt;
