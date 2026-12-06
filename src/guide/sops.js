@@ -45,7 +45,7 @@ const step = (o) => o
 
 export const SOPS = [
   {
-    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.85', audience: 'Platform Admin (role rank 6)',
+    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.86', audience: 'Platform Admin (role rank 6)',
     purpose: 'How the Platform Admin runs StudySearch day to day: the approvals only you can give, the budgets and models you own, and the checks that keep automatic admission trustworthy.',
     owns: ['Admitting university adapters (Layer 2/3 › Universities)', 'Approving central pages: fee schedules, English policies, academic calendars', 'AI models, their order, AI admission and the AI allowances', 'Firecrawl and OpenRouter budgets and service keys', 'Onboarding settings, Retry and Stop', 'Users and roles; new countries; go-live'],
     schedule: [
@@ -58,6 +58,7 @@ export const SOPS = [
         step({ do: 'Open Refresh adapter monitor watches in Scheduled jobs › Automations. For a silent monitor, check its latest delivery, the adapter source URL and the remaining weekly Firecrawl credits.', page: 'jobs', tab: 'automations', why: 'A missing delivery delays the refresh for that university. An archived change starts a run for the registered source.', done: 'The watch has a recent delivery, or its hold and owner are recorded.' }),
         step({ do: 'Scheduled jobs › Automations: "Failed in the last 24 hours". Open each failed job and read its last error (Platform guide › Signal → action).', page: 'jobs', tab: 'automations', why: 'A job failing every run means its stage has stopped.', done: 'Every repeated failure is fixed, paused with a note, or raised with the platform engineer.' }),
         step({ do: 'Dashboard: read the five cards and Active failures (genuine failures and warnings, worst first), then open Layer 4 Review › Review by rule and note the largest rule groups.', page: 'dashboard', why: 'One view of what is failing and what waits for a person.', done: 'You know today\'s queue.' }),
+        step({ do: 'Open Autonomy › Overview. When figures are available, check universities with automatic admission on, engine runs by status and today’s Firecrawl credits.', page: 'autonomy', tab: 'overview', why: 'The overview shows how much work the platform handles and where crawl credits go.' }),
       ] },
       { when: 'Morning: decisions only you can make', steps: [
         step({ do: 'Open Review engine pilot in Scheduled jobs › Task manager. Read the evidenced gap, planning cost, proposed AI and Firecrawl costs, time and evaluation pages. Adjust the plan if necessary, enter a reason, and approve or reject.', page: 'jobs', tab: 'tasks', why: 'Only a signed Platform Admin decision opens the sandbox. The sandbox reads the approved sample, and D56 decides whether the qualified mapping can be adopted.' }),
@@ -137,7 +138,8 @@ export const SOPS = [
       'Scholarships withdrawn by the nightly review: a jump means a rule changed or a site moved its pages.',
     ],
     escalate: ['A job that fails the same way after a fix, a worker refusing work ("invalid key", "nonce"), or data written where it should not be: pause the job, note what you saw, raise it with the platform engineer with the change-control reference (CF-247).'],
-    changes: [{ version: '2.85', date: '6 Dec 2026', release: '2.17.0', change: 'Check adapter source watches, weekly Firecrawl credits and overdue deliveries.' },
+    changes: [{ version: '2.86', date: '6 Dec 2026', release: '2.17.0', change: 'Read automated admission, engine runs and crawl credits on Autonomy › Overview.' },
+      { version: '2.85', date: '6 Dec 2026', release: '2.17.0', change: 'Check adapter source watches, weekly Firecrawl credits and overdue deliveries.' },
       { version: '2.84', date: '6 Dec 2026', release: '2.17.0', change: 'Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason.' },
       { version: '2.83', date: '6 Dec 2026', release: '2.17.0', change: 'Review evidenced fixes in Task manager and decide their configuration as a batch.' },
       { version: '2.82', date: '22 Nov 2026', release: '2.16.84', change: 'Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year.' },

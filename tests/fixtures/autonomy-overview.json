@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-12-06T08:00:00Z",
+  "admission_by_country": [
+    { "country_code": "AU", "country_name": "Australia", "universities_on": 17, "universities_total": 53 },
+    { "country_code": "NZ", "country_name": "New Zealand", "universities_on": 0, "universities_total": 8 }
+  ],
+  "admission_by_field": [
+    { "country_code": "AU", "country_name": "Australia", "module": "fees", "module_label": "Fees", "universities_on": 8 },
+    { "country_code": "AU", "country_name": "Australia", "module": "intakes", "module_label": "Intake dates", "universities_on": 15 }
+  ],
+  "runs_by_state": [
+    { "state": "done", "state_label": "Finished", "runs": 3 },
+    { "state": "admitting", "state_label": "Admitting", "runs": 7 }
+  ],
+  "spend_today": {
+    "date": "2026-12-06",
+    "credits_used": 17,
+    "credits_cap": 100,
+    "by_request_source": [
+      { "requested_via": "coord", "source_label": "Coordination", "credits_used": 17 }
+    ]
+  },
+  "activity_window": { "from": "2026-12-05T08:00:00Z", "to": "2026-12-06T08:00:00Z" },
+  "engine_writes": { "engine": 750, "total": 1000 },
+  "stalls_found": { "platform": 4, "chat": 2 },
+  "open_exceptions": 0
+}

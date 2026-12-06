@@ -129,6 +129,15 @@ export const PAGES = {
     // Wave 2 (Platform Admin 17 Nov 2026 17:59): field fill by country and enrichment category, Layer 1 editions and retention, Layer 4 queue ageing
     { key: 'completeness', label: 'Country & category completeness', min: 3 },
   ] },
+  autonomy: { label: 'Autonomy', slug: 'autonomy', icon: 'activity', subtitle: 'What the platform handles on its own and what needs a person.', tabs: [
+    { key: 'overview', label: 'Overview', min: 6 },
+    { key: 'roadblocks', label: 'Roadblocks', min: 6 },
+    { key: 'playbooks', label: 'Playbooks', min: 6 },
+    { key: 'exceptions', label: 'Exceptions', min: 6 },
+    { key: 'onboarding', label: 'Onboarding', min: 6 },
+    { key: 'learning', label: 'Learning', min: 6 },
+    { key: 'digest', label: 'Digest', min: 6 },
+  ] },
   jobs: { label: 'Scheduled jobs', slug: 'scheduled-jobs', icon: 'workflow', subtitle: 'Every automation the platform runs, the order work is taken in, and job history.', tabs: [
     { key: 'automations', label: 'Automations', min: 4 },
     // v2.15.300 (Platform Admin, 20 Oct 2026, "Priority queue"): retired (no use in 7 days; the focus list and Build adapter waves order the
@@ -195,7 +204,7 @@ export const SECTIONS = [
   { label: 'Catalogue', pages: ['courses', 'providers', 'contacts', 'scholarships', 'entry', 'rankings', 'destination', 'reference'] },
   { label: 'Data pipeline', pages: ['coverage', 'layer1', 'layer2', 'layer4'] },
   { label: 'Data & Governance', pages: ['governance'] },
-  { label: 'Operations', pages: ['health', 'jobs', 'evidence'] },
+  { label: 'Operations', pages: ['health', 'autonomy', 'jobs', 'evidence'] },
   { label: 'Platform settings', pages: ['environment', 'services', 'migration'] },
   { label: 'Administration', pages: ['users'] },
   { label: 'Guides', pages: ['guide'] },
