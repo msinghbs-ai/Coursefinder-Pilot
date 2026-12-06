@@ -2,6 +2,10 @@
 -- A signed Platform Admin supplies the exact configuration and reason. Receipt text is evidence only.
 -- Replaces: nothing.
 -- Retires: nothing.
+do $pre$
+begin
+  if to_regclass('pipeline.lesson_rule_proposals') is null then raise exception 's1684 requires the s1682 proposal view'; end if;
+end $pre$;
 create table pipeline.lesson_rule_decisions (
   id bigint generated always as identity primary key,
   candidate_key jsonb not null,
