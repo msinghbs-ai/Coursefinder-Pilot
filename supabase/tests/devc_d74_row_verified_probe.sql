@@ -1,11 +1,23 @@
 -- D74. Rehearse row proof for stored university intakes, independent of module activation.
-create function security.d74_intake_proofs_v1(p_provider uuid,p_job uuid,p_year integer)
-returns table(evidence_id uuid, row_number bigint, course_id uuid, campus_id uuid, start_date date,
-  intake_label text, quote text, sha256 text, reason text)
-language sql stable security definer set search_path='' as $proof$
-  with pages as (
+create function security.d74_course_pages_v1(p_provider uuid,p_job uuid)
+returns table(evidence_id uuid,output jsonb,content_hash text,source_url text,storage_path text,
+  evidence_sha256 text,printed text,course_id uuid,bound boolean)
+language sql stable security definer set search_path='' as $pages$
     select result.evidence_id,result.output,e.content_hash,e.source_url,e.storage_path,
-      result.evidence_sha256,retained.printed,identity.course_id
+      result.evidence_sha256,retained.printed,identity.course_id,
+      security.provider_page_host_v1(p_provider,e.source_url)='own' and (
+        exists(select from catalogue.course_links l where l.course_id=identity.course_id
+          and l.status='active' and l.link_type in ('official_course','official')
+          and (l.url=e.source_url or exists(
+            select from pipeline.workflow_requalifications q
+            join pipeline.uni_adapter_mapping_versions v on (v.provider_id,v.version)=(q.provider_id,q.draft_version)
+              and q.mapping_sha256=encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex')
+            where q.job_id=p_job and q.provider_id=p_provider and v.mapping#>>'{page_view,type}'='query'
+              and e.source_url=l.url||'?'||(v.mapping#>>'{page_view,query}')
+              and result.output->>'official_link'=e.source_url
+              and security.gdam_printed_v1(retained.printed,v.mapping#>>'{page_view,marker}'))))
+        or exists(select from pipeline.coverage_course_pages l where l.course_id=identity.course_id
+          and l.provider_id=p_provider and l.status='bound' and l.evidence_id=e.id and l.url=e.source_url)) bound
     from pipeline.reader_jobs job
     join pipeline.reader_job_manifests manifest on manifest.job_id=job.id
     join catalogue.providers provider on provider.id=p_provider and provider.lifecycle_status='active'
@@ -29,7 +41,14 @@ language sql stable security definer set search_path='' as $proof$
     ) identity on true
     where job.id=p_job and job.route='fields_v1' and job.state='done' and coalesce(job.finished_at,job.created_at)>=now()-interval '7 days'
       and exists(select from jsonb_array_elements(manifest.mappings) m where m->>'provider_id'=p_provider::text)
-  ), reads as (
+$pages$;
+revoke all on function security.d74_course_pages_v1(uuid,uuid) from public,anon,authenticated,service_role;
+
+create function security.d74_intake_proofs_v1(p_provider uuid,p_job uuid,p_year integer)
+returns table(evidence_id uuid, row_number bigint, course_id uuid, campus_id uuid, start_date date,
+  intake_label text, quote text, sha256 text, reason text)
+language sql stable security definer set search_path='' as $proof$
+  with pages as (select * from security.d74_course_pages_v1(p_provider,p_job)), reads as (
     select p.*,r.fact,r.ordinal,
       case when pg_input_is_valid(r.fact->>'date','date') then (r.fact->>'date')::date end read_date
     from pages p cross join lateral jsonb_array_elements(case when jsonb_typeof(p.output->'intakes')='array'
@@ -52,12 +71,7 @@ language sql stable security definer set search_path='' as $proof$
     case
       when r.storage_path is null or r.content_hash is null or r.evidence_sha256 is distinct from r.content_hash
         then 'RETAINED_HASH_MISMATCH'
-      when r.course_id is null or security.provider_page_host_v1(p_provider,r.source_url) is distinct from 'own' or not (
-        exists(select from catalogue.course_links l where l.course_id=r.course_id and l.status='active'
-          and l.link_type in ('official_course','official') and l.url=r.source_url)
-        or exists(select from pipeline.coverage_course_pages l where l.course_id=r.course_id
-          and l.provider_id=p_provider and l.status='bound' and l.evidence_id=r.evidence_id and l.url=r.source_url))
-        then 'OFFICIAL_COURSE_BINDING_MISSING'
+      when r.bound is distinct from true then 'OFFICIAL_COURSE_BINDING_MISSING'
       when r.output->'international_view' is distinct from 'true'::jsonb then 'INTERNATIONAL_VIEW_UNPROVED'
       when r.read_date is null or extract(year from r.read_date)<>p_year or r.fact->>'year' is distinct from p_year::text
         then 'TARGET_YEAR_UNPROVED'
@@ -75,6 +89,39 @@ language sql stable security definer set search_path='' as $proof$
   from scoped r order by r.evidence_id,r.ordinal
 $proof$;
 revoke all on function security.d74_intake_proofs_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
+
+create function security.d74_fee_proofs_v1(p_provider uuid,p_job uuid,p_year integer)
+returns table(evidence_id uuid, row_number bigint, course_id uuid, amount numeric,
+  quote text, sha256 text, reason text)
+language sql stable security definer set search_path='' as $fees$
+  with fees as (
+    select p.*,p.output->'fee' fee,p.output#>>'{fee,quote}' quote,
+      case when p.output#>>'{fee,amount}' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (p.output#>>'{fee,amount}')::numeric end amount
+    from security.d74_course_pages_v1(p_provider,p_job) p
+    where jsonb_typeof(p.output->'fee')='object'
+  )
+  select f.evidence_id,1::bigint,f.course_id,f.amount,f.quote,f.content_hash,
+    case
+      when f.storage_path is null or f.content_hash is null or f.evidence_sha256 is distinct from f.content_hash
+        then 'RETAINED_HASH_MISMATCH'
+      when f.bound is distinct from true then 'OFFICIAL_COURSE_BINDING_MISSING'
+      when f.output->'international_view' is distinct from 'true'::jsonb then 'INTERNATIONAL_VIEW_UNPROVED'
+      when f.fee->>'year' is distinct from p_year::text
+        or not coalesce(f.quote ~ ('(^|[^0-9])'||p_year||'([^0-9]|$)'),false) then 'TARGET_YEAR_UNPROVED'
+      when f.printed is null or not coalesce(security.gdam_printed_v1(f.printed,f.quote),false) then 'QUOTE_NOT_ON_PAGE'
+      when f.amount is null or f.amount<=0 or not coalesce(regexp_replace(f.quote,'[[:space:],]','','g') ~*
+        ('(AUD|A[$]|[$])'||replace(trim_scale(f.amount)::text,'.','[.]')||'([.]00)?(?![0-9.])'),false)
+        then 'AUD_VALUE_NOT_IN_QUOTE'
+      when coalesce(f.fee->>'period',f.output->>'fee_period') not in ('year','annual')
+        or not coalesce(f.quote ~* '\m(annual|per[[:space:]]+year|per[[:space:]]+eftsl)\M',false)
+        then 'FEE_BASIS_UNPROVED'
+      when exists(select from catalogue.course_fees row where row.course_id=f.course_id and row.status='active'
+        and row.fee_year=p_year and row.audience='international') then 'FIELD_ALREADY_FILLED'
+      else 'ROW_VERIFIED'
+    end
+  from fees f order by f.evidence_id
+$fees$;
+revoke all on function security.d74_fee_proofs_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
 
 create function security.d74_batch_must_stop_v1(p_written integer,p_invalid integer) returns boolean
 language sql immutable set search_path='' as $threshold$
@@ -278,6 +325,7 @@ declare
   applied jsonb;
   qualification jsonb;
   receipt_count integer;
+  unisq_fees integer;
 begin
   select jsonb_object_agg(p.reason,p.count) into counts from (
     select reason,count(*) from security.d74_intake_proofs_v1(provider,job,2027) group by reason
@@ -317,5 +365,13 @@ begin
       is distinct from 'PRIOR_D57_BATCH_PENDING_OR_STOPPED' then
     raise exception 'DEVC D74: Canberra row admission, receipts or readback gate failed: % / %',applied,receipt_count;
   end if;
-  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra row admission, exact receipts and the strict two per cent gate: %',counts;
+  select count(*) into unisq_fees from security.d74_fee_proofs_v1(
+    '551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027)
+    where reason='ROW_VERIFIED';
+  if unisq_fees=0 or not exists(select from security.d74_fee_proofs_v1(
+      '551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027)
+      where evidence_id='08c06147-fdf2-437e-ba94-69a0858ffec9' and amount=40120 and reason='ROW_VERIFIED') then
+    raise exception 'DEVC D74: the pinned UniSQ international view did not produce a quote-backed annual fee (%)',unisq_fees;
+  end if;
+  raise exception 'CF-DBTEST-PASSED DEVC D74 Canberra row admission, exact receipts and % UniSQ annual fee proofs: %',unisq_fees,counts;
 end $test$;
