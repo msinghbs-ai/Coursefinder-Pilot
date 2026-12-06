@@ -272,6 +272,39 @@ begin
 end $fn$;
 revoke all on function security.website_queue_checks_v1(uuid) from public,anon,authenticated,service_role;
 
+-- Consume exact course identities already read and retained by the governed reader.
+create function security.website_course_signals_v1(p_attempt uuid) returns void language sql security definer set search_path='' as $fn$
+ insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+ select a.id,security.site_host_v1(e.source_url),'course_proof','course_reader',e.id,
+   jsonb_build_object('course',p.course_id,'basis',p.identity_basis,'url',e.source_url)
+ from pipeline.website_discovery_attempts a
+ join pipeline.coverage_course_pages p on p.provider_id=a.provider_id
+ join catalogue.courses c on c.id=p.course_id and c.provider_id=a.provider_id and c.lifecycle_status='active'
+ join pipeline.evidence_artifacts e on e.id=p.evidence_id and e.entity_id=p.course_id
+ where a.id=p_attempt and a.state='collecting' and p.read_status='read'
+   and p.identity_basis in ('cricos_code','nzqa_code','exact_title')
+   and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$' and e.source_url=p.url
+   and e.source_url ~ '^https://[a-zA-Z0-9.-]+/' and not security.third_party_host_v1(e.source_url)
+ on conflict do nothing;
+$fn$;
+revoke all on function security.website_course_signals_v1(uuid) from public,anon,authenticated,service_role;
+
+-- A unique leading course path can be proposed from matched courses. A tie is left unresolved.
+create function security.website_directory_proposal_v1(p_attempt uuid,p_host text) returns jsonb language sql stable set search_path='' as $fn$
+ with paths as (
+   select detail->>'course' course,substring(split_part(split_part(detail->>'url','?',1),'#',1)
+     from '^https://[^/]+(/[A-Za-z0-9_-]+/)') prefix from pipeline.website_discovery_signals
+   where attempt_id=p_attempt and host=p_host and signal='course_proof'
+ ), counts as (
+   select prefix,count(distinct course) courses from paths where prefix is not null group by prefix
+ ), winners as (
+   select * from counts where courses=(select max(courses) from counts)
+ )
+ select case when count(*)=1 then jsonb_build_object('class','course_directory','url','https://'||p_host||min(prefix),
+   'url_pattern','^https://'||replace(p_host,'.','[.]')||min(prefix),'matched_courses',max(courses)) end from winners;
+$fn$;
+revoke all on function security.website_directory_proposal_v1(uuid,text) from public,anon,authenticated,service_role;
+
 -- The private dispatcher alone may adopt. Re-check every prerequisite under the provider and attempt locks.
 create function security.website_accept_v1(p_attempt uuid) returns boolean language plpgsql security definer set search_path='' as $fn$
 declare a pipeline.website_discovery_attempts; rule pipeline.website_rule_versions; v_decision jsonb; proof jsonb; url text;
@@ -304,7 +337,8 @@ begin
  draft:=security.uni_adapter_mapping_save_v1(a.provider_id,jsonb_set(mapping,'{sources}',sources),'draft','{}',
    'D67 engine-validated website source','website-discovery:'||a.id);
  update pipeline.website_discovery_attempts set state='accepted',finished_at=now(),decision=v_decision||jsonb_build_object(
-   'previous_website',previous,'website',url,'prior_mapping_version',base.version,'draft',draft->'version','rule_version',a.rule_version,'evidence',proof)
+   'previous_website',previous,'website',url,'prior_mapping_version',base.version,'draft',draft->'version','rule_version',a.rule_version,'evidence',proof,
+   'course_directory_proposal',security.website_directory_proposal_v1(a.id,v_decision->>'host'))
  where id=a.id;
  return true;
 end $fn$;
@@ -339,6 +373,7 @@ begin
    perform pipeline.svc_pilot_submit_nonce('coverage-sweep',jsonb_build_object('mode','website_registry','attempt',a.id,'ticket',ticket));
  end if;
  if a.registry_done_at is not null then
+   perform security.website_course_signals_v1(a.id);
    perform security.website_queue_checks_v1(a.id);
    if security.website_accept_v1(a.id) then return jsonb_build_object('status','done','n_changed',1,'no_step',true); end if;
  end if;

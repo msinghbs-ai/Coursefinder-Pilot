@@ -76,3 +76,19 @@ begin
  end;
  if not exists(select from pipeline.workflow_stages where template_key='university.standard' and version=1 and seq=1 and engine_kind is null) then raise exception 'Existing run lost the pinned template'; end if;
 end $stage$;
+
+-- A real retained provider/course/URL match reaches the proposal path.
+do $course$
+declare provider uuid; candidate_host text; attempt uuid; proof uuid;
+begin
+ select p.provider_id,security.site_host_v1(e.source_url),e.id into strict provider,candidate_host,proof
+ from pipeline.coverage_course_pages p join catalogue.courses c on c.id=p.course_id and c.provider_id=p.provider_id and c.lifecycle_status='active'
+ join pipeline.evidence_artifacts e on e.id=p.evidence_id and e.entity_id=p.course_id
+ where p.identity_basis='exact_title' and p.read_status='read' and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
+   and p.url=e.source_url and e.source_url ~ '^https://[a-zA-Z0-9.-]+/[A-Za-z0-9_-]+/' and not security.third_party_host_v1(e.source_url)
+   and not exists(select from pipeline.website_discovery_attempts a where a.provider_id=p.provider_id) limit 1;
+ insert into pipeline.website_discovery_attempts(provider_id,rule_version) values(provider,1) returning id into attempt;
+ perform security.website_course_signals_v1(attempt);
+ if not exists(select from pipeline.website_discovery_signals where attempt_id=attempt and host=candidate_host and signal='course_proof' and evidence_id=proof) then raise exception 'Exact governed course evidence missing'; end if;
+ if exists(select from pipeline.website_discovery_signals where attempt_id=attempt and detail->>'basis' not in ('exact_title','cricos_code','nzqa_code')) then raise exception 'Weak reader identity supplied hard proof'; end if;
+end $course$;
