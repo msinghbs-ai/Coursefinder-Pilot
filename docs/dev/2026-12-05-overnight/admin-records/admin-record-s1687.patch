@@ -1,11 +1,11 @@
 diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
-index f21799e4..4b553a44 100644
+index d3171c62..cb0653f9 100644
 --- a/docs/CURRENT-STATE.md
 +++ b/docs/CURRENT-STATE.md
-@@ -8458,3 +8458,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
-   - fetch.daily_firecrawl_credits_max 2000 → 8000; workflow.max_open_runs_per_country 3 → 8; ops_cost.fc_usd_per_credit 0 → 0.00099.
-   - The S3 lanes capture sources for their own universities through the existing routes (14:32: no release needed).
- - New S3 lanes MAP1, MAP2, MAP3 and LINK started 14:15, under the D64 extension.
+@@ -8468,3 +8468,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - D66 "Monitor-driven refresh" (Platform Admin, 6 Dec 16:52): adapters list their sources; Firecrawl Monitor watches them; a change alert drives the engine. firecrawl.monitor_weekly_credits 160 → 2000. One engine piece for S3-BUILD, after band_compare.
+ - Federation registration federation_2027_commencing now points at the current 2027 PDF and is active (fee-schedule reader configuration, 16:45).
+ - Fee schedule source audit given to LINK (COORD-254).
 +
 +6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
 diff --git a/docs/UI-MAP.md b/docs/UI-MAP.md
@@ -131,32 +131,32 @@ index 592eaf86..9e4a7be4 100644
  | 2.82 | 22 Nov 2026 | v2.16.84 | Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year. |
  | 2.81 | 20 Nov 2026 | v2.16.70 | Layer 4 Review › Entry requirements: read System recovery / Re-read available apart from Waiting for a reviewer. On a completeness-gate card with a stored copy, Re-read from stored copy ($0) replaces the stale partial read with a deterministic re-read; with no stored page, Queue stored-page fetch. Audit samples stay with Waiting for a reviewer. |
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-index b45a27b9..d84dd142 100644
+index 1d006f6a..57f40cd2 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
-@@ -2642,3 +2642,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
-   - fetch.daily_firecrawl_credits_max 2000 → 8000; workflow.max_open_runs_per_country 3 → 8; ops_cost.fc_usd_per_credit 0 → 0.00099.
-   - The S3 lanes capture sources for their own universities through the existing routes (14:32: no release needed).
- - New S3 lanes MAP1, MAP2, MAP3 and LINK started 14:15, under the D64 extension.
+@@ -2652,3 +2652,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - D66 "Monitor-driven refresh" (Platform Admin, 6 Dec 16:52): adapters list their sources; Firecrawl Monitor watches them; a change alert drives the engine. firecrawl.monitor_weekly_credits 160 → 2000. One engine piece for S3-BUILD, after band_compare.
+ - Federation registration federation_2027_commencing now points at the current 2027 PDF and is active (fee-schedule reader configuration, 16:45).
+ - Fee schedule source audit given to LINK (COORD-254).
 +
 +6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-index b45a27b9..d84dd142 100644
+index 1d006f6a..57f40cd2 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
-@@ -2642,3 +2642,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
-   - fetch.daily_firecrawl_credits_max 2000 → 8000; workflow.max_open_runs_per_country 3 → 8; ops_cost.fc_usd_per_credit 0 → 0.00099.
-   - The S3 lanes capture sources for their own universities through the existing routes (14:32: no release needed).
- - New S3 lanes MAP1, MAP2, MAP3 and LINK started 14:15, under the D64 extension.
+@@ -2652,3 +2652,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - D66 "Monitor-driven refresh" (Platform Admin, 6 Dec 16:52): adapters list their sources; Firecrawl Monitor watches them; a change alert drives the engine. firecrawl.monitor_weekly_credits 160 → 2000. One engine piece for S3-BUILD, after band_compare.
+ - Federation registration federation_2027_commencing now points at the current 2027 PDF and is active (fee-schedule reader configuration, 16:45).
+ - Fee schedule source audit given to LINK (COORD-254).
 +
 +6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
 diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-index b45a27b9..d84dd142 100644
+index 1d006f6a..57f40cd2 100644
 --- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
 +++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
-@@ -2642,3 +2642,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
-   - fetch.daily_firecrawl_credits_max 2000 → 8000; workflow.max_open_runs_per_country 3 → 8; ops_cost.fc_usd_per_credit 0 → 0.00099.
-   - The S3 lanes capture sources for their own universities through the existing routes (14:32: no release needed).
- - New S3 lanes MAP1, MAP2, MAP3 and LINK started 14:15, under the D64 extension.
+@@ -2652,3 +2652,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - D66 "Monitor-driven refresh" (Platform Admin, 6 Dec 16:52): adapters list their sources; Firecrawl Monitor watches them; a change alert drives the engine. firecrawl.monitor_weekly_credits 160 → 2000. One engine piece for S3-BUILD, after band_compare.
+ - Federation registration federation_2027_commencing now points at the current 2027 PDF and is active (fee-schedule reader configuration, 16:45).
+ - Fee schedule source audit given to LINK (COORD-254).
 +
 +6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
