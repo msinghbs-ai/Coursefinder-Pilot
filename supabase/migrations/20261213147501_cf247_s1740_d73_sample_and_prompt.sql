@@ -467,7 +467,7 @@ end $function$;
 select security.field_extract_sample_v1();
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1740','20261213148000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
+select 's1740','20261213147501',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
 from unnest(array[
  'security.field_extract_link_candidates_v1(uuid)',
  'security.field_extract_bound_pages_v1(uuid)',
