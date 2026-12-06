@@ -6,6 +6,7 @@ import { ago, duration, num, usd, when } from '../lib/format.js'
 const unavailable = 'Not available yet'
 const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', dateStyle: 'short' })
 const dayLabel = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'long' })
+const countryNames = new Intl.DisplayNames('en-AU', { type: 'region' })
 const status = { queued: ['In progress', 'warn'], solved: ['Solved', 'good'], exception: ['Needs a person', 'bad'] }
 
 function words(value) {
@@ -54,9 +55,14 @@ function Region({ title, rows, columns, empty }) {
 
 export function Home({ screen, access }) {
   const read = useRpc(screen.reads[0], undefined, access.isPlatformAdmin)
+  const streams = useRpc(screen.reads[1], undefined, access.isPlatformAdmin)
   const overview = read.data
   const exceptions = overview?.open_exceptions ?? overview?.exceptions
-  return <BrainScreen screen={screen} read={access.isPlatformAdmin ? read : null}>
+  function refresh() {
+    read.reload()
+    streams.reload()
+  }
+  return <BrainScreen screen={screen} read={access.isPlatformAdmin ? { ...read, reload: refresh } : null}>
     {!access.isPlatformAdmin && <p className="notice">Autonomy figures are available to Platform Admins.</p>}
     {access.isPlatformAdmin && overview && <>
       <div className="stats">
@@ -93,7 +99,37 @@ export function Home({ screen, access }) {
         </section>
       </div>
     </>}
+    {access.isPlatformAdmin && <CourseCoverage read={streams}/>}
   </BrainScreen>
+}
+
+const coverageFields = [
+  ['Fees', 'fees'], ['Dated intakes', 'intakes'], ['Entry requirements', 'entry'],
+  ['Official course links', 'links'], ['English requirements', 'english'], ['Descriptions', 'description'],
+]
+
+function CourseCoverage({ read }) {
+  const snapshot = read.data
+  const columns = [
+    ['Provider type', row => words(row.provider_type)], ['Providers', row => num(row.providers)], ['Courses', row => num(row.courses)],
+    ...coverageFields.map(([label, key]) => [label, row => {
+      const recorded = row.fields?.[key]
+      const total = row.courses
+      if (recorded == null || total == null) return unavailable
+      return <>{num(recorded)} of {num(total)}<span className="muted small block">{num(Number(total) - Number(recorded))} missing</span></>
+    }]),
+  ]
+  return <section className="card" aria-labelledby="au-course-coverage">
+    <h2 id="au-course-coverage">Australian course coverage</h2>
+    {read.loading && <p className="muted small" role="status">Reading coverage…</p>}
+    {read.error?.kind === 'missing' ? <Empty>{unavailable}</Empty> : <ReadProblem error={read.error} onRetry={read.reload}/>}
+    {snapshot && !snapshot.hour && <Empty>No hourly coverage snapshot recorded yet.</Empty>}
+    {snapshot?.hour && <>
+      <p className="muted small">Active courses. Fees and dated intakes are for {snapshot.reporting_year}. Updated {when(snapshot.observed_at)} (Sydney time).</p>
+      <Rows columns={columns} rows={snapshot.provider_types.map(row => ({ key: row.provider_type, item: row }))}
+        empty="No active Australian courses in this snapshot."/>
+    </>}
+  </section>
 }
 
 const roadblockColumns = [
@@ -177,8 +213,28 @@ export function Playbooks({ screen }) {
 
 export function Onboarding({ screen }) {
   const read = useRpc(screen.reads[0])
+  const counts = read.data
+  const stages = [
+    ['Country', row => /^[A-Z]{2}$/.test(row.country_code ?? '') ? countryNames.of(row.country_code) : 'Unspecified country'],
+    ['Stage', row => words(row.status)],
+    ['Count', row => num(row.total)],
+  ]
+  const workflows = [
+    ['Workflow', row => row.label], ['Version', row => num(row.version)], ['Due', row => num(row.due)],
+    ['Held', row => num(row.held)], ['Finished in 24 hours', row => num(row.done_24h)],
+  ]
   return <BrainScreen screen={screen} read={read}>
-    {read.data && <p className="notice" role="status">{unavailable}</p>}
+    {counts && <>
+      {counts.observed_at && <p className="muted small">Updated {when(counts.observed_at)} (Sydney time).</p>}
+      <Region title="Workflows" columns={workflows} empty="No active onboarding workflows."
+        rows={counts.workflows?.map(row => ({ key: `${row.template_key}:${row.version}`, item: row }))}/>
+      <div className="autonomy-grid">
+        <Region title="Provider onboarding" columns={stages} empty="No provider onboarding counts to show."
+          rows={counts.providers?.map(row => ({ key: `${row.country_code}:${row.status}`, item: row }))}/>
+        <Region title="Register sources" columns={stages} empty="No register sources in progress or updated in the last 24 hours."
+          rows={counts.source_inductions?.map(row => ({ key: `${row.country_code}:${row.status}`, item: row }))}/>
+      </div>
+    </>}
   </BrainScreen>
 }
 
