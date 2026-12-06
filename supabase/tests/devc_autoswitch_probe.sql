@@ -366,8 +366,9 @@ begin
   result:=jsonb_build_object('rolled_back',true,'activation',switched.activation_id,'rollback',rollback_event,
     'from_version',switched.version,'to_version',switched.previous_version,
     'mapping_version',security.mapping_module_sync_v1(switched.provider_id),'evidence',evidence);
-  gap:=security.engine_gap_open_v1('unresolved_hold','university',switched.provider_id::text,switched.provider_id,
-    switched.module,result,'autoswitch','activation:'||switched.activation_id);
+  gap:=security.engine_gap_open_v1('d68_roadblock','university',switched.provider_id::text,switched.provider_id,
+    switched.module,result||jsonb_build_object('class_key','hold_rate','reason',cause),
+    'brain-detector','activation:'||switched.activation_id);
   insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
     values('module_activation',switched.activation_id::text,switched.provider_id,switched.module,
       'autoswitch_first_cycle_invalid',cause,'autoswitch','hard',jsonb_build_object('gap_id',gap))
@@ -572,7 +573,11 @@ begin
   outcome:=security.mapping_autoswitch_rollback_v1(fixture_attempt);
   if outcome->'rolled_back' is distinct from 'true'::jsonb or outcome->>'to_version' is distinct from '6'
     or not exists(select from pipeline.mapping_module_state where provider_id=p and module='intakes' and active_version=6)
-    or not exists(select from pipeline.enrichment_flags where provider_id=p and reason_code='autoswitch_first_cycle_invalid') then
+    or not exists(select from pipeline.enrichment_flags f
+      join pipeline.gap_register g on g.id::text=f.evidence->>'gap_id'
+      join pipeline.brain_gap_progress progress on progress.gap_id=g.id
+      where f.provider_id=p and f.reason_code='autoswitch_first_cycle_invalid'
+        and g.gap_kind='d68_roadblock' and progress.class_key='hold_rate') then
     raise exception 'DEVC: the attributed over-budget first cycle did not roll back exactly once: %',outcome;
   end if;
 end $proof$;
