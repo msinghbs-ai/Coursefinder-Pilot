@@ -203,10 +203,10 @@ begin
       and q.result#>'{qualification,passed}'='true'::jsonb
     order by q.provider_id,q.module,q.draft_version desc
   )
-  update pipeline.brain_requalify_owner_queue item
+  update pipeline.brain_requalify_owner_queue queued
     set resolved_by_run=p.run_id,resolved_at=p.finished_at
-  from passing p where (item.provider_id,item.module)=(p.provider_id,p.module)
-    and item.resolved_at is null and item.draft_version<=p.draft_version;
+  from passing p where (queued.provider_id,queued.module)=(p.provider_id,p.module)
+    and queued.resolved_at is null and queued.draft_version<=p.draft_version;
   get diagnostics resolved=row_count;
   return jsonb_build_object('opened',counted,'resolved',resolved);
 end $fn$;
