@@ -1,6 +1,6 @@
 -- Rolled-back workflow fixture. Exercise deterministic planning and refusal paths without an Admin identity or a paid request.
 do $cases$
-declare s record; g bigint; ep pipeline.engine_pilots; answer jsonb; original jsonb; terminal boolean:=false;
+declare s record; g bigint; ep pipeline.engine_pilots; answer jsonb; original jsonb; terminal boolean:=false; ticket uuid:=gen_random_uuid(); request_id uuid:=gen_random_uuid();
 begin
   select * into strict s from pipeline.engine_gap_inputs where kind='bound_link_outside_url_pattern' order by observed_at desc limit 1;
   g:=security.engine_gap_open_v1(s.kind,s.scope,s.key,s.provider,s.module,s.evidence,s.source,s.source_key);
@@ -28,4 +28,13 @@ begin
   update pipeline.university_runs set template_key='university.standard',stage_seq=(select min(seq) from pipeline.workflow_stages where template_key='university.standard' and stage_kind='read'),next_at=now(),lease_until=null where id=ep.plan_run;
   answer:=security.workflow_advance_v1(ep.plan_run);
   if answer#>>'{answer,reason}' is distinct from 'Sandbox stage has no isolated handler' then raise exception 'Sandbox reached ordinary catalogue path: %',answer; end if;
+  -- A paid request can consume its pending ticket once and only while the gap is open.
+  update pipeline.engine_pilots set planning_request=request_id, ticket_hash=sha256(convert_to(ticket::text,'UTF8')),
+    plan_cap_usd=0.01,plan_sent_at=now()-interval '6 minutes',plan=null where id=ep.id;
+  update pipeline.gap_register set state='open' where id=g;
+  if public.engine_pilot_gateway_claim_v1(request_id,ticket) is not null then raise exception 'Expired ticket accepted'; end if;
+  update pipeline.engine_pilots set plan_sent_at=now() where id=ep.id;
+  if public.engine_pilot_gateway_claim_v1(request_id,gen_random_uuid()) is not null then raise exception 'Unmatched ticket accepted'; end if;
+  if public.engine_pilot_gateway_claim_v1(request_id,ticket)->>'id' is distinct from request_id::text then raise exception 'Pending ticket rejected'; end if;
+  if public.engine_pilot_gateway_claim_v1(request_id,ticket) is not null then raise exception 'Ticket replay accepted'; end if;
 end $cases$;

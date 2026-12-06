@@ -260,6 +260,10 @@ declare ep pipeline.engine_pilots; cost numeric; pinned text;
 begin
   select * into strict ep from pipeline.engine_pilots where planning_request=p_request for update;
   if ep.plan is not null or ep.planning_error is not null then return jsonb_build_object('already_recorded',true); end if;
+  if ep.gateway_consumed_at is null then
+    update pipeline.engine_pilots set planning_error='NO_GATEWAY_CLAIM' where id=ep.id;
+    return jsonb_build_object('held',true);
+  end if;
   if jsonb_typeof(p_answer->'cost')='number' then cost:=(p_answer->>'cost')::numeric; end if;
   select m.model_identifier into strict pinned from pipeline.prompt_templates t join pipeline.ai_model_catalogue m on m.code=t.pinned_models[1]
     where t.service_code='engine_pilot' and t.version='v1';
@@ -267,7 +271,7 @@ begin
     perform public.svc_ai_model_answered_v1('engine_pilot',ep.id::text,pinned,jsonb_build_array(jsonb_build_object('model',pinned,'service','engine_pilot','source','engine_pilot',
       'source_id',ep.id,'attempt_no',1,'cost',cost,'outcome',case when p_answer ? 'error' then 'failed' else 'answered' end)), 'engine-pilot-v1');
   end if;
-  if p_answer->>'id' is distinct from p_request::text or p_answer->>'model' is distinct from pinned
+  if p_answer ? 'error' or p_answer->>'id' is distinct from p_request::text or p_answer->>'model' is distinct from pinned
     or cost is null or cost not between 0 and ep.plan_cap_usd or security.engine_plan_valid_v1(p_answer->'plan') is not true then
     update pipeline.engine_pilots set actual_plan_usd=cost,planning_error=left(coalesce(p_answer->>'error','UNVERIFIED_ANSWER'),120) where id=ep.id;
     return jsonb_build_object('held',true);
@@ -544,7 +548,7 @@ select 's1687','20261213119000',jsonb_object_agg(s,md5(pg_get_functiondef(s::reg
 'security.engine_pilot_job_guard_v1()','security.engine_pilot_stage_v1(uuid,text,jsonb)','security.engine_pilot_adopt_v1()']) s;
 -- Rolled-back workflow fixture. Exercise deterministic planning and refusal paths without an Admin identity or a paid request.
 do $cases$
-declare s record; g bigint; ep pipeline.engine_pilots; answer jsonb; original jsonb; terminal boolean:=false;
+declare s record; g bigint; ep pipeline.engine_pilots; answer jsonb; original jsonb; terminal boolean:=false; ticket uuid:=gen_random_uuid(); request_id uuid:=gen_random_uuid();
 begin
   select * into strict s from pipeline.engine_gap_inputs where kind='bound_link_outside_url_pattern' order by observed_at desc limit 1;
   g:=security.engine_gap_open_v1(s.kind,s.scope,s.key,s.provider,s.module,s.evidence,s.source,s.source_key);
@@ -572,4 +576,13 @@ begin
   update pipeline.university_runs set template_key='university.standard',stage_seq=(select min(seq) from pipeline.workflow_stages where template_key='university.standard' and stage_kind='read'),next_at=now(),lease_until=null where id=ep.plan_run;
   answer:=security.workflow_advance_v1(ep.plan_run);
   if answer#>>'{answer,reason}' is distinct from 'Sandbox stage has no isolated handler' then raise exception 'Sandbox reached ordinary catalogue path: %',answer; end if;
+  -- A paid request can consume its pending ticket once and only while the gap is open.
+  update pipeline.engine_pilots set planning_request=request_id, ticket_hash=sha256(convert_to(ticket::text,'UTF8')),
+    plan_cap_usd=0.01,plan_sent_at=now()-interval '6 minutes',plan=null where id=ep.id;
+  update pipeline.gap_register set state='open' where id=g;
+  if public.engine_pilot_gateway_claim_v1(request_id,ticket) is not null then raise exception 'Expired ticket accepted'; end if;
+  update pipeline.engine_pilots set plan_sent_at=now() where id=ep.id;
+  if public.engine_pilot_gateway_claim_v1(request_id,gen_random_uuid()) is not null then raise exception 'Unmatched ticket accepted'; end if;
+  if public.engine_pilot_gateway_claim_v1(request_id,ticket)->>'id' is distinct from request_id::text then raise exception 'Pending ticket rejected'; end if;
+  if public.engine_pilot_gateway_claim_v1(request_id,ticket) is not null then raise exception 'Ticket replay accepted'; end if;
 end $cases$;
