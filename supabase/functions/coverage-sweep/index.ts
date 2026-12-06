@@ -614,7 +614,8 @@ async function handle(req: Request): Promise<Response> {
     const mode = String(body.mode || "");
     if (mode === "website_registry") {
       const attempt = String(body.attempt || "");
-      const provider = await rpc("svc_website_registry_input_v1", { p_attempt: attempt });
+      const ticket = String(body.ticket || "");
+      const provider = await rpc("svc_website_registry_input_v1", { p_attempt: attempt, p_ticket: ticket });
       if (!provider) return j({ ok: false, reason: "No collecting discovery attempt" }, 409);
       const read = async (url: string) => {
         const response = await fetch(url, { redirect: "error", headers: { accept: "application/json", "user-agent": UA }, signal: AbortSignal.timeout(provider.timeout_ms) });
@@ -642,7 +643,7 @@ async function handle(req: Request): Promise<Response> {
         const path = "layer2/website-discovery/" + provider.provider_id + "/" + sha + ".json";
         const saved = await c.storage.from("evidence").upload(path, bytes, { contentType: "application/json", upsert: false });
         if (saved.error && String(saved.error.statusCode) !== "409" && saved.error.message !== "The resource already exists") throw saved.error;
-        return await rpc("svc_website_registry_evidence_v1", { p_attempt: attempt, p_authority: authority, p_url: url,
+        return await rpc("svc_website_registry_evidence_v1", { p_attempt: attempt, p_ticket: ticket, p_authority: authority, p_url: url,
           p_sha: sha, p_bytes: bytes.length, p_candidates: candidates });
       };
       const ror = await readRorAffiliation(provider.name, provider.country, read);
@@ -654,7 +655,8 @@ async function handle(req: Request): Promise<Response> {
           evidence.push(await store("wikidata", record.url, record.response, index === 0 ? result.candidates : []));
         }
       }
-      return j({ ok: true, attempt, evidence });
+      const complete = await rpc("svc_website_registry_complete_v1", { p_attempt: attempt, p_ticket: ticket });
+      return j({ ok: complete === true, attempt, evidence }, complete ? 200 : 409);
     }
 
     const fc = await rpc("svc_coverage_firecrawl", {});

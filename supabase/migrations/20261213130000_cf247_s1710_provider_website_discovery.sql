@@ -76,8 +76,11 @@ create table pipeline.website_discovery_attempts (
  run_id uuid unique references pipeline.university_runs(id), started_at timestamptz not null default now(),
  state text not null default 'collecting' check(state in ('collecting','accepted','exhausted','superseded')),
  finished_at timestamptz, rule_version int not null,
+ registry_ticket uuid, registry_due timestamptz, registry_done_at timestamptz,
+ registry_dispatches int not null default 0,
  decision jsonb, unique(id,provider_id)
 );
+create unique index website_one_collecting_per_provider on pipeline.website_discovery_attempts(provider_id) where state='collecting';
 alter table pipeline.website_discovery_attempts enable row level security;
 revoke all on pipeline.website_discovery_attempts from public,anon,authenticated,service_role;
 
@@ -135,20 +138,20 @@ revoke all on pipeline.website_registry_reads from public,anon,authenticated,ser
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
  ('pipeline','website.registry_response_bytes','Maximum registry response size','Hold oversized website registry responses before retaining or parsing them.','number','4194304',1024,16777216,'bytes',9108,'Website discovery','coverage-sweep','D67 bounded official register evidence'),
  ('pipeline','website.registry_timeout_ms','Registry request timeout','Time allowed for an official registry JSON request.','number','15000',1000,60000,'ms',9109,'Website discovery','coverage-sweep','D67 bounded official register evidence');
-create function public.svc_website_registry_input_v1(p_attempt uuid) returns jsonb language sql stable security definer set search_path='' as $fn$
+create function public.svc_website_registry_input_v1(p_attempt uuid,p_ticket uuid) returns jsonb language sql stable security definer set search_path='' as $fn$
  select jsonb_build_object('provider_id',p.id,'name',p.canonical_name,'country',c.iso_alpha2,
    'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000))
  from pipeline.website_discovery_attempts a join catalogue.providers p on p.id=a.provider_id
- join ref.countries c on c.id=p.country_id where a.id=p_attempt and a.state='collecting' and nullif(btrim(p.website),'') is null;
+ join ref.countries c on c.id=p.country_id where a.id=p_attempt and a.state='collecting' and a.registry_ticket=p_ticket and a.registry_due>now() and nullif(btrim(p.website),'') is null;
 $fn$;
-revoke all on function public.svc_website_registry_input_v1(uuid) from public,anon,authenticated;
-grant execute on function public.svc_website_registry_input_v1(uuid) to service_role;
+revoke all on function public.svc_website_registry_input_v1(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.svc_website_registry_input_v1(uuid,uuid) to service_role;
 
-create function public.svc_website_registry_evidence_v1(p_attempt uuid,p_authority text,p_url text,p_sha text,p_bytes int,p_candidates jsonb)
+create function public.svc_website_registry_evidence_v1(p_attempt uuid,p_ticket uuid,p_authority text,p_url text,p_sha text,p_bytes int,p_candidates jsonb)
 returns uuid language plpgsql security definer set search_path='' as $fn$
 declare a pipeline.website_discovery_attempts; stored uuid; path text; candidate jsonb; host text;
 begin
- select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' for update;
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' and registry_ticket=p_ticket and registry_due>now() for update;
  if p_authority is null or p_url is null or not((p_authority='ror' and p_url ~ '^https://api[.]ror[.]org/v2/organizations[?]affiliation=')
      or (p_authority='wikidata' and p_url ~ '^https://www[.]wikidata[.]org/wiki/Special:EntityData/Q[1-9][0-9]*[.]json$'))
      or p_sha is null or p_sha !~ '^[0-9a-f]{64}$' or coalesce(p_bytes,0) not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304) or jsonb_typeof(p_candidates) is distinct from 'array' then
@@ -171,5 +174,69 @@ begin
  end loop;
  return stored;
 end $fn$;
-revoke all on function public.svc_website_registry_evidence_v1(uuid,text,text,text,int,jsonb) from public,anon,authenticated;
-grant execute on function public.svc_website_registry_evidence_v1(uuid,text,text,text,int,jsonb) to service_role;
+revoke all on function public.svc_website_registry_evidence_v1(uuid,uuid,text,text,text,int,jsonb) from public,anon,authenticated;
+grant execute on function public.svc_website_registry_evidence_v1(uuid,uuid,text,text,text,int,jsonb) to service_role;
+
+create function public.svc_website_registry_complete_v1(p_attempt uuid,p_ticket uuid) returns boolean
+language plpgsql security definer set search_path='' as $fn$
+begin
+ update pipeline.website_discovery_attempts a set registry_done_at=now(),registry_ticket=null,registry_due=null
+ where a.id=p_attempt and a.registry_ticket=p_ticket and a.registry_due>now() and a.state='collecting'
+   and exists(select from pipeline.website_registry_reads r where r.attempt_id=a.id and r.authority='ror');
+ return found;
+end $fn$;
+revoke all on function public.svc_website_registry_complete_v1(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.svc_website_registry_complete_v1(uuid,uuid) to service_role;
+
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
+select 'pipeline','website.'||key,label,help,'number',to_jsonb(initial),0,100,'points',9110+ord,'Website discovery','security.website_discover_stage_v1','D67 versioned signal weights'
+from (values (1,'accept_score','Website acceptance score','Minimum combined score for corroborated independent sources.',6),
+ (2,'name_weight','Provider name','Score for an organisation name match on its own site.',3),
+ (3,'contact_weight','Matching official contact','Score for matching official address, phone or email.',3),
+ (4,'suffix_weight','Country or academic suffix','Score for a matching country or academic suffix.',1),
+ (5,'redirect_weight','HTTPS redirect','Score for an HTTPS redirect on the same registrable domain.',1)) s(ord,key,label,help,initial);
+create table pipeline.website_rule_versions (
+ version int generated always as identity primary key, weights jsonb not null, threshold numeric not null,
+ recorded_at timestamptz not null default now(),unique(weights,threshold)
+);
+alter table pipeline.website_rule_versions enable row level security;
+revoke all on pipeline.website_rule_versions from public,anon,authenticated,service_role;
+
+-- workflow_advance_v1 pins template versions, handles retries and only calls registered private handlers.
+create function security.website_discover_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare r pipeline.university_runs; a pipeline.website_discovery_attempts; rule_weights jsonb; cutoff numeric; v int; ticket uuid;
+begin
+ select * into strict r from pipeline.university_runs where id=p_run;
+ if r.sandbox or p_kind<>'website_discover' then return jsonb_build_object('status','held','reason','Wrong website discovery scope','no_step',true); end if;
+ perform pg_advisory_xact_lock(hashtextextended('website_discover:'||r.provider_id,0));
+ if exists(select from catalogue.providers where id=r.provider_id and nullif(btrim(website),'') is not null) then
+   update pipeline.website_discovery_attempts set state='superseded',finished_at=now(),registry_ticket=null where provider_id=r.provider_id and state='collecting';
+   return jsonb_build_object('status','done','n_unchanged',1,'no_step',true); end if;
+ select * into a from pipeline.website_discovery_attempts where run_id=p_run or (provider_id=r.provider_id and state='collecting')
+ order by (run_id=p_run) desc nulls last limit 1 for update;
+ if a.id is null then
+   rule_weights:=jsonb_build_object('name',security.pipeline_num_v1('website.name_weight',3),'contact',security.pipeline_num_v1('website.contact_weight',3),
+      'country_suffix',security.pipeline_num_v1('website.suffix_weight',1),'https_redirect',security.pipeline_num_v1('website.redirect_weight',1));
+   cutoff:=security.pipeline_num_v1('website.accept_score',6);
+   insert into pipeline.website_rule_versions(weights,threshold) values(rule_weights,cutoff) on conflict do nothing;
+   select x.version into strict v from pipeline.website_rule_versions x where x.weights=rule_weights and x.threshold=cutoff;
+   insert into pipeline.website_discovery_attempts(provider_id,run_id,rule_version) values(r.provider_id,p_run,v) returning * into a;
+ end if;
+ if a.state<>'collecting' then return jsonb_build_object('status',case when a.state='accepted' then 'done' else 'held' end,'reason',a.state,'detail',a.decision,'no_step',true); end if;
+ if a.registry_done_at is null and (a.registry_due is null or a.registry_due<=now()) then
+   ticket:=gen_random_uuid();
+   update pipeline.website_discovery_attempts set registry_ticket=ticket,registry_due=now()+make_interval(mins=>ceil(security.pipeline_num_v1('workflow.lease_minutes',10))::int),
+     registry_dispatches=registry_dispatches+1 where id=a.id;
+   perform pipeline.svc_pilot_submit_nonce('coverage-sweep',jsonb_build_object('mode','website_registry','attempt',a.id,'ticket',ticket));
+ end if;
+ return jsonb_build_object('status','wait','detail',jsonb_build_object('attempt',a.id,'rule_version',a.rule_version,'registry_complete',a.registry_done_at is not null),'no_step',true);
+end $fn$;
+revoke all on function security.website_discover_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values('website_discover','plan','security.website_discover_stage_v1(uuid,text,jsonb)'::regprocedure,'Discover the provider website before planning a crawl.');
+insert into pipeline.workflow_templates(template_key,version,scope_kind,state,cadence_setting,toolset_key,label,reason)
+select template_key,version+1,scope_kind,state,cadence_setting,toolset_key,label,'D67 website discovery before the standard plan'
+from pipeline.workflow_templates where template_key='university.standard' and version=1;
+insert into pipeline.workflow_stages(template_key,version,seq,stage_kind,config,toolset_key,is_on,max_age,engine_kind)
+ select template_key,2,seq+1,stage_kind,config,toolset_key,is_on,max_age,engine_kind from pipeline.workflow_stages where template_key='university.standard' and version=1;
+insert into pipeline.workflow_stages(template_key,version,seq,stage_kind,engine_kind) values('university.standard',2,1,'plan','website_discover');
