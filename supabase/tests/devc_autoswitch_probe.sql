@@ -582,6 +582,41 @@ begin
   end if;
 end $proof$;
 
+do $first_activation$
+declare
+  provider uuid:='22657140-1cb0-4fa7-91df-90518ea8b35b';
+  proof text;
+  workflow uuid;
+  fixture_attempt bigint;
+  fixture_receipt bigint;
+  result jsonb;
+begin
+  update pipeline.mapping_module_state set active_version=null where provider_id=provider and module='intakes';
+  select qualification_key into strict proof from security.mapping_autoswitch_candidates_v1(2000)
+    where provider_id=provider and module='intakes' and version=9;
+  result:=security.mapping_autoswitch_apply_v1(provider,'intakes',9,proof);
+  if result->'activated' is distinct from 'true'::jsonb then
+    raise exception 'DEVC: the initial approved activation refused: %',result; end if;
+  select a.id into strict fixture_attempt from pipeline.mapping_autoswitch_attempts a
+    where a.provider_id=provider and a.module='intakes' and a.version=9 and a.previous_version is null;
+  insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,started_at,ended_at,state,mapping_versions)
+    values(provider,'scheduled','DEVC initial activation rollback','university.standard',1,'university',provider,now(),now(),'done','{"intakes":9}')
+    returning id into workflow;
+  insert into pipeline.admin_control_events(area,action,target,detail)
+    select 'intakes','pilot_write_v1',i.id::text,jsonb_build_object('contract','pilot_write_v1','provider_id',provider,
+      'batch',workflow,'mapping_version',9,'table','catalogue.course_intakes','row_id',i.id)
+    from catalogue.course_intakes i join catalogue.courses c on c.id=i.course_id and c.provider_id=provider
+    where i.status='active' order by i.id limit 1 returning id into fixture_receipt;
+  update pipeline.university_runs set stage_state=jsonb_build_object('d57_receipts',jsonb_build_array(fixture_receipt)) where id=workflow;
+  insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,validator_version)
+    values(fixture_receipt,'invalid','DEVC initial activation fixture','intakes','pilot_write_v1','DEVC fixture');
+  result:=security.mapping_autoswitch_rollback_v1(fixture_attempt);
+  if result->'rolled_back' is distinct from 'true'::jsonb or result->'to_version' is distinct from 'null'::jsonb
+    or not exists(select from pipeline.mapping_module_state m where m.provider_id=provider and m.module='intakes'
+      and m.active_version is null) then
+    raise exception 'DEVC: a first activation did not return to no active version: %',result; end if;
+end $first_activation$;
+
 do $first_tick$
 declare
   call record;
