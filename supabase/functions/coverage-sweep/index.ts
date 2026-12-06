@@ -1,5 +1,6 @@
 import { scanRows } from "../_shared/cf247-register-zip.ts";
-import { dliRegisterWebsites, nationalRegisterWebsites } from "./website-registers.mjs";
+import { readProviderDocument } from "../ondemand-crawl/provider-document.ts";
+import { dliRegisterWebsites, nationalRegisterWebsites, regulatorWebsite } from "./website-registers.mjs";
 import { challengeMarker, pageIsEnglish } from "../ondemand-crawl/page.ts";
 import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
@@ -831,8 +832,9 @@ async function handle(req: Request): Promise<Response> {
       const id = String(body.search_id || ""), ticket = String(body.ticket || "");
       const input = await rpc("svc_website_search_claim_v1", {p_id:id,p_ticket:ticket,p_available:Boolean(fc?.secret && fcRemaining >= 2)});
       if (!input) return j({ok:true,mode,held:true});
+      const regulatorReads: Record<string, unknown>[] = [];
       const record = (sha: string | null, bytes: number, candidates: string[], error: string | null) =>
-        rpc("svc_website_search_record_v1",{p_id:id,p_ticket:ticket,p_sha:sha,p_bytes:bytes,p_candidates:candidates,p_error:error});
+        rpc("svc_website_search_record_v1",{p_id:id,p_ticket:ticket,p_sha:sha,p_bytes:bytes,p_candidates:candidates,p_error:error,p_regulators:regulatorReads});
       const search = await fcx.search({query:input.query,lang:"en",country:input.country,limit:input.limit},
         {use_case:"find_site",provider_id:input.provider_id},{version:"v1",timeoutMs:45000});
       if (!search.ok) { await record(null,0,[],"FIRECRAWL_SEARCH_UNCONFIRMED"); return j({ok:false,mode},502); }
@@ -845,6 +847,29 @@ async function handle(req: Request): Promise<Response> {
       const path = "layer2/website-discovery/" + input.provider_id + "/" + sha + ".json";
       const saved = await c.storage.from("evidence").upload(path,bytes,{contentType:"application/json",upsert:false});
       checkWebsiteUpload(saved.error);
+      // Only the configured official regulator origin can be read here. The register must name its website explicitly.
+      for (const register of input.regulators) {
+        const profile = candidates.find((address: string) => {
+          const u = new URL(address);
+          return u.hostname.replace(/^www\./, "") === register.host && !u.search && !u.hash &&
+            new RegExp(register.path_pattern, "i").test(u.pathname);
+        });
+        if (!profile) continue;
+        const receipt = { authority: register.authority, url: profile };
+        try {
+          const page = await readProviderDocument(profile, [register.host], input.max_bytes, input.timeout_ms, 0, UA);
+          if (!page.html) throw Error("REGULATOR_HTML_UNAVAILABLE");
+          const pageBytes = new TextEncoder().encode(page.html);
+          const digest = await sha256(pageBytes);
+          const archive = "layer2/website-discovery/" + input.provider_id + "/" + digest + ".html";
+          const upload = await c.storage.from("evidence").upload(archive,pageBytes,{contentType:"text/html",upsert:false});
+          checkWebsiteUpload(upload.error);
+          regulatorReads.push({ ...receipt, sha:digest, bytes:pageBytes.length,
+            website:regulatorWebsite(page.html,htmlToText(page.html),input.registers) });
+        } catch (error) {
+          regulatorReads.push({ ...receipt, hold:error instanceof Error ? error.message.slice(0,160) : "REGULATOR_READ_UNAVAILABLE" });
+        }
+      }
       return j({ok:await record(sha,bytes.length,candidates,null),mode});
     }
     // v1.0.63 (s1343): the entry reader's route to the qualified Cloudflare reader (signed as in mode burst_read). It returns the positioned pages

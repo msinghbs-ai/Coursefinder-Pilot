@@ -439,7 +439,7 @@ create table pipeline.website_search_reads (
  form text not null check(form in ('identity','official')),query_text text not null,
  state text not null default 'queued' check(state in ('queued','dispatched','reading','done','deferred','unknown')),
  ticket uuid, sent_at timestamptz,claimed_at timestamptz,finished_at timestamptz,reason text,
- evidence_id uuid references pipeline.evidence_artifacts(id),credits numeric not null default 0,
+ regulator_reads jsonb not null default '[]',evidence_id uuid references pipeline.evidence_artifacts(id),credits numeric not null default 0,
  unique(attempt_id,form)
 );
 comment on table pipeline.website_search_reads is 'Records the query, one-use spend claim, retained search response and disposition for each required search form.';
@@ -471,6 +471,17 @@ begin
 end $fn$;
 revoke all on function security.website_search_tick_v1(uuid) from public,anon,authenticated,service_role;
 
+create table pipeline.website_regulator_sources (
+ authority text primary key check(authority ~ '^[a-z_]+$'),country text not null,
+ host text not null check(host ~ '^[a-z0-9.-]+[.][a-z]{2,}$'),path_pattern text not null
+);
+comment on table pipeline.website_regulator_sources is 'Defines the official regulator hosts and profile paths that can supply an independent published provider website.';
+alter table pipeline.website_regulator_sources enable row level security;
+revoke all on pipeline.website_regulator_sources from public,anon,authenticated,service_role;
+insert into pipeline.website_regulator_sources values
+ ('training_gov_au','AU','training.gov.au','^/organisation/details/[A-Za-z0-9]+/?$'),
+ ('teqsa','AU','teqsa.gov.au','^/national-register/provider/[A-Za-z0-9-]+/?$');
+
 create function public.svc_website_search_claim_v1(p_id uuid,p_ticket uuid,p_available boolean) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare x pipeline.website_search_reads; a pipeline.website_discovery_attempts; country text; cost numeric:=2;
@@ -483,7 +494,11 @@ begin
  if country is not null and p_available is true and security.small_provider_budget_room_v1(cost,0) then
    if public.svc_fc_spend(cost,'search',a.provider_id,x.query_text) then
      update pipeline.website_search_reads set state='reading',claimed_at=now(),credits=cost where id=x.id;
-     return jsonb_build_object('provider_id',a.provider_id,'country',country,'query',x.query_text,'limit',security.pipeline_num_v1('website.max_candidates',5)::int);
+     return jsonb_build_object('provider_id',a.provider_id,'country',country,'query',x.query_text,'limit',security.pipeline_num_v1('website.max_candidates',5)::int,
+       'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000),
+       'regulators',(select coalesce(jsonb_agg(to_jsonb(src)),'[]') from pipeline.website_regulator_sources src where src.country=(select c.iso_alpha2 from catalogue.providers p join ref.countries c on c.id=p.country_id where p.id=a.provider_id)),
+       'registers',(select coalesce(jsonb_agg(jsonb_build_array(registration_scheme,registration_code)),'[]') from catalogue.provider_registrations
+         where provider_id=a.provider_id and coalesce(status,'active')='active' and (valid_to is null or valid_to>=current_date)));
    end if;
  end if;
  update pipeline.website_search_reads set state='deferred',reason='VENDOR_OR_BUDGET_UNAVAILABLE',ticket=null,finished_at=now() where id=x.id;
@@ -492,9 +507,9 @@ end $fn$;
 revoke all on function public.svc_website_search_claim_v1(uuid,uuid,boolean) from public,anon,authenticated;
 grant execute on function public.svc_website_search_claim_v1(uuid,uuid,boolean) to service_role;
 
-create function public.svc_website_search_record_v1(p_id uuid,p_ticket uuid,p_sha text,p_bytes int,p_candidates jsonb,p_error text) returns boolean
+create function public.svc_website_search_record_v1(p_id uuid,p_ticket uuid,p_sha text,p_bytes int,p_candidates jsonb,p_error text,p_regulators jsonb) returns boolean
 language plpgsql security definer set search_path='' as $fn$
-declare x pipeline.website_search_reads; a pipeline.website_discovery_attempts; path text; evidence uuid; site text; host text;
+declare x pipeline.website_search_reads; a pipeline.website_discovery_attempts; path text; evidence uuid; site text; host text; reg jsonb; source_id uuid; reg_path text;
 begin
  select * into x from pipeline.website_search_reads where id=p_id and ticket=p_ticket and state='reading' for update;
  if not found then return false; end if;
@@ -508,6 +523,26 @@ begin
  values('source_snapshot',a.provider_id,'https://api.firecrawl.dev/v1/search',path,p_sha,'application/json',
   jsonb_build_object('kind','website_search','query',x.query_text,'form',x.form,'attempt',a.id,'language','en')) returning id into evidence;
  if a.state='collecting' then
+   for reg in select value from jsonb_array_elements(p_regulators) loop
+     if not exists(select from jsonb_array_elements_text(p_candidates) p(url) where p.url=reg->>'url')
+       or not exists(select from pipeline.website_regulator_sources src join catalogue.providers provider on provider.id=a.provider_id
+        join ref.countries c on c.id=provider.country_id and c.iso_alpha2=src.country where src.authority=reg->>'authority'
+        and security.site_host_v1(reg->>'url')=src.host and (reg->>'url') ~ '^https://[a-z0-9.-]+/'
+        and substring(reg->>'url' from '^https://[^/]+(/[^?#]*)$') ~* src.path_pattern) then raise exception 'Unbound regulator source'; end if;
+     if reg ? 'hold' then continue; end if;
+     if coalesce(reg->>'sha','') !~ '^[0-9a-f]{64}$' or (reg->>'bytes')::integer not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304) then raise exception 'Invalid regulator capture'; end if;
+     reg_path:='layer2/website-discovery/'||a.provider_id||'/'||(reg->>'sha')||'.html';
+     if not exists(select from storage.objects o where o.bucket_id='evidence' and o.name=reg_path and (o.metadata->>'size')::bigint=(reg->>'bytes')::integer) then raise exception 'Regulator capture not retained'; end if;
+     insert into pipeline.evidence_artifacts(evidence_type,entity_id,source_url,storage_path,content_hash,mime_type,metadata)
+     values('source_snapshot',a.provider_id,reg->>'url',reg_path,reg->>'sha','text/html',jsonb_build_object('kind','website_regulator','search',evidence)) returning id into source_id;
+     insert into pipeline.website_registry_reads(attempt_id,authority,request_url,sha256,evidence_id)
+     values(a.id,'register:'||(reg->>'authority'),reg->>'url',reg->>'sha',source_id) on conflict do nothing;
+     site:=reg->>'website';
+     if site ~ '^https://[a-zA-Z0-9.-]+(/|$)' and not security.third_party_host_v1(site) then
+       insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+       values(a.id,security.site_host_v1(site),'register_host','register:'||(reg->>'authority'),source_id,reg) on conflict do nothing;
+     end if;
+   end loop;
    for site in select value from jsonb_array_elements_text(p_candidates) limit greatest(1,security.pipeline_num_v1('website.max_candidates',5)::int) loop
      host:=lower(substring(site from '^https://([A-Za-z0-9.-]+)(?:/|$)'));
      if host is null or host !~ '^[a-z0-9.-]+[.][a-z]{2,63}$' or security.third_party_host_v1(site) then continue; end if;
@@ -515,11 +550,11 @@ begin
      values(a.id,regexp_replace(host,'^www[.]',''),'candidate','firecrawl_search',evidence,jsonb_build_object('url',site,'form',x.form)) on conflict do nothing;
    end loop;
  end if;
- update pipeline.website_search_reads set state='done',ticket=null,evidence_id=evidence,finished_at=now() where id=x.id;
+ update pipeline.website_search_reads set state='done',ticket=null,evidence_id=evidence,regulator_reads=p_regulators,finished_at=now() where id=x.id;
  return true;
 end $fn$;
-revoke all on function public.svc_website_search_record_v1(uuid,uuid,text,int,jsonb,text) from public,anon,authenticated;
-grant execute on function public.svc_website_search_record_v1(uuid,uuid,text,int,jsonb,text) to service_role;
+revoke all on function public.svc_website_search_record_v1(uuid,uuid,text,int,jsonb,text,jsonb) from public,anon,authenticated;
+grant execute on function public.svc_website_search_record_v1(uuid,uuid,text,int,jsonb,text,jsonb) to service_role;
 
 create table pipeline.website_discovery_exceptions (
  attempt_id uuid primary key references pipeline.website_discovery_attempts(id),provider_id uuid not null references catalogue.providers(id),
@@ -767,6 +802,9 @@ begin
        select from pipeline.provider_website_checks p where p.id=c.check_id and p.state='done' and
        (p.result->>'discovery_observation') in ('CHALLENGE','NOT_ENGLISH','HTTP_NOT_FOUND','HOST_MISMATCH'))))) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_CANDIDATE_READ_UNCONFIRMED',false); end if;
+   if exists(select from pipeline.website_search_reads sr cross join lateral jsonb_array_elements(sr.regulator_reads) item
+      where sr.attempt_id=a.id and item ? 'hold' and not exists(select from pipeline.website_registry_reads receipt where receipt.attempt_id=a.id and receipt.request_url=item->>'url')) then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_REGULATOR_READ_UNAVAILABLE',false); end if;
    if not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority like 'register:%') then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_NATIONAL_REGISTER_UNAVAILABLE',false); end if;
    if exists(select from pipeline.website_search_reads where attempt_id=a.id) then
@@ -795,7 +833,7 @@ select 's1710','20261213143000',jsonb_object_agg(f,md5(pg_get_functiondef(f::reg
  'public.svc_website_registry_evidence_v1(uuid,uuid,text,text,text,integer,jsonb)',
  'public.svc_website_registry_input_v1(uuid,uuid)',
  'public.svc_website_search_claim_v1(uuid,uuid,boolean)',
- 'public.svc_website_search_record_v1(uuid,uuid,text,integer,jsonb,text)',
+ 'public.svc_website_search_record_v1(uuid,uuid,text,integer,jsonb,text,jsonb)',
  'security.ondemand_crawl_start_v1(uuid,text,text)',
  'security.provider_crawl_root_v1(uuid)',
  'security.website_accept_v1(uuid)',

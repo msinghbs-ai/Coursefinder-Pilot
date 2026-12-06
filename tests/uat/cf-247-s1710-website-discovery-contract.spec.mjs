@@ -91,3 +91,11 @@ test('IRCC contributes only the institution-name link next to the exact DLI numb
   expect(dliRegisterWebsites(html, 'O12345678901')).toEqual(['https://sample.ca/'])
   expect(dliRegisterWebsites(html, 'O1234567890')).toEqual([])
 })
+
+test('the regulator must print the matching register code and identify exactly one institution website', async () => {
+  const { regulatorWebsite } = await import('../../supabase/functions/coverage-sweep/website-registers.mjs')
+  const html = '<p>CRICOS code 00123A</p><p>Website: <a href="https://campus.edu.au/">Campus</a></p><a href="https://other.edu.au/">News</a>'
+  expect(regulatorWebsite(html, 'CRICOS code 00123A', [['cricos','00123A']])).toBe('https://campus.edu.au/')
+  expect(regulatorWebsite(html, 'CRICOS code 00123AB', [['cricos','00123A']])).toBeNull()
+  expect(regulatorWebsite(html + '<a href="https://other.edu.au/">Official website</a>', 'CRICOS code 00123A', [['cricos','00123A']])).toBeNull()
+})

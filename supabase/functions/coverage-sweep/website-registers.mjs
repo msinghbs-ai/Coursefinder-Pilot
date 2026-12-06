@@ -112,3 +112,25 @@ export function nationalRegisterWebsites(csv, file, scanRows) {
   })
   return [...urls]
 }
+
+// A regulator's navigation and unrelated links cannot supply the institution's website.
+export function regulatorWebsite(html, text, registers) {
+  const labelled = registers.some(([scheme, id]) => {
+    const labels = { cricos: 'CRICOS', rto: 'RTO', ircc_dli: 'DLI', nzqa: 'NZQA', ukprn: 'UKPRN' }
+    const label = labels[scheme]
+    if (!label || !/^[a-z0-9]+$/i.test(id)) return false
+    return new RegExp('\\b' + label + '(?:\\s+(?:provider|registered|registration|number|no|code|id))*[.\\s:#-]*' + id + '\\b', 'i').test(text)
+  })
+  if (!labelled) return null
+  const found = new Set()
+  for (const match of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)) {
+    const href = match[1].match(/\shref\s*=\s*(["'])(.*?)\1/i)?.[2]
+    const label = match[2].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+    const preceding = html.slice(Math.max(0, match.index - 220), match.index).replace(/<[^>]*>/g, ' ').trim()
+    if (!/^(?:(?:visit|official|provider|institution|organisation)\s+)*(?:web\s?site)(?:\s+link)?$/i.test(label) &&
+        !/(?:^|\s)(?:provider\s+)?web\s?site\s*:?\s*$/i.test(preceding)) continue
+    const url = websiteUrl(href)
+    if (url) found.add(url)
+  }
+  return found.size === 1 ? [...found][0] : null
+}
