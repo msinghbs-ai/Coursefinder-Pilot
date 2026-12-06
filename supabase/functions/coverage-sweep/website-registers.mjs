@@ -1,0 +1,66 @@
+// D67. These readers return candidates and the exact registry responses for the evidence store.
+// The database evaluates corroboration across authorities and decides whether to adopt a website.
+function websiteUrl(value) {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || !url.hostname.includes('.')) return null
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(url.hostname)) return null
+    url.hash = ''
+    return url.href
+  } catch {
+    return null
+  }
+}
+
+export function rorCandidates(body, country) {
+  const selected = (body?.items ?? []).filter(item => item.chosen === true && item.organization?.status === 'active'
+    && item.organization.locations?.some(place => place.geonames_details?.country_code === country))
+  const ids = new Set(selected.map(item => item.organization.id))
+  if (ids.size !== 1) return []
+  const organisation = selected[0].organization
+  if (!/^https:\/\/ror\.org\/0[0-9a-z]{8}$/.test(organisation.id)) return []
+  const wikidata = (organisation.external_ids ?? []).filter(id => id.type === 'wikidata')
+    .flatMap(id => id.all ?? []).filter(id => /^Q[1-9]\d*$/.test(id))
+  return [...new Set((organisation.links ?? []).filter(link => link.type === 'website')
+    .map(link => websiteUrl(link.value)).filter(Boolean))].map(url => ({ url, authority: 'ror', identifier: organisation.id, wikidata }))
+}
+
+function claimValues(entity, property) {
+  const claims = (entity?.claims?.[property] ?? []).filter(claim => claim.rank !== 'deprecated' && claim.mainsnak?.snaktype === 'value')
+  const preferred = claims.filter(claim => claim.rank === 'preferred')
+  return (preferred.length ? preferred : claims).map(claim => claim.mainsnak.datavalue?.value)
+}
+
+export function wikidataCandidates(entity, countryEntity, country, identity) {
+  if (!/^Q[1-9]\d*$/.test(entity?.id) || !/^Q[1-9]\d*$/.test(countryEntity?.id)) return []
+  if (!claimValues(entity, 'P17').some(value => value?.id === countryEntity.id) || !claimValues(countryEntity, 'P297').includes(country)) return []
+  if (!/^P[1-9]\d*$/.test(identity?.property) || typeof identity.value !== 'string' || !identity.value.trim()
+    || !claimValues(entity, identity.property).includes(identity.value)) return []
+  return [...new Set(claimValues(entity, 'P856').map(websiteUrl).filter(Boolean))]
+    .map(url => ({ url, authority: 'wikidata', identifier: entity.id }))
+}
+
+// The host and route are fixed registry endpoints. Callers retain body (including zero matches) before emitting a signal.
+export async function readRorAffiliation(name, country, read) {
+  const endpoint = new URL('https://api.ror.org/v2/organizations')
+  endpoint.searchParams.set('affiliation', name)
+  const response = await read(endpoint.href)
+  return { response, candidates: rorCandidates(JSON.parse(response), country) }
+}
+
+export async function readWikidataWebsite(entityId, country, identity, read) {
+  if (!/^Q[1-9]\d*$/.test(entityId)) throw new Error('A Wikidata entity identifier is required')
+  const entityUrl = id => 'https://www.wikidata.org/wiki/Special:EntityData/' + id + '.json'
+  const response = await read(entityUrl(entityId))
+  const entity = JSON.parse(response)?.entities?.[entityId]
+  const countries = [...new Set(claimValues(entity, 'P17').map(value => value?.id).filter(id => /^Q[1-9]\d*$/.test(id)))]
+  const evidence = [{ url: entityUrl(entityId), response }]
+  for (const id of countries) {
+    const source = entityUrl(id)
+    const body = await read(source)
+    evidence.push({ url: source, response: body })
+    const candidates = wikidataCandidates(entity, JSON.parse(body)?.entities?.[id], country, identity)
+    if (candidates.length) return { evidence, candidates }
+  }
+  return { evidence, candidates: [] }
+}
