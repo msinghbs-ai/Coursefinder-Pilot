@@ -190,10 +190,144 @@ begin
 $new$||anchor);
 end $patch$;
 
+-- D68 uses existing D63 and D56 receipts as proof, with no duplicate paid work.
+create function security.brain_qualification_receipt_v1(p_gap bigint,p_require_activation boolean) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare
+  ticket pipeline.workflow_requalifications;
+begin
+  select q.* into ticket from pipeline.gap_register g
+  join pipeline.workflow_requalifications q on q.provider_id=g.provider_id and q.module=g.module
+    and q.draft_version=case when pg_input_is_valid(g.evidence->>'version','integer') then (g.evidence->>'version')::integer end
+  where g.id=p_gap and g.evidence->>'class_key'='qualification_dispatch_blocked';
+  if not found then return jsonb_build_object('status','wait','reason','D60_TICKET_PENDING'); end if;
+  if p_require_activation and ticket.qualified_version is not null
+    and ticket.result#>'{d56,activated}'='true'::jsonb
+    and ticket.result#>>'{d56,version}'=ticket.qualified_version::text then
+    return jsonb_build_object('status','solved','run_id',ticket.run_id,'version',ticket.qualified_version);
+  end if;
+  if not p_require_activation and ticket.qualified_version is not null then
+    return jsonb_build_object('status','advance','run_id',ticket.run_id,'version',ticket.qualified_version);
+  end if;
+  if ticket.finished_at is not null then
+    return jsonb_build_object('status','failed','run_id',ticket.run_id,
+      'reason',coalesce(ticket.result->>'hold','D56_ACTIVATION_RECEIPT_MISSING'));
+  end if;
+  return jsonb_build_object('status','wait','run_id',ticket.run_id,'reason','D60_OR_D56_RECEIPT_PENDING');
+end $fn$;
+revoke all on function security.brain_qualification_receipt_v1(bigint,boolean) from public,anon,authenticated,service_role;
+
+update pipeline.brain_action_routes set execution_mode='observation',
+  target='security.brain_qualification_receipt_v1(bigint,boolean)'::regprocedure,
+  required_gate='Use the exact D60 provider, module and draft ticket, then verify the recorded D56 outcome.'
+where action_kind in ('requalify','mapping_activation_handoff');
+
+-- These versions can read already-governed workflow outputs. Paid action gates stay intact.
+update pipeline.brain_playbooks set active=true
+where (class_key,version) in (('plan_gate_failure',1),('qualification_dispatch_blocked',1));
+update pipeline.brain_playbook_steps set enabled=true
+where (class_key,version) in (('plan_gate_failure',1),('qualification_dispatch_blocked',1));
+update pipeline.brain_roadblock_classes set lesson_reason_codes=case class_key
+  when 'plan_gate_failure' then array['bound_link_outside_url_pattern']
+  when 'qualification_dispatch_blocked' then array['qualification_dispatch_blocked']
+end where class_key in ('plan_gate_failure','qualification_dispatch_blocked');
+
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
+values('pipeline','brain.action_wait_minutes','Minutes to wait for a governed receipt',
+  'How long a D68 observation can wait for an exact D63 or D56 receipt before escalating the typed reason.',
+  'number','120',15,10080,'minutes',3555,'Job sizes','security.brain_governed_work_v1','D68');
+
+create function security.brain_governed_work_v1(p_limit integer) returns integer
+language plpgsql security definer set search_path='' as $fn$
+declare
+  item record;
+  started timestamptz;
+  observation jsonb;
+  outcome text;
+  step_attempt integer;
+  handled integer:=0;
+  wait_minutes integer:=security.pipeline_num_v1('brain.action_wait_minutes',120)::integer;
+  retry_minutes integer:=security.pipeline_num_v1('brain.stall_retry_minutes',30)::integer;
+begin
+  if coalesce(p_limit,0)<1 then return 0; end if;
+  for item in
+    select a.gap_id,a.flag_id,a.opened_at,coalesce(s.position,0) position,
+      coalesce(s.action_kind,'playbook_step_disabled') action_kind,coalesce(s.max_attempts,1) max_attempts
+    from pipeline.brain_gap_progress a
+    left join lateral (
+      select step.position,step.action_kind,step.max_attempts
+      from pipeline.brain_playbook_steps step
+      join pipeline.brain_action_routes r using (action_kind,toolset_key)
+      where (step.class_key,step.version)=(a.class_key,a.version) and step.enabled and r.execution_mode='observation'
+        and (step.action_kind,step.success_test) in (
+          ('observe_plan_gate','d63_qualified_adoption_receipt'),('stored_read','owned_course_artifact_read'),
+          ('requalify','pinned_draft_passes_module_qualification'),('mapping_activation_handoff','d56_activation_gate_receipt'))
+        and not exists(select from pipeline.recovery_actions e where e.rule_key='brain_stall_observe'
+          and e.scope_key=a.gap_id::text and e.result->>'position'=step.position::text and e.result->>'outcome'='advance')
+      order by step.position limit 1
+    ) s on true
+    where a.state='queued' and a.next_at<=now() and (s.position is not null
+      or a.class_key in ('plan_gate_failure','qualification_dispatch_blocked')
+      or (a.class_key='stall' and not exists (
+        select from pipeline.brain_playbook_steps step where (step.class_key,step.version)=(a.class_key,a.version)
+          and step.enabled and (step.action_kind,step.success_test)=('observe_dispatcher','dispatch_progress'))))
+    order by a.next_at,a.gap_id limit least(p_limit,200) for update of a skip locked
+  loop
+    started:=clock_timestamp();
+    if item.action_kind='playbook_step_disabled' then
+      observation:=jsonb_build_object('status','failed','reason','PLAYBOOK_STEP_DISABLED_OR_EXHAUSTED');
+    elsif item.action_kind='observe_plan_gate' then
+      observation:=case when security.brain_d63_adopted_v1(item.gap_id) then jsonb_build_object('status','solved')
+        else jsonb_build_object('status','wait','reason','D63_ADOPTION_RECEIPT_PENDING') end;
+    elsif item.action_kind='stored_read' then
+      observation:=security.brain_stored_read_v1(item.gap_id);
+      outcome:=case when observation->>'status'='verified' then 'solved' else 'failed' end;
+      observation:=jsonb_build_object('status',outcome,'stored_read',observation);
+    else
+      observation:=security.brain_qualification_receipt_v1(item.gap_id,item.action_kind='mapping_activation_handoff');
+    end if;
+    select count(*)+1 into step_attempt from pipeline.recovery_actions e
+    where e.rule_key='brain_stall_observe' and e.scope_key=item.gap_id::text and e.result->>'position'=item.position::text;
+    outcome:=case observation->>'status'
+      when 'solved' then 'solved'
+      when 'advance' then 'advance'
+      when 'wait' then case when now()<item.opened_at+make_interval(mins=>wait_minutes) then 'wait' else 'exception' end
+      else case when step_attempt<item.max_attempts then 'retry' else 'exception' end end;
+
+    insert into pipeline.recovery_actions(rule_key,scope_key,action,result)
+    values('brain_stall_observe',item.gap_id::text,item.action_kind,
+      jsonb_build_object('gap_id',item.gap_id,'flag_id',item.flag_id,'position',item.position,'attempt',step_attempt,
+        'actual_usd',0,'elapsed_ms',round(extract(epoch from clock_timestamp()-started)*1000)::bigint,
+        'outcome',outcome,'observation',observation));
+    update pipeline.brain_gap_progress set
+      state=case when outcome in ('solved','exception') then outcome else 'queued' end,
+      next_at=case when outcome='advance' then now() else now()+make_interval(mins=>retry_minutes) end,
+      finished_at=case when outcome in ('solved','exception') then now() end
+    where gap_id=item.gap_id;
+    handled:=handled+1;
+  end loop;
+  return handled;
+end $fn$;
+revoke all on function security.brain_governed_work_v1(integer) from public,anon,authenticated,service_role;
+
+do $work_patch$
+declare
+  definition text:=pg_get_functiondef('security.brain_tick_v1()'::regprocedure);
+  anchor text:=$old$  insert into pipeline.brain_hourly_digest(hour,opened,solved,exceptions,actual_usd,observed_at)$old$;
+begin
+  if (length(definition)-length(replace(definition,anchor,'')))/length(anchor)<>1 then
+    raise exception 's1697: brain digest baseline changed';
+  end if;
+  execute replace(definition,anchor,$new$  checked_count := checked_count + security.brain_governed_work_v1(batch_size-checked_count);
+
+$new$||anchor);
+end $work_patch$;
+
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1697','20261213138000',jsonb_object_agg(signature,md5(pg_get_functiondef(signature::regprocedure)))
 from unnest(array['security.brain_d63_adopted_v1(bigint)','security.brain_module_inputs_v1()',
-  'security.brain_module_ingest_v1(integer)','security.brain_tick_v1()']) as function_signatures(signature);
+  'security.brain_module_ingest_v1(integer)','security.brain_qualification_receipt_v1(bigint,boolean)',
+  'security.brain_governed_work_v1(integer)','security.brain_tick_v1()']) as function_signatures(signature);
 -- COORD-291. Reuse the signed role gate and E3 decision ledger for operator controls.
 
 do $pre$
@@ -311,6 +445,10 @@ begin
     select from pipeline.brain_action_routes r
     where (r.action_kind,r.toolset_key)=(current_step.action_kind,current_step.toolset_key)
       and r.execution_mode<>'pending_gate' and r.target is not null
+      and (r.action_kind,current_step.success_test) in (
+        ('observe_dispatcher','dispatch_progress'),('observe_plan_gate','d63_qualified_adoption_receipt'),
+        ('stored_read','owned_course_artifact_read'),('requalify','pinned_draft_passes_module_qualification'),
+        ('mapping_activation_handoff','d56_activation_gate_receipt'))
   ) then raise exception 'INVALID_INPUT: the step still needs its governed action gate'; end if;
   select max(version)+1 into next_version from pipeline.brain_playbooks where class_key=p_class;
   insert into pipeline.brain_playbooks(class_key,version) values(p_class,next_version);
@@ -433,7 +571,7 @@ begin
   ) into engine_writes,pilot_writes;
   select count(*) into platform_stalls from pipeline.enrichment_flags f
   where f.flagged_at>=since and f.raised_by_kind='auto'
-    and f.reason_code in ('job_overdue','workflow_run_overdue','workflow_stage_too_old','workflow_stage_error_persistent');
+    and f.reason_code in ('job_overdue','workflow_run_overdue','workflow_stage_too_old','workflow_stage_error');
   select count(*) into chat_reports from pipeline.chat_relays r
   where r.created_at>=since and r.type ilike 'ROADBLOCK%' and r.type ~* '\m(stall|stalled|stuck)\M';
 

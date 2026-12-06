@@ -116,7 +116,7 @@ begin
 
   select id into strict provider from catalogue.providers order by id limit 1;
   sample_gap:=security.engine_gap_open_v1('d68_roadblock','university',provider::text,provider,
-    'fees','{}','s1697-fixture',class);
+    'fees',jsonb_build_object('fixture',class),'s1697-fixture',class);
   insert into pipeline.brain_roadblock_classes(class_key,label,detector,scope_kind,escalation,lesson_reason_codes)
     values(class,'s1697 Admin fixture','test','module','exhausted',array['fixture_evidence']);
   insert into pipeline.brain_playbooks(class_key,version,active) values(class,1,true);
@@ -182,4 +182,51 @@ begin
     raise exception 's1697: signed overview omitted an existing or requested contract field';
   end if;
 end $controls$;
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1697 (detectors, signed overview, audit, E3 gate, scoped controls)'; end $done$;
+do $route$
+declare
+  provider uuid;
+  version integer;
+  fixture_run uuid;
+  fixture_gap bigint;
+  fixture_flag bigint;
+  fixture_key text:='s1697-observe-'||gen_random_uuid();
+  spec constant jsonb:='{"english":{"fixture":"observe only"}}';
+begin
+  select p.id into strict provider from catalogue.providers p join ref.provider_types t on t.id=p.provider_type_id
+    where t.code='university' order by p.id limit 1;
+  select coalesce(max(m.version),0)+1 into version from pipeline.uni_adapter_mapping_versions m where m.provider_id=provider;
+  insert into pipeline.uni_adapter_mapping_versions(provider_id,version,mapping,state,reason,source_ref,created_by)
+    values(provider,version,spec,'draft','s1697 evidence fixture',fixture_key,'fixture');
+  fixture_gap:=security.engine_gap_open_v1('d68_roadblock','university',provider::text,provider,'english',
+    jsonb_build_object('class_key','qualification_dispatch_blocked','version',version),'brain-detector',fixture_key);
+  if security.brain_qualification_receipt_v1(fixture_gap,false)->>'status' is distinct from 'wait' then
+    raise exception 's1697: an absent D60 ticket should wait';
+  end if;
+  insert into pipeline.university_runs(provider_id,trigger,reason,requested_by,template_key,template_version,
+    scope_kind,scope_id,stage_seq,sandbox,mapping_versions)
+  values(provider,'scheduled','s1697 rollback','fixture','university.requalify',1,
+    'university',provider,1,true,jsonb_build_object('english',version)) returning id into fixture_run;
+  insert into pipeline.workflow_requalifications(provider_id,draft_version,module,mapping_sha256,run_id,
+    qualified_version,result,finished_at)
+  values(provider,version,'english',encode(sha256(convert_to(spec::text,'UTF8')),'hex'),fixture_run,version,
+    jsonb_build_object('d56',jsonb_build_object('activated',true,'version',version+1)),now());
+  if security.brain_qualification_receipt_v1(fixture_gap,false)->>'status' is distinct from 'advance'
+    or security.brain_qualification_receipt_v1(fixture_gap,true)->>'status' is distinct from 'failed' then
+    raise exception 's1697: a different D56 version solved an exact qualification gap';
+  end if;
+  update pipeline.workflow_requalifications q set result=jsonb_build_object('d56',jsonb_build_object('activated',true,'version',version))
+    where q.run_id=fixture_run;
+  insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind)
+    values('module_draft',fixture_gap::text,provider,'english','fixt_s1697_route','Fixture','brain-detector','soft') returning id into fixture_flag;
+  insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version,next_at)
+    values(fixture_gap,fixture_flag,'qualification_dispatch_blocked',1,'-infinity');
+  perform security.brain_governed_work_v1(1);
+  update pipeline.brain_gap_progress set next_at='-infinity' where gap_id=fixture_gap;
+  perform security.brain_governed_work_v1(1);
+  if not exists(select from pipeline.brain_gap_progress p where p.gap_id=fixture_gap and p.state='solved')
+    or (select count(*) from pipeline.recovery_actions e where e.rule_key='brain_stall_observe'
+      and e.scope_key=fixture_gap::text and e.result->>'outcome' in ('advance','solved'))<>2 then
+    raise exception 's1697: exact D60 and D56 stages did not advance in order';
+  end if;
+end $route$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1697 (detectors, signed controls, E3 gate, exact D56 action)'; end $done$;
