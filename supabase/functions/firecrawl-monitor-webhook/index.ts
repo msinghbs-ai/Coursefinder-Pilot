@@ -6,36 +6,17 @@
 //    <sha256>.json.gz with its SHA-256, and only then routed (public.svc_monitor_route_v1): locked fields to Locked Field Update, other
 //    changed fees, intakes and English to Layer 4 with their gate result. Nothing is admitted by the machine (Platform Admin 24 Nov 2026).
 //    A completed check over the weekly credit cap pauses the monitors (HELD:BUDGET_GATE).
-// 2. Platform calls (POST with a one-time x-cf-run-nonce from pipeline.svc_pilot_submit_nonce): {"action": "register" | "status" | "pause"}.
-//    register plans the watchlist within the cap (public.svc_monitor_watchlist_v1) and creates or updates one monitor per university (and its
-//    search monitor), recording Firecrawl's monthly estimate.
+// 2. A one-time platform nonce can reconcile one remote watch, return status, or pause watches.
+//    D66 uses the latest adapter sources, the weekly credit cap and a leased remote acknowledgement.
+//    The change diff is untrusted evidence. Only the signed, owned URL selects a workflow.
 // Errors to callers carry fixed codes only.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
-const VERSION = "firecrawl-monitor-webhook-v1.0.0";
+const VERSION = "firecrawl-monitor-webhook-v2.0.0";
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;   // fixed: Firecrawl API time-out
 const CHECK_PAGES = 5;         // fixed: pages of a check's results read to find one URL
-
-// What a watched page is read for (Firecrawl's JSON change tracking). Values feed Layer 4 proposals only.
-export const SCHEMA = {
-  type: "object",
-  properties: {
-    tuition_fees: { type: "array", items: { type: "object", properties: {
-      fee_year: { type: "integer", description: "The year the fee applies to, as the page states it" },
-      audience: { type: "string", enum: ["international", "domestic"] },
-      amount: { type: "number" }, currency: { type: "string" },
-      basis: { type: "string", enum: ["annual", "per_course", "per_unit", "per_semester", "per_credit_point"] } } } },
-    intakes: { type: "array", items: { type: "object", properties: {
-      intake_year: { type: "integer" }, intake_label: { type: "string", description: "The intake as the page names it, for example February or Semester 1" },
-      start_date: { type: "string", description: "YYYY-MM-DD only when the page states the full date" } } } },
-    english: { type: "array", items: { type: "object", properties: {
-      test: { type: "string", enum: ["IELTS", "PTE", "TOEFL_IBT"] }, overall: { type: "number" },
-      listening: { type: "number" }, reading: { type: "number" }, writing: { type: "number" }, speaking: { type: "number" } } } },
-  },
-};
-export const PROMPT = "Record only what this course page states for international students: the tuition fee with its year, the intakes, and the English test scores (overall and each band). Leave out anything the page does not state; never estimate a year, a date or a score.";
 
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const svc = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -103,32 +84,48 @@ async function pauseAll(c: ReturnType<typeof svc>, ids: string[]) {
   const key = await fcKey(c); if (!key) return;
   for (const id of ids) {
     const r = await fc(key, "PATCH", `/monitor/${encodeURIComponent(id)}`, { status: "paused" });
-    if (r.ok) await c.rpc("svc_monitor_registered_v1", { p: { monitor_id: id, status: "paused", note: "HELD:BUDGET_GATE: the week's credits passed firecrawl.monitor_weekly_credits" } });
+    if (r.ok) await c.rpc("svc_monitor_paused_v1", { p_id: id });
   }
 }
 
+// Reconcile one leased remote operation. A lost create response is recovered only by its
+// stable provider identity. An inconclusive read leaves the claim for inspection.
 async function register(c: ReturnType<typeof svc>) {
-  const { data, error } = await c.rpc("svc_monitor_watchlist_v1", {});
-  if (error) return { ok: false, error: "WATCHLIST_READ_FAILED" };
-  const key = await fcKey(c); if (!key) return { ok: false, error: "NO_FIRECRAWL_KEY" };
-  const s = (data as any).settings, hook = `${Deno.env.get("SUPABASE_URL")}/functions/v1/firecrawl-monitor-webhook`;
-  const out: unknown[] = [];
-  for (const p of (data as any).providers as any[]) {
-    const jobs: [string, any, string | null][] = [];
-    if (p.scrape?.urls?.length) jobs.push(["scrape", { type: "scrape", urls: p.scrape.urls, scrapeOptions: { formats: [{ type: "changeTracking", modes: ["json"], schema: SCHEMA, prompt: PROMPT }] } }, p.scrape.monitor_id]);
-    if (p.search?.queries?.length) jobs.push(["search", { type: "search", queries: p.search.queries, maxResults: Number(s.search_results), searchWindow: "7d", ...(p.search.domain ? { includeDomains: [p.search.domain] } : {}) }, p.search.monitor_id]);
-    for (const [kind, target, existing] of jobs) {
-      const body = { name: `StudySearch ${p.name} (${kind === "scrape" ? "fees, intakes, English" : "search"})`.slice(0, 250), schedule: { cron: String(s.cron), timezone: "UTC" },
-        judgeEnabled: false, targets: [target], retentionDays: Number(s.retention_days),
-        webhook: { url: hook, events: ["monitor.page", "monitor.check.completed"], metadata: { provider_id: p.provider_id, target: kind } } };
-      const r = existing ? await fc(key, "PATCH", `/monitor/${encodeURIComponent(existing)}`, { ...body, status: "active" }) : await fc(key, "POST", "/monitor", body);
-      const id = r.d?.data?.id || existing || null, est = r.d?.data?.estimatedCreditsPerMonth ?? null;
-      await c.rpc("svc_monitor_registered_v1", { p: { provider_id: p.provider_id, target_type: kind, monitor_id: id, est_month_credits: est,
-        status: r.ok ? "registered" : "error", note: r.ok ? null : `Firecrawl HTTP ${r.status}: ${String(r.d?.error || r.d?.message || "").slice(0, 300)}` } });
-      out.push({ provider: p.name, target: kind, ok: r.ok, http: r.status, monitor_id: id, est_month_credits: est });
+  const key = await fcKey(c);
+  if (!key) return { ok: false, error: "NO_FIRECRAWL_KEY" };
+  const { data: task, error } = await c.rpc("svc_monitor_reconcile_claim_v1", {});
+  if (error || !task) return { ok: false, error: "WATCHLIST_READ_FAILED" };
+  if (!task.ticket) return { ok: true, ...task };
+  const name = `StudySearch sources ${task.provider_id}`;
+  let id = task.monitor_id;
+  try {
+    if (task.recover_create && !id) {
+      const list = await fc(key, "GET", "/monitor");
+      const entries = list.d?.data?.monitors ?? list.d?.data ?? list.d?.monitors;
+      if (!list.ok || !Array.isArray(entries)) throw Error("MONITOR_LIST_UNAVAILABLE");
+      const matches = entries.filter((m: {name?: string}) => m.name === name);
+      if (matches.length !== 1 || !matches[0].id) throw Error("CREATE_RECEIPT_UNCONFIRMED");
+      id = matches[0].id;
     }
+    const body = task.active ? {
+      name, status: "active", schedule: { cron: task.cron, timezone: "UTC" },
+      judgeEnabled: false, retentionDays: Number(task.retention_days),
+      targets: [{ type: "scrape", urls: task.urls, scrapeOptions: { formats: [{ type: "changeTracking", modes: ["git-diff"] }] } }],
+      webhook: { url: Deno.env.get("SUPABASE_URL") + "/functions/v1/firecrawl-monitor-webhook",
+        events: ["monitor.page", "monitor.check.completed"], metadata: { provider_id: task.provider_id, target: task.kind } },
+    } : { status: "paused" };
+    if (!task.active && !id) throw Error("MISSING_MONITOR_ID");
+    if (!id && "status" in body) delete (body as { status?: string }).status;
+    const r = await fc(key, id ? "PATCH" : "POST", id ? `/monitor/${encodeURIComponent(id)}` : "/monitor", body);
+    if (!r.ok) throw Error(`MONITOR_HTTP_${r.status}`);
+    id = r.d?.data?.id || id;
+    const { data: ack, error: ackError } = await c.rpc("svc_monitor_reconcile_ack_v1", { p_ticket: task.ticket, p_id: id, p_error: null, p_monthly_estimate: r.d?.data?.estimatedCreditsPerMonth ?? null });
+    return { ok: !ackError && ack?.ok === true, plan: task.plan, acknowledgement: ack };
+  } catch (err) {
+    const code = err instanceof Error && /^[A-Z_0-9]+$/.test(err.message) ? err.message : "MONITOR_API_UNCONFIRMED";
+    await c.rpc("svc_monitor_reconcile_ack_v1", { p_ticket: task.ticket, p_id: id, p_error: code });
+    return { ok: false, error: code, plan: task.plan };
   }
-  return { ok: true, plan: (data as any).plan, weekly_cap: s.weekly_cap, monitors: out };
 }
 
 Deno.serve(async (req) => {
@@ -139,11 +136,16 @@ Deno.serve(async (req) => {
     const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "firecrawl-monitor-webhook", p_nonce: nonce });
     if (!ok) return j({ error: "UNAUTHORISED" }, 401);
     const b = await req.json().catch(() => ({}));
-    if (b?.action === "register") return j({ ...(await register(c)), version: VERSION });
+    if (b?.action === "register") {
+      const { error } = await c.rpc("svc_monitor_control_v1", { p_pause: false });
+      if (error) return j({ error: "MONITOR_CONTROL_FAILED" }, 503);
+    }
+    if (b?.action === "register" || b?.action === "reconcile") return j({ ...(await register(c)), version: VERSION });
     if (b?.action === "status") { const { data } = await c.rpc("svc_monitor_watchlist_v1", {}); return j({ ok: true, version: VERSION, watchlist: data }) }
     if (b?.action === "pause") {
-      const { data } = await c.rpc("svc_monitor_watchlist_v1", {});
-      const ids = (((data as any)?.providers || []) as any[]).flatMap((p) => [p.scrape?.monitor_id, p.search?.monitor_id]).filter(Boolean) as string[];
+      const { data, error } = await c.rpc("svc_monitor_control_v1", { p_pause: true });
+      if (error) return j({ error: "MONITOR_CONTROL_FAILED" }, 503);
+      const ids = data.monitor_ids as string[];
       await pauseAll(c, ids); return j({ ok: true, version: VERSION, paused: ids });
     }
     return j({ error: "UNKNOWN_ACTION" }, 400);
