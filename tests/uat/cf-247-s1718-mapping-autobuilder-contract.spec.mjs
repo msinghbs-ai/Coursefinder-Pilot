@@ -7,7 +7,7 @@ import { readFields } from '../../supabase/functions/coverage-sweep/ondemand.ts'
 
 const directory = 'tests/fixtures/s1718/'
 const manifest = JSON.parse(readFileSync(directory + 'manifest.json', 'utf8'))
-const sql = readFileSync('supabase/migrations/20261213144500_cf247_s1718_mapping_autobuilder.sql', 'utf8')
+const sql = readFileSync('supabase/migrations/20261213144600_cf247_s1718_mapping_autobuilder.sql', 'utf8')
 const edge = readFileSync('supabase/functions/ondemand-crawl/index.ts', 'utf8')
 for (const fixture of manifest) {
   test('signed reader bytes for ' + fixture.file, () => {

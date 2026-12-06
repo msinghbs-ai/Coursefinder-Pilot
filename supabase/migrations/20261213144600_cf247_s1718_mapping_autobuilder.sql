@@ -125,16 +125,22 @@ revoke all on pipeline.mapping_build_sample from public,anon,authenticated,servi
 create function security.mapping_build_fetch_v1(p_gap bigint) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare b pipeline.mapping_builds; planned record; cap int:=greatest(2,security.pipeline_num_v1('mapping.build_sample',12)::int);
-  used int; remaining int; ids uuid[]; ans jsonb; open_crawls int; call_cap numeric:=security.pipeline_num_v1('ondemand.scrape_worst_credits',5);
+  used int; remaining int; new_slots int:=0; ids uuid[]; ans jsonb; open_crawls int; call_cap numeric:=security.pipeline_num_v1('ondemand.scrape_worst_credits',5);
 begin
  select * into strict b from pipeline.mapping_builds where gap_id=p_gap for update;
+ -- Reserve room for distinct target-edition URLs that still have no retained copy.
+ select least(security.pipeline_num_v1('mapping.pattern_min_hits',2)::int,
+   count(distinct f.course_id)::int,greatest(0,cap-security.pipeline_num_v1('mapping.min_stored_pages',3)::int)) into new_slots
+ from pipeline.university_fetch_plans f where f.provider_id=b.provider_id and f.kind='course' and f.state='planned' and f.evidence_id is null
+   and f.url~('(^|[^0-9])'||b.edition||'([^0-9]|$)') and f.match_by in ('code','title_slug') and not exists(
+   select from pipeline.evidence_artifacts e where e.source_url=f.url and e.storage_path is not null and (e.valid_to is null or e.valid_to>now()));
  -- Prefer pages with an existing signed text result; use one immutable page per course.
  insert into pipeline.mapping_build_sample(gap_id,course_id,evidence_id,sha,url)
  select p_gap,f.course_id,f.evidence_id,f.sha,f.url from security.mapping_build_pages_v1(b.provider_id) f
  where not exists(select from pipeline.mapping_build_sample pinned where pinned.gap_id=p_gap and pinned.course_id=f.course_id)
  order by exists(select from pipeline.reader_job_item_results r join pipeline.reader_job_items i on i.job_id=r.job_id and i.evidence_id=r.evidence_id and i.route=r.route
   where r.evidence_id=f.evidence_id and r.evidence_sha256=f.sha and r.route='page_text_v1' and r.status='ok' and i.fenced) desc,
-  md5(f.course_id::text) limit greatest(0,cap-(select count(*) from pipeline.mapping_build_sample where gap_id=p_gap)
+  md5(f.course_id::text) limit greatest(0,cap-new_slots-(select count(*) from pipeline.mapping_build_sample where gap_id=p_gap)
  -(select count(*) from pipeline.mapping_build_pages bp where bp.gap_id=p_gap)) on conflict do nothing;
  select count(*) into used from pipeline.mapping_build_sample where gap_id=p_gap;
  select count(*) into remaining from pipeline.mapping_build_pages where gap_id=p_gap;
@@ -228,7 +234,9 @@ begin
    if pattern is not null then
      select jsonb_agg(jsonb_build_object('course',course_id,'evidence_id',evidence_id,'sha256',sha,'url',url) order by course_id) into evidence
      from pipeline.mapping_build_sample where gap_id=p_gap and url~pattern;
-     fragments:=jsonb_build_object('url_pattern',pattern,'discovery',jsonb_build_object('method','map'));
+     select jsonb_agg(distinct regexp_replace(substring(url from '^https://[^/]+(/[^?#]*)'),'/[^/]+/?$','/')) into picked
+     from pipeline.mapping_build_sample where gap_id=p_gap and url~pattern;
+     fragments:=jsonb_build_object('url_pattern',pattern,'discovery',jsonb_build_object('method','map','include_paths',picked));
    end if;
  elsif p_action='derive_intl_view' then
    with matched as (
@@ -239,8 +247,16 @@ begin
      coalesce(jsonb_agg(jsonb_build_object('course',course_id,'evidence_id',evidence_id,'sha256',sha,'code',course_code) order by course_id) filter(where printed_code),'[]')
    into n,checked,evidence from matched;
    if n>=min_courses then
+     -- Pin a query switch only if the same printed international fee scope is tied to the same URL parameter on distinct courses.
+     with switches as (select distinct t.course_id,part.param from security.mapping_build_text_v1(p_gap) t
+       cross join lateral regexp_split_to_table(split_part(split_part(t.url,'?',2),'#',1),'&') part(param)
+       where t.body~*'international (students?|tuition).{0,50}(fees?|tuition)'
+        and part.param~*'^(international(=true|=1)?|audience=international|student[_-]?type=international)$')
+     select param into pattern from switches group by param having count(*)>=min_courses
+       order by count(*) desc,param limit 1;
      fragments:=jsonb_build_object('page_view',jsonb_build_object('type',case when checked=n then 'intl_url' else 'none' end),
        'identity',jsonb_build_object('rule','cricos_or_title'));
+     if pattern is not null then fragments:=jsonb_set(fragments,'{page_view}',jsonb_build_object('type','query','query',pattern)); end if;
      if (select count(distinct t.course_id) from security.mapping_build_text_v1(p_gap) t join catalogue.courses c on c.id=t.course_id
          where c.course_code~'^[0-9]{6}[A-Za-z]$' and t.body~*('CRICOS[[:space:]]+(course[[:space:]]+)?code[:[:space:]]+'||c.course_code||'([^[:alnum:]]|$)'))>=min_courses then
        fragments:=fragments||jsonb_build_object('identity',jsonb_build_object('rule','cricos_on_page'),'patterns',jsonb_build_object('cricos','CRICOS\s+(?:course\s+)?code[:\s]+([0-9]{6}[A-Za-z])\b'));
@@ -272,6 +288,17 @@ begin
      pattern:=security.mapping_build_regex_literal_v1(candidate.label)||'[: ]+(?<day>[0-9]{1,2}) (?<month>January|February|March|April|May|June|July|August|September|October|November|December) (?<year>{year})\b';
      fragments:=security.mapping_fill_missing_v1(fragments,jsonb_build_object('patterns',jsonb_build_object('intakes',jsonb_build_array(jsonb_build_object('kind','dated','re',pattern)))));
      evidence:=evidence||candidate.proofs;
+   end if;
+   with starts as (
+     select t.course_id,t.evidence_id,t.sha,m[1] line from security.mapping_build_text_v1(p_gap) t
+     cross join lateral regexp_matches(t.body,'((?:Start dates?|Intakes?)[:[:space:]]+Semester [12] [(](?:January|February|March|April|May|June|July|August|September|October|November|December) '||b.edition||'[)])','gi') m
+   ) select count(distinct course_id),jsonb_agg(distinct jsonb_build_object('id',evidence_id,'sha256',sha,'quote',line)) into n,picked from starts;
+   if n>=min_courses then
+     fragments:=security.mapping_fill_missing_v1(fragments,jsonb_build_object(
+       'year_context',jsonb_build_array(jsonb_build_object('source','text','re','(?:Start dates?|Intakes?)[:\s]+Semester [12] \([A-Za-z]+ {year}\)')),
+       'patterns',jsonb_build_object('intakes',jsonb_build_array(jsonb_build_object('kind','month','re',
+        '(?:Start dates?|Intakes?)[:\s]+(?<period>Semester [12]) \((?<month>January|February|March|April|May|June|July|August|September|October|November|December) {year}\)')))));
+     evidence:=evidence||picked;
    end if;
    -- Reuse course-bound English observations only when a single, literal IELTS passage and a unique catalogue title agree.
    with samples as (
@@ -688,7 +715,7 @@ values('mapping-build-daily','Platform upkeep',22,'Check university mappings','O
 -- Only register work here. Normal dispatch owns captures, draft saves and row validation after commit.
 select security.mapping_build_sweep_v1();
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1718','20261213144500',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+select 's1718','20261213144600',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'security.mapping_fill_missing_v1(jsonb,jsonb)','security.mapping_structure_v1(uuid)','security.mapping_completeness_v1(uuid)',
  'security.mapping_build_pages_v1(uuid)','security.mapping_build_fetch_v1(bigint)','security.mapping_build_text_v1(bigint)',
  'security.mapping_build_regex_literal_v1(text)','security.mapping_build_derive_v1(bigint,text)','security.mapping_build_save_v1(bigint)',
