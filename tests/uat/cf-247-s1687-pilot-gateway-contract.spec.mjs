@@ -60,3 +60,24 @@ test('Task manager shows both estimates and sends an explicit reviewed decision 
   await page.getByRole('button', { name: 'Approve pilot' }).click()
   await expect.poll(() => submitted).toEqual({ p_job: job.id, p_decision: 'approved', p_adjusted: plan, p_reason: 'Use the owned sample for this pilot' })
 })
+
+test('the pilot bridge requires a valid ticket and forwards only the stored budget and context', async () => {
+  const { bridge } = await import(pathToFileURL('cloudflare/engine-pilot-bridge/src/index.ts').href)
+  const calls = []
+  const gateway = { MODEL_GATEWAY: { fetch: async (_url, options) => {
+    calls.push(JSON.parse(options.body))
+    return Response.json({ accepted: true })
+  } } }
+  const makeRequest = () => {
+    const body = JSON.stringify({ p_request: input.id, p_ticket: input.id, cap_usd: 500, context: 'caller text' })
+    return new Request('https://bridge/plan', { method: 'POST', headers: { apikey: 'public', 'content-length': String(Buffer.byteLength(body)) }, body })
+  }
+  expect((await bridge(makeRequest(), gateway, async () => Response.json(null))).status).toBe(403)
+  expect(calls).toEqual([])
+  const result = await bridge(makeRequest(), gateway, async (_url, options) => {
+    expect(JSON.parse(options.body)).toEqual({ p_request: input.id, p_ticket: input.id })
+    return Response.json(input)
+  })
+  expect(result.ok).toBe(true)
+  expect(calls).toEqual([input])
+})

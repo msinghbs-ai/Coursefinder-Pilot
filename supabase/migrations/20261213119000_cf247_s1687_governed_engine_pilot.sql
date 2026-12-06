@@ -97,6 +97,10 @@ declare ep pipeline.engine_pilots; cost numeric; pinned text;
 begin
   select * into strict ep from pipeline.engine_pilots where planning_request=p_request for update;
   if ep.plan is not null or ep.planning_error is not null then return jsonb_build_object('already_recorded',true); end if;
+  if ep.gateway_consumed_at is null then
+    update pipeline.engine_pilots set planning_error='NO_GATEWAY_CLAIM' where id=ep.id;
+    return jsonb_build_object('held',true);
+  end if;
   if jsonb_typeof(p_answer->'cost')='number' then cost:=(p_answer->>'cost')::numeric; end if;
   select m.model_identifier into strict pinned from pipeline.prompt_templates t join pipeline.ai_model_catalogue m on m.code=t.pinned_models[1]
     where t.service_code='engine_pilot' and t.version='v1';
@@ -104,7 +108,7 @@ begin
     perform public.svc_ai_model_answered_v1('engine_pilot',ep.id::text,pinned,jsonb_build_array(jsonb_build_object('model',pinned,'service','engine_pilot','source','engine_pilot',
       'source_id',ep.id,'attempt_no',1,'cost',cost,'outcome',case when p_answer ? 'error' then 'failed' else 'answered' end)), 'engine-pilot-v1');
   end if;
-  if p_answer->>'id' is distinct from p_request::text or p_answer->>'model' is distinct from pinned
+  if p_answer ? 'error' or p_answer->>'id' is distinct from p_request::text or p_answer->>'model' is distinct from pinned
     or cost is null or cost not between 0 and ep.plan_cap_usd or security.engine_plan_valid_v1(p_answer->'plan') is not true then
     update pipeline.engine_pilots set actual_plan_usd=cost,planning_error=left(coalesce(p_answer->>'error','UNVERIFIED_ANSWER'),120) where id=ep.id;
     return jsonb_build_object('held',true);
