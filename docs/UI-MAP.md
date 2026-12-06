@@ -891,7 +891,7 @@ The separate `studysearch-admin` Worker registers these routes in `admin/src/lib
 
 | Section | Screen | Address | Opens from | Component | Server reads |
 |---|---|---|---|---|---|
-| Overview | Home | `#/` | Curator | `admin/src/screens/Autonomy.jsx` | `admin_brain_overview_v1` |
+| Overview | Home | `#/` | Curator | `admin/src/screens/Autonomy.jsx` | `admin_brain_overview_v1`, `admin_brain_streams_v1` |
 | Catalogue | Courses | `#/courses` | Curator | Placeholder | `admin_catalogue_v1` |
 | Catalogue | Providers | `#/providers` | Curator | Placeholder | `admin_catalogue_v1` |
 | Catalogue | Provider contacts | `#/provider-contacts` | Curator | Placeholder | `admin_catalogue_v1` |
