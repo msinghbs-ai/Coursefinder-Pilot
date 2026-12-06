@@ -18,3 +18,11 @@ test('gates Streams and Onboarding to a signed Platform Admin', () => {
   expect(sql).toContain('public.admin_brain_onboarding_v1()')
   expect(sql.match(/auth\.uid\(\) is null or coalesce\(security\.current_role_rank\(\),0\)<6/g)).toHaveLength(2)
 })
+
+test('gates Stream B publication on the exact receipt list and canonical provider', () => {
+  expect(sql).toContain("stage_state->'d57_receipts'")
+  expect(sql).toContain("c.provider_id=scoped_run.provider_id")
+  expect(sql).toContain("'D57_TARGET_OUT_OF_SCOPE'")
+  expect(sql).toContain("'wait','reason','D57_VALIDATION_PENDING'")
+  expect(sql).not.toContain('security.pilot_write_validate_v1(')
+})
