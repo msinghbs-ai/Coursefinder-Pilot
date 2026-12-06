@@ -10,7 +10,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.11";  // s1711: register a source from a complete, stored schedule
+const VERSION = "fee-schedule-etl-v0.9.12";  // s1733: exact retained year, preview and D57 schedule path
 // v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
 // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
 // v0.9.9 (s1608, Platform Admin 4 Dec 2026 16:46 (3), FI-20261204-019 (4)): when the site refuses the direct read (401, 403, 406, 429) and the request
@@ -63,6 +63,37 @@ function schedulesFrom(rows: Record<string, any> | null): Record<string, Schedul
   }
   return out;
 }
+function htmlTextLines(html: string): string[] {
+  return html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|li|tr|h[1-6]|div|td|th)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'")
+    .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line.length > 2);
+}
+
+export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">): string | null {
+  const year = String(schedule.fee_year);
+  if (!/^\d{4}$/.test(year)) return null;
+  const unit = schedule.fee_period || "year";
+  const period = unit === "year" ? /\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\b/i
+    : unit === "semester" ? /\bper semester\b/i
+    : unit === "trimester" ? /\bper trimester\b/i
+    : unit === "session" ? /\bper session\b/i
+    : unit === "term" ? /\bper term\b/i
+    : null;
+  if (!period) return null;
+  const years = /\b20[0-9]{2}\b/g;
+  for (let start = 0; start < rows.length; start++) {
+    // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
+    for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
+      const candidate = rows.slice(start, start + width).join("\n").trim();
+      if (candidate.length > 400) break;
+      const yearsShown: readonly string[] = candidate.match(years) ?? [];
+      if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
+        /\binternational\b/i.test(candidate) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 const ENGLISH_TABLES: Record<string, { provider_cricos: string; table1: string; table3: string; label: string }> = {
   uq_elp: { provider_cricos: "00025B", label: "The University of Queensland ELP Admission Procedure Table 1 and Table 3",
     table1: "https://policies.uq.edu.au/download.php?associated=1&id=170", table3: "https://policies.uq.edu.au/download.php?associated=1&id=172" },
@@ -212,18 +243,24 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (sc.captureOnly) throw Error("capture only: no extraction is registered for this schedule; use mode capture");
       if (mode === "apply" && sc.held) throw Error("held registration: dry run only until it is qualified and made active");
       const registerSource = mode === "register_source";
+      const retainedOnly = body.retained_only === true;
+      const expectedSha = t(body.expected_sha256);
       if (registerSource && (!t(body.storage_path) || body.codes !== undefined)) {
         throw Error("Registration requires a retained schedule and its complete configured scope");
       }
+      if (retainedOnly && (!t(body.storage_path) || !/^[a-f0-9]{64}$/.test(expectedSha))) {
+        throw Error("Retained-only schedule work requires the exact captured path and SHA-256");
+      }
       const su = new URL(sc.url);
-      const rr = registerSource ? null : await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
+      const rr = registerSource || retainedOnly ? null
+        : await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
       // v0.9.1 (s1334, SS-Programme-Control 28 Nov 2026 07:44 and 09:03: direct read first, then the authorised Firecrawl route): an HTML schedule whose
       // site refuses the direct read (401, 403, 406, 429) is read once through the existing Firecrawl client, only when svc_fc_spend allows it (an open
       // on-demand request for the provider, the monthly plan limit, never a directory site); a challenge page is never accepted (no bypass)
-      let b: Uint8Array, via = "direct";
+      let b: ReturnType<TextEncoder["encode"]>, via = "direct";
       let capture: { evidence_id: string; storage_path: string; content_hash: string; captured_at: string; kind: "pdf" | "html" | "md" } | null = null;
       if (rr?.ok) b = new Uint8Array(await rr.arrayBuffer());
-      else if (registerSource || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status))) {
+      else if (registerSource || retainedOnly || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status))) {
         // s1608: the stored capture first ($0); a capture of another address, or one whose bytes changed, is refused
         const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_stored_capture_v1", { p_storage_path: t(body.storage_path), p_url: sc.url });
         if (ce || !cap?.storage_path) throw Error(`stored capture refused: ${ce?.message || "not found"}`);
@@ -232,8 +269,9 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         const stored = new Uint8Array(await dl.data.arrayBuffer());
         const gz = /\.gz$/i.test(String(cap.storage_path));
         b = gz ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
-        const hex = async (x: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
+        const hex = async (x: typeof b) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
         const want = String(cap.content_hash || "");
+        if (retainedOnly && want !== expectedSha) throw Error("Retained schedule changed after the exact evidence was selected");
         if (want !== await hex(stored) && want !== await hex(b)) throw Error("stored capture differs from its recorded sha-256; nothing read");
         const isPdfBytes = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;  // fixed: "%PDF", the file's own signature
         const kind = isPdfBytes ? "pdf" : /\.md(\.gz)?$/i.test(String(cap.storage_path)) ? "md" : "html";
@@ -258,7 +296,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const hb = await crypto.subtle.digest("SHA-256", b);
       const sha = [...new Uint8Array(hb)].map((x) => x.toString(16).padStart(2, "0")).join("");
       // D66 binds an automatic apply to the exact bytes accepted by its completed preview.
-      if (mode === "apply" && body.expected_sha256 !== undefined && body.expected_sha256 !== sha) {
+      if (!retainedOnly && mode === "apply" && body.expected_sha256 !== undefined && body.expected_sha256 !== sha) {
         throw Error("The schedule changed after preview; a fresh preview is required");
       }
       const isMd = capture?.kind === "md";
@@ -267,7 +305,15 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         : isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
       if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
-      const parsedAll = scheduleRules(parseRows(d.pages.flatMap((p) => p.rows)), sc);
+      const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
+      const parsedAll = scheduleRules(parseRows(pageRows), sc);
+      const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
+        : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
+      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc) : null;
+      if (retainedOnly && !yearContext) {
+        return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
+          schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+      }
       // v0.9.0: an optional list of course codes limits the rows to those checked one by one (the rest are parked, not applied)
       const asked = Array.isArray(body.codes) ? (body.codes as unknown[]).map((x) => t(x).toUpperCase()).filter((x) => CODE_CELL.test(x)) : null;
       // s1396: a schedule registered for named codes reads those codes only; a run naming another code is refused
@@ -282,7 +328,8 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => row),
         });
         if (error) throw Error(error.message);
-        return j({ ok: registration?.registered === true, mode, registration, workerVersion: VERSION }, registration?.registered ? 200 : 409);
+        return j({ ok: registration?.registered === true, mode, registration,
+          schedule: t(body.schedule), sha256: capture.content_hash, year_context: yearContext, workerVersion: VERSION }, registration?.registered ? 200 : 409);
       }
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
         p_rows: parsed.rows.map(({ raw, ...x }) => x) });
@@ -295,13 +342,21 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
           if (up.error) throw Error("evidence upload failed: " + up.error.message);
         }
-        const { data: applied, error: ae } = await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
-          p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha, p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
+        const { data: applied, error: ae } = retainedOnly && capture
+          ? await c.rpc("svc_fee_schedule_apply_verified_v1", {
+            p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: t(body.schedule),
+            p_evidence_id: capture.evidence_id, p_sha256: capture.content_hash, p_year_context: yearContext,
+            p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })),
+          })
+          : await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
+            p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,
+            p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
         if (ae) throw Error(ae.message);
         return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: capture ? capture.content_hash : sha, via, capture, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
           parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
-      return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url, sha256: sha, bytes: b.length, numPages: d.numPages,
+      return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url,
+        sha256: retainedOnly ? capture?.content_hash : sha, year_context: yearContext, bytes: b.length, numPages: d.numPages,
         parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via, capture,
         // v0.9.3: what the HTML reader saw (tables on the page, tables with the schedule's header, its first rows), so a page shape it cannot read is shown, not guessed
         html: isHtml ? { tablesFound: d.tablesFound, tablesRead: d.numPages, rows: d.pages[0].rows.length, firstRows: d.pages[0].rows.slice(0, 6).map((r: string) => String(r).slice(0, 200)) } : undefined, workerVersion: VERSION });
@@ -380,9 +435,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     }
     const html = new TextDecoder().decode(bytes);
     const links = [...html.matchAll(/href=["']([^"']+\.(?:pdf|xlsx|csv))["']/gi)].map((m) => new URL(m[1], u).toString());
-    const text = html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|li|tr|h[1-6]|div|td|th)>/gi, "\n")
-      .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'")
-      .split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length > 2);
+    const text = htmlTextLines(html);
     const want = t(body.grep);
     const lines = want ? text.filter((l) => new RegExp(want, "i").test(l)) : text;
     return j({ ok: true, mode, kind: "html", url: u.toString(), bytes: bytes.length, sha256, lineCount: text.length,
