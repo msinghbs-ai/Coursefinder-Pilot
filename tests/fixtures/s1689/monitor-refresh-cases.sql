@@ -3,6 +3,8 @@ do $cases$
 declare task jsonb; ack jsonb; old_ticket uuid; n int:=0; item record; receipt jsonb; routed jsonb; replay jsonb; run uuid; answer jsonb; snapshot jsonb;
   signed_identity jsonb; sha text:=repeat('a',64); max_cost numeric; original numeric; cost numeric;
 begin
+ if security.monitor_checks_per_week_v1('17 16 * * 0') is distinct from 1 or security.monitor_checks_per_week_v1('0,30 12,13 * * *') is distinct from 28
+    or security.monitor_checks_per_week_v1('bad') is not null then raise exception 'Weekly check costing'; end if;
  if (select count(*) from pipeline.monitor_routes)<>8 then raise exception 'D66 routes missing'; end if;
  -- Start at zero cap even if existing remote monitors still have URLs. Pauses must retain their IDs.
  select security.monitor_setting_v1('monitor_weekly_credits',150),security.monitor_setting_v1('monitor_credits_per_url',5) into original,cost;

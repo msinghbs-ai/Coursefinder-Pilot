@@ -6,9 +6,9 @@
 //    <sha256>.json.gz with its SHA-256, and only then routed (public.svc_monitor_route_v1): locked fields to Locked Field Update, other
 //    changed fees, intakes and English to Layer 4 with their gate result. Nothing is admitted by the machine (Platform Admin 24 Nov 2026).
 //    A completed check over the weekly credit cap pauses the monitors (HELD:BUDGET_GATE).
-// 2. Platform calls (POST with a one-time x-cf-run-nonce from pipeline.svc_pilot_submit_nonce): {"action": "register" | "status" | "pause"}.
-//    register plans the watchlist within the cap (public.svc_monitor_watchlist_v1) and creates or updates one monitor per university (and its
-//    search monitor), recording Firecrawl's monthly estimate.
+// 2. A one-time platform nonce can reconcile one remote watch, return status, or pause watches.
+//    D66 uses the latest adapter sources, the weekly credit cap and a leased remote acknowledgement.
+//    The change diff is untrusted evidence. Only the signed, owned URL selects a workflow.
 // Errors to callers carry fixed codes only.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
@@ -17,25 +17,6 @@ const VERSION = "firecrawl-monitor-webhook-v2.0.0";
 const FC = "https://api.firecrawl.dev/v2";
 const FC_TIMEOUT_MS = 20000;   // fixed: Firecrawl API time-out
 const CHECK_PAGES = 5;         // fixed: pages of a check's results read to find one URL
-
-// What a watched page is read for (Firecrawl's JSON change tracking). Values feed Layer 4 proposals only.
-export const SCHEMA = {
-  type: "object",
-  properties: {
-    tuition_fees: { type: "array", items: { type: "object", properties: {
-      fee_year: { type: "integer", description: "The year the fee applies to, as the page states it" },
-      audience: { type: "string", enum: ["international", "domestic"] },
-      amount: { type: "number" }, currency: { type: "string" },
-      basis: { type: "string", enum: ["annual", "per_course", "per_unit", "per_semester", "per_credit_point"] } } } },
-    intakes: { type: "array", items: { type: "object", properties: {
-      intake_year: { type: "integer" }, intake_label: { type: "string", description: "The intake as the page names it, for example February or Semester 1" },
-      start_date: { type: "string", description: "YYYY-MM-DD only when the page states the full date" } } } },
-    english: { type: "array", items: { type: "object", properties: {
-      test: { type: "string", enum: ["IELTS", "PTE", "TOEFL_IBT"] }, overall: { type: "number" },
-      listening: { type: "number" }, reading: { type: "number" }, writing: { type: "number" }, speaking: { type: "number" } } } },
-  },
-};
-export const PROMPT = "Record only what this course page states for international students: the tuition fee with its year, the intakes, and the English test scores (overall and each band). Leave out anything the page does not state; never estimate a year, a date or a score.";
 
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 const svc = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -138,7 +119,7 @@ async function register(c: ReturnType<typeof svc>) {
     const r = await fc(key, id ? "PATCH" : "POST", id ? `/monitor/${encodeURIComponent(id)}` : "/monitor", body);
     if (!r.ok) throw Error(`MONITOR_HTTP_${r.status}`);
     id = r.d?.data?.id || id;
-    const { data: ack, error: ackError } = await c.rpc("svc_monitor_reconcile_ack_v1", { p_ticket: task.ticket, p_id: id, p_error: null });
+    const { data: ack, error: ackError } = await c.rpc("svc_monitor_reconcile_ack_v1", { p_ticket: task.ticket, p_id: id, p_error: null, p_monthly_estimate: r.d?.data?.estimatedCreditsPerMonth ?? null });
     return { ok: !ackError && ack?.ok === true, plan: task.plan, acknowledgement: ack };
   } catch (err) {
     const code = err instanceof Error && /^[A-Z_0-9]+$/.test(err.message) ? err.message : "MONITOR_API_UNCONFIRMED";
@@ -155,7 +136,7 @@ Deno.serve(async (req) => {
     const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "firecrawl-monitor-webhook", p_nonce: nonce });
     if (!ok) return j({ error: "UNAUTHORISED" }, 401);
     const b = await req.json().catch(() => ({}));
-    if (b?.action === "register") return j({ ...(await register(c)), version: VERSION });
+    if (b?.action === "register" || b?.action === "reconcile") return j({ ...(await register(c)), version: VERSION });
     if (b?.action === "status") { const { data } = await c.rpc("svc_monitor_watchlist_v1", {}); return j({ ok: true, version: VERSION, watchlist: data }) }
     if (b?.action === "pause") {
       const { data } = await c.rpc("svc_monitor_watchlist_v1", {});

@@ -43,7 +43,7 @@ revoke all on pipeline.monitor_adapter_sources from public,anon,authenticated,se
 create table pipeline.monitor_subscriptions (
  provider_id uuid not null references catalogue.providers(id),target_type text not null check(target_type in ('search','scrape')),
  monitor_id text unique, applied_urls text[] not null default '{}', active boolean not null default false,
- request uuid, requested_urls text[], requested_active boolean, request_until timestamptz, error text, changed_at timestamptz not null default now(),
+ applied_settings jsonb, requested_settings jsonb, request uuid, requested_urls text[], requested_active boolean, request_until timestamptz, error text, changed_at timestamptz not null default now(),
  primary key(provider_id,target_type)
 );
 comment on table pipeline.monitor_subscriptions is 'Desired changes, remote monitor identities, acknowledged URLs and reconciliation leases.';
@@ -59,12 +59,25 @@ insert into pipeline.monitor_subscriptions(provider_id,target_type,monitor_id,ap
 select provider_id,target_type,max(monitor_id),coalesce(array_agg(distinct url order by url) filter(where url is not null),'{}'),bool_or(status='registered')
 from pipeline.monitor_watchlist where monitor_id is not null and status in ('registered','paused') group by provider_id,target_type;
 
+-- Conservative weekly upper bound for a UTC Firecrawl cron, including lists of hours and minutes.
+create function security.monitor_checks_per_week_v1(expression text) returns int language plpgsql immutable set search_path='' as $fn$
+declare f text[]:=regexp_split_to_array(btrim(expression),'[[:space:]]+'); days int;
+begin
+ if cardinality(f) is distinct from 5 or exists(select from unnest(f) v where length(v)>120 or
+   v !~ '^([*]|[0-9]{1,2}(-[0-9]{1,2})?)(/[0-9]{1,2})?(,([*]|[0-9]{1,2}(-[0-9]{1,2})?)(/[0-9]{1,2})?)*$') then return null; end if;
+ select count(distinct d%7) into days from unnest(security.platform_cron_field_values(f[5],0,7)) d;
+ if f[3]<>'*' then days:=7; end if;
+ return nullif(cardinality(security.platform_cron_field_values(f[1],0,59))*cardinality(security.platform_cron_field_values(f[2],0,23))*days,0);
+exception when invalid_text_representation or numeric_value_out_of_range then return null;
+end $fn$;
+revoke all on function security.monitor_checks_per_week_v1(text) from public,anon,authenticated,service_role;
+
 create view pipeline.monitor_desired_pages as
 with urls as (select distinct provider_id,url from pipeline.monitor_adapter_sources),
  ranked as (select u.*,row_number() over(partition by provider_id order by url) rk from urls u),
- costs as (select security.monitor_setting_v1('monitor_credits_per_url',5) cost,
+ costs as (select security.monitor_setting_v1('monitor_credits_per_url',5)*security.monitor_checks_per_week_v1(security.toolset_setting('firecrawl','monitor_cron')#>>'{}') cost,
     security.monitor_setting_v1('monitor_weekly_credits',150) cap)
-select r.*,c.cost, sum(c.cost) over(order by rk,provider_id,url)<=c.cap and security.monitor_week_credits_v1()<c.cap as within_budget
+select r.*,c.cost, sum(c.cost) over(order by rk,provider_id,url)<=greatest(0,c.cap-security.monitor_week_credits_v1()) and c.cost is not null as within_budget
 from ranked r cross join costs c;
 revoke all on pipeline.monitor_desired_pages from public,anon,authenticated,service_role;
 
@@ -77,7 +90,7 @@ begin
  insert into pipeline.monitor_subscriptions(provider_id,target_type)
  select distinct provider_id,'scrape' from pipeline.monitor_adapter_sources on conflict do nothing;
  insert into pipeline.monitor_watchlist(provider_id,target_type,url,rank,est_credits,status)
- select d.provider_id,'scrape',d.url,d.rk,d.cost,case when not d.within_budget then 'held_budget'
+ select d.provider_id,'scrape',d.url,d.rk,coalesce(d.cost,0),case when not d.within_budget then 'held_budget'
    when s.active and d.url=any(s.applied_urls) then 'registered' else 'planned' end
  from pipeline.monitor_desired_pages d join pipeline.monitor_subscriptions s on s.provider_id=d.provider_id and s.target_type='scrape'
  on conflict(provider_id,target_type,coalesce(url,'')) do update set rank=excluded.rank,est_credits=excluded.est_credits,
@@ -97,25 +110,25 @@ begin
  plan:=security.monitor_watchlist_plan_v1();
  if exists(select from pipeline.monitor_subscriptions where request_until>now()) then return jsonb_build_object('busy',true,'plan',plan); end if;
  with desired as (
-   select s.*,array(select w.url from pipeline.monitor_watchlist w where w.provider_id=s.provider_id and w.target_type=s.target_type and w.status in ('registered','planned') order by w.url) urls
+   select s.*,jsonb_build_object('cron',security.toolset_setting('firecrawl','monitor_cron'),'retention_days',security.monitor_setting_v1('monitor_retention_days',30)) settings,
+     array(select w.url from pipeline.monitor_watchlist w where w.provider_id=s.provider_id and w.target_type=s.target_type and w.status in ('registered','planned') order by w.url) urls
    from pipeline.monitor_subscriptions s
  ), instructions as (
    select d.*,case when active and not applied_urls <@ urls then array(select unnest(applied_urls) intersect select unnest(urls) order by 1) else urls end next_urls
    from desired d
  ) select i.*,p.display_name name into x from instructions i join catalogue.providers p on p.id=i.provider_id
-    where request is not null or active is distinct from (cardinality(urls)>0) or (active and applied_urls<>urls)
-    order by (request is not null) desc,(active and (cardinality(urls)=0 or not applied_urls <@ urls)) desc,changed_at,provider_id,target_type limit 1;
+    where request is not null or active is distinct from (cardinality(urls)>0) or (active and (applied_urls<>urls or applied_settings is distinct from settings))
+    order by (active and (cardinality(urls)=0 or not applied_urls <@ urls)) desc,(request is not null) desc,changed_at,provider_id,target_type limit 1;
  if not found then return jsonb_build_object('done',true,'plan',plan); end if;
- -- Reconcile the original intent before acting on a mapping edit that arrived during a request.
- if x.request is not null then x.next_urls:=x.requested_urls; end if;
- update pipeline.monitor_subscriptions set request=ticket,requested_urls=x.next_urls,requested_active=cardinality(x.next_urls)>0,
+ -- A retry uses today's desired URLs and cap. Recover a lost remote identity before applying the current intent.
+ update pipeline.monitor_subscriptions set request=ticket,requested_urls=x.next_urls,requested_settings=x.settings,requested_active=cardinality(x.next_urls)>0,
     request_until=now()+interval '2 minutes' where provider_id=x.provider_id and target_type=x.target_type; -- fixed: remote request lease
  return jsonb_build_object('ticket',ticket,'provider_id',x.provider_id,'name',x.name,'kind',x.target_type,'monitor_id',x.monitor_id,
    'urls',x.next_urls,'active',cardinality(x.next_urls)>0,'recover_create',x.request is not null and x.monitor_id is null,
    'cron',security.toolset_setting('firecrawl','monitor_cron'),'retention_days',security.monitor_setting_v1('monitor_retention_days',30),'plan',plan);
 end $fn$;
 
-create function public.svc_monitor_reconcile_ack_v1(p_ticket uuid,p_id text,p_error text) returns jsonb language plpgsql security definer set search_path='' as $fn$
+create function public.svc_monitor_reconcile_ack_v1(p_ticket uuid,p_id text,p_error text,p_monthly_estimate int default null) returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare s pipeline.monitor_subscriptions;
 begin
  perform pg_advisory_xact_lock(hashtext('monitor subscriptions'));
@@ -125,20 +138,20 @@ begin
    update pipeline.monitor_subscriptions set error=left(coalesce(p_error,'Remote identity missing or changed'),300) where request=p_ticket;
    return jsonb_build_object('held',true);
  end if;
- update pipeline.monitor_subscriptions set applied_urls=s.requested_urls,active=s.requested_active,monitor_id=p_id,
+ update pipeline.monitor_subscriptions set applied_urls=s.requested_urls,active=s.requested_active,applied_settings=s.requested_settings,monitor_id=p_id,
   request=null,requested_urls=null,requested_active=null,request_until=null,error=null,changed_at=now() where request=p_ticket;
- update pipeline.monitor_watchlist set monitor_id=p_id,registered_at=now(),status='registered' where provider_id=s.provider_id and target_type=s.target_type and url=any(s.requested_urls);
+ update pipeline.monitor_watchlist set monitor_id=p_id,registered_at=now(),est_month_credits=coalesce(p_monthly_estimate,est_month_credits),status='registered' where provider_id=s.provider_id and target_type=s.target_type and url=any(s.requested_urls);
  return jsonb_build_object('ok',true);
 end $fn$;
-revoke all on function public.svc_monitor_reconcile_claim_v1(),public.svc_monitor_reconcile_ack_v1(uuid,text,text) from public,anon,authenticated;
-grant execute on function public.svc_monitor_reconcile_claim_v1(),public.svc_monitor_reconcile_ack_v1(uuid,text,text) to service_role;
+revoke all on function public.svc_monitor_reconcile_claim_v1(),public.svc_monitor_reconcile_ack_v1(uuid,text,text,int) from public,anon,authenticated;
+grant execute on function public.svc_monitor_reconcile_claim_v1(),public.svc_monitor_reconcile_ack_v1(uuid,text,text,int) to service_role;
 
 create table pipeline.monitor_refresh_runs (
  run_id uuid primary key references pipeline.university_runs(id),
  event_id bigint not null references pipeline.monitor_events(id), source_class text not null references pipeline.monitor_routes(source_class),
  url text not null, registration text not null default '', fee_year int, mapping_version int not null,
  action text not null, module text, archive_id uuid not null references pipeline.evidence_artifacts(id),
- capture_id uuid, fresh_evidence uuid, fee_request bigint, fee_mode text, preview_sha text, calendar_requested_at timestamptz,
+ stage_name text,stage_started_at timestamptz,capture_id uuid, fresh_evidence uuid, fee_request bigint, fee_mode text, preview_sha text, calendar_requested_at timestamptz,
  map_id uuid, jobs jsonb not null default '[]', read_result jsonb, admission jsonb,
  check (fee_year is null or fee_year between 1000 and 9999)
 );
@@ -226,9 +239,10 @@ begin
    end loop;
  end if;
  if exists(select from pipeline.monitor_subscriptions s where (request is null or request_until<=now()) and
-  (request is not null or (active and target_type='search') or applied_urls is distinct from array(select w.url from pipeline.monitor_watchlist w
+  (request is not null or (active and (target_type='search' or applied_settings is distinct from jsonb_build_object(
+     'cron',security.toolset_setting('firecrawl','monitor_cron'),'retention_days',security.monitor_setting_v1('monitor_retention_days',30)))) or applied_urls is distinct from array(select w.url from pipeline.monitor_watchlist w
    where w.provider_id=s.provider_id and w.target_type=s.target_type and w.status in ('planned','registered') order by w.url))) then
-   request_id:=pipeline.svc_pilot_submit_nonce('firecrawl-monitor-webhook','{"action":"register"}');
+   request_id:=pipeline.svc_pilot_submit_nonce('firecrawl-monitor-webhook','{"action":"reconcile"}');
  end if;
  return jsonb_build_object('plan',plan,'dead_man_flags',n,'registration_request',request_id);
 end $fn$;
@@ -366,6 +380,10 @@ language plpgsql security definer set search_path='' as $fn$
 declare t pipeline.monitor_refresh_runs; a jsonb; s text; ev uuid; route text; mapping jsonb; v int; paths text[]; ck jsonb; cy pipeline.mdg_cycles;
 begin
  select * into strict t from pipeline.monitor_refresh_runs where run_id=r.id;
+ if t.stage_name is distinct from step then
+   update pipeline.monitor_refresh_runs set stage_name=step,stage_started_at=now() where run_id=r.id;
+ elsif exists(select from pipeline.workflow_stages w where w.template_key=r.template_key and w.version=r.template_version and w.seq=r.stage_seq
+    and t.stage_started_at+w.max_age<now()) then return jsonb_build_object('status','held','reason','Monitor stage exceeded its time limit'); end if;
  if not exists(select from pipeline.monitor_adapter_sources x where x.provider_id=r.provider_id and x.url=t.url and x.source_class=t.source_class
   and coalesce(x.registration,'')=t.registration and x.fee_year is not distinct from t.fee_year) then return jsonb_build_object('status','held','reason','Adapter withdrew this monitor source'); end if;
  if t.action='fee_schedule' then return security.monitor_fee_stage_v1(t,r.provider_id,step); end if;
@@ -497,7 +515,7 @@ end $integrate$;
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1689','20261213121000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'security.monitor_watchlist_plan_v1()','public.svc_monitor_event_v1(jsonb)','public.svc_monitor_route_v1(bigint,jsonb,jsonb)',
- 'public.svc_monitor_reconcile_claim_v1()','public.svc_monitor_reconcile_ack_v1(uuid,text,text)','security.monitor_refresh_tick_v1()',
+ 'public.svc_monitor_reconcile_claim_v1()','public.svc_monitor_reconcile_ack_v1(uuid,text,text,int)','security.monitor_refresh_tick_v1()',
  'security.monitor_attach_v1(pipeline.monitor_events,uuid)','security.monitor_scoped_stage_v1(pipeline.university_runs,text)',
  'security.monitor_fee_stage_v1(pipeline.monitor_refresh_runs,uuid,text)','security.monitor_calendar_stage_v1(pipeline.monitor_refresh_runs,uuid,text)',
  'security.monitor_course_cycle_v1(pipeline.monitor_refresh_runs,pipeline.university_runs)','security.workflow_stage_v1(uuid,text,jsonb)',
