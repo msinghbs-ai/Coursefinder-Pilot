@@ -174,7 +174,7 @@ begin
     and (r.old_url is distinct from j.old_url or r.new_domain is distinct from security.site_host_v1(j.candidate_url))) then
     return jsonb_build_object('status','wait','reason','DIFFERENT_OPEN_REFIND'); end if;
   select * into retained from pipeline.evidence_artifacts e where e.id=j.evidence_id and e.content_hash=j.sha256 and e.source_url=j.candidate_url
-   and e.mime_type='text/html' and e.storage_path~'\\.html\\.gz$' and (e.valid_to is null or e.valid_to>now());
+   and e.mime_type='text/html' and e.storage_path~'[.]html[.]gz$' and (e.valid_to is null or e.valid_to>now());
   if not found then return jsonb_build_object('status','failed','reason','ORIGINAL_HTML_BYTES_REQUIRED'); end if;
   if retained.source_id=security.coverage_sweep_source(j.provider_id) and retained.metadata->>'kind'='provider_course_page'
     and (retained.entity_id=j.course_id or retained.metadata->>'course_id'=j.course_id::text) and retained.metadata->>'identity_basis'='cricos_code' then
@@ -199,7 +199,8 @@ begin
     fetching_method,'cricos_code',retained.storage_path,j.sha256,jsonb_build_object('final_url',j.candidate_url,'reused_reader_job',j.reader_job,'original_evidence_id',j.evidence_id));
   -- The native reader may create its own source registration for the identical stored file.
   if not exists(select from pipeline.evidence_artifacts e where e.id=(recorded->>'evidence_id')::uuid and e.source_url=j.candidate_url
-   and e.content_hash=retained.content_hash and e.storage_path=retained.storage_path and (e.valid_to is null or e.valid_to>now()))
+   and e.content_hash=retained.content_hash and e.storage_path=retained.storage_path
+   and (e.entity_id=j.course_id or e.metadata->>'course_id'=j.course_id::text) and (e.valid_to is null or e.valid_to>now()))
    then raise exception 'Native reader did not bind the same official stored bytes'; end if;
   update pipeline.page_moved_jobs set bound_evidence_id=(recorded->>'evidence_id')::uuid,updated_at=now() where gap_id=p_gap returning * into j;
   update pipeline.page_refind set state='replaced',decided_at=now(),result_url=j.candidate_url
