@@ -11,6 +11,7 @@ declare
   unisq constant uuid:='551383f9-7732-4588-a843-dd2b97c13f6f';
   unisq_job constant uuid:='0fde342f-d1dc-40ec-9657-1326301fa471';
   fee_result jsonb;
+  fee_receipt bigint;
   english_result jsonb;
   english_batch uuid;
   receipt bigint;
@@ -32,12 +33,17 @@ begin
       (select to_jsonb(d) from pipeline.d74_row_dispositions d
         where d.batch_id::text=fee_result->>'batch' and d.evidence_id=fee_evidence);
   end if;
-  if not exists(select from pipeline.d74_row_dispositions d join pipeline.admin_control_events e on e.id=d.receipt_id
+  select d.receipt_id into fee_receipt from pipeline.d74_row_dispositions d join pipeline.admin_control_events e on e.id=d.receipt_id
     join catalogue.course_fees f on f.id::text=e.detail->>'row_id' and f.course_id=fee_course
     where d.batch_id::text=fee_result->>'batch' and d.evidence_id=fee_evidence
       and e.detail->>'method'='row_verified' and e.detail#>>'{evidence,sha256}'=d.sha256
-      and e.detail->>'quote'=d.quote and f.amount=30500 and f.basis='annual') then
+      and e.detail->>'quote'=d.quote and f.amount=30500 and f.basis='annual';
+  if fee_receipt is null then
     raise exception 'D74 fee: the receipt, canonical value and retained quote do not match';
+  end if;
+  perform security.d74_validate_pending_v1((fee_result->>'batch')::uuid,1);
+  if not exists(select from pipeline.pilot_write_outcomes where receipt_event_id=fee_receipt) then
+    raise exception 'D74 fee: no actual write-check outcome was recorded';
   end if;
   if not exists(select from security.d74_english_proofs_v1(canberra,canberra_job,2027) p
     where p.evidence_id=english_evidence and p.overall=7 and p.minimum_band=7 and p.reason='FIELD_ALREADY_FILLED') then
