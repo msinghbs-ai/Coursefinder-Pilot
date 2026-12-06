@@ -59,6 +59,18 @@ export function safeEqual(a: string, b: string) {
   return d === 0;
 }
 
+// Bind each dispatch to its pool once. Probes and restarts use that same pool after a later build switch.
+async function transport(c: ReturnType<typeof createClient>, job: string, action: string) {
+  const root = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+  const active = Deno.env.get("READER_BURST_URL") || "";
+  const t = await c.rpc("svc_reader_transport_v1", { p_job: job, p_action: action });
+  if (t.error || !t.data || !root || !active) throw new Error("READER_TRANSPORT_UNAVAILABLE");
+  const build = t.data.versioned_build;
+  if (!build) return { base: active, key: root, build: null };
+  if (!/^[0-9a-f]{12}$/.test(build)) throw new Error("READER_BUILD_INVALID");
+  return { base: "https://studysearch-reader-" + build + ".techm.workers.dev", key: await hmac(root, "D60 dispatch " + build), build };
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return j({ error: "POST_REQUIRED", workerVersion: VERSION }, 405);
   const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -92,21 +104,10 @@ Deno.serve(async (req) => {
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
-      // Bind each dispatch to its pool once. Probes and restarts use that same pool after a later build switch.
-      async function transport(job: string, action: string) {
-        const root = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
-        const active = Deno.env.get("READER_BURST_URL") || "";
-        const t = await c.rpc("svc_reader_transport_v1", { p_job: job, p_action: action });
-        if (t.error || !t.data || !root || !active) throw new Error("READER_TRANSPORT_UNAVAILABLE");
-        const build = t.data.versioned_build;
-        if (!build) return { base: active, key: root, build: null };
-        if (!/^[0-9a-f]{12}$/.test(build)) throw new Error("READER_BUILD_INVALID");
-        return { base: "https://studysearch-reader-" + build + ".techm.workers.dev", key: await hmac(root, "D60 dispatch " + build), build };
-      }
       if (b.action === "restart") {
         // s1580 (DR-1, C36): a forced restart of a running job's slot, signed like a status read; the job resumes from its checkpoint
         const job = String(b.job_id || ""), slot = String(b.slot || "");
-        const { base, key } = await transport(job, b.action);
+        const { base, key } = await transport(c, job, b.action);
         if (!base || !key || !/^[0-9a-f-]{36}$/.test(job) || !/^reader-[0-9]{2}$/.test(slot)) return j({ ok: false, error: "BAD_RESTART" }, 400);
         const body = "{}", ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body))), path = `/jobs/${job}/restart`;
         const sig = await hmac(key, ["POST", path, job, String(ts), slot, bodySha].join("\n"));
@@ -117,7 +118,7 @@ Deno.serve(async (req) => {
       if (b.action === "probe") {
         // s1586 (v7.2 P0): a stopped job's worker claim is cleared only by the gateway's own signed status answer for that job on its slot
         const job = String(b.job_id || ""), slot = String(b.slot || "");
-        const { base, key } = await transport(job, b.action);
+        const { base, key } = await transport(c, job, b.action);
         if (!base || !key || !/^[0-9a-f-]{36}$/.test(job) || !/^reader-[0-9]{2}$/.test(slot)) return j({ ok: false, error: "BAD_PROBE" }, 400);
         const ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new Uint8Array())), path = `/jobs/${job}`;
         const sig = await hmac(key, ["GET", path, job, String(ts), slot, bodySha].join("\n"));
@@ -149,7 +150,7 @@ Deno.serve(async (req) => {
         }
       }
       const jobId = /^[a-f0-9-]{36}$/.test(String(b.job_id || "")) ? String(b.job_id) : crypto.randomUUID();
-      const { base, key, build } = await transport(jobId, "dispatch");
+      const { base, key, build } = await transport(c, jobId, "dispatch");
       const callbackRoot = Deno.env.get("READER_CALLBACK_KEY");
       if (build && !callbackRoot) return j({ error: "CALLBACK_NOT_CONFIGURED" }, 503);
       const pin = /@([a-f0-9]{12})$/.exec(String(b.reader_version))?.[1];
