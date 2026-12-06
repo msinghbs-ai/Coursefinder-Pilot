@@ -94,3 +94,21 @@ begin
  receipt:=security.fee_schedule_source_register_v1('s1711_fee_rehearsal',config,artifact.id,artifact.content_hash,rows||rows);
  if not(receipt @> '{"registered":false,"preview":{"compared":0}}') then raise exception 'Repeated code counted as independent agreement: %',receipt; end if;
 end $fees$;
+do $fresh$
+declare orig pipeline.evidence_artifacts; evidence uuid; cfg jsonb; first jsonb; again jsonb; address text; rows jsonb;
+begin
+ select * into strict orig from pipeline.evidence_artifacts where id='22e73be3-6b61-4179-8445-8aa508294004';
+ address:=orig.source_url||'?regression=s1711';
+ insert into pipeline.evidence_artifacts(evidence_type,entity_id,source_url,storage_path,content_hash,mime_type,metadata)
+ values(orig.evidence_type,orig.entity_id,address,'rollback-only/'||gen_random_uuid(),orig.content_hash,orig.mime_type,orig.metadata) returning id into evidence;
+ insert into pipeline.fee_schedule_registrations(schedule_key,provider_cricos,url,fee_year,basis,label,reason)
+ values('s1711_fee_new','00116K',address,2027,'annual','Regression fixture','Rolled-back fresh registration and retry');
+ cfg:=public.svc_fee_schedule_registrations_v1()->'s1711_fee_new';
+ rows:='[{"course_cricos":"031944F","amount":50560}]';
+ first:=public.svc_fee_schedule_source_register_v1('s1711_fee_new',cfg,evidence,orig.content_hash,rows);
+ again:=public.svc_fee_schedule_source_register_v1('s1711_fee_new',cfg,evidence,orig.content_hash,rows);
+ if not(first @> '{"registered":true,"existing":false}') or not(again @> '{"registered":true,"existing":true}') or
+   first->>'source_id' is distinct from again->>'source_id' or first->>'qualification_id' is distinct from again->>'qualification_id' then
+   raise exception 'Fresh idempotent qualification failed % / %', first,again; end if;
+ if (select count(*) from pipeline.admin_control_events where action='fee_schedule_source_register' and detail->>'evidence_id'=evidence::text)<>1 then raise exception 'Expected one audited decision'; end if;
+end $fresh$;
