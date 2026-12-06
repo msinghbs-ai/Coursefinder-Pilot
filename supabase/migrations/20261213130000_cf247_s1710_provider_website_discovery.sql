@@ -203,6 +203,75 @@ create table pipeline.website_rule_versions (
 alter table pipeline.website_rule_versions enable row level security;
 revoke all on pipeline.website_rule_versions from public,anon,authenticated,service_role;
 
+-- D67 reuses the existing site_check worker in check-only mode. Its requesting UUID is the discovery attempt.
+create table pipeline.website_candidate_checks (
+ attempt_id uuid not null references pipeline.website_discovery_attempts(id), host text not null,
+ check_id uuid not null unique references pipeline.provider_website_checks(id), evidence_id uuid references pipeline.evidence_artifacts(id),
+ primary key(attempt_id,host)
+);
+alter table pipeline.website_candidate_checks enable row level security;
+revoke all on pipeline.website_candidate_checks from public,anon,authenticated,service_role;
+
+create function public.svc_website_check_context_v1(p_checks uuid[]) returns jsonb language sql stable security definer set search_path='' as $fn$
+ select coalesce(jsonb_object_agg(c.check_id,jsonb_build_object('attempt',a.id,'provider',a.provider_id,'host',c.host,'active',a.state='collecting',
+   'city',p.primary_city,'postcode',p.postcode,'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),
+   'registers',(select coalesce(jsonb_agg(jsonb_build_array(r.registration_scheme,r.registration_code)),'[]') from catalogue.provider_registrations r
+     where r.provider_id=p.id and r.registration_code is not null and coalesce(r.status,'active')='active'
+       and (r.valid_to is null or r.valid_to>=current_date)),
+   'stored',(select jsonb_build_object('path',e.storage_path,'sha',e.content_hash,'url',e.source_url)
+     from pipeline.evidence_artifacts e where e.entity_id=p.id and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
+       and e.mime_type='text/html' and e.source_url in ('https://'||c.host||'/','https://www.'||c.host||'/','https://'||c.host,'https://www.'||c.host)
+     order by e.captured_at desc nulls last limit 1)
+ )),'{}') from pipeline.website_candidate_checks c join pipeline.website_discovery_attempts a on a.id=c.attempt_id
+ join catalogue.providers p on p.id=a.provider_id where c.check_id=any(p_checks);
+$fn$;
+revoke all on function public.svc_website_check_context_v1(uuid[]) from public,anon,authenticated;
+grant execute on function public.svc_website_check_context_v1(uuid[]) to service_role;
+
+create function public.svc_website_check_capture_v1(p_check uuid,p_url text,p_sha text,p_bytes int,p_proof jsonb)
+returns uuid language plpgsql security definer set search_path='' as $fn$
+declare c pipeline.website_candidate_checks; a pipeline.website_discovery_attempts; stored uuid; path text; kind text;
+begin
+ select * into strict c from pipeline.website_candidate_checks where check_id=p_check for update;
+ select * into strict a from pipeline.website_discovery_attempts where id=c.attempt_id and state='collecting' for update;
+ if c.evidence_id is not null then return c.evidence_id; end if;
+ if p_url is null or security.site_host_v1(p_url) is distinct from c.host or p_url !~ '^https://' or coalesce(p_sha,'') !~ '^[0-9a-f]{64}$'
+   or coalesce(p_bytes,0) not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304)
+   or jsonb_typeof(p_proof) is distinct from 'object' then raise exception 'Invalid candidate check receipt'; end if;
+ path:='layer2/website-discovery/'||a.provider_id||'/'||p_sha||'.html';
+ if not exists(select from storage.objects o where o.bucket_id='evidence' and o.name=path and (o.metadata->>'size')::bigint=p_bytes) then raise exception 'Missing candidate evidence'; end if;
+ insert into pipeline.evidence_artifacts(evidence_type,entity_id,source_url,storage_path,content_hash,mime_type,captured_at,metadata)
+ values('source_snapshot',a.provider_id,p_url,path,p_sha,'text/html',now(),jsonb_build_object('kind','website_check','check',p_check,'attempt',a.id)) returning id into stored;
+ update pipeline.website_candidate_checks set evidence_id=stored where check_id=p_check;
+ foreach kind in array array['printed_identifier','name','contact','country_suffix','https_redirect','directory'] loop
+   if p_proof->kind='true'::jsonb then
+     insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+     values(a.id,c.host,kind,'site:'||c.host,stored,p_proof) on conflict do nothing;
+   end if;
+ end loop;
+ return stored;
+end $fn$;
+revoke all on function public.svc_website_check_capture_v1(uuid,text,text,int,jsonb) from public,anon,authenticated;
+grant execute on function public.svc_website_check_capture_v1(uuid,text,text,int,jsonb) to service_role;
+
+create function security.website_queue_checks_v1(p_attempt uuid) returns int language plpgsql security definer set search_path='' as $fn$
+declare a pipeline.website_discovery_attempts; h text; ck uuid; n int:=0; maximum int:=ceil(security.pipeline_num_v1('website.max_candidates',5))::int;
+begin
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' for update;
+ for h in select s.host from pipeline.website_discovery_signals s where s.attempt_id=p_attempt
+   and not security.third_party_host_v1('https://'||s.host||'/')
+   and not exists(select from pipeline.website_candidate_checks c where c.attempt_id=p_attempt and c.host=s.host)
+   group by s.host order by count(distinct s.authority) desc,s.host
+   limit greatest(0,maximum-(select count(*)::int from pipeline.website_candidate_checks where attempt_id=p_attempt)) loop
+   insert into pipeline.provider_website_checks(provider_id,url,action,requested_by,reason) values(a.provider_id,'https://'||h||'/','check',a.id,'D67 website discovery attempt '||a.id) returning id into ck;
+   insert into pipeline.website_candidate_checks(attempt_id,host,check_id) values(a.id,h,ck);
+   n:=n+1;
+ end loop;
+ if n>0 then perform security.provider_website_check_kick_v1(); end if;
+ return n;
+end $fn$;
+revoke all on function security.website_queue_checks_v1(uuid) from public,anon,authenticated,service_role;
+
 -- workflow_advance_v1 pins template versions, handles retries and only calls registered private handlers.
 create function security.website_discover_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
@@ -231,6 +300,7 @@ begin
      registry_dispatches=registry_dispatches+1 where id=a.id;
    perform pipeline.svc_pilot_submit_nonce('coverage-sweep',jsonb_build_object('mode','website_registry','attempt',a.id,'ticket',ticket));
  end if;
+ if a.registry_done_at is not null then perform security.website_queue_checks_v1(a.id); end if;
  return jsonb_build_object('status','wait','detail',jsonb_build_object('attempt',a.id,'rule_version',a.rule_version,'registry_complete',a.registry_done_at is not null),'no_step',true);
 end $fn$;
 revoke all on function security.website_discover_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;

@@ -49,5 +49,22 @@ begin
  insert into pipeline.website_registry_reads values(a.id,'ror','https://api.ror.org/v2/organizations?affiliation=fixture',repeat('1',64),evidence,now());
  if public.svc_website_registry_complete_v1(a.id,first_ticket) or not public.svc_website_registry_complete_v1(a.id,a.registry_ticket) then raise exception 'Current completion or stale ticket fence failed'; end if;
  if public.svc_website_registry_complete_v1(a.id,a.registry_ticket) then raise exception 'Duplicate completion'; end if;
+ insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+ values(a.id,'example.edu.au','candidate','wikidata',evidence,'{}');
+ if security.website_queue_checks_v1(a.id)<>1 or security.website_queue_checks_v1(a.id)<>0 then raise exception 'Duplicate or missing candidate check'; end if;
+ declare ck uuid; ctx jsonb; saved uuid; digest text:=repeat('d',64); begin
+   select c.check_id into strict ck from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id
+     where c.attempt_id=a.id and p.action='check' and p.requested_by=a.id;
+   ctx:=public.svc_website_check_context_v1(array[ck])->ck::text;
+   if ctx->>'host' is distinct from 'example.edu.au' or ctx->>'provider' is distinct from provider::text then raise exception 'Missing provider-bound check context %',ctx; end if;
+   begin
+     perform public.svc_website_check_capture_v1(ck,'https://example.edu.au/',digest,12,'{}');
+     raise exception 'Unexpected unretained check';
+   exception when others then if sqlerrm<>'Missing candidate evidence' then raise; end if; end;
+   insert into storage.objects(bucket_id,name,metadata) values('evidence','layer2/website-discovery/'||provider||'/'||digest||'.html','{"size":12}');
+   saved:=public.svc_website_check_capture_v1(ck,'https://www.example.edu.au/',digest,12,'{"printed_identifier":true}');
+   if public.svc_website_check_capture_v1(ck,'https://www.example.edu.au/',digest,12,'{"printed_identifier":true}') is distinct from saved
+     or not exists(select from pipeline.website_discovery_signals where attempt_id=a.id and signal='printed_identifier' and evidence_id=saved) then raise exception 'Candidate receipt was not retained once'; end if;
+ end;
  if not exists(select from pipeline.workflow_stages where template_key='university.standard' and version=1 and seq=1 and engine_kind is null) then raise exception 'Existing run lost the pinned template'; end if;
 end $stage$;

@@ -1,3 +1,4 @@
+import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";
@@ -1308,6 +1309,7 @@ async function handle(req: Request): Promise<Response> {
     if (mode === "site_check") {
       const items: { id: string; provider_id: string; url: string; name: string; trading: string | null; country: string | null; cricos: string | null; dli: string | null; register_site: string | null }[] =
         await rpc("svc_provider_website_check_next", { p_limit: Math.min(Number(body.limit || 5), 10) });
+      const contexts = items.length ? await rpc("svc_website_check_context_v1", { p_checks: items.map(it => it.id) }) : {};
       const skipDomains: string[] = await rpc("svc_reference_domains", { p_use: "not_provider_site" });
       if (!Array.isArray(skipDomains) || skipDomains.length === 0) return j({ ok: false, mode, error: "reference sources list is empty or unavailable" }, 503);
       const skip = (host: string) => { const h = host.toLowerCase(); return skipDomains.some((d) => d.includes(".") ? (h === d || h.endsWith("." + d)) : new RegExp("(^|\\.)" + d.replace(/[^a-z0-9-]/g, "")).test(h)); };
@@ -1320,16 +1322,27 @@ async function handle(req: Request): Promise<Response> {
         if (!origin) { res.answers = false; res.note = "not a web address"; out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) }); return }
         const cc = String(it.country || "AU").toUpperCase(), code = String(it.cricos || "").toUpperCase();
         let html = "", http: number | null = null, finalUrl = origin + "/", via = "direct";
-        try {
+        const discovery = contexts[it.id];
+        if (discovery && !discovery.active) {
+          res.answers = false; res.note = "Discovery attempt already finished";
+          out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) });
+          return;
+        }
+        if (discovery?.stored) {
+          const held = await readEvidenceCopy(c, discovery.stored.path);
+          if ((await sha256Hex(held)) !== discovery.stored.sha) throw Error("Stored website check hash differs");
+          html = held; finalUrl = discovery.stored.url; via = "stored";
+        }
+        if (!discovery) try {
           const r = await fetch(origin + "/", { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
           http = r.status; finalUrl = r.url || finalUrl; html = r.ok ? await r.text() : "";
         } catch (e) { res.fetch_error = e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200) }
-        if ((!html || (http !== null && [401, 403, 429, 503].includes(http))) && (await useFc("site_verify", it.provider_id, origin + "/", true))) {
+        if ((!html || (http !== null && [401, 403, 429, 503].includes(http))) && (await useFc("site_verify", it.provider_id, origin + "/", !discovery))) {
           // v0.94.0 (R7): a home page the scraper rendered with a 4xx/5xx status is not taken as the site answering
           const sc = await fcx.scrape({ proxy: FC_PROXY, url: origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, ...(/^[A-Z]{2}$/.test(cc) ? { location: { country: cc } } : {}) }, { use_case: "site_check", provider_id: it.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
           if (fcFailed(sc)) res.scraper_error = String(sc.rec.error || "").slice(0, 200);
           else if (sc.soft_error) res.scraper_page_status = sc.page_status;
-          if (sc.html) { html = sc.html; via = "scraper"; finalUrl = sc.finalUrl || finalUrl }
+          if (sc.html && (!discovery || (!fcFailed(sc) && !sc.soft_error && sc.finalUrl))) { if (discovery) http = sc.page_status ?? http; html = sc.html; via = "scraper"; finalUrl = sc.finalUrl || finalUrl }
         }
         let host = bare(new URL(origin).hostname);
         try { host = bare(new URL(finalUrl).hostname); res.final_url = new URL(finalUrl).origin } catch { res.final_url = origin }
@@ -1344,6 +1357,20 @@ async function handle(req: Request): Promise<Response> {
         res.domain_fits = domainFitsName(host, siteNorm(it.name)) || (it.trading ? domainFitsName(host, siteNorm(it.trading)) : false);
         let reg: string | null = null; try { reg = it.register_site ? bare(new URL(it.register_site).hostname) : null } catch { /* none */ }
         res.register_site = it.register_site; res.register_match = reg ? reg === host : null;
+        if (discovery && html) {
+          const bytes = new TextEncoder().encode(html);
+          const proof = websiteCheckProof({ url: finalUrl, host: discovery.host, text, title: res.title || "",
+            registers: discovery.registers, names: [it.name, it.trading], city: discovery.city,
+            postcode: discovery.postcode, country: it.country, directory: res.third_party });
+          if (proof && bytes.byteLength <= discovery.max_bytes) {
+            const digest = await sha256(bytes);
+            const path = `layer2/website-discovery/${it.provider_id}/${digest}.html`;
+            const upload = await c.storage.from("evidence").upload(path, bytes, { contentType: "text/html", upsert: false });
+            if (upload.error && String(upload.error.statusCode) !== "409") throw upload.error;
+            res.website_evidence_id = await rpc("svc_website_check_capture_v1", { p_check: it.id, p_url: finalUrl,
+              p_sha: digest, p_bytes: bytes.byteLength, p_proof: proof });
+          }
+        }
         out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) });
       });
       return j({ ok: true, mode, items: items.length, checks: out, firecrawlRemainingAboveReserve: fcRemaining, ms: Date.now() - t0, workerVersion: VERSION });

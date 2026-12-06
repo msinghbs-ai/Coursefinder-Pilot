@@ -49,3 +49,17 @@ test('an independent Wikidata name match yields a candidate only after checking 
   expect(wikidataCandidates(entity, country, 'CA', { name: 'Example College' })).toEqual([])
   expect(wikidataCandidates(entity, country, 'AU', { name: 'A different college' })).toEqual([])
 })
+
+test('only the matching labelled identifier on an owned HTTPS page provides hard website proof', async () => {
+  const { websiteCheckProof } = await import('../../supabase/functions/coverage-sweep/website-check.mjs')
+  const input = { url: 'https://www.example.edu.au/', host: 'example.edu.au', names: ['Example College', null],
+    title: 'Example College | Home', registers: [['cricos', '00123A']], city: 'Sydney', postcode: '2000',
+    text: 'Example College, Sydney 2000. CRICOS Provider Code: 00123A', country: 'AU', directory: false }
+  expect(websiteCheckProof(input)).toMatchObject({ printed_identifier: true, name: true, contact: true, country_suffix: true })
+  for (const text of ['Course ID 00123A', 'CRICOS 00123AB', 'CRICOS 000123A', 'RTO code 00123A']) {
+    expect(websiteCheckProof({ ...input, text }).printed_identifier).toBe(false)
+  }
+  expect(websiteCheckProof({ ...input, url: 'https://example.edu.au.directory.example/' })).toBeNull()
+  expect(websiteCheckProof({ ...input, title: 'Just a moment...' })).toBeNull()
+  expect(websiteCheckProof({ ...input, title: 'Example Collegeville' }).name).toBe(false)
+})
