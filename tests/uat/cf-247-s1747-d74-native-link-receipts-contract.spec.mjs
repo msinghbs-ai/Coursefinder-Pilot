@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const migration = fs.readFileSync('supabase/migrations/20261213166000_cf247_s1747_d74_native_link_receipts.sql', 'utf8')
+const migration = fs.readFileSync('supabase/migrations/20261213180000_cf247_s1747_d74_native_link_receipts.sql', 'utf8')
 
 test('admits the native link event only through the exact active official link and retained SHA', () => {
   expect(migration).toContain("new.action='course_link_update' and new.detail->>'table'='catalogue.course_links'")
