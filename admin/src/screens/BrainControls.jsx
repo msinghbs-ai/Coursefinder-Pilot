@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { ReadProblem } from '../components/ui.jsx'
 import { rpc } from '../lib/api.js'
 import { controlById } from '../lib/controls.js'
@@ -71,10 +71,12 @@ export function ExceptionDecision({ gapId, onSaved }) {
 export function DigestDelivery({ channel, onSaved }) {
   const [choice, setChoice] = useState(null)
   const [receipt, setReceipt] = useState(null)
+  const [savedChannel, setSavedChannel] = useState(channel)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const selected = choice ?? channel
-  const ready = Boolean(choice) && choice !== channel && !busy
+  useEffect(() => setSavedChannel(channel), [channel])
+  const selected = choice ?? savedChannel
+  const ready = Boolean(choice) && choice !== savedChannel && !busy
 
   async function submit(event) {
     event.preventDefault()
@@ -84,6 +86,7 @@ export function DigestDelivery({ channel, onSaved }) {
     setReceipt(null)
     try {
       const result = await rpc(controlById('brain.digest.delivery').via.rpc, { p_channel: choice })
+      setSavedChannel(result.channel)
       setReceipt(result.channel)
       setChoice(null)
       onSaved()
