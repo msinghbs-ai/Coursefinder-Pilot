@@ -666,7 +666,7 @@ async function handle(req: Request): Promise<Response> {
           addresses = [...new Set(nzqaReferenceRecords(entries).filter(row => row.x.provider_code === file.code)
             .map(row => row.x.website).filter(url => /^https:\/\//i.test(url)))];
         } else throw Error("Unrecognised website register format");
-        for (const address of addresses) await rpc("svc_website_register_host_v1", { p_attempt: attempt, p_ticket: ticket,
+        for (const address of addresses.length ? addresses : [null]) await rpc("svc_website_register_host_v1", { p_attempt: attempt, p_ticket: ticket,
           p_evidence: file.id, p_scheme: file.scheme, p_code: file.code, p_url: address });
       }
       const ror = await readRorAffiliation(provider.name, provider.country, read);

@@ -130,7 +130,7 @@ revoke all on function security.website_signal_decision_v1(uuid,jsonb,numeric) f
 -- Preserve primary registry responses, including searches with no candidate. A retry snapshots the same bytes once.
 create table pipeline.website_registry_reads (
  attempt_id uuid not null references pipeline.website_discovery_attempts(id),
- authority text not null check(authority in ('ror','wikidata')), request_url text not null,
+ authority text not null check(authority in ('ror','wikidata') or authority ~ '^register:[a-z_]+$'), request_url text not null,
  sha256 text not null check(sha256 ~ '^[0-9a-f]{64}$'), evidence_id uuid not null references pipeline.evidence_artifacts(id),
  captured_at timestamptz not null default now(), primary key(attempt_id,request_url,sha256)
 );
@@ -175,7 +175,11 @@ begin
  select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' and registry_ticket=p_ticket and registry_due>now() for update;
  if not exists(select from jsonb_array_elements(security.website_register_files_v1(a.provider_id)) f
    where f->>'id'=p_evidence::text and f->>'scheme'=p_scheme and f->>'code'=p_code) then raise exception 'Register proof is outside this provider'; end if;
- if p_url is null or p_url !~ '^https://[A-Za-z0-9.-]+(/|$)' or security.third_party_host_v1(p_url) then return false; end if;
+ insert into pipeline.website_registry_reads(attempt_id,authority,request_url,sha256,evidence_id)
+ select a.id,'register:'||p_scheme,e.source_url,e.content_hash,e.id from pipeline.evidence_artifacts e where e.id=p_evidence
+ on conflict do nothing;
+ if p_url is null then return true; end if;
+ if p_url !~ '^https://[A-Za-z0-9.-]+(/|$)' or security.third_party_host_v1(p_url) then return false; end if;
  h:=security.site_host_v1(p_url);
  insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
  values(a.id,h,'register_host','register:'||p_scheme,p_evidence,jsonb_build_object('code',p_code,'scheme',p_scheme,'url',p_url)) on conflict do nothing;
@@ -564,7 +568,8 @@ begin
  select * into strict a from pipeline.website_discovery_attempts where id=p_attempt for update;
  select template_key='provider.small' into strict small from pipeline.university_runs where id=p_run and provider_id=a.provider_id;
  if p_exhausted then
-  if a.registry_done_at is null or not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority='ror')
+  if not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority like 'register:%')
+   or a.registry_done_at is null or not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority='ror')
    or not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority='wikidata')
    or (select count(*) from pipeline.website_search_reads where attempt_id=a.id and state='done' and evidence_id is not null)<>2
    or exists(select from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id where c.attempt_id=a.id and p.state<>'done')
@@ -762,7 +767,7 @@ begin
        select from pipeline.provider_website_checks p where p.id=c.check_id and p.state='done' and
        (p.result->>'discovery_observation') in ('CHALLENGE','NOT_ENGLISH','HTTP_NOT_FOUND','HOST_MISMATCH'))))) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_CANDIDATE_READ_UNCONFIRMED',false); end if;
-   if jsonb_array_length(security.website_register_files_v1(a.provider_id))=0 then
+   if not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority like 'register:%') then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_NATIONAL_REGISTER_UNAVAILABLE',false); end if;
    if exists(select from pipeline.website_search_reads where attempt_id=a.id) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_EXHAUSTED_'||upper(coalesce((select
