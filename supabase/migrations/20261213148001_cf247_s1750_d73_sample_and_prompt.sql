@@ -97,6 +97,7 @@ create table pipeline.field_extract_binding_jobs (
  sha text not null,job_id uuid not null references pipeline.reader_submissions(job_id),
  primary key(provider_id,evidence_id,sha)
 );
+comment on table pipeline.field_extract_binding_jobs is 'Tracks retained official page checks for named D73 sample providers without bound course evidence.';
 alter table pipeline.field_extract_binding_jobs enable row level security;
 revoke all on table pipeline.field_extract_binding_jobs from public,anon,authenticated,service_role;
 
@@ -247,6 +248,7 @@ create table pipeline.field_extract_sample_reports(
  relay_id text primary key references pipeline.chat_relays(msg_id),
  prompt_version text not null,grades jsonb not null,reported_at timestamptz not null default now()
 );
+comment on table pipeline.field_extract_sample_reports is 'Records the independently measured field results and the relay for the complete reserved D73 sample.';
 alter table pipeline.field_extract_sample_reports enable row level security;
 revoke all on pipeline.field_extract_sample_reports from public,anon,authenticated,service_role;
 
