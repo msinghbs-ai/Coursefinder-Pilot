@@ -1,10 +1,11 @@
 -- CF-247 s1688. E4 evidence comparisons for English bands, entry matrices and scholarship components and editions.
--- Replaces: security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text), security.mapping_module_activate_service_v1(uuid,text,integer,text).
+-- Replaces: security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text), security.mapping_module_activate_service_v1(uuid,text,integer,text), security.mapping_module_field_v1(text).
 -- Retires: nothing.
 do $pre$
 begin
   if md5(pg_get_functiondef('security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)'::regprocedure))<>'61e355ed7d9ad9dafc881ad7da98737d'
     or md5(pg_get_functiondef('security.mapping_module_activate_service_v1(uuid,text,integer,text)'::regprocedure))<>'4c159c5fa46da4109af0a7b788e4034b'
+    or md5(pg_get_functiondef('security.mapping_module_field_v1(text)'::regprocedure))<>'9a64557b5a0b395074bf665091914c3f'
     then raise exception 's1688 qualification or D56 baseline changed'; end if;
 end $pre$;
 
@@ -83,9 +84,16 @@ comment on table pipeline.module_comparison_results is 'E4: per-module complete 
 revoke all on pipeline.module_comparison_cases,pipeline.module_comparison_results from public,anon,authenticated,service_role;
 
 insert into pipeline.module_registry(module,label,fields,compare_kind,admit_target,qualify,reader_route,reason) values
-('english','English requirements','["test","overall","bands","score_grade","subtest_grades"]','band_compare','{"table":"catalogue.course_english_requirements","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','fields-v1','C80 compare each test and required band on the same course and evidence'),
-('entry','Entry requirements','["country_code","qualification_name","curriculum_heading","min_grade","grade_scale","routes"]','matrix_compare','{"table":"catalogue.provider_entry_matrix","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','entry-tables-v1','C76 heading-proved curriculum matrix'),
-('scholarships','Scholarship components and editions','["stable_key","component","basis","academic_year","amount","currency","is_maximum"]','component_compare','{"table":"scholarship.scholarships","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','page-text-v1','D62 compare each printed component, edition and publication hold independently');
+('english','English requirements','["test","overall","bands","score_grade","subtest_grades"]','band_compare','{"legacy_field":"english","table":"catalogue.course_english_requirements","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','fields-v1','C80 compare each test and required band on the same course and evidence'),
+('entry','Entry requirements','["country_code","qualification_name","curriculum_heading","min_grade","grade_scale","routes"]','matrix_compare','{"legacy_field":"entry_requirements","tables":["catalogue.provider_entry_matrix","catalogue.course_entry_requirements"],"receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','entry-tables-v1','C76 heading-proved curriculum matrix'),
+('scholarships','Scholarship components and editions','["stable_key","component","basis","academic_year","amount","currency","is_maximum"]','component_compare','{"legacy_field":"scholarships","table":"scholarship.scholarships","receipt":"pilot_write_v1"}','{"agreement_setting":"mapping.activate_min_agree","coverage_setting":"mapping.activate_min_coverage"}','page-text-v1','D62 compare each printed component, edition and publication hold independently');
+
+-- D56 retires the matching legacy admission field atomically when a reviewed module activates.
+-- Preserve the older adapter field names, including delivery, for existing callers without a registry row.
+create or replace function security.mapping_module_field_v1(p_module text) returns text language sql stable set search_path='' as $fn$
+  select coalesce((select r.admit_target->>'legacy_field' from pipeline.module_registry r where r.module=p_module),
+    case p_module when 'fees' then 'fee' when 'intakes' then 'intakes' when 'english' then 'english' when 'delivery' then 'delivery' end)
+$fn$;
 
 -- A reviewed passage belongs to exactly one headed section of the returned page.
 create function security.engine_entry_passage_v1(doc jsonb, heading text, quote text) returns text
@@ -429,13 +437,14 @@ begin
       when r_mq.reader_build is distinct from v_build then 'WRONG_BUILD' when r_mq.saved_at<v_conf.confirmed_at then 'REQUALIFY_ON_CONFIRMED_BUILD'
       when r->'passed' is distinct from 'true'::jsonb then 'COMPARISON_DID_NOT_PASS'
       when (r->>'cases')::int<ceil(security.pipeline_num_v1('mapping.compare_min_cases',2)) then 'INSUFFICIENT_EVIDENCE'
-      when v_agree is null or v_cov is null or v_agree<v_min_agree or v_cov<v_min_cov then 'BELOW_D56_MINIMUM' end;
+      when v_agree is null or v_cov is null or v_agree<v_min_agree or v_cov<v_min_cov then 'BELOW_D56_MINIMUM'
+      when exists(select from pipeline.mapping_module_state x where x.provider_id=p_provider and x.module=p_module and x.active_version=p_version) then 'ALREADY_ACTIVE' end;
   else
 $guard$||substring(a from gate_start for gate_end-gate_start)||E'  end if;\n'||substring(a from gate_end);
   execute a;
 end $integrate$;
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array[
+select 's1688','20261213120000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array['security.mapping_module_field_v1(text)',
 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)','security.mapping_module_activate_service_v1(uuid,text,integer,text)',
 'security.engine_entry_passage_v1(jsonb,text,text)','security.engine_english_policy_observation_v1(text,text,text)','security.engine_english_bands_v1(jsonb)','security.engine_module_comparison_v1(text,jsonb,jsonb)','public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)','public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
 'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)']) s;
