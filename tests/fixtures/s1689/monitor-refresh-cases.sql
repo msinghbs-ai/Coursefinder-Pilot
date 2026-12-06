@@ -60,3 +60,43 @@ begin
  if answer#>>'{answer,status}' is distinct from 'done' or answer#>>'{answer,n_out}'<>'1' then raise exception 'Dispatcher escaped its single-page plan %',answer; end if;
  if security.workflow_stage_v1(run,'admit','{}')->>'status' is distinct from 'held' then raise exception 'Undeployed module writer was allowed to admit'; end if;
 end $cases$;
+
+do $contracts$
+declare work pipeline.monitor_refresh_runs; owner uuid; reg pipeline.fee_schedule_registrations; wrong uuid:=gen_random_uuid();
+ answer jsonb; alleged jsonb; paused jsonb; req bigint; prior int; f pipeline.provider_fact_sources;
+begin
+ select * into strict work from pipeline.monitor_refresh_runs order by run_id limit 1;
+ select x.* into strict reg from pipeline.fee_schedule_registrations x join catalogue.providers p on security.zoho_v2_provider_cricos_v1(p.id)=x.provider_cricos
+   where x.state='active' and not x.capture_only and security.provider_page_host_v1(p.id,x.url)='own' limit 1;
+ select p.id into strict owner from catalogue.providers p where security.zoho_v2_provider_cricos_v1(p.id)=reg.provider_cricos limit 1;
+ work.registration:=reg.schedule_key; work.fee_year:=reg.fee_year; work.url:=reg.url;
+ answer:=security.monitor_fee_stage_v1(work,wrong,'read');
+ if answer->>'status' is distinct from 'held' then raise exception 'Foreign fee registration accepted'; end if;
+ if security.monitor_fee_stage_v1(work,owner,'admit')->>'status' is distinct from 'held' then raise exception 'Apply without preview'; end if;
+ answer:=security.monitor_fee_stage_v1(work,owner,'read');
+ if answer->>'status' is distinct from 'wait' then raise exception 'No fee preview: %',answer; end if;
+ select fee_request into strict req from pipeline.monitor_refresh_runs where run_id=work.run_id;
+ if not exists(select from pipeline.edge_invocations where request_id=req and function_name='fee-schedule-etl' and body->>'mode'='dry_run'
+  and body->>'schedule'=reg.schedule_key) then raise exception 'Wrong fee preview dispatch'; end if;
+ -- The asynchronous request only leaves the database after commit. Here its response is synthetic.
+ work.fee_request:=req; work.fee_mode:='dry_run';
+ alleged:=jsonb_build_object('ok',true,'mode','dry_run','schedule',reg.schedule_key,'held',false,'parsedRows',20,'rejectedRows',0,'sha256',repeat('3',64),'preview','{}'::jsonb);
+ insert into net._http_response(id,status_code,content) values(req,200,alleged::text);
+ answer:=security.monitor_fee_stage_v1(work,owner,'read');
+ if answer->>'status' is distinct from 'done' then raise exception 'Matching fee preview did not pass %',answer; end if;
+ select preview_sha into work.preview_sha from pipeline.monitor_refresh_runs where run_id=work.run_id;
+ answer:=security.monitor_fee_stage_v1(work,owner,'admit');
+ if answer->>'status' is distinct from 'wait' or not exists(select from pipeline.monitor_refresh_runs t join pipeline.edge_invocations e on e.request_id=t.fee_request
+    where t.run_id=work.run_id and e.body->>'mode'='apply' and e.body->>'expected_sha256'=repeat('3',64)) then raise exception 'Apply did not bind preview bytes'; end if;
+ select * into strict f from pipeline.provider_fact_sources where kind='intake_calendar' and decision is null and decided_by is null limit 1;
+ work.url:=f.url; work.registration:=f.id::text;
+ answer:=security.monitor_calendar_stage_v1(work,wrong,'fetch');
+ if answer->>'status' is distinct from 'held' then raise exception 'Foreign calendar registration accepted'; end if;
+ -- A manual pause survives the scheduled planner until the operator explicitly reopens registration.
+ paused:=public.svc_monitor_control_v1(true);
+ if not paused ? 'monitor_ids' or exists(select from pipeline.monitor_desired_pages where within_budget) then raise exception 'Manual pause lost'; end if;
+ perform security.monitor_watchlist_plan_v1();
+ if exists(select from pipeline.monitor_watchlist where status='planned') then raise exception 'Scheduled reconciliation cancelled the pause'; end if;
+ perform public.svc_monitor_control_v1(false);
+ if not exists(select from pipeline.monitor_desired_pages where within_budget) then raise exception 'Manual registration did not resume'; end if;
+end $contracts$;

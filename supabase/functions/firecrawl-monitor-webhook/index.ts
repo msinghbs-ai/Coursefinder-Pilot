@@ -84,7 +84,7 @@ async function pauseAll(c: ReturnType<typeof svc>, ids: string[]) {
   const key = await fcKey(c); if (!key) return;
   for (const id of ids) {
     const r = await fc(key, "PATCH", `/monitor/${encodeURIComponent(id)}`, { status: "paused" });
-    if (r.ok) await c.rpc("svc_monitor_registered_v1", { p: { monitor_id: id, status: "paused", note: "HELD:BUDGET_GATE: the week's credits passed firecrawl.monitor_weekly_credits" } });
+    if (r.ok) await c.rpc("svc_monitor_paused_v1", { p_id: id });
   }
 }
 
@@ -136,11 +136,16 @@ Deno.serve(async (req) => {
     const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "firecrawl-monitor-webhook", p_nonce: nonce });
     if (!ok) return j({ error: "UNAUTHORISED" }, 401);
     const b = await req.json().catch(() => ({}));
+    if (b?.action === "register") {
+      const { error } = await c.rpc("svc_monitor_control_v1", { p_pause: false });
+      if (error) return j({ error: "MONITOR_CONTROL_FAILED" }, 503);
+    }
     if (b?.action === "register" || b?.action === "reconcile") return j({ ...(await register(c)), version: VERSION });
     if (b?.action === "status") { const { data } = await c.rpc("svc_monitor_watchlist_v1", {}); return j({ ok: true, version: VERSION, watchlist: data }) }
     if (b?.action === "pause") {
-      const { data } = await c.rpc("svc_monitor_watchlist_v1", {});
-      const ids = (((data as any)?.providers || []) as any[]).flatMap((p) => [p.scrape?.monitor_id, p.search?.monitor_id]).filter(Boolean) as string[];
+      const { data, error } = await c.rpc("svc_monitor_control_v1", { p_pause: true });
+      if (error) return j({ error: "MONITOR_CONTROL_FAILED" }, 503);
+      const ids = data.monitor_ids as string[];
       await pauseAll(c, ids); return j({ ok: true, version: VERSION, paused: ids });
     }
     return j({ error: "UNKNOWN_ACTION" }, 400);

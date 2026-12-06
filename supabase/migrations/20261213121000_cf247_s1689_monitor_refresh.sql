@@ -25,6 +25,14 @@ comment on table pipeline.monitor_routes is 'D66 source classes and their govern
 alter table pipeline.monitor_routes enable row level security;
 revoke all on pipeline.monitor_routes from public,anon,authenticated,service_role;
 
+create table pipeline.monitor_control (
+ singleton boolean primary key default true check(singleton),operator_paused boolean not null default false
+);
+comment on table pipeline.monitor_control is 'Manual pause state for all watches. Scheduled reconciliation honours an operator pause until registration resumes.';
+alter table pipeline.monitor_control enable row level security;
+revoke all on pipeline.monitor_control from public,anon,authenticated,service_role;
+insert into pipeline.monitor_control default values;
+
 -- A URL can be the source of multiple modules and editions. Watch once and route each declared use.
 create view pipeline.monitor_adapter_sources as
 with latest as (
@@ -77,7 +85,7 @@ with urls as (select distinct provider_id,url from pipeline.monitor_adapter_sour
  ranked as (select u.*,row_number() over(partition by provider_id order by url) rk from urls u),
  costs as (select security.monitor_setting_v1('monitor_credits_per_url',5)*security.monitor_checks_per_week_v1(security.toolset_setting('firecrawl','monitor_cron')#>>'{}') cost,
     security.monitor_setting_v1('monitor_weekly_credits',150) cap)
-select r.*,c.cost, sum(c.cost) over(order by rk,provider_id,url)<=greatest(0,c.cap-security.monitor_week_credits_v1()) and c.cost is not null as within_budget
+select r.*,c.cost, sum(c.cost) over(order by rk,provider_id,url)<=greatest(0,c.cap-security.monitor_week_credits_v1()) and c.cost is not null and not (select operator_paused from pipeline.monitor_control) as within_budget
 from ranked r cross join costs c;
 revoke all on pipeline.monitor_desired_pages from public,anon,authenticated,service_role;
 
@@ -145,6 +153,21 @@ begin
 end $fn$;
 revoke all on function public.svc_monitor_reconcile_claim_v1(),public.svc_monitor_reconcile_ack_v1(uuid,text,text,int) from public,anon,authenticated;
 grant execute on function public.svc_monitor_reconcile_claim_v1(),public.svc_monitor_reconcile_ack_v1(uuid,text,text,int) to service_role;
+
+create function public.svc_monitor_control_v1(p_pause boolean) returns jsonb language plpgsql security definer set search_path='' as $fn$
+begin
+ perform pg_advisory_xact_lock(hashtext('monitor subscriptions'));
+ update pipeline.monitor_control set operator_paused=p_pause where singleton;
+ return jsonb_build_object('monitor_ids',coalesce((select jsonb_agg(monitor_id) from pipeline.monitor_subscriptions where active and monitor_id is not null),'[]'::jsonb));
+end $fn$;
+create function public.svc_monitor_paused_v1(p_id text) returns void language plpgsql security definer set search_path='' as $fn$
+begin
+ perform pg_advisory_xact_lock(hashtext('monitor subscriptions'));
+ update pipeline.monitor_subscriptions set active=false,applied_urls='{}',changed_at=now() where monitor_id=p_id;
+ update pipeline.monitor_watchlist set status='paused' where monitor_id=p_id and status='registered';
+end $fn$;
+revoke all on function public.svc_monitor_control_v1(boolean),public.svc_monitor_paused_v1(text) from public,anon,authenticated;
+grant execute on function public.svc_monitor_control_v1(boolean),public.svc_monitor_paused_v1(text) to service_role;
 
 create table pipeline.monitor_refresh_runs (
  run_id uuid primary key references pipeline.university_runs(id),
@@ -516,7 +539,7 @@ insert into pipeline.release_records(release,migration_version,functions)
 select 's1689','20261213121000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'security.monitor_watchlist_plan_v1()','public.svc_monitor_event_v1(jsonb)','public.svc_monitor_route_v1(bigint,jsonb,jsonb)',
  'public.svc_monitor_reconcile_claim_v1()','public.svc_monitor_reconcile_ack_v1(uuid,text,text,int)','security.monitor_refresh_tick_v1()',
- 'security.monitor_attach_v1(pipeline.monitor_events,uuid)','security.monitor_scoped_stage_v1(pipeline.university_runs,text)',
+ 'public.svc_monitor_control_v1(boolean)','public.svc_monitor_paused_v1(text)','security.monitor_checks_per_week_v1(text)','security.monitor_attach_v1(pipeline.monitor_events,uuid)','security.monitor_scoped_stage_v1(pipeline.university_runs,text)',
  'security.monitor_fee_stage_v1(pipeline.monitor_refresh_runs,uuid,text)','security.monitor_calendar_stage_v1(pipeline.monitor_refresh_runs,uuid,text)',
  'security.monitor_course_cycle_v1(pipeline.monitor_refresh_runs,pipeline.university_runs)','security.workflow_stage_v1(uuid,text,jsonb)',
  'security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamptz)','security.ondemand_site_map_v2(uuid,text,text[],text,text,uuid)']) f;
