@@ -1,0 +1,136 @@
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 5457471a..82325b62 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8483,3 +8483,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+   - Failed on bad start configuration (sent to FI, COORD-256): Adelaide (a regex url with an unfilled {year}) and UQ (url "https://").
+   - Firecrawl used since 14:28: 2,115 credits.
+ - Headline 31 of 53 (46 modules). Gains this hour: 2027 fees +10, dated intakes +34, from the engine.
++
++6 December 2026, S3-BUILD. D66, s1689, Pilot #2012. The adapter source watchlist reconciles remote subscriptions against the weekly Firecrawl credit allowance. Each signed, archived change starts the applicable scoped university workflow. Fee apply checks the preview hash. Intake requalification uses the registered calendar. A directory change starts a fresh map and plan. A changed course page uses D57 on its own bound evidence. English, entry and scholarship module pages hold at admission until their governed writers exist. Platform Admin SOP 2.85 covers silent watches. Exact rehearsal 47622851019 passed at b3306a6e (56b47aa0). Behavioural rollback 47622856905 passed (b3dc1d18), and 37 local guards passed. The two preceding releases are live and verified. COORD records this release before authorising Pilot automerge. After deployment read back the webhook, fee reader, source counts, active watches and budget.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index 213a7afb..806e196c 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -182,3 +182,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
++
++6 December 2026, S3-BUILD. D66, s1689, Pilot #2012. The adapter source watchlist reconciles remote subscriptions against the weekly Firecrawl credit allowance. Each signed, archived change starts the applicable scoped university workflow. Fee apply checks the preview hash. Intake requalification uses the registered calendar. A directory change starts a fresh map and plan. A changed course page uses D57 on its own bound evidence. English, entry and scholarship module pages hold at admission until their governed writers exist. Platform Admin SOP 2.85 covers silent watches. Exact rehearsal 47622851019 passed at b3306a6e (56b47aa0). Behavioural rollback 47622856905 passed (b3dc1d18), and 37 local guards passed. The two preceding releases are live and verified. COORD records this release before authorising Pilot automerge. After deployment read back the webhook, fee reader, source counts, active watches and budget.
+diff --git a/docs/platform/2026-12-06-globaled-engine-d61-d62.md b/docs/platform/2026-12-06-globaled-engine-d61-d62.md
+index a73787ff..8b1e0359 100644
+--- a/docs/platform/2026-12-06-globaled-engine-d61-d62.md
++++ b/docs/platform/2026-12-06-globaled-engine-d61-d62.md
+@@ -131,3 +131,5 @@ Universities on automated admission: 31 of 53 (46 modules) at 16:00 on 6 Dec, up
+ 
+ - A source or reader gap is configuration, never a release. Fee schedules are read by the existing fee-schedule reader through registration rows. Downloading sources uses the existing capture routes. Ask "is there a reader or a configuration row for this?" before asking BUILD.
+ - Check a lane's exact blocker against its own relay and the university's own site before ruling. Federation publishes its 2027 schedule; its registration row only pointed at an address the university had abandoned.
++
++6 December 2026, BUILD. D66 release s1689 is in Pilot #2012. An authenticated, archived change attaches the matching source uses to the workflow dispatcher. The release tracks each remote acknowledgement, checks weekly Firecrawl credits and flags overdue deliveries. Courses use their own bound evidence and D57. Module-specific admission stays held for a missing governed writer. The exact and behavioural rehearsals passed in runs 47622851019 and 47622856905.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index d4d9ced1..6a740b57 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1848,3 +1848,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
++
++6 December 2026, S3-BUILD. D66, s1689, Pilot #2012. The adapter source watchlist reconciles remote subscriptions against the weekly Firecrawl credit allowance. Each signed, archived change starts the applicable scoped university workflow. Fee apply checks the preview hash. Intake requalification uses the registered calendar. A directory change starts a fresh map and plan. A changed course page uses D57 on its own bound evidence. English, entry and scholarship module pages hold at admission until their governed writers exist. Platform Admin SOP 2.85 covers silent watches. Exact rehearsal 47622851019 passed at b3306a6e (56b47aa0). Behavioural rollback 47622856905 passed (b3dc1d18), and 37 local guards passed. The two preceding releases are live and verified. COORD records this release before authorising Pilot automerge. After deployment read back the webhook, fee reader, source counts, active watches and budget.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 48009084..26be8b68 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -1,15 +1,15 @@
+-Status from the local run started 06/12/2026, 5:04:06 pm: 25 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
++Status from the local run started 06/12/2026, 6:27:41 pm: 37 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
+ 
+ Generated by `node scripts/test-register.mjs` on 6 Dec 2026.
+ 
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1381 | 6041 | 6036 | 5 |
++| Regression guards (one decision or change each) | 1383 | 6050 | 6045 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1437** | **6209** | **6074** | **135** |
++| **Total** | **1439** | **6218** | **6083** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6074 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6083 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -804,6 +804,7 @@ Local suite (`--grep-invert @deployed`): 6074 tests, one run each (desktop; phon
+ | cf-247-s1686-engine-gap-register-contract | regression | CF-247 s1686 (D63, COORD-238) a repeating URL-pattern gap counts only linked courses, stays scoped and cannot activate a mapping. | 2 / 0 | desktop | no | a9755aae 2026-12-06 | passing |
+ | cf-247-s1687-pilot-gateway-contract | regression | CF-247 s1687 (D63) the single pinned pilot model has a fenced input, a bounded bill and one irreversible reservation per planning request. | 4 / 1 | desktop | no | 0a3cafb4 2026-12-06 | passing |
+ | cf-247-s1688-english-band-comparison-contract | regression | CF-247 s1688 (C80 and E4) qualification binds each observation to the complete reviewed cohort, current mapping and reader build. D56 remains the activation path. | 2 / 0 | desktop | no | b35d7ff4 2026-12-06 | passing |
++| cf-247-s1689-monitor-refresh-contract | regression | D66 starts a scoped workflow only for an archived change on an owned adapter source. Budgeted watch reconciliation and D57 admission preserve receipts. | 4 / 0 | desktop | no | 01022c59 2026-12-06 | passing |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/sops/admin-sop.md b/docs/sops/admin-sop.md
+index 9e4a7be4..2008d772 100644
+--- a/docs/sops/admin-sop.md
++++ b/docs/sops/admin-sop.md
+@@ -1,7 +1,7 @@
+-<!-- sop-export: id=admin-sop; version=2.84; reviewed-release=2.17.0; source-commit=77717bfeabe0+local; content-sha256=1e08f94d57cf12b093d791ce1f72a10000da8fd861b357c4692f0d478e507e51 -->
++<!-- sop-export: id=admin-sop; version=2.85; reviewed-release=2.17.0; source-commit=c7fc7102c308+local; content-sha256=e4b983e0ce601e1d9194a5fcf08716bfef4be778a5809a649d257c8a0fc0a70b -->
+ # StudySearch – Platform Admin SOP
+ 
+-**Version:** 2.84 (reviewed for platform release v2.17.0)  
++**Version:** 2.85 (reviewed for platform release v2.17.0)  
+ **Audience:** Platform Admin (role rank 6)  
+ **Change control:** CF-247  
+ **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
+@@ -54,8 +54,9 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
+ | 3 | Platform Admin | Models & services › Firecrawl credits by university: read Today (each purpose against its share and the billed total), then tick Flagged only. For Search stopped, check the website on the Adapter builder (1.1) and press Search again with a reason; for Mostly wrong pages or No pages, note the university for its adapter or website. _(Models & services)_ | Firecrawl bills against the daily budget shown on the same card; credits spent without correct pages are waste. | No university is flagged without a note, and no share was used up before the afternoon. |
+ | 4 | Platform Admin | Same card, Refused today, by university: a university held by the scholarship cap, or with Search held (an adapter check, for example Victoria University and Adelaide University), needs its adapter or website checked; then press Search again with a reason. Directory site and fewer than 30 courses are the platform keeping credits off waste, not faults. _(Models & services)_ | Refusals show where credits would have gone; a held top-50 university is lost coverage. | No top-50 university is held without a note. |
+ | 5 | Platform Admin | Platform health › Health checks: read the 4-stage pipeline under the summary (an amber or red stage first, then open the screen it names), clear every Critical, and read each Warning and fix it or note why it can wait. _(Platform health › Health checks)_ | The checks run every 10 minutes over jobs, queues, budgets and the database. | No Critical open. |
+-| 6 | Platform Admin | Scheduled jobs › Automations: "Failed in the last 24 hours". Open each failed job and read its last error (Platform guide › Signal → action). _(Scheduled jobs › Automations)_ | A job failing every run means its stage has stopped. | Every repeated failure is fixed, paused with a note, or raised with the platform engineer. |
+-| 7 | Platform Admin | Dashboard: read the five cards and Active failures (genuine failures and warnings, worst first), then open Layer 4 Review › Review by rule and note the largest rule groups. _(Dashboard)_ | One view of what is failing and what waits for a person. | You know today's queue. |
++| 6 | Platform Admin | Open Refresh adapter monitor watches in Scheduled jobs › Automations. For a silent monitor, check its latest delivery, the adapter source URL and the remaining weekly Firecrawl credits. _(Scheduled jobs › Automations)_ | A missing delivery delays the refresh for that university. An archived change starts a run for the registered source. | The watch has a recent delivery, or its hold and owner are recorded. |
++| 7 | Platform Admin | Scheduled jobs › Automations: "Failed in the last 24 hours". Open each failed job and read its last error (Platform guide › Signal → action). _(Scheduled jobs › Automations)_ | A job failing every run means its stage has stopped. | Every repeated failure is fixed, paused with a note, or raised with the platform engineer. |
++| 8 | Platform Admin | Dashboard: read the five cards and Active failures (genuine failures and warnings, worst first), then open Layer 4 Review › Review by rule and note the largest rule groups. _(Dashboard)_ | One view of what is failing and what waits for a person. | You know today's queue. |
+ 
+ ### Morning: decisions only you can make
+ 
+@@ -150,6 +151,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
+ 
+ | Version | Date | Release | Change |
+ |---|---|---|---|
++| 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
+ | 2.84 | 6 Dec 2026 | v2.17.0 | Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason. |
+ | 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
+ | 2.82 | 22 Nov 2026 | v2.16.84 | Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year. |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index ddb41632..d8771d4c 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2667,3 +2667,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+   - Failed on bad start configuration (sent to FI, COORD-256): Adelaide (a regex url with an unfilled {year}) and UQ (url "https://").
+   - Firecrawl used since 14:28: 2,115 credits.
+ - Headline 31 of 53 (46 modules). Gains this hour: 2027 fees +10, dated intakes +34, from the engine.
++
++6 December 2026, S3-BUILD. D66, s1689, Pilot #2012. The adapter source watchlist reconciles remote subscriptions against the weekly Firecrawl credit allowance. Each signed, archived change starts the applicable scoped university workflow. Fee apply checks the preview hash. Intake requalification uses the registered calendar. A directory change starts a fresh map and plan. A changed course page uses D57 on its own bound evidence. English, entry and scholarship module pages hold at admission until their governed writers exist. Platform Admin SOP 2.85 covers silent watches. Exact rehearsal 47622851019 passed at b3306a6e (56b47aa0). Behavioural rollback 47622856905 passed (b3dc1d18), and 37 local guards passed. The two preceding releases are live and verified. COORD records this release before authorising Pilot automerge. After deployment read back the webhook, fee reader, source counts, active watches and budget.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index ddb41632..d8771d4c 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2667,3 +2667,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+   - Failed on bad start configuration (sent to FI, COORD-256): Adelaide (a regex url with an unfilled {year}) and UQ (url "https://").
+   - Firecrawl used since 14:28: 2,115 credits.
+ - Headline 31 of 53 (46 modules). Gains this hour: 2027 fees +10, dated intakes +34, from the engine.
++
++6 December 2026, S3-BUILD. D66, s1689, Pilot #2012. The adapter source watchlist reconciles remote subscriptions against the weekly Firecrawl credit allowance. Each signed, archived change starts the applicable scoped university workflow. Fee apply checks the preview hash. Intake requalification uses the registered calendar. A directory change starts a fresh map and plan. A changed course page uses D57 on its own bound evidence. English, entry and scholarship module pages hold at admission until their governed writers exist. Platform Admin SOP 2.85 covers silent watches. Exact rehearsal 47622851019 passed at b3306a6e (56b47aa0). Behavioural rollback 47622856905 passed (b3dc1d18), and 37 local guards passed. The two preceding releases are live and verified. COORD records this release before authorising Pilot automerge. After deployment read back the webhook, fee reader, source counts, active watches and budget.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index ddb41632..d8771d4c 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2667,3 +2667,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+   - Failed on bad start configuration (sent to FI, COORD-256): Adelaide (a regex url with an unfilled {year}) and UQ (url "https://").
+   - Firecrawl used since 14:28: 2,115 credits.
+ - Headline 31 of 53 (46 modules). Gains this hour: 2027 fees +10, dated intakes +34, from the engine.
++
++6 December 2026, S3-BUILD. D66, s1689, Pilot #2012. The adapter source watchlist reconciles remote subscriptions against the weekly Firecrawl credit allowance. Each signed, archived change starts the applicable scoped university workflow. Fee apply checks the preview hash. Intake requalification uses the registered calendar. A directory change starts a fresh map and plan. A changed course page uses D57 on its own bound evidence. English, entry and scholarship module pages hold at admission until their governed writers exist. Platform Admin SOP 2.85 covers silent watches. Exact rehearsal 47622851019 passed at b3306a6e (56b47aa0). Behavioural rollback 47622856905 passed (b3dc1d18), and 37 local guards passed. The two preceding releases are live and verified. COORD records this release before authorising Pilot automerge. After deployment read back the webhook, fee reader, source counts, active watches and budget.
