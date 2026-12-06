@@ -249,6 +249,7 @@ const universityFunnelColumns = [
 ]
 
 const refusedColumns = [
+  ['Run', row => `${words(row.template)}${row.sandbox ? ' · Sandbox' : ''}`],
   ['Stage', row => words(row.stage)],
   ['Reason', row => row.reason === 'unrecorded' ? 'Not recorded' : row.reason],
   ['Runs', row => count(row.runs)],
@@ -265,7 +266,7 @@ function FunnelUniversity({ university }) {
       ? <Rows columns={universityFunnelColumns} empty="No D74 results recorded."
           rows={(university.fields ?? []).map(row => ({ key: row.field, item: row }))}/>
       : <p className="muted">No D74 results yet for this reporting year.</p>}
-    <p className="small">Refused runs: {count(refused.total)}</p>
+    <p className="small">Refused runs: {count(refused.total)}{refused.total ? ` (live ${count(refused.live)}, sandbox ${count(refused.sandbox)})` : ''}</p>
     {refused.by_reason?.length > 0 && <Rows columns={refusedColumns} empty="No refused runs."
       rows={refused.by_reason.map(row => ({ key: `${row.stage}:${row.reason}`, item: row }))}/>}
   </section>

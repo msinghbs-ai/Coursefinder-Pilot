@@ -115,7 +115,9 @@ test('University funnel lists the priority universities in rank order, keeps no 
       fields: [{ field: 'intakes', pages_stored: 12, pages_read: 10, rows_ok: 4, admitted: 3, already_filled: 2, d57_valid: 1,
         held_by_reason: { OFFICIAL_COURSE_BINDING_MISSING: 6 } }],
       runs_by_state: { done: 2, refused: 3 },
-      refused: { total: 3, by_reason: [{ stage: 'read', reason: 'Changed module has no active D56 mapping', runs: 3, last_at: '2026-12-06T16:34:00Z' }] } },
+      refused: { total: 5, live: 3, sandbox: 2, by_reason: [
+        { template: 'university.standard', sandbox: false, stage: 'read', reason: 'Changed module has no active D56 mapping', runs: 3, last_at: '2026-12-06T16:34:00Z' },
+        { template: 'university.requalify', sandbox: true, stage: 'requalify', reason: 'MODULE_DID_NOT_QUALIFY', runs: 2, last_at: '2026-12-06T15:00:00Z' }] } },
     { provider_id: '00000000-0000-0000-0000-000000000023', provider: 'Quiet University', in_cohort: true, priority_rank: 2, has_results: false,
       fields: [], runs_by_state: {}, refused: { total: 0, by_reason: [] } },
     { provider_id: '00000000-0000-0000-0000-000000000022', provider: 'Second University', in_cohort: false, priority_rank: null, has_results: true,
@@ -131,9 +133,10 @@ test('University funnel lists the priority universities in rank order, keeps no 
   await expect(example.getByRole('row', { name: /Intakes/ }).getByRole('cell')).toHaveText([
     'Intakes', '12', '10', '4', '3', '2', '1', 'Official course binding missing · 6',
   ])
-  await expect(example.getByText('Refused runs: 3')).toBeVisible()
-  await expect(example.getByRole('row', { name: /Changed module/ }).getByRole('cell').nth(0)).toHaveText('Read')
-  await expect(example.getByRole('row', { name: /Changed module/ }).getByRole('cell').nth(2)).toHaveText('3')
+  await expect(example.getByText('Refused runs: 5 (live 3, sandbox 2)')).toBeVisible()
+  await expect(example.getByRole('row', { name: /Changed module/ }).getByRole('cell')).toHaveText([
+    'University.standard', 'Read', 'Changed module has no active D56 mapping', '3', /./])
+  await expect(example.getByRole('row', { name: /MODULE_DID_NOT_QUALIFY/ }).getByRole('cell').first()).toHaveText('University.requalify · Sandbox')
   const quiet = priority.getByRole('region', { name: '2. Quiet University' })
   await expect(quiet.getByText('No D74 results yet for this reporting year.')).toBeVisible()
   await expect(quiet.getByText('Refused runs: 0')).toBeVisible()

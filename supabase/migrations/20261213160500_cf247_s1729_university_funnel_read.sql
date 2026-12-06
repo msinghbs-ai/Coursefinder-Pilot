@@ -8,8 +8,10 @@
 --   - universities: every provider in pipeline.d74_intake_priority (the 19, with priority_rank), every provider with a D74 result for that
 --     year, and every provider with a refused university run; none is cut by a limit (s930). Each carries in_cohort, priority_rank, fields
 --     (its rows of security.d74_funnel_v1 for the year: pages_stored, pages_read, rows_ok, admitted, already_filled, d57_valid,
---     held_by_reason), has_results, runs_by_state over its non-sandbox university runs, and refused: total refused runs and by_reason, the
---     stage and reason recorded in report.held (or 'unrecorded'), with runs and the last time.
+--     held_by_reason), has_results, runs_by_state over its live (non-sandbox) university runs, and refused: total, live and sandbox refused
+--     runs and by_reason, the run template, whether it was a sandbox run, and the stage and reason recorded in report.held (or 'unrecorded'),
+--     with runs and the last time. Sandbox runs are included because requalification (template university.requalify) runs as sandbox: its
+--     refusals (MODULE_DID_NOT_QUALIFY, NO_COURSE_PAGE_PATTERN and others) are the admission gate's main blocker (gap plan G1).
 --   Signed Platform Admin only (rank 6), the same check as the other Autonomy reads; executable by signed-in users, not by anon; read only.
 -- Replaces: nothing (University funnel read admin_brain_overview_v1 › d74_funnel, which has no cohort or refusals; the overview is unchanged).
 -- Retires: nothing.
@@ -35,11 +37,11 @@ begin
       select (f->>'provider_id')::uuid as provider_id, f - 'provider_id' - 'provider' as row
         from jsonb_array_elements(v_funnel) f
     ), refused as (
-      select r.provider_id, coalesce(r.report->'held'->>'stage', 'unrecorded') as stage,
+      select r.provider_id, r.template_key, r.sandbox, coalesce(r.report->'held'->>'stage', 'unrecorded') as stage,
              coalesce(r.report->'held'->>'reason', 'unrecorded') as reason, count(*) as runs, max(coalesce(r.ended_at, r.started_at)) as last_at
         from pipeline.university_runs r
-       where r.state = 'refused' and not r.sandbox and r.provider_id is not null
-       group by 1, 2, 3
+       where r.state = 'refused' and r.provider_id is not null
+       group by 1, 2, 3, 4, 5
     ), states as (
       select r.provider_id, jsonb_object_agg(r.state, r.n) as by_state
         from (select provider_id, state, count(*) as n from pipeline.university_runs
@@ -58,8 +60,11 @@ begin
              'runs_by_state', coalesce(s.by_state, '{}'::jsonb),
              'refused', jsonb_build_object(
                'total', coalesce((select sum(x.runs) from refused x where x.provider_id = m.provider_id), 0),
-               'by_reason', coalesce((select jsonb_agg(jsonb_build_object('stage', x.stage, 'reason', x.reason, 'runs', x.runs, 'last_at', x.last_at)
-                                              order by x.runs desc, x.stage, x.reason)
+               'live', coalesce((select sum(x.runs) from refused x where x.provider_id = m.provider_id and not x.sandbox), 0),
+               'sandbox', coalesce((select sum(x.runs) from refused x where x.provider_id = m.provider_id and x.sandbox), 0),
+               'by_reason', coalesce((select jsonb_agg(jsonb_build_object('template', x.template_key, 'sandbox', x.sandbox, 'stage', x.stage,
+                                                                          'reason', x.reason, 'runs', x.runs, 'last_at', x.last_at)
+                                              order by x.runs desc, x.sandbox, x.stage, x.reason)
                                         from refused x where x.provider_id = m.provider_id), '[]'::jsonb)))
            order by (i.provider_id is null), i.priority_rank, p.display_name, m.provider_id), '[]'::jsonb)
       from members m
@@ -75,5 +80,5 @@ revoke all on function public.admin_university_funnel_v1() from public, anon;
 grant execute on function public.admin_university_funnel_v1() to authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, introduced_in, note) values
-  ('function', 'public.admin_university_funnel_v1', 'Operations', 'Autonomy', 'Signed per-university funnel: D74 results by field, runs by state, refused runs by reason, priority cohort (U-2)', 'active', 's1729', 'COORD-20261207-310')
+  ('function', 'public.admin_university_funnel_v1', 'Operations', 'Autonomy', 'Signed per-university funnel: D74 results by field, runs by state, live and requalification refusals by reason, priority cohort (U-2)', 'active', 's1729', 'COORD-20261207-310')
 on conflict do nothing;

@@ -1,4 +1,4 @@
-// Guards: CF-247 s1729 (gap closure plan v1.0 U-2, COORD-20261207-310; s930): the signed per-university funnel read lists every priority university (pipeline.d74_intake_priority) plus every university with a D74 result or a refused run, never cut by a limit, with its D74 rows by field for the configured reporting year, runs by state and refused runs by recorded stage and reason; a priority university with no results stays distinct from zero
+// Guards: CF-247 s1729 (gap closure plan v1.0 U-2, COORD-20261207-310; s930): the signed per-university funnel read lists every priority university (pipeline.d74_intake_priority) plus every university with a D74 result or a refused run, never cut by a limit, with its D74 rows by field for the configured reporting year, live runs by state and refused runs (live and requalification sandbox) by template, stage and reason; a priority university with no results stays distinct from zero
 // CF-247 s1729. supabase/migrations/20261213160500_cf247_s1729_university_funnel_read.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
@@ -35,11 +35,14 @@ test('members are the priority cohort, D74 results and refused runs; none cut by
   expect(body).toContain('order by (i.provider_id is null), i.priority_rank, p.display_name, m.provider_id')
 })
 
-test('refused runs by recorded stage and reason, sandbox runs excluded', () => {
+test('refused runs by template, sandbox flag, recorded stage and reason; requalification (sandbox) refusals are counted, not hidden', () => {
   expect(body).toContain("coalesce(r.report->'held'->>'stage', 'unrecorded') as stage")
   expect(body).toContain("coalesce(r.report->'held'->>'reason', 'unrecorded') as reason")
-  expect(body).toContain("where r.state = 'refused' and not r.sandbox and r.provider_id is not null")
-  expect(body).toContain("'by_reason', coalesce((select jsonb_agg(jsonb_build_object('stage', x.stage, 'reason', x.reason, 'runs', x.runs, 'last_at', x.last_at)")
+  expect(body).toContain("where r.state = 'refused' and r.provider_id is not null")
+  expect(body).not.toContain("where r.state = 'refused' and not r.sandbox")
+  expect(body).toContain("'live', coalesce((select sum(x.runs) from refused x where x.provider_id = m.provider_id and not x.sandbox), 0)")
+  expect(body).toContain("'sandbox', coalesce((select sum(x.runs) from refused x where x.provider_id = m.provider_id and x.sandbox), 0)")
+  expect(body).toContain("jsonb_build_object('template', x.template_key, 'sandbox', x.sandbox, 'stage', x.stage,")
 })
 
 test('University funnel reads this function', () => {
