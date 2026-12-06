@@ -44,14 +44,14 @@ language sql stable security definer set search_path='' as $fn$
    and (u.url~('(^|[^0-9])'||p_year||'([^0-9]|$)') or r.output->>'title'~*('\m('||p_year||' (course|handbook|intake|entry)|course handbook '||p_year||')\M'))
    and not exists(select from regexp_matches(t.line,'\m([0-9]{6}[a-z0-9])\M','gi') other where upper(other[1])<>c.code)
    and not exists(select from regexp_matches(r.output->>'text','\mCRICOS(?: course)?(?: code)?[^[:alnum:]\n]{1,18}([0-9]{6}[a-z0-9])\M','gi') printed where upper(printed[1])<>c.code)
-   and not exists(select from pipeline.manual_locks l where l.entity='course' and l.entity_id=c.id and l.field='course_url')
+   and not exists(select from pipeline.manual_locks l where l.entity='course' and l.entity_id=c.id and l.field in ('all','official_url','course_url'))
    and not exists(select from pipeline.layer4_review_items v where v.entity_type='course' and v.entity_id=c.id and v.field_code='official_course_url' and v.status='pending')
   order by e.source_url,e.captured_at desc,r.recorded_at desc,r.job_id
  ) select source_url,id,content_hash,job_id,line from receipts order by source_url
 $fn$;
 revoke all on function security.page_moved_proof_v1(uuid,text,int) from public,anon,authenticated,service_role;
 
--- Plan-only WIP. This file is outside the migration path while the numbered release is being allocated.
+-- A moved-page execution retains its course, candidate and receipts across dispatcher ticks.
 -- A provider-level relink firing is broader than a gap. This handler retains the one course, and
 -- only recognises a verified native binding for the same current, retained page.
 create table pipeline.page_moved_jobs (
@@ -59,8 +59,8 @@ create table pipeline.page_moved_jobs (
  provider_id uuid not null references catalogue.providers(id), old_url text not null, edition int not null,
  course_id uuid references catalogue.courses(id), candidate_url text, evidence_id uuid references pipeline.evidence_artifacts(id),
  sha256 text check(sha256~'^[0-9a-f]{64}$'), reader_job uuid references pipeline.reader_job_manifests(job_id),
- bound_evidence_id uuid references pipeline.evidence_artifacts(id), planned_url text, capture_id uuid references pipeline.ondemand_crawls(id), text_job uuid references pipeline.reader_job_manifests(job_id),
- detail jsonb not null default '{}', updated_at timestamptz not null default now()
+ bound_evidence_id uuid references pipeline.evidence_artifacts(id), planned_url text, capture_id uuid references pipeline.ondemand_crawls(id), text_job uuid references pipeline.reader_submissions(job_id),
+ detail jsonb not null default '{}', updated_at timestamptz not null default now(), map_id uuid references pipeline.university_site_maps(id)
 );
 alter table pipeline.page_moved_jobs enable row level security;
 revoke all on pipeline.page_moved_jobs from public,anon,authenticated,service_role;
@@ -69,10 +69,14 @@ revoke all on pipeline.page_moved_jobs from public,anon,authenticated,service_ro
 -- path only if the map actually returned that address. Never send a constructed URL.
 create function security.page_moved_prepare_v1(p_gap bigint) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare j pipeline.page_moved_jobs; urls text[]; stored pipeline.evidence_artifacts; capture jsonb; request jsonb; state_now text;
+declare j pipeline.page_moved_jobs; pattern text; urls text[]; stored pipeline.evidence_artifacts; capture jsonb; request jsonb; state_now text;
 begin
  select * into strict j from pipeline.page_moved_jobs where gap_id=p_gap for update;
  if j.planned_url is null then
+  select b.blocks->>'url_pattern' into pattern from pipeline.mapping_builds b where b.provider_id=j.provider_id and b.edition=j.edition
+   and nullif(b.blocks->>'url_pattern','') is not null and jsonb_typeof(b.proofs#>'{derive_url_pattern,evidence}')='array'
+   and jsonb_array_length(b.proofs#>'{derive_url_pattern,evidence}')>=security.pipeline_num_v1('mapping.pattern_min_hits',2)
+   order by b.last_work_at desc,b.gap_id desc limit 1;
   with mapped as (
    select f.url from pipeline.university_fetch_plans f where f.provider_id=j.provider_id and f.course_id=j.course_id and f.map_id is not null and f.kind='course'
    union select u.url from pipeline.university_site_maps m join pipeline.site_map_returns b on b.map_id=m.id cross join lateral unnest(b.urls) u(url)
@@ -80,20 +84,22 @@ begin
     and (u.url~*('(^|[^a-z0-9])'||case when c.course_code~*'^[0-9]{6}[a-z0-9]$' then c.course_code else '(?!)' end||'([^a-z0-9]|$)')
       or regexp_replace(u.url,'([/&?=])(?:19|20)[0-9]{2}(?=[/&?.#]|$)','\1{edition}','g') =
          regexp_replace(j.old_url,'([/&?=])(?:19|20)[0-9]{2}(?=[/&?.#]|$)','\1{edition}','g'))
-  ) select array_agg(url order by url) into urls from mapped where url~'^https://' and security.provider_page_host_v1(j.provider_id,url)='own'
+  ) select array_agg(url order by url) into urls from mapped where (pattern is null or url~pattern) and url~'^https://' and security.provider_page_host_v1(j.provider_id,url)='own'
     and security.course_relink_url_norm_v1(url)<>security.course_relink_url_norm_v1(j.old_url)
     and not security.page_refused_v1(j.course_id,url)
     and not exists(select from regexp_matches(url,'(?:^|[^0-9])((?:19|20)[0-9]{2})(?=[^0-9]|$)','g') y where y[1]<>j.edition::text);
   if cardinality(urls) is distinct from 1 then return jsonb_build_object('status','failed','reason','NO_UNIQUE_MAPPED_CAPTURE_TARGET','count',coalesce(cardinality(urls),0)); end if;
   update pipeline.page_moved_jobs set planned_url=urls[1],updated_at=now() where gap_id=p_gap returning * into j;
  end if;
- select * into stored from pipeline.evidence_artifacts where source_url=j.planned_url and mime_type='text/html' and storage_path is not null
+ select * into stored from pipeline.evidence_artifacts where source_url=j.planned_url and coalesce(pipeline.evidence_provider_v1(entity_id,metadata,id),j.provider_id)=j.provider_id and mime_type='text/html' and storage_path is not null
   and content_hash~'^[0-9a-f]{64}$' and (valid_to is null or valid_to>now()) order by captured_at desc,id limit 1;
  if stored.id is null then
   if j.capture_id is null then
    select id into j.capture_id from pipeline.ondemand_crawls where provider_id=j.provider_id and page_url=j.planned_url
     and created_at>=now()-make_interval(days=>security.pipeline_num_v1('fetch.remap_days',30)::int) order by created_at desc limit 1;
    if j.capture_id is null then
+    if not security.small_provider_budget_room_v1(security.pipeline_num_v1('ondemand.scrape_worst_credits',5),0) then
+     return jsonb_build_object('status','wait','reason','CAPTURE_RESERVATION_UNAVAILABLE'); end if;
     capture:=security.ondemand_page_capture_v2(j.provider_id,j.planned_url,'Moved course page '||p_gap,'mapping_build','direct_first',null);
     j.capture_id:=(capture->>'crawl_id')::uuid;
    end if;
@@ -116,10 +122,64 @@ begin
 end $fn$;
 revoke all on function security.page_moved_prepare_v1(bigint) from public,anon,authenticated,service_role;
 
+-- A coverage binding alone is invisible to D74. Read back the exact active official course link at this URL.
+create function security.page_moved_official_v1(p_gap bigint) returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare j pipeline.page_moved_jobs; ev pipeline.evidence_artifacts; link catalogue.course_links; event bigint; quality text; newest text; publish jsonb; result jsonb;
+begin
+ select * into strict j from pipeline.page_moved_jobs where gap_id=p_gap for update;
+ perform 1 from catalogue.courses where id=j.course_id and provider_id=j.provider_id and lifecycle_status='active' and open_to_international for update;
+ if not found then return jsonb_build_object('status','failed','reason','COURSE_NO_LONGER_IN_SCOPE'); end if;
+ select e.* into ev from pipeline.coverage_course_pages cp join pipeline.evidence_artifacts e on e.id=cp.evidence_id
+ where cp.course_id=j.course_id and cp.provider_id=j.provider_id and cp.url=j.candidate_url and cp.status='bound' and cp.read_status='read'
+   and cp.identity_basis='cricos_code' and e.content_hash=j.sha256 and e.source_url=cp.url and e.storage_path is not null
+   and (e.valid_to is null or e.valid_to>now());
+ if not found or security.provider_page_host_v1(j.provider_id,j.candidate_url) is distinct from 'own' then return jsonb_build_object('status','failed','reason','NATIVE_OFFICIAL_BINDING_REQUIRED'); end if;
+ if exists(select from pipeline.manual_locks l where l.entity='course' and l.entity_id=j.course_id and l.field in ('all','official_url','course_url'))
+ or security.layer4_entity_or_parent_blocked('course',j.course_id,'operational') then return jsonb_build_object('status','failed','reason','COURSE_LINK_LOCKED'); end if;
+ select l.* into link from catalogue.course_links l where l.course_id=j.course_id and l.url=j.candidate_url and l.link_type in ('official','official_course')
+ order by (l.status='active') desc,l.id limit 1 for update;
+ event:=(j.detail->>'link_receipt')::bigint;
+ if found and link.status='active' and event is null then
+   return jsonb_build_object('status','solved','course_id',j.course_id,'current_url',j.candidate_url,'course_link_id',link.id,'unchanged',true,'evidence_id',ev.id); end if;
+ if link.id is not null and link.status is distinct from 'active' then return jsonb_build_object('status','failed','reason','EXISTING_LINK_INACTIVE'); end if;
+ select validator_md5 into quality from pipeline.pilot_write_validator_qualifications where verdict='pass' order by id desc limit 1;
+ if quality is distinct from security.pilot_write_validator_md5_v1() then return jsonb_build_object('status','wait','reason','VALIDATOR_QUALIFICATION_REQUIRED'); end if;
+ if event is null then
+   -- This native writer marks the link international. Require either the signed reader's international-view
+   -- flag or an explicit unambiguous international course heading on the retained edition page.
+   if not exists(select from pipeline.reader_job_item_results r join pipeline.reader_job_items it on (it.job_id,it.evidence_id,it.route)=(r.job_id,r.evidence_id,r.route)
+      where r.evidence_id=j.evidence_id and r.evidence_sha256=j.sha256 and r.status='ok' and it.fenced and
+        ((r.route='fields_v1' and r.output->'international_view'='true'::jsonb) or (r.route='page_text_v1' and r.job_id=j.reader_job and
+          r.output->>'title'~*'\minternational (student|course|applicant)s?\M' and r.output->>'title'!~*'\m(domestic|local)\M'))) then
+     return jsonb_build_object('status','failed','reason','INTERNATIONAL_LINK_VIEW_UNPROVED'); end if;
+   result:=security.coverage_apply_course_v1(j.course_id,ev.source_id,ev.id,j.candidate_url,j.sha256,jsonb_build_object('course_url',j.candidate_url));
+   if result->>'links_applied' is distinct from '1' then return jsonb_build_object('status','failed','reason','OFFICIAL_LINK_WRITER_HELD','writer',result); end if;
+   select * into strict link from catalogue.course_links where course_id=j.course_id and url=j.candidate_url and link_type='official_course' and status='active';
+   insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','pilot_write_v1',link.id::text,
+    jsonb_build_object('contract','pilot_write_v1','lane','BUILD','by','page_moved','field','official_url','table','catalogue.course_links',
+     'row_id',link.id,'course_id',j.course_id,'provider_id',j.provider_id,'source_id',ev.source_id,'quote',j.detail->>'quote',
+     'write','insert','reason','Signed current-edition course CRICOS from the stored official map','before',null,'after',to_jsonb(link),
+     'evidence',jsonb_build_object('id',ev.id,'url',ev.source_url,'sha256',ev.content_hash,'storage_path',ev.storage_path),
+     'reversible',true,'reverse',jsonb_build_object('status','inactive'))) returning id into event;
+   update pipeline.page_moved_jobs set detail=detail||jsonb_build_object('link_receipt',event),updated_at=now() where gap_id=p_gap;
+ elsif link.id is null then return jsonb_build_object('status','failed','reason','PREVIOUS_LINK_DISAPPEARED','receipt',event); end if;
+ if coalesce((j.detail#>>'{publication,acknowledged}')::int,0)<>1 then
+   if not pg_try_advisory_xact_lock(hashtext('cf247:search_course_documents_writer')) then return jsonb_build_object('status','wait','reason','PUBLISHER_BUSY'); end if;
+   publish:=security.gdam_publish_v1(array[j.course_id],'courses','official_url');
+   update pipeline.page_moved_jobs set detail=detail||jsonb_build_object('publication',publish),updated_at=now() where gap_id=p_gap;
+   if publish->>'acknowledged' is distinct from '1' then return jsonb_build_object('status','wait','reason','PUBLICATION_PENDING','receipt',event); end if;
+ end if;
+ perform security.pilot_write_validate_v1(event,0,true);
+ select o.state into newest from pipeline.pilot_write_outcomes o where o.receipt_event_id=event order by o.id desc limit 1;
+ return jsonb_build_object('status',case newest when 'valid' then 'solved' when 'invalid' then 'failed' else 'wait' end,
+   'validator_state',newest,'receipt',event,'course_id',j.course_id,'current_url',j.candidate_url,'course_link_id',link.id,'evidence_id',ev.id);
+end $fn$;
+revoke all on function security.page_moved_official_v1(bigint) from public,anon,authenticated,service_role;
+
 create function security.page_moved_step_v1(p_gap bigint,p_action text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare j pipeline.page_moved_jobs; g pipeline.gap_register; old_address text; ids uuid[]; found_urls text[]; proof record;
- verified record; bound pipeline.coverage_course_pages; retained pipeline.evidence_artifacts; recorded jsonb; fetching_method text;
+ verified record; bound pipeline.coverage_course_pages; retained pipeline.evidence_artifacts; recorded jsonb; fetching_method text; root text; mapped pipeline.university_site_maps; submitted jsonb;
  yr int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
 begin
  select * into strict g from pipeline.gap_register where id=p_gap;
@@ -143,7 +203,19 @@ begin
     'old_url',j.old_url,'distinct_courses',coalesce(cardinality(ids),0)); end if;
   if not exists(select from pipeline.university_fetch_plans where provider_id=j.provider_id and course_id=ids[1] and map_id is not null)
    and not exists(select from pipeline.university_site_maps m join pipeline.site_map_returns r on r.map_id=m.id where m.provider_id=j.provider_id and m.state='done' and cardinality(r.urls)>0) then
-   return jsonb_build_object('status','failed','reason','NO_RETAINED_OWNED_COURSE_MAP','course_id',ids[1]); end if;
+   perform pg_advisory_xact_lock(hashtextextended('page-moved-map:'||j.provider_id,0));
+   select * into mapped from pipeline.university_site_maps where provider_id=j.provider_id and
+     (id=j.map_id or (state='starting' and j.map_id is null)) order by (id=j.map_id) desc,started_at desc limit 1;
+   if mapped.id is not null then
+     return jsonb_build_object('status',case when mapped.state='starting' then 'wait' else 'failed' end,'reason','OFFICIAL_MAP_'||upper(mapped.state),'map',mapped.id); end if;
+   select website into root from catalogue.providers where id=j.provider_id;
+   if root is null or security.provider_page_host_v1(j.provider_id,root) is distinct from 'own' then
+     return jsonb_build_object('status','failed','reason','REGISTERED_OWNED_ROOT_REQUIRED'); end if;
+   if not security.small_provider_budget_room_v1(1,0) then return jsonb_build_object('status','wait','reason','MAP_BUDGET_HELD'); end if;
+   submitted:=security.ondemand_site_map_v2(j.provider_id,security.site_host_v1(root),null,'D68 moved-page official map '||p_gap,'claude_session',null);
+   if submitted->>'map_id' is null then return jsonb_build_object('status','failed','reason','MAP_REFUSED','receipt',submitted); end if;
+   update pipeline.page_moved_jobs set map_id=(submitted->>'map_id')::uuid where gap_id=p_gap;
+   return jsonb_build_object('status','wait','reason','OFFICIAL_MAP_PENDING','map',submitted->'map_id'); end if;
   update pipeline.page_moved_jobs set course_id=ids[1],updated_at=now() where gap_id=p_gap;
   return jsonb_build_object('status','advance','course_id',ids[1],'old_url',j.old_url);
  end if;
@@ -210,11 +282,15 @@ begin
  join pipeline.evidence_artifacts e on e.id=cp.evidence_id and e.content_hash=j.sha256 and e.source_url=j.candidate_url and e.storage_path is not null
  where cp.course_id=j.course_id and cp.provider_id=j.provider_id and cp.status='bound' and cp.read_status='read'
   and cp.identity_basis='cricos_code' and cp.url=j.candidate_url and cp.evidence_id=coalesce(j.bound_evidence_id,j.evidence_id);
- if found then return jsonb_build_object('status','solved','course_id',j.course_id,'old_url',j.old_url,'current_url',verified.url,
-   'evidence_id',verified.evidence_id,'sha256',j.sha256,'identity_basis',verified.identity_basis); end if;
+ if found then return security.page_moved_official_v1(p_gap); end if;
  return jsonb_build_object('status','wait','reason','EXACT_NATIVE_RELINK_RECEIPT_PENDING','course_id',j.course_id,'url',j.candidate_url);
 end $fn$;
 revoke all on function security.page_moved_step_v1(bigint,text) from public,anon,authenticated,service_role;
+
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
+values('pipeline','relink.gap_provider_order','Priority course-link repairs','Prioritise registered providers with D74 official-link binding holds. Other eligible providers follow in the native relink order.','text',
+ '["4f86e09a-557c-4544-a0a3-3eb5dc8468a9","1719c3ba-1ddf-483e-935e-c750124ba99c","739948f6-6338-4ee9-8d0c-a8c8e953c29d","dce54a01-39c1-4bdf-877d-b67da3afc81e","fe6af182-f5ca-4a3c-bfb4-b0773ff1b113","fac03540-a412-4c76-a5ab-cd338d7760db","de6d32b0-f91b-4dd0-a3da-a542f1aba5f2"]',
+ null,null,'providers',9172,'Workflow','security.page_moved_sweep_v1','COORD-318');
 
 -- Only an edition path segment or an explicit handbook-year parameter is an old-year address.
 create function security.page_moved_stale_edition_v1(p_url text,p_edition int) returns boolean
@@ -242,10 +318,12 @@ begin
   join ref.provider_types t on t.id=p.provider_type_id and t.code in ('university','university_college')
   join ref.countries country on country.id=p.country_id and country.iso_alpha2='AU'
   left join priority on priority.provider_id=p.id
+  left join lateral (select min(pos) pos from jsonb_array_elements_text(security.toolset_setting('pipeline','relink.gap_provider_order'))
+    with ordinality ranks(id,pos) where ranks.id=p.id::text) wave on true
   where cp.url~'^https?://' and security.page_moved_stale_edition_v1(cp.url,yr)
    and not exists(select from pipeline.gap_register g where g.gap_kind='d68_roadblock' and g.scope_kind='university'
     and g.scope_key=p.id::text and g.module='links' and g.source_key='old-course-url:'||yr||':'||cp.course_id||':'||md5(cp.url))
-  order by priority.pos nulls last,cp.provider_id,cp.course_id limit cap
+  order by wave.pos nulls last,priority.pos nulls last,cp.provider_id,cp.course_id limit cap
  loop
   proof:=jsonb_build_object('class_key','page_moved','course_id',item.course_id,'old_url',item.url,'edition',yr);
   gap:=security.engine_gap_open_v1('d68_roadblock','university',item.provider_id::text,item.provider_id,'links',proof,'brain-detector',item.signature);
