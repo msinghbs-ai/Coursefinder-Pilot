@@ -39,6 +39,17 @@ test('absent evidence and malformed fields retain separate outcomes', () => {
   expect(courseFieldProposals({fee:[{...fee,amount:99000}]},['fee'],quote).fee.invalid).toBe(1)
   expect(courseFieldProposals({fee:[{...fee,basis:'semester'}]},['fee'],quote).fee.invalid).toBe(1)
   expect(courseFieldProposals({fee:[{...fee,basis:null}]},['fee'],quote).fee.invalid).toBe(1)
+  const intake = date => {
+    const passage = 'Classes start ' + date
+    return courseFieldProposals({intakes:[{year:2027,dates:[date],months:[],quote:passage}]},['intakes'],passage).intakes.invalid
+  }
+  for (const date of ['7 March 2027','2027-03-07','07/03/2027','March 7, 2027']) expect(intake(date)).toBe(0)
+  for (const date of ['March 2027','2027','31 February 2027','2027-02-29','42/13/2027']) expect(intake(date)).toBe(1)
+  const englishQuote='IELTS overall 7.0, writing 6.5, listening 6.0.'
+  const band = (overall,writing,listening) => courseFieldProposals({english:[{test:'IELTS',overall,bands:{writing,listening},quote:englishQuote}]},['english'],englishQuote).english.invalid
+  expect(band(7,6.5,6)).toBe(0)
+  expect(band(6,6.5,7)).toBe(1)
+  expect(band(7,6,6.5)).toBe(1)
 })
 
 test('bad page identity, unknown model and unregistered fields stop before vendor I/O', async () => {

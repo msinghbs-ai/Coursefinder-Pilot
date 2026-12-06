@@ -19,12 +19,45 @@ export function validFields(value: unknown): value is CourseField[] {
 }
 
 type Row = Record<string, unknown>;
-const text = (value: unknown) => typeof value === "string" && value.trim().length > 0;
-const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const number = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const list = (value: unknown): value is string[] => Array.isArray(value) && value.every(text);
 
 const object = (value: unknown): value is Row => value !== null && typeof value === "object" && !Array.isArray(value);
 
+
+const months = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+
+function printedDate(value: string): boolean {
+  let day: number;
+  let month: number;
+  const iso = /^2027-(\d{2})-(\d{2})$/.exec(value);
+  const numeric = /^(\d{1,2})([/-])(\d{1,2})\2(2027)$/.exec(value);
+  if (iso) {
+    month = Number(iso[1]);
+    day = Number(iso[2]);
+  } else if (numeric) {
+    day = Number(numeric[1]);
+    month = Number(numeric[3]);
+  } else {
+    const written = /^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+)\.?,?\s+2027$/i.exec(value);
+    const reversed = /^([A-Za-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+2027$/i.exec(value);
+    if (!written && !reversed) return false;
+    day = Number(written ? written[1] : reversed![2]);
+    const name = (written ? written[2] : reversed![1]).toLowerCase();
+    month = months.findIndex(m => m === name || m.slice(0, 3) === name || (m === "september" && name === "sept")) + 1;
+  }
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(2027, month, 0)).getUTCDate();
+}
+
+function citedScore(quote: string, label: string, value: unknown): boolean {
+  if (!number(value) || !/^[a-z][a-z -]{0,30}$/i.test(label)) return false;
+  const score = String(value).replace(".", "\\.") + (Number.isInteger(value) ? "(?:\\.0+)?" : "");
+  const word = "\\b" + label + "\\b";
+  const separator = "(?:\\s+(?:band|score|minimum|of|at least|in|for)){0,4}\\s*[:=(\\-]?\\s*";
+  return new RegExp(word + separator + score + "(?!\\d|\\.\\d)", "i").test(quote) ||
+    new RegExp("(?<![\\d.])" + score + separator + word, "i").test(quote);
+}
 
 function supported(field: CourseField, row: Row, quote: string): boolean {
   if (field === "fee") {
@@ -44,14 +77,14 @@ function supported(field: CourseField, row: Row, quote: string): boolean {
   }
   if (field === "intakes") {
     return row.year === 2027 && /\b2027\b/.test(quote) && list(row.dates) && row.dates.length > 0 &&
-      row.dates.every(date => date.includes("2027") && quote.includes(date)) && list(row.months) && row.months.every(month => quote.includes(month));
+      row.dates.every(date => printedDate(date) && new RegExp("\\b" + date.replaceAll(".", "\\.") + "\\b", "i").test(quote) && quote.includes(date)) && list(row.months) && row.months.every(month => quote.includes(month));
   }
   if (field === "english") {
     if (!text(row.test) || !quote.toLowerCase().includes(String(row.test).toLowerCase()) ||
         !(row.overall === null || number(row.overall)) || !object(row.bands)) return false;
-    const scores = Array.from(quote.matchAll(/\b[0-9]+(?:\.[0-9]+)?\b/g), match => Number(match[0]));
-    return (row.overall !== null || Object.keys(row.bands).length > 0) && (row.overall === null || scores.includes(Number(row.overall))) &&
-      Object.entries(row.bands).every(([band, value]) => quote.toLowerCase().includes(band.toLowerCase()) && number(value) && scores.includes(Number(value)));
+    return (row.overall !== null || Object.keys(row.bands).length > 0) &&
+      (row.overall === null || citedScore(quote, "overall", row.overall)) &&
+      Object.entries(row.bands).every(([band, value]) => citedScore(quote, band, value));
   }
   return false;
 }
