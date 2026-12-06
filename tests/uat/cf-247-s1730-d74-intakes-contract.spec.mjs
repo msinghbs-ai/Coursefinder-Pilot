@@ -16,7 +16,7 @@ test('requires the active course link, SHA-bound quote and international year be
 test('starts a bounded live dispatcher and checks its last batch before starting another', () => {
   expect(migration).toContain("('d74-verified-intakes',null,'select security.d74_intakes_tick_v1()'")
   expect(migration).toContain("'A',5,true,'live'")
-  expect(migration).toContain('p_invalid::bigint*100>p_written::bigint*2')
+  expect(migration).toContain("p_invalid::numeric*100>p_written::numeric*security.pipeline_num_v1('d74.intake_max_invalid_pct',2)")
   expect(migration).toContain("b.state in ('awaiting_readback','stopped')")
   expect(migration).toContain('perform security.pilot_write_validate_v1(receipt,0,true)')
   expect(migration).toContain("e.priority_rank nulls last")

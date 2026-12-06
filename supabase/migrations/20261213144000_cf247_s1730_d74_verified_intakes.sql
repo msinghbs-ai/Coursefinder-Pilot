@@ -7,7 +7,7 @@ values
     'number','7',1,7,'days',3600,'D74','security.d74_intake_candidates_v1, security.d74_course_pages_v1','COORD-304'),
   ('pipeline','d74.intake_reporting_year_ahead','Verified intake reporting year','Read this many years ahead of the platform calendar.',
     'number','1',1,3,'years',3601,'D74','security.d74_intakes_tick_v1','COORD-307'),
-  ('pipeline','d74.intake_rows_per_batch','Verified intake rows per batch','Maximum row dispriority_ranks in one university batch.',
+  ('pipeline','d74.intake_rows_per_batch','Verified intake rows per batch','Maximum row dispositions in one university batch.',
     'number','40',1,40,'rows',3602,'D74','security.d74_intake_batch_v1','COORD-307'),
   ('pipeline','d74.intake_jobs_per_tick','New verified-intake jobs per firing','Maximum universities opened by a single scheduler firing.',
     'number','2',1,10,'jobs',3603,'D74','security.d74_intakes_tick_v1','COORD-307'),
@@ -170,7 +170,7 @@ create table pipeline.d74_field_batches (
   completed_at timestamptz,
   last_readback_at timestamptz
 );
-create table pipeline.d74_row_dispriority_ranks (
+create table pipeline.d74_row_dispositions (
   batch_id uuid not null references pipeline.d74_field_batches(id),
   evidence_id uuid not null references pipeline.evidence_artifacts(id),
   row_number bigint not null,
@@ -183,10 +183,10 @@ create table pipeline.d74_row_dispriority_ranks (
   primary key(batch_id,evidence_id,row_number)
 );
 comment on table pipeline.d74_field_batches is 'Tracks native D74 admission batches through publication, D57 verification and the field stop.';
-comment on table pipeline.d74_row_dispriority_ranks is 'Retains one typed decision, source proof and optional receipt per selected reader row.';
+comment on table pipeline.d74_row_dispositions is 'Retains one typed decision, source proof and optional receipt per selected reader row.';
 alter table pipeline.d74_field_batches enable row level security;
-alter table pipeline.d74_row_dispriority_ranks enable row level security;
-revoke all on pipeline.d74_field_batches,pipeline.d74_row_dispriority_ranks from public,anon,authenticated,service_role;
+alter table pipeline.d74_row_dispositions enable row level security;
+revoke all on pipeline.d74_field_batches,pipeline.d74_row_dispositions from public,anon,authenticated,service_role;
 
 create function security.d74_batch_readback_v1(p_batch uuid) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
@@ -200,7 +200,7 @@ begin
   select * into strict batch from pipeline.d74_field_batches b where b.id=p_batch for update;
   select count(*),count(*) filter(where o.state='invalid'),count(*) filter(where o.state='valid')
     into total,invalid,valid
-  from pipeline.d74_row_dispriority_ranks d left join lateral (
+  from pipeline.d74_row_dispositions d left join lateral (
     select state from pipeline.pilot_write_outcomes v where v.receipt_event_id=d.receipt_id order by v.id desc limit 1
   ) o on true where d.batch_id=p_batch and d.receipt_id is not null;
   state_after:=case when batch.state='stopped' or security.d74_batch_must_stop_v1(total,invalid) then 'stopped'
@@ -227,7 +227,7 @@ begin
     return jsonb_build_object('batch',p_batch,'state','awaiting_readback','reason','VALIDATOR_QUALIFICATION_REQUIRED');
   end if;
   for receipt in
-    select d.receipt_id from pipeline.d74_row_dispriority_ranks d
+    select d.receipt_id from pipeline.d74_row_dispositions d
     left join lateral (select v.state,v.reason,v.validated_at from pipeline.pilot_write_outcomes v
       where v.receipt_event_id=d.receipt_id order by v.id desc limit 1) o on true
     where d.batch_id=p_batch and d.receipt_id is not null
@@ -256,7 +256,7 @@ declare
   event_id bigint;
   course_ids uuid[];
   admitted_courses uuid[]:='{}';
-  dispriority_rank text;
+  disposition text;
 begin
   if not pg_try_advisory_xact_lock(hashtext('d74-intakes:'||p_provider)) then return jsonb_build_object('state','busy'); end if;
   if exists(select from pipeline.d74_field_batches b where b.provider_id=p_provider and b.field='intakes'
@@ -267,7 +267,7 @@ begin
     array_agg(distinct x.course_id) filter(where x.reason='ROW_VERIFIED')
     into proof,course_ids from (
       select v.* from security.d74_intake_proofs_v1(p_provider,p_job,p_year) v
-      where not exists(select from pipeline.d74_row_dispriority_ranks seen join pipeline.d74_field_batches prior on prior.id=seen.batch_id
+      where not exists(select from pipeline.d74_row_dispositions seen join pipeline.d74_field_batches prior on prior.id=seen.batch_id
         where prior.provider_id=p_provider and prior.job_id=p_job and prior.field='intakes' and prior.reporting_year=p_year
         and (seen.evidence_id,seen.row_number)=(v.evidence_id,v.row_number))
       order by v.evidence_id,v.row_number
@@ -286,11 +286,11 @@ begin
   from jsonb_to_recordset(proof) as r(evidence_id uuid,row_number bigint,
     course_id uuid,campus_id uuid,start_date date,intake_label text,quote text,sha256 text,reason text)
   loop
-    dispriority_rank:=item.reason;
+    disposition:=item.reason;
     event_id:=null;
-    if dispriority_rank='ROW_VERIFIED' and item.filled_after_fence then dispriority_rank:='FIELD_ALREADY_FILLED'; end if;
-    if dispriority_rank='ROW_VERIFIED' and source is null then dispriority_rank:='NATIVE_SOURCE_MISSING'; end if;
-    if dispriority_rank='ROW_VERIFIED' then
+    if disposition='ROW_VERIFIED' and item.filled_after_fence then disposition:='FIELD_ALREADY_FILLED'; end if;
+    if disposition='ROW_VERIFIED' and source is null then disposition:='NATIVE_SOURCE_MISSING'; end if;
+    if disposition='ROW_VERIFIED' then
       begin
         insert into catalogue.course_intakes(course_id,intake_year,intake_label,start_date,campus_id,status,
           source_id,evidence_id,confidence,source_intake_key)
@@ -300,7 +300,7 @@ begin
         on conflict (course_id,source_id,source_intake_key) where source_id is not null and source_intake_key is not null
           do nothing returning id into row_id;
         if row_id is null then
-          dispriority_rank:='NATIVE_FENCE_OR_DUPLICATE';
+          disposition:='NATIVE_FENCE_OR_DUPLICATE';
         else
           intended:=jsonb_build_object('course_id',item.course_id,'intake_year',p_year,'intake_label',item.intake_label,
             'start_date',item.start_date,'campus_id',item.campus_id,'status','active','source_id',source,'evidence_id',item.evidence_id);
@@ -313,15 +313,15 @@ begin
             from pipeline.evidence_artifacts e where e.id=item.evidence_id and e.content_hash=item.sha256
             returning id into strict event_id;
           admitted_courses:=array_append(admitted_courses,item.course_id);
-          dispriority_rank:='ADMITTED';
+          disposition:='ADMITTED';
         end if;
       exception when integrity_constraint_violation or no_data_found then
         event_id:=null;
-        dispriority_rank:='NATIVE_ROW_REFUSED';
+        disposition:='NATIVE_ROW_REFUSED';
       end;
     end if;
-    insert into pipeline.d74_row_dispriority_ranks values(batch,item.evidence_id,item.row_number,item.course_id,
-      item.quote,item.sha256,dispriority_rank,event_id,item.reason='ROW_VERIFIED');
+    insert into pipeline.d74_row_dispositions values(batch,item.evidence_id,item.row_number,item.course_id,
+      item.quote,item.sha256,disposition,event_id,item.reason='ROW_VERIFIED');
   end loop;
   if fenced is not null then perform security.mdg_governed_end_v1(fenced,'d74_intakes'); end if;
   if cardinality(admitted_courses)>0 then
@@ -365,7 +365,7 @@ create table pipeline.d74_intake_job_completion (
   primary key(provider_id,job_id,reporting_year)
 );
 comment on table pipeline.d74_intake_priority is 'Stores the authorised starting order for the nineteen university intake backfills.';
-comment on table pipeline.d74_intake_job_completion is 'Records retained reader jobs whose rows have all received a D74 dispriority_rank in the reporting year.';
+comment on table pipeline.d74_intake_job_completion is 'Records retained reader jobs whose rows have all received a D74 disposition in the reporting year.';
 alter table pipeline.d74_intake_priority enable row level security;
 alter table pipeline.d74_intake_job_completion enable row level security;
 revoke all on pipeline.d74_intake_priority,pipeline.d74_intake_job_completion from public,anon,authenticated,service_role;
