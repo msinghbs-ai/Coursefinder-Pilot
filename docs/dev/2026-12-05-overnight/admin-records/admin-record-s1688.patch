@@ -1,0 +1,92 @@
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index cb0653f9..40539533 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8470,3 +8470,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Fee schedule source audit given to LINK (COORD-254).
+ 
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
++
++6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index 2816072c..213a7afb 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -180,3 +180,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 6 December 2026, S3-BUILD. Pilot #2009, s1686. The hourly rollup registers evidenced gaps for E3b. The deterministic URL-pattern candidate accepts a plan-gate failure only when every missing linked course falls outside the pattern. It reads the current mapping and owned bound links, then tests the entire observed delta. The approval, draft qualification and D56 adoption workflow is still in BUILD. Migration rehearsal 47602919388 passed (7f9f40a1) and behavioural cases in 47603001250 passed. Thirty-three local guards passed. COORD owns the admin-first merge after s1685.
+ 
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
++
++6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 22306b98..d4d9ced1 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1846,3 +1846,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 6 December 2026, S3-BUILD. Pilot #2009, s1686. The hourly rollup registers evidenced gaps for E3b. The deterministic URL-pattern candidate accepts a plan-gate failure only when every missing linked course falls outside the pattern. It reads the current mapping and owned bound links, then tests the entire observed delta. The approval, draft qualification and D56 adoption workflow is still in BUILD. Migration rehearsal 47602919388 passed (7f9f40a1) and behavioural cases in 47603001250 passed. Thirty-three local guards passed. COORD owns the admin-first merge after s1685.
+ 
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
++
++6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 6b46f856..48009084 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -1,15 +1,15 @@
+-Status from the local run started 06/12/2026, 4:13:08 pm: 19 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
++Status from the local run started 06/12/2026, 5:04:06 pm: 25 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
+ 
+ Generated by `node scripts/test-register.mjs` on 6 Dec 2026.
+ 
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1381 | 6044 | 6039 | 5 |
++| Regression guards (one decision or change each) | 1381 | 6041 | 6036 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1437** | **6212** | **6077** | **135** |
++| **Total** | **1437** | **6209** | **6074** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6077 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6074 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -803,6 +803,7 @@ Local suite (`--grep-invert @deployed`): 6077 tests, one run each (desktop; phon
+ | cf-247-s1685-module-canary-contract | regression | CF-247 s1685 (D62 E3) weekly golden reads use owned, checksummed evidence and isolate drift to one university and module. Recipes remain drafts until qualified. | 2 / 0 | desktop | no | 404a3b96 2026-12-06 | passing |
+ | cf-247-s1686-engine-gap-register-contract | regression | CF-247 s1686 (D63, COORD-238) a repeating URL-pattern gap counts only linked courses, stays scoped and cannot activate a mapping. | 2 / 0 | desktop | no | a9755aae 2026-12-06 | passing |
+ | cf-247-s1687-pilot-gateway-contract | regression | CF-247 s1687 (D63) the single pinned pilot model has a fenced input, a bounded bill and one irreversible reservation per planning request. | 4 / 1 | desktop | no | 0a3cafb4 2026-12-06 | passing |
++| cf-247-s1688-english-band-comparison-contract | regression | CF-247 s1688 (C80 and E4) qualification binds each observation to the complete reviewed cohort, current mapping and reader build. D56 remains the activation path. | 2 / 0 | desktop | no | b35d7ff4 2026-12-06 | passing |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 57f40cd2..626915e0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2654,3 +2654,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Fee schedule source audit given to LINK (COORD-254).
+ 
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
++
++6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 57f40cd2..626915e0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2654,3 +2654,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Fee schedule source audit given to LINK (COORD-254).
+ 
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
++
++6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 57f40cd2..626915e0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2654,3 +2654,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Fee schedule source audit given to LINK (COORD-254).
+ 
+ 6 Dec 2026, S3-BUILD, s1687, Pilot #2010. D63 adds a capped, pinned plan through the private gateway, a deterministic zero-cost URL-pattern plan, signed Platform Admin review and a stored-evidence sandbox. Adoption checks D56. Exact rollback 47611935136 passed at bb2b5ece with migration MD5 prefix 76d31126. Behavioural rollback 47611940372 passed (de8b7144). After the s553 guard identified a registry read in the first candidate, the gateway took exclusive ownership of the runtime prompt and the registry retained one versioned audit copy. The revised s553, s1687, UI and SOP checks passed (19 tests). Platform Admin SOP 2.84 and the UI map record the review step. Verify the callback, private model gateway and dedicated planning bridge on deployment.
++
++6 December 2026, S3-BUILD. Pilot #2011, s1688. English qualification now compares each admitted course/test receipt with a fresh read on the reviewed mapping and build. The service calls svc_module_compare_submit_v1 with module english, then uni_adapter_mapping_qualify_v2 with baseline english on the completed job. D56 verifies the current cohort and thresholds before activation. Unproved or mixed-test passages remain held. The exact rollback 47615969134 (4fe6f007) and behavioural rollback 47615975817 (0f3b77ed) passed at e65086dc. Twenty-five local guards passed. COORD records and merges s1687 before s1688. Entry and scholarships follow the D66 sequencing in COORD-252.
