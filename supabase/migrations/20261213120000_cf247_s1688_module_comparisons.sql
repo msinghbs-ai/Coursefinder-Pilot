@@ -46,7 +46,7 @@ begin
     compared:=required||array['country_id','min_grade','min_value','grade_scale','min_entry_score','min_entry_score_basis','benchmark_band'];
   elsif kind='matrix_compare' then
     required:=array['country_code','qualification_name','curriculum_heading'];
-    compared:=required||array['matrix_kind','benchmark_band','course_id','level_label','min_grade','min_value','grade_scale','conditions','audience','edition','intake_year','routes','aer_level'];
+    compared:=required||array['matrix_kind','benchmark_band','course_id','course_label','level_label','min_grade','min_value','grade_scale','conditions','audience','edition','intake_year','routes','aer_level'];
     if (coalesce(e->>'min_grade',e->>'min_value') is null and coalesce(e->'routes','[]')='[]'::jsonb) or
        (coalesce(o->>'min_grade',o->>'min_value') is null and coalesce(o->'routes','[]')='[]'::jsonb) then return jsonb_build_object('verdict','missing_entry_threshold'); end if;
   elsif kind='component_compare' then
@@ -306,7 +306,13 @@ begin
       heading:=c.expected->>'curriculum_heading';
       if item->>'curriculum_heading' is distinct from heading and
          (item->>'qualification_name' is distinct from heading or not security.engine_entry_column_v1(item->>'quote',heading,item->>'min_grade')) then continue; end if;
-      choices:=choices||jsonb_build_array(item||jsonb_build_object('curriculum_heading',heading,'edition',coalesce(item->'edition',o#>'{result,edition}'),'intake_year',coalesce(item->'intake_year',o#>'{result,intake_year}')));
+      -- Mirror the existing svc_entry_matrix_record projection from reader cells into catalogue columns.
+      obs:=jsonb_build_object('matrix_kind',case when nullif(btrim(item->>'course_name'),'') is not null then 'course_minimum'
+          when item->>'grade_scale'='rank' then 'rank_band' when nullif(btrim(item->>'benchmark_band'),'') is not null then 'band_ladder' else 'provider_minimum' end,
+        'audience','international','course_label',nullif(btrim(item->>'course_name'),''),'level_label',nullif(btrim(item->>'study_level'),''),
+        'grade_scale',coalesce(nullif(item->>'grade_scale',''),'none'),'conditions',coalesce(item->'conditions','{}'),
+        'edition',o#>'{result,edition}','intake_year',o#>'{result,intake_year}','curriculum_heading',heading);
+      choices:=choices||jsonb_build_array(item||obs);
     end loop;
   elsif c.module='scholarships' then
     if route<>'page_text_v1' or lower(o->>'title') is distinct from lower(c.expected->>'award_name') then return null; end if;
