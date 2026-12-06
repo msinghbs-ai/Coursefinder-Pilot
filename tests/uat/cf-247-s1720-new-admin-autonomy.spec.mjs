@@ -109,30 +109,44 @@ test('each live screen uses its own read and missing Onboarding has a plain stat
   }
 })
 
-test('University funnel filters the signed D74 results and displays holds separately', async ({ page }) => {
-  await signIn(page, 6, { ...reads, admin_brain_overview_v1: { ...sampleOver, d74_funnel: [
-    { provider_id: '00000000-0000-0000-0000-000000000021', provider: 'Example University', field: 'intakes',
-      pages_stored: 12, pages_read: 10, rows_ok: 4, admitted: 3, already_filled: 2, d57_valid: 1,
-      held_by_reason: { OFFICIAL_COURSE_BINDING_MISSING: 6 } },
-    { provider_id: '00000000-0000-0000-0000-000000000022', provider: 'Second University', field: 'english',
-      pages_stored: 2, pages_read: 2, rows_ok: 0, admitted: 0, already_filled: 1, d57_valid: 0, held_by_reason: {} },
+test('University funnel lists the priority universities in rank order, keeps no results distinct from zero and shows refused runs by reason', async ({ page }) => {
+  const calls = await signIn(page, 6, { ...reads, admin_university_funnel_v1: { reporting_year: 2027, universities: [
+    { provider_id: '00000000-0000-0000-0000-000000000021', provider: 'Example University', in_cohort: true, priority_rank: 1, has_results: true,
+      fields: [{ field: 'intakes', pages_stored: 12, pages_read: 10, rows_ok: 4, admitted: 3, already_filled: 2, d57_valid: 1,
+        held_by_reason: { OFFICIAL_COURSE_BINDING_MISSING: 6 } }],
+      runs_by_state: { done: 2, refused: 3 },
+      refused: { total: 3, by_reason: [{ stage: 'read', reason: 'Changed module has no active D56 mapping', runs: 3, last_at: '2026-12-06T16:34:00Z' }] } },
+    { provider_id: '00000000-0000-0000-0000-000000000023', provider: 'Quiet University', in_cohort: true, priority_rank: 2, has_results: false,
+      fields: [], runs_by_state: {}, refused: { total: 0, by_reason: [] } },
+    { provider_id: '00000000-0000-0000-0000-000000000022', provider: 'Second University', in_cohort: false, priority_rank: null, has_results: true,
+      fields: [{ field: 'english', pages_stored: 2, pages_read: 2, rows_ok: 0, admitted: 0, already_filled: 1, d57_valid: 0, held_by_reason: {} }],
+      runs_by_state: {}, refused: { total: 0, by_reason: [] } },
   ] } })
   await page.goto(`${base}/#/university-funnel`)
   await expect(page.getByRole('heading', { name: 'University funnel' })).toBeVisible()
-  const results = page.getByRole('region', { name: 'D74 results' })
-  const intake = results.getByRole('row', { name: /Example University/ })
-  await expect(intake.getByRole('cell')).toHaveText([
-    'Example University', 'Intakes', '12', '10', '4', '3', '2', '1', 'Official course binding missing · 6',
+  await expect(page.getByText('Reporting year 2027.', { exact: false })).toBeVisible()
+  const priority = page.getByRole('region', { name: 'Priority universities' })
+  await expect(priority.getByRole('heading', { level: 3 })).toHaveText(['1. Example University', '2. Quiet University'])
+  const example = priority.getByRole('region', { name: '1. Example University' })
+  await expect(example.getByRole('row', { name: /Intakes/ }).getByRole('cell')).toHaveText([
+    'Intakes', '12', '10', '4', '3', '2', '1', 'Official course binding missing · 6',
   ])
-  await expect(results.getByText('Refused runs by reason are not available yet.')).toBeVisible()
-  const search = results.getByRole('searchbox', { name: 'Find a university' })
+  await expect(example.getByText('Refused runs: 3')).toBeVisible()
+  await expect(example.getByRole('row', { name: /Changed module/ }).getByRole('cell').nth(0)).toHaveText('Read')
+  await expect(example.getByRole('row', { name: /Changed module/ }).getByRole('cell').nth(2)).toHaveText('3')
+  const quiet = priority.getByRole('region', { name: '2. Quiet University' })
+  await expect(quiet.getByText('No D74 results yet for this reporting year.')).toBeVisible()
+  await expect(quiet.getByText('Refused runs: 0')).toBeVisible()
+  const others = page.getByRole('region', { name: 'Other universities' })
+  await expect(others.getByRole('row', { name: /English/ }).getByRole('cell')).toHaveText([
+    'English', '2', '2', '0', '0', '1', '0', 'None recorded',
+  ])
+  const search = page.getByRole('searchbox', { name: 'Find a university' })
   await search.fill('second')
-  await expect(intake).toHaveCount(0)
-  await expect(results.getByRole('row', { name: /Second University/ }).getByRole('cell')).toHaveText([
-    'Second University', 'English', '2', '2', '0', '0', '1', '0', 'None recorded',
-  ])
-  await search.fill('unknown university')
-  await expect(results.getByText('No university matches.')).toBeVisible()
+  await expect(priority.getByText('No priority university matches.')).toBeVisible()
+  await expect(others.getByRole('heading', { name: 'Second University' })).toBeVisible()
+  expect(calls).toContain('admin_university_funnel_v1')
+  expect(calls).not.toContain('admin_brain_overview_v1')
 })
 
 test('Playbooks refreshes the steps and the weekly review together', async ({ page }) => {

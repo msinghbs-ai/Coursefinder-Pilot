@@ -56,7 +56,7 @@ test('design v1.1: the catalogue, the control plane, the Portal and access are r
   // the catalogue as the current Admin has it (src/nav-map.js SECTIONS 'Catalogue')
   expect(labels('Catalogue')).toEqual(['Courses', 'Providers', 'Provider contacts', 'Scholarships', 'Entry requirements', 'Rankings & statistics', 'Destination data', 'Reference data'])
   expect(SCREENS.find(s => s.id === 'university-funnel')).toMatchObject({
-    section: 'Autonomy', path: '/university-funnel', minRank: 6, reads: ['admin_brain_overview_v1'],
+    section: 'Autonomy', path: '/university-funnel', minRank: 6, reads: ['admin_university_funnel_v1'],
   })
   expect(labels('Portal')).toEqual(['Portal settings & branding', 'Branches & teams'])
   expect(labels('Access')).toEqual(['Users & roles', 'Sign-in & email'])
