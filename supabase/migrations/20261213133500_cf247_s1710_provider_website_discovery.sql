@@ -139,9 +139,46 @@ insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,v
  ('pipeline','website.registry_response_bytes','Maximum registry response size','Hold oversized website registry responses before retaining or parsing them.','number','4194304',1024,16777216,'bytes',9108,'Website discovery','coverage-sweep','D67 bounded official register evidence'),
  ('pipeline','website.max_candidates','Maximum website candidates','Maximum candidates considered in a registry or search pass.','number','5',1,50,'candidates',9109,'Website discovery','coverage-sweep','D67 bounded candidate set'),
  ('pipeline','website.registry_timeout_ms','Registry request timeout','Time allowed for an official registry JSON request.','number','15000',1000,60000,'ms',9109,'Website discovery','coverage-sweep','D67 bounded official register evidence');
+-- National-register field mappings are configuration shared by all countries.
+create table pipeline.website_register_sources (
+ scheme text primary key, archive_name text not null, code_column text not null, website_column text not null
+);
+alter table pipeline.website_register_sources enable row level security;
+revoke all on pipeline.website_register_sources from public,anon,authenticated,service_role;
+insert into pipeline.website_register_sources values('cricos','CRICOS Institutions.csv','CRICOS Provider Code','Website');
+
+create function security.website_register_files_v1(p_provider uuid) returns jsonb language sql stable set search_path='' as $fn$
+ select coalesce(jsonb_agg(jsonb_build_object('scheme',m.scheme,'code',r.registration_code,
+   'code_column',m.code_column,'website_column',m.website_column,'id',e.id,'path',e.storage_path,'sha',e.content_hash)
+   order by m.scheme,r.registration_code),'[]')
+ from catalogue.provider_registrations r join pipeline.website_register_sources m on m.scheme=r.registration_scheme
+ cross join lateral (select f.id,f.storage_path,f.content_hash from pipeline.evidence_artifacts f where f.source_id=r.source_id
+   and f.evidence_type='regulatory_snapshot' and f.mime_type='text/csv' and f.metadata->>'archive_name'=m.archive_name
+   and f.storage_path is not null and f.content_hash ~ '^[0-9a-f]{64}$' order by f.captured_at desc nulls last,f.id limit 1) e
+ where r.provider_id=p_provider and r.registration_code is not null and coalesce(r.status,'active')='active'
+   and (r.valid_to is null or r.valid_to>=current_date);
+$fn$;
+revoke all on function security.website_register_files_v1(uuid) from public,anon,authenticated,service_role;
+
+create function public.svc_website_register_host_v1(p_attempt uuid,p_ticket uuid,p_evidence uuid,p_scheme text,p_code text,p_url text)
+returns boolean language plpgsql security definer set search_path='' as $fn$
+declare a pipeline.website_discovery_attempts; h text;
+begin
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' and registry_ticket=p_ticket and registry_due>now() for update;
+ if not exists(select from jsonb_array_elements(security.website_register_files_v1(a.provider_id)) f
+   where f->>'id'=p_evidence::text and f->>'scheme'=p_scheme and f->>'code'=p_code) then raise exception 'Register proof is outside this provider'; end if;
+ if p_url is null or p_url !~ '^https://[A-Za-z0-9.-]+(/|$)' or security.third_party_host_v1(p_url) then return false; end if;
+ h:=security.site_host_v1(p_url);
+ insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+ values(a.id,h,'register_host','register:'||p_scheme,p_evidence,jsonb_build_object('code',p_code,'scheme',p_scheme,'url',p_url)) on conflict do nothing;
+ return true;
+end $fn$;
+revoke all on function public.svc_website_register_host_v1(uuid,uuid,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.svc_website_register_host_v1(uuid,uuid,uuid,text,text,text) to service_role;
+
 create function public.svc_website_registry_input_v1(p_attempt uuid,p_ticket uuid) returns jsonb language sql stable security definer set search_path='' as $fn$
  select jsonb_build_object('provider_id',p.id,'name',p.canonical_name,'country',c.iso_alpha2,
-   'max_candidates',security.pipeline_num_v1('website.max_candidates',5),'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000))
+   'register_files',security.website_register_files_v1(p.id),'max_candidates',security.pipeline_num_v1('website.max_candidates',5),'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000))
  from pipeline.website_discovery_attempts a join catalogue.providers p on p.id=a.provider_id
  join ref.countries c on c.id=p.country_id where a.id=p_attempt and a.state='collecting' and a.registry_ticket=p_ticket and a.registry_due>now() and nullif(btrim(p.website),'') is null;
 $fn$;

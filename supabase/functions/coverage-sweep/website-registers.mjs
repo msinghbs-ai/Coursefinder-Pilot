@@ -1,3 +1,4 @@
+import { normaliseCricosProviderWebsite } from '../_shared/cf247-cricos-provider-website.mjs'
 // D67. These readers return candidates and the exact registry responses for the evidence store.
 // The database evaluates corroboration across authorities and decides whether to adopt a website.
 function websiteUrl(value) {
@@ -81,4 +82,19 @@ export async function searchWikidataNames(name, limit, read) {
   const result = JSON.parse(response)
   if (!Array.isArray(result.search)) throw new Error('Missing Wikidata search results')
   return { url: endpoint.href, response, ids: [...new Set(result.search.map(item => item.id).filter(id => /^Q[1-9]\d*$/.test(id)))].slice(0, limit) }
+}
+
+
+export function nationalRegisterWebsites(csv, file, scanRows) {
+  const urls = new Set()
+  scanRows(csv, get => {
+    if (get(file.code_column).trim().toUpperCase() !== file.code.toUpperCase()) return
+    const value = normaliseCricosProviderWebsite(get(file.website_column))
+    if (!value) return
+    const url = new URL(value)
+    url.protocol = 'https:'
+    const address = websiteUrl(url.href)
+    if (address) urls.add(address)
+  })
+  return [...urls]
 }

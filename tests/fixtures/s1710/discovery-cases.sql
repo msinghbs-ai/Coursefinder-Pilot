@@ -92,3 +92,20 @@ begin
  if not exists(select from pipeline.website_discovery_signals where attempt_id=attempt and host=candidate_host and signal='course_proof' and evidence_id=proof) then raise exception 'Exact governed course evidence missing'; end if;
  if exists(select from pipeline.website_discovery_signals where attempt_id=attempt and detail->>'basis' not in ('exact_title','cricos_code','nzqa_code')) then raise exception 'Weak reader identity supplied hard proof'; end if;
 end $course$;
+
+do $national$
+declare p uuid; a uuid; ticket uuid:=gen_random_uuid(); f jsonb;
+begin
+ select r.provider_id into strict p from catalogue.provider_registrations r
+ where r.registration_scheme='cricos' and r.status='active' and jsonb_array_length(security.website_register_files_v1(r.provider_id))>0
+ and not exists(select from pipeline.website_discovery_attempts d where d.provider_id=r.provider_id) limit 1;
+ f:=security.website_register_files_v1(p)->0;
+ insert into pipeline.website_discovery_attempts(provider_id,rule_version,registry_ticket,registry_due)
+ values(p,1,ticket,now()+interval '1 minute') returning id into a;
+ begin
+   perform public.svc_website_register_host_v1(a,ticket,(f->>'id')::uuid,f->>'scheme','wrong-code','https://example.edu.au/');
+   raise exception 'Wrong provider register identity accepted';
+ exception when others then if sqlerrm<>'Register proof is outside this provider' then raise; end if; end;
+ if not public.svc_website_register_host_v1(a,ticket,(f->>'id')::uuid,f->>'scheme',f->>'code','https://example.edu.au/') then raise exception 'Exact register binding absent'; end if;
+ if not exists(select from pipeline.website_discovery_signals where attempt_id=a and evidence_id=(f->>'id')::uuid and signal='register_host' and authority='register:cricos') then raise exception 'Register provenance missing'; end if;
+end $national$;

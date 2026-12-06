@@ -1,3 +1,5 @@
+import { scanRows } from "../_shared/cf247-register-zip.ts";
+import { nationalRegisterWebsites } from "./website-registers.mjs";
 import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -647,6 +649,15 @@ async function handle(req: Request): Promise<Response> {
         return await rpc("svc_website_registry_evidence_v1", { p_attempt: attempt, p_ticket: ticket, p_authority: authority, p_url: url,
           p_sha: sha, p_bytes: bytes.length, p_candidates: candidates });
       };
+      for (const file of provider.register_files) {
+        const { data, error } = await c.storage.from("evidence").download(file.path);
+        if (error || !data || data.size > provider.max_bytes) throw Error("Stored national register missing or exceeds its size limit");
+        const bytes = new Uint8Array(await data.arrayBuffer());
+        if ((await sha256(bytes)) !== file.sha) throw Error("National register evidence hash differs");
+        const addresses = nationalRegisterWebsites(new TextDecoder().decode(bytes), file, scanRows);
+        for (const address of addresses) await rpc("svc_website_register_host_v1", { p_attempt: attempt, p_ticket: ticket,
+          p_evidence: file.id, p_scheme: file.scheme, p_code: file.code, p_url: address });
+      }
       const ror = await readRorAffiliation(provider.name, provider.country, read);
       const evidence = [await store("ror", ror.url, ror.response, ror.candidates)];
       const candidate = ror.candidates[0];

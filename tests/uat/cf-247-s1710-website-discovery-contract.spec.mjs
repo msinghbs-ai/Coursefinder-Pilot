@@ -63,3 +63,12 @@ test('only the matching labelled identifier on an owned HTTPS page provides hard
   expect(websiteCheckProof({ ...input, title: 'Just a moment...' })).toBeNull()
   expect(websiteCheckProof({ ...input, title: 'Example Collegeville' }).name).toBe(false)
 })
+
+test('a national register website must come from the configured field on the exact provider row', async () => {
+  const { nationalRegisterWebsites } = await import('../../supabase/functions/coverage-sweep/website-registers.mjs')
+  const rows = [{ Id: '004A', Website: 'college.edu.au' }, { Id: '004A', Website: 'http://college.edu.au/' },
+    { Id: '004AB', Website: 'other.edu.au' }, { Id: '004A', Website: 'missing://host.invalid' }]
+  const scan = (_, visit) => rows.forEach(row => visit(key => row[key]))
+  expect(nationalRegisterWebsites('', { code: '004A', code_column: 'Id', website_column: 'Website' }, scan))
+    .toEqual(['https://college.edu.au/'])
+})
