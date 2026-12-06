@@ -484,6 +484,86 @@ begin
   execute replace(a,'security.english_comparison_cohort_v1(p_provider)','security.reviewed_module_cohort_v1(p_provider,p_module)');
 end $integrate$;
 
+-- COORD-274. Only the nonce-authorised fee reader supplies the complete parsed schedule.
+create function security.fee_schedule_source_register_v1(p_schedule text,p_config jsonb,p_evidence uuid,p_sha256 text,p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare
+ reg pipeline.fee_schedule_registrations; provider catalogue.providers; artifact pipeline.evidence_artifacts;
+ src pipeline.sources; qual pipeline.course_fact_source_qualifications; system_id uuid; preview jsonb;
+ threshold numeric:=greatest(0.95,security.pipeline_num_v1('mapping.activate_min_agree',0.95));
+begin
+ select * into strict reg from pipeline.fee_schedule_registrations where schedule_key=p_schedule for share;
+ if reg.state<>'active' or reg.capture_only or (public.svc_fee_schedule_registrations_v1()->p_schedule) is distinct from p_config
+    or reg.basis not in ('annual','indicative_annual') or (reg.fee_period<>'year' and coalesce(reg.periods_per_year,0)<=0) then
+   raise exception 'Registration is held, changed or lacks an annual conversion'; end if;
+ select distinct p.* into strict provider from catalogue.providers p join catalogue.provider_registrations r on r.provider_id=p.id
+ join ref.countries c on c.id=p.country_id where c.iso_alpha2='AU' and lower(r.registration_scheme)='cricos'
+   and upper(btrim(r.registration_code))=upper(btrim(reg.provider_cricos));
+ select * into strict artifact from pipeline.evidence_artifacts e where e.id=p_evidence and e.storage_path is not null
+   and e.content_hash=p_sha256 and p_sha256 ~ '^[0-9a-f]{64}$' and e.source_url=reg.url
+   and (e.entity_id=provider.id or e.metadata->>'provider_id'=provider.id::text);
+ if security.provider_page_host_v1(provider.id,reg.url) is distinct from 'own' then raise exception 'Schedule host is not provider-owned'; end if;
+ if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) not between 1 and 3000 then raise exception 'Empty or invalid schedule'; end if;
+ if exists(select from jsonb_to_recordset(p_rows) x(course_cricos text,amount numeric) where x.course_cricos is null or x.amount is null
+    or not(x.amount>0 and x.amount<'Infinity'::numeric) or (cardinality(reg.codes)>0 and not(x.course_cricos=any(reg.codes)))) then raise exception 'Unusable or outside-scope fee'; end if;
+ with codes as (select upper(btrim(x.course_cricos)) code,min(x.amount) amount from jsonb_to_recordset(p_rows) x(course_cricos text,amount numeric)
+    group by upper(btrim(x.course_cricos)) having count(*)=1),
+ bound as (select b.code,b.amount,(array_agg(distinct c.id))[1] course from codes b join catalogue.course_registrations cr
+    on lower(cr.scheme)='cricos' and upper(btrim(cr.registration_code))=b.code join catalogue.courses c on c.id=cr.course_id
+    where c.provider_id=provider.id and c.lifecycle_status='active' group by b.code,b.amount having count(distinct c.id)=1),
+ matches as (select b.code,bool_and(coalesce(f.currency_code='AUD' and f.amount>0 and (
+    (f.basis in ('annual','indicative_annual','current indicative annual international tuition') and f.amount=b.amount)
+    or (f.basis in ('total','total_indicative') and y.years>0 and y.years<1 and
+       (f.amount=b.amount or abs(f.amount-b.amount*y.years)<=1))),false)) agreed
+    from bound b join catalogue.courses c on c.id=b.course
+    cross join lateral (select case lower(c.duration_unit) when 'weeks' then c.duration_value/52.0 when 'months' then c.duration_value/12.0
+       when 'semesters' then c.duration_value/2.0 when 'years' then c.duration_value end years) y
+    join catalogue.course_fees f on f.course_id=b.course and f.fee_type='provider_current_tuition' and f.fee_year=reg.fee_year
+       and f.audience='international' and coalesce(f.status,'active')='active' group by b.code)
+ select jsonb_build_object('rows',jsonb_array_length(p_rows),'bound',(select count(*) from bound),'compared',count(*),
+    'agreed',count(*) filter(where agreed),'agreement',(count(*) filter(where agreed))::numeric/nullif(count(*),0),'minimum',threshold)
+ into preview from matches;
+ if (preview->>'compared')::int=0 or (preview->>'agreement')::numeric<threshold then
+   return jsonb_build_object('registered',false,'reason','insufficient same-year fee agreement','preview',preview); end if;
+ perform pg_advisory_xact_lock(hashtextextended(provider.id::text||':'||reg.url,0));
+
+ begin
+   select s.* into strict src from pipeline.sources s where s.source_type='provider_fee_schedule' and s.provider_id=provider.id and s.url=reg.url for update;
+ exception when no_data_found then
+   select distinct s.system_id into strict system_id from pipeline.sources s where s.source_type='provider_fee_schedule' and s.metadata->>'decision'='Decision 162' and s.system_id is not null;
+   insert into pipeline.sources(source_type,system_id,provider_id,country_id,url,label,trust_rank,status,metadata)
+   values('provider_fee_schedule',system_id,provider.id,provider.country_id,reg.url,reg.label,95,'active',jsonb_build_object(
+     'provider_cricos',reg.provider_cricos,'schedule_key',reg.schedule_key,'scope_codes',reg.codes,'decision','Decision 162',
+     'facts',jsonb_build_array('international_fee'),'course_identity','exact CRICOS course code within the provider'))
+   returning * into src;
+ end;
+ if src.status<>'active' then raise exception 'Recorded source is held'; end if;
+ begin
+   select q.* into strict qual from pipeline.course_fact_source_qualifications q where q.source_id=src.id for update;
+   if qual.qualification_status<>'qualified' or not('international_fee'=any(qual.admitted_domains)) or qual.provider_cricos is distinct from reg.provider_cricos then
+     raise exception 'Existing source qualification requires review'; end if;
+   return jsonb_build_object('registered',true,'existing',true,'source_id',src.id,'qualification_id',qual.id,'preview',preview);
+ exception when no_data_found then
+   insert into pipeline.course_fact_source_qualifications(country_id,source_id,source_key,authority_name,source_class,provider_cricos,
+     mapping_strategy,evidence_strategy,qualification_status,admitted_domains,notes,metadata)
+   values(provider.country_id,src.id,'fee_schedule_'||src.id,provider.canonical_name,'provider_first_party',reg.provider_cricos,
+     'Exact CRICOS course code within the provider','Retained schedule bytes and same-year basis-aware fee preview','qualified',
+     array['international_fee'],'Decision 162, C77 basis-aware registration',jsonb_build_object('gate','Decision-162-fee-schedule','identity_authority',false,
+     'apply_admitted',true,'search_admitted',false,'scope_codes',reg.codes,'schedule_key',p_schedule,'evidence_id',artifact.id,'sha256',p_sha256,'preview',preview))
+   returning * into qual;
+ end;
+ insert into pipeline.admin_control_events(area,action,target,detail) values('sources','fee_schedule_source_register','pipeline.sources:'||src.id,
+   jsonb_build_object('schedule',p_schedule,'evidence_id',artifact.id,'sha256',p_sha256,'qualification_id',qual.id,'preview',preview));
+ return jsonb_build_object('registered',true,'existing',false,'source_id',src.id,'qualification_id',qual.id,'preview',preview);
+end $fn$;
+revoke all on function security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb) from public,anon,authenticated,service_role;
+create function public.svc_fee_schedule_source_register_v1(p_schedule text,p_config jsonb,p_evidence uuid,p_sha256 text,p_rows jsonb)
+returns jsonb language sql security definer set search_path='' as $fn$
+ select security.fee_schedule_source_register_v1(p_schedule,p_config,p_evidence,p_sha256,p_rows);
+$fn$;
+revoke all on function public.svc_fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.svc_fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb) to service_role;
+
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1711','20261213122000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
@@ -498,4 +578,5 @@ select 's1711','20261213122000',jsonb_object_agg(f,md5(pg_get_functiondef(f::reg
  'public.svc_entry_matrix_compare_case_v1(uuid)',
  'security.engine_entry_passage_v1(jsonb,text,text)',
  'public.svc_module_compare_case_v1(uuid,text,uuid,bigint,jsonb)',
- 'security.module_comparison_prepare_v1(uuid,text)','security.reviewed_module_cohort_v1(uuid,text)']) f;
+ 'security.module_comparison_prepare_v1(uuid,text)','security.reviewed_module_cohort_v1(uuid,text)',
+ 'security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)','public.svc_fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)']) f;

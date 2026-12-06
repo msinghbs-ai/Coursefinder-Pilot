@@ -76,3 +76,21 @@ begin
   raw:=jsonb_set(raw,'{result,rows,0,min_grade}','"neighbouring grade"');
   if security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1') is not null then raise exception 'Misaligned table value accepted'; end if;
 end $matrix$;
+
+-- The retained Melbourne schedule and same-year 26-week course exercise C77. The temporary registration is rolled back.
+do $fees$
+declare config jsonb; artifact pipeline.evidence_artifacts; receipt jsonb; rows jsonb; existing_source uuid;
+begin
+ select * into strict artifact from pipeline.evidence_artifacts where id='22e73be3-6b61-4179-8445-8aa508294004';
+ select id into strict existing_source from pipeline.sources where provider_id=artifact.entity_id and url=artifact.source_url and source_type='provider_fee_schedule';
+ insert into pipeline.fee_schedule_registrations(schedule_key,provider_cricos,url,fee_year,basis,label,reason)
+ values('s1711_fee_rehearsal','00116K',artifact.source_url,2027,'annual','C77 retained schedule','Rolled-back rehearsal');
+ config:=public.svc_fee_schedule_registrations_v1()->'s1711_fee_rehearsal';
+ rows:='[{"course_cricos":"031944F","amount":50560}]';
+ receipt:=security.fee_schedule_source_register_v1('s1711_fee_rehearsal',config,artifact.id,artifact.content_hash,rows);
+ if not(receipt @> '{"registered":true,"existing":true,"preview":{"compared":1,"agreed":1}}') or (receipt->>'source_id')::uuid<>existing_source then raise exception 'Failed C77 or duplicated the source: %',receipt; end if;
+ receipt:=security.fee_schedule_source_register_v1('s1711_fee_rehearsal',config,artifact.id,artifact.content_hash,jsonb_set(rows,'{0,amount}','80000'));
+ if not(receipt @> '{"registered":false,"preview":{"compared":1,"agreed":0}}') then raise exception 'Incorrect same-year total passed: %',receipt; end if;
+ receipt:=security.fee_schedule_source_register_v1('s1711_fee_rehearsal',config,artifact.id,artifact.content_hash,rows||rows);
+ if not(receipt @> '{"registered":false,"preview":{"compared":0}}') then raise exception 'Repeated code counted as independent agreement: %',receipt; end if;
+end $fees$;

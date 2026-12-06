@@ -9,7 +9,7 @@ on:
         description: "Registered schedule key (for example une_2027, tafeqld_he_2027)"
         required: true
       mode:
-        description: "dry_run or apply"
+        description: "dry_run, apply or register_source"
         required: true
         default: dry_run
       codes:
@@ -17,7 +17,7 @@ on:
         required: false
         default: ""
       storage_path:
-        description: "Optional (s1608): a stored capture of the schedule (evidence storage path), read only when the site refuses the direct read"
+        description: "Optional (s1608): evidence storage path, required for register_source and available as a fallback for dry_run or apply"
         required: false
         default: ""
 concurrency:

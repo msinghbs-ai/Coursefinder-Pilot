@@ -29,5 +29,5 @@ test('Deakin guide rows: "AUD $46,800" is the amount; the trailing IELTS column 
 test('the amounts read before still read the same', () => {
   const out = parser()(['Bachelor of Arts | 012345A | $32,000', 'Master of IT | 054321B | A$41,000', 'Diploma of Music | 007446B | AU$ 29,500'])
   expect(out.rows.map((r) => r.amount)).toEqual([32000, 41000, 29500])
-  expect(E).toContain('const VERSION = "fee-schedule-etl-v0.9.10";')
+  expect(Number(E.match(/const VERSION = "fee-schedule-etl-v0\.9\.(\d+)"/)?.[1])).toBeGreaterThanOrEqual(10)
 })

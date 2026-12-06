@@ -28,3 +28,12 @@ test('submission and qualification include eligible admissions outside the draft
     'from pipeline.module_comparison_admissions a where a.provider_id=p_provider and a.module=p_module'])
     expect(sql).toContain(proof)
 })
+
+test('fee registration parses retained bytes and checks the full configured scope against same-year fees', () => {
+  const worker = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
+  for (const marker of ['const rr = registerSource ? null', '(!t(body.storage_path) || body.codes !== undefined)',
+    'p_config: reg[t(body.schedule)]', 'p_sha256: capture.content_hash, p_rows: parsed.rows.map']) expect(worker).toContain(marker)
+  for (const marker of ["reg.state<>'active'", 'is distinct from p_config', "f.fee_year=reg.fee_year",
+    'greatest(0.95,', 'y.years<1', 'abs(f.amount-b.amount*y.years)<=1', 'pg_advisory_xact_lock',
+    "src.status<>'active'", "qual.qualification_status<>'qualified'"]) expect(sql).toContain(marker)
+})
