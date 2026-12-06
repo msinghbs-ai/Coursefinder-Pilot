@@ -393,6 +393,10 @@ begin
  select * into strict rule from pipeline.website_rule_versions where version=a.rule_version;
  v_decision:=security.website_signal_decision_v1(a.id,rule.weights,rule.threshold);
  if v_decision->>'outcome' is distinct from 'accept' then return false; end if;
+ v_decision:=v_decision||jsonb_build_object('deciding_signal',coalesce(v_decision#>>'{signals,hard,0}',(
+   select s.signal from pipeline.website_discovery_signals s where s.attempt_id=a.id and s.host=v_decision->>'host'
+   and rule.weights ? s.signal order by (rule.weights->>s.signal)::numeric desc,s.signal limit 1)));
+
  select jsonb_agg(jsonb_build_object('signal',s.signal,'authority',s.authority,'evidence',s.evidence_id) order by s.signal,s.authority,s.evidence_id)
  into proof from pipeline.website_discovery_signals s where s.attempt_id=a.id and s.host=v_decision->>'host';
  select 'https://'||c.host||'/' into url from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id
@@ -572,9 +576,145 @@ begin
  return jsonb_build_object('status',case when small then 'done' else 'held' end,'reason',why,'n_held',1,'no_step',true,'state',jsonb_build_object('website_hold',why));
 end $fn$;
 revoke all on function security.website_discovery_stop_v1(uuid,uuid,text,boolean) from public,anon,authenticated,service_role;
+-- A closed Sydney week of accepts is scored after a separate full week of downstream observations.
+create table pipeline.website_precision_observations (
+ attempt_id uuid primary key references pipeline.website_discovery_attempts(id), week_start date not null,
+ rule_version integer not null references pipeline.website_rule_versions(version), deciding_signal text not null,
+ verdict text not null check(verdict in ('confirmed','contradicted','ambiguous','unobserved')),
+ evidence jsonb not null, recorded_at timestamptz not null default now()
+);
+comment on table pipeline.website_precision_observations is 'Retains the independent subsequent course evidence, including unknown outcomes, used to assess each accepted website.';
+alter table pipeline.website_precision_observations enable row level security;
+revoke all on pipeline.website_precision_observations from public,anon,authenticated,service_role;
+create table pipeline.website_weekly_precision (
+ week_start date not null,rule_version integer not null references pipeline.website_rule_versions(version),signal text not null,
+ confirmed integer not null,contradicted integer not null,unresolved integer not null,
+ precision numeric generated always as (confirmed::numeric/nullif(confirmed+contradicted,0)) stored,
+ primary key(week_start,rule_version,signal)
+);
+comment on table pipeline.website_weekly_precision is 'Provides precision per deciding signal and rule version with explicit counts of confirmed, contradicted and unresolved accepts.';
+alter table pipeline.website_weekly_precision enable row level security;
+revoke all on pipeline.website_weekly_precision from public,anon,authenticated,service_role;
+create table pipeline.website_rule_adoptions (
+ id bigint generated always as identity primary key,week_start date not null,
+ base_version integer not null references pipeline.website_rule_versions(version),
+ previous_version integer not null references pipeline.website_rule_versions(version),
+ adopted_version integer not null references pipeline.website_rule_versions(version),
+ changes jsonb not null,actor text not null,adopted_at timestamptz not null default now(),
+ unique(week_start,base_version)
+);
+comment on table pipeline.website_rule_adoptions is 'Records each service-approved precision adjustment, its evidence, the configured baseline and both effective versions.';
+alter table pipeline.website_rule_adoptions enable row level security;
+revoke all on pipeline.website_rule_adoptions from public,anon,authenticated,service_role;
+
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
+values('pipeline','website.learning_min_observed','Minimum observed decisions','Minimum independently assessed accepts per signal and version before changing a weight.','number','30',1,10000,'decisions',9121,'Website discovery','security.website_rule_adopt_precision_v1','D67'),
+ ('pipeline','website.learning_target_precision','Target precision','Below this fraction, reduce the deciding soft signal by one point.','number','0.95',0,1,'ratio',9122,'Website discovery','security.website_rule_adopt_precision_v1','D67'),
+ ('pipeline','website.learning_on','Website weight learning','Allow bounded adjustments to effective weights from independent downstream observations.','number','1',0,1,'switch',9123,'Website discovery','security.website_rule_adopt_precision_v1','D67');
+
+create function security.website_baseline_rule_v1() returns integer language plpgsql security definer set search_path='' as $fn$
+declare weights_cfg jsonb; cutoff numeric; id integer;
+begin
+ weights_cfg:=jsonb_build_object('name',security.pipeline_num_v1('website.name_weight',3),'contact',security.pipeline_num_v1('website.contact_weight',3),
+    'country_suffix',security.pipeline_num_v1('website.suffix_weight',1),'https_redirect',security.pipeline_num_v1('website.redirect_weight',1));
+ cutoff:=security.pipeline_num_v1('website.accept_score',6);
+ insert into pipeline.website_rule_versions(weights,threshold) values(weights_cfg,cutoff) on conflict do nothing;
+ select version into strict id from pipeline.website_rule_versions where weights=weights_cfg and threshold=cutoff;
+ return id;
+end $fn$;
+revoke all on function security.website_baseline_rule_v1() from public,anon,authenticated,service_role;
+
+create function security.website_rule_adopt_precision_v1(p_week date) returns integer language plpgsql security definer set search_path='' as $fn$
+declare base_id int; old_id int; new_id int; original pipeline.website_rule_versions; prior pipeline.website_rule_versions;
+ row_stat pipeline.website_weekly_precision; weights_next jsonb; changes jsonb:='{}'; new_value numeric; old_value numeric;
+ min_obs int:=greatest(1,security.pipeline_num_v1('website.learning_min_observed',30)::int);
+ target numeric:=security.pipeline_num_v1('website.learning_target_precision',0.95);
+begin
+ if p_week is distinct from date_trunc('week',now() at time zone 'Australia/Sydney')::date-14 or
+   security.pipeline_num_v1('website.learning_on',1)<>1 then return 0; end if;
+ perform pg_advisory_xact_lock(hashtext('website.rule.adoption'));
+ base_id:=security.website_baseline_rule_v1();
+ if exists(select from pipeline.website_rule_adoptions where base_version=base_id and week_start=p_week) then return 0; end if;
+ select * into strict original from pipeline.website_rule_versions where version=base_id;
+ select coalesce((select adopted_version from pipeline.website_rule_adoptions where base_version=base_id order by id desc limit 1),base_id) into old_id;
+ select * into strict prior from pipeline.website_rule_versions where version=old_id;
+ weights_next:=prior.weights;
+ for row_stat in select * from pipeline.website_weekly_precision where week_start=p_week and rule_version=old_id
+ and confirmed+contradicted>=min_obs and signal in ('name','contact','country_suffix','https_redirect') order by signal loop
+   old_value:=(prior.weights->>row_stat.signal)::numeric;
+   new_value:=case when row_stat.precision<target then greatest(0,old_value-1)
+                   else least((original.weights->>row_stat.signal)::numeric,old_value+1) end;
+   if new_value<>old_value then
+     weights_next:=jsonb_set(weights_next,array[row_stat.signal],to_jsonb(new_value));
+     changes:=changes||jsonb_build_object(row_stat.signal,jsonb_build_object('before',old_value,'after',new_value,'confirmed',row_stat.confirmed,
+       'contradicted',row_stat.contradicted,'unresolved',row_stat.unresolved,'precision',row_stat.precision,'threshold',target,'minimum',min_obs));
+   end if;
+ end loop;
+ if changes='{}'::jsonb then return 0; end if;
+ insert into pipeline.website_rule_versions(weights,threshold) values(weights_next,original.threshold) on conflict do nothing;
+ select version into strict new_id from pipeline.website_rule_versions where weights=weights_next and threshold=original.threshold;
+ insert into pipeline.website_rule_adoptions(week_start,base_version,previous_version,adopted_version,changes,actor)
+ values(p_week,base_id,old_id,new_id,changes,'service:website_precision');
+ return new_id;
+end $fn$;
+revoke all on function security.website_rule_adopt_precision_v1(date) from public,anon,authenticated,service_role;
+
+create function security.website_precision_tick_v1() returns integer language plpgsql security definer set search_path='' as $fn$
+declare monday date:=date_trunc('week',now() at time zone 'Australia/Sydney')::date; counted int;
+begin
+ if not pg_try_advisory_xact_lock(hashtext('website.precision.weekly')) then return 0; end if;
+ with cohort as materialized (
+   select a.* from pipeline.website_discovery_attempts a where a.state='accepted' and a.decision ? 'deciding_signal'
+     and a.finished_at>=((monday-14)::timestamp at time zone 'Australia/Sydney')
+     and a.finished_at<((monday-7)::timestamp at time zone 'Australia/Sydney')
+     and not exists(select from pipeline.website_precision_observations o where o.attempt_id=a.id)
+ ), observed as (
+   select a.id,a.rule_version,a.decision->>'deciding_signal' signal,a.decision->>'host' accepted_host,
+      security.site_host_v1(e.source_url) host,e.id evidence,replacement.id replacement_check
+   from cohort a join pipeline.coverage_course_pages p on p.provider_id=a.provider_id
+   join catalogue.courses c on c.id=p.course_id and c.provider_id=a.provider_id
+   join pipeline.evidence_artifacts e on e.id=p.evidence_id and e.entity_id=c.id and e.source_url=p.url
+   left join lateral (
+     select q.id from pipeline.provider_website_checks q where q.provider_id=a.provider_id
+       and q.verdict='verified' and q.action='change' and q.applied and q.state='done'
+       and q.applied_at>a.finished_at and q.applied_at<a.finished_at+interval '7 days'
+       and security.site_host_v1(q.url)=security.site_host_v1(e.source_url)
+       and security.site_host_v1(q.result->>'final_url')=security.site_host_v1(e.source_url)
+     order by q.applied_at,q.id limit 1
+   ) replacement on true
+   where p.read_status='read' and p.identity_basis in ('cricos_code','nzqa_code','exact_title')
+     and e.captured_at>a.finished_at and e.captured_at<a.finished_at+interval '7 days'
+     and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$' and e.source_url ~ '^https://[^/]+/'
+     and not security.third_party_host_v1(e.source_url) and not exists (
+        select from pipeline.website_discovery_signals s join pipeline.evidence_artifacts prev on prev.id=s.evidence_id
+        where s.attempt_id=a.id and prev.content_hash=e.content_hash)
+ ), verdict as (
+   select a.id,a.rule_version,a.decision->>'deciding_signal' signal,
+     bool_or(o.host=o.accepted_host) same_host,bool_or(o.host<>o.accepted_host) other_host,
+     bool_or(o.host<>o.accepted_host and o.replacement_check is not null) verified_replacement,
+     coalesce(jsonb_agg(distinct jsonb_build_object('host',o.host,'evidence',o.evidence,'replacement_check',o.replacement_check)) filter(where o.evidence is not null),'[]') evidence
+   from cohort a left join observed o on o.id=a.id group by a.id,a.rule_version,a.decision
+ ) insert into pipeline.website_precision_observations(attempt_id,week_start,rule_version,deciding_signal,verdict,evidence)
+ select id,monday-14,rule_version,signal,case when same_host and other_host then 'ambiguous' when same_host then 'confirmed'
+ when verified_replacement then 'contradicted' when other_host then 'ambiguous' else 'unobserved' end,evidence from verdict on conflict do nothing;
+ get diagnostics counted=row_count;
+ insert into pipeline.website_weekly_precision(week_start,rule_version,signal,confirmed,contradicted,unresolved)
+ select week_start,rule_version,deciding_signal,count(*) filter(where verdict='confirmed'),count(*) filter(where verdict='contradicted'),
+ count(*) filter(where verdict in ('ambiguous','unobserved')) from pipeline.website_precision_observations where week_start=monday-14
+ group by week_start,rule_version,deciding_signal on conflict do nothing;
+ perform security.website_rule_adopt_precision_v1(monday-14);
+ return counted;
+end $fn$;
+revoke all on function security.website_precision_tick_v1() from public,anon,authenticated,service_role;
+insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
+values('website-weekly-precision',null,'select security.website_precision_tick_v1()',md5('select security.website_precision_tick_v1()'),
+ '45 18 * * 0','A',4,true,'live',30000,interval '8 days','Use a closed Sydney cohort and independent later evidence to measure website discovery precision.');
+insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
+values('website-weekly-precision','Platform upkeep',26,'Review website precision','Measures independent downstream confirmations and adopts bounded weight changes through an audited service.',6,false,null);
+
 create function security.website_discover_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare r pipeline.university_runs; a pipeline.website_discovery_attempts; rule_weights jsonb; cutoff numeric; v int; ticket uuid;
+declare r pipeline.university_runs; a pipeline.website_discovery_attempts; v int; ticket uuid;
 begin
  select * into strict r from pipeline.university_runs where id=p_run;
  if r.sandbox or p_kind<>'website_discover' then return jsonb_build_object('status','held','reason','Wrong website discovery scope','no_step',true); end if;
@@ -585,11 +725,8 @@ begin
  select * into a from pipeline.website_discovery_attempts where run_id=p_run or (provider_id=r.provider_id and state='collecting')
  order by (run_id=p_run) desc nulls last limit 1 for update;
  if a.id is null then
-   rule_weights:=jsonb_build_object('name',security.pipeline_num_v1('website.name_weight',3),'contact',security.pipeline_num_v1('website.contact_weight',3),
-      'country_suffix',security.pipeline_num_v1('website.suffix_weight',1),'https_redirect',security.pipeline_num_v1('website.redirect_weight',1));
-   cutoff:=security.pipeline_num_v1('website.accept_score',6);
-   insert into pipeline.website_rule_versions(weights,threshold) values(rule_weights,cutoff) on conflict do nothing;
-   select x.version into strict v from pipeline.website_rule_versions x where x.weights=rule_weights and x.threshold=cutoff;
+   v:=security.website_baseline_rule_v1();
+   v:=coalesce((select adopted_version from pipeline.website_rule_adoptions where base_version=v order by id desc limit 1),v);
    insert into pipeline.website_discovery_attempts(provider_id,run_id,rule_version) values(r.provider_id,p_run,v) returning * into a;
  end if;
  if a.state in ('exhausted','superseded') then return jsonb_build_object('status',case when r.template_key='provider.small' then 'done' else 'held' end,
