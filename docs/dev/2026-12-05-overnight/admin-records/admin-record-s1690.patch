@@ -1,0 +1,135 @@
+From 45bfceb54236ddb4a08c4e3e61584d148acb0b3c Mon Sep 17 00:00:00 2001
+From: S2-Dev-C <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 11:47:57 +1100
+Subject: [PATCH] CF-247 s1690 record (S2-Dev-C): holds target read by its
+ primary key, Pilot #2002 ready
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                                 | 11 +++++++++++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md      |  1 +
+ docs/platform/TEST-REGISTER.md                        |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md          | 11 +++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md              | 11 +++++++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md | 11 +++++++++++
+ 6 files changed, 49 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 708cda0..b9f5d6a 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8372,3 +8372,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Register totals: 1429 specs, 6192 tests, 6057 local.
+ - Merge order: #2001, then #2000. After deploy, COORD attaches Monash with `security.workflow_attach_v1`.
+ - Next release ranges: Build s1680 to s1689; Dev-C s1690 to s1699.
++
++### S2-Dev-C record, 6 Dec 2026 12:00 AEDT, database clock (s1690; validator lane)
++
++- **Release (ready to merge, ruling C35; fixes s1669):** Pilot #2002 (head `b37db54e`), migration `20261213111500` (md5 9c4c9939). Rehearsal 47589540134 passed against live head 20261213110500 and was rolled back. Rolled-back integration test 47589538223 passed (`supabase/tests/s1690_holds_target_unkeyed.sql`, md5 ee851e89). Branch `s2/devc-s1690-holds-target-unkeyed`.
++- **Why:** s1669 registered `pipeline.scholarship_publication_holds` as a keyed target, and keyed targets are read only for removals (s1632). S4-SCH's hold corrections 99645 and 99646 came out `key_target_not_removal`.
++- **What changes:** the target is read by its primary key `scholarship_id` (key_columns null). Only that row changes; no function changes. The validator md5 changes, so re-qualify after deploy.
++- **s1669 since deploy:** qualification 29 passed 44 of 44 (md5 66738ead). Read-back:
++  - 99624 to 99639: not_a_row_write.
++  - 99642 and 99643: valid, shown on Website and Zoho.
++  - 99644 and 99647: recovered, held_value_only, withheld on both.
++- **Test:** `cf-247-s1690-holds-target-unkeyed-contract` (2 tests).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 68d47b1..6b0bd36 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 6 Dec 2026 12:00 AEDT (database clock), S2-Dev-C: s1669 live (qualification 29, 44/44; S4-SCH's receipts read back as expected). s1690 (holds target read by its primary key; fixes key_target_not_removal) tested and rehearsed (md5 9c4c9939).
+ - 6 Dec 2026 11:30 AEDT (database clock), S2-Dev-C: s1668 live (qualification 27, 44/44). s1669 (write validator v13: held value-only scholarship writes, no-write reconciliations, stable-key consumer read-back, holds target) tested and rehearsed (md5 c781739a). Pilot #2000 is ready.
+ - 6 Dec 2026 10:45 AEDT (database clock), S2-Dev-C: s1667 live (qualification 44/44). s1668 (write validator v12: follow-ups take the review item of the receipt they cite) tested and rehearsed (md5 e8585068). Pilot #1999 is ready.
+ - 6 Dec 2026 08:50 AEDT (database clock), S2-Dev-C: s1667 (write validator v11: not_a_row_write, summary_without_rows, row_retired_later; lists as settings outside the md5) tested and rehearsed (md5 76393b38). Pilot #1997 is ready and merges once main is green.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 19529b3..cc37fbc 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1373 | 6024 | 6019 | 5 |
++| Regression guards (one decision or change each) | 1374 | 6026 | 6021 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1429** | **6192** | **6057** | **135** |
++| **Total** | **1430** | **6194** | **6059** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6057 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6059 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -805,6 +805,7 @@ Local suite (`--grep-invert @deployed`): 6057 tests, one run each (desktop; phon
+ | cf-247-s167-aer-course-phone-deployed | regression | CF-247 AER Course detail and phone deployed acceptance (Platform Admin mandate 29 Oct 2026 12:23 section C): on the live site with real data (DP020 checks at desktop and phone width; drawer and notice at phone width), an Entry requirements row tap opens its drawer with the quote and the drawer closes; the low-credit notice (when shown) starts inside the screen; DP020 Course detail offers India, Nepal, Singapore first then A to Z, India resolves through the resolver only (no AI read), the scholarships result shows, the evidence overlay opens with its timeline (the blade embeds no history) and closes with Escape; no console errors and every list read bounded. Read-only: nothing is edited or read again. | 1 / 2 | desktop + phone (deployed gate) | no | #741 2026-10-29 | not run |
+ | cf-247-s168-aer-course-batch-4-contract | regression | CF-247 AER course-level programme batch 4 (Platform Admin mandate 29 Oct 2026 12:23 B3): one course batch through the programme, the credit-floor refusal inside the function recorded and not retried; logged; nothing read again, approved, admitted, dropped or deleted | 1 / 0 | desktop | no | #742 2026-10-29 | not run |
+ | cf-247-s169-aer-reread-newest-copy-contract | regression | CF-247 decision W28 (29 Oct 2026): Read again re-queues only the run on the newest stored copy of a source; runs on older copies keep their history and their still-pending Layer 4 item is superseded with existing statuses; md5-guarded edit of security.aer_reread_v1; no new status; nothing dropped or deleted | 4 / 0 | desktop | no | #744 2026-10-29 | not run |
++| cf-247-s1690-holds-target-unkeyed-contract | regression | CF-247 s1690 (validator lane; COORD-20261206-227 (d), -230; s1632): the scholarship publication holds validator target is read by its primary key scholarship_id with key_columns null, so hold receipts are compared with the hold row instead of key_target_not_removal; only that target row changes; checked against the s1669 row and the primary key first; no function changed; nothing dropped or deleted | 2 / 0 | desktop | no | b37db54e 2026-12-06 | not run |
+ | cf-247-s17-layer3-retired-contract | regression | CF-247 v2.15.252 (S17): Platform Admin, 12 Oct 2026 — Layer 3 AI validation is retired. | 4 / 2 | desktop | no | #489 2026-10-12 | not run |
+ | cf-247-s170-aer-course-sliced-read-contract | regression | CF-247 decision W29 (course-level reading of long pages in bounded slices): a course page's entry requirements are read in contiguous slices that cover the whole stored text, every answer is limited by a setting and a cut answer is named, rows keep their quote on their slice and are joined in page order with a row read twice kept once, and a partial read (a slice failed or cut, or a page longer than its limit) is held whole, never proposed as complete | 8 / 0 | desktop | no | #745 2026-10-29 | not run |
+ | cf-247-s171-search-document-writer-lock-contract | regression | CF-247 decision W27 (Platform Admin mandate 29 Oct 2026 16:59, Workstream 0): every writer of search.course_documents takes one transaction-scoped writer lock — the shared scoped refresh and every full rebuild wait for it, the scheduled search-refresh run only tries it and leaves its requests for the next run when it is held — and the scoped refresh locks its documents in ascending course_id; md5-guarded edits only, document values, consumer API, scholarship rules and Layer 4 unchanged, nothing dropped; the local concurrency reproduction (paste vs scheduled job, paste vs full rebuild, opposing scoped orders) is kept with a local-only guard | 4 / 0 | desktop | no | #743 2026-10-29 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 653b54c..38b88b8 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2556,3 +2556,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Register totals: 1429 specs, 6192 tests, 6057 local.
+ - Merge order: #2001, then #2000. After deploy, COORD attaches Monash with `security.workflow_attach_v1`.
+ - Next release ranges: Build s1680 to s1689; Dev-C s1690 to s1699.
++
++### S2-Dev-C record, 6 Dec 2026 12:00 AEDT, database clock (s1690; validator lane)
++
++- **Release (ready to merge, ruling C35; fixes s1669):** Pilot #2002 (head `b37db54e`), migration `20261213111500` (md5 9c4c9939). Rehearsal 47589540134 passed against live head 20261213110500 and was rolled back. Rolled-back integration test 47589538223 passed (`supabase/tests/s1690_holds_target_unkeyed.sql`, md5 ee851e89). Branch `s2/devc-s1690-holds-target-unkeyed`.
++- **Why:** s1669 registered `pipeline.scholarship_publication_holds` as a keyed target, and keyed targets are read only for removals (s1632). S4-SCH's hold corrections 99645 and 99646 came out `key_target_not_removal`.
++- **What changes:** the target is read by its primary key `scholarship_id` (key_columns null). Only that row changes; no function changes. The validator md5 changes, so re-qualify after deploy.
++- **s1669 since deploy:** qualification 29 passed 44 of 44 (md5 66738ead). Read-back:
++  - 99624 to 99639: not_a_row_write.
++  - 99642 and 99643: valid, shown on Website and Zoho.
++  - 99644 and 99647: recovered, held_value_only, withheld on both.
++- **Test:** `cf-247-s1690-holds-target-unkeyed-contract` (2 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 653b54c..38b88b8 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2556,3 +2556,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Register totals: 1429 specs, 6192 tests, 6057 local.
+ - Merge order: #2001, then #2000. After deploy, COORD attaches Monash with `security.workflow_attach_v1`.
+ - Next release ranges: Build s1680 to s1689; Dev-C s1690 to s1699.
++
++### S2-Dev-C record, 6 Dec 2026 12:00 AEDT, database clock (s1690; validator lane)
++
++- **Release (ready to merge, ruling C35; fixes s1669):** Pilot #2002 (head `b37db54e`), migration `20261213111500` (md5 9c4c9939). Rehearsal 47589540134 passed against live head 20261213110500 and was rolled back. Rolled-back integration test 47589538223 passed (`supabase/tests/s1690_holds_target_unkeyed.sql`, md5 ee851e89). Branch `s2/devc-s1690-holds-target-unkeyed`.
++- **Why:** s1669 registered `pipeline.scholarship_publication_holds` as a keyed target, and keyed targets are read only for removals (s1632). S4-SCH's hold corrections 99645 and 99646 came out `key_target_not_removal`.
++- **What changes:** the target is read by its primary key `scholarship_id` (key_columns null). Only that row changes; no function changes. The validator md5 changes, so re-qualify after deploy.
++- **s1669 since deploy:** qualification 29 passed 44 of 44 (md5 66738ead). Read-back:
++  - 99624 to 99639: not_a_row_write.
++  - 99642 and 99643: valid, shown on Website and Zoho.
++  - 99644 and 99647: recovered, held_value_only, withheld on both.
++- **Test:** `cf-247-s1690-holds-target-unkeyed-contract` (2 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 653b54c..38b88b8 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2556,3 +2556,14 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ - Register totals: 1429 specs, 6192 tests, 6057 local.
+ - Merge order: #2001, then #2000. After deploy, COORD attaches Monash with `security.workflow_attach_v1`.
+ - Next release ranges: Build s1680 to s1689; Dev-C s1690 to s1699.
++
++### S2-Dev-C record, 6 Dec 2026 12:00 AEDT, database clock (s1690; validator lane)
++
++- **Release (ready to merge, ruling C35; fixes s1669):** Pilot #2002 (head `b37db54e`), migration `20261213111500` (md5 9c4c9939). Rehearsal 47589540134 passed against live head 20261213110500 and was rolled back. Rolled-back integration test 47589538223 passed (`supabase/tests/s1690_holds_target_unkeyed.sql`, md5 ee851e89). Branch `s2/devc-s1690-holds-target-unkeyed`.
++- **Why:** s1669 registered `pipeline.scholarship_publication_holds` as a keyed target, and keyed targets are read only for removals (s1632). S4-SCH's hold corrections 99645 and 99646 came out `key_target_not_removal`.
++- **What changes:** the target is read by its primary key `scholarship_id` (key_columns null). Only that row changes; no function changes. The validator md5 changes, so re-qualify after deploy.
++- **s1669 since deploy:** qualification 29 passed 44 of 44 (md5 66738ead). Read-back:
++  - 99624 to 99639: not_a_row_write.
++  - 99642 and 99643: valid, shown on Website and Zoho.
++  - 99644 and 99647: recovered, held_value_only, withheld on both.
++- **Test:** `cf-247-s1690-holds-target-unkeyed-contract` (2 tests).
+-- 
+2.43.0
+

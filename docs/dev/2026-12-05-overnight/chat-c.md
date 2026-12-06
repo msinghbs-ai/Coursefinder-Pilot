@@ -564,3 +564,11 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - s1668 merged and deployed (head 109500). Qualification 27: 44 of 44 (md5 328cd1c9).
 - Refresh lists sent to FI (DEVC-060), AER (061) and S4-DESC (062). E2 reconciler rule spec sent to BUILD (063).
 - Built s1669 (validator v13, scholarship classes): Pilot #2000 (head 951e6e15), migration 20261213110500 (md5 c781739a). Integration test 47586203931 and rehearsal 47586414519 passed; spec 7/7. Record patch admin-record-s1669.patch (md5 020839b6). Relay DEVC-064.
+
+### Check-in, 12:00 AEDT 6 Dec
+- COORD-230: s1669 recorded (admin #1653) and automerged; new range s1690 to s1699; DEVC-059 is the Codex start point if S2 stops.
+- s1669 merged and deployed (head 110500). Qualification 29: 44 of 44 (md5 66738ead).
+- S4-SCH read-back: 99624 to 99639 not_a_row_write; 99642/43 valid on both consumers; 99644/47 held_value_only and withheld; 99645/46 key_target_not_removal (my slip: keyed target).
+- Built s1690 (holds target read by its primary key): Pilot #2002 (head b37db54e), migration 20261213111500 (md5 9c4c9939). Integration test 47589538223 and rehearsal 47589540134 passed; spec 2/2. Record patch admin-record-s1690.patch (md5 60b87b83).
+- AER follow-ups under v12: 5 valid; 12 rejected in Layer 4 (item 1a768baf) but written; 9 with no review item anywhere; 10 not yet re-judged. Told AER (DEVC-066).
+- Refresh receipts: 11 of 38 valid. Health: cron succeeded; run 357; qualification 29 matches. Relay DEVC-065.
