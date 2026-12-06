@@ -45,4 +45,15 @@ begin
   -- A different university can still write.
   insert into canary_fence_probe select id from catalogue.courses where provider_id<>example.provider_id limit 1;
   if (select count(*) from canary_fence_probe)<>1 then raise exception 'Hold escaped its university'; end if;
+  -- A successful subsequent specimen releases this hold only after a fresh matching result.
+  update pipeline.module_canary_checks set checked_at=null,outcome=null where run_id=r;
+  update pipeline.reader_job_results set output='{"fee":{"amount":12345}}' where job_id=j;
+  update pipeline.university_runs set state='reading',ended_at=null where id=r;
+  answer:=security.module_canary_stage_v1(r,'validate');
+  if answer->'detail'->>'outcome' is distinct from 'PASS' or exists(select from pipeline.module_golden_pages where id=v_specimen and held)
+    or exists(select from pipeline.enrichment_flags where entity_key=v_specimen::text and state='raised') then raise exception 'Passing reread did not release its specimen: %',answer; end if;
+  update pipeline.module_canary_checks set checked_at=null,outcome=null where run_id=r;
+  update pipeline.reader_job_items set outcome='reused' where job_id=j;
+  answer:=security.module_canary_stage_v1(r,'validate');
+  if answer->>'reason' is distinct from 'READER_PROVENANCE_FAILED' then raise exception 'A cached result was accepted: %',answer; end if;
 end $cases$;

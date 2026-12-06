@@ -82,6 +82,7 @@ begin
   return opened;
 end $fn$;
 revoke all on function security.module_canary_start_v1() from public,anon,authenticated,service_role;
+comment on table pipeline.module_canary_checks is 's1685: saved specimen expectation, reader provenance and result for a single sandbox workflow, including operational refusals.';
 
 create function security.module_canary_stage_v1(p_run uuid,p_kind text)
 returns jsonb language plpgsql security definer set search_path='' as $fn$
@@ -257,6 +258,7 @@ begin
   return jsonb_build_object('status','checked','trials',(select count(*) from pipeline.recipe_trials where run_id=p_run));
 end $fn$;
 revoke all on function security.workflow_recipe_trial_v1(uuid) from public,anon,authenticated,service_role;
+comment on table pipeline.recipe_trials is 's1685: auditable result of each zero-credit trial of an active source mapping against a target university stored page, and its draft version when compatible.';
 
 CREATE OR REPLACE FUNCTION security.workflow_stage_v1(p_run uuid, p_kind text, p_config jsonb)
  RETURNS jsonb
