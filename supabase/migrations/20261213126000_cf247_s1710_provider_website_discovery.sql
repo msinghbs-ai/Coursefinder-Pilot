@@ -69,3 +69,55 @@ begin
   perform pipeline.svc_pilot_submit_nonce('ondemand-crawl', jsonb_build_object('action', 'start', 'crawl_id', v_id, 'provider_id', p_provider, 'url', v_root, 'include_paths', to_jsonb(v_paths), 'limit', v_limit));
   return jsonb_build_object('crawl_id', v_id, 'state', 'starting', 'url', v_root, 'include_paths', to_jsonb(v_paths), 'limit', v_limit, 'reserved', v_limit);
 end $function$;
+
+-- The worker records provenance before the engine chooses a host. An attempt is an idempotency key for one discovery pass.
+create table pipeline.website_discovery_attempts (
+ id uuid primary key default gen_random_uuid(), provider_id uuid not null references catalogue.providers(id),
+ run_id uuid unique references pipeline.university_runs(id), started_at timestamptz not null default now(),
+ state text not null default 'collecting' check(state in ('collecting','accepted','exhausted','superseded')),
+ finished_at timestamptz, rule_version int not null,
+ decision jsonb, unique(id,provider_id)
+);
+alter table pipeline.website_discovery_attempts enable row level security;
+revoke all on pipeline.website_discovery_attempts from public,anon,authenticated,service_role;
+
+create table pipeline.website_discovery_signals (
+ attempt_id uuid not null references pipeline.website_discovery_attempts(id),
+ host text not null check(host=lower(host) and host ~ '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'),
+ signal text not null check(signal in ('printed_identifier','register_host','course_proof','name','contact','country_suffix','https_redirect','directory')),
+ -- For register evidence, authority is the register of origin. Mirrors and different URLs from one publisher share the same authority.
+ authority text not null check(btrim(authority)<>''), evidence_id uuid not null references pipeline.evidence_artifacts(id),
+ detail jsonb not null, seen_at timestamptz not null default now(),
+ primary key(attempt_id,host,signal,authority,evidence_id)
+);
+alter table pipeline.website_discovery_signals enable row level security;
+revoke all on pipeline.website_discovery_signals from public,anon,authenticated,service_role;
+
+-- A negative directory check is a veto. Each independent signal kind contributes at most once per host.
+create function security.website_signal_decision_v1(p_attempt uuid,p_weights jsonb,p_threshold numeric) returns jsonb
+language sql stable set search_path='' as $fn$
+ with signals as (
+   select s.host,s.signal,count(distinct s.authority) as authorities
+   from pipeline.website_discovery_signals s where s.attempt_id=p_attempt group by s.host,s.signal
+ ), scored as (
+   select host,
+     array_agg(signal order by signal) filter(where signal in ('printed_identifier','course_proof') or (signal='register_host' and authorities>=2)) hard,
+     coalesce(sum(case when signal in ('name','contact','country_suffix','https_redirect') then greatest(0,(p_weights->>signal)::numeric) end),0) score,
+     bool_or(signal='directory') directory
+   from signals group by host
+ ), ranked as (
+   select sc.*, (select count(distinct s.authority) from pipeline.website_discovery_signals s where s.attempt_id=p_attempt and s.host=sc.host
+       and s.signal in ('name','contact','country_suffix','https_redirect','register_host')) sources
+   from scored sc where not sc.directory
+ ), candidates as (
+   select *,coalesce(cardinality(hard),0)>0 is_hard from ranked
+ ), admissible as (
+   select * from candidates where is_hard or (p_threshold>0 and score>=p_threshold and sources>=2)
+ ), preferred as (
+   select a.* from admissible a where a.is_hard or not exists(select from admissible where is_hard)
+ )
+ select case when count(*)=1 then jsonb_build_object('outcome','accept','host',min(host),'signals',(jsonb_agg(to_jsonb(p))->0))
+   when count(*)>1 then jsonb_build_object('outcome','collect_more','reason','conflicting_hosts','hosts',jsonb_agg(host order by host))
+   else jsonb_build_object('outcome','collect_more','reason','insufficient_evidence') end from preferred p;
+$fn$;
+revoke all on function security.website_signal_decision_v1(uuid,jsonb,numeric) from public,anon,authenticated,service_role;
