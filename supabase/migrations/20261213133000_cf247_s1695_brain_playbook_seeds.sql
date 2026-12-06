@@ -84,4 +84,4 @@ select s.class_key,1,s.position,s.action_kind,r.toolset_key,
 from steps s left join pipeline.brain_action_routes r using (action_kind);
 
 insert into pipeline.release_records(release,migration_version,functions)
-values ('s1695','20261213134000','{}');
+values ('s1695','20261213133000','{}');

@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const sql = fs.readFileSync('supabase/migrations/20261213134000_cf247_s1695_brain_playbook_seeds.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261213133000_cf247_s1695_brain_playbook_seeds.sql', 'utf8')
 
 test('seeds draft playbooks and resolves step toolsets from approved action routes', () => {
   expect(sql).toContain('select class_key,1,false')
