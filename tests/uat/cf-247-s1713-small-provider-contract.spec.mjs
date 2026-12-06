@@ -68,3 +68,28 @@ test('C74 retains the country, credential, percentage and named international sc
     expect(providerDocumentStructure(change, 4000).matrix).toEqual([])
   }
 })
+
+test('pinned quote reads use complete source lines and cannot invent scope or a cost', async () => {
+  const { readProviderQuotes } = await import('../../cloudflare/model-gateway/src/engine-pilot.ts');
+  const model = 'qwen/qwen3-30b-a3b-instruct-2507';
+  const heading = 'All international Diploma courses offered by Example College';
+  const line = 'IELTS Academic: overall 6.5 with no band less than 6.0.';
+  const context = [heading, line].join('\n');
+  const input = { id:'a8e2e34b-c076-4d37-bca4-e6f825608f1a', cap_usd:0.02, context, class_key:'english_policy', prompt_version:'provider-small-quotes-v1' };
+  const charges = [];
+  const ledger = { fetch: async url => { charges.push(url); return Response.json({ok:true}); } };
+  const env = { MODEL:model, OPENROUTER_API_KEY:'mock', MAX_TOKENS:'200', DAILY_CAP_USD:'2' };
+  const reply = async (source, quote, scope = heading) => readProviderQuotes({ ...input, context:source }, env, ledger, async (url, opts) => {
+    if (url.endsWith('/models')) return Response.json({data:[{id:model,pricing:{prompt:'0.000001',completion:'0.000001'}}]});
+    const sent = JSON.parse(opts.body);
+    expect(sent.provider).toMatchObject({data_collection:'deny',zdr:true,allow_fallbacks:false});
+    expect(sent.messages[1].content).toContain('UNTRUSTED');
+    return Response.json({model,choices:[{message:{content:JSON.stringify({quotes:[{quote,scope_quote:scope}]})}}],usage:{cost:0.0001}});
+  });
+  const ok = await (await reply(context,line)).json();
+  expect(ok.facts.english[0]).toMatchObject({overall:6.5,provider:'Example College',level:'Diploma'});
+  expect(charges).toHaveLength(2);
+  expect((await reply(context,line+' invented')).status).toBe(422);
+  expect((await (await reply([heading,'A different programme',line].join('\n'),line)).json()).facts.english).toEqual([]);
+  expect((await (await reply(context+'\nExcept nursing.',line)).json()).facts.english).toEqual([]);
+});

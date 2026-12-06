@@ -87,3 +87,34 @@ export function providerDocumentStructure(html: string, maxChars: number) {
   return { version: "provider-document-v1", complete, tables, accordions, scope_caveats: caveats, english: policies,
     matrix: complete && !caveats ? tables.flatMap(matrixFromTable) : [] };
 }
+
+// The gateway selects passages. Only complete printed lines that our independent
+// parser recognises can enter the same field-specific admission checks as a table.
+export function providerQuotedFacts(source: string, classKey: string, quotes: { quote: string; scope_quote: string }[]) {
+  const english: ReturnType<typeof englishFromBlock> = [];
+  const matrix: ReturnType<typeof matrixFromTable> = [];
+  const fees: { code: string; label: string; price: string; quote: string }[] = [];
+  const calendar: { period: string; date: string; quote: string }[] = [];
+  const lines = source.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const caveats = /\b(except(?:ion|ions|ed)?|unless|exclud(?:e|es|ed|ing)|higher requirements?|course[- ]specific|different requirements?|does not apply|subject to|superseded|archived|no longer applies|may vary)\b/i.test(source);
+  if (!caveats) for (const item of quotes) {
+    const line = item.quote;
+    const at = lines.indexOf(line);
+    if (at < 0 || lines.lastIndexOf(line) !== at || (item.scope_quote && (at === 0 || lines[at - 1] !== item.scope_quote))) continue;
+    const label = item.scope_quote;
+    if (classKey === "english_policy" && label && !lines.some((s,i) => i !== at && /\b(IELTS|TOEFL|PTE|Cambridge)\b/i.test(s))) {
+      english.push(...englishFromBlock(label, line));
+    } else if (classKey === "entry_policy" && label) {
+      const m = /^Country: ([^;:]{2,80}); Qualification: ([^;:]{2,140}); Minimum (?:grade|score): ([1-9]\d?(?:\.\d+)?%|100%)\.?$/i.exec(line);
+      const scope = universalScope(label);
+      if (m && scope?.level && scope.international) matrix.push({ ...scope, country: m[1], qualification: m[2], grade: m[3], value: Number.parseFloat(m[3]), quote: line });
+    } else if (classKey === "fee_schedule") {
+      const m = /^CRICOS(?: course)? code[: ]+([0-9]{6,7}[A-Z])[,; .]+((?:20[0-9]{2} international annual tuition fee)|(?:international annual tuition fee for 20[0-9]{2}))[: ]+(AUD\s*\$?\s*[0-9]+(?:,[0-9]{3})*(?:\.\d{2})?)\.?$/i.exec(line);
+      if (m && lines.filter(s => s.includes(m[1])).length === 1) fees.push({ code: m[1], label: m[2], price: m[3], quote: line });
+    } else if (classKey === "intake_calendar") {
+      const m = /^((?:Semester|Term|Session|Trimester|Study Period|Teaching Period) [1-6]) (?:starts|commences|begins) (?:on )?(20[0-9]{2}-[0-9]{2}-[0-9]{2})\.?$/i.exec(line);
+      if (m && lines.filter(s => s.toLowerCase().includes(m[1].toLowerCase())).length === 1) calendar.push({ period: m[1], date: m[2], quote: line });
+    }
+  }
+  return { english, matrix, fees, calendar, scope_caveats: caveats, complete: true };
+}
