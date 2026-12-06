@@ -288,6 +288,27 @@ export function Learning({ screen }) {
   </BrainScreen>
 }
 
+const digestCounts = [
+  ['Opened', row => num(row.opened)], ['Solved', row => num(row.solved)],
+  ['Exceptions', row => num(row.exceptions)], ['Cost', row => usd(row.actual_usd)],
+]
+
+function dailyDigests(hours) {
+  const days = new Map()
+  for (const hour of hours) {
+    const date = new Date(hour.hour)
+    const key = localDay.format(date)
+    const day = days.get(key) ?? { label: dayLabel.format(date), hours: 0, opened: 0, solved: 0, exceptions: 0, actual_usd: 0 }
+    day.hours += 1
+    day.opened += Number(hour.opened)
+    day.solved += Number(hour.solved)
+    day.exceptions += Number(hour.exceptions)
+    day.actual_usd += Number(hour.actual_usd)
+    days.set(key, day)
+  }
+  return Array.from(days, ([key, item]) => ({ key, item }))
+}
+
 export function Digest({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const overview = useRpc(screen.reads[1])
@@ -300,9 +321,18 @@ export function Digest({ screen, access }) {
   }
   return <BrainScreen screen={screen} read={{ ...read, reload: refresh }}>
     {canChoose && <DigestDelivery channel={overview.data.digest_delivery} onSaved={overview.reload}/>}
-    {Array.isArray(read.data) && <Rows empty="No hourly reports recorded." columns={[
-      ['Hour', row => when(row.hour)], ['Opened', row => num(row.opened)], ['Solved', row => num(row.solved)],
-      ['Exceptions', row => num(row.exceptions)], ['Cost', row => usd(row.actual_usd)],
-    ]} rows={read.data.map(row => ({ key: row.hour, item: row }))}/>}
+    {Array.isArray(read.data) && <>
+      {read.data.length > 0 && <section className="card" aria-labelledby="digest-daily">
+        <h2 id="digest-daily">Daily totals</h2>
+        <p className="muted small">Totals use the hourly reports shown below, grouped by Sydney date.</p>
+        <Rows columns={[[ 'Date', row => row.label ], [ 'Hours reported', row => num(row.hours) ], ...digestCounts]}
+          rows={dailyDigests(read.data)}/>
+      </section>}
+      <section className="card" aria-labelledby="digest-hourly">
+        <h2 id="digest-hourly">Hourly reports</h2>
+        <Rows columns={[[ 'Hour', row => when(row.hour) ], ...digestCounts]} empty="No hourly reports recorded."
+          rows={read.data.map(row => ({ key: row.hour, item: row }))}/>
+      </section>
+    </>}
   </BrainScreen>
 }

@@ -98,7 +98,7 @@ test('a Curator opens Home without reading Brain data and cannot open Exceptions
 test('each live screen uses its own read and missing Onboarding has a plain status', async ({ page }) => {
   await signIn(page)
   for (const [path, value] of [
-    ['roadblocks', 'Needs a person'], ['playbooks', 'Step 1 → 2'], ['learning', 'Retry with source'], ['digest', 'US$3.12'],
+    ['roadblocks', 'Needs a person'], ['playbooks', 'Step 1 → 2'], ['learning', 'Retry with source'], ['digest', 'Hourly reports'],
     ['onboarding', 'Not available yet'],
   ]) {
     await page.goto(`${base}/#/${path}`)
@@ -215,6 +215,22 @@ test('digest delivery uses the saved channel and writes only on Save delivery ch
   await expect(page.getByText('Delivery choice saved as Email.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Email', exact: true })).toHaveAttribute('aria-pressed', 'true')
   expect(submissions).toEqual([{ p_channel: 'email' }])
+})
+
+test('Digest totals only the reported hours in each Sydney day', async ({ page }) => {
+  await signIn(page, 6, { ...reads, admin_brain_digest_v1: [
+    { hour: '2026-12-06T15:00:00Z', opened: 3, solved: 2, exceptions: 1, actual_usd: 1.25 },
+    { hour: '2026-12-06T13:00:00Z', opened: 2, solved: 0, exceptions: 1, actual_usd: 0 },
+    { hour: '2026-12-06T12:00:00Z', opened: 4, solved: 3, exceptions: 0, actual_usd: 1.75 },
+  ] })
+  await page.goto(`${base}/#/digest`)
+  const daily = page.getByRole('region', { name: 'Daily totals' })
+  const hours = page.getByRole('region', { name: 'Hourly reports' })
+  await expect(daily.getByRole('row', { name: /^7 December 2026/ }).getByRole('cell'))
+    .toHaveText(['7 December 2026', '2', '5', '2', '2', 'US$1.25'])
+  await expect(daily.getByRole('row', { name: /^6 December 2026/ }).getByRole('cell'))
+    .toHaveText(['6 December 2026', '1', '4', '3', '0', 'US$1.75'])
+  await expect(hours.getByRole('row')).toHaveCount(4)
 })
 
 test('a retired exception control remains hidden on decision-capable data', async ({ page }) => {
