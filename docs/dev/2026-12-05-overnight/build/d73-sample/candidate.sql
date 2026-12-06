@@ -61,12 +61,14 @@ language sql stable security definer set search_path='' as $fn$
    union
    select c.id,c.course_code,f.url from catalogue.courses c join pipeline.university_fetch_plans f on f.course_id=c.id and f.provider_id=c.provider_id
    where c.provider_id=p_provider and c.lifecycle_status='active' and c.open_to_international and f.kind='course' and f.match_by in ('code','title_slug')
- ) select distinct on(u.id,u.url) u.id,u.course_code,e.id,e.content_hash,e.source_url from urls u
- join pipeline.evidence_artifacts e on e.source_url=u.url and e.mime_type like 'text/%' and e.content_hash~'^[0-9a-f]{64}$'
-   and e.storage_path is not null and (e.valid_to is null or e.valid_to>now())
- where u.course_code~'^[0-9]{6}[A-Za-z0-9]$' and security.provider_page_host_v1(p_provider,u.url)='own'
-   and coalesce(pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id),p_provider)=p_provider
- order by u.id,u.url,e.captured_at desc nulls last,e.id;
+ ), owned as materialized (
+   select u.* from urls u where u.course_code~'^[0-9]{6}[A-Za-z0-9]$' and security.provider_page_host_v1(p_provider,u.url)='own'
+ ) select u.id,u.course_code,latest.id,latest.content_hash,latest.source_url from owned u cross join lateral (
+   select e.id,e.content_hash,e.source_url from pipeline.evidence_artifacts e where e.source_url=u.url and e.mime_type like 'text/%'
+     and e.content_hash~'^[0-9a-f]{64}$' and e.storage_path is not null and (e.valid_to is null or e.valid_to>now())
+     and coalesce(pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id),p_provider)=p_provider
+   order by e.captured_at desc nulls last,e.id limit 1
+ ) latest;
 $fn$;
 revoke all on function security.field_extract_link_candidates_v1(uuid) from public,anon,authenticated,service_role;
 
@@ -76,7 +78,7 @@ language sql stable security definer set search_path='' as $fn$
  with mapped as materialized (select * from security.mapping_build_pages_v1(p_provider)),
  linked as (
   select c.course_id,c.evidence_id,c.sha,c.url from security.field_extract_link_candidates_v1(p_provider) c
-  where not exists(select from mapped m where m.course_id=c.course_id) and exists(
+  where not exists(select from mapped) and exists(
    select from pipeline.reader_job_item_results r join pipeline.reader_job_items i on (i.job_id,i.evidence_id,i.route)=(r.job_id,r.evidence_id,r.route)
    join pipeline.reader_job_manifests m on m.job_id=r.job_id and m.route=r.route
    where r.route='page_text_v1' and r.status='ok' and i.fenced and r.evidence_id=c.evidence_id and r.evidence_sha256=c.sha
