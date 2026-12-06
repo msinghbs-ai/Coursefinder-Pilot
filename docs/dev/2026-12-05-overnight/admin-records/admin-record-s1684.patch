@@ -1,0 +1,152 @@
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 25add9fc..8a463274 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8435,3 +8435,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Date correction to the addenda of #1654 and #1655: in 2026, Monday is 7 December. D64 "Dot writes directly" ends Monday 7 Dec 2026 at 05:00 AEDT, as the Platform Admin confirmed to the dot at 13:31; this replaces "Mon 8 Dec 09:00". The S2 reset is Monday 7 Dec 05:00 AEDT.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
+diff --git a/docs/UI-MAP.md b/docs/UI-MAP.md
+index 108d0e76..a526ae37 100644
+--- a/docs/UI-MAP.md
++++ b/docs/UI-MAP.md
+@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
+ 
+ **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
+ 
+-**Counts:** 22 pages · 59 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 245 folds · 46 drawers and dialogs · 39 old addresses.
++**Counts:** 22 pages · 59 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 247 folds · 46 drawers and dialogs · 39 old addresses.
+ 
+ Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
+ 
+@@ -653,6 +653,8 @@ Tab key `tasks` · Pipeline Operator and above
+ - **Sub-tabs and view bars:**
+   - Which pages: All · New pages · Known pages · Site map and listing — ui-v1/ScholarshipJourneyView.jsx
+ - **Folds:**
++  - Receipt evidence (details) — LessonRuleBatch.jsx
++  - Fix … · … (details) — LessonRuleBatch.jsx
+   - What this task did (details) — AdminTasks.jsx
+ 
+ ### Evidence — `#evidence`
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index 97f6d237..c6514eaa 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -172,3 +172,5 @@ s1681 (Pilot #2004) supplies the missing E2 release manifest and its own migrati
+ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The `pipeline.lesson_rule_proposals` view counts distinct resolved holds with a linked, evidenced before-and-after change. The threshold comes from `rules.promote_after`.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index b8c58bb1..cad13edf 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1838,3 +1838,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ - 6 December 2026, S3-BUILD. Pilot #2005 delivers E3 candidate evidence and the configurable repeat threshold. Batch approval, golden pages and fingerprints remain in BUILD.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index fd601a9c..f15c50a3 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -1,15 +1,15 @@
+-Status from the local run started 03/12/2026, 1:22:06 pm: 9 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
++Status from the local run started 06/12/2026, 2:07:04 pm: 3 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
+ 
+ Generated by `node scripts/test-register.mjs` on 6 Dec 2026.
+ 
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1377 | 6032 | 6027 | 5 |
++| Regression guards (one decision or change each) | 1378 | 6035 | 6030 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1433** | **6200** | **6065** | **135** |
++| **Total** | **1434** | **6203** | **6068** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6065 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6068 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -799,6 +799,7 @@ Local suite (`--grep-invert @deployed`): 6065 tests, one run each (desktop; phon
+ | cf-247-s1680-engine-e2-reconciler-contract | regression | CF-247 s1680 (D62 resilient; COORD-20261206-226, -229; DEVC-20261206-063): engine release E2: one reconciler (rollup target) applies recovery rules (stale consumer refresh, dead-man flags for jobs, runs and stages, release-record verifier) inside a time budget, keeps every action, and retires mdg-daily-cycle once the set number of universities have run end to end | 3 / 0 | desktop | no | 3dca902 2026-12-06 | not run |
+ | cf-247-s1682-lesson-candidates-contract | regression | CF-247 s1682 (D62 E3) a retry or unchanged follow-up cannot count as another independently resolved hold. | 1 / 0 | desktop | no | 114e15e8 2026-12-06 | passing |
+ | cf-247-s1683-release-verifier-contract | regression | CF-247 s1683 (D62 deploy verifier) a superseded fingerprint belongs to its later applied release, and unexpected current drift still raises a mismatch. | 2 / 0 | desktop | no | 114e15e8 2026-12-06 | passing |
++| cf-247-s1684-rule-batch-approval-contract | regression | CF-247 s1684 (D62 E3, COORD-237) only a signed Platform Admin can approve a batch and route an evidenced fix into governed configuration. | 2 / 1 | desktop | no | 4a034f3b 2026-12-06 | passing |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/docs/sops/admin-sop.md b/docs/sops/admin-sop.md
+index e40a9b0b..592eaf86 100644
+--- a/docs/sops/admin-sop.md
++++ b/docs/sops/admin-sop.md
+@@ -1,7 +1,7 @@
+-<!-- sop-export: id=admin-sop; version=2.82; reviewed-release=2.17.0; source-commit=f990f352e7e7+local; content-sha256=5908e343cf86bbfbca1317ecb8815a6e17edea5167fcb1d18adec658a3959590 -->
++<!-- sop-export: id=admin-sop; version=2.83; reviewed-release=2.17.0; source-commit=5a6fb21d88ff+local; content-sha256=95bf4b230499804208131140ea6c4e488567294ea18bfb02219d4e4e91883b3b -->
+ # StudySearch – Platform Admin SOP
+ 
+-**Version:** 2.82 (reviewed for platform release v2.17.0)  
++**Version:** 2.83 (reviewed for platform release v2.17.0)  
+ **Audience:** Platform Admin (role rank 6)  
+ **Change control:** CF-247  
+ **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
+@@ -61,10 +61,11 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
+ 
+ | # | Who | Do | Why | Done when |
+ |---|---|---|---|---|
+-| 1 | Platform Admin | Layer 2/3 › Universities: with Admit automatically on, open three or four universities marked "Admitted automatically", compare a few admitted values on Courses with their pages, and switch Admit off on Layer 2/3 › Universities for any that are wrong (with a reason). With it off, admit the Ready to admit fields yourself. Check the pilot and the top 50 on Coverage & completeness › Progress against yesterday. _(Layer 2/3 Build & enrich › Universities)_ | Automatic admits are the control point for everything after stage 4; your spot-check keeps them honest. | Spot-check noted; wrong admits undone with a reason. |
+-| 2 | Platform Admin | Layer 2/3 › Operations › Approvals waiting (or Adapter builder 1.3 for one university): for each fee schedule, English policy and calendar, open the document, compare three or four values, then approve or reject with a reason. Proposals marked ai:gpt-4.1-mini were read by the AI; check each quoted value against the page. _(Layer 2/3 Build & enrich › Universities)_ | Approval writes values to every course of that university that has none. | Approvals waiting falls; rejected ones carry a reason. |
+-| 3 | Platform Admin | Layer 2/3 › Universities (Journey: Needs a person, Stopped): read each row's reason and What to do, fix it, tick the rows and choose Retry selected. _(Layer 2/3 Build & enrich › Universities)_ | A stopped university gets no adapter until someone acts. | Only rows that truly need outside help remain stopped. |
+-| 4 | Platform Admin | Scholarships › Coverage: open three or four scholarships from the latest automatic publishing; compare the value and who it is for with the page; Hold anything wrong, with a reason. _(Scholarships › Coverage)_ | Publishing is automatic every hour; your spot-check is the control on it. | Spot-check recorded; holds explained. |
++| 1 | Platform Admin | Open Review repeated fixes in Scheduled jobs › Task manager. Check the hold and fix receipts, choose a configuration or reject each candidate, enter the batch reason and apply the selected decisions. _(Scheduled jobs › Task manager)_ | Only the Platform Admin approves a repeated fix. Mapping activation checks D56. | Each decided candidate records the configuration, decision and reason. Unselected candidates remain pending. |
++| 2 | Platform Admin | Layer 2/3 › Universities: with Admit automatically on, open three or four universities marked "Admitted automatically", compare a few admitted values on Courses with their pages, and switch Admit off on Layer 2/3 › Universities for any that are wrong (with a reason). With it off, admit the Ready to admit fields yourself. Check the pilot and the top 50 on Coverage & completeness › Progress against yesterday. _(Layer 2/3 Build & enrich › Universities)_ | Automatic admits are the control point for everything after stage 4; your spot-check keeps them honest. | Spot-check noted; wrong admits undone with a reason. |
++| 3 | Platform Admin | Layer 2/3 › Operations › Approvals waiting (or Adapter builder 1.3 for one university): for each fee schedule, English policy and calendar, open the document, compare three or four values, then approve or reject with a reason. Proposals marked ai:gpt-4.1-mini were read by the AI; check each quoted value against the page. _(Layer 2/3 Build & enrich › Universities)_ | Approval writes values to every course of that university that has none. | Approvals waiting falls; rejected ones carry a reason. |
++| 4 | Platform Admin | Layer 2/3 › Universities (Journey: Needs a person, Stopped): read each row's reason and What to do, fix it, tick the rows and choose Retry selected. _(Layer 2/3 Build & enrich › Universities)_ | A stopped university gets no adapter until someone acts. | Only rows that truly need outside help remain stopped. |
++| 5 | Platform Admin | Scholarships › Coverage: open three or four scholarships from the latest automatic publishing; compare the value and who it is for with the page; Hold anything wrong, with a reason. _(Scholarships › Coverage)_ | Publishing is automatic every hour; your spot-check is the control on it. | Spot-check recorded; holds explained. |
+ 
+ ### Afternoon
+ 
+@@ -148,6 +149,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
+ 
+ | Version | Date | Release | Change |
+ |---|---|---|---|
++| 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
+ | 2.82 | 22 Nov 2026 | v2.16.84 | Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year. |
+ | 2.81 | 20 Nov 2026 | v2.16.70 | Layer 4 Review › Entry requirements: read System recovery / Re-read available apart from Waiting for a reviewer. On a completeness-gate card with a stored copy, Re-read from stored copy ($0) replaces the stale partial read with a deterministic re-read; with no stored page, Queue stored-page fetch. Audit samples stay with Waiting for a reviewer. |
+ | 2.80 | 20 Nov 2026 | v2.16.68 | Dashboard: start from the five cards and Active failures (genuine failures and warnings only); Waiting for your approval, Waiting for you and Also are gone. Layer 4 Review opens on Review by rule: every waiting item of a queue grouped by its rule, one card at a time, Preview the batch, and one confirmed batch for Contains a banned word only. Platform health: Page Capture and AI Extraction & Auto-Clean show their rate against normal. |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 83b10579..10482513 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2619,3 +2619,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Date correction to the addenda of #1654 and #1655: in 2026, Monday is 7 December. D64 "Dot writes directly" ends Monday 7 Dec 2026 at 05:00 AEDT, as the Platform Admin confirmed to the dot at 13:31; this replaces "Mon 8 Dec 09:00". The S2 reset is Monday 7 Dec 05:00 AEDT.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 83b10579..10482513 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2619,3 +2619,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Date correction to the addenda of #1654 and #1655: in 2026, Monday is 7 December. D64 "Dot writes directly" ends Monday 7 Dec 2026 at 05:00 AEDT, as the Platform Admin confirmed to the dot at 13:31; this replaces "Mon 8 Dec 09:00". The S2 reset is Monday 7 Dec 05:00 AEDT.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 83b10579..10482513 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2619,3 +2619,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ - Date correction to the addenda of #1654 and #1655: in 2026, Monday is 7 December. D64 "Dot writes directly" ends Monday 7 Dec 2026 at 05:00 AEDT, as the Platform Admin confirmed to the dot at 13:31; this replaces "Mon 8 Dec 09:00". The S2 reset is Monday 7 Dec 05:00 AEDT.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
