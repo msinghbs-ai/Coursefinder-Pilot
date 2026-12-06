@@ -95,11 +95,14 @@ begin
       elsif v_state = 'ended' then return jsonb_build_object('status', 'done', 'detail', (select y.report from pipeline.mdg_cycles y where y.id = v_cycle));
       else return jsonb_build_object('status', 'wait', 'reason', 'cycle ' || coalesce(v_state, 'missing')); end if;
     elsif p_kind = 'validate' then
-      -- The C23 reader returns a set of records. Keep its verdict counts in the run step;
-      -- the cycle and its admitted row IDs remain the source of per-row evidence.
-      select jsonb_build_object('cycle', v_cycle, 'rows', coalesce(sum(b.n),0),
-        'by_domain_and_readback',coalesce(jsonb_agg(to_jsonb(b) order by b.domain,b.read_back),'[]'::jsonb))
-      into a from (select x.domain,x.read_back,count(*) n from security.mdg_cycle_c23_readback_v1(v_cycle) x group by x.domain,x.read_back) b;
+      -- mdg_cycle_step_v1 already performed the consumer read-back and persisted its
+      -- decision on this cycle. Repeating all consumer lookups can exceed a dispatch tick.
+      select y.report->'c23' into a from pipeline.mdg_cycles y where y.id=v_cycle;
+      if v_state is distinct from 'ended' or a->'passed' is distinct from 'true'::jsonb then
+        return jsonb_build_object('status','held','reason','C23_RECEIPT_NOT_PASSED','detail',
+          jsonb_build_object('cycle',v_cycle,'cycle_state',v_state,'c23',a));
+      end if;
+      a:=jsonb_build_object('cycle',v_cycle,'c23',a);
       return jsonb_build_object('status', 'done', 'detail', a);
     else
       a := security.mdg_cycle_revision_recheck_v1(v_cycle);
