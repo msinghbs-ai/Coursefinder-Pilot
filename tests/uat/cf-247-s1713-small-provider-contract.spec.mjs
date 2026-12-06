@@ -37,3 +37,14 @@ test('refuses challenges, non-English documents, oversized bodies and off-host r
     expect(requested).toEqual([origin + '/robots.txt', origin + '/fees'])
   }
 })
+
+import { providerDocumentStructure } from '../../supabase/functions/coverage-sweep/provider-document-structure.ts'
+
+test('preserves fee columns and the exact scope of each accordion', () => {
+  const source = '<h2>International fees</h2><table><caption>Annual tuition</caption><tr><th>CRICOS</th><th>AUD</th></tr><tr><td>123456A</td><td>15000</td></tr></table><details><summary>All diploma courses</summary><p>IELTS 6.0</p></details><script><details><summary>Fake scope</summary>fake</details></script>'
+  const d = providerDocumentStructure(source, 2000)
+  expect(d.complete).toBe(true)
+  expect(d.tables).toEqual([{ heading: 'International fees', caption: 'Annual tuition', cells: [['CRICOS','AUD'],['123456A','15000']], headerRows: [true,false] }])
+  expect(d.accordions).toEqual([{ heading: 'All diploma courses', quote: 'IELTS 6.0' }])
+  expect(providerDocumentStructure(source, 12).complete).toBe(false)
+})

@@ -31,7 +31,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
-import { readProviderDocument } from "./provider-document.ts";
+import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
+import { readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
@@ -188,6 +189,31 @@ async function gzip(s: string | Uint8Array) {
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
 }
 
+// The service sends one provider batch. Storage addresses and hashes are fixed by its queued rows.
+async function readProviderStructures(c: any, b: any): Promise<Outcome> {
+  let recorded = 0;
+  for (const item of b.items || []) {
+    let result = null, error = null, hash = null;
+    try {
+      const { data: blob, error: storageError } = await c.storage.from(item.bucket).download(item.path);
+      if (storageError || !blob) throw new Error("STORAGE_READ_FAILED");
+      const bytes = await retainedDocumentBytes(blob, item.path.endsWith(".gz"), Number(b.byte_limit));
+      hash = hex(await crypto.subtle.digest("SHA-256", bytes));
+      if (hash !== item.sha256) throw new Error("SOURCE_HASH_MISMATCH");
+      const html = new TextDecoder().decode(bytes);
+      if (challengeMarker(html)) throw new Error("DIRECT_CHALLENGE");
+      if (!pageIsEnglish(html)) throw new Error("NOT_ENGLISH");
+      result = providerDocumentStructure(html, Number(b.text_limit));
+    } catch (e) { error = (e instanceof Error ? e.message : "READ_FAILED").slice(0, 150); }
+    const answer = await c.rpc("svc_small_provider_structure_record_v1", {
+      p_id: item.id, p_dispatch: b.dispatch, p_hash: hash, p_result: result, p_error: error,
+    });
+    if (answer.error) return { ok: false, code: "RESULT_RECORD_FAILED", recorded };
+    if (answer.data === true) recorded++;
+  }
+  return { ok: true, recorded };
+}
+
 // s1673 (AER-049, D58): the script addresses of a stored page, read from storage (no fetch); the database keeps them
 async function readScripts(c: any, b: any): Promise<Outcome> {
   const id = String(b.read_id || "");
@@ -232,6 +258,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
+      if (b.action === "provider_structures") { const out = await readProviderStructures(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }
       if (b.action === "scripts") { const out = await readScripts(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1673
       if (b.action !== "start") return j({ error: "UNKNOWN_ACTION", workerVersion: VERSION }, 400);
       const self = `${Deno.env.get("SUPABASE_URL")}/functions/v1/ondemand-crawl`;

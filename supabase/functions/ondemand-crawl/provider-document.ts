@@ -77,3 +77,9 @@ export async function readProviderDocument(start: string, hosts: string[], limit
   }
   throw new Error("DIRECT_TOO_MANY_REDIRECTS");
 }
+
+export async function retainedDocumentBytes(blob: Blob, compressed: boolean, limit: number) {
+  if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("DOCUMENT_SIZE_SETTING");
+  const stream = compressed ? blob.stream().pipeThrough(new DecompressionStream("gzip")) : blob.stream();
+  return await boundedBody(new Response(stream), limit);
+}

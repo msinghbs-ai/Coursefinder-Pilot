@@ -392,3 +392,133 @@ end $fn$;
 revoke all on function security.small_provider_fetch_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_fetch','fetch','security.small_provider_fetch_v1(uuid,text,jsonb)'::regprocedure,'Capture provider policy documents on their owned hosts and retain their exact evidence.');
+-- Source paths come from the evidence register. Structured HTML is read from storage by the nonce-authenticated edge;
+-- page text, calendars and PDF geometry go to the existing pinned reader container.
+create table pipeline.small_provider_structures (
+ id uuid primary key default gen_random_uuid(),provider_id uuid not null references catalogue.providers(id),
+ evidence_id uuid not null references pipeline.evidence_artifacts(id),sha256 text not null check(sha256 ~ '^[0-9a-f]{64}$'),
+ version text not null, dispatch uuid,lease_until timestamptz,attempts int not null default 0,
+ state text not null default 'queued' check(state in ('queued','reading','done','held')),result jsonb,reason text,
+ unique(provider_id,evidence_id,sha256,version)
+);
+alter table pipeline.small_provider_structures enable row level security;
+revoke all on pipeline.small_provider_structures from public,anon,authenticated,service_role;
+
+create function public.svc_small_provider_structure_record_v1(p_id uuid,p_dispatch uuid,p_hash text,p_result jsonb,p_error text)
+returns boolean language plpgsql security definer set search_path='' as $fn$
+declare x pipeline.small_provider_structures; why text;
+begin
+ select * into x from pipeline.small_provider_structures where id=p_id and dispatch=p_dispatch and state='reading' for update;
+ if not found then return false; end if;
+ why:=case when p_error is not null then left(p_error,150)
+   when p_hash is distinct from x.sha256 or not exists(select from pipeline.evidence_artifacts e where e.id=x.evidence_id
+     and e.content_hash=x.sha256 and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=x.provider_id
+     and security.provider_page_host_v1(x.provider_id,e.source_url)='own') then 'SOURCE_IDENTITY_CHANGED'
+   when not security.small_provider_eligible_v1(x.provider_id) then 'PROVIDER_SMALL_OUT_OF_SCOPE'
+   when p_result->>'version' is distinct from x.version or jsonb_typeof(p_result->'tables') is distinct from 'array'
+     or jsonb_typeof(p_result->'accordions') is distinct from 'array' or jsonb_typeof(p_result->'complete') is distinct from 'boolean' then 'INVALID_STRUCTURE'
+   when p_result->'complete' is distinct from 'true'::jsonb then 'STRUCTURE_INCOMPLETE' end;
+ update pipeline.small_provider_structures set state=case when why is null then 'done' else 'held' end,result=case when why is null then p_result end,
+   reason=why,lease_until=null where id=x.id;
+ return true;
+end $fn$;
+revoke all on function public.svc_small_provider_structure_record_v1(uuid,uuid,text,jsonb,text) from public,anon,authenticated;
+grant execute on function public.svc_small_provider_structure_record_v1(uuid,uuid,text,jsonb,text) to service_role;
+
+create function security.small_provider_structure_dispatch_v1(p_run uuid,p_provider uuid,p_attempts int) returns void
+language plpgsql security definer set search_path='' as $fn$
+declare ticket uuid:=gen_random_uuid(); batch jsonb;
+begin
+ insert into pipeline.small_provider_structures(provider_id,evidence_id,sha256,version)
+ select distinct p_provider,w.evidence_id,w.sha256,'provider-document-v1' from pipeline.small_provider_work_items w
+ where w.run_id=p_run and w.provider_id=p_provider and w.evidence_id is not null and w.mime_type ilike '%html%'
+ on conflict do nothing;
+ update pipeline.small_provider_structures x set state='held',reason='STRUCTURE_CALLBACK_TIMEOUT',lease_until=null
+ where x.provider_id=p_provider and x.state='reading' and x.lease_until<=now() and x.attempts>=p_attempts;
+ update pipeline.small_provider_structures x set state='held',reason='SOURCE_IDENTITY_CHANGED',lease_until=null
+ where x.provider_id=p_provider and x.state in ('reading','queued') and not exists(select from pipeline.evidence_artifacts e
+   where e.id=x.evidence_id and e.content_hash=x.sha256 and e.storage_path is not null and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=p_provider
+   and security.provider_page_host_v1(p_provider,e.source_url)='own');
+ with docs as materialized (
+   select x.id,e.storage_path path,x.sha256,
+     (select o.bucket_id from storage.objects o where o.name=e.storage_path order by (o.bucket_id='evidence') desc,o.bucket_id limit 1) bucket
+   from pipeline.small_provider_structures x join pipeline.evidence_artifacts e on e.id=x.evidence_id and e.content_hash=x.sha256
+   where x.provider_id=p_provider and (x.state='queued' or (x.state='reading' and x.lease_until<=now()))
+     and x.version='provider-document-v1' and exists(select from pipeline.small_provider_work_items w where w.run_id=p_run and w.evidence_id=x.evidence_id and w.sha256=x.sha256)
+   order by x.id limit greatest(1,security.pipeline_num_v1('fetch.batch_per_tick',10)::int) for update of x skip locked
+ ), dispatched as (
+   update pipeline.small_provider_structures x set dispatch=ticket,state=case when d.bucket is null then 'held' else 'reading' end,
+     reason=case when d.bucket is null then 'STORAGE_OBJECT_MISSING' end,
+     lease_until=now()+make_interval(mins=>security.pipeline_num_v1('workflow.lease_minutes',10)::int),attempts=attempts+1
+   from docs d where x.id=d.id returning d.id,d.path,d.bucket,d.sha256
+ ) select jsonb_agg(to_jsonb(d)) into batch from dispatched d where bucket is not null;
+ if batch is not null then
+   perform pipeline.svc_pilot_submit_nonce('ondemand-crawl',jsonb_build_object('action','provider_structures','dispatch',ticket,'items',batch,
+     'byte_limit',security.pipeline_num_v1('entry.pdf_max_bytes',0),'text_limit',security.pipeline_num_v1('page_text.max_chars',0)));
+ end if;
+end $fn$;
+revoke all on function security.small_provider_structure_dispatch_v1(uuid,uuid,int) from public,anon,authenticated,service_role;
+
+create table pipeline.small_provider_reads (
+ run_id uuid not null references pipeline.small_provider_runs(run_id),evidence_id uuid not null references pipeline.evidence_artifacts(id),
+ sha256 text not null,route text not null,job_id uuid references pipeline.reader_submissions(job_id),build text not null,
+ state text not null default 'queued' check(state in ('queued','reading','done','held')),reason text,
+ primary key(run_id,evidence_id,route)
+);
+alter table pipeline.small_provider_reads enable row level security;
+revoke all on pipeline.small_provider_reads from public,anon,authenticated,service_role;
+
+create function security.small_provider_read_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare r pipeline.university_runs; intended text; batch record; answer jsonb; jobs jsonb; job uuid; n int; done int; held int; structures_pending int;
+ max_items int:=greatest(1,security.pipeline_num_v1('cloudflare_reader.job_items_max',1)::int); max_attempts int;
+begin
+ select * into strict r from pipeline.university_runs where id=p_run for update;
+ if p_kind is distinct from 'small_provider_read' or r.sandbox or r.template_key is distinct from 'provider.small' or
+ not exists(select from pipeline.small_provider_runs s where s.run_id=p_run and s.provider_id=r.provider_id) or not security.small_provider_eligible_v1(r.provider_id) then
+   return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+ select s.value#>>'{}' into intended from pipeline.platform_toolset_settings s where s.toolset_key='pipeline' and s.key='cycle.intended_reader_build';
+ if intended is null or intended !~ '^[0-9a-f]{12}$' or not exists(select from pipeline.reader_build_confirmations c where c.build=intended and c.superseded_at is null) then
+   return jsonb_build_object('status','held','reason','READER_BUILD_UNCONFIRMED'); end if;
+ max_attempts:=greatest(1,security.pipeline_num_v1('reader.dispatch_max_attempts',1)::int);
+ perform security.small_provider_structure_dispatch_v1(p_run,r.provider_id,coalesce(max_attempts,1));
+ insert into pipeline.small_provider_reads(run_id,evidence_id,sha256,route,build)
+ select distinct p_run,e.id,e.content_hash,k.route,intended from pipeline.small_provider_work_items w join pipeline.evidence_artifacts e on e.id=w.evidence_id
+    and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url) and e.storage_path is not null
+ cross join lateral (select case when w.mime_type ilike '%pdf%' then 'pdf_tables' else 'page_text_v1' end route
+   union all select 'calendar_v1' where w.class_key='intake_calendar' and w.mime_type ilike '%html%') k
+ where w.run_id=p_run and w.provider_id=r.provider_id and security.provider_page_host_v1(r.provider_id,e.source_url)='own'
+   and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=r.provider_id on conflict do nothing;
+
+ for batch in with todo as (select x.*,row_number() over(partition by x.route,x.build order by x.evidence_id) rn from pipeline.small_provider_reads x where x.run_id=p_run and x.state='queued')
+   select route,t.build,array_agg(evidence_id order by evidence_id) ids from todo t group by route,t.build,(rn-1)/max_items order by route,(rn-1)/max_items loop
+   answer:=public.svc_ondemand_submit_v1(r.provider_id,batch.route,batch.ids,'provider.small',null,null,'Stream B retained documents '||p_run,
+      'provider-small-'||batch.route||'@'||batch.build,null);
+   jobs:=answer->'jobs';
+   if jsonb_array_length(jobs) is distinct from 1 then raise exception 'Expected one reader manifest per bounded batch'; end if;
+   job:=(jobs->>0)::uuid;
+   update pipeline.small_provider_reads set job_id=job,state='reading' where run_id=p_run and route=batch.route and evidence_id=any(batch.ids);
+ end loop;
+
+ update pipeline.small_provider_reads x set state='done'
+ from pipeline.reader_job_item_results i join pipeline.reader_job_items it on (it.job_id,it.evidence_id,it.route)=(i.job_id,i.evidence_id,i.route) and it.fenced
+ join pipeline.reader_jobs j on j.id=i.job_id and j.reader_build=i.reader_build and j.settings_sha256=i.settings_sha256
+ join pipeline.reader_job_manifests m on m.job_id=j.id and m.route=i.route
+ join pipeline.reader_job_item_results original on original.job_id=i.stored_by_job and original.evidence_id=i.evidence_id and original.route=i.route
+   and original.outcome='new' and original.status='ok' and original.reader_build=i.reader_build and original.evidence_sha256=i.evidence_sha256 and original.settings_sha256=i.settings_sha256
+ join pipeline.reader_job_items source on (source.job_id,source.evidence_id,source.route)=(original.job_id,original.evidence_id,original.route) and source.fenced
+ where x.run_id=p_run and x.state='reading' and x.job_id=i.job_id and x.build=i.reader_build and x.evidence_id=i.evidence_id and x.sha256=i.evidence_sha256 and x.route=i.route
+ and i.status='ok' and i.outcome in ('new','reused') and m.items @> jsonb_build_array(jsonb_build_object('evidence_id',x.evidence_id,'sha256',x.sha256));
+ update pipeline.small_provider_reads x set state='held',reason=coalesce(j.refused,j.stopped_reason,'SIGNED_READER_RESULT_MISSING')
+ from pipeline.reader_jobs j where x.run_id=p_run and x.state='reading' and x.job_id=j.id and j.state in ('done','refused','stopped','failed');
+ update pipeline.small_provider_reads x set state='held',reason='READER_DISPATCH_'||upper(q.state) from pipeline.reader_dispatch_queue q
+ where x.run_id=p_run and x.state='reading' and x.job_id=q.job_id and q.state in ('refused','failed');
+ select count(*),count(*) filter(where state='done'),count(*) filter(where state='held') into n,done,held from pipeline.small_provider_reads where run_id=p_run;
+ select count(*) into structures_pending from pipeline.small_provider_structures s where s.provider_id=r.provider_id and s.state in ('queued','reading')
+ and exists(select from pipeline.small_provider_work_items w where w.run_id=p_run and w.evidence_id=s.evidence_id and w.sha256=s.sha256);
+ return jsonb_build_object('status',case when n=done+held and structures_pending=0 then 'done' else 'wait' end,'n_in',n,'n_out',done,'n_held',held,
+ 'detail',jsonb_build_object('signed_reads',done,'held_reads',held,'pending_structures',structures_pending));
+end $fn$;
+revoke all on function security.small_provider_read_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
+ ('small_provider_read','read','security.small_provider_read_stage_v1(uuid,text,jsonb)'::regprocedure,'Read retained documents by provider and validate fenced job and evidence identities.');
