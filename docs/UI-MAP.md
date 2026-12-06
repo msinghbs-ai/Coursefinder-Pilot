@@ -900,12 +900,12 @@ The separate `studysearch-admin` Worker registers these routes in `admin/src/lib
 | Catalogue | Rankings & statistics | `#/rankings` | Curator | Placeholder | `admin_catalogue_v1` |
 | Catalogue | Destination data | `#/destination-data` | Curator | Placeholder | `admin_destination_overview` |
 | Catalogue | Reference data | `#/reference-data` | Curator | Placeholder | — |
-| Autonomy | Roadblocks | `#/roadblocks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_roadblocks_v1` |
+| Autonomy | Roadblocks | `#/roadblocks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_roadblocks_v1`, `admin_brain_roadblock_classes_v1`, `admin_brain_playbooks_v1` |
 | Autonomy | Playbooks | `#/playbooks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_playbooks_v1`, `admin_brain_learning_v1` |
 | Autonomy | Exceptions | `#/exceptions` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_exceptions_v1` |
 | Autonomy | Onboarding | `#/onboarding` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_onboarding_v1` |
 | Autonomy | Learning | `#/learning` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_learning_v1` |
-| Autonomy | Digest | `#/digest` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_digest_v1` |
+| Autonomy | Digest | `#/digest` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_digest_v1`, `admin_brain_overview_v1` |
 | Control plane | Universities & mappings | `#/mappings` | PIM Admin | `admin/src/screens/Mappings.jsx` | `admin_mapping_overview_v1`, `admin_mapping_modules_v1` |
 | Control plane | Jobs, burst & spend | `#/jobs` | PIM Admin | `admin/src/screens/Jobs.jsx` | `admin_jobs_overview_v1` |
 | Control plane | Layer 4 inbox | `#/layer4` | Curator | Placeholder | `admin_layer4_inbox_summary_v1`, `layer4_review_desk_v1` |
