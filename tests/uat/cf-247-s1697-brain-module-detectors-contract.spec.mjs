@@ -1,4 +1,4 @@
-// Guards: CF-247 s1697 retains exact D63 and E3 source identities bounds module draft intake, and preserves signed E3 decisions for Autonomy.
+// Guards: CF-247 s1697 retains exact D63 and E3 source identities, bounds module draft intake and preserves signed E3 decisions for Autonomy.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
