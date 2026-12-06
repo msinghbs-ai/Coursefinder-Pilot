@@ -464,7 +464,7 @@ begin
      and nullif(p.website,'') is not null and exists(select from pipeline.university_fetch_plans f where f.provider_id=p.id and f.kind='course')
      and exists(select from catalogue.courses c where c.provider_id=p.id and c.lifecycle_status='active' and c.open_to_international)) then return null; end if;
  if exists(select from pipeline.mapping_builds b join pipeline.brain_gap_progress g using(gap_id) where b.provider_id=p_provider and g.state='queued') then return null; end if;
- snapshot:=security.mapping_completeness_v1(p_provider);
+ snapshot:=security.mapping_completeness_v1(p_provider)||jsonb_build_object('class_key','mapping_incomplete');
  if not exists(select from jsonb_each(snapshot->'modules') m where m.value->>'status'<>'complete') then return null; end if;
  yr:=(snapshot->>'edition')::int;
  select max(version) into last_pilot from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and created_by is distinct from 'brain';
