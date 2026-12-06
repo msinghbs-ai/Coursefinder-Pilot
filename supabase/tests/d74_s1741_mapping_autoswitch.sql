@@ -140,9 +140,13 @@ begin
     where target.target_code='mapping-autoswitch' and target.enabled;
   if md5(call.call_sql) is distinct from call.call_md5 then
     raise exception 'DEVC: the dispatcher target did not retain its call integrity'; end if;
+  if security.pipeline_num_v1('autoswitch.on',0)<>1 then
+    raise exception 'DEVC: the approved scheduled switch is not live on deploy'; end if;
+  update pipeline.platform_toolset_settings set value='0'::jsonb
+    where toolset_key='pipeline' and key='autoswitch.on';
   execute call.call_sql into received;
   if received->'off' is distinct from 'true'::jsonb then
-    raise exception 'DEVC: bootstrap switch did not prevent scheduled activation'; end if;
+    raise exception 'DEVC: turning the switch off did not prevent scheduled activation'; end if;
   update pipeline.platform_toolset_settings set value='1'::jsonb
     where toolset_key='pipeline' and key in ('autoswitch.on','autoswitch.batch_size');
   select count(*) into attempts_before from pipeline.mapping_autoswitch_attempts;
