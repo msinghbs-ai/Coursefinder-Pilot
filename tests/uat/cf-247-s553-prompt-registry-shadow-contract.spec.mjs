@@ -61,7 +61,13 @@ test('shadow only: no live status, and nothing in the worker or another migratio
   for (const f of files('supabase/functions')) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/prompt_templates|prompt_render_v1/)
   // a migration that releases a prompt keeps the registry in step (20261116090000: course description v3 registered, v2 retired there); it writes rows, nothing reads them
   const KEEPS_REGISTRY = ['20261116050000_cf247_prompt_registry_shadow.sql', '20261120103000_cf247_s811_provider_description_prompt_v6_untrusted_fence.sql', '20261120121100_cf247_s819_prompt_registry_words_note.sql', '20261116090000_cf247_cdesc_v3_retry_gate_telemetry.sql', '20261119084000_cf247_s662_s664_cdesc_one_two_sentences_identity_proof.sql']
-  for (const f of migrationNames().filter((x) => x.endsWith('.sql') && !KEEPS_REGISTRY.includes(x)))
-    expect(fs.readFileSync(migrationPath(f), 'utf8'), f).not.toMatch(/prompt_templates/)
+  for (const f of migrationNames().filter((x) => x.endsWith('.sql') && !KEEPS_REGISTRY.includes(x))) {
+    const source = fs.readFileSync(migrationPath(f), 'utf8')
+    // s1687 records one audit copy. Continue checking the whole migration for runtime registry references.
+    const checked = f === '20261213119000_cf247_s1687_governed_engine_pilot.sql'
+      ? source.replace('insert into pipeline.prompt_templates(', 'insert into audit_copy(')
+      : source
+    expect(checked, f).not.toMatch(/prompt_templates/)
+  }
   expect(M).not.toMatch(/entry_matrices'|course_entry_requirements'/)
 })

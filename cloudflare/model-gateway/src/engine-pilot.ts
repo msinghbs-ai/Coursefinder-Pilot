@@ -10,7 +10,7 @@ type Ledger = { fetch: (url: string, init?: RequestInit) => Promise<Response> }
 export async function pilotPlan(input: any, env: { MODEL: string; OPENROUTER_API_KEY: string; MAX_TOKENS: string; DAILY_CAP_USD: string }, ledger: Ledger, request = fetch) {
   if (env.MODEL !== MODEL || !env.OPENROUTER_API_KEY) return json({ error: "PIN_UNAVAILABLE" }, 503)
   if (!/^[0-9a-f-]{36}$/.test(input?.id || "") || !Number.isFinite(input.cap_usd) || input.cap_usd <= 0 ||
-      typeof input.context !== "string" || input.context.length > 12000 || input.prompt !== PILOT_PROMPT) return json({ error: "INVALID_PLAN_REQUEST" }, 400)
+      typeof input.context !== "string" || input.context.length > 12000 || input.prompt_version !== "engine-pilot-v1") return json({ error: "INVALID_PLAN_REQUEST" }, 400)
   const req = { model: MODEL, temperature: 0, max_tokens: Number(env.MAX_TOKENS),
     messages: [{ role: "system", content: PILOT_PROMPT }, { role: "user", content: fenceUntrusted("stored pilot evidence", input.context) }],
     response_format: { type: "json_object" }, provider: { data_collection: "deny", zdr: true, require_parameters: true, allow_fallbacks: false },
