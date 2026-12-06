@@ -131,7 +131,9 @@ end $function$;
 
 update pipeline.brain_action_routes set target='security.page_moved_step_v1(bigint,text)'::regprocedure,
  execution_mode='registered_service' where toolset_key='pipeline' and action_kind in ('course_code_filter','course_relink');
-update pipeline.brain_playbook_steps set enabled=true where class_key='page_moved'
+update pipeline.brain_playbooks set active=true where class_key='page_moved' and version=1
+ and not exists(select from pipeline.brain_playbooks other where other.class_key='page_moved' and other.version<>1 and other.active);
+update pipeline.brain_playbook_steps set enabled=true where class_key='page_moved' and version=1
  and version=(select version from pipeline.brain_playbooks where class_key='page_moved' and active)
  and (action_kind,success_test) in (('map','official_map_available'),('course_code_filter','one_exact_course_code'),('course_relink','bound_url_verified'));
 do $registered$ begin
