@@ -1,0 +1,266 @@
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 35cf2ea1..672f47ed 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8517,3 +8517,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-DEVC. s1696, D68 on-demand crawl detector (migration `20261213133250`). Completed crawl receipts open scoped E3b gaps for exact challenges, recorded redirects or missing pages, and on-demand spend refusals. Each roadblock keeps its crawl receipt and soft detector flag. Its evidence excludes raw URLs and cookies. The existing brain schedule shares one bounded intake limit. D63 automatic planning skips these D68-only gap identities. The new playbook versions wait for their action gates. The migration precedes BUILD D67 at 20261213133500. At `2670ea52`, [migration rehearsal 47635181707](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635181707) passed rolled back (`9385246c`). [Integration 47635182021](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635182021) passed rolled back (`d73bd19b`), and the local guard passed. This record precedes Pilot deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2021, s1712 (COORD-285). The workflow validates the persisted C23 decision of its own ended cycle. A missing or negative decision holds. All seven eligible held runs become due on deployment. The existing dispatcher raises a hard flag and opens one D68 stall roadblock per stage error held over the configured ten minutes. Exact rehearsal 47635472615 (2b654c67) and behavioural rehearsal 47635479544 (334b7fae) passed in rollback, including a failed decision, normal dispatch and idempotent roadblocks. Twenty targeted tests passed. C35 record before the Pilot merge, under C90. No additional cron or paid calls.
++
++6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+diff --git a/docs/UI-MAP.md b/docs/UI-MAP.md
+index f5add483..62fbd801 100644
+--- a/docs/UI-MAP.md
++++ b/docs/UI-MAP.md
+@@ -884,3 +884,46 @@ Tab key `operator-sop` · Curator and above
+ | `#administration` | Models & services › Services & limits |
+ 
+ Old tab addresses inside a page (for example `#coverage?tab=progress`) are redirected in `resolveTarget` in `src/nav-map.js`.
++
++## StudySearch Admin v2.0
++
++The separate `studysearch-admin` Worker registers these routes in `admin/src/lib/screens.js` and draws them through `admin/src/screens/Shell.jsx`. Home opens for every Admin role. Its Autonomy figures require Platform Admin.
++
++| Section | Screen | Address | Opens from | Component | Server reads |
++|---|---|---|---|---|---|
++| Overview | Home | `#/` | Curator | `admin/src/screens/Autonomy.jsx` | `admin_brain_overview_v1` |
++| Catalogue | Courses | `#/courses` | Curator | Placeholder | `admin_catalogue_v1` |
++| Catalogue | Providers | `#/providers` | Curator | Placeholder | `admin_catalogue_v1` |
++| Catalogue | Provider contacts | `#/provider-contacts` | Curator | Placeholder | `admin_catalogue_v1` |
++| Catalogue | Scholarships | `#/scholarships` | Curator | Placeholder | `admin_catalogue_v1` |
++| Catalogue | Entry requirements | `#/entry-requirements` | Curator | Placeholder | `admin_aer` |
++| Catalogue | Rankings & statistics | `#/rankings` | Curator | Placeholder | `admin_catalogue_v1` |
++| Catalogue | Destination data | `#/destination-data` | Curator | Placeholder | `admin_destination_overview` |
++| Catalogue | Reference data | `#/reference-data` | Curator | Placeholder | — |
++| Autonomy | Roadblocks | `#/roadblocks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_roadblocks_v1` |
++| Autonomy | Playbooks | `#/playbooks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_playbooks_v1`, `admin_brain_learning_v1` |
++| Autonomy | Exceptions | `#/exceptions` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_exceptions_v1` |
++| Autonomy | Onboarding | `#/onboarding` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_onboarding_v1` |
++| Autonomy | Learning | `#/learning` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_learning_v1` |
++| Autonomy | Digest | `#/digest` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_digest_v1` |
++| Control plane | Universities & mappings | `#/mappings` | PIM Admin | `admin/src/screens/Mappings.jsx` | `admin_mapping_overview_v1`, `admin_mapping_modules_v1` |
++| Control plane | Jobs, burst & spend | `#/jobs` | PIM Admin | `admin/src/screens/Jobs.jsx` | `admin_jobs_overview_v1` |
++| Control plane | Layer 4 inbox | `#/layer4` | Curator | Placeholder | `admin_layer4_inbox_summary_v1`, `layer4_review_desk_v1` |
++| Control plane | Requests inbox | `#/requests` | Platform Admin | `admin/src/screens/Requests.jsx` | `admin_inbox_v1` |
++| Control plane | Sources & editions | `#/sources` | Curator | Placeholder | `admin_sources_v1` |
++| Control plane | Routes & builds | `#/routes` | PIM Admin | Placeholder | — |
++| Control plane | Rules | `#/rules` | PIM Admin | Placeholder | — |
++| Control plane | Maintenance & freshness | `#/maintenance` | Curator | Placeholder | — |
++| Control plane | Countries | `#/countries` | PIM Admin | Placeholder | — |
++| Quality | Evidence | `#/evidence` | Curator | Placeholder | `admin_evidence_v1` |
++| Quality | Human edits | `#/human-edits` | Pipeline Operator | Placeholder | `admin_layer4_inbox` |
++| Consumers & AI | Consumers & API | `#/consumers` | Pipeline Operator | Placeholder | `admin_api_usage` |
++| Consumers & AI | AI routes | `#/ai` | Curator | Placeholder | — |
++| Portal | Portal settings & branding | `#/portal-settings` | Platform Admin | `admin/src/screens/PortalSettings.jsx` | `admin_portal_settings_v1` |
++| Portal | Branches & teams | `#/branches` | Platform Admin | `admin/src/screens/Branches.jsx` | `portal_branches_v1` |
++| Access | Users & roles | `#/users` | Platform Admin | `admin/src/screens/Users.jsx` | `admin-user-management`, `portal_branches_v1` |
++| Access | Sign-in & email | `#/sign-in` | Platform Admin | `admin/src/screens/SignInEmail.jsx` | `admin_auth_template_settings_read`, `admin_email_delivery_read` |
++| Governance | Owners & approvals | `#/owners` | Curator | Placeholder | — |
++| Governance | Settings | `#/settings` | Platform Admin | Placeholder | — |
++| Governance | Go-live checklist | `#/go-live` | Platform Admin | Placeholder | — |
++| Help | Guides | `#/guides` | Curator | Placeholder | — |
+diff --git a/docs/platform/2026-12-06-s3-week-plan-to-12-dec.md b/docs/platform/2026-12-06-s3-week-plan-to-12-dec.md
+index 309b37a6..15a559e8 100644
+--- a/docs/platform/2026-12-06-s3-week-plan-to-12-dec.md
++++ b/docs/platform/2026-12-06-s3-week-plan-to-12-dec.md
+@@ -58,6 +58,8 @@ The screens follow the Admin rules:
+ 
+ A screen goes live only when its RPC is live. Until then it shows nothing; mock data is used only in tests.
+ 
++**D70 amendment (COORD-275 and COORD-278).** The Autonomy screens belong to the separate `studysearch-admin` Worker. Home is the Overview. The catalogue stays in service in the current Admin during the carry-over. s1720 is the rebased scaffold and first Autonomy reads in Pilot #2023. Onboarding and governed actions follow their server contracts.
++
+ ## 4. One line to paste into every ChatGPT lane chat (FI/FIB/ENG/AER dot, MAP1 to MAP3, LINK, S4-SCH, S4-DESC)
+ 
+ ```
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 5eb879fe..54bec418 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -36,6 +36,7 @@ These repeat the rules in `CLAUDE.md`, which win if the two ever differ.
+ |---|---|---|---|
+ | **Lane 1: API and front end delivery** | `S1-API-Frontend-Delivery` | `zoho-api-v3` export views and functions; Admin and front-end UI components; `docs/integrations/`; `docs/platform/`; test fixtures; register CSVs and documents | Layer 1 adapters and sources; `destination.*` tables; the background deterministic sweep workers (`aer`, `elr`, `fid`, `struct`) |
+ | **Lane 2: data and destination (continuous)** | `S2-Data-Destination-Continuous` | Layer 1 adapters and sources; `destination.*` tables; the deterministic sweep workers (`aer`, `elr`, `fid`, `struct`) | Lane 1's areas (*to be confirmed by the Platform Admin*) |
++| **S3-UI: new Admin** | `S3-UI` | The `studysearch-admin` scaffold, Autonomy screens, catalogue carry-over and UI release records under amended D70, s1720 to s1729. | DEVC owns Brain RPCs. Catalogue admissions and the consumer API are outside this lane. |
+ 
+ | **S3-AER-ChatGPT: NZ and Canada AER readers** | `S3-AER-ChatGPT` | NZ/CA providers only: `$0` deterministic entry country-heading HTML reader, governed `security.entry_course_link_v1` NZ provider-name matching, entry-matrix sources/runs and associated NZ/CA tests and evidence; s1041, Wave 3 s1044, Wave 4 s1045, recovery s1064 (54 sourced/no-active: NZ19 and CA35; Pilot #1558 pending full CI; guarded NZ replay and 5 CA allowlist; UNBC official 2021/2022 PDFs edition-held; 0 verified new canonical admissions) and Wave5 s1065 (three batches of 15, eight official sourced, 37 pending discovery) (45 NZ/CA: 32 source claims, 12 no-source holds, one robots block; admissions evidence-gated) (15 providers: 10 source registered, five source holds; release after Pilot #1544) | AU providers, UI/UX, Consumer API G3, manual locks, policy decisions, shared runner capacity; consult S1-RM-Design single-integrator for releases |
+ | **S1-RM-Design: AU AER source acquisition** | `S1-RM-Design` | AU Steps 1–2: official source registration, acquisition, stored evidence and source-ready handoff in existing queue | Reader/mapper/admission code, NZ/CA source rows, shared runner, G3, manual locks, spend controls |
+@@ -443,6 +444,15 @@ Platform Admin brief of 23 Nov 2026 11:11 AEDT. One admin pull request; no Pilot
+ 
+ Before 12:10, not done by this lane: any live read (figures are the latest recorded ones), any Pilot change, any approval or publication. Work found for Build is listed in the section's "What Build does with this section" table, in order.
+ 
++## 4c. S3-UI status (amended D70)
++
++| Deliverable | Status |
++|---|---|
++| Rebase s1700 and add Home, Roadblocks, Playbooks, Exceptions, Learning and Digest | s1720, Pilot #2023. Build, scoped tests and phone checks passed. Admin record prepared for coordination. |
++| Expanded figures, Onboarding and governed controls | Awaiting the remaining live reads and actions. |
++| Catalogue carry-over | Existing catalogue is in service. The new app's C6 read remains pending. |
++| Worker deployment | Cloudflare setup and signed read-back pending. |
++
+ ## 5. Lane 2 status
+ 
+ **Consolidated batch complete (22 Nov 2026 17:40 AEDT):** Lane 1's batch completed both lanes' queued items (section 4, items 7 to 9). `S2-Data-Destination-Continuous` **stays parked** until the Platform Admin restarts it. **Stand-down (Platform Admin 22 Nov 2026 14:22):** `S2-Data-Destination-Continuous` stands down and stays parked. Its queued items (REQ-94, REQ-95, REQ-99, OET grades, IR-007) run in Lane 1's consolidated batch (section 4, item 9), so that no two sessions touch the same tables. Lane 2 restarts only when the Platform Admin says so.
+@@ -1866,3 +1876,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 6 December 2026, S3-DEVC. s1696, D68 on-demand crawl detector (migration `20261213133250`). Completed crawl receipts open scoped E3b gaps for exact challenges, recorded redirects or missing pages, and on-demand spend refusals. Each roadblock keeps its crawl receipt and soft detector flag. Its evidence excludes raw URLs and cookies. The existing brain schedule shares one bounded intake limit. D63 automatic planning skips these D68-only gap identities. The new playbook versions wait for their action gates. The migration precedes BUILD D67 at 20261213133500. At `2670ea52`, [migration rehearsal 47635181707](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635181707) passed rolled back (`9385246c`). [Integration 47635182021](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635182021) passed rolled back (`d73bd19b`), and the local guard passed. This record precedes Pilot deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2021, s1712 (COORD-285). The workflow validates the persisted C23 decision of its own ended cycle. A missing or negative decision holds. All seven eligible held runs become due on deployment. The existing dispatcher raises a hard flag and opens one D68 stall roadblock per stage error held over the configured ten minutes. Exact rehearsal 47635472615 (2b654c67) and behavioural rehearsal 47635479544 (334b7fae) passed in rollback, including a failed decision, normal dispatch and idempotent roadblocks. Twenty targeted tests passed. C35 record before the Pilot merge, under C90. No additional cron or paid calls.
++
++6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 7c9c9f81..af82a6dc 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -1,15 +1,15 @@
+-Status from the local run started 06/12/2026, 8:53:57 pm: 20 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
++Status from the local run started 06/12/2026, 9:00:05 pm: 51 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
+ 
+ Generated by `node scripts/test-register.mjs` on 6 Dec 2026.
+ 
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1392 | 6069 | 6064 | 5 |
++| Regression guards (one decision or change each) | 1394 | 6087 | 6082 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1448** | **6237** | **6102** | **135** |
++| **Total** | **1450** | **6255** | **6120** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6120 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -247,7 +247,7 @@ Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phon
+ | cf-247-pipeline-settings-contract | regression | CF-247 pipeline settings: Settings page (v2.15.160, Decision 238): every throttle, budget and page-identity proof editable by a Platform Admin from one page; | 1 / 0 | desktop | no | #270 2026-10-03 | not run |
+ | cf-247-planner-noop-memory-contract | regression | IQ-00355 planner head-of-queue starvation (CF-247 F-OPS): the hourly automatic planner must remember every university whose plan has no step and leave it out of the candidate list for plans.noop_wait_hours, so universities that can be planned are reached. The behaviour is proved by the PostgreSQL fixture tests/fixtures/planner-noop-memory/run.sh; this is the source contract over the migration and its forward recovery. | 6 / 0 | desktop | no | #998 2026-11-10 | not run |
+ | cf-247-planner-unit-costs-contract | regression | Platform Admin 10 Nov 2026 19:47 "Restore autonomous operation" (IQ-00355): the hourly automatic enrichment planner must not time out because security.enrich_unit_costs_v1 scans every usage row through a per-row function; the figures it returns must not change. | 3 / 0 | desktop | no | #993 2026-11-10 | not run |
+-| cf-247-platform-guide-contract | regression | CF-247 platform guide: Decision 209: the Platform guide lives in the app (Help › Platform guide) and is reviewed every release; PC-20261128-UI-DESIGN-DELIVERY-REVIEW (Platform Admin 29 Nov 2026): the guide names the released screens it was found missing (Recovery knowledge, Reported data issues, field processing status), in the words the screens use. | 4 / 2 | desktop | no | #230 2026-10-01 | not run |
++| cf-247-platform-guide-contract | regression | CF-247 platform guide: Decision 209: the Platform guide lives in the app (Help › Platform guide) and is reviewed every release; PC-20261128-UI-DESIGN-DELIVERY-REVIEW (Platform Admin 29 Nov 2026): the guide names the released screens it was found missing (Recovery knowledge, Reported data issues, field processing status), in the words the screens use. | 4 / 2 | desktop | no | #230 2026-10-01 | passing |
+ | cf-247-platform-health-contract | regression | CF-247 platform health contract | 6 / 0 | desktop | no | #184 2026-09-29 | not run |
+ | cf-247-platform-resources-contract | regression | CF-247 platform resources: Platform resources panel: mounted, governed reads, admin-only cost edits, unique refresh name | 1 / 0 | desktop | no | #138 2026-09-26 | not run |
+ | cf-247-priority-queue-contract | regression | CF-247 priority queue: v2.15.113 priority queue: pin universities, states, countries or courses to the front and reorder them. | 1 / 0 | desktop | no | #198 2026-09-30 | not run |
+@@ -421,7 +421,7 @@ Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phon
+ | cf-247-s1201-portal-proposal-sheet-print-contract | regression | StudySearch Portal Release 2 (Platform Admin 26 Nov 2026, S1-API-Frontend-Delivery): the student sheet shows only what the student may see, never invents a missing fee, and prints with browser CSS ($0, no Browser Rendering) | 3 / 0 | desktop | no | #1645 2026-11-26 | not run |
+ | cf-247-s1202-portal-proposal-screens-contract | regression | StudySearch Portal Release 2 (Platform Admin 26 Nov 2026, S1-API-Frontend-Delivery): proposals are Counsellor-only, read the server contract, handle the soft-lock and refresh decisions, and the consumer API (G3) is not touched | 6 / 0 | desktop | no | #1645 2026-11-26 | not run |
+ | cf-247-s1203-stale-chunk-reload-guard-contract | regression | Platform Admin via Atlas 26 Nov 2026 08:56: a browser tab left open across a Worker deploy recovers by reloading once (never in a loop); index.html is always re-checked and hashed assets are immutable; Admin and portal share one guard | 9 / 0 | desktop | no | #1649 2026-11-26 | not run |
+-| cf-247-s121-phone-screens-contract | regression | CF-247 S121 (Platform Admin 26 Oct 2026 10:49): the three screens the Platform Admin operates from a phone work at phone width — Course catalogue list, Course detail blade, Layer 4 Review | 0 / 3 | phone | no | #701 2026-10-26 | not run |
++| cf-247-s121-phone-screens-contract | regression | CF-247 S121 (Platform Admin 26 Oct 2026 10:49): the three screens the Platform Admin operates from a phone work at phone width — Course catalogue list, Course detail blade, Layer 4 Review | 0 / 3 | phone | no | #701 2026-10-26 | passing |
+ | cf-247-s1210-portal-proposals-contract | regression | Platform Admin 26 Nov 2026 07:01 and 07:37 AEDT (s1210 Portal Release 2 backend, matching the live screens s1200 to s1202) and the decisions of 26 Nov 07:30 (contract functions on pipeline tables; academic facts allowed, identity minimal; a stale save writes nothing unless forced; status ready): public.portal_proposal_list/get/save/refresh_v1 take one p_args jsonb and answer the Release 2 contract shapes; proposals, append-only versions (last_editor_id, saved_after_other_edit), activity and preferences live in pipeline tables with row level security and no table privilege; Counsellor for every portal_proposal function, Viewer for activity and preferences, anon nothing; snapshots are built on the server and kept until a refresh is accepted; limits, defaults and the soft-lock window are portal settings; archive keeps who, when and why with expires_at retention; G3, locks and cron are checked. | 5 / 0 | desktop | no | #1646 2026-11-26 | not run |
+ | cf-247-s1211-portal-search-latency-contract | regression | Atlas brief 26 Nov 2026 09:30 AEDT for the Platform Admin (s1211, portal course search slow in UAT on first-time and broad phrases): the meaning step reads a compact one-bit index (search.course_embeddings_bq_hnsw_idx) and scores its portal_search.topic_vector_candidates exactly; countries and levels come through their indexes; a typed city is matched once and only against the topic's courses; the topic set is analysed once filled; a phrase's meaning is kept 30 days and renewed on use; the Dashboard example searches are a setting equal to EXAMPLE_PROMPTS and are pre-warmed; a phrase not yet embedded never waits for the embedding service. | 7 / 0 | desktop | no | #1651 2026-11-26 | not run |
+ | cf-247-s1212-portal-meaning-full-index-contract | regression | Atlas brief 26 Nov 2026 09:30 AEDT for the Platform Admin (s1212, follow-up to s1211 after its live read-back): the portal meaning step reads the full-vector index by default (portal_search.meaning_index = full), the compact one-bit index stays only as the compact choice, and every other s1211 speed-up stays (city and filter steps by key, indexed country and level lists, phrase meanings kept and renewed, example searches pre-warmed). | 3 / 0 | desktop | no | #1653 2026-11-26 | not run |
+@@ -821,11 +821,13 @@ Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phon
+ | cf-247-s1696-brain-crawl-detector-contract | regression | CF-247 s1696 (D68) private, bounded receipt intake uses E3b and keeps D63 independent. | 1 / 0 | desktop | no | 2670ea52 2026-12-06 | passing |
+ | cf-247-s17-layer3-retired-contract | regression | CF-247 v2.15.252 (S17): Platform Admin, 12 Oct 2026 — Layer 3 AI validation is retired. | 4 / 2 | desktop | no | #489 2026-10-12 | not run |
+ | cf-247-s170-aer-course-sliced-read-contract | regression | CF-247 decision W29 (course-level reading of long pages in bounded slices): a course page's entry requirements are read in contiguous slices that cover the whole stored text, every answer is limited by a setting and a cut answer is named, rows keep their quote on their slice and are joined in page order with a row read twice kept once, and a partial read (a slice failed or cut, or a page longer than its limit) is held whole, never proposed as complete | 8 / 0 | desktop | no | #745 2026-10-29 | not run |
++| cf-247-s1700-admin-ui-scaffold-contract | regression | D38 new lightweight Admin UI (Platform Admin 4 Dec 2026 10:21; SS-Admin-UI start pack §3): separate Worker studysearch-admin in admin/, same sign-in and roles, public key only, no legacy controls, purpose-built reads; Platform Admin 4 Dec 2026 13:12: users carry a name and branch, the Proposal PDF's header, disclaimer and footer are managed from the Admin, and reported data gaps arrive in one Requests inbox | 14 / 0 | desktop | no | 068ef8dc 2026-12-04 | passing |
+ | cf-247-s171-search-document-writer-lock-contract | regression | CF-247 decision W27 (Platform Admin mandate 29 Oct 2026 16:59, Workstream 0): every writer of search.course_documents takes one transaction-scoped writer lock — the shared scoped refresh and every full rebuild wait for it, the scheduled search-refresh run only tries it and leaves its requests for the next run when it is held — and the scoped refresh locks its documents in ascending course_id; md5-guarded edits only, document values, consumer API, scholarship rules and Layer 4 unchanged, nothing dropped; the local concurrency reproduction (paste vs scheduled job, paste vs full rebuild, opposing scoped orders) is kept with a local-only guard | 4 / 0 | desktop | no | #743 2026-10-29 | not run |
+ | cf-247-s1711-english-submit-manifest-contract | regression | COORD-279. English page-text qualification takes its version and checksum from the persisted job manifest after a single-mapping submission. | 1 / 0 | desktop | no | 4a2ef284 2026-12-06 | passing |
+ | cf-247-s1711-entry-scholarship-comparisons-contract | regression | E4 and D56 qualify entry and scholarship modules using current reviewed evidence, distinct cases, printed grades, award components and editions. A Layer 4 hold survives qualification. | 5 / 0 | desktop | no | #2013 2026-12-06 | passing |
+ | cf-247-s1712-workflow-validate-contract | regression | COORD-285 reads the persisted C23 decision and recovers paused validate runs through the normal workflow dispatcher. | 2 / 0 | desktop | no | ce0e685a 2026-12-06 | passing |
+ | cf-247-s172-enrich-reliability-contract | regression | CF-247 decision W30 (enrichment reliability incident, hourly health report 29 Oct 2026 23:20 AEDT): the course source finder's candidate scan is worked out once per set (same candidates, same order) so it stays inside the 8-second limit; a course page is claimed by exactly one read call (lease re-checked on the locked row); an onboarding step tracks its own university's job; adapter capture and proposal calls are counted in the worker ledger with explicit failures; a slow course-list read records every list it took; md5-guarded edits only, no new status, setting, job or binding, consumer API untouched, nothing dropped | 7 / 0 | desktop | no | #747 2026-10-30 | not run |
++| cf-247-s1720-new-admin-autonomy | regression | D68, amended D70 (COORD-275 and COORD-278), and s121. The new Admin uses the live Brain read contracts and keeps Home and Exceptions usable at phone width. | 0 / 4 | desktop + phone | no | d63fffb5 2026-12-06 | passing |
+ | cf-247-s173-reader-answer-limits-contract | regression | CF-247 decision W32 (reader answer limits): every AI read's answer limit in the worker is a setting per read type (defaults are the values formerly fixed in code), an answer cut at its limit (finish_reason length, or not JSON at the limit) holds the whole read as held_partial: output_truncated on the existing failure path and is never parsed or proposed, and the cost of every call is recorded also when the read fails | 6 / 0 | desktop | no | #747 2026-10-30 | not run |
+ | cf-247-s174-universities-paging-contract | regression | CF-247 decision W33 (30 Oct 2026): Layer 2/3 › Universities reads one page at a time from admin_layer23('universities_page'), with its filters, search and order on the server and its page size a setting | 2 / 3 | desktop | no | #748 2026-10-30 | not run |
+ | cf-247-s175-coverage-bind-code-proof-contract | regression | CF-247 decision W31 (course-page identity and eligibility, 30 Oct 2026): the site-map binder (security.coverage_bind_v2) never re-scores, demotes or releases a page the reader has proved with a code or manual proof unless it is refused, and its release step only releases rows it bound itself; the labelled NZQA number rule in the reader's identity() applies to New Zealand pages only; md5-guarded edit, no re-binding, re-reading or promotion in the migration, identity gates unchanged | 5 / 0 | desktop | no | #748 2026-10-30 | not run |
+@@ -876,7 +878,7 @@ Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phon
+ | cf-247-s217-budget-enforcement-watchdog-contract | regression | Decision 5 E-6/E-7/E-8/E-9 (Platform Admin 2 Nov 2026 10:56) | 6 / 1 | desktop | no | #798 2026-11-02 | not run |
+ | cf-247-s218-admission-stagger-contract | regression | Decision 4, scheduler capacity (Platform Admin consolidated decision pack, 2 Nov 2026 10:56) | 3 / 0 | desktop | no | #795 2026-11-02 | not run |
+ | cf-247-s219-au-catalogue-export-contract | regression | AU export (Platform Admin 2 Nov 2026 11:10) | 12 / 0 | desktop | no | #797 2026-11-02 | not run |
+-| cf-247-s22-sops-contract | regression | CF-247 v2.15.257 (S22): Platform Admin 12 Oct 2026: "SOPs for Platform Admin and operators ... | 4 / 3 | desktop | no | #495 2026-10-12 | not run |
++| cf-247-s22-sops-contract | regression | CF-247 v2.15.257 (S22): Platform Admin 12 Oct 2026: "SOPs for Platform Admin and operators ... | 4 / 3 | desktop | no | #495 2026-10-12 | passing |
+ | cf-247-s220-intake-dates-persist-contract | regression | Intake year/date/deadline persistence (Platform Admin 2 Nov 2026 11:10) | 7 / 0 | desktop | no | #799 2026-11-02 | not run |
+ | cf-247-s221-intake-named-period-contract | regression | Intake dates "Named period only" (Platform Admin decision 2 Nov 2026 ~14:50) | 6 / 0 | desktop | no | #802 2026-11-02 | not run |
+ | cf-247-s222-aer-phase-b-assurance-contract | regression | CF-247 AER Consolidated Development, Coverage Recovery and Continuous Assurance Mandate (Platform Admin 2 Nov 2026 14:45), §16 Phase B with §11, §13, §14 and §17 scenarios 14-21, 23, 24; the Platform Admin's catalogue-first correction (2 Nov 2026 15:43); D-A7 (~16:40); Layer 4 recovery mandate 16:33 §9 | 10 / 2 | desktop | no | #803 2026-11-02 | not run |
+@@ -1063,7 +1065,7 @@ Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phon
+ | cf-247-s554-ai-tab-timeout-contract | regression | Models & services › AI loads within the admin statement limit (Platform Admin 16 Nov 2026 07:41): the AI read evaluates each service's route state once (a planner fence on the lateral route subquery, md5-guarded edit of the live definition), the last call per service and the page's last changes are read through indexes, and the read carries the prompt registry's parity report | 2 / 0 | desktop | no | #1169 2026-11-16 | not run |
+ | cf-247-s555-settings-tabs-registry-pane-contract | regression | Settings Hub tabs and the prompt registry on the AI tab (Platform Admin 16 Nov 2026 07:41): Settings › Settings draws one group at a time as tabs, opening on the settings a person changed (or the first group with settings), and Models & services › AI shows the prompt registry (shadow) with each prompt's live copy, text and model parity | 2 / 1 | desktop | no | #1170 2026-11-16 | not run |
+ | cf-247-s556-services-summary | regression | Services & limits at a glance and the Settings Integrations tab (Platform Admin 16 Nov 2026 07:41 and 08:22): one compact row per outside service (Firecrawl, Direct HTTP, OpenRouter) shows its status, switch and the credit or cap left without opening anything; each service card keeps its switch, limits and settings in a closed Details fold drawn only when opened, and a link to something inside a service (?at=, ?card=) opens that fold; Environment & integrations (keys, platform resources, services overview) is Settings › Integrations, not part of the Settings tab | 1 / 4 | desktop | no | #1171 2026-11-16 | not run |
+-| cf-247-s557-ui-map-contract | regression | UI map and screen help (CLAUDE.md, Platform Admin 16 Nov 2026 09:04): docs/UI-MAP.md is generated by scripts/ui-map.mjs from the menu, the page switch and the screen components, and a PR that moves, renames or folds UI controls regenerates it in the same release | 3 / 0 | desktop | no | #1172 2026-11-16 | not run |
++| cf-247-s557-ui-map-contract | regression | UI map and screen help (CLAUDE.md, Platform Admin 16 Nov 2026 09:04): docs/UI-MAP.md is generated by scripts/ui-map.mjs from the menu, the page switch and the screen components, and a PR that moves, renames or folds UI controls regenerates it in the same release | 3 / 0 | desktop | no | #1172 2026-11-16 | passing |
+ | cf-247-s558-cdesc-rejection-memory-person-only | regression | F-CDESC rejection memory counts person decisions only (Platform Admin 16 Nov 2026 11:32): the course description machine rule's rejected_before_course, rejected_before_page and rejected_before_text tests leave out 'superseded' (the platform's own decision), and the rule version is cdesc-machine-v2 so every waiting item is evaluated again | 3 / 0 | desktop | no | #1174 2026-11-16 | not run |
+ | cf-247-s559-cdesc-v3-retry-gate-flush-telemetry | regression | Course description prompt v3, smart retry gate, per-attempt AI ledger flush and the telemetry reads (Platform Admin 16 Nov 2026 12:36): v3 forbids the introducing opener sentence and is released with its registry row; the second model is asked only for the rules in enrich.cdesc_retry_rules; every AI attempt is written to pipeline.ai_invocations as it completes; refreshed declines carry the rule that made them | 4 / 0 | desktop | no | #1175 2026-11-16 | not run |
+ | cf-247-s56-english-companion-contract | regression | CF-247 (S56) Decision 265: English for the last four universities. | 7 / 0 | desktop | no | #559 2026-10-18 | not run |
+@@ -1345,7 +1347,7 @@ Local suite (`--grep-invert @deployed`): 6102 tests, one run each (desktop; phon
+ | cf-247-s926-elr-fetch-reopen-contract | regression | CF-247 s926 (session S1-ELR-Unblock-IQ00624, Platform Admin 21 Nov 2026 11:05 AEDT, "Reopen and fetch"): the queued central English pages move to one new on-demand request (claude_session, Firecrawl only, scope central) only when their own request is closed or expired; at most 100 pages; no function, job, table or setting changes | 2 / 0 | desktop | no | #1454 2026-11-21 | not run |
+ | cf-247-s927-data-gap-register-contract | regression | the daily data gap register (Platform Admin 21 Nov 2026 12:19, answers 12:2x): one row per open gap (course × field) by country, all open gaps including "not published by the provider", the first day each gap was seen carried from the last register, a gap leaving the register the day its field is admitted (and listed as closed), institution × field files saying what is being worked on, a Google Sheet summary with the change as a formula, nothing for a country whose scope is not started, and files under the Drive upload limit. | 5 / 0 | desktop | no | #1455 2026-11-21 | not run |
+ | cf-247-s93-r1-backoff-ledger-identity-contract | regression | CF-247 R1 (Platform Admin 24 Oct 2026 09:55 "R1, for real this time"): Q2 backoff cap and per-lane waiting tests, Q3 per-mode ledger, Q4 why-idle line and the companion… | 5 / 0 | desktop | no | #681 2026-10-24 | not run |
+-| cf-247-s930-dynamic-lookups-contract | regression | CF-247 s930 (Platform Admin 21 Nov 2026 11:55, S1-Dynamic-Lookups; standing rule "Dynamic Database-Driven Lookups" in CLAUDE.md and AGENTS.md): admin dropdowns, filter options and intake years read the live database; the Entry requirements Provider list holds every active provider and is never cut; no screen writes its own country list | 5 / 0 | desktop | no | #1456 2026-11-21 | not run |
++| cf-247-s930-dynamic-lookups-contract | regression | CF-247 s930 (Platform Admin 21 Nov 2026 11:55, S1-Dynamic-Lookups; standing rule "Dynamic Database-Driven Lookups" in CLAUDE.md and AGENTS.md): admin dropdowns, filter options and intake years read the live database; the Entry requirements Provider list holds every active provider and is never cut; no screen writes its own country list | 5 / 0 | desktop | no | #1456 2026-11-21 | passing |
+ | cf-247-s931-layer4-human-ui-guide-contract | regression | CF-247 s931 (Decision 279, Platform Admin 21 Nov 2026 10:53 and 12:28; spec admin docs/design/2026-11-21-layer4-human-ui-and-guide-spec.md §8): (a) the preservation map covers the inventory, (b) the three decisions map to each queue's server choices, (c) gapStateOf precedence, (d) the guide's Filter & Badge Reference covers every filter of the six screens at the UI version, (e) the UI map is regenerated; D3 filter arguments, the verified count of Approve all verified for provider, the CRICOS/NZQA code proof of course descriptions, one fresh read for every Layer 4 count | 6 / 1 | desktop | no | #1457 2026-11-21 | not run |
+ | cf-247-s935-api-usage-versions-keys-contract | regression | Platform Admin 21 Nov 2026 13:11 AEDT (S1-RM-Design s935, standing rule "Self-Sustaining API & Key Governance"): Settings › API usage is read from the | 4 / 1 | desktop | no | #1458 2026-11-21 | not run |
+ | cf-247-s94-r3-health-hourly-contract | regression | CF-247 R3 (Platform Admin 24 Oct 2026 09:55): the hourly health rollup. | 3 / 0 | desktop | no | #682 2026-10-24 | not run |
+diff --git a/docs/platform/UI-CATALOGUE.md b/docs/platform/UI-CATALOGUE.md
+index 9033aab9..5fb1641c 100644
+--- a/docs/platform/UI-CATALOGUE.md
++++ b/docs/platform/UI-CATALOGUE.md
+@@ -287,6 +287,10 @@ Academic entry requirements as a managed data module. Admission of AI-read rows
+ - Table: artifact, source, layer, type, captured, extraction, freshness, status, job, integrity.
+ - Drawer: preview or download (signed link, 60 s), lineage, hash, observations, affected records, claims and reviews, storage controls.
+ 
++### 4.4 Autonomy in the new StudySearch Admin
++
++Open Home for engine activity. The signed Platform Admin role can read Roadblocks, Playbooks, Exceptions, Learning and Digest under Autonomy. Use **Refresh** for the latest saved figures and **View exceptions** to open the queue by day. Onboarding shows **Not available yet** pending its read. See the generated UI map for addresses.
++
+ ## 5. Platform settings
+ 
+ ### 5.1 Settings — `environment` (4 tabs)
+diff --git a/docs/sops/admin-sop.md b/docs/sops/admin-sop.md
+index 2008d772..208d8d86 100644
+--- a/docs/sops/admin-sop.md
++++ b/docs/sops/admin-sop.md
+@@ -1,7 +1,7 @@
+-<!-- sop-export: id=admin-sop; version=2.85; reviewed-release=2.17.0; source-commit=c7fc7102c308+local; content-sha256=e4b983e0ce601e1d9194a5fcf08716bfef4be778a5809a649d257c8a0fc0a70b -->
++<!-- sop-export: id=admin-sop; version=2.86; reviewed-release=2.17.0; source-commit=8abb71a14544+local; content-sha256=029ea21a54a87d574b3b94c878cb5adc11c1aa0173f055703a8de78adf6563b8 -->
+ # StudySearch – Platform Admin SOP
+ 
+-**Version:** 2.85 (reviewed for platform release v2.17.0)  
++**Version:** 2.86 (reviewed for platform release v2.17.0)  
+ **Audience:** Platform Admin (role rank 6)  
+ **Change control:** CF-247  
+ **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
+@@ -128,6 +128,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
+ 
+ ## 8. What to pay attention to
+ 
++- In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.
+ - Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
+ - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
+ - Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.
+@@ -151,6 +152,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
+ 
+ | Version | Date | Release | Change |
+ |---|---|---|---|
++| 2.86 | 6 Dec 2026 | v2.17.0 | Review engine activity, playbooks and exceptions in the new StudySearch Admin. |
+ | 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
+ | 2.84 | 6 Dec 2026 | v2.17.0 | Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason. |
+ | 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 66302fba..d3d4bcda 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2701,3 +2701,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-DEVC. s1696, D68 on-demand crawl detector (migration `20261213133250`). Completed crawl receipts open scoped E3b gaps for exact challenges, recorded redirects or missing pages, and on-demand spend refusals. Each roadblock keeps its crawl receipt and soft detector flag. Its evidence excludes raw URLs and cookies. The existing brain schedule shares one bounded intake limit. D63 automatic planning skips these D68-only gap identities. The new playbook versions wait for their action gates. The migration precedes BUILD D67 at 20261213133500. At `2670ea52`, [migration rehearsal 47635181707](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635181707) passed rolled back (`9385246c`). [Integration 47635182021](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635182021) passed rolled back (`d73bd19b`), and the local guard passed. This record precedes Pilot deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2021, s1712 (COORD-285). The workflow validates the persisted C23 decision of its own ended cycle. A missing or negative decision holds. All seven eligible held runs become due on deployment. The existing dispatcher raises a hard flag and opens one D68 stall roadblock per stage error held over the configured ten minutes. Exact rehearsal 47635472615 (2b654c67) and behavioural rehearsal 47635479544 (334b7fae) passed in rollback, including a failed decision, normal dispatch and idempotent roadblocks. Twenty targeted tests passed. C35 record before the Pilot merge, under C90. No additional cron or paid calls.
++
++6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 66302fba..0a47530d 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2701,3 +2701,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-DEVC. s1696, D68 on-demand crawl detector (migration `20261213133250`). Completed crawl receipts open scoped E3b gaps for exact challenges, recorded redirects or missing pages, and on-demand spend refusals. Each roadblock keeps its crawl receipt and soft detector flag. Its evidence excludes raw URLs and cookies. The existing brain schedule shares one bounded intake limit. D63 automatic planning skips these D68-only gap identities. The new playbook versions wait for their action gates. The migration precedes BUILD D67 at 20261213133500. At `2670ea52`, [migration rehearsal 47635181707](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635181707) passed rolled back (`9385246c`). [Integration 47635182021](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635182021) passed rolled back (`d73bd19b`), and the local guard passed. This record precedes Pilot deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2021, s1712 (COORD-285). The workflow validates the persisted C23 decision of its own ended cycle. A missing or negative decision holds. All seven eligible held runs become due on deployment. The existing dispatcher raises a hard flag and opens one D68 stall roadblock per stage error held over the configured ten minutes. Exact rehearsal 47635472615 (2b654c67) and behavioural rehearsal 47635479544 (334b7fae) passed in rollback, including a failed decision, normal dispatch and idempotent roadblocks. Twenty targeted tests passed. C35 record before the Pilot merge, under C90. No additional cron or paid calls.
++
++S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the governed Exception decision, Playbook switch and Digest delivery controls. Confirm the purpose-built C6 catalogue read before carrying over the existing catalogue. Verify the new Worker with a signed Platform Admin after Cloudflare setup.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 66302fba..d3d4bcda 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2701,3 +2701,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-DEVC. s1696, D68 on-demand crawl detector (migration `20261213133250`). Completed crawl receipts open scoped E3b gaps for exact challenges, recorded redirects or missing pages, and on-demand spend refusals. Each roadblock keeps its crawl receipt and soft detector flag. Its evidence excludes raw URLs and cookies. The existing brain schedule shares one bounded intake limit. D63 automatic planning skips these D68-only gap identities. The new playbook versions wait for their action gates. The migration precedes BUILD D67 at 20261213133500. At `2670ea52`, [migration rehearsal 47635181707](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635181707) passed rolled back (`9385246c`). [Integration 47635182021](https://github.com/msinghbs-ai/Coursefinder-Pilot/actions/runs/47635182021) passed rolled back (`d73bd19b`), and the local guard passed. This record precedes Pilot deployment.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2021, s1712 (COORD-285). The workflow validates the persisted C23 decision of its own ended cycle. A missing or negative decision holds. All seven eligible held runs become due on deployment. The existing dispatcher raises a hard flag and opens one D68 stall roadblock per stage error held over the configured ten minutes. Exact rehearsal 47635472615 (2b654c67) and behavioural rehearsal 47635479544 (334b7fae) passed in rollback, including a failed decision, normal dispatch and idempotent roadblocks. Twenty targeted tests passed. C35 record before the Pilot merge, under C90. No additional cron or paid calls.
++
++6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
