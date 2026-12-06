@@ -26,7 +26,7 @@ export const SCREENS = [
   S('Catalogue', 'destination', 'Destination data', '/destination-data', CURATOR, 'ready', ['admin_destination_overview'], null, 'Destination data', 'Country and city datasets the website and Zoho read.'),
   S('Catalogue', 'reference', 'Reference data', '/reference-data', CURATOR, 'ready', [], null, 'Reference data', 'Key dates, reference sites, the API field dictionary and grade scales.'),
 
-  S('Autonomy', 'roadblocks', 'Roadblocks', '/roadblocks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_roadblocks_v1'], null, '— (new, D70)', 'Recent problems and what the engine did with them.'),
+  S('Autonomy', 'roadblocks', 'Roadblocks', '/roadblocks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_roadblocks_v1'], null, '— (new, D70)', 'See which providers are affected, how long issues stayed open and what the engine did.'),
   S('Autonomy', 'playbooks', 'Playbooks', '/playbooks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_playbooks_v1', 'admin_brain_learning_v1'], null, '— (new, D70)', 'Steps the engine takes to solve each kind of problem.'),
   S('Autonomy', 'exceptions', 'Exceptions', '/exceptions', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_exceptions_v1'], null, '— (new, D70)', 'Problems that need a person, grouped by the day they opened.'),
   S('Autonomy', 'onboarding', 'Onboarding', '/onboarding', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_onboarding_v1'], null, 'Layer 2/3 Build & enrich (onboarding)', 'See workflow progress, provider stages and new register sources.'),

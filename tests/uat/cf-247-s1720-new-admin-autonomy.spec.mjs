@@ -107,6 +107,17 @@ test('each live screen uses its own read and missing Onboarding has a plain stat
   }
 })
 
+test('a finished roadblock shows its elapsed time and affected provider', async ({ page }) => {
+  await signIn(page, 6, { ...reads, admin_brain_roadblocks_v1: [
+    { ...sampleException, state: 'solved', provider_id: 42, finished_at: '2026-12-06T07:00:00Z' },
+  ] })
+  await page.goto(`${base}/#/roadblocks`)
+  const roadblock = page.getByRole('row', { name: /Qualification dispatch blocked/ })
+  await expect(roadblock.getByRole('cell', { name: 'Provider 42 · Fees', exact: true })).toBeVisible()
+  await expect(roadblock.getByRole('cell', { name: '30 min', exact: true })).toBeVisible()
+  await expect(roadblock.getByRole('cell', { name: 'Solved', exact: true })).toBeVisible()
+})
+
 test('Home shows the reporting year, admitted counts and remaining gaps from the coverage snapshot', async ({ page }) => {
   const calls = await signIn(page, 6, { ...reads, admin_brain_streams_v1: streams })
   await page.goto(base)

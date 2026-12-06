@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Badge, Empty, ReadProblem, ScreenHead, Stat } from '../components/ui.jsx'
 import { useRpc } from '../lib/api.js'
-import { ago, duration, num, usd, when } from '../lib/format.js'
+import { duration, num, usd, when } from '../lib/format.js'
 import { controlVisible } from '../lib/controls.js'
 import { useControlState } from '../lib/controlState.js'
 import { DigestDelivery, ExceptionDecision, ExceptionReceipt, PlaybookSwitch, playbookCandidates } from './BrainControls.jsx'
@@ -140,13 +140,27 @@ function CourseCoverage({ read }) {
   </section>
 }
 
+function gapScope(row) {
+  const provider = row.provider_name || (row.provider_id == null ? '' : `Provider ${num(row.provider_id)}`)
+  return [provider, words(row.module ?? row.scope_kind)].filter(Boolean).join(' · ')
+}
+
+function timeOpen(row) {
+  if (!row.opened_at) return '—'
+  const opened = new Date(row.opened_at).getTime()
+  const end = row.finished_at ? new Date(row.finished_at).getTime() : Date.now()
+  const elapsed = end - opened
+  return elapsed === 0 ? '0 s' : duration(elapsed)
+}
+
 const roadblockColumns = [
   ['Roadblock', row => words(row.class_label ?? row.class_key)],
-  ['Scope', row => [row.provider_name, words(row.module ?? row.scope_kind)].filter(Boolean).join(' · ')],
+  ['Scope', gapScope],
   ['Playbook', row => `Version ${num(row.version)}${row.step_label ? ` · ${row.step_label}` : ''}`],
   ['Attempts', row => count(row.attempts)],
   ['Cost', row => row.actual_usd == null ? unavailable : usd(row.actual_usd)],
-  ['Opened', row => `${when(row.opened_at)} · ${ago(row.opened_at)}`],
+  ['Opened', row => when(row.opened_at)],
+  ['Time open', timeOpen],
   ['Outcome', row => <Badge tone={status[row.state]?.[1]}>{status[row.state]?.[0] ?? words(row.state)}</Badge>],
 ]
 
@@ -184,7 +198,7 @@ export function Exceptions({ screen, access }) {
         {group.items.map(item => <article key={item.gap_id} className="card stack">
           <h3>{words(item.class_label ?? item.class_key)}</h3>
           <dl className="facts">
-            <div><dt>Scope</dt><dd>{[item.provider_name, words(item.module ?? item.scope_kind)].filter(Boolean).join(' · ')}</dd></div>
+            <div><dt>Scope</dt><dd>{gapScope(item)}</dd></div>
             <div><dt>Reason</dt><dd>{words(item.reason_label ?? item.reason_code)}</dd></div>
             <div><dt>Playbook</dt><dd>Version {num(item.version)}</dd></div>
             <div><dt>Opened</dt><dd>{when(item.opened_at)}</dd></div>
