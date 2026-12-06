@@ -34,10 +34,16 @@ function claimValues(entity, property) {
 export function wikidataCandidates(entity, countryEntity, country, identity) {
   if (!/^Q[1-9]\d*$/.test(entity?.id) || !/^Q[1-9]\d*$/.test(countryEntity?.id)) return []
   if (!claimValues(entity, 'P17').some(value => value?.id === countryEntity.id) || !claimValues(countryEntity, 'P297').includes(country)) return []
-  if (!/^P[1-9]\d*$/.test(identity?.property) || typeof identity.value !== 'string' || !identity.value.trim()
-    || !claimValues(entity, identity.property).includes(identity.value)) return []
+  const hasProperty = /^P[1-9]\d*$/.test(identity?.property)
+  if (hasProperty && (typeof identity.value !== 'string' || !identity.value.trim()
+    || !claimValues(entity, identity.property).includes(identity.value))) return []
+  if (!hasProperty) {
+    const normalise = name => String(name ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+    const labels = Object.values(entity.labels ?? {}).map(label => normalise(label?.value))
+    if (!identity?.name || !labels.includes(normalise(identity.name))) return []
+  }
   return [...new Set(claimValues(entity, 'P856').map(websiteUrl).filter(Boolean))]
-    .map(url => ({ url, authority: 'wikidata', identifier: entity.id }))
+    .map(url => ({ url, authority: 'wikidata', identifier: entity.id, signal: hasProperty ? 'register_host' : 'candidate' }))
 }
 
 // The host and route are fixed registry endpoints. Callers retain body (including zero matches) before emitting a signal.
@@ -63,4 +69,16 @@ export async function readWikidataWebsite(entityId, country, identity, read) {
     if (candidates.length) return { evidence, candidates }
   }
   return { evidence, candidates: [] }
+}
+
+export async function searchWikidataNames(name, limit, read) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Invalid Wikidata search limit')
+  const endpoint = new URL('https://www.wikidata.org/w/api.php')
+  for (const [key, value] of Object.entries({ action: 'wbsearchentities', search: name, language: 'en', type: 'item', format: 'json', limit: String(limit) })) {
+    endpoint.searchParams.set(key, value)
+  }
+  const response = await read(endpoint.href)
+  const result = JSON.parse(response)
+  if (!Array.isArray(result.search)) throw new Error('Missing Wikidata search results')
+  return { url: endpoint.href, response, ids: [...new Set(result.search.map(item => item.id).filter(id => /^Q[1-9]\d*$/.test(id)))].slice(0, limit) }
 }

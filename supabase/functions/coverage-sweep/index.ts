@@ -1,4 +1,4 @@
-import { readRorAffiliation, readWikidataWebsite } from "./website-registers.mjs";
+import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";
 import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts";
@@ -649,8 +649,16 @@ async function handle(req: Request): Promise<Response> {
       const ror = await readRorAffiliation(provider.name, provider.country, read);
       const evidence = [await store("ror", ror.url, ror.response, ror.candidates)];
       const candidate = ror.candidates[0];
-      for (const entity of new Set<string>(candidate?.wikidata || [])) {
-        const result = await readWikidataWebsite(entity, provider.country, { property: "P6782", value: candidate.identifier.split("/").at(-1) }, read);
+      const linked = new Set<string>(candidate?.wikidata || []);
+      let entities = [...linked];
+      if (entities.length === 0) {
+        const search = await searchWikidataNames(provider.name, provider.max_candidates, read);
+        evidence.push(await store("wikidata", search.url, search.response, []));
+        entities = search.ids;
+      }
+      for (const entity of entities.slice(0, provider.max_candidates)) {
+        const identity = linked.has(entity) ? { property: "P6782", value: candidate.identifier.split("/").at(-1) } : { name: provider.name };
+        const result = await readWikidataWebsite(entity, provider.country, identity, read);
         for (const [index, record] of result.evidence.entries()) {
           evidence.push(await store("wikidata", record.url, record.response, index === 0 ? result.candidates : []));
         }

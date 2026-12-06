@@ -87,7 +87,7 @@ revoke all on pipeline.website_discovery_attempts from public,anon,authenticated
 create table pipeline.website_discovery_signals (
  attempt_id uuid not null references pipeline.website_discovery_attempts(id),
  host text not null check(host=lower(host) and host ~ '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$'),
- signal text not null check(signal in ('printed_identifier','register_host','course_proof','name','contact','country_suffix','https_redirect','directory')),
+ signal text not null check(signal in ('printed_identifier','register_host','course_proof','name','contact','country_suffix','https_redirect','directory','candidate')),
  -- For register evidence, authority is the register of origin. Mirrors and different URLs from one publisher share the same authority.
  authority text not null check(btrim(authority)<>''), evidence_id uuid not null references pipeline.evidence_artifacts(id),
  detail jsonb not null, seen_at timestamptz not null default now(),
@@ -137,10 +137,11 @@ revoke all on pipeline.website_registry_reads from public,anon,authenticated,ser
 
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
  ('pipeline','website.registry_response_bytes','Maximum registry response size','Hold oversized website registry responses before retaining or parsing them.','number','4194304',1024,16777216,'bytes',9108,'Website discovery','coverage-sweep','D67 bounded official register evidence'),
+ ('pipeline','website.max_candidates','Maximum website candidates','Maximum candidates considered in a registry or search pass.','number','5',1,50,'candidates',9109,'Website discovery','coverage-sweep','D67 bounded candidate set'),
  ('pipeline','website.registry_timeout_ms','Registry request timeout','Time allowed for an official registry JSON request.','number','15000',1000,60000,'ms',9109,'Website discovery','coverage-sweep','D67 bounded official register evidence');
 create function public.svc_website_registry_input_v1(p_attempt uuid,p_ticket uuid) returns jsonb language sql stable security definer set search_path='' as $fn$
  select jsonb_build_object('provider_id',p.id,'name',p.canonical_name,'country',c.iso_alpha2,
-   'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000))
+   'max_candidates',security.pipeline_num_v1('website.max_candidates',5),'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000))
  from pipeline.website_discovery_attempts a join catalogue.providers p on p.id=a.provider_id
  join ref.countries c on c.id=p.country_id where a.id=p_attempt and a.state='collecting' and a.registry_ticket=p_ticket and a.registry_due>now() and nullif(btrim(p.website),'') is null;
 $fn$;
@@ -153,7 +154,7 @@ declare a pipeline.website_discovery_attempts; stored uuid; path text; candidate
 begin
  select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' and registry_ticket=p_ticket and registry_due>now() for update;
  if p_authority is null or p_url is null or not((p_authority='ror' and p_url ~ '^https://api[.]ror[.]org/v2/organizations[?]affiliation=')
-     or (p_authority='wikidata' and p_url ~ '^https://www[.]wikidata[.]org/wiki/Special:EntityData/Q[1-9][0-9]*[.]json$'))
+     or (p_authority='wikidata' and (p_url ~ '^https://www[.]wikidata[.]org/wiki/Special:EntityData/Q[1-9][0-9]*[.]json$' or (p_url ~ '^https://www[.]wikidata[.]org/w/api[.]php[?]action=wbsearchentities&' and p_candidates='[]'::jsonb))))
      or p_sha is null or p_sha !~ '^[0-9a-f]{64}$' or coalesce(p_bytes,0) not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304) or jsonb_typeof(p_candidates) is distinct from 'array' then
    raise exception 'Invalid D67 registry capture'; end if;
  path:='layer2/website-discovery/'||a.provider_id||'/'||p_sha||'.json';
@@ -170,7 +171,7 @@ begin
    host:=lower(substring(candidate->>'url' from '^https://([A-Za-z0-9.-]+)(?:/|$)'));
    if host is null then raise exception 'Invalid registry website'; end if;
    insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
-   values(p_attempt,regexp_replace(host,'^www[.]',''),'register_host',p_authority,stored,candidate) on conflict do nothing;
+   values(p_attempt,regexp_replace(host,'^www[.]',''),case when candidate->>'signal'='candidate' then 'candidate' else 'register_host' end,p_authority,stored,candidate) on conflict do nothing;
  end loop;
  return stored;
 end $fn$;
