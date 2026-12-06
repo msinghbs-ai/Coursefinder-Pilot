@@ -22,6 +22,7 @@ create table pipeline.mapping_autoswitch_attempts (
   unique(provider_id,module,version,qualification_key),
   foreign key(provider_id,version) references pipeline.uni_adapter_mapping_versions(provider_id,version)
 );
+comment on table pipeline.mapping_autoswitch_attempts is 'CF-247 s1745 (D72): one automatic D56 switch-on of a qualified fee or intake mapping version, with the previous version and the first-cycle rollback check.';
 alter table pipeline.mapping_autoswitch_attempts enable row level security;
 revoke all on pipeline.mapping_autoswitch_attempts from public,anon,authenticated,service_role;
 
@@ -139,6 +140,7 @@ create table pipeline.mapping_autoswitch_cycle_receipts (
   receipt_id bigint unique not null references pipeline.admin_control_events(id),
   primary key(attempt_id,workflow_id,row_id)
 );
+comment on table pipeline.mapping_autoswitch_cycle_receipts is 'CF-247 s1745 (D72): the D57 write receipts of the first native cycle after an automatic switch-on, used for its rollback check.';
 alter table pipeline.mapping_autoswitch_cycle_receipts enable row level security;
 revoke all on pipeline.mapping_autoswitch_cycle_receipts from public,anon,authenticated,service_role;
 
@@ -148,6 +150,7 @@ create table pipeline.mapping_autoswitch_mdg_watches (
   native_job_id uuid not null references pipeline.reader_jobs(id),
   primary key(attempt_id,workflow_id,native_job_id)
 );
+comment on table pipeline.mapping_autoswitch_mdg_watches is 'CF-247 s1745 (D72): the native reader jobs of the first cycle that an automatic switch-on is watching.';
 alter table pipeline.mapping_autoswitch_mdg_watches enable row level security;
 revoke all on pipeline.mapping_autoswitch_mdg_watches from public,anon,authenticated,service_role;
 
@@ -390,6 +393,7 @@ create table pipeline.mapping_autoswitch_clock (
   singleton boolean primary key check(singleton),
   next_at timestamptz not null
 );
+comment on table pipeline.mapping_autoswitch_clock is 'CF-247 s1745 (D72): the single durable due time of the automatic switch-on slot, checked against its setting by the dispatcher.';
 alter table pipeline.mapping_autoswitch_clock enable row level security;
 revoke all on pipeline.mapping_autoswitch_clock from public,anon,authenticated,service_role;
 insert into pipeline.mapping_autoswitch_clock values(true,now());

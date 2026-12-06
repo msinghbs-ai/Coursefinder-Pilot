@@ -8,6 +8,7 @@ create table pipeline.brain_requalify_fee_intake_owners (
 );
 alter table pipeline.brain_requalify_fee_intake_owners enable row level security;
 revoke all on pipeline.brain_requalify_fee_intake_owners from public,anon,authenticated,service_role;
+comment on table pipeline.brain_requalify_fee_intake_owners is 'CF-247 s1744: the one governed owner lane (FI, FIB, MAP1 to MAP3) that receives exact fee and intake requalification refusals for each provider.';
 insert into pipeline.brain_requalify_fee_intake_owners(provider_id,owner_code,source_ref) values
   ('9109fe0c-9f44-4e2d-a136-eb00dec24701', 'FI', 'COORD-20261206-240'),
   ('bac82321-ded7-4e10-a71d-b18f3ae4d1c7', 'FI', 'COORD-20261206-240'),
@@ -70,6 +71,7 @@ create table pipeline.brain_requalify_entry_owners (
 );
 alter table pipeline.brain_requalify_entry_owners enable row level security;
 revoke all on pipeline.brain_requalify_entry_owners from public,anon,authenticated,service_role;
+comment on table pipeline.brain_requalify_entry_owners is 'CF-247 s1744: the one governed owner lane (AER, AER2) that receives exact academic-entry requalification refusals for each provider.';
 insert into pipeline.brain_requalify_entry_owners(provider_id,owner_code,source_ref) values
   ('de2201a1-69ee-40ff-b6aa-0e54e535e6c0','AER2','COORD-20261206-268'),
   ('0a42da16-8df1-4439-a929-4dfdd04b6d83','AER2','COORD-20261206-268'),
@@ -95,6 +97,7 @@ create table pipeline.brain_requalify_refusal_records (
 );
 alter table pipeline.brain_requalify_refusal_records enable row level security;
 revoke all on pipeline.brain_requalify_refusal_records from public,anon,authenticated,service_role;
+comment on table pipeline.brain_requalify_refusal_records is 'CF-247 s1744: one record per refused university run, with its brain gap, owner lane and the exact refusal evidence.';
 
 create table pipeline.brain_requalify_owner_queue (
   provider_id uuid not null references catalogue.providers(id),
@@ -112,6 +115,7 @@ create table pipeline.brain_requalify_owner_queue (
 );
 alter table pipeline.brain_requalify_owner_queue enable row level security;
 revoke all on pipeline.brain_requalify_owner_queue from public,anon,authenticated,service_role;
+comment on table pipeline.brain_requalify_owner_queue is 'CF-247 s1744: one open owner item per provider and module for an exact requalification refusal, kept until a later run resolves it.';
 
 create function security.brain_requalify_owner_v1(p_provider uuid,p_module text) returns text
 language sql stable security definer set search_path='' as $fn$

@@ -291,7 +291,13 @@ function ServiceRow({ s, d, can, admin, act, saveSetting, open, onToggle, onErro
   const save = async reason => { setBusy(true); setErr(''); setDone('')
     try { const said = changes.join(' '); await act('admin_ai_route_set_v1', { ...payload, p_reason: reason }); setDone(`Saved. ${said}`); setDraft(null) } catch (e) { setErr(say(e)) } finally { setBusy(false) } }
   // allowed models, apart from those the service says are not qualified for it (no qualification data: the server decides)
-  const unq = mig === 'not_migrated' ? [] : models.filter(m => m.status === 'allowed' && isQualified(s, m.code) === false)
+  const readerPrompt = s.service_code === 'field_extract_ai_v1' ? 'field-extract-ai-v1' : null
+  const unq = mig === 'not_migrated' ? [] : models.filter(m => {
+    if (m.status !== 'allowed') return false
+    if (!readerPrompt) return isQualified(s, m.code) === false
+    const record = quals?.get(m.code)
+    return m.code === 'qwen3-30b' && (!record?.qualified || record.provisional || record.prompt_version !== readerPrompt)
+  })
   const addable = models.filter(m => m.status === 'allowed' && isQualified(s, m.code) !== false && !(draft?.cascade || []).includes(m.code))
   const single = mig === 'routed_single'
   const saveQualify = async reason => { setBusy(true); setErr(''); setDone('')
@@ -336,7 +342,7 @@ function ServiceRow({ s, d, can, admin, act, saveSetting, open, onToggle, onErro
             <p className="aim-quiet">Not qualified for this service (allowed, but cannot be added to its cascade):</p>
             <ul>{unq.map(m => <li key={m.code} data-ai-unqualified-model={m.code}><span>{m.label}{quals?.get(m.code)?.status === 'pending' ? ' (qualification pending)' : ''}</span>
               {admin ? (qualify?.code === m.code ? null : <Button compact onClick={() => { setErr(''); setQualify({ code: m.code, evidence: '' }) }} data-ai-qualify={m.code}>Record qualification</Button>) : <Needs rank={6} what="Record qualification"/>}
-              {qualify?.code === m.code && <div className="aim-qualify"><label className="aim-add"><span>Evidence (where the test results are: a run, a document, a link)</span>
+              {qualify?.code === m.code && <div className="aim-qualify">{readerPrompt && <p>Record evidence for <code>{m.model_identifier}</code> using prompt <code>{readerPrompt}</code>.</p>}<label className="aim-add"><span>Evidence (where the test results are: a run, a document, a link)</span>
                 <input className="fv-input aim-text" aria-label={`Evidence that ${m.label} is qualified for ${s.label}`} value={qualify.evidence} onChange={e => setQualify({ ...qualify, evidence: e.target.value })}/></label>
                 <SaveBar what={`qualify-${s.service_code}-${m.code}`} label="Record qualification" busy={busy} blocked={qualify.evidence.trim().length < 10 ? 'Say what the qualification rests on (the evidence), in at least 10 characters.' : ''} changes={[`${m.label} is recorded as qualified for ${s.label}. It can then be added to the cascade; this adds it to nothing.`]} onSave={saveQualify} onCancel={() => setQualify(null)}/></div>}</li>)}</ul></div>}</>
         : <div className="aim-editor" data-ai-editor={s.service_code}>
