@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const migration = fs.readFileSync('supabase/migrations/20261213152000_cf247_s1746_d74_international_url.sql', 'utf8')
+const migration = fs.readFileSync('supabase/migrations/20261213165500_cf247_s1746_d74_international_url.sql', 'utf8')
 
 test('gives the explicit domestic query parameter precedence while retaining normal binding and native evidence checks', () => {
   expect(migration).toContain("split_part(p_url,'#',1)~*'[?&]studentType=(dom|domestic)(&|$)'")
