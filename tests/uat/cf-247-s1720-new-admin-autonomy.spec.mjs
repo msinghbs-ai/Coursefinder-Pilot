@@ -1,4 +1,4 @@
-// Guards: D68, amended D70 (COORD-275 and COORD-278), s1699 and s121. The new Admin uses the signed Brain reads for Autonomy, Australian course coverage and Onboarding, with Home and Exceptions usable at phone width.
+// Guards: D68, amended D70 (COORD-275 and COORD-278), s1699, s1697 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
 import { expect, test } from '@playwright/test'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
@@ -66,6 +66,7 @@ async function signIn(page, rank = 6, responses = reads) {
     const name = path.split('/').at(-1)
     if (name === 'admin_read') return route.fulfill({ json: { authenticated: true, role_rank: rank, role: rank === 6 ? 'platform_admin' : 'curator' } })
     calls.push(name)
+    if (typeof responses[name] === 'function') return route.fulfill({ json: responses[name](route.request().postDataJSON()) })
     if (Object.hasOwn(responses, name)) return route.fulfill({ json: responses[name] })
     return route.fulfill({ status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } })
   })
@@ -82,7 +83,7 @@ test('Home reads engine activity and opens exceptions by Sydney day', async ({ p
   await expect(page.getByRole('heading', { name: '6 December 2026' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Qualification dispatch blocked' })).toBeVisible()
   await expect(page.getByText('Version 1')).toBeVisible()
-  await expect(page.getByRole('button', { name: /resolve|approve|reject/i })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Record a decision' })).toHaveCount(0)
 })
 
 test('a Curator opens Home without reading Brain data and cannot open Exceptions', async ({ page }) => {
@@ -130,6 +131,64 @@ test('Onboarding keeps workflow, provider and register source counts separate', 
   await expect(page.getByText('Australia', { exact: true })).toBeVisible()
   await expect(page.getByText('New Zealand', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Register sources' })).toBeVisible()
+})
+
+test('an exception decision uses the signed RPC and requires a reason', async ({ page }) => {
+  const submissions = []
+  let item = { ...sampleException, decision: null, decision_reason: null, decided_at: null }
+  await signIn(page, 6, {
+    ...reads,
+    admin_brain_exceptions_v1: () => [item],
+    admin_brain_exception_decide_v1: payload => {
+      submissions.push(payload)
+      item = { ...item, decision: payload.p_choice, decision_reason: payload.p_reason, decided_at: observedAt }
+      return { gap_id: payload.p_gap_id, choice: payload.p_choice, reason: payload.p_reason, decided_at: observedAt }
+    },
+  })
+  await page.goto(`${base}/#/exceptions`)
+  await page.getByRole('button', { name: 'Record a decision' }).click()
+  await page.getByRole('button', { name: 'Mark for escalation' }).click()
+  const save = page.getByRole('button', { name: 'Save decision' })
+  await expect(save).toBeDisabled()
+  await page.getByLabel('Reason', { exact: true }).fill('  Qualification needs a new review.  ')
+  await save.click()
+  await expect(page.getByText('Decision recorded for exception 134.')).toBeVisible()
+  await expect(page.getByText('Qualification needs a new review.', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Record a decision' })).toHaveCount(0)
+  expect(submissions).toEqual([{ p_gap_id: 134, p_choice: 'escalate', p_reason: 'Qualification needs a new review.' }])
+})
+
+test('digest delivery uses the saved channel and writes only on Save delivery choice', async ({ page }) => {
+  let channel = 'push'
+  const submissions = []
+  await signIn(page, 6, {
+    ...reads,
+    admin_brain_overview_v1: () => ({ ...sampleOver, digest_delivery: channel }),
+    admin_brain_digest_delivery_v1: payload => {
+      submissions.push(payload)
+      channel = payload.p_channel
+      return { channel, updated_at: observedAt }
+    },
+  })
+  await page.goto(`${base}/#/digest`)
+  await expect(page.getByRole('button', { name: 'Push', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Email', exact: true }).click()
+  expect(submissions).toEqual([])
+  await page.getByRole('button', { name: 'Save delivery choice' }).click()
+  await expect(page.getByText('Delivery choice saved as Email.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Email', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  expect(submissions).toEqual([{ p_channel: 'email' }])
+})
+
+test('a retired exception control remains hidden on decision-capable data', async ({ page }) => {
+  await signIn(page, 6, {
+    ...reads,
+    admin_brain_exceptions_v1: [{ ...sampleException, decision: null }],
+    admin_control_state_v1: { objects: [{ name: 'public.admin_brain_exception_decide_v1', state: 'retired' }] },
+  })
+  await page.goto(`${base}/#/exceptions`)
+  await expect(page.getByRole('heading', { name: 'Qualification dispatch blocked' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Record a decision' })).toHaveCount(0)
 })
 
 test('Home and Exceptions fit at phone width @responsive', async ({ page }) => {
