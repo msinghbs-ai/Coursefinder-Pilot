@@ -252,6 +252,10 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       } else throw Error(`HTTP ${rr.status}`);
       const hb = await crypto.subtle.digest("SHA-256", b);
       const sha = [...new Uint8Array(hb)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      // D66 binds an automatic apply to the exact bytes accepted by its completed preview.
+      if (mode === "apply" && body.expected_sha256 !== undefined && body.expected_sha256 !== sha) {
+        throw Error("The schedule changed after preview; a fresh preview is required");
+      }
       const isMd = capture?.kind === "md";
       const isHtml = !isMd && sc.format === "html" && capture?.kind !== "pdf";
       const d: any = isMd ? (() => { const rows = markdownRows(new TextDecoder().decode(b)); return { numPages: rows.length ? 1 : 0, pages: [{ page: 1, rows }] } })()
