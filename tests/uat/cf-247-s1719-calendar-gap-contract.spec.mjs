@@ -2,7 +2,7 @@
 import {test,expect} from '@playwright/test'
 import {readCalendar} from '../../supabase/functions/coverage-sweep/ondemand-calendar.ts'
 import fs from 'node:fs'
-const sql=fs.readFileSync('supabase/migrations/20261213144800_cf247_s1719_calendar_missing.sql','utf8')
+const sql=fs.readFileSync('supabase/migrations/20261213145200_cf247_s1719_calendar_missing.sql','utf8')
 test('retained teaching starts carry the exact published date and supporting line',()=>{
   const body='Semester 1 starts on 22 February 2027\nSemester 2 commences on 19 July 2027'
   expect(readCalendar(body,2027)).toEqual([

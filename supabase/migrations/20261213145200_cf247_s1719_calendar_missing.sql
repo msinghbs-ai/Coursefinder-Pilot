@@ -1,6 +1,11 @@
 -- CF-247 s1719. A missing teaching calendar stays open until Rule B has an approved edition and exact official evidence.
--- Replaces: nothing.
+-- Replaces: security.brain_governed_work_v1(integer) delegates to the class-filtered dispatcher with all existing classes.
 -- Retires: nothing.
+
+do $pre$ begin
+ if md5(pg_get_functiondef('security.brain_governed_work_v1(integer)'::regprocedure)) is distinct from '1cc28694b0558dd299438bf26808bc13'
+ then raise exception 's1719: governed dispatcher predecessor changed'; end if;
+end $pre$;
 
 create table pipeline.calendar_gap_jobs (
  gap_id bigint primary key references pipeline.brain_gap_progress(gap_id),
@@ -31,7 +36,7 @@ returns jsonb language plpgsql stable set search_path='' as $fn$
 declare x jsonb; q text; label text; day date; printed text; proof jsonb;
  periods jsonb:='[]'; used text[]:='{}'; starts text[];
 begin
- if nullif(btrim(p_text),'') is null or jsonb_typeof(p_rows) is distinct from 'array' then
+ if p_year is null or nullif(btrim(p_text),'') is null or jsonb_typeof(p_rows) is distinct from 'array' then
   return jsonb_build_object('reason','MISSING_CALENDAR_TEXT_OR_ROWS'); end if;
  if p_text~*'(campus-specific|course-specific|superseded calendar|previous calendar)' then
   return jsonb_build_object('reason','CALENDAR_SCOPE_EXCEPTION'); end if;
@@ -49,7 +54,8 @@ begin
     '([0-9]{1,2}(?:st|nd|rd|th)?[- /](?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[.]?[- /][0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})','gi') m;
   if cardinality(starts) is distinct from 1 then return jsonb_build_object('reason','AMBIGUOUS_OR_ABSENT_PRINTED_DATE'); end if;
   printed:=regexp_replace(starts[1],'([0-9])(st|nd|rd|th)','\1','i');
-  if not pg_input_is_valid(printed,'date') or printed::date<>day then return jsonb_build_object('reason','QUOTE_DATE_MISMATCH'); end if;
+  if not pg_input_is_valid(printed,'date') then return jsonb_build_object('reason','INVALID_PRINTED_DATE'); end if;
+  if printed::date<>day then return jsonb_build_object('reason','QUOTE_DATE_MISMATCH'); end if;
   if label=any(used) then return jsonb_build_object('reason','DUPLICATE_PERIOD'); end if;
   used:=array_append(used,label);
   proof:=jsonb_build_object('year',p_year,'month',extract(month from day)::int,'day',extract(day from day)::int,'date',day,'quote',q);
@@ -80,7 +86,7 @@ $fn$;
 revoke all on function security.calendar_gap_source_v1(uuid,int) from public,anon,authenticated,service_role;
 
 create function security.calendar_gap_step_v1(p_gap bigint,p_action text) returns jsonb language plpgsql security definer set search_path='' as $fn$
-declare j pipeline.calendar_gap_jobs; candidate record; receipt jsonb; proposed jsonb; capture jsonb; existing pipeline.calendar_qualify_decisions;
+declare j pipeline.calendar_gap_jobs; candidate record; receipt jsonb; proposed jsonb; capture jsonb;
  source_id uuid; new_proposal uuid; job uuid; read_route text; text_result jsonb; calendar_result jsonb; check_result record; current_status text;
 begin
  select * into strict j from pipeline.calendar_gap_jobs where gap_id=p_gap for update;
@@ -229,3 +235,130 @@ select k,'pipeline','security.calendar_gap_step_v1(bigint,text)'::regprocedure,'
 insert into pipeline.brain_playbook_steps(class_key,version,position,action_kind,toolset_key,estimated_usd,success_test,max_attempts,enabled)
 select 'calendar_missing',1,pos,k,'pipeline',0,k||'_receipt',2,true from
  unnest(array['calendar_official_source_lookup','calendar_stored_read','calendar_read','calendar_qualify']) with ordinality a(k,pos);
+
+
+-- Calendar and mapping work share the native receipt ledger, version-pinned steps and row locks.
+CREATE FUNCTION security.brain_governed_classes_v1(p_limit integer, p_classes text[])
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  item record;
+  started timestamptz;
+  observation jsonb;
+  outcome text;
+  step_attempt integer;
+  wait_since timestamptz;
+  handled integer:=0;
+  wait_minutes integer:=security.pipeline_num_v1('brain.action_wait_minutes',120)::integer;
+  retry_minutes integer:=security.pipeline_num_v1('brain.stall_retry_minutes',30)::integer;
+begin
+  if coalesce(p_limit,0)<1 then return 0; end if;
+  for item in
+    select a.class_key,a.gap_id,a.flag_id,a.opened_at,coalesce(s.position,0) position,
+      coalesce(s.action_kind,'playbook_step_disabled') action_kind,coalesce(s.max_attempts,1) max_attempts
+    from pipeline.brain_gap_progress a
+    left join lateral (
+      select step.position,step.action_kind,step.max_attempts
+      from pipeline.brain_playbook_steps step
+      join pipeline.brain_action_routes r using (action_kind,toolset_key)
+      where (step.class_key,step.version)=(a.class_key,a.version) and step.enabled and ((r.execution_mode='observation'
+        and (step.action_kind,step.success_test) in (
+          ('observe_plan_gate','d63_qualified_adoption_receipt'),('stored_read','owned_course_artifact_read'),
+          ('requalify','pinned_draft_passes_module_qualification'),('mapping_activation_handoff','d56_activation_gate_receipt')))
+         or (a.class_key='mapping_incomplete' and r.execution_mode='registered_service'
+          and step.action_kind=any(array['fetch_planned','derive_url_pattern','derive_intl_view','mine_patterns','calendar_lookup','fee_schedule_lookup','save_draft','qualify_by_row'])
+          and step.success_test=step.action_kind||'_receipt')
+         or (a.class_key='calendar_missing' and r.execution_mode='registered_service'
+           and r.target='security.calendar_gap_step_v1(bigint,text)'::regprocedure
+           and step.action_kind in ('calendar_official_source_lookup','calendar_stored_read','calendar_read','calendar_qualify')
+           and step.success_test=step.action_kind||'_receipt'))
+        and not exists(select from pipeline.recovery_actions e where e.rule_key='brain_stall_observe'
+          and e.scope_key=a.gap_id::text and e.result->>'position'=step.position::text and e.result->>'outcome'='advance')
+      order by step.position limit 1
+    ) s on true
+    where a.state='queued' and (p_classes is null or a.class_key=any(p_classes)) and a.next_at<=now() and (s.position is not null
+      or a.class_key in ('plan_gate_failure','qualification_dispatch_blocked','mapping_incomplete','calendar_missing')
+      or (a.class_key='stall' and not exists (
+        select from pipeline.brain_playbook_steps step where (step.class_key,step.version)=(a.class_key,a.version)
+          and step.enabled and (step.action_kind,step.success_test)=('observe_dispatcher','dispatch_progress'))))
+    order by a.next_at,a.gap_id limit least(p_limit,200) for update of a skip locked
+  loop
+    started:=clock_timestamp();
+    if item.action_kind='playbook_step_disabled' then
+      observation:=jsonb_build_object('status','failed','reason','PLAYBOOK_STEP_DISABLED_OR_EXHAUSTED');
+    elsif item.class_key='calendar_missing' then
+      begin
+        observation:=security.calendar_gap_step_v1(item.gap_id,item.action_kind);
+      exception when others then
+        observation:=jsonb_build_object('status','failed','reason','CALENDAR_EXECUTOR_ERROR','sqlstate',sqlstate,'detail',left(sqlerrm,300));
+      end;
+    elsif item.class_key='mapping_incomplete' then
+      begin
+        observation:=case item.action_kind
+          when 'fetch_planned' then security.mapping_build_fetch_v1(item.gap_id)
+          when 'save_draft' then security.mapping_build_save_v1(item.gap_id)
+          when 'qualify_by_row' then security.mapping_build_qualify_v1(item.gap_id)
+          else security.mapping_build_derive_v1(item.gap_id,item.action_kind) end;
+      exception when others then
+        observation:=jsonb_build_object('status','failed','reason','MAPPING_EXECUTOR_ERROR','sqlstate',sqlstate,'detail',left(sqlerrm,300));
+      end;
+    elsif item.action_kind='observe_plan_gate' then
+      observation:=case when security.brain_d63_adopted_v1(item.gap_id) then jsonb_build_object('status','solved')
+        else jsonb_build_object('status','wait','reason','D63_ADOPTION_RECEIPT_PENDING') end;
+    elsif item.action_kind='stored_read' then
+      observation:=security.brain_stored_read_v1(item.gap_id);
+      outcome:=case when observation->>'status'='verified' then 'solved' else 'failed' end;
+      observation:=jsonb_build_object('status',outcome,'stored_read',observation);
+    else
+      observation:=security.brain_qualification_receipt_v1(item.gap_id,item.action_kind='mapping_activation_handoff');
+    end if;
+    select count(*)+1,min(e.at) into step_attempt,wait_since from pipeline.recovery_actions e
+    where e.rule_key='brain_stall_observe' and e.scope_key=item.gap_id::text and e.result->>'position'=item.position::text;
+    outcome:=case observation->>'status'
+      when 'solved' then 'solved'
+      when 'advance' then 'advance'
+      when 'wait' then case when now()<(case when item.class_key in ('mapping_incomplete','calendar_missing') then coalesce(wait_since,now()) else item.opened_at end)+make_interval(mins=>wait_minutes) then 'wait' else 'exception' end
+      else case when step_attempt<item.max_attempts then 'retry' else 'exception' end end;
+
+    insert into pipeline.recovery_actions(rule_key,scope_key,action,result)
+    values('brain_stall_observe',item.gap_id::text,item.action_kind,
+      jsonb_build_object('gap_id',item.gap_id,'flag_id',item.flag_id,'position',item.position,'attempt',step_attempt,
+        'actual_usd',0,'elapsed_ms',round(extract(epoch from clock_timestamp()-started)*1000)::bigint,
+        'outcome',outcome,'observation',observation));
+    update pipeline.brain_gap_progress set
+      state=case when outcome in ('solved','exception') then outcome else 'queued' end,
+      next_at=case when outcome='advance' then now() else now()+make_interval(mins=>retry_minutes) end,
+      finished_at=case when outcome in ('solved','exception') then now() end
+    where gap_id=item.gap_id;
+    handled:=handled+1;
+  end loop;
+  return handled;
+end $function$;
+
+revoke all on function security.brain_governed_classes_v1(integer,text[]) from public,anon,authenticated,service_role;
+
+create or replace function security.brain_governed_work_v1(p_limit integer) returns integer
+language sql security definer set search_path='' as $fn$
+ select security.brain_governed_classes_v1(p_limit,null)
+$fn$;
+
+insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,note)
+select x.target,null,x.command,md5(x.command),r.schedule,r.rollup_group,r.priority+1,true,r.mode,r.expected_ms,x.note
+ from (values
+ ('calendar-gap-daily','select security.calendar_gap_sweep_v1()','mapping-build-daily','Open eligible providers missing an approved teaching calendar'),
+ ('university-evidence-steps',$call$select security.brain_governed_classes_v1(security.pipeline_num_v1('brain.batch_size',20)::int,array['calendar_missing','mapping_incomplete'])$call$,
+  'monitor-refresh','Advance due mapping and calendar steps between hourly observations')) x(target,command,cadence,note)
+ join pipeline.rollup_targets r on r.target_code=x.cadence;
+insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
+ values('calendar-gap-daily','Platform upkeep',23,'Check missing calendars','Open missing calendar gaps for the target teaching edition.',6,true,null),
+ ('university-evidence-steps','Platform upkeep',24,'Process university evidence','Advance due mapping and calendar actions with native receipts.',6,true,null);
+-- Register gaps only. Reader, capture and qualification work runs after commit through normal dispatch.
+select security.calendar_gap_sweep_v1();
+insert into pipeline.release_records(release,migration_version,functions)
+select 's1719','20261213145200',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+ 'security.brain_governed_work_v1(integer)','security.brain_governed_classes_v1(integer,text[])','security.calendar_gap_sweep_v1()',
+ 'security.calendar_gap_decision_v1(uuid,int)','security.calendar_gap_periods_v1(text,jsonb,int)','security.calendar_gap_source_v1(uuid,int)',
+ 'security.calendar_gap_step_v1(bigint,text)','security.calendar_gap_open_v1(uuid,int)']) f;
