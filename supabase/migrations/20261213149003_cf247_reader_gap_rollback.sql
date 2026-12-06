@@ -1,3 +1,5 @@
+-- Replaces: rollback-only reader-gap integration.
+-- Retires: nothing.
 -- Replaces: security.field_extract_frame_v1(), security.field_extract_agreement_v1(), security.field_extract_sample_v1(), security.field_extract_tick_v1(), security.field_extract_dispatch_fields_v1(uuid), public.admin_ai_qualification_set_v1(text,text,text,text,text), security.field_extract_coverage_v1(text).
 
 -- Retires: nothing.
@@ -489,6 +491,7 @@ from unnest(array[
  'security.field_extract_dispatch_fields_v1(uuid)',
  'security.field_extract_tick_v1()',
  'public.admin_ai_qualification_set_v1(text,text,text,text,text)']) f;
+
 -- Replaces: security.brain_governed_classes_v1(integer,text[]) adds the scoped moved-page executor and preserves the deployed fee, calendar and mapping routes.
 -- Retires: nothing.
 do $pre$ begin
@@ -1121,6 +1124,7 @@ from unnest(array[
  'security.page_moved_stale_edition_v1(text,int)',
  'security.page_moved_sweep_v1()',
  'security.brain_governed_classes_v1(integer,text[])']) f;
+
 -- The D73 worker owns preparation, reservations, pin selection, gateway I/O and the callback.
 -- Jobs here retain the identity of a single requested course field across immutable signed reads.
 create table pipeline.brain_reader_gap_jobs (
@@ -1234,6 +1238,7 @@ begin
  return jsonb_build_object('status','solved','page_id',page.id,'field',job.field,'evidence_id',page.evidence_id,'receipt',proof.receipt);
 end $fn$;
 revoke all on function security.brain_reader_gap_verify_v1(bigint) from public,anon,authenticated,service_role;
+
 -- Version 1 describes D63 planning. Keep its history and shared planner route intact.
 insert into pipeline.brain_action_routes(action_kind,toolset_key,target,execution_mode,required_gate) values
  ('reader_gap_queue','pipeline','security.brain_reader_gap_queue_v1(bigint)'::regprocedure,'registered_service','Exact scoped source, blank field and D73 independent sample gate'),
@@ -1250,6 +1255,7 @@ begin
  proposed:=replace(current_cmd,$old$array['calendar_missing','mapping_incomplete','page_moved']$old$,$new$array['calendar_missing','mapping_incomplete','page_moved','reader_gap']$new$);
  update pipeline.rollup_targets set call_sql=proposed,call_md5=md5(proposed) where target_code='university-evidence-steps';
 end $cadence$;
+
 do $dispatch$
 declare src text:=pg_get_functiondef('security.brain_governed_classes_v1(integer,text[])'::regprocedure);
  pair record;
@@ -1278,6 +1284,7 @@ begin
  end loop;
  execute src;
 end $dispatch$;
+
 do $cases$ declare fee jsonb:='{"currency":"AUD","basis":"annual","year":2027,"amount":29800}';
  receipt jsonb:='{"currency_code":"AUD","basis":"annual","fee_year":2027,"audience":"international","amount":29800}';
  dates jsonb:='{"year":2027,"dates":["1 March 2027"]}'; stored jsonb:='{"intake_year":2027,"start_date":"2027-03-01"}';
@@ -1305,8 +1312,8 @@ begin
    and not exists(select from security.field_extract_agreement_v1() a where a.field=wanted.field and a.eligible)
   limit 1;
  if not found then raise exception 'No retained sample course with an unqualified missing field available in rollback'; end if;
- info:=jsonb_build_object('field',sample.field,'course_id',sample.course_id,'evidence_id',sample.evidence_id);
- gap:=security.engine_gap_open_v1('d68_roadblock','university',sample.provider_id::text,sample.provider_id,sample.field,info,'rollback','reader-queue-rollback');
+ info:=jsonb_build_object('class_key','reader_gap','field',sample.field,'course_id',sample.course_id,'evidence_id',sample.evidence_id);
+ gap:=security.engine_gap_open_v1('d68_roadblock','university',sample.provider_id::text,sample.provider_id,sample.field,info,'brain-detector','reader-queue-rollback');
  insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
  values('course',sample.course_id::text,sample.provider_id,sample.field,'reader_gap','Rollback reader gap scope','rollback','soft',info) returning id into flag;
  insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version) values(gap,flag,'reader_gap',2);
