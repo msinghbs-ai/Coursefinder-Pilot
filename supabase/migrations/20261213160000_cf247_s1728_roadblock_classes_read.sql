@@ -42,9 +42,8 @@ begin
         from pipeline.brain_gap_progress g group by g.class_key
     ), routed as (
       select s.class_key, s.version, s.position, s.action_kind, s.toolset_key, s.enabled, s.max_attempts, s.estimated_usd, s.success_test,
-             coalesce(p.active, false) as active, r.action_kind as route_kind, r.execution_mode, r.target,
-             case when r.target is null then null
-                  else to_regprocedure(case when split_part(r.target, '(', 1) like '%.%' then r.target else 'public.' || r.target end) end as target_fn
+             coalesce(p.active, false) as active, r.action_kind as route_kind, r.execution_mode, r.target::text as target,
+             exists (select 1 from pg_catalog.pg_proc f where f.oid = r.target::oid) as target_fn
         from pipeline.brain_playbook_steps s
         left join pipeline.brain_playbooks p on (p.class_key, p.version) = (s.class_key, s.version)
         left join pipeline.brain_action_routes r on r.action_kind = s.action_kind
@@ -59,7 +58,7 @@ begin
                 when r.route_kind is null then 'no_route'
                 when r.execution_mode = 'pending_gate' then 'pending_gate'
                 when r.target is null then 'no_target'
-                when r.target_fn is null then 'target_missing'
+                when not r.target_fn then 'target_missing'
                 else 'registered' end as reason
                 from routed r) x
        group by x.class_key
@@ -78,7 +77,7 @@ begin
 end $function$;
 
 comment on function public.admin_brain_roadblock_classes_v1() is
-  'CF-247 s1728 (U-1): every roadblock class with its gap counts and playbook steps, each step on or off and whether its executor exists (registered route with an existing target function). Signed Platform Admin only.';
+  'CF-247 s1728 (U-1): every roadblock class with its gap counts and playbook steps, each step on or off and whether its executor exists (registered route whose target function still exists). Signed Platform Admin only.';
 revoke all on function public.admin_brain_roadblock_classes_v1() from public, anon;
 grant execute on function public.admin_brain_roadblock_classes_v1() to authenticated;
 

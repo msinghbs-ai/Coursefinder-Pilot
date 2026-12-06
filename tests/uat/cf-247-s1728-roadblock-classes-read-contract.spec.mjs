@@ -39,7 +39,7 @@ test('an executor exists only for a registered route whose target function exist
   order.forEach((i, n) => expect(i, `reason ${n}`).toBeGreaterThan(-1))
   expect([...order].sort((a, b) => a - b)).toEqual(order)
   expect(body).toContain("'executor_exists', x.reason = 'registered'")
-  expect(body).toContain("to_regprocedure(case when split_part(r.target, '(', 1) like '%.%' then r.target else 'public.' || r.target end)")
+  expect(body).toContain('exists (select 1 from pg_catalog.pg_proc f where f.oid = r.target::oid) as target_fn')
   expect(body).toContain('left join pipeline.brain_action_routes r on r.action_kind = s.action_kind')
   expect(body).toContain("'execution_mode', coalesce(x.execution_mode, 'unregistered')")
 })
