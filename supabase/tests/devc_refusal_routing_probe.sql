@@ -212,6 +212,21 @@ begin
 end $fn$;
 revoke all on function security.brain_requalify_refusal_ingest_v1(integer) from public,anon,authenticated,service_role;
 
+-- Project one current, addressable item per university and module for a governed relay consumer.
+create function security.brain_requalify_owner_items_v1(p_limit integer)
+returns table(msg_id text,recipient text,reply_to text,subject text,body jsonb)
+language sql stable security definer set search_path='' as $fn$
+  select 'BRAIN-D60-'||q.provider_id||'-'||q.module||'-'||q.draft_version,q.owner_code,
+    'COORD-20261206-293','Requalification refusal: '||q.module,
+    jsonb_build_object('provider',p.display_name,'provider_id',q.provider_id,'module',q.module,'draft',q.draft_version,
+      'run',q.run_id,'roadblock',q.gap_id,'refusal',q.evidence)
+  from pipeline.brain_requalify_owner_queue q join catalogue.providers p on p.id=q.provider_id
+  where q.owner_code is not null and q.resolved_at is null
+  order by q.updated_at,q.provider_id,q.module
+  limit least(200,greatest(0,coalesce(p_limit,0)))
+$fn$;
+revoke all on function security.brain_requalify_owner_items_v1(integer) from public,anon,authenticated,service_role;
+
 -- Reuse the existing roadblock tick and the same per-draft identity as the age detector.
 do $brain_ingest$
 declare
@@ -432,6 +447,14 @@ begin
     where q.provider_id='551383f9-7732-4588-a843-dd2b97c13f6f' and q.module='intakes'
       and q.draft_version=2 and q.resolved_by_run='0477459c-c640-4935-bfec-6b9df76ab313' and q.resolved_at is not null) then
     raise exception 'DEVC: UniSQ intake v3 passed, but the owning queue still asks for the old refused case';
+  end if;
+  if not exists(select from security.brain_requalify_owner_items_v1(200) q where q.recipient='ENG'
+    and q.body->>'provider_id'=sydney::text and q.body->>'module'='english'
+    and q.msg_id='BRAIN-D60-'||sydney||'-english-'||(q.body->>'draft'))
+    or exists(select from security.brain_requalify_owner_items_v1(200) q
+    where q.body->>'provider_id'='551383f9-7732-4588-a843-dd2b97c13f6f' and q.body->>'module'='intakes')
+    or has_function_privilege('authenticated','security.brain_requalify_owner_items_v1(integer)','execute') then
+    raise exception 'DEVC: pending relay projection misrouted, repeated resolved work, or widened access';
   end if;
 
   select v.mapping into strict mapping from pipeline.uni_adapter_mapping_versions v
