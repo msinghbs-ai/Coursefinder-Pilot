@@ -68,6 +68,7 @@ create table pipeline.small_provider_map_pages (
  map_id uuid not null references pipeline.university_site_maps(id), class_key text not null references pipeline.small_provider_page_classes(class_key),
  url text not null,primary key(map_id,class_key,url)
 );
+comment on table pipeline.small_provider_map_pages is 'Classified provider source URLs retained from a particular site map.';
 alter table pipeline.small_provider_map_pages enable row level security;
 revoke all on pipeline.small_provider_map_pages from public,anon,authenticated,service_role;
 
@@ -343,6 +344,7 @@ create table pipeline.small_provider_captures (
  run_id uuid not null references pipeline.small_provider_runs(run_id),
  url text not null,crawl_id uuid not null references pipeline.ondemand_crawls(id), primary key(run_id,url)
 );
+comment on table pipeline.small_provider_captures is 'Links capture requests to the workflow run and source URL for idempotent retries.';
 alter table pipeline.small_provider_captures enable row level security;
 revoke all on pipeline.small_provider_captures from public,anon,authenticated,service_role;
 
@@ -403,6 +405,7 @@ create table pipeline.small_provider_structures (
  state text not null default 'queued' check(state in ('queued','reading','done','held')),result jsonb,reason text,
  unique(provider_id,evidence_id,sha256,version)
 );
+comment on table pipeline.small_provider_structures is 'Leases and results for detecting the document structure of an immutable evidence version.';
 alter table pipeline.small_provider_structures enable row level security;
 revoke all on pipeline.small_provider_structures from public,anon,authenticated,service_role;
 
@@ -467,6 +470,7 @@ create table pipeline.small_provider_reads (
  state text not null default 'queued' check(state in ('queued','reading','done','held')),reason text,
  primary key(run_id,evidence_id,route)
 );
+comment on table pipeline.small_provider_reads is 'Tracks each governed reader submission for a retained document and reader route.';
 alter table pipeline.small_provider_reads enable row level security;
 revoke all on pipeline.small_provider_reads from public,anon,authenticated,service_role;
 
@@ -482,6 +486,7 @@ create table pipeline.small_provider_quote_reads (
  actual_usd numeric check(actual_usd>=0),answer jsonb,
  unique(run_id,evidence_id,sha256,class_key,reader_build,prompt_version)
 );
+comment on table pipeline.small_provider_quote_reads is 'Tracks model reservations, costs and verbatim quote outcomes for unstructured provider evidence.';
 alter table pipeline.small_provider_quote_reads enable row level security;
 revoke all on pipeline.small_provider_quote_reads from public,anon,authenticated,service_role;
 create index small_provider_quote_history on pipeline.small_provider_quote_reads(provider_id,evidence_id,sha256,class_key,reader_build) where state='done';
@@ -713,6 +718,7 @@ create table pipeline.small_provider_write_receipts (
  course_id uuid references catalogue.courses(id),target_table text not null,row_id uuid not null,
  event_id bigint not null unique references pipeline.admin_control_events(id),primary key(run_id,target_table,row_id)
 );
+comment on table pipeline.small_provider_write_receipts is 'Records field admission outcomes and the native write receipt for each submitted provider value.';
 alter table pipeline.small_provider_write_receipts enable row level security;
 revoke all on pipeline.small_provider_write_receipts from public,anon,authenticated,service_role;
 
@@ -873,6 +879,7 @@ create table pipeline.small_provider_document_outcomes (
  run_id uuid not null references pipeline.small_provider_runs(run_id),class_key text not null references pipeline.small_provider_page_classes(class_key),
  evidence_id uuid not null references pipeline.evidence_artifacts(id),outcome jsonb not null,primary key(run_id,class_key,evidence_id)
 );
+comment on table pipeline.small_provider_document_outcomes is 'Retains admission outcomes and hold reasons for each processed provider source.';
 alter table pipeline.small_provider_document_outcomes enable row level security;
 revoke all on pipeline.small_provider_document_outcomes from public,anon,authenticated,service_role;
 
@@ -1243,6 +1250,7 @@ create table pipeline.small_provider_field_validation (
  state text not null check(state in ('waiting','verified','held')),reason text,first_checked_at timestamptz not null default now(),
  checked_at timestamptz not null default now(),primary key(run_id,class_key)
 );
+comment on table pipeline.small_provider_field_validation is 'Records the validator outcome for each field receipt before publication.';
 alter table pipeline.small_provider_field_validation enable row level security;
 revoke all on pipeline.small_provider_field_validation from public,anon,authenticated,service_role;
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
@@ -1317,6 +1325,7 @@ create table pipeline.small_provider_publications (
  run_id uuid not null references pipeline.small_provider_runs(run_id),class_key text not null references pipeline.small_provider_page_classes(class_key),
  receipt_ids bigint[] not null,courses uuid[] not null,result jsonb not null,at timestamptz not null default now(),primary key(run_id,class_key)
 );
+comment on table pipeline.small_provider_publications is 'Records the publication result for each validated field receipt.';
 alter table pipeline.small_provider_publications enable row level security;
 revoke all on pipeline.small_provider_publications from public,anon,authenticated,service_role;
 
@@ -1397,6 +1406,7 @@ create table pipeline.small_provider_consumer_results (
  event_id bigint primary key references pipeline.small_provider_write_receipts(event_id),
  class text not null,reason text,detail jsonb not null,checked_at timestamptz not null default now()
 );
+comment on table pipeline.small_provider_consumer_results is 'Retains read-back evidence for published fields on Website and Zoho.';
 alter table pipeline.small_provider_consumer_results enable row level security;
 revoke all on pipeline.small_provider_consumer_results from public,anon,authenticated,service_role;
 
@@ -1461,6 +1471,7 @@ create table pipeline.small_provider_course_dispositions (
  class_key text not null references pipeline.small_provider_page_classes(class_key), disposition text not null,
  reason text not null, receipt_ids bigint[] not null default '{}', checked_at timestamptz not null default now(),primary key(run_id,course_id,class_key)
 );
+comment on table pipeline.small_provider_course_dispositions is 'Records a field outcome or a typed hold for each course within the workflow.';
 alter table pipeline.small_provider_course_dispositions enable row level security;
 revoke all on pipeline.small_provider_course_dispositions from public,anon,authenticated,service_role;
 
@@ -1537,6 +1548,7 @@ insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
 create table pipeline.small_provider_runtime (
  version text primary key, pending uuid, sent_at timestamptz, confirmed_at timestamptz
 );
+comment on table pipeline.small_provider_runtime is 'Tracks deployment acknowledgements required before the provider scheduler can start a cohort.';
 alter table pipeline.small_provider_runtime enable row level security;
 revoke all on pipeline.small_provider_runtime from public,anon,authenticated,service_role;
 insert into pipeline.small_provider_runtime(version) values('ondemand-crawl-v1.7.0'),('provider-small-quotes-v1');
