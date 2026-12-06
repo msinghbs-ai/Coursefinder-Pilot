@@ -1,0 +1,116 @@
+From 660e11afc727d507d441b8754479e4c65ea0e072 Mon Sep 17 00:00:00 2001
+From: Mandeep Singh <msingh.bs@gmail.com>
+Date: Mon, 7 Dec 2026 02:36:59 +1100
+Subject: [PATCH] Record BUILD s1740 D73 qualification before Pilot #2045
+
+---
+ docs/CURRENT-STATE.md                                      | 2 ++
+ docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md          | 2 ++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 2 ++
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/security/AI-SYSTEM-CARDS.md                           | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 2 ++
+ 8 files changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 78c83edb..60ae408e 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8575,3 +8575,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, S3-DEVC, s1737 addendum (COORD-20261207-321). An active native official-link change reopens only the D74 disposition for the same retained URL and row. The existing provider rotation rechecks that signed source through the usual row admission and D57 gates. A missing reader identity can use only a unique active course CRICOS printed in fenced retained text, with the same captured SHA on the active link. Exact link revisions, the original hold and each replay result remain recorded per university. A changed query URL, a title alone and a mismatched SHA did not queue or prove a recheck. Pilot 6456d233 passed rollback 47666786680 (test MD5 7b068bac). The existing Canberra intake cleared its test binding hold as already filled without a duplicate write. Four source contracts passed. Native official-link binding remains with BUILD and LINK.
+ 
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index 8cf914a8..b0eaaf12 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -206,3 +206,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+ 
+ 7 December 2026, BUILD. B-3a s1719, Pilot #2039. Four calendar_missing steps look up the owned calendar, read its retained bytes, extract edition-specific teaching starts and verify the native Rule B decision. The receipt must match provider, year, approved proposal, source URL and hash. Gaps wait for native approval. Daily discovery and a five-minute mapping and calendar work target share the existing rollup dispatchers. Rehearsal 47658544250 rolled back the migration, and behavioural rehearsal 47658826709 recorded the source lookup and refused conflicting dates and scope. Two local guards passed. Production decisions and costs require a live read-back after deployment.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index cfdf019e..174a1851 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1934,3 +1934,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 7 December 2026, S3-DEVC, s1737 addendum (COORD-20261207-321). An active native official-link change reopens only the D74 disposition for the same retained URL and row. The existing provider rotation rechecks that signed source through the usual row admission and D57 gates. A missing reader identity can use only a unique active course CRICOS printed in fenced retained text, with the same captured SHA on the active link. Exact link revisions, the original hold and each replay result remain recorded per university. A changed query URL, a title alone and a mismatched SHA did not queue or prove a recheck. Pilot 6456d233 passed rollback 47666786680 (test MD5 7b068bac). The existing Canberra intake cleared its test binding hold as already filled without a duplicate write. Four source contracts passed. Native official-link binding remains with BUILD and LINK.
+ 
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index a2b499ba..8ea6ac82 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 7 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1420 | 6162 | 6157 | 5 |
++| Regression guards (one decision or change each) | 1421 | 6163 | 6158 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1476** | **6330** | **6195** | **135** |
++| **Total** | **1477** | **6331** | **6196** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6195 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6196 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -852,6 +852,7 @@ Local suite (`--grep-invert @deployed`): 6195 tests, one run each (desktop; phon
+ | cf-247-s1738-d74-course-monitors-contract | regression | D74 D-9 observes each active admitted Australian course link on its configured cadence, retaining changed exact evidence and using the existing signed recheck. | 2 / 0 | desktop | no | 709fa2ce 2026-12-07 | passing |
+ | cf-247-s1739-d74-writer-domains-contract | regression | D74 D-10 registers one governor per field, serialises competing fee routes and retires the exact replaced writer in the same migration. | 2 / 0 | desktop | no | b9471bad 2026-12-07 | passing |
+ | cf-247-s174-universities-paging-contract | regression | CF-247 decision W33 (30 Oct 2026): Layer 2/3 › Universities reads one page at a time from admin_layer23('universities_page'), with its filters, search and order on the server and its page size a setting | 2 / 3 | desktop | no | #748 2026-10-30 | not run |
++| cf-247-s1740-d73-prompt-qualification | regression | COORD-317 individual model and prompt qualification is visible to the Platform Admin. | 0 / 1 | desktop | no | 53ff3cd7 2026-12-07 | not run |
+ | cf-247-s1740-requalify-owner-routing-contract | regression | COORD-293 routes exact typed refusal evidence to the assigned owners and defers the same refused evidence before a repeat reader call. | 2 / 0 | desktop | no | 78993d81 2026-12-07 | passing |
+ | cf-247-s1741-mapping-autoswitch-contract | regression | D72 uses the existing dispatcher for separately audited D56 activation and rolls back only measured first-cycle invalid writes above the approved limit. | 2 / 0 | desktop | no | dbf82f36 2026-12-07 | passing |
+ | cf-247-s1742-validator-refresh-recheck-contract | regression | E2 course refresh acknowledgements resume stale consumer validations using the existing bounded, qualified and reconciled recheck. | 2 / 0 | desktop | no | 46059787 2026-12-07 | passing |
+diff --git a/docs/security/AI-SYSTEM-CARDS.md b/docs/security/AI-SYSTEM-CARDS.md
+index e2545a06..b320c1e4 100644
+--- a/docs/security/AI-SYSTEM-CARDS.md
++++ b/docs/security/AI-SYSTEM-CARDS.md
+@@ -98,3 +98,5 @@ A change to a prompt, a pinned model or a limit is a versioned, logged change wi
+ The service `field_extract_ai_v1` sends fenced text from a retained official course page to the model gateway. The first prompt `field-extract-ai-v1` pins `qwen/qwen3-30b-a3b-instruct-2507`. Both dispatch and the single-use spend claim require individual service and prompt qualification. The provider request denies data collection. A source hash ties each result to the original page, and each proposed value needs a literal supporting quote. A fee also needs its amount and unit, and a dated intake needs its printed date.
+ 
+ The sample target is 200 distinct eligible courses. Each field requires complete independent comparison and the configured agreement and invalid-rate thresholds before the coverage queue expands. The call reservation and the shared Sydney-day spend cap apply across phases. Errors with unresolved costs retain their reservation. DEVC checks and admits each eligible row through D74. A successful read grants no mapping activation authority.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index e9ede1c2..5be47c80 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2759,3 +2759,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, S3-DEVC, s1737 addendum (COORD-20261207-321). An active native official-link change reopens only the D74 disposition for the same retained URL and row. The existing provider rotation rechecks that signed source through the usual row admission and D57 gates. A missing reader identity can use only a unique active course CRICOS printed in fenced retained text, with the same captured SHA on the active link. Exact link revisions, the original hold and each replay result remain recorded per university. A changed query URL, a title alone and a mismatched SHA did not queue or prove a recheck. Pilot 6456d233 passed rollback 47666786680 (test MD5 7b068bac). The existing Canberra intake cleared its test binding hold as already filled without a duplicate write. Four source contracts passed. Native official-link binding remains with BUILD and LINK.
+ 
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 5624042c..abb9bcf8 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2759,3 +2759,5 @@ S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the
+ 7 December 2026, S3-DEVC, s1737 addendum (COORD-20261207-321). An active native official-link change reopens only the D74 disposition for the same retained URL and row. The existing provider rotation rechecks that signed source through the usual row admission and D57 gates. A missing reader identity can use only a unique active course CRICOS printed in fenced retained text, with the same captured SHA on the active link. Exact link revisions, the original hold and each replay result remain recorded per university. A changed query URL, a title alone and a mismatched SHA did not queue or prove a recheck. Pilot 6456d233 passed rollback 47666786680 (test MD5 7b068bac). The existing Canberra intake cleared its test binding hold as already filled without a duplicate write. Four source contracts passed. Native official-link binding remains with BUILD and LINK.
+ 
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index e9ede1c2..5be47c80 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2759,3 +2759,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026, S3-DEVC, s1737 addendum (COORD-20261207-321). An active native official-link change reopens only the D74 disposition for the same retained URL and row. The existing provider rotation rechecks that signed source through the usual row admission and D57 gates. A missing reader identity can use only a unique active course CRICOS printed in fenced retained text, with the same captured SHA on the active link. Exact link revisions, the original hold and each replay result remain recorded per university. A changed query URL, a title alone and a mismatched SHA did not queue or prove a recheck. Pilot 6456d233 passed rollback 47666786680 (test MD5 7b068bac). The existing Canberra intake cleared its test binding hold as already filled without a duplicate write. Four source contracts passed. Native official-link binding remains with BUILD and LINK.
+ 
+ 7 December 2026, C90 allocation correction (COORD-20261207-320). BUILD owns s1740 through s1744. DEVC remains allocated s1733 through s1739 for D-4 through D-10. Earlier DEVC planning records #1698, #1699, #1700 and #1701 used provisional identifiers now reserved for BUILD. The refusal-routing, D72, acknowledged-refresh and C74 candidates remain rehearsed on their isolated branches with no Pilot release pull requests or deployments under those identifiers. Apply the next assigned DEVC range before opening their Pilot release pull requests.
++
++7 December 2026, BUILD s1740, Pilot #2045. D73 reserves the 19 named universities within the 200-page sample. A missing reference keeps its provider's position open. Per-field expansion requires completed independent measurement. The Platform Admin qualification binds the exact model, deployed prompt version and verified digest. The corrected release issues no approval on the Admin's behalf. C90 allocation is recorded in admin #1702.
+-- 
+2.56.1
+
