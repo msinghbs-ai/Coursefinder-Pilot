@@ -36,7 +36,7 @@ import { readProviderDocument, retainedDocumentBytes } from "./provider-document
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.7.0";  // s1713: owned provider documents, including PDF bytes
+const VERSION = "ondemand-crawl-v1.7.1";  // s1713: owned provider documents, including PDF bytes
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
 // was v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
 // was v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
@@ -242,7 +242,11 @@ async function mapSite(c: any, b: any): Promise<Outcome> {
                           { use_case: "course_site_map", provider_id: b.provider_id ? String(b.provider_id) : null, url: String(b.url) }, { timeoutMs: MAP_FC_TIMEOUT_MS });
   if (fcFailed(m) || !m.ok) { const code = `FIRECRAWL_MAP_${m.http ?? "NO_ANSWER"}`; await answer([], m.http === null ? 0 : 1, code); return { ok: false, code } }
   const urls = (m.raw as unknown[]).map((x: any) => (typeof x === "string" ? x : String(x?.url || ""))).filter((u: string) => /^https?:\/\//.test(u));
-  const rec = await answer(urls, 1, null);
+  const saved = await c.rpc("svc_site_map_return_v1", {p_map:id, p_urls:urls, p_credits:1});
+  if (saved.error || saved.data !== true) return {ok:false,code:saved.error?.code || "MAP_RETURN_REFUSED",urls:urls.length};
+  const stored = await c.rpc("svc_ondemand_site_map_store_v1", {p_map:id,p_urls:urls,p_credits:1,p_error:null});
+  if (stored.error) return {ok:false,code:stored.error.code || "MAP_CLASSIFICATION_FAILED",urls:urls.length,retained:true};
+  const rec = stored.data;
   return { ok: !!rec?.ok, code: rec?.ok ? undefined : String(rec?.code || "STORE_REFUSED"), urls: urls.length, on_site: rec?.on_site ?? 0, planned: rec?.planned ?? 0 };
 }
 

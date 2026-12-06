@@ -191,6 +191,25 @@ begin
 end $fn$;
 revoke all on function security.field_extract_coverage_v1(text,uuid) from public,anon,authenticated,service_role;
 
+create function security.field_extract_dispatch_fields_v1(p_page uuid) returns text[]
+language plpgsql stable security definer set search_path='' as $fn$
+declare p pipeline.field_extract_pages; scope_setting text; priority_ids uuid[];
+begin
+ select * into p from pipeline.field_extract_pages where id=p_page;
+ if not found or security.pipeline_num_v1('ai_reader.on',0)<>1 then return '{}'; end if;
+ if p.phase='sample' then return security.field_extract_fields_v1(); end if;
+ select s.value#>>'{}' into scope_setting from pipeline.platform_toolset_settings s where s.toolset_key='pipeline' and s.key='ai_reader.coverage_scope';
+ if scope_setting is null or scope_setting not in ('priority','all') then return '{}'; end if;
+ if scope_setting='priority' then
+   select w.provider_ids into priority_ids from pipeline.platform_toolset_settings s join pipeline.on_demand_requests w on w.id::text=(s.value#>>'{}')
+   where s.toolset_key='pipeline' and s.key='ai_reader.priority_window' and 'central'=any(w.purpose_groups);
+   if not coalesce(p.provider_id=any(priority_ids),false) then return '{}'; end if;
+ end if;
+ return coalesce((select array_agg(a.field order by a.field) from security.field_extract_agreement_v1() a
+   where a.eligible and a.field=any(p.requested_fields)),'{}');
+end $fn$;
+revoke all on function security.field_extract_dispatch_fields_v1(uuid) from public,anon,authenticated,service_role;
+
 create function public.svc_field_extract_prepare_v1(p_id uuid,p_lease uuid,p_sha text,p_text text,p_error text) returns boolean
 language plpgsql security definer set search_path='' as $fn$
 declare page pipeline.field_extract_pages; fields_live text[]; chunk int; stride int;
@@ -273,7 +292,7 @@ begin
  select * into r from pipeline.field_extract_reads where id=p_request and ticket_hash=sha256(convert_to(p_ticket::text,'UTF8'))
     and state='reserved' and reserved_at>=now()-interval '3 minutes' for update; -- fixed: short-lived single-use capability
  if not found or security.pipeline_num_v1('ai_reader.on',0)<>1 then return null; end if;
- allowed:=security.field_extract_fields_v1();
+ allowed:=security.field_extract_dispatch_fields_v1(r.page_id);
  if not r.fields <@ allowed or cardinality(r.fields)=0 then return null; end if;
  select * into p from pipeline.field_extract_pages where id=r.page_id and state='ready';
  if not found then return null; end if;
@@ -335,7 +354,7 @@ insert into pipeline.release_records(release,migration_version,functions)
 select 's1716','20261213144000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'security.small_provider_budget_room_v1(numeric,numeric)','security.field_extract_fields_v1()','security.field_extract_sample_v1(uuid)',
  'security.field_extract_frame_v1(uuid[])','security.field_extract_agreement_v1()','security.field_extract_coverage_v1(text,uuid)',
- 'security.field_extract_tick_v1()','public.svc_field_extract_prepare_v1(uuid,uuid,text,text,text)',
+ 'security.field_extract_dispatch_fields_v1(uuid)','security.field_extract_tick_v1()','public.svc_field_extract_prepare_v1(uuid,uuid,text,text,text)',
  'public.field_extract_gateway_claim_v1(uuid,uuid)','public.svc_field_extract_answer_v1(uuid,jsonb)']) f;
 -- CF-247 s1716. Rolled back on the authorised project. The model response is a fixture, with no vendor or network call.
 do $cases$
@@ -374,4 +393,6 @@ begin
  if security.field_extract_coverage_v1('sample',win)<>0 or security.field_extract_coverage_v1('priority',win)=0 then raise exception 'scoped coverage did not dispatch'; end if;
  if exists(select from pipeline.field_extract_pages p0 where p0.phase='coverage' and (not p0.priority or p0.requested_fields<>array['fee']))
  then raise exception 'unqualified field or university enqueued'; end if;
+ if exists(select from pipeline.field_extract_pages c where phase='coverage' and cardinality(security.field_extract_dispatch_fields_v1(c.id))>0)
+ then raise exception 'scope revoked before claim but a paid coverage field survived'; end if;
 end $cases$;
