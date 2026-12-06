@@ -946,7 +946,8 @@ declare build text; label text;
 begin
   if p_action not in ('dispatch','restart','probe') or p_job is null then raise exception 'Unknown reader transport request'; end if;
   if p_action='dispatch' then
-    select reader_version into strict label from pipeline.reader_jobs where id=p_job;
+    select coalesce((select reader_version from pipeline.reader_submissions where job_id=p_job),
+                    (select reader_version from pipeline.reader_jobs where id=p_job)) into label;
     select t.candidate into build from pipeline.reader_build_trial_modules m join pipeline.reader_build_trials t on t.id=m.trial_id where m.job_id=p_job;
     if build is null then
       -- An ordinary explicit pin stays on its previously released pool. Unpinned jobs take the current intended build.
@@ -1083,7 +1084,7 @@ begin
     from pipeline.reader_build_trial_modules where trial_id=t.id and result->'passed' is distinct from 'true'::jsonb;
   if fails is null then
     -- Freeze the roster and baseline only for the final compare-and-switch transaction.
-    lock table pipeline.mapping_module_state,pipeline.uni_adapter_mapping_versions,pipeline.module_comparison_cases,
+    lock table pipeline.mapping_module_state,pipeline.uni_adapter_mapping_versions,pipeline.module_comparison_cases,pipeline.evidence_artifacts,
       catalogue.courses,catalogue.course_fees,catalogue.course_intakes in share mode nowait;
     perform 1 from pipeline.platform_toolset_settings where toolset_key='pipeline' and key='cycle.intended_reader_build' for update;
     select exists(select from (select provider_id,module,active_version from pipeline.mapping_module_state where active_version is not null) s
@@ -1153,3 +1154,22 @@ begin
     or security.reader_build_intended_v1() is distinct from prior then raise exception 'Failed candidate moved intended build: %',answer; end if;
   if not exists(select from pipeline.mapping_module_state m where (m.provider_id,m.module,m.active_version)=(s.provider_id,s.module,s.active_version)) then raise exception 'Prior activation was lost'; end if;
 end $cases$;
+
+-- A green result on an incomplete roster must never switch the build.
+do $roster$
+declare s record; t uuid; job uuid; prior jsonb; answer jsonb;
+begin
+  prior:=security.reader_build_intended_v1();
+  select m.*,v.mapping into strict s from pipeline.mapping_module_state m join pipeline.uni_adapter_mapping_versions v
+    on (v.provider_id,v.version)=(m.provider_id,m.active_version) where m.active_version is not null order by m.provider_id,m.module limit 1;
+  insert into pipeline.reader_build_trials(candidate,prior_build,year,reason,requested_by) values('0123456789ab',prior->>'build',2027,'Rolled back roster case','test fixture') returning id into t;
+  insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,sandbox,build,stage_seq,next_at)
+    values(s.provider_id,'on_demand','Rolled back D60 roster','reader.build',1,'source',t,true,'0123456789ab',1,now()) returning id into job;
+  update pipeline.reader_build_trials set run_id=job where id=t;
+  insert into pipeline.reader_build_trial_modules(trial_id,provider_id,module,version,mapping_sha256,baseline,result)
+    values(t,s.provider_id,s.module,s.active_version,encode(sha256(convert_to(s.mapping::text,'UTF8')),'hex'),
+      security.reader_build_baseline_v1(s.provider_id,s.module,2027),'{"passed":true,"agreement":1,"coverage":1}');
+  answer:=security.reader_requalify_stage_v1(job,'requalify','{}');
+  if answer->>'status' is distinct from 'held' or answer->'detail' is distinct from '["Roster, evidence, thresholds or intended build changed"]'::jsonb
+    or security.reader_build_intended_v1() is distinct from prior then raise exception 'Stale roster switch: %',answer; end if;
+end $roster$;
