@@ -161,7 +161,6 @@ insert into pipeline.release_records(release,migration_version,functions)
 select 's1686','20261213118000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array[
 'security.engine_pattern_gap_v1(jsonb)','security.engine_gap_open_v1(text,text,text,uuid,text,jsonb,text,text)',
 'public.svc_engine_gap_record_v1(text,text,text,uuid,text,text,jsonb)','security.engine_url_pattern_candidate_v1(bigint)','security.engine_gap_tick_v1()']) s;
-
 -- CF-247 s1687, D63. Capped planning, signed human decisions, isolated qualification, D56 adoption.
 -- Replaces: security.workflow_advance_v1(uuid).
 -- Retires: nothing.
@@ -197,7 +196,6 @@ insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,v
 ('pipeline','engine_pilot.starts_per_tick','Engine pilots per firing','Number of new evidenced gaps admitted to the planning dispatcher per hour.','number','1',1,50,'pilots',3536,'Job sizes','security.engine_pilot_start_v1','D63'),
 ('pipeline','engine_pilot.sample_max','Engine pilot evaluation sample','Maximum owned stored evidence IDs per approved sandbox.','number','40',1,300,'pages',3537,'Job sizes','security.engine_pilot_stage_v1','D63');
 insert into pipeline.ai_eval_families(code,title,description,needs_quote) values('engine_pilot','Engine pilot','Qualify reviewed configuration against a frozen evidence set and D56.',false);
-insert into pipeline.ai_approval_boundaries(change_class,authority,note) values('engine_pilot_configuration','admin','D63 configuration pilots require a signed Platform Admin decision and D56 for activation.');
 insert into pipeline.workflow_templates(template_key,version,scope_kind,state,label,reason) values
 ('engine.pilot.plan',1,'university','active','Plan an engine pilot','D63 deterministic plan or one capped model call'),
 ('engine.pilot.sandbox',1,'university','active','Qualify an approved pilot','D63 isolated reader and D56');
@@ -228,7 +226,7 @@ begin
   if ep.proposal_id is not null then return jsonb_build_object('id',ep.proposal_id,'job',ep.job_id); end if;
   if g.state<>'open' or security.engine_plan_valid_v1(p_plan) is not true then raise exception 'Unreviewable plan or inactive gap'; end if;
   result:=security.ai_proposal_submit_v1(jsonb_build_object('code','engine-pilot-'||ep.id,'family','engine_pilot',
-    'change_class',case when p_plan->>'need'='engine_kind' then 'code' else 'engine_pilot_configuration' end,
+    'change_class',case when p_plan->>'need'='engine_kind' then 'code' else 'paid_permission' end,
     'title','Engine pilot for '||g.module,'problem_observed',g.gap_kind,'current_method',g.opened_by,'proposed_change',(p_plan->'steps')::text,
     'production_evidence',jsonb_build_object('measured_at',g.last_seen,'counts',jsonb_build_object('sample',cardinality(ep.sample_ids)),'gap',g.id),
     'expected_benefit',p_plan->>'expected_gain','risks','The approved sandbox is limited to stored evidence and D56.','target',g.scope_key||':'||g.module,
@@ -497,7 +495,8 @@ begin
     update pipeline.engine_pilots set adoption=answer where id=ep.id;
     if answer->'activated'='true'::jsonb then
       update pipeline.gap_register set state='adopted' where id=ep.gap_id;
-      update pipeline.ai_improvement_proposals set status='accepted',status_reason='Reviewed criteria passed and D56 activated',release_ref='D56 mapping activation '||ep.provider_id||':'||mod||':v'||ep.qualified_version,
+      -- The generic proposal tracks the reviewed pilot. Its separate acceptance authority remains in the existing AI evaluator.
+      update pipeline.ai_improvement_proposals set status='canary',status_reason='Verified pilot completed and D56 activated the reviewed configuration',
         actual_results=jsonb_build_object('qualification',ep.qualification,'adoption',answer,'sandbox',ep.sandbox_run) where id=ep.proposal_id;
       n:=n+1;
     end if;
@@ -514,7 +513,6 @@ select 's1687','20261213119000',jsonb_object_agg(s,md5(pg_get_functiondef(s::reg
 'security.workflow_advance_v1(uuid)','security.engine_plan_valid_v1(jsonb)','security.engine_pilot_propose_v1(uuid,jsonb,numeric)',
 'public.svc_engine_pilot_answer_v1(uuid,jsonb)','security.engine_pilot_start_v1()','public.admin_engine_pilot_review_v1(uuid,text,jsonb,text)',
 'security.engine_pilot_job_guard_v1()','security.engine_pilot_stage_v1(uuid,text,jsonb)','security.engine_pilot_adopt_v1()']) s;
-
 -- Rolled-back workflow fixture. Exercise deterministic planning and refusal paths without an Admin identity or a paid request.
 do $cases$
 declare s record; g bigint; ep pipeline.engine_pilots; answer jsonb; original jsonb; terminal boolean:=false;
