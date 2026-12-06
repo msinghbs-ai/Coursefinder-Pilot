@@ -24,9 +24,9 @@ declare
           and exists(select from pipeline.recovery_actions a
             where a.rule_key='validator_consumer_stale_refresh' and a.action='request_refresh'
               and a.scope_key=scope.id::text and a.at>=e.created_at)
-          and exists(select from pipeline.refresh_revisions r
-            where r.course_id=scope.id and r.projection_contract='courses' and r.state='acknowledged'
-              and r.acknowledged_at>l.validated_at)
+          and exists(select from pipeline.refresh_revisions revision
+            where revision.course_id=scope.id and revision.projection_contract='courses' and revision.state='acknowledged'
+              and revision.acknowledged_at>l.validated_at)
         order by l.validated_at,l.receipt_event_id
         limit least(v_limit,greatest(v_cons_left,0))
       ), ordinary as (
@@ -40,7 +40,7 @@ declare
         limit greatest(v_limit-(select count(*) from resumed),0)
       )
       select work.id from (
-        select r.id,r.validated_at,0 priority from resumed r
+        select ack.id,ack.validated_at,0 priority from resumed ack
         union all
         select o.id,null::timestamptz,1 priority from ordinary o
       ) work

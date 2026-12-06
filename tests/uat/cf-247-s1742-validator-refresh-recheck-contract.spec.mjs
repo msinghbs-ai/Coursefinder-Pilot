@@ -7,8 +7,8 @@ const migration = fs.readFileSync('supabase/migrations/20261213150000_cf247_s174
 test('requires both an exact E2 request and a course revision newer than the outcome', () => {
   expect(migration).toContain("a.rule_key='validator_consumer_stale_refresh' and a.action='request_refresh'")
   expect(migration).toContain('a.scope_key=scope.id::text and a.at>=e.created_at')
-  expect(migration).toContain("r.course_id=scope.id and r.projection_contract='courses' and r.state='acknowledged'")
-  expect(migration).toContain('r.acknowledged_at>l.validated_at')
+  expect(migration).toContain("revision.course_id=scope.id and revision.projection_contract='courses' and revision.state='acknowledged'")
+  expect(migration).toContain('revision.acknowledged_at>l.validated_at')
 })
 
 test('counts resumed work against the consumer readback budget and retains ordinary rechecks and recoveries', () => {
