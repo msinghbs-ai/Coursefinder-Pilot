@@ -81,6 +81,7 @@ create table pipeline.website_discovery_attempts (
  decision jsonb, unique(id,provider_id)
 );
 create unique index website_one_collecting_per_provider on pipeline.website_discovery_attempts(provider_id) where state='collecting';
+comment on table pipeline.website_discovery_attempts is 'Tracks each provider website discovery attempt, its pinned rule version, evidence-based decision and completion.';
 alter table pipeline.website_discovery_attempts enable row level security;
 revoke all on pipeline.website_discovery_attempts from public,anon,authenticated,service_role;
 
@@ -93,6 +94,7 @@ create table pipeline.website_discovery_signals (
  detail jsonb not null, seen_at timestamptz not null default now(),
  primary key(attempt_id,host,signal,authority,evidence_id)
 );
+comment on table pipeline.website_discovery_signals is 'Retains independently attributable host signals and evidence used to decide a provider website.';
 alter table pipeline.website_discovery_signals enable row level security;
 revoke all on pipeline.website_discovery_signals from public,anon,authenticated,service_role;
 
@@ -132,6 +134,7 @@ create table pipeline.website_registry_reads (
  sha256 text not null check(sha256 ~ '^[0-9a-f]{64}$'), evidence_id uuid not null references pipeline.evidence_artifacts(id),
  captured_at timestamptz not null default now(), primary key(attempt_id,request_url,sha256)
 );
+comment on table pipeline.website_registry_reads is 'Links retained registry responses to the provider discovery attempt and the authority consulted.';
 alter table pipeline.website_registry_reads enable row level security;
 revoke all on pipeline.website_registry_reads from public,anon,authenticated,service_role;
 
@@ -143,6 +146,7 @@ insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,v
 create table pipeline.website_register_sources (
  scheme text primary key, archive_name text not null, code_column text not null, website_column text not null
 );
+comment on table pipeline.website_register_sources is 'Defines the registered website discovery sources used for each jurisdiction.';
 alter table pipeline.website_register_sources enable row level security;
 revoke all on pipeline.website_register_sources from public,anon,authenticated,service_role;
 insert into pipeline.website_register_sources values('cricos','CRICOS Institutions.csv','CRICOS Provider Code','Website');
@@ -237,24 +241,34 @@ create table pipeline.website_rule_versions (
  version int generated always as identity primary key, weights jsonb not null, threshold numeric not null,
  recorded_at timestamptz not null default now(),unique(weights,threshold)
 );
+comment on table pipeline.website_rule_versions is 'Retains a versioned copy of the signal weights and decision thresholds for audit and replay.';
 alter table pipeline.website_rule_versions enable row level security;
 revoke all on pipeline.website_rule_versions from public,anon,authenticated,service_role;
 
 -- D67 reuses the existing site_check worker in check-only mode. Its requesting UUID is the discovery attempt.
 create table pipeline.website_candidate_checks (
  attempt_id uuid not null references pipeline.website_discovery_attempts(id), host text not null,
+ paid_at timestamptz, hold_reason text,
  check_id uuid not null unique references pipeline.provider_website_checks(id), evidence_id uuid references pipeline.evidence_artifacts(id),
  primary key(attempt_id,host)
 );
+comment on table pipeline.website_candidate_checks is 'Links a candidate host to the standard check-only verification and the retained page supporting its signals.';
 alter table pipeline.website_candidate_checks enable row level security;
 revoke all on pipeline.website_candidate_checks from public,anon,authenticated,service_role;
 
 create function public.svc_website_check_context_v1(p_checks uuid[]) returns jsonb language sql stable security definer set search_path='' as $fn$
  select coalesce(jsonb_object_agg(c.check_id,jsonb_build_object('attempt',a.id,'provider',a.provider_id,'host',c.host,'active',a.state='collecting',
-   'city',p.primary_city,'postcode',p.postcode,'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),
+   'city',p.primary_city,'postcode',p.postcode,'phone',p.phone,'email',p.email,'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),
    'registers',(select coalesce(jsonb_agg(jsonb_build_array(r.registration_scheme,r.registration_code)),'[]') from catalogue.provider_registrations r
      where r.provider_id=p.id and r.registration_code is not null and coalesce(r.status,'active')='active'
        and (r.valid_to is null or r.valid_to>=current_date)),
+   'identity_pages',(select coalesce(jsonb_agg(to_jsonb(pages)),'[]') from (
+     select distinct on (split_part(e.source_url,'?',1)) e.storage_path path,e.content_hash sha,e.source_url url
+     from pipeline.evidence_artifacts e where e.entity_id=p.id and security.site_host_v1(e.source_url)=c.host
+       and e.source_url ~ '^https://[^/]+/([^?#]+/)*(about(-us)?|contact(-us)?|international|footer)([-/?#]|$)'
+       and e.mime_type='text/html' and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
+     order by split_part(e.source_url,'?',1),e.captured_at desc nulls last limit 4
+   ) pages),
    'stored',(select jsonb_build_object('path',e.storage_path,'sha',e.content_hash,'url',e.source_url)
      from pipeline.evidence_artifacts e where e.entity_id=p.id and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
        and e.mime_type='text/html' and e.source_url in ('https://'||c.host||'/','https://www.'||c.host||'/','https://'||c.host,'https://www.'||c.host)
@@ -265,21 +279,45 @@ $fn$;
 revoke all on function public.svc_website_check_context_v1(uuid[]) from public,anon,authenticated;
 grant execute on function public.svc_website_check_context_v1(uuid[]) to service_role;
 
+-- Reserve at most one basic, English-language home-page read for this check.
+create function public.svc_website_check_spend_v1(p_check uuid,p_available boolean) returns boolean
+language plpgsql security definer set search_path='' as $fn$
+declare c pipeline.website_candidate_checks; a pipeline.website_discovery_attempts;
+begin
+ select * into c from pipeline.website_candidate_checks where check_id=p_check for update;
+ if not found or c.paid_at is not null or c.evidence_id is not null or c.hold_reason is not null then return false; end if;
+ select * into a from pipeline.website_discovery_attempts where id=c.attempt_id and state='collecting';
+ if not found then return false; end if;
+ if p_available is true and security.small_provider_budget_room_v1(1,0) then
+   if public.svc_fc_spend(1,'site_verify',a.provider_id,'https://'||c.host||'/') then
+     update pipeline.website_candidate_checks set paid_at=now() where check_id=p_check;
+     return true;
+   end if;
+ end if;
+ update pipeline.website_candidate_checks set hold_reason='VENDOR_OR_BUDGET_UNAVAILABLE' where check_id=p_check;
+ return false;
+end $fn$;
+revoke all on function public.svc_website_check_spend_v1(uuid,boolean) from public,anon,authenticated;
+grant execute on function public.svc_website_check_spend_v1(uuid,boolean) to service_role;
+
 create function public.svc_website_check_capture_v1(p_check uuid,p_url text,p_sha text,p_bytes int,p_proof jsonb)
 returns uuid language plpgsql security definer set search_path='' as $fn$
 declare c pipeline.website_candidate_checks; a pipeline.website_discovery_attempts; stored uuid; path text; kind text;
 begin
  select * into strict c from pipeline.website_candidate_checks where check_id=p_check for update;
  select * into strict a from pipeline.website_discovery_attempts where id=c.attempt_id and state='collecting' for update;
- if c.evidence_id is not null then return c.evidence_id; end if;
+
  if p_url is null or security.site_host_v1(p_url) is distinct from c.host or p_url !~ '^https://' or coalesce(p_sha,'') !~ '^[0-9a-f]{64}$'
    or coalesce(p_bytes,0) not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304)
    or jsonb_typeof(p_proof) is distinct from 'object' then raise exception 'Invalid candidate check receipt'; end if;
  path:='layer2/website-discovery/'||a.provider_id||'/'||p_sha||'.html';
  if not exists(select from storage.objects o where o.bucket_id='evidence' and o.name=path and (o.metadata->>'size')::bigint=p_bytes) then raise exception 'Missing candidate evidence'; end if;
+ select e.id into stored from pipeline.evidence_artifacts e where e.entity_id=a.provider_id and e.source_url=p_url and e.content_hash=p_sha
+ and e.metadata->>'check'=p_check::text and e.storage_path=path limit 1;
+ if found then return stored; end if;
  insert into pipeline.evidence_artifacts(evidence_type,entity_id,source_url,storage_path,content_hash,mime_type,captured_at,metadata)
  values('source_snapshot',a.provider_id,p_url,path,p_sha,'text/html',now(),jsonb_build_object('kind','website_check','check',p_check,'attempt',a.id)) returning id into stored;
- update pipeline.website_candidate_checks set evidence_id=stored where check_id=p_check;
+ update pipeline.website_candidate_checks set evidence_id=coalesce(evidence_id,stored) where check_id=p_check;
  foreach kind in array array['printed_identifier','name','contact','country_suffix','https_redirect','directory'] loop
    if p_proof->kind='true'::jsonb then
      insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
@@ -392,6 +430,7 @@ create table pipeline.website_search_reads (
  evidence_id uuid references pipeline.evidence_artifacts(id),credits numeric not null default 0,
  unique(attempt_id,form)
 );
+comment on table pipeline.website_search_reads is 'Records the query, one-use spend claim, retained search response and disposition for each required search form.';
 alter table pipeline.website_search_reads enable row level security;
 revoke all on pipeline.website_search_reads from public,anon,authenticated,service_role;
 
@@ -475,11 +514,13 @@ create table pipeline.website_discovery_exceptions (
  rule_version int not null references pipeline.website_rule_versions(version),reason text not null,evidence jsonb not null,
  recorded_at timestamptz not null default now(),digest_date date not null default (now() at time zone 'Australia/Sydney')::date
 );
+comment on table pipeline.website_discovery_exceptions is 'Records provider attempts that exhausted the required discovery steps with retained evidence.';
 alter table pipeline.website_discovery_exceptions enable row level security;
 revoke all on pipeline.website_discovery_exceptions from public,anon,authenticated,service_role;
 create table pipeline.website_exception_digests (
  digest_date date primary key,job_id uuid not null unique references pipeline.admin_jobs(id),exceptions integer not null
 );
+comment on table pipeline.website_exception_digests is 'Tracks the daily batched Platform Admin review of exhausted provider website attempts.';
 alter table pipeline.website_exception_digests enable row level security;
 revoke all on pipeline.website_exception_digests from public,anon,authenticated,service_role;
 
@@ -575,6 +616,11 @@ begin
      return jsonb_build_object('status','wait','reason','D67_SEARCH_IN_PROGRESS','no_step',true); end if;
    if exists(select from pipeline.website_search_reads where attempt_id=a.id and state in ('unknown','deferred')) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_SEARCH_UNAVAILABLE',false); end if;
+   if exists(select from pipeline.website_candidate_checks c where c.attempt_id=a.id and
+     (c.hold_reason is not null or (c.paid_at is not null and c.evidence_id is null and not exists(
+       select from pipeline.provider_website_checks p where p.id=c.check_id and p.state='done' and
+       (p.result->>'discovery_observation') in ('CHALLENGE','NOT_ENGLISH','HTTP_NOT_FOUND','HOST_MISMATCH'))))) then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_CANDIDATE_READ_UNCONFIRMED',false); end if;
    if exists(select from pipeline.website_search_reads where attempt_id=a.id) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_EXHAUSTED_'||upper(coalesce((select
       security.website_signal_decision_v1(a.id,rule.weights,rule.threshold)->>'reason' from pipeline.website_rule_versions rule where rule.version=a.rule_version),

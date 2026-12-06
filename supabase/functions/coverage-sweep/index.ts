@@ -1,5 +1,6 @@
 import { scanRows } from "../_shared/cf247-register-zip.ts";
 import { nationalRegisterWebsites } from "./website-registers.mjs";
+import { challengeMarker, pageIsEnglish } from "../ondemand-crawl/page.ts";
 import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -1359,21 +1360,33 @@ async function handle(req: Request): Promise<Response> {
           out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) });
           return;
         }
-        if (discovery?.stored) {
-          const held = await readEvidenceCopy(c, discovery.stored.path);
-          if ((await sha256Hex(held)) !== discovery.stored.sha) throw Error("Stored website check hash differs");
-          html = held; finalUrl = discovery.stored.url; via = "stored";
+        const retained = discovery?.stored || discovery?.identity_pages?.[0];
+        if (retained) {
+          const held = await readEvidenceCopy(c, retained.path);
+          if ((await sha256Hex(held)) !== retained.sha) throw Error("Stored website check hash differs");
+          html = held; finalUrl = retained.url; via = "stored";
         }
         if (!discovery) try {
           const r = await fetch(origin + "/", { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
           http = r.status; finalUrl = r.url || finalUrl; html = r.ok ? await r.text() : "";
         } catch (e) { res.fetch_error = e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200) }
-        if ((!html || (http !== null && [401, 403, 429, 503].includes(http))) && (await useFc("site_verify", it.provider_id, origin + "/", !discovery))) {
+        const needsPage = !html || (http !== null && [401, 403, 429, 503].includes(http));
+        const allowRead = needsPage && (discovery
+          ? await rpc("svc_website_check_spend_v1", { p_check: it.id, p_available: Boolean(fc?.secret && fcRemaining >= 1) })
+          : await useFc("site_verify", it.provider_id, origin + "/", true));
+        if (allowRead) {
+          if (discovery) fcRemaining--;
           // v0.94.0 (R7): a home page the scraper rendered with a 4xx/5xx status is not taken as the site answering
-          const sc = await fcx.scrape({ proxy: FC_PROXY, url: origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, ...(/^[A-Z]{2}$/.test(cc) ? { location: { country: cc } } : {}) }, { use_case: "site_check", provider_id: it.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
+          const sc = await fcx.scrape({ proxy: discovery ? "basic" : FC_PROXY, url: origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, ...(/^[A-Z]{2}$/.test(cc) ? { location: { country: cc, ...(discovery ? { languages: ["en"] } : {}) } } : {}) }, { use_case: "site_check", provider_id: it.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
+          if (discovery && (sc.page_status === 404 || sc.page_status === 410)) res.discovery_observation = "HTTP_NOT_FOUND";
           if (fcFailed(sc)) res.scraper_error = String(sc.rec.error || "").slice(0, 200);
           else if (sc.soft_error) res.scraper_page_status = sc.page_status;
           if (sc.html && (!discovery || (!fcFailed(sc) && !sc.soft_error && sc.finalUrl))) { if (discovery) http = sc.page_status ?? http; html = sc.html; via = "scraper"; finalUrl = sc.finalUrl || finalUrl }
+        }
+        if (discovery && html) {
+          if (challengeMarker(html)) { html = ""; res.discovery_observation = "CHALLENGE"; }
+          else if (!pageIsEnglish(html)) { html = ""; res.discovery_observation = "NOT_ENGLISH"; }
+          else if (bare(new URL(finalUrl).hostname) !== discovery.host) { html = ""; res.discovery_observation = "HOST_MISMATCH"; }
         }
         let host = bare(new URL(origin).hostname);
         try { host = bare(new URL(finalUrl).hostname); res.final_url = new URL(finalUrl).origin } catch { res.final_url = origin }
@@ -1388,18 +1401,30 @@ async function handle(req: Request): Promise<Response> {
         res.domain_fits = domainFitsName(host, siteNorm(it.name)) || (it.trading ? domainFitsName(host, siteNorm(it.trading)) : false);
         let reg: string | null = null; try { reg = it.register_site ? bare(new URL(it.register_site).hostname) : null } catch { /* none */ }
         res.register_site = it.register_site; res.register_match = reg ? reg === host : null;
-        if (discovery && html) {
-          const bytes = new TextEncoder().encode(html);
-          const proof = websiteCheckProof({ url: finalUrl, host: discovery.host, text, title: res.title || "",
-            registers: discovery.registers, names: [it.name, it.trading], city: discovery.city,
-            postcode: discovery.postcode, country: it.country, directory: res.third_party });
-          if (proof && bytes.byteLength <= discovery.max_bytes) {
+        if (discovery) {
+          const capture = async (source: string, url: string) => {
+            if (!source || challengeMarker(source) || !pageIsEnglish(source)) return;
+            const bytes = new TextEncoder().encode(source);
+            if (bytes.byteLength > discovery.max_bytes) return;
+            const proof = websiteCheckProof({ url, host: discovery.host, html: source, text: htmlToText(source),
+              title: titleOf(source), registers: discovery.registers, names: [it.name, it.trading],
+              city: discovery.city, postcode: discovery.postcode, phone: discovery.phone, email: discovery.email,
+              country: it.country, directory: skip(new URL(url).hostname) });
+            if (!proof) return;
             const digest = await sha256(bytes);
             const path = `layer2/website-discovery/${it.provider_id}/${digest}.html`;
             const upload = await c.storage.from("evidence").upload(path, bytes, { contentType: "text/html", upsert: false });
-            if (upload.error && String(upload.error.statusCode) !== "409") throw upload.error;
-            res.website_evidence_id = await rpc("svc_website_check_capture_v1", { p_check: it.id, p_url: finalUrl,
+            if (upload.error && String(upload.error.statusCode) !== "409" && upload.error.message !== "The resource already exists") throw upload.error;
+            const receipt = await rpc("svc_website_check_capture_v1", { p_check: it.id, p_url: url,
               p_sha: digest, p_bytes: bytes.byteLength, p_proof: proof });
+            res.website_evidence_id ??= receipt;
+          };
+          await capture(html, finalUrl);
+          for (const page of discovery.identity_pages || []) {
+            if (page.url === finalUrl) continue;
+            const copy = await readEvidenceCopy(c, page.path);
+            if ((await sha256Hex(copy)) !== page.sha) throw Error("Stored identity page hash differs");
+            await capture(copy, page.url);
           }
         }
         out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) });

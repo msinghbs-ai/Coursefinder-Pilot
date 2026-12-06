@@ -72,3 +72,15 @@ test('a national register website must come from the configured field on the exa
   expect(nationalRegisterWebsites('', { code: '004A', code_column: 'Id', website_column: 'Website' }, scan))
     .toEqual(['https://college.edu.au/'])
 })
+
+test('retained English institutional identity pages can establish declared names and exact contact details', async () => {
+  const { websiteCheckProof } = await import('../../supabase/functions/coverage-sweep/website-check.mjs')
+  const input = { url: 'https://sample.edu/contact', host: 'sample.edu', names: ['Example College'], registers: [],
+    city: '', postcode: '', country: 'AU', title: 'Contact', directory: false, email: 'desk@example.edu',
+    phone: '02 9456 7890', text: 'Call 02 9456 7890', html: '<meta content="Example College" property="og:site_name">' }
+  expect(websiteCheckProof(input)).toMatchObject({ name: true, contact: true })
+  const structured = '<script type="application/ld+json">{"@graph":[{"@type":"CollegeOrUniversity","name":"Example College"}]}</script>'
+  expect(websiteCheckProof({ ...input, html: structured, text: 'Enquiries at DESK@example.edu' })).toMatchObject({ name: true, contact: true })
+  expect(websiteCheckProof({ ...input, html: structured.replace('CollegeOrUniversity', 'Product'), text: 'newdesk@example.edu' }))
+    .toMatchObject({ name: false, contact: false })
+})
