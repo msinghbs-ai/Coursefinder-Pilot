@@ -14,7 +14,7 @@ end $cases$;
 
 -- An executor advances a retained source through the registered path without dispatching a paid reader.
 do $cases$
-declare j pipeline.calendar_gap_jobs; probe record; start_count int; 
+declare j pipeline.calendar_gap_jobs; probe record; start_count int;
 begin
  if (select count(*) from pipeline.brain_playbook_steps where class_key='calendar_missing' and enabled)<>4 then raise exception 'four enabled calendar steps required'; end if;
  if security.brain_governed_classes_v1(1,array['fixture_no_such_class'])<>0 then raise exception 'class-scoped worker reached another playbook'; end if;
