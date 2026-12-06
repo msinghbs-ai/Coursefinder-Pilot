@@ -7,7 +7,7 @@ import { mockAdmin } from './support/admin-mock.mjs'
 import { mockAi, services } from './support/ai-overview-fixture.mjs'
 
 test('the evidence form names the deployed prompt and offers only its pinned model', async ({ page }) => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261213147501_cf247_s1740_d73_sample_and_prompt.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(new URL('../../supabase/migrations/20261213148001_cf247_s1750_d73_sample_and_prompt.sql', import.meta.url), 'utf8')
   expect(sql).toContain(createHash('sha256').update(COURSE_PROMPT).digest('hex'))
   expect(sql).toContain(`v_prompt:='${COURSE_PROMPT_VERSION}'`)
   const service = { ...services()[0], service_code: 'field_extract_ai_v1', label: 'Extract quoted course fields',
