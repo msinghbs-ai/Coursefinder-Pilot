@@ -10,6 +10,7 @@ test('registers typed service references and leaves missing execution gates visi
   expect(sql).toContain("'http_read','edge_functions',null,'pending_gate'")
   expect(sql).toContain("'search','serper',null,'pending_gate'")
   expect(sql).toContain("security.ondemand_page_capture_v2(uuid,text,text,text,text,text)'::regprocedure")
+  expect(sql).toContain("security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)'::regprocedure")
   expect(sql).not.toMatch(/\bexecute\s+format\(/i)
 })
 
