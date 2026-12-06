@@ -1007,3 +1007,49 @@ end $fn$;
 revoke all on function security.small_provider_admit_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_admit','admit','security.small_provider_admit_stage_v1(uuid,text,jsonb)'::regprocedure,'Admit scoped provider facts and retain the exact write event identifiers.');
+-- Compare the receipt list captured by admission with the immutable local links,
+-- then use DEVC's receipt verifier in exact batches (its contract allows 1..1000).
+create function security.small_provider_validate_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare u pipeline.university_runs; ids bigint[]; batch record; r record; checked jsonb; submitted integer:=0;
+ confirmed int:=0; pending int:=0; blocked int:=0; budget int:=greatest(0,security.pipeline_num_v1('validator.consumer_readbacks_per_run',40)::int);
+ stop_at timestamptz:=clock_timestamp()+make_interval(secs=>greatest(1,security.pipeline_num_v1('workflow.dispatch_tick_seconds_max',20)::int)/2.0);
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if p_kind is distinct from 'small_provider_validate' or u.sandbox or u.template_key is distinct from 'provider.small'
+   or not security.small_provider_eligible_v1(u.provider_id) or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id)
+ then return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+ select coalesce(array_agg(event_id order by event_id),'{}'::bigint[]) into ids from pipeline.small_provider_write_receipts where run_id=p_run;
+ if u.stage_state->'d57_receipts' is distinct from to_jsonb(ids) or exists(
+    select from pipeline.small_provider_write_receipts r join pipeline.admin_control_events e on e.id=r.event_id
+    where r.run_id=p_run and (e.detail->>'batch' is distinct from p_run::text or e.detail->>'provider_id' is distinct from u.provider_id::text
+    or e.detail->>'table' is distinct from r.target_table or e.detail->>'row_id' is distinct from r.row_id::text or e.detail->>'contract' is distinct from 'pilot_write_v1'))
+ then return jsonb_build_object('status','held','reason','D57_EXACT_BATCH_REQUIRED'); end if;
+ if cardinality(ids)=0 then return jsonb_build_object('status','done','n_out',0,'detail',jsonb_build_object('disposition','NO_NEW_WRITES')); end if;
+ for r in select links.event_id from pipeline.small_provider_write_receipts links
+    left join lateral(select o.state,o.reason,o.validated_at from pipeline.pilot_write_outcomes o where o.receipt_event_id=links.event_id order by o.id desc limit 1) o on true
+    where links.run_id=p_run and (o.state is null or o.state='recovered' or o.state='cannot_validate' and o.reason in ('consumer_not_showing','refresh_not_acknowledged'))
+    order by o.validated_at nulls first,links.event_id limit budget loop
+    exit when clock_timestamp()>=stop_at;
+    perform security.pilot_write_validate_v1(r.event_id,0,true);
+    submitted:=submitted+1;
+ end loop;
+ for batch in select array_agg(id order by n) receipt_ids from unnest(ids) with ordinality x(id,n) group by (n-1)/1000 order by (n-1)/1000 loop
+   checked:=security.brain_small_provider_readback_v1(p_run,batch.receipt_ids);
+   if checked->'passed'='true'::jsonb then confirmed:=confirmed+cardinality(batch.receipt_ids);
+   elsif jsonb_typeof(checked->'results')='array' then
+     select confirmed+count(*) filter(where a->>'status'='verified'),
+       pending+count(*) filter(where a->>'status'='D57_VALIDATION_PENDING'
+          or a->>'validator_reason' in ('consumer_not_showing','refresh_not_acknowledged','matches_after_invalid')),
+       blocked+count(*) filter(where a->>'status' not in ('verified','D57_VALIDATION_PENDING')
+          and coalesce(a->>'validator_reason','') not in ('consumer_not_showing','refresh_not_acknowledged','matches_after_invalid'))
+     into confirmed,pending,blocked from jsonb_array_elements(checked->'results') a;
+   else return jsonb_build_object('status','held','reason',coalesce(checked->>'reason','D57_EXACT_BATCH_REQUIRED')); end if;
+ end loop;
+ return jsonb_build_object('status',case when blocked>0 then 'held' when confirmed=cardinality(ids) then 'done' else 'wait' end,
+   'reason',case when blocked>0 then 'D57_BATCH_READBACK_HELD' when pending>0 then 'D57_VALIDATION_PENDING' else 'D57_EXACT_BATCH_VERIFIED' end,
+   'detail',jsonb_build_object('receipts',cardinality(ids),'verified',confirmed,'pending',pending,'held',blocked,'checked_now',submitted));
+end $fn$;
+revoke all on function security.small_provider_validate_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
+ ('small_provider_validate','validate','security.small_provider_validate_v1(uuid,text,jsonb)'::regprocedure,'Validate exact in-run D57 write sets in bounded batches and confirm live target ownership.');
