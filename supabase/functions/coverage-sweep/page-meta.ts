@@ -122,7 +122,13 @@ export function hostOf(u: string | null | undefined): string | null {
   try { return new URL(String(u || "")).hostname.toLowerCase().replace(/^www\./, "") } catch { return null }
 }
 
-export function readPageMeta(raw: string, pageUrl: string | null | undefined, m: { patterns?: { codes?: CodePattern[] }; meta?: { names?: string[] }; body?: BodyOptions } = {}): PageMeta {
+export function providerLink(address: string, pageHost: string | null, hosts: string[] = []): boolean {
+  if (!pageHost || !/^https?:/i.test(address)) return false
+  const host = hostOf(address)
+  return !!host && (host === pageHost || hosts.some(h => h && (host === h || host.endsWith("." + h))))
+}
+
+export function readPageMeta(raw: string, pageUrl: string | null | undefined, m: { patterns?: { codes?: CodePattern[] }; meta?: { names?: string[] }; body?: BodyOptions; provider_hosts?: string[] } = {}): PageMeta {
   const page = String(raw || "")
   const host = hostOf(pageUrl)
   const t = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(page)
@@ -152,7 +158,7 @@ export function readPageMeta(raw: string, pageUrl: string | null | undefined, m:
     if (!href0) continue
     let abs: string
     try { abs = new URL(dec(href0[2] ?? href0[3] ?? ""), pageUrl || undefined).toString().replace(/#.*$/, "") } catch { continue }
-    if (!/^https?:/i.test(abs) || !host || hostOf(abs) !== host || seenHref.has(abs)) continue
+    if (!providerLink(abs, host, m.provider_hosts) || seenHref.has(abs)) continue
     seenHref.add(abs); total++
     if (links.length < MAX_LINKS) links.push({ href: abs, text: flat(a[2]).slice(0, 160), offset: a.index! })
   }

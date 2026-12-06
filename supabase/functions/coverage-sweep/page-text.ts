@@ -7,15 +7,19 @@
 // has its # to ### headings and [text](address) links read here. Options come with the job (settings.page_text, filled from pipeline settings by
 // svc_ondemand_submit_v1): max_chars caps the text returned (its full length is reported), codes replaces the default CRICOS pattern.
 import { prepareText, TEXT_PREP } from "./ondemand.ts";
-import { DEFAULT_CODES, hostOf, readPageMeta, type CodePattern } from "./page-meta.ts";
+import { DEFAULT_CODES, hostOf, providerLink, readPageMeta, type CodePattern } from "./page-meta.ts";
+
+import { htmlTableGrid } from "./entry-html-table.ts";
 
 export const PAGE_TEXT_V1 = "page-text-v1"
-export type PageTextOptions = { max_chars?: number; codes?: CodePattern[] }
+export type PageTextOptions = { max_chars?: number; codes?: CodePattern[]; provider_hosts?: string[] }
 export type PageText = {
   reader: string
   text_prep: string
   format: "html" | "markdown"
   text: string
+  tables: string[][][]
+  tables_truncated: boolean
   text_chars: number
   text_truncated: boolean
   title: string | null
@@ -34,7 +38,7 @@ export function isMarkdown(raw: string): boolean {
 }
 
 // markdown captures: # to ### headings, [text](address) links on the page's own host, codes from the prepared text
-function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) {
+function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[], hosts: string[]) {
   const host = hostOf(pageUrl)
   const headings = [...raw.matchAll(/^(#{1,3})[ \t]+(.+?)[ \t#]*$/gm)].map((m) => ({ text: m[2].replace(/\*\*/g, "").trim(), level: m[1].length })).filter((h) => h.text)
   const title = headings.find((h) => h.level === 1)?.text ?? null
@@ -44,7 +48,7 @@ function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) 
   for (const m of raw.matchAll(/(?<!!)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
     let abs: string
     try { abs = new URL(m[2], pageUrl || undefined).toString().replace(/#.*$/, "") } catch { continue }
-    if (!/^https?:/i.test(abs) || !host || hostOf(abs) !== host || seen.has(abs)) continue
+    if (!providerLink(abs, host, hosts) || seen.has(abs)) continue
     seen.add(abs); total++
     if (links.length < MAX_LINKS) links.push({ href: abs, text: m[1].replace(/\*\*/g, "").replace(/\s+/g, " ").trim().slice(0, 160) })
   }
@@ -64,17 +68,41 @@ function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) 
   return { host, headings, title, links, total, codes, status: (codes.length ? "read" : "no_code") as "read" | "no_code" }
 }
 
+// FIB-028. Preserve column positions, including blank cells. Return complete tables only within the job's output budget.
+function pageTables(page: string, markdown: boolean, max: number) {
+  const tables: string[][][] = []
+  let remaining = max
+  const blocks = markdown ? page.matchAll(/(?:^\s*\|[^\n]*\|[ \t]*$(?:\n|$))+/gm) : page.matchAll(/<table\b[\s\S]*?<\/table>/gi)
+  for (const [block] of blocks) {
+    if (block.length > max * 8) return { tables, tables_truncated: true }
+    let grid: string[][]
+    if (markdown) {
+      const rows = block.trim().split(/\r?\n/).map(line => line.trim().slice(1, -1).split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, "|")))
+      if (rows.length < 2 || !rows[1].every(cell => /^:?-{3,}:?$/.test(cell))) continue
+      grid = [rows[0], ...rows.slice(2)]
+    } else {
+      grid = htmlTableGrid(block).grid
+    }
+    if (!grid.length) continue
+    remaining -= JSON.stringify(grid).length
+    if (remaining < 0) return { tables, tables_truncated: true }
+    tables.push(grid)
+  }
+  return { tables, tables_truncated: false }
+}
+
 export function readPageText(raw: string, pageUrl: string | null | undefined, o: PageTextOptions = {}): PageText {
   const page = String(raw || "")
   const pats = Array.isArray(o.codes) && o.codes.length ? o.codes : DEFAULT_CODES
   const full = prepareText(page.replace(/<!--[\s\S]*?-->/g, " "))  // HTML comments are not page text (a Flinders page left "-->" in it)
   const max = Number.isFinite(Number(o.max_chars)) && Number(o.max_chars) > 0 ? Math.floor(Number(o.max_chars)) : full.length
-  const base = { reader: PAGE_TEXT_V1, text_prep: TEXT_PREP, text: full.slice(0, max), text_chars: full.length, text_truncated: full.length > max }
-  if (isMarkdown(page)) {
-    const md = readMarkdown(page, pageUrl ?? null, pats)
+  const markdown = isMarkdown(page)
+  const base = { ...pageTables(page, markdown, max), reader: PAGE_TEXT_V1, text_prep: TEXT_PREP, text: full.slice(0, max), text_chars: full.length, text_truncated: full.length > max }
+  if (markdown) {
+    const md = readMarkdown(page, pageUrl ?? null, pats, o.provider_hosts || [])
     return { ...base, format: "markdown", title: md.title, headings: md.headings, links: md.links, links_total: md.total, host: md.host, codes: md.codes, codes_status: md.status }
   }
-  const meta = readPageMeta(page, pageUrl, { patterns: { codes: pats } })
+  const meta = readPageMeta(page, pageUrl, { patterns: { codes: pats }, provider_hosts: o.provider_hosts })
   return { ...base, format: "html", title: meta.title?.text ?? (meta.h1[0]?.text ?? null), headings: meta.headings,
            links: meta.links.map((l) => ({ href: l.href, text: l.text })), links_total: meta.links_total, host: meta.host,
            codes: meta.codes.map((c) => ({ code: c.code, kind: c.kind, quote: c.quote })), codes_status: meta.codes_status }

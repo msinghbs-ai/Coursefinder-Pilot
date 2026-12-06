@@ -227,7 +227,7 @@ export class ReaderContainer extends DurableObject<Env> {
       if (m.route === "page_text_v1") {
         // s1628 (COORD-20261205-067 (2a)): page-text-v1 takes the job's text options (settings.page_text) and the page's own address for its links
         r = await port.fetch("http://reader/page-text-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
-          body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, capture: b64 }) });
+          body: JSON.stringify({ url: it.page_url || null, opts: { ...m.settings?.page_text, provider_hosts: it.provider_hosts || [] }, capture: b64 }) });
       } else if (m.route === "page_meta_v1" || m.route === "description_v1") {
         // s1592 (D26, D21): page-meta-v1 takes the item's university mapping (patterns.codes); description-v1 its description block and the
         // course or provider context the job snapshot carries (settings.ctx_by_evidence)
