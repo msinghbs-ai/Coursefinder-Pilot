@@ -6,6 +6,7 @@ create table pipeline.brain_reader_gap_jobs (
  field text not null check(field in ('fee','intakes','english')),
  opened_at timestamptz not null default now()
 );
+comment on table pipeline.brain_reader_gap_jobs is 'Pins each course-specific D68 reader gap to its D73 coverage page and field for independent D74 receipt checks.';
 alter table pipeline.brain_reader_gap_jobs enable row level security;
 revoke all on pipeline.brain_reader_gap_jobs from public,anon,authenticated,service_role;
 
@@ -28,8 +29,10 @@ begin
  select e.id into ev from pipeline.evidence_artifacts e where e.id::text=coalesce(g.evidence->>'evidence_id',flag.evidence->>'evidence_id');
  if coalesce(g.evidence->>'evidence_id',flag.evidence->>'evidence_id') is not null and ev is null then
   return jsonb_build_object('status','failed','reason','READER_GAP_EVIDENCE_UNKNOWN'); end if;
- select fr.* into candidate from security.field_extract_provider_frame_v1(g.provider_id) fr
-  where fr.course_id=course and (ev is null or fr.evidence_id=ev);
+ select fr.* into candidate from (
+  select raw.*,count(*) over() candidates from security.field_extract_provider_frame_v1(g.provider_id) raw
+   where raw.course_id=course and (ev is null or raw.evidence_id=ev)
+ ) fr where fr.candidates=1;
  if not found then return jsonb_build_object('status','failed','reason','EXACT_D73_OFFICIAL_COURSE_PAGE_REQUIRED'); end if;
  if f=any(string_to_array(candidate.refs,',')) then return jsonb_build_object('status','failed','reason','FIELD_ALREADY_FILLED'); end if;
  if not exists(select from security.field_extract_agreement_v1() a where a.field=f and a.eligible) then
@@ -51,6 +54,27 @@ begin
 end $fn$;
 revoke all on function security.brain_reader_gap_queue_v1(bigint) from public,anon,authenticated,service_role;
 
+-- A matching quotation may contain several amounts, dates or scores. Compare the field value too.
+create function security.brain_reader_gap_value_v1(p_field text,proposal jsonb,written jsonb) returns boolean
+language sql stable set search_path='' as $fn$
+ select coalesce(case p_field
+  when 'fee' then proposal->'amount'=written->'amount' and upper(proposal->>'currency')=written->>'currency_code'
+   and proposal->>'year'='2027' and written->>'fee_year'='2027' and written->>'audience'='international'
+   and lower(replace(proposal->>'basis',' ','_')) in ('annual','year','yearly','per_year','first_year','per_annum')
+   and written->>'basis' in ('annual','indicative_annual')
+  when 'intakes' then proposal->>'year'='2027' and written->>'intake_year'='2027'
+   and case when pg_input_is_valid(written->>'start_date','date') and jsonb_typeof(proposal->'dates')='array' then
+    exists(select from jsonb_array_elements_text(proposal->'dates') d
+      cross join lateral (select (written->>'start_date')::date day) w
+      where lower(d)=any(array[day::text,lower(to_char(day,'FMDD FMMonth YYYY')),lower(to_char(day,'FMDD Mon YYYY')),
+       lower(to_char(day,'FMMonth FMDD, YYYY')),to_char(day,'DD/MM/YYYY'),to_char(day,'FMDD/FMMM/YYYY')])) else false end
+  when 'english' then lower(proposal->>'test') in ('ielts','ielts academic') and proposal->'overall'=written->'overall_score'
+   and jsonb_typeof(proposal->'bands')='object' and written->'component_scores' @> proposal->'bands'
+   and exists(select from ref.english_tests t where t.id::text=written->>'english_test_id' and upper(t.code)='IELTS')
+  else false end,false)
+$fn$;
+revoke all on function security.brain_reader_gap_value_v1(text,jsonb,jsonb) from public,anon,authenticated,service_role;
+
 create function security.brain_reader_gap_verify_v1(p_gap bigint) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare job pipeline.brain_reader_gap_jobs; page pipeline.field_extract_pages; proof record;
@@ -68,7 +92,7 @@ begin
  if exists(select from pipeline.field_extract_reads r where r.page_id=page.id and job.field=any(r.fields) and r.state<>'done') then
   return jsonb_build_object('status','wait','reason','D73_GATEWAY_OR_QUALIFICATION_PENDING'); end if;
  with proposals as materialized (
-  select r.id,x->>'quote' quote from pipeline.field_extract_reads r cross join lateral jsonb_array_elements(r.result->job.field->'proposals') x
+  select r.id,x proposal,x->>'quote' quote from pipeline.field_extract_reads r cross join lateral jsonb_array_elements(r.result->job.field->'proposals') x
    where r.page_id=page.id and job.field=any(r.fields) and r.state='done' and r.claimed_at is not null and r.actual_usd between 0 and r.cap_usd
    and r.model='qwen/qwen3-30b-a3b-instruct-2507' and page.prompt_version='field-extract-ai-v1'
    and nullif(x->>'quote','') is not null and strpos(substr(page.page_text,r.first_char,r.char_count),x->>'quote')>0
@@ -79,7 +103,8 @@ begin
   join pipeline.admin_control_events e on e.id=w.receipt_id and e.action='pilot_write_v1' and e.detail->>'by'='D74' and e.detail->>'quote'=p.quote
    and e.detail#>>'{evidence,sha256}'=page.page_sha256 and e.detail#>>'{evidence,url}'=page.source_url
   cross join lateral (select state from pipeline.pilot_write_outcomes o where o.receipt_event_id=e.id order by o.id desc limit 1) latest
-  where latest.state='valid' and w.proof_ok and e.at>=job.opened_at and security.d74_receipt_payload_active_v1(e.detail,page.course_id)
+  where security.brain_reader_gap_value_v1(job.field,p.proposal,e.detail->'after')
+    and latest.state='valid' and w.proof_ok and e.created_at>=job.opened_at and security.d74_receipt_payload_active_v1(e.detail,page.course_id)
  ) select (select count(*) from proposals) total,(select min(receipt_id) from accepted) receipt into proof;
  if proof.total=0 then return jsonb_build_object('status','failed','reason','D73_NO_VERBATIM_PROPOSAL'); end if;
  if proof.receipt is null then return jsonb_build_object('status','wait','reason','D74_EXACT_ROW_D57_PENDING'); end if;
