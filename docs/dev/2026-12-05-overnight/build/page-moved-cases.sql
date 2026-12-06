@@ -30,3 +30,28 @@ begin
     or exists(select from pipeline.page_moved_jobs j where j.gap_id=example and (j.candidate_url is not null or j.capture_id is not null)) then
   raise exception 'Unbound crawl opened a capture or bound a course %',observation; end if;
 end $held$;
+
+-- The catalogue row is the D74 consumer contract. Replaying an existing exact link creates no canonical row or receipt.
+do $official$
+declare sample record; gp bigint; seen jsonb; before_events bigint;
+begin
+ select cp.course_id,cp.provider_id,cp.url,e.id evidence_id,e.content_hash,l.id link_id into strict sample
+ from pipeline.coverage_course_pages cp join catalogue.courses c on c.id=cp.course_id and c.lifecycle_status='active' and c.open_to_international
+ join catalogue.course_links l on l.course_id=c.id and l.url=cp.url and l.link_type in ('official','official_course') and l.status='active'
+ join pipeline.evidence_artifacts e on e.id=cp.evidence_id and e.source_url=cp.url and e.content_hash~'^[0-9a-f]{64}$'
+ where cp.status='bound' and cp.read_status='read' and cp.identity_basis='cricos_code' and e.storage_path is not null and (e.valid_to is null or e.valid_to>now())
+ and security.provider_page_host_v1(cp.provider_id,cp.url)='own' and not security.layer4_entity_or_parent_blocked('course',c.id,'operational')
+ and not exists(select from pipeline.manual_locks m where m.entity='course' and m.entity_id=c.id and m.field in ('all','official_url','course_url'))
+ limit 1;
+ select p.gap_id into strict gp from pipeline.brain_gap_progress p where p.class_key='page_moved' and not exists(select from pipeline.page_moved_jobs j where j.gap_id=p.gap_id) limit 1;
+ insert into pipeline.page_moved_jobs(gap_id,provider_id,old_url,edition,course_id,candidate_url,evidence_id,sha256)
+ values(gp,sample.provider_id,sample.url,2027,sample.course_id,sample.url,sample.evidence_id,sample.content_hash);
+ select count(*) into before_events from pipeline.admin_control_events where target=sample.link_id::text;
+ seen:=security.page_moved_official_v1(gp);
+ if seen->>'status' is distinct from 'solved' or seen->>'unchanged' is distinct from 'true' or not exists(
+   select from catalogue.course_links where id=(seen->>'course_link_id')::uuid and course_id=sample.course_id and url=sample.url and status='active')
+ or before_events<>(select count(*) from pipeline.admin_control_events where target=sample.link_id::text)
+ then raise exception 'existing-link read-back or replay failed %',seen; end if;
+ update pipeline.page_moved_jobs set sha256=repeat('0',64) where gap_id=gp;
+ if security.page_moved_official_v1(gp)->>'reason' is distinct from 'NATIVE_OFFICIAL_BINDING_REQUIRED' then raise exception 'wrong retained bytes accepted'; end if;
+end $official$;
