@@ -27,6 +27,7 @@ export const SCREENS = [
   S('Catalogue', 'reference', 'Reference data', '/reference-data', CURATOR, 'ready', [], null, 'Reference data', 'Key dates, reference sites, the API field dictionary and grade scales.'),
 
   S('Autonomy', 'roadblocks', 'Roadblocks', '/roadblocks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_roadblocks_v1', 'admin_brain_roadblock_classes_v1', 'admin_brain_playbooks_v1'], null, '— (new, D70)', 'See recent issues, plus the steps and available totals for each kind of roadblock.'),
+  S('Autonomy', 'university-funnel', 'University funnel', '/university-funnel', PLATFORM_ADMIN_RANK, 'built', ['admin_university_funnel_v1'], null, '— (new, D70)', 'See each priority university and field: pages stored and read, rows verified, admitted and held, and runs refused by reason.'),
   S('Autonomy', 'playbooks', 'Playbooks', '/playbooks', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_playbooks_v1', 'admin_brain_learning_v1'], null, '— (new, D70)', 'The steps the engine uses and what the weekly review recommends.'),
   S('Autonomy', 'exceptions', 'Exceptions', '/exceptions', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_exceptions_v1'], null, '— (new, D70)', 'Problems that need a person, grouped by the day they opened.'),
   S('Autonomy', 'onboarding', 'Onboarding', '/onboarding', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_onboarding_v1'], null, 'Layer 2/3 Build & enrich (onboarding)', 'See workflow progress, provider stages and new register sources.'),

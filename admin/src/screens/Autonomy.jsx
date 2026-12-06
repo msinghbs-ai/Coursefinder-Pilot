@@ -230,6 +230,75 @@ function byOpeningDay(items) {
   return [...groups.entries()]
 }
 
+const universityFunnelColumns = [
+  ['Field', row => words(row.field)],
+  ['Pages stored', row => count(row.pages_stored)],
+  ['Pages read', row => count(row.pages_read)],
+  ['Rows verified', row => count(row.rows_ok)],
+  ['Admitted', row => count(row.admitted)],
+  ['Already filled', row => count(row.already_filled)],
+  ['D57 checks passed', row => count(row.d57_valid)],
+  ['Held by reason', row => {
+    if (row.held_by_reason == null) return unavailable
+    const reasons = Object.entries(row.held_by_reason)
+    if (!reasons.length) return 'None recorded'
+    return <ul>{reasons.map(([reason, total]) => <li key={reason}>
+      {words(reason.toLowerCase())} · {count(total)}
+    </li>)}</ul>
+  }],
+]
+
+const refusedColumns = [
+  ['Run', row => `${words(row.template)}${row.sandbox ? ' · Sandbox' : ''}`],
+  ['Stage', row => words(row.stage)],
+  ['Reason', row => row.reason === 'unrecorded' ? 'Not recorded' : row.reason],
+  ['Runs', row => count(row.runs)],
+  ['Last refused', row => when(row.last_at)],
+]
+
+function FunnelUniversity({ university }) {
+  const rank = university.in_cohort && university.priority_rank != null ? `${num(university.priority_rank)}. ` : ''
+  const headingId = `funnel-${university.provider_id}`
+  const refused = university.refused ?? { total: null, by_reason: [] }
+  return <section className="card stack" aria-labelledby={headingId}>
+    <h3 id={headingId}>{rank}{university.provider}</h3>
+    {university.has_results
+      ? <Rows columns={universityFunnelColumns} empty="No D74 results recorded."
+          rows={(university.fields ?? []).map(row => ({ key: row.field, item: row }))}/>
+      : <p className="muted">No D74 results yet for this reporting year.</p>}
+    <p className="small">Refused runs: {count(refused.total)}{refused.total ? ` (live ${count(refused.live)}, sandbox ${count(refused.sandbox)})` : ''}</p>
+    {refused.by_reason?.length > 0 && <Rows columns={refusedColumns} empty="No refused runs."
+      rows={refused.by_reason.map(row => ({ key: `${row.stage}:${row.reason}`, item: row }))}/>}
+  </section>
+}
+
+export function UniversityFunnel({ screen }) {
+  const read = useRpc(screen.reads[0])
+  const [search, setSearch] = useState('')
+  const universities = Array.isArray(read.data?.universities) ? read.data.universities : null
+  const query = search.trim().toLocaleLowerCase('en-AU')
+  const matches = universities?.filter(row => (row.provider ?? '').toLocaleLowerCase('en-AU').includes(query)) ?? null
+  const priority = matches?.filter(row => row.in_cohort) ?? []
+  const others = matches?.filter(row => !row.in_cohort) ?? []
+  return <BrainScreen screen={screen} read={read}>
+    {read.data && !universities && <Empty>{unavailable}</Empty>}
+    {universities && <>
+      <p className="muted small">Reporting year {read.data.reporting_year ?? '—'}. Each field shows its D74 results. A university with no results says so, which is not the same as zero.</p>
+      <label>Find a university<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
+      <section className="stack" aria-labelledby="funnel-priority">
+        <h2 id="funnel-priority">Priority universities</h2>
+        {priority.length ? priority.map(row => <FunnelUniversity key={row.provider_id} university={row}/>)
+          : <Empty>{universities.some(row => row.in_cohort) ? 'No priority university matches.' : 'No priority universities recorded.'}</Empty>}
+      </section>
+      <section className="stack" aria-labelledby="funnel-others">
+        <h2 id="funnel-others">Other universities</h2>
+        {others.length ? others.map(row => <FunnelUniversity key={row.provider_id} university={row}/>)
+          : <Empty>{universities.some(row => !row.in_cohort) ? 'No other university matches.' : 'No other university has results or refused runs.'}</Empty>}
+      </section>
+    </>}
+  </BrainScreen>
+}
+
 export function Exceptions({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const controls = useControlState()

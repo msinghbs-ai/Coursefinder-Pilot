@@ -45,7 +45,7 @@ const step = (o) => o
 
 export const SOPS = [
   {
-    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.94', audience: 'Platform Admin (role rank 6)',
+    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.95', audience: 'Platform Admin (role rank 6)',
     purpose: 'How the Platform Admin runs StudySearch day to day: the approvals only you can give, the budgets and models you own, and the checks that keep automatic admission trustworthy.',
     owns: ['Admitting university adapters (Layer 2/3 › Universities)', 'Approving central pages: fee schedules, English policies, academic calendars', 'AI models, their order, AI admission and the AI allowances', 'Firecrawl and OpenRouter budgets and service keys', 'Onboarding settings, Retry and Stop', 'Users and roles; new countries; go-live'],
     schedule: [
@@ -123,6 +123,7 @@ export const SOPS = [
     watch: [
       'In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.',
       'In Roadblocks, check Time open to see how long a roadblock has been open or how long it was open before it finished. Scope shows the provider number when the provider name is unavailable. In Roadblock classes, read the counts for queued, solved and in exception, then check each step’s setting and executor. Observation-only steps check progress or evidence. When the class read is unavailable, the screen shows the first page of playbook steps.',
+      'In University funnel, check each of the priority universities in rank order. For each field compare pages stored and read, rows verified, admitted and already filled, holds by reason and D57 checks passed. No D74 results yet is not the same as zero. Refused runs counts live and sandbox runs separately and lists each run template, stage and reason and when it last happened; requalification runs as sandbox, so its refusals show the admission gate’s blockers. Other universities with results or refused runs are listed underneath.',
       'On Home, Australian course coverage shows how many active courses have each field and how many are missing it, by provider type. Fees and dated intakes follow the reporting year shown. Use Onboarding to see due and held workflow runs, provider stages and register sources by country.',
       'In Exceptions, choose Record a decision on an undecided item. Select Acknowledge, Mark for escalation or Dismiss, give a reason and save. Dismiss takes the item out of the decision queue. If the result is unclear, use Refresh to check which decision was recorded. In Digest, choose Push or Email and select Save delivery choice.',
       'In Playbooks, use Refresh to reload the steps and the weekly review. Open Review switch on or Review switch off when eligible evidence is available. Choose the evidence, give a reason and save. Check the new version shown after the switch. Existing runs keep their version.',
@@ -143,7 +144,8 @@ export const SOPS = [
       'Scholarships withdrawn by the nightly review: a jump means a rule changed or a site moved its pages.',
     ],
     escalate: ['A job that fails the same way after a fix, a worker refusing work ("invalid key", "nonce"), or data written where it should not be: pause the job, note what you saw, raise it with the platform engineer with the change-control reference (CF-247).'],
-    changes: [{ version: '2.94', date: '7 Dec 2026', release: '2.17.0', change: 'Read roadblocks by class and distinguish step settings from executor availability.' },
+    changes: [{ version: '2.95', date: '7 Dec 2026', release: '2.17.0', change: 'Check each priority university in University funnel, including runs refused by reason.' },
+      { version: '2.94', date: '7 Dec 2026', release: '2.17.0', change: 'Read roadblocks by class and distinguish step settings from executor availability.' },
       { version: '2.93', date: '7 Dec 2026', release: '2.17.0', change: 'Confirm exception decisions against their recorded details.' },
       { version: '2.92', date: '6 Dec 2026', release: '2.17.0', change: 'Refresh the steps and weekly review together in Playbooks.' },
       { version: '2.91', date: '6 Dec 2026', release: '2.17.0', change: 'Read the time open and affected provider on Roadblocks in the new StudySearch Admin.' },

@@ -901,6 +901,7 @@ The separate `studysearch-admin` Worker registers these routes in `admin/src/lib
 | Catalogue | Destination data | `#/destination-data` | Curator | Placeholder | `admin_destination_overview` |
 | Catalogue | Reference data | `#/reference-data` | Curator | Placeholder | — |
 | Autonomy | Roadblocks | `#/roadblocks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_roadblocks_v1`, `admin_brain_roadblock_classes_v1`, `admin_brain_playbooks_v1` |
+| Autonomy | University funnel | `#/university-funnel` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_university_funnel_v1` |
 | Autonomy | Playbooks | `#/playbooks` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_playbooks_v1`, `admin_brain_learning_v1` |
 | Autonomy | Exceptions | `#/exceptions` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_exceptions_v1` |
 | Autonomy | Onboarding | `#/onboarding` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_onboarding_v1` |
