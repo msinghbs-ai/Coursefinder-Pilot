@@ -256,9 +256,7 @@ language plpgsql security definer set search_path='' as $fn$
 declare
   batch uuid;
   item record;
-  fence jsonb;
   selected jsonb;
-  courses uuid[];
   admitted uuid[]:='{}';
   extractor text;
   result jsonb;
@@ -294,16 +292,12 @@ begin
     order by p.evidence_id
     limit greatest(0,least(coalesce(p_limit,0),security.pipeline_num_v1('d74.field_rows_per_batch',40)::integer))
   )
-  select jsonb_agg(to_jsonb(p) order by p.evidence_id),
-    array_agg(distinct p.course_id) filter(where p.reason='ROW_VERIFIED') into selected,courses
+  select jsonb_agg(to_jsonb(p) order by p.evidence_id) into selected
   from picked p;
   if selected is null then return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_IELTS_ROWS'); end if;
   insert into pipeline.d74_field_batches(provider_id,job_id,field,reporting_year,state)
     values(p_provider,p_job,'english',p_year,'running') returning id into batch;
-  if cardinality(courses)>0 then
-    fence:=security.mdg_governed_begin_v1('d74:'||batch,courses,array['english'],null);
-    select t.id into strict test_id from ref.english_tests t where t.code='IELTS';
-  end if;
+  select t.id into strict test_id from ref.english_tests t where t.code='IELTS';
   extractor:='d74-row-verified-'||batch;
   for item in select * from jsonb_to_recordset(selected) p(evidence_id uuid,row_number bigint,course_id uuid,
     overall numeric,minimum_band numeric,quote text,sha256 text,reason text)
@@ -364,7 +358,6 @@ begin
     insert into pipeline.d74_row_dispositions values(batch,item.evidence_id,item.row_number,item.course_id,
       item.quote,item.sha256,disposition,event_id,item.reason='ROW_VERIFIED');
   end loop;
-  if fence is not null then perform security.mdg_governed_end_v1(fence,'d74_english'); end if;
   if cardinality(admitted)>0 then
     update pipeline.d74_field_batches b set publication=security.gdam_publish_v1(admitted,'courses','english') where b.id=batch;
   end if;
