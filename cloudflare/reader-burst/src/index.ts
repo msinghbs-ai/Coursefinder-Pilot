@@ -13,7 +13,7 @@ import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
 import { startKeepAlive } from "./keepalive.ts";
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
-  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
+  D60_POOL?: string; READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
   MODEL_GATEWAY?: { fetch: (u: string, i?: RequestInit) => Promise<Response> } };  // s1605: service binding to studysearch-model-gateway (holds the model key)
 // s1575 (D8, Platform Admin 3 Dec 2026 14:36): asynchronous batch jobs. POST /jobs (signed manifest: job id, route, reader version, settings snapshot,
 // items with evidence id, content SHA-256 and a short-lived read-only signed storage URL for that one object) starts a job in the slot's Durable Object,
@@ -77,12 +77,24 @@ export default {
     if (!isStatus && !isRestart && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
     const rid = req.headers.get("x-ss-request-id") || "", ts = Number(req.headers.get("x-ss-ts") || 0), slot = req.headers.get("x-ss-slot") || "";
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
-    if (!env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
+    const candidate = env.D60_POOL === "versioned";
+    if (candidate && !isStatus && !isRestart && url.pathname !== "/jobs") return refuse(404, "NOT_FOUND");
+    if (!candidate && !env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
     if (!/^[0-9a-f-]{36}$/.test(rid) || !/^[0-9a-f]{64}$/.test(bodySha) || !/^[0-9a-f]{64}$/.test(sig)) return refuse(401, "UNAUTHENTICATED", rid);
     if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > Number(env.SIG_SKEW_S)) return refuse(401, "UNAUTHENTICATED", rid);
     if (!env.READER_SLOTS.split(",").map((s) => s.trim()).includes(slot)) return refuse(403, "SLOT_NOT_PERMITTED", rid);
-    const want = await hmac(env.READER_BURST_SIGNING_KEY, [req.method === "GET" ? "GET" : "POST", url.pathname, rid, String(ts), slot, bodySha].join("\n"));
-    if (!same(want, sig)) return refuse(401, "UNAUTHENTICATED", rid);
+    const signed = [req.method, url.pathname, rid, String(ts), slot, bodySha].join("\n");
+    if (candidate) {
+      // The versioned Worker has no production signing key. The authorised edge verifies its build-specific signature over this exact request.
+      const checked = await fetch("https://fxcwkweaxjtknorudmwp.supabase.co/functions/v1/ondemand-reader-callback", {
+        method: "POST", headers: { "content-type": "application/json", "x-ss-d60-verify": "1" },
+        body: JSON.stringify({ build: env.READER_BUILD, signed, sig }), signal: AbortSignal.timeout(10000)
+      }).catch(() => null);
+      const answer = checked?.ok ? await checked.json().catch(() => null) as any : null;
+      if (answer?.ok !== true || answer.build !== env.READER_BUILD) return refuse(401, "UNAUTHENTICATED", rid);
+    } else if (!same(await hmac(env.READER_BURST_SIGNING_KEY, signed), sig)) {
+      return refuse(401, "UNAUTHENTICATED", rid);
+    }
     const len = Number(req.headers.get("content-length") || 0);
     if (!isStatus && (!len || len > Number(env.MAX_BODY_BYTES))) return refuse(413, "BODY_SIZE", rid);  // a status GET has no body
     const body = await req.arrayBuffer();
@@ -144,12 +156,15 @@ export class ReaderContainer extends DurableObject<Env> {
 
   // ---- s1575 batch jobs -------------------------------------------------------------------------------------------------------------------------
   private async callback(action: string, job: string, payload: unknown, claim: Claim | null = null): Promise<any> {
-    const url = this.env.READER_CALLBACK_URL || "", key = this.env.READER_CALLBACK_KEY || "";
-    if (!url || !key) throw new Error("CALLBACK_NOT_CONFIGURED");
+    const url = this.env.READER_CALLBACK_URL || "";
+    const versioned = this.env.D60_POOL === "versioned";
+    const key = versioned ? this.ctx.storage.sql.exec("select json_extract(manifest, '$.callback_key') as k from jobs where id=?", job).toArray()[0]?.k
+      : this.env.READER_CALLBACK_KEY;
+    if (!url || typeof key !== "string" || !key) throw new Error("CALLBACK_NOT_CONFIGURED");
     const body = JSON.stringify({ action, job_id: job, ...(payload as object), ...(claim ? { claim } : {}) }), ts = Math.floor(Date.now() / 1000);
     const bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
     const sig = await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n"));
-    const r = await fetch(url, { method: "POST", body, headers: { "content-type": "application/json", "x-ss-job": job, "x-ss-ts": String(ts), "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
+    const r = await fetch(url, { method: "POST", body, headers: { "content-type": "application/json", "x-ss-job": job, ...(versioned ? { "x-ss-reader-build": String(this.env.READER_BUILD) } : {}), "x-ss-ts": String(ts), "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
     if (!r.ok) throw new Error(`CALLBACK_HTTP_${r.status}`);
     return r.json();
   }
@@ -158,6 +173,7 @@ export class ReaderContainer extends DurableObject<Env> {
     let m: any;
     try { m = JSON.parse(new TextDecoder().decode(body)) } catch { return refuse(400, "MANIFEST", rid) }
     if (!/^[0-9a-f-]{36}$/.test(String(m?.job_id || "")) || !Array.isArray(m?.items) || !m.items.length) return refuse(400, "MANIFEST", rid);
+    if (this.env.D60_POOL === "versioned" && (m.job_id !== rid || pinnedBuild(m.reader_version) !== this.env.READER_BUILD || !/^[0-9a-f]{64}$/.test(m.callback_key || ""))) return refuse(409, "BUILD_MISMATCH", rid);
     const known = this.ctx.storage.sql.exec("select state from jobs where id = ?", m.job_id).toArray();
     if (known.length) return Response.json({ ok: true, job_id: m.job_id, state: known[0].state, repeat: true });  // idempotent per job id
     if (this.ctx.storage.sql.exec("select 1 from jobs where state = 'running'").toArray().length) return refuse(409, "SLOT_BUSY", rid);

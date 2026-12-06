@@ -10,6 +10,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { signAll, type SignStore } from "./sign.ts";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.1.0";
+const githubIssuer = "https://token.actions.githubusercontent.com";
+const githubKeys = createRemoteJWKSet(new URL(githubIssuer + "/.well-known/jwks"));
 
 const VERSION = "ondemand-reader-callback-v1.5.2";  // v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
@@ -61,15 +64,49 @@ Deno.serve(async (req) => {
   const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const raw = new Uint8Array(await req.arrayBuffer());
   try {
+    const nomination = req.headers.get("x-ss-reader-nomination");
+    if (nomination) {
+      const token = await jwtVerify(nomination, githubKeys, { algorithms: ["RS256"], issuer: githubIssuer,
+        audience: "studysearch-reader-stage", requiredClaims: ["exp", "iat", "nbf", "sub"] }).catch(() => null);
+      const claims = token?.payload;
+      if (!claims || claims.repository_id !== "1330265111" || claims.repository_owner_id !== "305823770"
+        || claims.workflow_ref !== "msinghbs-ai/Coursefinder-Pilot/.github/workflows/cloudflare-reader-stage.yml@refs/heads/main"
+        || claims.ref !== "refs/heads/main" || claims.event_name !== "workflow_dispatch" || typeof claims.sha !== "string"
+        || !/^[0-9a-f]{40}$/.test(claims.sha)) return j({ error: "UNAUTHORISED" }, 401);
+      const build = claims.sha.slice(0, 12);
+      const trial = await c.rpc("svc_reader_build_trial_v1", { p_build: build, p_reason: "D60 nomination from GitHub deployment " + claims.run_id });
+      if (trial.error) return dbFail("D60_NOMINATE", build, trial.error);
+      return j(trial.data, trial.data?.candidate === build && trial.data?.run ? 200 : 409);
+    }
+    if (req.headers.get("x-ss-d60-verify") === "1") {
+      if (raw.byteLength > 1024) return j({ error: "BODY_SIZE" }, 413); // fixed: signed reader headers only
+      const { build, signed, sig } = JSON.parse(new TextDecoder().decode(raw));
+      const root = Deno.env.get("READER_BURST_SIGNING_KEY");
+      if (!root || !/^[0-9a-f]{12}$/.test(build) || typeof signed !== "string" || !/^[0-9a-f]{64}$/.test(sig)) return j({ error: "UNAUTHORISED" }, 401);
+      const key = await hmac(root, "D60 dispatch " + build);
+      if (!safeEqual(await hmac(key, signed), sig)) return j({ error: "UNAUTHORISED" }, 401);
+      return j({ ok: true, build });
+    }
     const nonce = (req.headers.get("x-cf-run-nonce") || "").trim();
     if (nonce) {
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+      // Bind each dispatch to its pool once. Probes and restarts use that same pool after a later build switch.
+      async function transport(job: string, action: string) {
+        const root = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
+        const active = Deno.env.get("READER_BURST_URL") || "";
+        const t = await c.rpc("svc_reader_transport_v1", { p_job: job, p_action: action });
+        if (t.error || !t.data || !root || !active) throw new Error("READER_TRANSPORT_UNAVAILABLE");
+        const build = t.data.versioned_build;
+        if (!build) return { base: active, key: root, build: null };
+        if (!/^[0-9a-f]{12}$/.test(build)) throw new Error("READER_BUILD_INVALID");
+        return { base: "https://studysearch-reader-" + build + ".techm.workers.dev", key: await hmac(root, "D60 dispatch " + build), build };
+      }
       if (b.action === "restart") {
         // s1580 (DR-1, C36): a forced restart of a running job's slot, signed like a status read; the job resumes from its checkpoint
-        const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
         const job = String(b.job_id || ""), slot = String(b.slot || "");
+        const { base, key } = await transport(job, b.action);
         if (!base || !key || !/^[0-9a-f-]{36}$/.test(job) || !/^reader-[0-9]{2}$/.test(slot)) return j({ ok: false, error: "BAD_RESTART" }, 400);
         const body = "{}", ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body))), path = `/jobs/${job}/restart`;
         const sig = await hmac(key, ["POST", path, job, String(ts), slot, bodySha].join("\n"));
@@ -79,8 +116,8 @@ Deno.serve(async (req) => {
       }
       if (b.action === "probe") {
         // s1586 (v7.2 P0): a stopped job's worker claim is cleared only by the gateway's own signed status answer for that job on its slot
-        const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
         const job = String(b.job_id || ""), slot = String(b.slot || "");
+        const { base, key } = await transport(job, b.action);
         if (!base || !key || !/^[0-9a-f-]{36}$/.test(job) || !/^reader-[0-9]{2}$/.test(slot)) return j({ ok: false, error: "BAD_PROBE" }, 400);
         const ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new Uint8Array())), path = `/jobs/${job}`;
         const sig = await hmac(key, ["GET", path, job, String(ts), slot, bodySha].join("\n"));
@@ -121,9 +158,15 @@ Deno.serve(async (req) => {
         .map((it: any) => ({ evidence_id: it.evidence_id, sha256: it.sha256, page_url: it.page_url, provider_id: it.provider_id || null, ...contexts.get(it.provider_id), url: urls.get(String(it.storage_path)) }));
       // s1643: an item that could not be signed is logged (finish records it as failed, receipt missing); never dropped silently
       if (unsigned.length) console.error(JSON.stringify({ at: "SIGN", job: g.job_id, unsigned: unsigned.length, evidence: unsigned.slice(0, 50) }));
-      const manifest = JSON.stringify({ job_id: g.job_id, route: b.route, reader_version: b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha,
+      const { base, key, build } = await transport(g.job_id, "dispatch");
+      const callbackRoot = Deno.env.get("READER_CALLBACK_KEY");
+      if (build && !callbackRoot) return j({ error: "CALLBACK_NOT_CONFIGURED" }, 503);
+      if (build) {
+        const pin = /@([a-f0-9]{12})$/.exec(b.reader_version)?.[1];
+        if (pin && pin !== build) return j({ error: "BUILD_MISMATCH" }, 409);
+      }
+      const manifest = JSON.stringify({ ...(build ? { callback_key: await hmac(callbackRoot!, "D60 callback " + build + " " + g.job_id) } : {}), job_id: g.job_id, route: b.route, reader_version: build && !b.reader_version.endsWith("@" + build) ? b.reader_version + "@" + build : b.reader_version, settings: b.settings || {}, settings_sha256: settingsSha,
         claim: claimOf(g.claim), items: signed });  // s1618 (C43): the job's claim, sent back with every callback
-      const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";
       if (!base || !key) return j({ ok: false, error: "NOT_CONFIGURED" }, 503);
       const ts = Math.floor(Date.now() / 1000), bodySha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(manifest)));
       const sig = await hmac(key, ["POST", "/jobs", g.job_id, String(ts), g.slot, bodySha].join("\n"));
@@ -135,7 +178,10 @@ Deno.serve(async (req) => {
     // a callback from the container's Durable Object
     const job = req.headers.get("x-ss-job") || "", ts = Number(req.headers.get("x-ss-ts") || 0);
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
-    const key = Deno.env.get("READER_CALLBACK_KEY") || "";
+    const root = Deno.env.get("READER_CALLBACK_KEY") || "";
+    const build = req.headers.get("x-ss-reader-build");
+    if (build && (!root || !/^[0-9a-f]{12}$/.test(build))) return j({ error: "UNAUTHORISED" }, 401);
+    const key = build ? await hmac(root, "D60 callback " + build + " " + job) : root;
     if (!key || !/^[0-9a-f-]{36}$/.test(job) || !/^[0-9a-f]{64}$/.test(sig) || !Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > SKEW_S) return j({ error: "UNAUTHORISED" }, 401);
     if (hex(await crypto.subtle.digest("SHA-256", raw)) !== bodySha) return j({ error: "BODY_HASH" }, 400);
     if (!safeEqual(await hmac(key, ["POST", "/ondemand-reader-callback", job, String(ts), bodySha].join("\n")), sig)) return j({ error: "UNAUTHORISED" }, 401);

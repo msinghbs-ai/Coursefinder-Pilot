@@ -1,0 +1,45 @@
+name: Stage D60 reader build
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type "stage D60 reader" to stage the main revision and requalify its active modules
+        required: true
+concurrency:
+  group: cloudflare-reader-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'stage D60 reader'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Stage the immutable candidate in the authorised Techm account
+        working-directory: cloudflare/reader-burst
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READER_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          accounts=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts?per_page=50)
+          export CLOUDFLARE_ACCOUNT_ID
+          CLOUDFLARE_ACCOUNT_ID=$(jq -er '.result | select(length==1 and .[0].name=="Techm") | .[0].id' <<<"$accounts")
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" | jq -e '.result[]|select(.id=="coursefinder-pilot")' >/dev/null
+          build="${GITHUB_SHA:0:12}"
+          npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc --name "studysearch-reader-$build" --var "D60_POOL:versioned" --var "READER_BUILD:$build"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "https://studysearch-reader-$build.techm.workers.dev/jobs" --data '{}')
+          test "$code" = 401
+      - name: Nominate the staged commit and record its requalification run
+        run: |
+          set -euo pipefail
+          token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=studysearch-reader-stage" | jq -er .value)
+          echo "::add-mask::$token"
+          curl -fsS -X POST -H "x-ss-reader-nomination: $token" -H 'content-type: application/json' --data '{}' \
+            https://fxcwkweaxjtknorudmwp.supabase.co/functions/v1/ondemand-reader-callback | tee -a "$GITHUB_STEP_SUMMARY" | jq -e '.run and .candidate' >/dev/null
