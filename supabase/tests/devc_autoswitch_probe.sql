@@ -1,0 +1,345 @@
+-- COORD-296. Roll back the separate D56 activation and audit.
+create table pipeline.mapping_autoswitch_attempts (
+  id bigint generated always as identity primary key,
+  provider_id uuid not null references catalogue.providers(id),
+  module text not null references pipeline.module_registry(module),
+  version integer not null,
+  qualification_key text not null,
+  attempted_at timestamptz not null default now(),
+  actor_label text not null default 'autoswitch' check (actor_label='autoswitch'),
+  previous_version integer,
+  activation_id bigint unique references pipeline.mapping_module_activations(id),
+  activation jsonb not null,
+  first_cycle_id uuid references pipeline.university_runs(id),
+  first_cycle_receipts bigint[],
+  rollback_id bigint unique references pipeline.mapping_module_activations(id),
+  rolled_back_at timestamptz,
+  rollback jsonb,
+  unique(provider_id,module,version,qualification_key),
+  foreign key(provider_id,version) references pipeline.uni_adapter_mapping_versions(provider_id,version)
+);
+alter table pipeline.mapping_autoswitch_attempts enable row level security;
+revoke all on pipeline.mapping_autoswitch_attempts from public,anon,authenticated,service_role;
+
+create function security.mapping_autoswitch_candidates_v1(p_limit integer)
+returns table(provider_id uuid,module text,version integer,qualification_key text)
+language sql stable security definer set search_path='' as $fn$
+  with comparison as (
+    select distinct on (r.provider_id,r.module,r.version) r.provider_id,r.module,r.version,
+      'comparison:'||r.id||':'||extract(epoch from r.saved_at) as proof,r.result
+    from pipeline.module_comparison_results r
+    join pipeline.uni_adapter_mapping_versions v on (v.provider_id,v.version)=(r.provider_id,r.version)
+      and v.state in ('qualified','active') and r.mapping_sha256=encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex')
+    where r.module in ('english','entry','scholarships')
+    order by r.provider_id,r.module,r.version,r.saved_at desc,r.id desc
+  ), fields as (
+    select v.provider_id,m.module,v.version,
+      case when r.saved_at>coalesce(v.qualified_at,'-infinity'::timestamptz)
+        then 'fields:'||r.id||':'||extract(epoch from r.saved_at)
+        else 'mapping:'||v.version||':'||extract(epoch from v.qualified_at)||':'||md5(result.value::text) end proof,
+      result.value result
+    from pipeline.uni_adapter_mapping_versions v cross join (values('fees'),('intakes')) m(module)
+    left join lateral (
+      select f.* from pipeline.mapping_module_qualifications f
+      where (f.provider_id,f.module,f.version)=(v.provider_id,m.module,v.version) order by f.saved_at desc,f.id desc limit 1
+    ) r on true
+    cross join lateral (select case when r.saved_at>coalesce(v.qualified_at,'-infinity'::timestamptz) then r.result
+      else coalesce(v.qualification->'against_admitted',v.qualification->'against_pilot') end value) result
+    where v.state in ('qualified','active') and security.workflow_requalify_block_v1(v.mapping,m.module) is not null
+  ), qualified as (
+    select c.provider_id,c.module,c.version,c.proof from comparison c where c.result->'passed'='true'::jsonb
+    union all
+    select f.provider_id,f.module,f.version,f.proof from fields f where f.result->'passed'='true'::jsonb
+      and f.result->'modules_passed' ? f.module and f.proof is not null
+  ), latest as (
+    select distinct on (x.provider_id,x.module) x.* from qualified x order by x.provider_id,x.module,x.version desc
+  )
+  select l.provider_id,l.module,l.version,l.proof from latest l
+  left join pipeline.mapping_module_state active on (active.provider_id,active.module)=(l.provider_id,l.module)
+  where (active.active_version is null or active.active_version<l.version)
+    and not exists(select from pipeline.mapping_autoswitch_attempts a where
+      (a.provider_id,a.module,a.version,a.qualification_key)=(l.provider_id,l.module,l.version,l.proof))
+  order by l.provider_id,l.module limit greatest(coalesce(p_limit,0),0)
+$fn$;
+revoke all on function security.mapping_autoswitch_candidates_v1(integer) from public,anon,authenticated,service_role;
+
+create function security.mapping_autoswitch_apply_v1(p_provider uuid,p_module text,p_version integer,p_proof text) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  last_version integer;
+  event_id bigint;
+  result jsonb;
+  switch_reason text:='COORD-296 autoswitch '||gen_random_uuid();
+begin
+  begin
+    perform 1 from pipeline.uni_adapter_mapping_versions where provider_id=p_provider and version=p_version for update nowait;
+    perform 1 from catalogue.providers where id=p_provider for update nowait;
+  exception when lock_not_available then return jsonb_build_object('deferred','activation_lock_busy');
+  end;
+  select active_version into last_version from pipeline.mapping_module_state where provider_id=p_provider and module=p_module for update;
+  if last_version>=p_version or exists(select from pipeline.mapping_autoswitch_attempts a where
+    (a.provider_id,a.module,a.version,a.qualification_key)=(p_provider,p_module,p_version,p_proof)) then
+    return jsonb_build_object('deferred','activation_already_decided');
+  end if;
+  result:=security.mapping_module_activate_service_v1(p_provider,p_module,p_version,switch_reason);
+  if result->'activated'='true'::jsonb then
+    select id into strict event_id from pipeline.mapping_module_activations where provider_id=p_provider and module=p_module
+      and action='activate' and version=p_version and reason=switch_reason;
+    update pipeline.mapping_module_activations set actor_label='autoswitch' where id=event_id;
+  end if;
+  insert into pipeline.mapping_autoswitch_attempts(provider_id,module,version,qualification_key,previous_version,activation_id,activation)
+    values(p_provider,p_module,p_version,p_proof,last_version,event_id,result);
+  return result;
+end $fn$;
+revoke all on function security.mapping_autoswitch_apply_v1(uuid,text,integer,text) from public,anon,authenticated,service_role;
+
+create function security.mapping_autoswitch_cycle_evidence_v1(p_attempt bigint) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare
+  switched pipeline.mapping_autoswitch_attempts;
+  cycle pipeline.university_runs;
+  ids bigint[];
+  captured integer;
+  invalid integer;
+  measured integer;
+begin
+  select * into switched from pipeline.mapping_autoswitch_attempts where id=p_attempt and activation_id is not null;
+  if not found then return jsonb_build_object('status','no_activation'); end if;
+  select u.* into cycle from pipeline.university_runs u where u.provider_id=switched.provider_id and not u.sandbox
+    and u.template_key in ('university.standard','provider.small') and u.started_at>=switched.attempted_at
+    and u.mapping_versions->>switched.module=switched.version::text
+    and (switched.first_cycle_id is null or u.id=switched.first_cycle_id)
+    order by u.started_at,u.id limit 1;
+  if not found or cycle.state<>'done' or cycle.ended_at is null then
+    return jsonb_build_object('status','first_cycle_pending','cycle',cycle.id);
+  end if;
+  if jsonb_typeof(cycle.stage_state->'d57_receipts') is distinct from 'array'
+    or exists(select from jsonb_array_elements_text(
+      case when jsonb_typeof(cycle.stage_state->'d57_receipts')='array'
+        then cycle.stage_state->'d57_receipts' else '[]'::jsonb end) x where not pg_input_is_valid(x,'bigint')) then
+    return jsonb_build_object('status','first_cycle_receipt_attribution_missing','cycle',cycle.id);
+  end if;
+  select array_agg(distinct e.id order by e.id) into ids
+  from jsonb_array_elements_text(cycle.stage_state->'d57_receipts') x
+  join pipeline.admin_control_events e on e.id=x::bigint and e.created_at between cycle.started_at and cycle.ended_at
+    and e.detail->>'contract'='pilot_write_v1' and e.detail->>'provider_id'=switched.provider_id::text
+    and e.detail->>'batch'=cycle.id::text and e.detail->>'mapping_version'=switched.version::text
+  where (switched.module,e.detail->>'table') in (('fees','catalogue.course_fees'),('intakes','catalogue.course_intakes'),
+    ('entry','catalogue.course_entry_requirements'),('entry','catalogue.provider_entry_matrix'),
+    ('english','catalogue.course_english_requirements'),('scholarships','catalogue.scholarships'));
+  if ids is null then return jsonb_build_object('status','first_cycle_no_attributed_writes','cycle',cycle.id); end if;
+  select count(*),count(v.id),count(*) filter(where v.state='invalid') into captured,measured,invalid from unnest(ids) x
+  left join lateral(select o.id,o.state from pipeline.pilot_write_outcomes o where o.receipt_event_id=x order by o.id desc limit 1) v on true;
+  return jsonb_build_object('status','measured','cycle',cycle.id,'receipts',ids,
+    'writes',captured,'measured',measured,'invalid',invalid,'pct_invalid',100.0*invalid/nullif(captured,0));
+end $fn$;
+revoke all on function security.mapping_autoswitch_cycle_evidence_v1(bigint) from public,anon,authenticated,service_role;
+
+-- Only the scheduler's own current activation can pass this private error-budget route.
+create function security.mapping_autoswitch_rollback_v1(p_attempt bigint) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  switched pipeline.mapping_autoswitch_attempts;
+  evidence jsonb;
+  current_version integer;
+  latest_activation bigint;
+  rollback_event bigint;
+  cause text;
+  result jsonb;
+  gap bigint;
+  flag bigint;
+begin
+  select * into switched from pipeline.mapping_autoswitch_attempts where id=p_attempt and activation_id is not null for update;
+  if not found or switched.rollback_id is not null then return jsonb_build_object('rolled_back',false,'reason','no_open_auto_activation'); end if;
+  evidence:=security.mapping_autoswitch_cycle_evidence_v1(p_attempt);
+  if evidence->>'status' is distinct from 'measured' then return jsonb_build_object('rolled_back',false,'evidence',evidence); end if;
+  if (evidence->>'pct_invalid')::numeric<=security.pipeline_num_v1('autoswitch.first_cycle_invalid_pct',5) then
+    return jsonb_build_object('rolled_back',false,'evidence',evidence);
+  end if;
+
+  perform 1 from catalogue.providers where id=switched.provider_id for update;
+  select active_version into current_version from pipeline.mapping_module_state
+    where provider_id=switched.provider_id and module=switched.module for update;
+  select id into latest_activation from pipeline.mapping_module_activations
+    where provider_id=switched.provider_id and module=switched.module order by id desc limit 1;
+  if current_version is distinct from switched.version or latest_activation is distinct from switched.activation_id then
+    return jsonb_build_object('rolled_back',false,'reason','a_newer_activation_or_rollback_exists','evidence',evidence);
+  end if;
+  cause:='COORD-296 autoswitch first-cycle invalid budget: '||(evidence->>'invalid')||'/'||(evidence->>'writes');
+  update pipeline.mapping_module_state set active_version=switched.previous_version,updated_at=now()
+    where provider_id=switched.provider_id and module=switched.module;
+  insert into pipeline.mapping_module_activations(provider_id,module,action,version,previous_version,actor,actor_label,reason)
+    values(switched.provider_id,switched.module,'rollback',switched.previous_version,switched.version,null,'autoswitch',cause)
+    returning id into rollback_event;
+  result:=jsonb_build_object('rolled_back',true,'activation',switched.activation_id,'rollback',rollback_event,
+    'from_version',switched.version,'to_version',switched.previous_version,
+    'mapping_version',security.mapping_module_sync_v1(switched.provider_id),'evidence',evidence);
+  gap:=security.engine_gap_open_v1('unresolved_hold','university',switched.provider_id::text,switched.provider_id,
+    switched.module,result,'autoswitch','activation:'||switched.activation_id);
+  insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
+    values('module_activation',switched.activation_id::text,switched.provider_id,switched.module,
+      'autoswitch_first_cycle_invalid',cause,'autoswitch','hard',jsonb_build_object('gap_id',gap))
+    returning id into flag;
+  insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version,state,finished_at)
+    select gap,flag,p.class_key,p.version,'exception',now()
+    from pipeline.brain_playbooks p where p.class_key='hold_rate' order by p.active desc,p.version desc limit 1;
+  update pipeline.mapping_autoswitch_attempts set rollback_id=rollback_event,rolled_back_at=now(),
+    rollback=result,first_cycle_id=(evidence->>'cycle')::uuid,
+    first_cycle_receipts=array(select value::bigint from jsonb_array_elements_text(evidence->'receipts'))
+    where id=p_attempt;
+  return result;
+end $fn$;
+revoke all on function security.mapping_autoswitch_rollback_v1(bigint) from public,anon,authenticated,service_role;
+
+alter table pipeline.mapping_autoswitch_attempts add column first_cycle_checked_at timestamptz;
+create table pipeline.mapping_autoswitch_clock (
+  singleton boolean primary key check(singleton),
+  next_at timestamptz not null
+);
+alter table pipeline.mapping_autoswitch_clock enable row level security;
+revoke all on pipeline.mapping_autoswitch_clock from public,anon,authenticated,service_role;
+insert into pipeline.mapping_autoswitch_clock values(true,now());
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
+('pipeline','autoswitch.on','Automatic D56 switch-on','Permit the separate scheduled D56 switch-on and first-cycle error budget.',
+  'number','0',0,1,'switch',3556,'D56','security.mapping_autoswitch_tick_v1','COORD-296'),
+('pipeline','autoswitch.interval_minutes','Minutes between D56 runs','Minimum interval between actual D56 dispatch runs.',
+  'number','15',1,1440,'minutes',3557,'D56','security.mapping_autoswitch_tick_v1','COORD-296'),
+('pipeline','autoswitch.first_cycle_invalid_pct','First-cycle D56 invalid limit','Rollback the exact activation when invalid receipts exceed this share of all its first-cycle writes.',
+  'number','5',0,100,'percent',3558,'D56','security.mapping_autoswitch_rollback_v1','COORD-296'),
+('pipeline','autoswitch.batch_size','D56 work per scheduled firing','Maximum activation candidates and error-budget watches evaluated in each firing.',
+  'number','40',1,200,'items',3559,'D56','security.mapping_autoswitch_tick_v1','COORD-296');
+
+do $handoff$
+declare
+  d text:=pg_get_functiondef('security.workflow_requalify_stage_v1(uuid,text,jsonb)'::regprocedure);
+  anchor text:=$old$  -- Protect the D56 handoff against concurrent manual or engine activation.$old$;
+  tail text:=$new$  update pipeline.workflow_requalifications set finished_at=now(),
+    result=result||jsonb_build_object('d56_pending',true)
+  where run_id=p_run;
+  return jsonb_build_object('status','done','n_out',1,
+    'detail',jsonb_build_object('job',work.job_id,'qualified_version',saved,'module',work.module,'d56_pending',true));
+end $function$$new$;
+begin
+  if md5(d)<>'001451288e921a90e2cf9d7574ce1eeb' or (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 then
+    raise exception 'DEVC: D60 handoff baseline changed'; end if;
+  execute left(d,strpos(d,anchor)-1)||tail;
+end $handoff$;
+
+create function security.mapping_autoswitch_tick_v1() returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  row_data record;
+  result jsonb;
+  done_count integer:=0;
+  refused_count integer:=0;
+  rollback_count integer:=0;
+  batch_size integer:=security.pipeline_num_v1('autoswitch.batch_size',40)::integer;
+begin
+  if security.pipeline_num_v1('autoswitch.on',0)<>1 then return jsonb_build_object('off',true); end if;
+  if not pg_try_advisory_xact_lock(hashtext('mapping-autoswitch-tick')) then
+    return jsonb_build_object('busy',true);
+  end if;
+  update pipeline.mapping_autoswitch_clock
+    set next_at=now()+make_interval(mins=>security.pipeline_num_v1('autoswitch.interval_minutes',15)::integer)
+  where singleton and next_at<=now();
+  if not found then return jsonb_build_object('not_due',true); end if;
+  for row_data in select a.id from pipeline.mapping_autoswitch_attempts a where a.activation_id is not null
+    and a.rollback_id is null and a.first_cycle_checked_at is null order by a.id limit batch_size
+  loop
+    result:=security.mapping_autoswitch_rollback_v1(row_data.id);
+    if result->'rolled_back'='true'::jsonb then
+      rollback_count:=rollback_count+1;
+    elsif result->>'reason'='a_newer_activation_or_rollback_exists'
+      or (result#>>'{evidence,status}'='measured' and result#>>'{evidence,measured}'=result#>>'{evidence,writes}') then
+      update pipeline.mapping_autoswitch_attempts set first_cycle_checked_at=now(),rollback=result where id=row_data.id;
+    end if;
+  end loop;
+  for row_data in select * from security.mapping_autoswitch_candidates_v1(batch_size) loop
+    result:=security.mapping_autoswitch_apply_v1(row_data.provider_id,row_data.module,row_data.version,row_data.qualification_key);
+    done_count:=done_count+case when result->'activated'='true'::jsonb then 1 else 0 end;
+    refused_count:=refused_count+case when result->'activated'='false'::jsonb then 1 else 0 end;
+  end loop;
+  return jsonb_build_object('switched_on',done_count,'refused',refused_count,'rolled_back',rollback_count);
+end $fn$;
+revoke all on function security.mapping_autoswitch_tick_v1() from public,anon,authenticated,service_role;
+
+-- The target checks a durable due time against the setting. No separate cron entry.
+insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
+values('mapping-autoswitch',null,'select security.mapping_autoswitch_tick_v1()',md5('select security.mapping_autoswitch_tick_v1()'),
+ '* * * * *','A',4,true,'live',30000,interval '20 minutes','Explicit D56 switch-on, default 15 minutes; the setting governs work due time.');
+insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
+values('mapping-autoswitch','Platform upkeep',24,'Automatic D56 switch-on',
+ 'Activates the latest evidenced per-module version. Evaluates exact first-cycle writes and records a bounded rollback.',6,true,null);
+
+alter table pipeline.brain_hourly_digest add column switched_on integer not null default 0,
+  add column switch_refused integer not null default 0,add column switch_rolled_back integer not null default 0;
+do $digest$
+declare
+  d text:=pg_get_functiondef('security.brain_tick_v1()'::regprocedure);
+  anchor text:=$old$  return jsonb_build_object('opened',opened_count,'checked',checked_count,'hour',bucket);$old$;
+begin
+  if (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 then raise exception 'DEVC: brain digest baseline changed'; end if;
+  execute replace(d,anchor,$new$  update pipeline.brain_hourly_digest set
+    switched_on=(select count(*) from pipeline.mapping_autoswitch_attempts a where a.attempted_at>=bucket and a.activation_id is not null),
+    switch_refused=(select count(*) from pipeline.mapping_autoswitch_attempts a where a.attempted_at>=bucket and a.activation_id is null),
+    switch_rolled_back=(select count(*) from pipeline.mapping_autoswitch_attempts a where a.rolled_back_at>=bucket)
+  where hour=bucket;
+$new$||anchor);
+end $digest$;
+
+do $proof$
+declare
+  p uuid;
+  proof text;
+  after_switch jsonb;
+  cycle_id uuid;
+  attempt_id bigint;
+  receipt bigint;
+  all_receipts bigint[]:='{}';
+  outcome jsonb;
+begin
+  select provider_id into strict p from pipeline.workflow_requalifications where run_id='8321f673-a61c-49f4-a660-605bd61c86e6';
+  update pipeline.mapping_module_state set active_version=6 where provider_id=p and module='intakes';
+  select qualification_key into strict proof from security.mapping_autoswitch_candidates_v1(2000)
+  where provider_id=p and module='intakes' and version=13;
+  after_switch:=security.mapping_autoswitch_apply_v1(p,'intakes',13,proof);
+  if after_switch->'activated' is distinct from 'true'::jsonb then
+    raise exception 'DEVC: the passing intakes version failed the real D56 service: %',after_switch; end if;
+  select id into strict attempt_id from pipeline.mapping_autoswitch_attempts where provider_id=p and module='intakes' and version=13;
+  if security.mapping_autoswitch_apply_v1(p,'intakes',13,proof)->>'deferred' is distinct from 'activation_already_decided'
+    or not exists(select from pipeline.mapping_module_activations a join pipeline.mapping_autoswitch_attempts s on s.activation_id=a.id
+      where s.id=attempt_id and a.actor_label='autoswitch' and a.previous_version=6 and a.version=13) then
+    raise exception 'DEVC: an activation was repeated or not explicitly attributed'; end if;
+  if has_function_privilege('authenticated','security.mapping_autoswitch_apply_v1(uuid,text,integer,text)','execute')
+    or position('mapping_module_activate_service_v1(' in pg_get_functiondef('security.workflow_requalify_stage_v1(uuid,text,jsonb)'::regprocedure))>0 then
+    raise exception 'DEVC: an activation path escaped the scheduler boundary'; end if;
+
+  insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,started_at,ended_at,state,mapping_versions)
+    values(p,'scheduled','DEVC first-cycle rollback','university.standard',1,'university',p,now(),now(),'done','{"intakes":13}')
+    returning id into cycle_id;
+  if security.mapping_autoswitch_cycle_evidence_v1(attempt_id)->>'status' is distinct from 'first_cycle_receipt_attribution_missing' then
+    raise exception 'DEVC: an unattributed course cycle was treated as proof'; end if;
+  for i in 1..20 loop
+    insert into pipeline.admin_control_events(area,action,target,detail)
+    values('intakes','pilot_write_v1','DEVC autoswitch proof',
+      jsonb_build_object('contract','pilot_write_v1','provider_id',p,'batch',cycle_id,'mapping_version',13,'table','catalogue.course_intakes'))
+    returning id into receipt;
+    all_receipts:=array_append(all_receipts,receipt);
+    insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,validator_version)
+      values(receipt,case when i=1 then 'invalid' else 'valid' end,'DEVC fixture','intakes','pilot_write_v1','DEVC fixture');
+  end loop;
+  update pipeline.university_runs set stage_state=jsonb_build_object('d57_receipts',all_receipts) where id=cycle_id;
+  outcome:=security.mapping_autoswitch_rollback_v1(attempt_id);
+  if outcome->'rolled_back' is distinct from 'false'::jsonb or (outcome#>>'{evidence,pct_invalid}')::numeric<>5 then
+    raise exception 'DEVC: exactly five per cent was rolled back or incorrectly measured: %',outcome; end if;
+
+  insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,validator_version)
+    values(all_receipts[2],'invalid','DEVC fixture','intakes','pilot_write_v1','DEVC fixture');
+  outcome:=security.mapping_autoswitch_rollback_v1(attempt_id);
+  if outcome->'rolled_back' is distinct from 'true'::jsonb or outcome->>'to_version' is distinct from '6'
+    or not exists(select from pipeline.mapping_module_state where provider_id=p and module='intakes' and active_version=6)
+    or not exists(select from pipeline.enrichment_flags where provider_id=p and reason_code='autoswitch_first_cycle_invalid') then
+    raise exception 'DEVC: the attributed over-budget first cycle did not roll back exactly once: %',outcome;
+  end if;
+end $proof$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED DEVC autoswitch (real D56 gate, separate qualification, actor, strict five per cent and verified rollback)'; end $done$;
