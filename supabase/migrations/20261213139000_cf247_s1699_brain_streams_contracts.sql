@@ -123,6 +123,65 @@ end $fn$;
 revoke all on function public.admin_brain_onboarding_v1() from public,anon,authenticated,service_role;
 grant execute on function public.admin_brain_onboarding_v1() to authenticated;
 
+-- Stream B may treat a write as read back only when its latest D57 outcome
+-- is valid and the canonical target still belongs to the enrolled provider.
+create function security.brain_small_provider_readback_v1(p_run uuid,p_receipts bigint[]) returns jsonb
+language plpgsql stable security definer set search_path='' as $fn$
+declare
+  scoped_run pipeline.university_runs;
+  results jsonb;
+  verified integer;
+begin
+  select u.* into scoped_run from pipeline.university_runs u
+  join catalogue.providers p on p.id=u.provider_id
+  join ref.countries c on c.id=p.country_id and c.iso_alpha2='AU'
+  left join ref.provider_types t on t.id=p.provider_type_id
+  where u.id=p_run and u.template_key='provider.small' and not u.sandbox
+    and coalesce(t.code,'') not in ('university','university_college');
+  if not found then return jsonb_build_object('passed',false,'reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+  if coalesce(cardinality(p_receipts),0) not between 1 and 1000
+    or cardinality(p_receipts)<>(select count(distinct receipt) from unnest(p_receipts) receipt) then
+    return jsonb_build_object('passed',false,'reason','EXACT_DISTINCT_RECEIPTS_REQUIRED');
+  end if;
+
+  with evidence as (
+    select wanted.receipt, e.id as event_id,v.id as outcome_id,v.state,v.reason,v.target_table,
+      case when v.target_row ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then v.target_row::uuid end as row_id
+    from unnest(p_receipts) wanted(receipt)
+    left join pipeline.admin_control_events e on e.id=wanted.receipt and e.created_at>=scoped_run.started_at
+      and (e.action='pilot_write_v1' or e.detail->>'contract'='pilot_write_v1')
+    left join lateral (
+      select result.id,result.state,result.reason,result.target_table,result.target_row
+      from pipeline.pilot_write_outcomes result where result.receipt_event_id=e.id order by result.id desc limit 1
+    ) v on true
+  ), bindings as (
+    select e.*,case e.target_table
+      when 'catalogue.courses' then e.row_id
+      when 'catalogue.course_fees' then (select f.course_id from catalogue.course_fees f where f.id=e.row_id)
+      when 'catalogue.course_intakes' then (select i.course_id from catalogue.course_intakes i where i.id=e.row_id)
+      when 'catalogue.course_entry_requirements' then (select a.course_id from catalogue.course_entry_requirements a where a.id=e.row_id)
+      when 'catalogue.course_english_requirements' then (select l.course_id from catalogue.course_english_requirements l where l.id=e.row_id)
+    end as course_id
+    from evidence e
+  ), dispositions as (
+    select b.receipt,b.outcome_id,b.reason as validator_reason,
+      case
+        when b.event_id is null then 'D57_RECEIPT_REQUIRED'
+        when b.outcome_id is null then 'D57_VALIDATION_PENDING'
+        when b.state<>'valid' then 'D57_VALIDATION_HELD'
+        when exists(select from catalogue.courses c where c.id=b.course_id and c.provider_id=scoped_run.provider_id
+          and c.lifecycle_status='active') then 'verified'
+        else 'D57_TARGET_OUT_OF_SCOPE'
+      end as status
+    from bindings b
+  )
+  select jsonb_agg(to_jsonb(d) order by d.receipt),count(*) filter(where d.status='verified')
+    into results,verified from dispositions d;
+  return jsonb_build_object('passed',verified=cardinality(p_receipts),'verified',verified,
+    'receipt_count',cardinality(p_receipts),'results',results);
+end $fn$;
+revoke all on function security.brain_small_provider_readback_v1(uuid,bigint[]) from public,anon,authenticated,service_role;
+
 insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
 values('brain-streams',null,'select security.brain_streams_capture_v1()',md5('select security.brain_streams_capture_v1()'),
   '43 * * * *','A',4,true,'live',10000,interval '3 hours','COORD-283 hourly AU coverage by provider type and field.');
@@ -132,4 +191,4 @@ values('brain-streams','Platform upkeep',27,'Record AU Streams coverage',
 
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1699','20261213139000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
-from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()']) f;
+from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()','security.brain_small_provider_readback_v1(uuid,bigint[])']) f;

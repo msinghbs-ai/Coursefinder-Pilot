@@ -41,4 +41,42 @@ begin
     raise exception 'Streams uses the wrong public grant';
   end if;
 end $test$;
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, snapshot idempotence and signed Admin contracts)'; end $done$;
+do $readback$
+declare
+  provider uuid;
+  own_course uuid;
+  foreign_course uuid;
+  run uuid;
+  own_receipt bigint;
+  foreign_receipt bigint;
+  answer jsonb;
+begin
+  select c.provider_id,c.id into strict provider,own_course from catalogue.courses c
+  join catalogue.providers p on p.id=c.provider_id
+  join ref.countries k on k.id=p.country_id and k.iso_alpha2='AU'
+  left join ref.provider_types t on t.id=p.provider_type_id
+  where c.lifecycle_status='active' and coalesce(t.code,'') not in ('university','university_college')
+  order by c.id limit 1;
+  select c.id into strict foreign_course from catalogue.courses c
+  where c.provider_id<>provider and c.lifecycle_status='active' order by c.id limit 1;
+  insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id)
+  values(provider,'scheduled','s1699 rolled-back Stream B fixture','provider.small',1,'source',provider)
+  returning id into run;
+  insert into pipeline.admin_control_events(area,action,target,detail)
+  values('coverage','pilot_write_v1','catalogue.courses',jsonb_build_object('row_id',own_course))
+  returning id into own_receipt;
+  insert into pipeline.admin_control_events(area,action,target,detail)
+  values('coverage','pilot_write_v1','catalogue.courses',jsonb_build_object('row_id',foreign_course))
+  returning id into foreign_receipt;
+  if security.brain_small_provider_readback_v1(run,array[own_receipt])#>>'{results,0,status}'
+    is distinct from 'D57_VALIDATION_PENDING' then raise exception 'Receipt passed before the validator wrote an outcome'; end if;
+  insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,target_table,target_row,validator_version)
+  values (own_receipt,'valid','matches','coverage','pilot_write_v1','catalogue.courses',own_course::text,'s1699 rollback fixture'),
+         (foreign_receipt,'valid','matches','coverage','pilot_write_v1','catalogue.courses',foreign_course::text,'s1699 rollback fixture');
+  if security.brain_small_provider_readback_v1(run,array[own_receipt])->'passed' is distinct from 'true'::jsonb then
+    raise exception 'An in-scope validated D57 receipt failed read-back'; end if;
+  answer:=security.brain_small_provider_readback_v1(run,array[own_receipt,foreign_receipt]);
+  if answer->'passed' is distinct from 'false'::jsonb or answer#>>'{results,1,status}' is distinct from 'D57_TARGET_OUT_OF_SCOPE'
+    then raise exception 'A foreign provider receipt passed Stream B scope: %',answer; end if;
+end $readback$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, signed Admin contracts and exact D57 read-back)'; end $done$;
