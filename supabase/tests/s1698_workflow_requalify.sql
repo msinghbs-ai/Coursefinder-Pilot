@@ -40,7 +40,7 @@ end $english$;
 do $workflow$
 declare
   provider uuid;
-  version int;
+  draft_number int;
   run uuid;
   answer jsonb;
   before_count int;
@@ -48,16 +48,16 @@ begin
   select p.id into strict provider from catalogue.providers p join ref.countries c on c.id=p.country_id
     join ref.provider_types t on t.id=p.provider_type_id
     where c.iso_alpha2='AU' and t.code='university' order by p.id limit 1;
-  select coalesce(max(v.version),0)+1 into version from pipeline.uni_adapter_mapping_versions v where v.provider_id=provider;
+  select coalesce(max(v.version),0)+1 into draft_number from pipeline.uni_adapter_mapping_versions v where v.provider_id=provider;
   insert into pipeline.uni_adapter_mapping_versions(provider_id,version,mapping,state,reason,source_ref,created_by)
-  values(provider,version,'{"fee":{"fixture":"no course pattern"}}','draft','s1698 fixture','s1698-workflow','fixture');
+  values(provider,draft_number,'{"fee":{"fixture":"no course pattern"}}','draft','s1698 fixture','s1698-workflow','fixture');
   insert into pipeline.university_runs(provider_id,trigger,reason,requested_by,template_key,template_version,
     scope_kind,scope_id,stage_seq,next_at,sandbox,mapping_versions)
   values(provider,'scheduled','s1698 rollback','fixture','university.requalify',1,'university',provider,1,now(),true,
-    jsonb_build_object('fees',version)) returning id into run;
+    jsonb_build_object('fees',draft_number)) returning id into run;
   insert into pipeline.workflow_requalifications(provider_id,draft_version,module,mapping_sha256,run_id)
-  select provider,version,'fees',encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex'),run
-  from pipeline.uni_adapter_mapping_versions v where v.provider_id=provider and v.version=version;
+  select provider,draft_number,'fees',encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex'),run
+  from pipeline.uni_adapter_mapping_versions v where v.provider_id=provider and v.version=draft_number;
   select count(*) into before_count from pipeline.mapping_module_activations;
   answer:=security.workflow_advance_v1(run);
   if answer->>'stage' is distinct from 'requalify' or answer#>>'{answer,reason}' is distinct from 'NO_COURSE_PAGE_PATTERN'
