@@ -21,11 +21,14 @@ do $pre$ begin
 end $pre$;
 
 -- The shared priority request identifies the approved institutions even after its capture window closes.
+alter table pipeline.field_extract_pages add unique(id,provider_id), add unique(id,course_id);
 create table pipeline.field_extract_sample_slots (
  slot integer primary key check (slot > 0),
  required_provider uuid unique references catalogue.providers(id),
  page_id uuid unique references pipeline.field_extract_pages(id),
  course_id uuid unique references catalogue.courses(id),
+ foreign key(page_id,required_provider) references pipeline.field_extract_pages(id,provider_id),
+ foreign key(page_id,course_id) references pipeline.field_extract_pages(id,course_id),
  check ((page_id is null) = (course_id is null))
 );
 alter table pipeline.field_extract_sample_slots enable row level security;
@@ -208,6 +211,12 @@ begin
 end $fn$;
 
 
+create function security.field_extract_field_passed_v1(expected bigint,assessed bigint,agreed bigint,threshold numeric) returns boolean
+language sql immutable strict set search_path='' as $fn$
+ select expected>0 and assessed=expected and agreed between 0 and assessed and agreed::numeric>=expected*greatest(0.95,threshold);
+$fn$;
+revoke all on function security.field_extract_field_passed_v1(bigint,bigint,bigint,numeric) from public,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION security.field_extract_agreement_v1()
  RETURNS TABLE(field text, expected bigint, assessed bigint, agreed bigint, eligible boolean)
  LANGUAGE sql
@@ -221,7 +230,7 @@ AS $function$
    where p.phase='sample' and p.prompt_version='field-extract-ai-v1' group by f.field
  )
  select field,expected,assessed,agreed,not exists(select from pipeline.field_extract_sample_slots where page_id is null)
-   and assessed=expected and agreed::numeric/expected>=greatest(0.95,security.pipeline_num_v1('ai_reader.agreement_min',0.95))
+   and security.field_extract_field_passed_v1(expected,assessed,agreed,security.pipeline_num_v1('ai_reader.agreement_min',0.95))
    and field=any(security.field_extract_fields_v1()) from grades;
 $function$;
 

@@ -21,11 +21,14 @@ do $pre$ begin
 end $pre$;
 
 -- The shared priority request identifies the approved institutions even after its capture window closes.
+alter table pipeline.field_extract_pages add unique(id,provider_id), add unique(id,course_id);
 create table pipeline.field_extract_sample_slots (
  slot integer primary key check (slot > 0),
  required_provider uuid unique references catalogue.providers(id),
  page_id uuid unique references pipeline.field_extract_pages(id),
  course_id uuid unique references catalogue.courses(id),
+ foreign key(page_id,required_provider) references pipeline.field_extract_pages(id,provider_id),
+ foreign key(page_id,course_id) references pipeline.field_extract_pages(id,course_id),
  check ((page_id is null) = (course_id is null))
 );
 alter table pipeline.field_extract_sample_slots enable row level security;
@@ -208,6 +211,12 @@ begin
 end $fn$;
 
 
+create function security.field_extract_field_passed_v1(expected bigint,assessed bigint,agreed bigint,threshold numeric) returns boolean
+language sql immutable strict set search_path='' as $fn$
+ select expected>0 and assessed=expected and agreed between 0 and assessed and agreed::numeric>=expected*greatest(0.95,threshold);
+$fn$;
+revoke all on function security.field_extract_field_passed_v1(bigint,bigint,bigint,numeric) from public,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION security.field_extract_agreement_v1()
  RETURNS TABLE(field text, expected bigint, assessed bigint, agreed bigint, eligible boolean)
  LANGUAGE sql
@@ -221,7 +230,7 @@ AS $function$
    where p.phase='sample' and p.prompt_version='field-extract-ai-v1' group by f.field
  )
  select field,expected,assessed,agreed,not exists(select from pipeline.field_extract_sample_slots where page_id is null)
-   and assessed=expected and agreed::numeric/expected>=greatest(0.95,security.pipeline_num_v1('ai_reader.agreement_min',0.95))
+   and security.field_extract_field_passed_v1(expected,assessed,agreed,security.pipeline_num_v1('ai_reader.agreement_min',0.95))
    and field=any(security.field_extract_fields_v1()) from grades;
 $function$;
 
@@ -433,24 +442,24 @@ end $test$;
 -- After all observed fields pass, missing named positions still block expansion.
 -- The following controls are synthetic and run only inside the rollback transaction.
 do $agreement_cases$
-declare field_name text; old_total bigint; old_assessed bigint;
+declare spare uuid; chosen integer;
 begin
  insert into pipeline.field_extract_verdicts(page_id,field,verifier_version,verdict,evidence)
  select s.page_id,f,'rollback-only','agree','{"fixture":true}' from pipeline.field_extract_sample_slots s
  join pipeline.field_extract_pages p on p.id=s.page_id cross join lateral unnest(p.reference_fields) f;
  if exists(select from pipeline.field_extract_sample_slots where page_id is null)
  and exists(select from security.field_extract_agreement_v1() where eligible) then raise exception 'missing named course released full coverage'; end if;
- -- Separately test the independent field threshold on a complete synthetic roster.
- update pipeline.field_extract_sample_slots s set page_id=spare.id, course_id=spare.course_id
- from (select slot,row_number() over(order by slot) seq from pipeline.field_extract_sample_slots where page_id is null) empty
- join (select p.id,p.course_id,row_number() over(order by p.id) seq from pipeline.field_extract_pages p where p.phase='sample'
-    and not exists(select from pipeline.field_extract_sample_slots occupied where occupied.course_id=p.course_id)) spare using(seq)
- where s.slot=empty.slot;
- insert into pipeline.field_extract_verdicts(page_id,field,verifier_version,verdict,evidence)
- select s.page_id,f,'rollback-only','agree','{"fixture":true}' from pipeline.field_extract_sample_slots s
- join pipeline.field_extract_pages p on p.id=s.page_id cross join lateral unnest(p.reference_fields) f on conflict do nothing;
- update pipeline.field_extract_verdicts set verdict='disagree' where field='english';
- if exists(select from security.field_extract_agreement_v1() where eligible and field='english')
- or not exists(select from security.field_extract_agreement_v1() where field='fee' and eligible) then
-  raise exception 'passing fees and failing English did not get independent decisions'; end if;
+ -- Injecting another provider into a named position must fail before any claim or scoring.
+ select a.slot,b.page_id into strict chosen,spare from pipeline.field_extract_sample_slots a join pipeline.field_extract_sample_slots b
+ on a.required_provider<>b.required_provider where a.page_id is not null and b.page_id is not null limit 1;
+ begin
+   update pipeline.field_extract_sample_slots s set required_provider=p.provider_id from pipeline.field_extract_pages p where s.slot=chosen and p.id=spare;
+   raise exception 'foreign provider accepted in named position';
+ exception when foreign_key_violation or unique_violation then null; end;
+ if not security.field_extract_field_passed_v1(100,100,95,0.95)
+ or security.field_extract_field_passed_v1(100,100,94,0.5)
+ or security.field_extract_field_passed_v1(100,99,99,0.95)
+ or security.field_extract_field_passed_v1(0,0,0,0.95)
+ or security.field_extract_field_passed_v1(100,100,95,0.96)
+ then raise exception 'field agreement threshold, policy floor or incomplete verdict denominator failed'; end if;
 end $agreement_cases$;
