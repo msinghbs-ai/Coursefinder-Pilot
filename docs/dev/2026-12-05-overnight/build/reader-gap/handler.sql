@@ -69,7 +69,7 @@ language sql stable set search_path='' as $fn$
       where lower(d)=any(array[w.intake_date::text,lower(to_char(w.intake_date,'FMDD FMMonth YYYY')),lower(to_char(w.intake_date,'FMDD Mon YYYY')),
        lower(to_char(w.intake_date,'FMMonth FMDD, YYYY')),to_char(w.intake_date,'DD/MM/YYYY'),to_char(w.intake_date,'FMDD/FMMM/YYYY')])) else false end
   when 'english' then lower(proposal->>'test') in ('ielts','ielts academic') and proposal->'overall'=written->'overall_score'
-   and jsonb_typeof(proposal->'bands')='object' and written->'component_scores' @> proposal->'bands'
+   and jsonb_typeof(proposal->'bands')='object' and (written->'component_scores') @> (proposal->'bands')
    and exists(select from ref.english_tests t where t.id::text=written->>'english_test_id' and upper(t.code)='IELTS')
   else false end,false)
 $fn$;
