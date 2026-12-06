@@ -251,3 +251,9 @@ Recommended once confirmed: B for authentication plus C's capability check for C
 - 09:04 hourly: no user reply, so no SQL. Main moved to 326e7d25 (s1677) and is green again (deployed UAT passed). Admin 31eef11 (#1646). Next 10:04.
 - 10:05 hourly: no user reply, so no SQL. Main 57f2ad08 (s1675), green; Dev-C's validator v11 (s1667, #1997) merged. Admin 5f391bc (#1647). Next 11:05.
 - 11:07 hourly: no user reply, so no SQL. Main 8597946a (Dev-C's validator v12 s1668 #1999; s1678), green. Admin 40b7f7e (#1652). Check-ins now 3-hourly while the user is away; next 14:07.
+
+### 12:25 6 Dec: CLOSE S2-Dev-B (Platform Admin 12:19; COORD-20261206-232)
+
+- Inbox read (COORD-143 to COORD-232). The 3-hourly check-in was deleted; no schedules are left.
+- All Dev-B PRs merged: #1943, #1944, #1946, #1955, #1956, #1957, #1959, #1965. Release branches deleted by auto-merge; probe branches deleted. Only this runsheet branch is kept.
+- No uncommitted or unpushed code; no on-demand window ever opened; no write in flight. Validator runs 160–162 (recheck, 6 Dec 01:54, md5 40e47702) are unreconciled ledger rows with 0 outcomes, not data rows; handed on in the CLOSE relay.
