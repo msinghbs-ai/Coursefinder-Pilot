@@ -22,6 +22,8 @@ language sql stable security definer set search_path='' as $fn$
  with course as materialized (
   select c.id,c.provider_id,upper(c.course_code) code from catalogue.courses c
   where c.id=p_course and c.lifecycle_status='active' and c.open_to_international and c.course_code~*'^[0-9]{6}[a-z0-9]$'
+  and not exists(select from catalogue.courses other where other.provider_id=c.provider_id and other.id<>c.id
+    and other.lifecycle_status='active' and upper(other.course_code)=upper(c.course_code))
  ), urls as (
   select f.url from course c join pipeline.university_fetch_plans f on f.provider_id=c.provider_id and f.kind='course'
     and f.course_id=c.id and f.map_id is not null
@@ -57,7 +59,7 @@ create table pipeline.page_moved_jobs (
  provider_id uuid not null references catalogue.providers(id), old_url text not null, edition int not null,
  course_id uuid references catalogue.courses(id), candidate_url text, evidence_id uuid references pipeline.evidence_artifacts(id),
  sha256 text check(sha256~'^[0-9a-f]{64}$'), reader_job uuid references pipeline.reader_job_manifests(job_id),
- planned_url text, capture_id uuid references pipeline.ondemand_crawls(id), text_job uuid references pipeline.reader_job_manifests(job_id),
+ bound_evidence_id uuid references pipeline.evidence_artifacts(id), planned_url text, capture_id uuid references pipeline.ondemand_crawls(id), text_job uuid references pipeline.reader_job_manifests(job_id),
  detail jsonb not null default '{}', updated_at timestamptz not null default now()
 );
 alter table pipeline.page_moved_jobs enable row level security;
@@ -117,7 +119,7 @@ revoke all on function security.page_moved_prepare_v1(bigint) from public,anon,a
 create function security.page_moved_step_v1(p_gap bigint,p_action text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare j pipeline.page_moved_jobs; g pipeline.gap_register; old_address text; ids uuid[]; found_urls text[]; proof record;
- verified record; bound pipeline.coverage_course_pages; retained pipeline.evidence_artifacts; recorded jsonb;
+ verified record; bound pipeline.coverage_course_pages; retained pipeline.evidence_artifacts; recorded jsonb; fetching_method text;
  yr int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
 begin
  select * into strict g from pipeline.gap_register where id=p_gap;
@@ -172,10 +174,18 @@ begin
     and (r.old_url is distinct from j.old_url or r.new_domain is distinct from security.site_host_v1(j.candidate_url))) then
     return jsonb_build_object('status','wait','reason','DIFFERENT_OPEN_REFIND'); end if;
   select * into retained from pipeline.evidence_artifacts e where e.id=j.evidence_id and e.content_hash=j.sha256 and e.source_url=j.candidate_url
-   and e.source_id=security.coverage_sweep_source(j.provider_id) and e.metadata->>'kind'='provider_course_page'
-   and (e.entity_id=j.course_id or e.metadata->>'course_id'=j.course_id::text)
-   and e.metadata->>'identity_basis'='cricos_code' and coalesce(e.metadata->>'fetched_via','')<>'' and e.storage_path is not null;
-  if not found then return jsonb_build_object('status','failed','reason','NATIVE_COURSE_READER_RECEIPT_NEEDED','evidence_id',j.evidence_id); end if;
+   and e.mime_type='text/html' and e.storage_path~'\\.html\\.gz$' and (e.valid_to is null or e.valid_to>now());
+  if not found then return jsonb_build_object('status','failed','reason','ORIGINAL_HTML_BYTES_REQUIRED'); end if;
+  if retained.source_id=security.coverage_sweep_source(j.provider_id) and retained.metadata->>'kind'='provider_course_page'
+    and (retained.entity_id=j.course_id or retained.metadata->>'course_id'=j.course_id::text) and retained.metadata->>'identity_basis'='cricos_code' then
+   fetching_method:=nullif(retained.metadata->>'fetched_via','');
+  elsif exists(select from pipeline.ondemand_crawl_pages cp join pipeline.ondemand_crawls oc on oc.id=cp.crawl_id
+    where oc.provider_id=j.provider_id and oc.requested_via='mapping_build' and oc.page_read='direct_first' and oc.state='done'
+      and cp.evidence_id=retained.id and cp.sha256=retained.content_hash and cp.storage_path=retained.storage_path and cp.url=j.candidate_url
+      and oc.page_url=j.candidate_url and oc.redirected_to is null and coalesce(oc.credits_used,0)=0) then
+   fetching_method:='direct';
+  end if;
+  if fetching_method is null then return jsonb_build_object('status','failed','reason','CAPTURE_OR_NATIVE_PROVENANCE_MISSING','evidence_id',j.evidence_id); end if;
   -- A finished or different native request is another owner's history. Only reopen via its normal request path.
   if exists(select from pipeline.page_refind where course_id=j.course_id and state<>'open') then
     return jsonb_build_object('status','failed','reason','EXISTING_REFIND_REQUIRES_NEW_NATIVE_REQUEST'); end if;
@@ -186,15 +196,19 @@ begin
   if not exists(select from pipeline.coverage_course_pages where course_id=j.course_id and provider_id=j.provider_id and url=j.candidate_url and status='bound') then
     raise exception 'Native course bind declined the pinned candidate'; end if;
   recorded:=public.svc_coverage_read_record(j.course_id,'read',case when retained.metadata->>'page_status'~'^[0-9]{3}$' then (retained.metadata->>'page_status')::int end,
-    retained.metadata->>'fetched_via','cricos_code',retained.storage_path,j.sha256,jsonb_build_object('final_url',j.candidate_url,'reused_reader_job',j.reader_job));
-  if recorded->>'evidence_id' is distinct from j.evidence_id::text then raise exception 'Native reader returned different evidence'; end if;
+    fetching_method,'cricos_code',retained.storage_path,j.sha256,jsonb_build_object('final_url',j.candidate_url,'reused_reader_job',j.reader_job,'original_evidence_id',j.evidence_id));
+  -- The native reader may create its own source registration for the identical stored file.
+  if not exists(select from pipeline.evidence_artifacts e where e.id=(recorded->>'evidence_id')::uuid and e.source_url=j.candidate_url
+   and e.content_hash=retained.content_hash and e.storage_path=retained.storage_path and (e.valid_to is null or e.valid_to>now()))
+   then raise exception 'Native reader did not bind the same official stored bytes'; end if;
+  update pipeline.page_moved_jobs set bound_evidence_id=(recorded->>'evidence_id')::uuid,updated_at=now() where gap_id=p_gap returning * into j;
   update pipeline.page_refind set state='replaced',decided_at=now(),result_url=j.candidate_url
     where course_id=j.course_id and old_url=j.old_url and state='open' and new_domain=security.site_host_v1(j.candidate_url);
  end if;
  select cp.evidence_id,cp.identity_basis,cp.url into verified from pipeline.coverage_course_pages cp
  join pipeline.evidence_artifacts e on e.id=cp.evidence_id and e.content_hash=j.sha256 and e.source_url=j.candidate_url and e.storage_path is not null
  where cp.course_id=j.course_id and cp.provider_id=j.provider_id and cp.status='bound' and cp.read_status='read'
-  and cp.identity_basis='cricos_code' and cp.url=j.candidate_url and cp.evidence_id=j.evidence_id;
+  and cp.identity_basis='cricos_code' and cp.url=j.candidate_url and cp.evidence_id=coalesce(j.bound_evidence_id,j.evidence_id);
  if found then return jsonb_build_object('status','solved','course_id',j.course_id,'old_url',j.old_url,'current_url',verified.url,
    'evidence_id',verified.evidence_id,'sha256',j.sha256,'identity_basis',verified.identity_basis); end if;
  return jsonb_build_object('status','wait','reason','EXACT_NATIVE_RELINK_RECEIPT_PENDING','course_id',j.course_id,'url',j.candidate_url);
