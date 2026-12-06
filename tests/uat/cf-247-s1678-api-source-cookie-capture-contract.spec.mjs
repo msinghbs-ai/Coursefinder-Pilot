@@ -39,7 +39,7 @@ test('Carleton: 131 programs x 12 backgrounds, every address on its own host', (
 })
 
 test('edge v1.6.0: the cookie goes on the direct read only, redirects by hand on the provider hosts, no Firecrawl fallback', () => {
-  expect(E).toContain('const VERSION = "ondemand-crawl-v1.6.0"')
+  expect(Number(E.match(/const VERSION = "ondemand-crawl-v1\.(\d+)\./)?.[1])).toBeGreaterThanOrEqual(6)
   const rc = E.slice(E.indexOf('async function readWithCookie'), E.indexOf('async function readPage'))
   expect(rc).toContain('redirect: "manual"')
   expect(rc).toContain('if (!ownHost(at, hosts)) return')

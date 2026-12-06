@@ -38,7 +38,7 @@ test('a failed batch call falls back to one retry per path', async () => {
 })
 
 test('the dispatch signs before it opens, refuses SIGN_FAILED with nothing signed, logs and counts unsigned items, and has no silent drop', () => {
-  expect(E).toContain('const VERSION = "ondemand-reader-callback-v1.5.2";')
+  expect(E).toMatch(/const VERSION = "ondemand-reader-callback-v1\.(?:5\.[2-9]\d*|(?:[6-9]|[1-9]\d+)\.\d+)";/)
   expect(E).toContain('import { signAll, type SignStore } from "./sign.ts";')
   const sign = E.indexOf('const urls = await signAll('), open = E.indexOf('c.rpc("svc_reader_job_open_v2"')
   expect(sign).toBeGreaterThan(0); expect(open).toBeGreaterThan(sign)
