@@ -1,7 +1,10 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Badge, Empty, ReadProblem, ScreenHead, Stat } from '../components/ui.jsx'
 import { useRpc } from '../lib/api.js'
 import { ago, duration, num, usd, when } from '../lib/format.js'
+import { controlVisible } from '../lib/controls.js'
+import { useControlState } from '../lib/controlState.js'
+import { DigestDelivery, ExceptionDecision, ExceptionReceipt } from './BrainControls.jsx'
 
 const unavailable = 'Not available yet'
 const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', dateStyle: 'short' })
@@ -72,10 +75,13 @@ export function Home({ screen, access }) {
         <Stat label="Active playbooks" value={count(overview.active_playbooks)} note={<a href="#/playbooks">View playbooks</a>}/>
       </div>
       <div className="stats">
-        <Stat label="Engine share of writes" value={overview.engine_writes ? share(overview.engine_writes.engine, overview.engine_writes.total) : unavailable}/>
+        <Stat label="Engine share of writes" value={overview.engine_writes ? share(overview.engine_writes.engine, overview.engine_writes.total) : unavailable}
+          note={overview.engine_writes?.basis === 'settled_engine_fee_and_intake_rows_plus_pilot_change_receipts'
+            ? 'Engine fee and intake rows and recorded pilot changes' : null}/>
         <Stat label="Stalls found" value={overview.stalls_found ? `${num(overview.stalls_found.platform)} by the platform` : unavailable}
           note={overview.stalls_found && `${num(overview.stalls_found.chat)} by chats`}/>
       </div>
+      {overview.engine_writes?.since && <p className="muted small">Counts from {when(overview.engine_writes.since)} (Sydney time).</p>}
       {overview.as_of && <p className="muted small">Updated {when(overview.as_of)} (Sydney time).</p>}
       <div className="autonomy-grid">
         <Region title="Universities on automated admission" empty="No universities in scope."
@@ -92,6 +98,8 @@ export function Home({ screen, access }) {
           {overview.spend_today ? <>
             <p>{num(overview.spend_today.credits_used)} Firecrawl credits used
               {overview.spend_today.credits_cap != null && ` of ${num(overview.spend_today.credits_cap)}`}</p>
+            {overview.spend_today.ai_usd != null && <p>AI spend {usd(overview.spend_today.ai_usd)}</p>}
+            {overview.spend_today.paid_daily_cap_usd != null && <p>Paid daily cap {usd(overview.spend_today.paid_daily_cap_usd)}</p>}
             <Rows empty="No crawls recorded today."
               columns={[[ 'Requested by', row => row.source_label ], [ 'Credits used', row => num(row.credits_used) ]]}
               rows={(overview.spend_today.by_request_source ?? []).map(row => ({ key: row.requested_via, item: row }))}/>
@@ -161,10 +169,14 @@ function byOpeningDay(items) {
   return [...groups.entries()]
 }
 
-export function Exceptions({ screen }) {
+export function Exceptions({ screen, access }) {
   const read = useRpc(screen.reads[0])
+  const controls = useControlState()
+  const canDecide = controlVisible('brain.exception.decide', access, controls.state)
+  const [notice, setNotice] = useState('')
   const days = Array.isArray(read.data) ? byOpeningDay(read.data) : null
   return <BrainScreen screen={screen} read={read}>
+    {notice && <p className="notice ok" role="status">{notice}</p>}
     {days?.length === 0 && <Empty>No exceptions need a decision.</Empty>}
     {days?.map(([day, group]) => <section key={day} className="stack">
       <h2>{group.label}</h2>
@@ -180,6 +192,11 @@ export function Exceptions({ screen }) {
             <div><dt>Attempt details</dt><dd>{unavailable}</dd></div>
             <div><dt>Recommended decision</dt><dd>{unavailable}</dd></div>
           </dl>
+          {item.decision && <ExceptionReceipt item={item}/>}
+          {canDecide && Object.hasOwn(item, 'decision') && item.decision === null && <ExceptionDecision gapId={item.gap_id} onSaved={() => {
+            setNotice(`Decision recorded for exception ${num(item.gap_id)}.`)
+            read.reload()
+          }}/>}
         </article>)}
       </div>
     </section>)}
@@ -255,9 +272,18 @@ export function Learning({ screen }) {
   </BrainScreen>
 }
 
-export function Digest({ screen }) {
+export function Digest({ screen, access }) {
   const read = useRpc(screen.reads[0])
-  return <BrainScreen screen={screen} read={read}>
+  const overview = useRpc(screen.reads[1])
+  const controls = useControlState()
+  const canChoose = overview.data && Object.hasOwn(overview.data, 'digest_delivery')
+    && controlVisible('brain.digest.delivery', access, controls.state)
+  function refresh() {
+    read.reload()
+    overview.reload()
+  }
+  return <BrainScreen screen={screen} read={{ ...read, reload: refresh }}>
+    {canChoose && <DigestDelivery channel={overview.data.digest_delivery} onSaved={overview.reload}/>}
     {Array.isArray(read.data) && <Rows empty="No hourly reports recorded." columns={[
       ['Hour', row => when(row.hour)], ['Opened', row => num(row.opened)], ['Solved', row => num(row.solved)],
       ['Exceptions', row => num(row.exceptions)], ['Cost', row => usd(row.actual_usd)],

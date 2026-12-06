@@ -31,7 +31,7 @@ export const SCREENS = [
   S('Autonomy', 'exceptions', 'Exceptions', '/exceptions', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_exceptions_v1'], null, '— (new, D70)', 'Problems that need a person, grouped by the day they opened.'),
   S('Autonomy', 'onboarding', 'Onboarding', '/onboarding', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_onboarding_v1'], null, 'Layer 2/3 Build & enrich (onboarding)', 'See workflow progress, provider stages and new register sources.'),
   S('Autonomy', 'learning', 'Learning', '/learning', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_learning_v1'], null, '— (new, D70)', 'Repeated fixes and weekly suggestions to improve playbooks.'),
-  S('Autonomy', 'digest', 'Digest', '/digest', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_digest_v1'], null, '— (new, D70)', 'What the engine opened, solved and spent each hour.'),
+  S('Autonomy', 'digest', 'Digest', '/digest', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_digest_v1', 'admin_brain_overview_v1'], null, '— (new, D70)', 'What the engine opened, solved and spent each hour.'),
 
   S('Control plane', 'mappings', 'Universities & mappings', '/mappings', PIM_ADMIN_RANK, 'built', ['admin_mapping_overview_v1', 'admin_mapping_modules_v1'], 'C2', 'Layer 2/3 Build & enrich (part)', 'Per university and field: draft, qualified and active mapping versions, with evidence. Activate and Roll back for the Platform Admin.'),
   S('Control plane', 'jobs', 'Jobs, burst & spend', '/jobs', PIM_ADMIN_RANK, 'built', ['admin_jobs_overview_v1'], 'C3', 'Scheduled jobs, Platform health (part)', 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use.'),
