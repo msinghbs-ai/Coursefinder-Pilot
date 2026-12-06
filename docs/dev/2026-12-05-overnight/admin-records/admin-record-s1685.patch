@@ -1,0 +1,92 @@
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 8a463274..2d7ba1c8 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8437,3 +8437,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2008, s1685. The weekly sandbox template checks reviewed golden pages against fresh, fenced reader output. Drift holds the affected university and module at the catalogue write fence and opens a flag. A passing reread releases its hold. The plan stage tries accepted first-party site recipes on stored, checksummed text and saves compatible patterns in a draft. No institution-specific fixtures or mappings accompany this release. Rollback rehearsal 47602448898 passed (1e3a18da), behavioural cases 47602471238 passed and 31 local guards passed. COORD owns the admin-first merge after s1684.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index c6514eaa..87c03332 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -174,3 +174,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2008, s1685. The weekly sandbox template checks reviewed golden pages against fresh, fenced reader output. Drift holds the affected university and module at the catalogue write fence and opens a flag. A passing reread releases its hold. The plan stage tries accepted first-party site recipes on stored, checksummed text and saves compatible patterns in a draft. No institution-specific fixtures or mappings accompany this release. Rollback rehearsal 47602448898 passed (1e3a18da), behavioural cases 47602471238 passed and 31 local guards passed. COORD owns the admin-first merge after s1684.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index cad13edf..3963a503 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1840,3 +1840,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2008, s1685. The weekly sandbox template checks reviewed golden pages against fresh, fenced reader output. Drift holds the affected university and module at the catalogue write fence and opens a flag. A passing reread releases its hold. The plan stage tries accepted first-party site recipes on stored, checksummed text and saves compatible patterns in a draft. No institution-specific fixtures or mappings accompany this release. Rollback rehearsal 47602448898 passed (1e3a18da), behavioural cases 47602471238 passed and 31 local guards passed. COORD owns the admin-first merge after s1684.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index f15c50a3..23b3088f 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -1,15 +1,15 @@
+-Status from the local run started 06/12/2026, 2:07:04 pm: 3 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
++Status from the local run started 06/12/2026, 2:17:13 pm: 31 passed, 0 skipped, 0 failed — **a partial run: regenerate after a full local run**.
+ 
+ Generated by `node scripts/test-register.mjs` on 6 Dec 2026.
+ 
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1378 | 6035 | 6030 | 5 |
++| Regression guards (one decision or change each) | 1379 | 6037 | 6032 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1434** | **6203** | **6068** | **135** |
++| **Total** | **1435** | **6205** | **6070** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6068 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6070 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -800,6 +800,7 @@ Local suite (`--grep-invert @deployed`): 6068 tests, one run each (desktop; phon
+ | cf-247-s1682-lesson-candidates-contract | regression | CF-247 s1682 (D62 E3) a retry or unchanged follow-up cannot count as another independently resolved hold. | 1 / 0 | desktop | no | 114e15e8 2026-12-06 | passing |
+ | cf-247-s1683-release-verifier-contract | regression | CF-247 s1683 (D62 deploy verifier) a superseded fingerprint belongs to its later applied release, and unexpected current drift still raises a mismatch. | 2 / 0 | desktop | no | 114e15e8 2026-12-06 | passing |
+ | cf-247-s1684-rule-batch-approval-contract | regression | CF-247 s1684 (D62 E3, COORD-237) only a signed Platform Admin can approve a batch and route an evidenced fix into governed configuration. | 2 / 1 | desktop | no | 4a034f3b 2026-12-06 | passing |
++| cf-247-s1685-module-canary-contract | regression | CF-247 s1685 (D62 E3) weekly golden reads use owned, checksummed evidence and isolate drift to one university and module. Recipes remain drafts until qualified. | 2 / 0 | desktop | no | 404a3b96 2026-12-06 | passing |
+ | cf-247-s166-aer-programme-batch-3-contract | regression | CF-247 AER programme batch 3 (Platform Admin mandate 29 Oct 2026 12:23 B1 and B3): exactly the four corrected sources (Federation, Wollongong, Otago Polytechnic, UWA), one governed attempt each through the Read again mechanism after worker v0.52.0, refusals recorded and not retried, earlier incomplete items superseded and never approved; one course batch through the programme (credit-floor refusal inside the function); logged; nothing admitted, dropped or deleted | 2 / 0 | desktop | no | #740 2026-10-29 | not run |
+ | cf-247-s1660-validator-v7-quote-on-page-contract | regression | CF-247 s1660 (COORD-20261205-181; C58): write validator v7: a receipt whose action is in its target's quote_proof_actions (course_entry_requirements: aer_policy_row_write, d40_entry_row_value_from_quote) passes the machine check only when the row's quote is found, whitespace and case normalised, in the latest page_text_v1 reading of the row's own evidence; no quote or no page text is cannot_validate, a truncated text without the quote is cannot_validate, a whole text without it is invalid; changed only by exact replacements of the live s1649 definitions; switches unchanged | 4 / 0 | desktop | no | e6b683ea 2026-12-06 | not run |
+ | cf-247-s1661-validator-v8-corrected-receipts-contract | regression | CF-247 s1661 (COORD-20261206-186; C58): write validator v8: a receipt that the newest later pilot write receipt on the same row cites through corrects_event, follow_up_of or original_write_event is judged with that correction applied (its after keys, and its source_id, evidence and evidence_id where it carries them), recorded in checks.correction; a receipt's source is detail.source_id or else the source_id its own after writes, still required to exist; two qualification cases; changed only by exact replacements of the live s1660 definitions; receipts never changed; switches unchanged | 5 / 0 | desktop | no | e684ab1a 2026-12-06 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 10482513..f5f4e6e5 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2621,3 +2621,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2008, s1685. The weekly sandbox template checks reviewed golden pages against fresh, fenced reader output. Drift holds the affected university and module at the catalogue write fence and opens a flag. A passing reread releases its hold. The plan stage tries accepted first-party site recipes on stored, checksummed text and saves compatible patterns in a draft. No institution-specific fixtures or mappings accompany this release. Rollback rehearsal 47602448898 passed (1e3a18da), behavioural cases 47602471238 passed and 31 local guards passed. COORD owns the admin-first merge after s1684.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 10482513..f5f4e6e5 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2621,3 +2621,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2008, s1685. The weekly sandbox template checks reviewed golden pages against fresh, fenced reader output. Drift holds the affected university and module at the catalogue write fence and opens a flag. A passing reread releases its hold. The plan stage tries accepted first-party site recipes on stored, checksummed text and saves compatible patterns in a draft. No institution-specific fixtures or mappings accompany this release. Rollback rehearsal 47602448898 passed (1e3a18da), behavioural cases 47602471238 passed and 31 local guards passed. COORD owns the admin-first merge after s1684.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 10482513..f5f4e6e5 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2621,3 +2621,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-BUILD. Pilot #2006, s1683. The release verifier checks each recorded migration and the latest applied owner of each function. Superseded hashes remain in the audit history. Rollback rehearsal 47601401026 passed on 762a9171. The behavioural cases passed in 47599637660. The s1682 and s1683 guards passed with s1682 on main. COORD owns the admin-first merge.
+ 
+ 6 December 2026, S3-BUILD. Pilot #2007, s1684. The Platform Admin can review evidenced lessons in batches under rules.review_batch_max. Each approved decision uses a mapping activation through D56, an existing E2 recovery rule or a governed setting change with a reason. Rehearsal 47601369313 passed on df3b38d1. Rolled-back cases in 47600495143 and three local guards cover the decision boundary. COORD owns the admin-first merge.
++
++6 December 2026, S3-BUILD. Pilot #2008, s1685. The weekly sandbox template checks reviewed golden pages against fresh, fenced reader output. Drift holds the affected university and module at the catalogue write fence and opens a flag. A passing reread releases its hold. The plan stage tries accepted first-party site recipes on stored, checksummed text and saves compatible patterns in a draft. No institution-specific fixtures or mappings accompany this release. Rollback rehearsal 47602448898 passed (1e3a18da), behavioural cases 47602471238 passed and 31 local guards passed. COORD owns the admin-first merge after s1684.
