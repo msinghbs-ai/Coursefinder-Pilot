@@ -29,14 +29,14 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
-import { robotsAllows } from "../coverage-sweep/extract.ts";
+import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
 import { readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.7.1";  // s1713: owned provider documents, including PDF bytes
+const VERSION = "ondemand-crawl-v1.8.0";  // s1738: direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
 // was v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
 // was v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
@@ -156,7 +156,7 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
 }
 
 async function storePage(c: any, cap: Capture, job: string, crawl: string, provider: string, url: string, fail: (code: string) => Promise<Outcome>): Promise<Outcome> {
-  const bytes = cap.pdf ?? new TextEncoder().encode(cap.html);
+  const bytes = cap.pdf ? new Uint8Array(cap.pdf) : new TextEncoder().encode(cap.html);
   const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
   const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.${cap.pdf ? "pdf" : "html"}.gz`;
   const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
@@ -177,16 +177,64 @@ export function safeEqual(a: string, b: string) {
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
-export async function signatureOk(raw: Uint8Array, header: string | null, secret: string | undefined) {
+export async function signatureOk(raw: Uint8Array<ArrayBuffer>, header: string | null, secret: string | undefined) {
   if (!secret || !header) return false;
   const [alg, sig] = header.trim().split("=", 2);
   if (alg !== "sha256" || !/^[0-9a-f]{64}$/i.test(sig || "")) return false;
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return safeEqual(hex(await crypto.subtle.sign("HMAC", key, raw)), sig.toLowerCase());
 }
-async function gzip(s: string | Uint8Array) {
+async function gzip(s: string | Uint8Array<ArrayBuffer>) {
   const cs = new CompressionStream("gzip"); const w = cs.writable.getWriter(); w.write(typeof s === "string" ? new TextEncoder().encode(s) : s); w.close();
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+
+type CourseMonitorItem = {
+  link_id: string;
+  course_id: string;
+  provider_id: string;
+  url: string;
+  fingerprint: string | null;
+  hosts: string[];
+};
+
+async function checkCourseMonitors(
+  c: ReturnType<typeof svc>,
+  body: { ticket: string; document_bytes: number; items: CourseMonitorItem[] },
+) {
+  const { ticket, items, document_bytes: documentBytes } = body;
+  if (!Array.isArray(items) || !items.length || items.length > 8) return { ok: false, code: "INVALID_BATCH" };
+  const results = await Promise.all(items.map(async (item) => {
+    const record = async (status: string, reason: string | null, fingerprint?: string, sha256?: string) => {
+      const { data, error } = await c.rpc("svc_d74_course_monitor_record_v1", {
+        p_link: item.link_id, p_ticket: ticket, p_status: status, p_reason: reason,
+        p_fingerprint: fingerprint ?? null, p_sha256: sha256 ?? null,
+      });
+      return error ? { ok: false, reason: "RECORD_FAILED" } : data;
+    };
+    try {
+      const document = await readProviderDocument(item.url, item.hosts, documentBytes, DIRECT_TIMEOUT_MS, 0, UA);
+      if (document.pdf || document.finalUrl !== new URL(item.url).href) return await record("held", "NOT_EXACT_COURSE_HTML");
+      const visible = htmlToText(document.html).replace(/\s+/g, " ").trim();
+      const structured = pageDataItems(document.html);
+      if (!visible && !structured.length) return await record("held", "NO_COURSE_PAGE_TEXT");
+      const encoder = new TextEncoder();
+      const fingerprint = hex(await crypto.subtle.digest("SHA-256", encoder.encode(JSON.stringify([visible, structured]))));
+      let sha256: string | undefined;
+      if (item.fingerprint && item.fingerprint !== fingerprint) {
+        const bytes = encoder.encode(document.html);
+        sha256 = hex(await crypto.subtle.digest("SHA-256", bytes));
+        const path = `aer-artifacts/${item.provider_id}/d74-monitor/${item.course_id}/${sha256}.html.gz`;
+        const saved = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
+        if (saved.error) return await record("held", "STORAGE_REFUSED");
+      }
+      return await record("read", null, fingerprint, sha256);
+    } catch (error) {
+      const reason = error instanceof Error && /^[A-Z0-9_]+$/.test(error.message) ? error.message : "DIRECT_READ_FAILED";
+      return await record("held", reason);
+    }
+  }));
+  return { ok: results.every((result) => result?.ok), results };
 }
 
 // The service sends one provider batch. Storage addresses and hashes are fixed by its queued rows.
@@ -198,7 +246,7 @@ async function readProviderStructures(c: any, b: any): Promise<Outcome> {
       const { data: blob, error: storageError } = await c.storage.from(item.bucket).download(item.path);
       if (storageError || !blob) throw new Error("STORAGE_READ_FAILED");
       const bytes = await retainedDocumentBytes(blob, item.path.endsWith(".gz"), Number(b.byte_limit));
-      hash = hex(await crypto.subtle.digest("SHA-256", bytes));
+      hash = hex(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
       if (hash !== item.sha256) throw new Error("SOURCE_HASH_MISMATCH");
       const html = new TextDecoder().decode(bytes);
       if (challengeMarker(html)) throw new Error("DIRECT_CHALLENGE");
@@ -261,6 +309,10 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (!ok) return j({ error: "UNAUTHORISED", workerVersion: VERSION }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
+      if (b.action === "course_monitor") {
+        const out = await checkCourseMonitors(c, b);
+        return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422);
+      }
       if (b.action === "mapping_document") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
       if (b.action === "provider_health") {
@@ -295,7 +347,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         if (!html || !url) continue;
         const sha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html)));
         const provider = String(ev?.metadata?.provider_id || "unknown"), crawl = String(ev?.metadata?.crawl_id || job);
-        const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.${cap.pdf ? "pdf" : "html"}.gz`;
+        const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.html.gz`;
         const up = await c.storage.from("evidence").upload(path, await gzip(html), { contentType: "application/gzip", upsert: true });
         const upMd = p.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(String(p.markdown)), { contentType: "application/gzip", upsert: true }) : { error: null };
         if (up.error || upMd.error) { refused++; continue }  // C31: a refused storage write is not recorded
