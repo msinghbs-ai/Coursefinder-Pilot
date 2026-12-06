@@ -12,7 +12,7 @@ begin
  n:=security.small_provider_start_v1();
  if n<=0 or n>security.pipeline_num_v1('provider.small_parallel',8)::int or security.small_provider_start_v1()<>0 then raise exception 'Unexpected first cohort size/retry %',n; end if;
  if exists(select from pipeline.small_provider_runs s where not security.small_provider_eligible_v1(s.provider_id)) then raise exception 'Unscoped member enrolled'; end if;
- select a.* into strict u from pipeline.university_runs a join pipeline.small_provider_runs s on s.run_id=a.id order by s.courses_at_start,s.provider_id limit 1;
+ select a.* into strict u from pipeline.university_runs a join pipeline.small_provider_runs s on s.run_id=a.id where a.reason='COORD-282 provider scope' order by s.courses_at_start,s.provider_id limit 1;
  select count(*) into members from catalogue.courses where provider_id=u.provider_id and lifecycle_status='active';
  if (select count(*) from pipeline.small_provider_course_dispositions where run_id=u.id)<>members*4 then raise exception 'Incomplete cohort coverage'; end if;
  -- This retained-source fixture has no stored work items; run the standard dispatcher
