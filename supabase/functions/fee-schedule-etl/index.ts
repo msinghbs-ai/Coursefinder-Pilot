@@ -86,7 +86,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
     for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
       const candidate = rows.slice(start, start + width).join("\n").trim();
       if (candidate.length > 400) break;
-      const yearsShown = candidate.match(years) ?? [];
+      const yearsShown: readonly string[] = candidate.match(years) ?? [];
       if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
         /\binternational\b/i.test(candidate) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
     }
@@ -257,7 +257,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       // v0.9.1 (s1334, SS-Programme-Control 28 Nov 2026 07:44 and 09:03: direct read first, then the authorised Firecrawl route): an HTML schedule whose
       // site refuses the direct read (401, 403, 406, 429) is read once through the existing Firecrawl client, only when svc_fc_spend allows it (an open
       // on-demand request for the provider, the monthly plan limit, never a directory site); a challenge page is never accepted (no bypass)
-      let b: Uint8Array, via = "direct";
+      let b: ReturnType<TextEncoder["encode"]>, via = "direct";
       let capture: { evidence_id: string; storage_path: string; content_hash: string; captured_at: string; kind: "pdf" | "html" | "md" } | null = null;
       if (rr?.ok) b = new Uint8Array(await rr.arrayBuffer());
       else if (registerSource || retainedOnly || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status))) {
@@ -269,7 +269,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         const stored = new Uint8Array(await dl.data.arrayBuffer());
         const gz = /\.gz$/i.test(String(cap.storage_path));
         b = gz ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
-        const hex = async (x: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
+        const hex = async (x: typeof b) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
         const want = String(cap.content_hash || "");
         if (retainedOnly && want !== expectedSha) throw Error("Retained schedule changed after the exact evidence was selected");
         if (want !== await hex(stored) && want !== await hex(b)) throw Error("stored capture differs from its recorded sha-256; nothing read");

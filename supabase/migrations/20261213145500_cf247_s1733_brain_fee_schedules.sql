@@ -327,7 +327,7 @@ declare
   evidence jsonb;
   flag jsonb;
   gap bigint;
-  scope_key text;
+  schedule_scope_key text;
   opened integer:=0;
   reporting_year integer:=extract(year from (now() at time zone 'Australia/Melbourne'))::integer
     +security.pipeline_num_v1('d74.intake_reporting_year_ahead',1)::integer;
@@ -362,17 +362,18 @@ begin
       where reg.fee_year=reporting_year and reg.state='active' and not reg.capture_only
     ) r where t.fees>0
   loop
-    scope_key:=item.id::text||'/'||reporting_year||'/'||md5(item.source_marker);
-    if exists(select from pipeline.gap_register g where g.opened_by='d74-fee-schedule-cohort' and g.source_key=scope_key) then
+    schedule_scope_key:=item.id::text||'/'||reporting_year||'/'||md5(item.source_marker);
+    if exists(select from pipeline.gap_register g where g.opened_by='d74-fee-schedule-cohort'
+      and g.source_key=schedule_scope_key) then
       continue;
     end if;
     evidence:=jsonb_build_object('class_key','fee_schedule_source_missing','provider_id',item.id,
       'fee_year',reporting_year,'older_fees',item.fees,'registration_marker',item.source_marker);
     flag:=security.flag_raise_v1('provider',item.id::text,item.id,'fees','fee_schedule_source_missing',
       'Older international fees need the registered '||reporting_year||' schedule route.',
-      'hard','d74-fee-schedule','auto',evidence,scope_key,null);
+      'hard','d74-fee-schedule','auto',evidence,schedule_scope_key,null);
     gap:=security.engine_gap_open_v1('unresolved_hold','university',item.id::text,item.id,'fees',
-      evidence||jsonb_build_object('flag_id',flag->'id'),'d74-fee-schedule-cohort',scope_key);
+      evidence||jsonb_build_object('flag_id',flag->'id'),'d74-fee-schedule-cohort',schedule_scope_key);
     insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version)
     select gap,(flag->>'id')::bigint,b.class_key,b.version
     from pipeline.brain_playbooks b where b.class_key='fee_schedule_source_missing' and b.active
