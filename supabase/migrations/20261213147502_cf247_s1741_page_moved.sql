@@ -1,7 +1,7 @@
 -- Replaces: security.brain_governed_classes_v1(integer,text[]) adds the scoped moved-page executor and preserves the deployed fee, calendar and mapping routes.
 -- Retires: nothing.
 do $pre$ begin
- if md5(pg_get_functiondef('security.brain_governed_classes_v1(integer,text[])'::regprocedure)) is distinct from 'c8b51c43ef8e8408880c04087cb3eb98'
+ if md5(pg_get_functiondef('security.brain_governed_classes_v1(integer,text[])'::regprocedure)) is distinct from '6aa3261c2b2613a743632b4fa457b15b'
  then raise exception 'B-2 governed dispatcher predecessor changed'; end if;
 end $pre$;
 -- B-2 shared core. The detector supplies an observed old URL and a provider. Several tables
@@ -508,7 +508,10 @@ begin
             and r.execution_mode='registered_service'
             and (step.action_kind,step.success_test) in (
               ('year_context_read','fee_year_and_basis_proven'),('schedule_preview','official_cricos_schedule_previewed'),
-              ('registration_row','exact_schedule_source_qualified'),('schedule_apply','qualified_schedule_applied'))))
+              ('registration_row','exact_schedule_source_qualified'),('schedule_apply','qualified_schedule_applied')))
+          or (a.class_key='hold_rate' and r.execution_mode='registered_service'
+            and r.target='security.d74_hold_cohort_read_v1(bigint)'::regprocedure
+            and (step.action_kind,step.success_test)=('hold_cohort_read','exact_d74_stopped_batch_read')))
         and not exists(select from pipeline.recovery_actions e where e.rule_key='brain_stall_observe'
           and e.scope_key=a.gap_id::text and e.result->>'position'=step.position::text and e.result->>'outcome'='advance')
       order by step.position limit 1
@@ -552,6 +555,8 @@ begin
         observation:=jsonb_build_object('status','failed','reason','FEE_SCHEDULE_EXECUTOR_ERROR',
           'sqlstate',sqlstate,'detail',left(sqlerrm,300));
       end;
+    elsif item.action_kind='hold_cohort_read' then
+      observation:=security.d74_hold_cohort_read_v1(item.gap_id);
     elsif item.action_kind='observe_plan_gate' then
       observation:=case when security.brain_d63_adopted_v1(item.gap_id) then jsonb_build_object('status','solved')
         else jsonb_build_object('status','wait','reason','D63_ADOPTION_RECEIPT_PENDING') end;
