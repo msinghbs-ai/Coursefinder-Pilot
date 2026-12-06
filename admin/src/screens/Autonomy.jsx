@@ -164,11 +164,54 @@ const roadblockColumns = [
   ['Outcome', row => <Badge tone={status[row.state]?.[1]}>{status[row.state]?.[0] ?? words(row.state)}</Badge>],
 ]
 
+const roadblockStepColumns = [
+  ['Version', step => `${num(step.version)} · ${step.active ? 'Active' : 'Inactive'}`],
+  ['Step', step => `${num(step.position)}. ${step.label ?? words(step.action_kind)}`],
+  ['Setting', step => step.enabled === true ? 'On' : step.enabled === false ? 'Off' : unavailable],
+  ['Executor', step => step.executor_exists === true ? 'Yes' : step.executor_exists === false ? 'Not built' : unavailable],
+]
+
+function groupPlaybookSteps(rows) {
+  const classes = new Map()
+  for (const step of rows) {
+    if (!classes.has(step.class_key)) {
+      classes.set(step.class_key, { class_key: step.class_key, label: step.label, steps: [] })
+    }
+    if (step.position != null) classes.get(step.class_key).steps.push({ ...step, label: null })
+  }
+  return [...classes.values()]
+}
+
 export function Roadblocks({ screen }) {
   const read = useRpc(screen.reads[0])
-  return <BrainScreen screen={screen} read={read}>
-    {Array.isArray(read.data) && <Rows empty="No recent roadblocks." columns={roadblockColumns}
+  const detail = useRpc(screen.reads[1])
+  const playbooks = useRpc(screen.reads[2], undefined, detail.error?.kind === 'missing')
+  const hasClassDetail = Array.isArray(detail.data)
+  const classes = hasClassDetail ? detail.data : Array.isArray(playbooks.data) ? groupPlaybookSteps(playbooks.data) : null
+  function refresh() {
+    read.reload()
+    detail.reload()
+  }
+  return <BrainScreen screen={screen} read={{ ...read, reload: refresh, loading: read.loading || detail.loading || playbooks.loading }}>
+    {Array.isArray(read.data) && <Region title="Recent roadblocks" empty="No recent roadblocks." columns={roadblockColumns}
       rows={read.data.map(row => ({ key: row.gap_id, item: row }))}/>}
+    <section className="stack" aria-labelledby="roadblock-classes">
+      <h2 id="roadblock-classes">Roadblock classes</h2>
+      {classes && <p className="muted small">Setting shows whether the step is on or off. Executor shows whether the code that runs the step exists.</p>}
+      {classes && !hasClassDetail && <p className="notice" role="status">Totals by class are not available yet.</p>}
+      {!classes && !detail.loading && !playbooks.loading && <Empty>{unavailable}</Empty>}
+      {classes?.length === 0 && <Empty>No roadblock classes recorded.</Empty>}
+      {classes?.map(group => <section key={group.class_key} className="card stack">
+        <h3>{group.label ?? words(group.class_key)}</h3>
+        {hasClassDetail && <dl className="facts">
+          <div><dt>Queued</dt><dd>{count(group.counts?.queued)}</dd></div>
+          <div><dt>Solved</dt><dd>{count(group.counts?.solved)}</dd></div>
+          <div><dt>In exception</dt><dd>{count(group.counts?.exception)}</dd></div>
+        </dl>}
+        <Rows columns={roadblockStepColumns} empty="No playbook steps recorded."
+          rows={(group.steps ?? []).map(step => ({ key: `${step.version}:${step.position}`, item: step }))}/>
+      </section>)}
+    </section>
   </BrainScreen>
 }
 

@@ -1,4 +1,4 @@
-// Guards: D68, amended D70 (COORD-275 and COORD-278), COORD-291, s1699, s1697 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
+// Guards: D68, amended D70 (COORD-275 and COORD-278), COORD-291, COORD-310, s1699, s1697 and s121. The new Admin uses signed Brain reads and governed decisions, with Home and Exceptions usable at phone width.
 import { expect, test } from '@playwright/test'
 import { createServer } from 'vite'
 import { fileURLToPath } from 'node:url'
@@ -127,6 +127,38 @@ test('Playbooks refreshes the steps and the weekly review together', async ({ pa
   await expect(page.getByText('50% of 6 attempts', { exact: true })).toBeVisible()
   expect(calls.filter(name => name === 'admin_brain_learning_v1')).toHaveLength(2)
   expect(calls.filter(name => name === 'admin_brain_playbooks_v1')).toHaveLength(2)
+})
+
+test('Roadblocks keeps the live step settings when class totals and executor status are unavailable', async ({ page }) => {
+  await signIn(page)
+  await page.goto(`${base}/#/roadblocks`)
+  const classes = page.getByRole('region', { name: 'Roadblock classes' })
+  await expect(classes.getByRole('heading', { name: 'Workflow stalled' })).toBeVisible()
+  await expect(classes.getByRole('cell', { name: 'On', exact: true })).toBeVisible()
+  await expect(classes.getByRole('cell', { name: 'Not available yet', exact: true })).toBeVisible()
+  await expect(classes.getByText('Totals by class are not available yet.')).toBeVisible()
+  await expect(classes.getByRole('cell', { name: 'Not built', exact: true })).toHaveCount(0)
+})
+
+test('Roadblocks reads class totals and distinguishes an on step with no executor', async ({ page }) => {
+  const calls = await signIn(page, 6, { ...reads, admin_brain_roadblock_classes_v1: [{
+    class_key: 'stall', label: 'Workflow stalled', counts: { queued: 3, solved: 5, exception: 0 },
+    steps: [
+      { version: 1, active: true, position: 1, label: 'Observe dispatcher', enabled: true, executor_exists: false },
+      { version: 1, active: true, position: 2, label: 'Review stored evidence', enabled: false, executor_exists: true },
+    ],
+  }] })
+  await page.goto(`${base}/#/roadblocks`)
+  const classes = page.getByRole('region', { name: 'Roadblock classes' })
+  await expect(classes.getByRole('heading', { name: 'Workflow stalled' })).toBeVisible()
+  await expect(classes.locator('dd')).toHaveText(['3', '5', '0'])
+  const missing = classes.getByRole('row', { name: /Observe dispatcher/ })
+  await expect(missing.getByRole('cell', { name: 'On', exact: true })).toBeVisible()
+  await expect(missing.getByRole('cell', { name: 'Not built', exact: true })).toBeVisible()
+  const built = classes.getByRole('row', { name: /Review stored evidence/ })
+  await expect(built.getByRole('cell', { name: 'Off', exact: true })).toBeVisible()
+  await expect(built.getByRole('cell', { name: 'Yes', exact: true })).toBeVisible()
+  expect(calls).not.toContain('admin_brain_playbooks_v1')
 })
 
 test('a finished roadblock shows its elapsed time and affected provider', async ({ page }) => {
