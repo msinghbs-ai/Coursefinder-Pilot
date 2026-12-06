@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.87; reviewed-release=2.17.0; source-commit=d63fffb50745+local; content-sha256=4ceaeebeb05d386505129a66607fe02d910817302ecb992e2dd122f152679fc9 -->
+<!-- sop-export: id=admin-sop; version=2.94; reviewed-release=2.17.0; source-commit=c71ab9dbdc84+local; content-sha256=d0966f5f17f95d7eeb64ef037c2d413c09744167ad09ce81d1dd80b7ffd78e13 -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.87 (reviewed for platform release v2.17.0)  
+**Version:** 2.94 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -129,7 +129,11 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 ## 8. What to pay attention to
 
 - In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.
+- In Roadblocks, check Time open to see how long a roadblock has been open or how long it was open before it finished. Scope shows the provider number when the provider name is unavailable. In Roadblock classes, read the counts for queued, solved and in exception, then check each step’s setting and executor. Observation-only steps check progress or evidence. When the class read is unavailable, the screen shows the first page of playbook steps.
 - On Home, Australian course coverage shows how many active courses have each field and how many are missing it, by provider type. Fees and dated intakes follow the reporting year shown. Use Onboarding to see due and held workflow runs, provider stages and register sources by country.
+- In Exceptions, choose Record a decision on an undecided item. Select Acknowledge, Mark for escalation or Dismiss, give a reason and save. Dismiss takes the item out of the decision queue. If the result is unclear, use Refresh to check which decision was recorded. In Digest, choose Push or Email and select Save delivery choice.
+- In Playbooks, use Refresh to reload the steps and the weekly review. Open Review switch on or Review switch off when eligible evidence is available. Choose the evidence, give a reason and save. Check the new version shown after the switch. Existing runs keep their version.
+- In Digest, check Hours reported to see how many stored hourly reports contributed to each Sydney day’s totals. The hourly reports are listed underneath.
 - Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
 - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
 - Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.
@@ -153,6 +157,13 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.94 | 7 Dec 2026 | v2.17.0 | Read roadblocks by class and distinguish step settings from executor availability. |
+| 2.93 | 7 Dec 2026 | v2.17.0 | Confirm exception decisions against their recorded details. |
+| 2.92 | 6 Dec 2026 | v2.17.0 | Refresh the steps and weekly review together in Playbooks. |
+| 2.91 | 6 Dec 2026 | v2.17.0 | Read the time open and affected provider on Roadblocks in the new StudySearch Admin. |
+| 2.90 | 6 Dec 2026 | v2.17.0 | Read daily Digest totals built from stored hourly reports in the new StudySearch Admin. |
+| 2.89 | 6 Dec 2026 | v2.17.0 | Switch a playbook step with eligible evidence and a reason in the new StudySearch Admin. |
+| 2.88 | 6 Dec 2026 | v2.17.0 | Record exception decisions with a reason and save the Digest delivery choice in the new StudySearch Admin. |
 | 2.87 | 6 Dec 2026 | v2.17.0 | Read Australian course coverage and onboarding counts in the new StudySearch Admin. |
 | 2.86 | 6 Dec 2026 | v2.17.0 | Review engine activity, playbooks and exceptions in the new StudySearch Admin. |
 | 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
