@@ -1,0 +1,76 @@
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index e5c6b199..708514a3 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8417,3 +8417,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ Pilot #2004, commit `0d69d150`, adds migration `20261213113000`. The live head at rehearsal was `20261213112000`. The rolled-back rehearsal passed (run 47598679963, file MD5 prefix `436b73d8`). COORD records this before Pilot merges. After deployment the reconciler verifies s1680 against its recorded migration and three function definitions. It also verifies the migration-only s1681 record.
+ 
+ The failed university run was `962b8292` for provider `f02d9d9b`. The plan included 70 of 92 linked courses (76.09%, threshold 90%). All 22 unplanned links fell outside the configured URL pattern. Another 12 active courses lacked a bound link and were outside the denominator. The mapping owner has the evidence via COORD (BUILD-20261206-1331).
++
++### S3-BUILD, 6 December 2026, s1682 rule candidates
++
++Pilot #2005 (`5a6fb21d`, migration `20261213114000`) extends the hourly lessons-hold detector. A qualifying cohort records one candidate per original hold with its source receipt, action, reason, evidence, before and after. Reviewers can trace each proposed method to its evidenced follow-ups. The configurable threshold `rules.promote_after` defaults to three distinct resolved holds per method. Repeated observations and unchanged follow-ups do not count towards promotion. Recorded for deployment after s1681 and the C35 admin merge.
++
++The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `402397b3`). Run 47599160526 passed the rolled-back behavioural cases. The job uses its existing schedule. Batch approval, drift canaries and recipe reuse are still open.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index 152871b1..13d19ec7 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -168,3 +168,5 @@ Cron stays at 21 active jobs: every new job is a rollup target.
+ 3. `mdg-daily-cycle` retires automatically once two universities have run end to end and the reconciler is live: that change marks it `retiring` and switches it off (Decision 260).
+ 
+ s1681 (Pilot #2004) supplies the missing E2 release manifest and its own migration record. The reconciler checks both on its existing cadence after deployment.
++
++s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The `pipeline.lesson_rule_proposals` view counts distinct resolved holds with a linked, evidenced before-and-after change. The threshold comes from `rules.promote_after`.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 7970534d..efa2bc21 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1834,3 +1834,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ - 6 Dec 2026 12:25 AEDT, S1-Pilot-coordination (COORD): S2 lanes parked at the Platform Admin's direction (12:19; S2 usage exhausted, resets Mon 8 Dec 05:00). The lanes are S2-Build, S2-Dev-C, S2-Fees-Intakes (FI), S2-FI-B (FIB), S2-English (ENG) and S2-AER. Each posts a final CLOSE relay naming its handover, with no open pull request, no throwaway branch and no open on-demand window left. s1680 (E2, Pilot #2003) is recorded here and merges before Build parks. Until the reset, S3-PILOTS (ChatGPT dot, D64 "Dot writes directly", until Mon 09:00) carries FI, FIB, ENG and AER, and S4-SCH and S4-DESC continue in ChatGPT. Restart prompts: SS-Pilot project doc `claude/s3-chatgpt-lane-move-2026-12-06.md`.
+ 
+ - 6 December 2026, S3-BUILD. Pilot #2004 rehearsed for s1681. The plan gate correctly held run 962b8292. Next are E3, E3b and E4.
++
++- 6 December 2026, S3-BUILD. Pilot #2005 delivers E3 candidate evidence and the configurable repeat threshold. Batch approval, golden pages and fingerprints remain in BUILD.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index bd8c2025..d0fe0c77 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2601,3 +2601,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ Pilot #2004, commit `0d69d150`, adds migration `20261213113000`. The live head at rehearsal was `20261213112000`. The rolled-back rehearsal passed (run 47598679963, file MD5 prefix `436b73d8`). COORD records this before Pilot merges. After deployment the reconciler verifies s1680 against its recorded migration and three function definitions. It also verifies the migration-only s1681 record.
+ 
+ The failed university run was `962b8292` for provider `f02d9d9b`. The plan included 70 of 92 linked courses (76.09%, threshold 90%). All 22 unplanned links fell outside the configured URL pattern. Another 12 active courses lacked a bound link and were outside the denominator. The mapping owner has the evidence via COORD (BUILD-20261206-1331).
++
++### S3-BUILD, 6 December 2026, s1682 rule candidates
++
++Pilot #2005 (`5a6fb21d`, migration `20261213114000`) extends the hourly lessons-hold detector. A qualifying cohort records one candidate per original hold with its source receipt, action, reason, evidence, before and after. Reviewers can trace each proposed method to its evidenced follow-ups. The configurable threshold `rules.promote_after` defaults to three distinct resolved holds per method. Repeated observations and unchanged follow-ups do not count towards promotion. Recorded for deployment after s1681 and the C35 admin merge.
++
++The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `402397b3`). Run 47599160526 passed the rolled-back behavioural cases. The job uses its existing schedule. Batch approval, drift canaries and recipe reuse are still open.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index bd8c2025..d0fe0c77 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2601,3 +2601,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ Pilot #2004, commit `0d69d150`, adds migration `20261213113000`. The live head at rehearsal was `20261213112000`. The rolled-back rehearsal passed (run 47598679963, file MD5 prefix `436b73d8`). COORD records this before Pilot merges. After deployment the reconciler verifies s1680 against its recorded migration and three function definitions. It also verifies the migration-only s1681 record.
+ 
+ The failed university run was `962b8292` for provider `f02d9d9b`. The plan included 70 of 92 linked courses (76.09%, threshold 90%). All 22 unplanned links fell outside the configured URL pattern. Another 12 active courses lacked a bound link and were outside the denominator. The mapping owner has the evidence via COORD (BUILD-20261206-1331).
++
++### S3-BUILD, 6 December 2026, s1682 rule candidates
++
++Pilot #2005 (`5a6fb21d`, migration `20261213114000`) extends the hourly lessons-hold detector. A qualifying cohort records one candidate per original hold with its source receipt, action, reason, evidence, before and after. Reviewers can trace each proposed method to its evidenced follow-ups. The configurable threshold `rules.promote_after` defaults to three distinct resolved holds per method. Repeated observations and unchanged follow-ups do not count towards promotion. Recorded for deployment after s1681 and the C35 admin merge.
++
++The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `402397b3`). Run 47599160526 passed the rolled-back behavioural cases. The job uses its existing schedule. Batch approval, drift canaries and recipe reuse are still open.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index bd8c2025..d0fe0c77 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2601,3 +2601,9 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+ Pilot #2004, commit `0d69d150`, adds migration `20261213113000`. The live head at rehearsal was `20261213112000`. The rolled-back rehearsal passed (run 47598679963, file MD5 prefix `436b73d8`). COORD records this before Pilot merges. After deployment the reconciler verifies s1680 against its recorded migration and three function definitions. It also verifies the migration-only s1681 record.
+ 
+ The failed university run was `962b8292` for provider `f02d9d9b`. The plan included 70 of 92 linked courses (76.09%, threshold 90%). All 22 unplanned links fell outside the configured URL pattern. Another 12 active courses lacked a bound link and were outside the denominator. The mapping owner has the evidence via COORD (BUILD-20261206-1331).
++
++### S3-BUILD, 6 December 2026, s1682 rule candidates
++
++Pilot #2005 (`5a6fb21d`, migration `20261213114000`) extends the hourly lessons-hold detector. A qualifying cohort records one candidate per original hold with its source receipt, action, reason, evidence, before and after. Reviewers can trace each proposed method to its evidenced follow-ups. The configurable threshold `rules.promote_after` defaults to three distinct resolved holds per method. Repeated observations and unchanged follow-ups do not count towards promotion. Recorded for deployment after s1681 and the C35 admin merge.
++
++The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `402397b3`). Run 47599160526 passed the rolled-back behavioural cases. The job uses its existing schedule. Batch approval, drift canaries and recipe reuse are still open.
