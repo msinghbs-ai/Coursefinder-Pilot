@@ -10,3 +10,18 @@ begin
  if not exists(select from security.small_provider_pages_v1(small) where class_key='intake_calendar') then raise exception 'Stored source inventory missing'; end if;
  if exists(select from security.small_provider_pages_v1(small) where security.provider_page_host_v1(small,url) is distinct from 'own') then raise exception 'Off-host source accepted'; end if;
 end $case$;
+
+-- Exercise the real runner on retained maps without dispatching a paid request.
+do $route$ declare p uuid; w uuid; m uuid; a jsonb;
+begin
+ select x.provider_id,x.id into strict p,m from pipeline.university_site_maps x where x.state='done' and security.small_provider_eligible_v1(x.provider_id)
+ and exists(select from catalogue.providers y where y.id=x.provider_id and security.provider_page_host_v1(y.id,y.website)='own') limit 1;
+ insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,stage_seq)
+ values(p,'scheduled','Stream B rollback','provider.small',1,'source',p,1) returning id into w;
+ insert into pipeline.small_provider_runs(run_id,provider_id,courses_at_start,map_id) values(w,p,1,m);
+ if security.small_provider_site_v1(w,'small_provider_website','{}')->>'status' is distinct from 'done' then raise exception 'Stored website not reused'; end if;
+ a:=security.small_provider_site_v1(w,'small_provider_map','{}');
+ if a->>'status' is distinct from 'done' or a#>>'{detail,map}' is distinct from m::text then raise exception 'Retained map provenance lost %',a; end if;
+ update pipeline.university_runs set sandbox=true where id=w;
+ if security.small_provider_site_v1(w,'small_provider_map','{}')->>'reason' is distinct from 'PROVIDER_SMALL_OUT_OF_SCOPE' then raise exception 'Sandbox map escaped scope'; end if;
+end $route$;
