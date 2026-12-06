@@ -565,7 +565,7 @@ revoke all on function public.svc_fee_schedule_source_register_v1(text,jsonb,uui
 grant execute on function public.svc_fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb) to service_role;
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1711','20261213125500',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+select 's1711','20261213127500',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
  'public.svc_module_compare_submit_v1(uuid,integer,text,text,text)',
  'security.engine_module_comparison_v1(text,jsonb,jsonb)',
  'security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)',
