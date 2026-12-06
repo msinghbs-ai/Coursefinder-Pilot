@@ -74,9 +74,11 @@ create function security.reader_build_baseline_v1(provider uuid,mod text,yr int)
       and f.audience='international' and f.fee_type='provider_current_tuition' and f.basis is distinct from 'registered_total_course'
     union all select i.id::text,i.evidence_id,jsonb_build_array(i.course_id,i.intake_year,i.intake_label,i.start_date,i.campus_id) from catalogue.course_intakes i join catalogue.courses c on c.id=i.course_id
       where mod='intakes' and c.provider_id=provider and c.lifecycle_status='active' and i.status='active' and i.intake_year=yr
-    union all select distinct_cases.id::text,distinct_cases.evidence_id,distinct_cases.expected||jsonb_build_object('receipt',distinct_cases.receipt_id,'entry_run',distinct_cases.entry_run_id) from (
+    union all select b.subject_key,b.evidence_id,b.expected||jsonb_build_object('receipt',b.receipt_id)
+      from pipeline.english_comparison_baselines b where mod='english' and b.provider_id=provider
+    union all select distinct_cases.id::text,distinct_cases.evidence_id,distinct_cases.expected||jsonb_build_object('receipt',distinct_cases.receipt_id,'entry_run',distinct_cases.expected->'run_id') from (
       select distinct on (subject_key,evidence_id) * from pipeline.module_comparison_cases where provider_id=provider and module=mod
-       and mod in ('english','entry','scholarships') order by subject_key,evidence_id,id desc) distinct_cases)
+       and mod in ('entry','scholarships') order by subject_key,evidence_id,id desc) distinct_cases)
   select jsonb_build_object('rows',count(*),'missing',count(*) filter(where e.storage_path is null or e.content_hash is null or e.content_hash !~ '^[0-9a-f]{64}$'),
     'ids',coalesce(jsonb_agg(distinct eid order by eid) filter(where eid is not null),'[]'),
     'sha256',encode(sha256(convert_to(coalesce(jsonb_agg(jsonb_build_array(b.key,eid,e.content_hash,vals) order by b.key)::text,'[]'),'UTF8')),'hex'))

@@ -39,3 +39,13 @@ begin
   if answer->>'status' is distinct from 'held' or answer->'detail' is distinct from '["Roster, evidence, thresholds or intended build changed"]'::jsonb
     or security.reader_build_intended_v1() is distinct from prior then raise exception 'Stale roster switch: %',answer; end if;
 end $roster$;
+
+-- English trials include current admitted receipts even before a service requests its first comparison.
+do $english_baseline$
+declare provider uuid; n int; baseline jsonb;
+begin
+  select b.provider_id,count(*) into strict provider,n from pipeline.english_comparison_baselines b group by b.provider_id order by count(*) desc limit 1;
+  baseline:=security.reader_build_baseline_v1(provider,'english',2027);
+  if (baseline->>'rows')::int is distinct from n or n=0 or baseline->>'sha256' !~ '^[0-9a-f]{64}$' then
+    raise exception 'D60 English denominator differs from the admitted cohort'; end if;
+end $english_baseline$;
