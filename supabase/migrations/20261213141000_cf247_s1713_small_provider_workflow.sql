@@ -129,7 +129,7 @@ declare t pipeline.workflow_templates; rec record; work uuid; capacity int; open
 begin
  if not pg_try_advisory_xact_lock(hashtext('provider.small.start')) then return 0; end if;
  select * into t from pipeline.workflow_templates where template_key='provider.small' and state='active' order by version desc limit 1;
- if not found then return 0; end if;
+ if not found or not security.small_provider_runtime_ready_v1() then return 0; end if;
  select greatest(0,security.pipeline_num_v1('provider.small_parallel',8)::int-count(*)::int) into capacity
    from pipeline.small_provider_runs s join pipeline.university_runs u on u.id=s.run_id
    where u.ended_at is null and u.state not in ('done','failed','refused') and u.next_at is not null;
@@ -1231,3 +1231,51 @@ end $fn$;
 revoke all on function security.small_provider_report_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
 insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
  ('small_provider_report','report','security.small_provider_report_stage_v1(uuid,text,jsonb)'::regprocedure,'Read back actual consumer values and retain the reason for each course and field.');
+-- The merge deploys the migration before deploying Edge functions. Start paid maps
+-- only after the deployed worker has acknowledged this version with its nonce.
+create table pipeline.small_provider_runtime (
+ version text primary key, pending uuid, sent_at timestamptz, confirmed_at timestamptz
+);
+alter table pipeline.small_provider_runtime enable row level security;
+revoke all on pipeline.small_provider_runtime from public,anon,authenticated,service_role;
+insert into pipeline.small_provider_runtime(version) values('ondemand-crawl-v1.7.0');
+
+create function public.svc_small_provider_runtime_v1(p_version text,p_ticket uuid) returns boolean
+language plpgsql security definer set search_path='' as $fn$
+begin
+ update pipeline.small_provider_runtime set confirmed_at=now(),pending=null where version=p_version and pending=p_ticket and confirmed_at is null;
+ return found;
+end $fn$;
+revoke all on function public.svc_small_provider_runtime_v1(text,uuid) from public,anon,authenticated;
+grant execute on function public.svc_small_provider_runtime_v1(text,uuid) to service_role;
+
+create function security.small_provider_runtime_ready_v1() returns boolean
+language plpgsql security definer set search_path='' as $fn$
+declare runtime pipeline.small_provider_runtime;
+begin
+ select * into strict runtime from pipeline.small_provider_runtime where version='ondemand-crawl-v1.7.0' for update;
+ if runtime.confirmed_at is not null then return true; end if;
+ if runtime.sent_at is null or runtime.sent_at<=now()-make_interval(mins=>greatest(1,security.pipeline_num_v1('workflow.lease_minutes',10)::int)) then
+    update pipeline.small_provider_runtime set pending=gen_random_uuid(),sent_at=now() where version=runtime.version returning * into runtime;
+    perform pipeline.svc_pilot_submit_nonce('ondemand-crawl',jsonb_build_object('action','provider_health','ticket',runtime.pending));
+ end if;
+ return false;
+end $fn$;
+revoke all on function security.small_provider_runtime_ready_v1() from public,anon,authenticated,service_role;
+
+insert into pipeline.workflow_templates(template_key,version,scope_kind,state,cadence_setting,label,reason)
+values('provider.small',1,'source','active','provider.small_revisit_days','Australian small-provider workflow','COORD-282, typed provider sources and D57 admission receipts');
+insert into pipeline.workflow_stages(template_key,version,seq,stage_kind,engine_kind,max_age)
+select 'provider.small',1,s.seq,k.step,k.kind,
+    (select max(w.max_age) from pipeline.workflow_stages w where w.template_key='university.standard' and w.stage_kind=k.step)
+from (values(1,'small_provider_website'),(2,'small_provider_map'),(3,'provider_pages'),(4,'small_provider_fetch'),(5,'small_provider_read'),
+ (6,'small_provider_admit'),(7,'small_provider_validate'),(8,'small_provider_publish'),(9,'small_provider_report')) s(seq,kind)
+join pipeline.workflow_engine_kinds k on k.kind=s.kind;
+
+insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,note)
+select 'small-provider-start',null,'select security.small_provider_start_v1()',md5('select security.small_provider_start_v1()'),
+ schedule,rollup_group,priority+1,true,mode,expected_ms,'COORD-282: start eligible providers by course count, limited by provider.small_parallel'
+from pipeline.rollup_targets where target_code='workflow-dispatch';
+insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
+values('small-provider-start','Platform upkeep',20,'Australian small-provider workflow',
+ 'Ranks Australian non-university providers by active course count, checks deployed worker readiness and fills the configured number of parallel provider slots.',6,true,null);

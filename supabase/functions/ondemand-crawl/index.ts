@@ -258,6 +258,10 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
+      if (b.action === "provider_health") {
+        const { data, error } = await c.rpc("svc_small_provider_runtime_v1", { p_version: VERSION, p_ticket: b.ticket });
+        return j({ ok: data === true && !error, workerVersion: VERSION }, error || !data ? 409 : 200);
+      }
       if (b.action === "provider_structures") { const out = await readProviderStructures(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }
       if (b.action === "scripts") { const out = await readScripts(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1673
       if (b.action !== "start") return j({ error: "UNKNOWN_ACTION", workerVersion: VERSION }, 400);
