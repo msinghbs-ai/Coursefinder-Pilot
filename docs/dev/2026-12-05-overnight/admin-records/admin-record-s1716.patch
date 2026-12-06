@@ -1,0 +1,121 @@
+From 0799851d128ee222fd5f48c00d9144402cf1515f Mon Sep 17 00:00:00 2001
+From: Mandeep Singh <msingh.bs@gmail.com>
+Date: Mon, 7 Dec 2026 01:01:07 +1100
+Subject: [PATCH] Record s1716 D73 reader scope, spend gates and qualification
+ before Pilot #2038
+
+---
+ docs/CURRENT-STATE.md                                      | 2 ++
+ docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md          | 2 ++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 2 ++
+ docs/platform/TEST-REGISTER.md                             | 7 ++++---
+ docs/security/AI-SYSTEM-CARDS.md                           | 6 ++++++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 2 ++
+ 8 files changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 3be5d38d..84d523df 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8545,3 +8545,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026 AEDT, BUILD s1718, Pilot #2036, migration 20261213144600. The eight mapping_incomplete actions build university drafts from retained or directly fetched official pages. Onboarding and a daily rollup use the same provider-scoped completeness read. The native D74 row verifier owns admissions and D56 owns activation. Nine signed page fixtures covered ECU, La Trobe and Melbourne. The exact rollback passed in 47656418872 and the behavioural rollback passed in 47656425650. Twelve local guards passed. Production counts follow deployment. C90 records this release before the Pilot merge.
+ 
+ 7 December 2026, S3-DEVC, s1732 (D74 D-3, COORD-20261207-309). Two consecutive refusals at the same stage and reason for the same workflow scope park the run and open its typed D68 gap. The gap keeps both step and run receipts with the reason, relevant draft, job and held evidence. The requalify starter skips matching parked inputs while the roadblock is open. Changed relevant module inputs and solved roadblocks can return through the existing qualification gates. The existing dispatcher takes the change live on deploy. Pilot d49e268e passed rolled-back integration 47656941517 (test MD5 1736416f), showing one refusal does not park, another scope does not count, the matching second refusal parks, and a repeated read-back reuses the gap. Six D74 source guards passed. C90 deploy follows s1731 and the lower-numbered s1718 migration. Read back the first production park and brain transition.
++
++7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index bea15957..d126b346 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -202,3 +202,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 6 December 2026, BUILD, s1717, Pilot #2033. Two successful one-credit Firecrawl maps stalled in provider policy classification with SQLSTATE 57014. The engine retains each returned URL list before classification, checks ownership once per distinct host and retries the original stored result through the catalogued site-map-store-retry rollup. It also upgrades registered HTTP website addresses to HTTPS crawl transport under the existing ownership rule. The 5,000-URL behavioural rollback 47651863200 passed (7eee9968), including refusal of an alternative URL list, off-site exclusion and settlement idempotence. Exact rollback 47651856556 passed (8b18858e). The earlier two map bodies were not retained locally. Six of eight map reservations had settled at the read-back. The deployment and first production recovery remain to be verified.
+ 
+ 7 December 2026 AEDT, BUILD s1718, Pilot #2036, migration 20261213144600. The eight mapping_incomplete actions build university drafts from retained or directly fetched official pages. Onboarding and a daily rollup use the same provider-scoped completeness read. The native D74 row verifier owns admissions and D56 owns activation. Nine signed page fixtures covered ECU, La Trobe and Melbourne. The exact rollback passed in 47656418872 and the behavioural rollback passed in 47656425650. Twelve local guards passed. Production counts follow deployment. C90 records this release before the Pilot merge.
++
++7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index a42cd6e8..43eeba94 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1904,3 +1904,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 7 December 2026 AEDT, BUILD s1718, Pilot #2036, migration 20261213144600. The eight mapping_incomplete actions build university drafts from retained or directly fetched official pages. Onboarding and a daily rollup use the same provider-scoped completeness read. The native D74 row verifier owns admissions and D56 owns activation. Nine signed page fixtures covered ECU, La Trobe and Melbourne. The exact rollback passed in 47656418872 and the behavioural rollback passed in 47656425650. Twelve local guards passed. Production counts follow deployment. C90 records this release before the Pilot merge.
+ 
+ 7 December 2026, S3-DEVC, s1732 (D74 D-3, COORD-20261207-309). Two consecutive refusals at the same stage and reason for the same workflow scope park the run and open its typed D68 gap. The gap keeps both step and run receipts with the reason, relevant draft, job and held evidence. The requalify starter skips matching parked inputs while the roadblock is open. Changed relevant module inputs and solved roadblocks can return through the existing qualification gates. The existing dispatcher takes the change live on deploy. Pilot d49e268e passed rolled-back integration 47656941517 (test MD5 1736416f), showing one refusal does not park, another scope does not count, the matching second refusal parks, and a repeated read-back reuses the gap. Six D74 source guards passed. C90 deploy follows s1731 and the lower-numbered s1718 migration. Read back the first production park and brain transition.
++
++7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 7fe34531..2bae8796 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 7 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1407 | 6135 | 6130 | 5 |
++| Regression guards (one decision or change each) | 1408 | 6138 | 6133 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1463** | **6303** | **6168** | **135** |
++| **Total** | **1464** | **6306** | **6171** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6168 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6171 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 140. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -834,6 +834,7 @@ Local suite (`--grep-invert @deployed`): 6168 tests, one run each (desktop; phon
+ | cf-247-s1713-small-provider-contract | regression | CF-247 s1713 scopes small provider reads to first-party documents, stops at challenges and retains exact source bytes. | 6 / 0 | desktop | no | #2030 2026-12-06 | not run |
+ | cf-247-s1714-fetch-plan-input-contract | regression | CF-247 s1714 records and isolates an invalid provider plan address while other governed fetch work can continue. | 1 / 0 | desktop | no | #2025 2026-12-06 | not run |
+ | cf-247-s1715-monitor-delivery-contract | regression | COORD-294 acknowledges signed Firecrawl deliveries only after every recognised item has a durable database receipt. | 3 / 0 | desktop | no | #2031 2026-12-06 | not run |
++| cf-247-s1716-field-extract-ai-contract | regression | D73 registered single-model course reads fence retained evidence, reserve one capped bill and return field-level quoted proposals with their page identity. | 3 / 0 | desktop | no | 7b074c04 2026-12-06 | passing |
+ | cf-247-s1717-site-map-recovery-contract | regression | Stream B retains a paid map before classification, retries against its original URLs and checks ownership once per distinct host. | 2 / 0 | desktop | no | #2033 2026-12-07 | not run |
+ | cf-247-s1718-mapping-autobuilder-contract | regression | mapping auto-builder (COORD-314). Nine source-byte fixtures, scoped reads and draft-only qualification. | 12 / 0 | desktop | no | 47cc1777 2026-12-07 | not run |
+ | cf-247-s172-enrich-reliability-contract | regression | CF-247 decision W30 (enrichment reliability incident, hourly health report 29 Oct 2026 23:20 AEDT): the course source finder's candidate scan is worked out once per set (same candidates, same order) so it stays inside the 8-second limit; a course page is claimed by exactly one read call (lease re-checked on the locked row); an onboarding step tracks its own university's job; adapter capture and proposal calls are counted in the worker ledger with explicit failures; a slow course-list read records every list it took; md5-guarded edits only, no new status, setting, job or binding, consumer API untouched, nothing dropped | 7 / 0 | desktop | no | #747 2026-10-30 | not run |
+diff --git a/docs/security/AI-SYSTEM-CARDS.md b/docs/security/AI-SYSTEM-CARDS.md
+index 214b02c7..e2545a06 100644
+--- a/docs/security/AI-SYSTEM-CARDS.md
++++ b/docs/security/AI-SYSTEM-CARDS.md
+@@ -92,3 +92,9 @@ What is sent is already limited to public page text and field names; no personal
+ 
+ ## 6. Change control
+ A change to a prompt, a pinned model or a limit is a versioned, logged change with a reason. A new prompt version runs in shadow first. Update this document in the same release as any new AI service.
++
++## D73 university course field reader (s1716)
++
++The service `field_extract_ai_v1` sends fenced text from a retained official course page to the model gateway. The first prompt `field-extract-ai-v1` pins `qwen/qwen3-30b-a3b-instruct-2507`. Both dispatch and the single-use spend claim require individual service and prompt qualification. The provider request denies data collection. A source hash ties each result to the original page, and each proposed value needs a literal supporting quote. A fee also needs its amount and unit, and a dated intake needs its printed date.
++
++The sample target is 200 distinct eligible courses. Each field requires complete independent comparison and the configured agreement and invalid-rate thresholds before the coverage queue expands. The call reservation and the shared Sydney-day spend cap apply across phases. Errors with unresolved costs retain their reservation. DEVC checks and admits each eligible row through D74. A successful read grants no mapping activation authority.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index d1560edb..57934aa0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2729,3 +2729,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026 AEDT, BUILD s1718, Pilot #2036, migration 20261213144600. The eight mapping_incomplete actions build university drafts from retained or directly fetched official pages. Onboarding and a daily rollup use the same provider-scoped completeness read. The native D74 row verifier owns admissions and D56 owns activation. Nine signed page fixtures covered ECU, La Trobe and Melbourne. The exact rollback passed in 47656418872 and the behavioural rollback passed in 47656425650. Twelve local guards passed. Production counts follow deployment. C90 records this release before the Pilot merge.
+ 
+ 7 December 2026, S3-DEVC, s1732 (D74 D-3, COORD-20261207-309). Two consecutive refusals at the same stage and reason for the same workflow scope park the run and open its typed D68 gap. The gap keeps both step and run receipts with the reason, relevant draft, job and held evidence. The requalify starter skips matching parked inputs while the roadblock is open. Changed relevant module inputs and solved roadblocks can return through the existing qualification gates. The existing dispatcher takes the change live on deploy. Pilot d49e268e passed rolled-back integration 47656941517 (test MD5 1736416f), showing one refusal does not park, another scope does not count, the matching second refusal parks, and a repeated read-back reuses the gap. Six D74 source guards passed. C90 deploy follows s1731 and the lower-numbered s1718 migration. Read back the first production park and brain transition.
++
++7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index c4251d60..5437ccb8 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2729,3 +2729,5 @@ S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the
+ 7 December 2026 AEDT, BUILD s1718, Pilot #2036, migration 20261213144600. The eight mapping_incomplete actions build university drafts from retained or directly fetched official pages. Onboarding and a daily rollup use the same provider-scoped completeness read. The native D74 row verifier owns admissions and D56 owns activation. Nine signed page fixtures covered ECU, La Trobe and Melbourne. The exact rollback passed in 47656418872 and the behavioural rollback passed in 47656425650. Twelve local guards passed. Production counts follow deployment. C90 records this release before the Pilot merge.
+ 
+ 7 December 2026, S3-DEVC, s1732 (D74 D-3, COORD-20261207-309). Two consecutive refusals at the same stage and reason for the same workflow scope park the run and open its typed D68 gap. The gap keeps both step and run receipts with the reason, relevant draft, job and held evidence. The requalify starter skips matching parked inputs while the roadblock is open. Changed relevant module inputs and solved roadblocks can return through the existing qualification gates. The existing dispatcher takes the change live on deploy. Pilot d49e268e passed rolled-back integration 47656941517 (test MD5 1736416f), showing one refusal does not park, another scope does not count, the matching second refusal parks, and a repeated read-back reuses the gap. Six D74 source guards passed. C90 deploy follows s1731 and the lower-numbered s1718 migration. Read back the first production park and brain transition.
++
++7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index d1560edb..57934aa0 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2729,3 +2729,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 7 December 2026 AEDT, BUILD s1718, Pilot #2036, migration 20261213144600. The eight mapping_incomplete actions build university drafts from retained or directly fetched official pages. Onboarding and a daily rollup use the same provider-scoped completeness read. The native D74 row verifier owns admissions and D56 owns activation. Nine signed page fixtures covered ECU, La Trobe and Melbourne. The exact rollback passed in 47656418872 and the behavioural rollback passed in 47656425650. Twelve local guards passed. Production counts follow deployment. C90 records this release before the Pilot merge.
+ 
+ 7 December 2026, S3-DEVC, s1732 (D74 D-3, COORD-20261207-309). Two consecutive refusals at the same stage and reason for the same workflow scope park the run and open its typed D68 gap. The gap keeps both step and run receipts with the reason, relevant draft, job and held evidence. The requalify starter skips matching parked inputs while the roadblock is open. Changed relevant module inputs and solved roadblocks can return through the existing qualification gates. The existing dispatcher takes the change live on deploy. Pilot d49e268e passed rolled-back integration 47656941517 (test MD5 1736416f), showing one refusal does not park, another scope does not count, the matching second refusal parks, and a repeated read-back reuses the gap. Six D74 source guards passed. C90 deploy follows s1731 and the lower-numbered s1718 migration. Read back the first production park and brain transition.
++
++7 December 2026, BUILD, D73 (s1716), Pilot #2038. COORD-317 carries Platform Admin approval for a sample and then coverage across Australian universities. The first field reader works on 2027 international fees with a printed unit, dated intakes and English requirements. It prioritises the eleven named universities, then the fees-off cohort. Each course uses retained official evidence and signed page text. Each field needs independent sample agreement before wider coverage. D74 owns row admission. At release preparation the dedicated pin had no individual qualification and D73 had spent US$0. C35 requires this record before Pilot deployment.
+-- 
+2.56.1
+
