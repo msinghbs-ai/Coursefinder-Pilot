@@ -1,0 +1,110 @@
+[
+  {
+    "provider": "fac03540-a412-4c76-a5ab-cd338d7760db",
+    "file": "ecu-1.txt.gz",
+    "course_id": "04608cad-30bd-47cd-941d-11222ef2c1f3",
+    "course_code": "083336M",
+    "canonical_title": "Bachelor of Engineering (Chemical) Honours",
+    "evidence_id": "cf396f5f-3157-44b9-afd5-e7c8b6fbb820",
+    "source_sha256": "42a739a0e87509f3e14e80260735178974f1d0197fd2bfe2aa02a6aabd8dfb51",
+    "source_url": "https://www.ecu.edu.au/degrees/courses/bachelor-of-engineering-chemical-honours",
+    "job_id": "3f0458cf-4248-4e38-a80d-9dfc95327215",
+    "text_sha256": "37afb9f03624c1d98d65afab19422139540caf20c323c504bf68adfc921d2e05"
+  },
+  {
+    "provider": "fac03540-a412-4c76-a5ab-cd338d7760db",
+    "file": "ecu-2.txt.gz",
+    "course_id": "14de089d-c96d-4a16-9e13-8434683fb4f6",
+    "course_code": "074168G",
+    "canonical_title": "Bachelor of Education (Early Childhood Studies)",
+    "evidence_id": "e9325311-67fd-468c-b322-ca81453e5e31",
+    "source_sha256": "52d23b6915ef36bc37e0cfc4874cb9f3de8a400174d05a23cc9063303cc49e6b",
+    "source_url": "https://www.ecu.edu.au/degrees/courses/bachelor-of-education-early-childhood-studies",
+    "job_id": "3f0458cf-4248-4e38-a80d-9dfc95327215",
+    "text_sha256": "e00f8d677503096b2fa777dc252f06bf0f6b006dad52f9103de178b42dacecad"
+  },
+  {
+    "provider": "fac03540-a412-4c76-a5ab-cd338d7760db",
+    "file": "ecu-3.txt.gz",
+    "course_id": "1d815508-0562-47fa-85bd-9baab5abe7da",
+    "course_code": "077132G",
+    "canonical_title": "Bachelor of Science (Nursing)",
+    "evidence_id": "ea9b26e7-2421-47ae-9f00-98574fe1e003",
+    "source_sha256": "8368cfb0d84d41ff2e71545971b28897dfefa788a42ed8d9c0ee6b7fd2988cbf",
+    "source_url": "https://www.ecu.edu.au/degrees/courses/bachelor-of-science-nursing",
+    "job_id": "c981fe13-3254-4163-95ce-ff6e73489dac",
+    "text_sha256": "57841f679107b845db01b9b0f9f8edc7767b046e85d2c0a020ad385abaf42566"
+  },
+  {
+    "provider": "4f86e09a-557c-4544-a0a3-3eb5dc8468a9",
+    "file": "la-trobe-1.txt.gz",
+    "course_id": "45e2987a-45db-4d69-8025-7e6bbdb3a9bd",
+    "course_code": "0100797",
+    "canonical_title": "Bachelor of Podiatry (Honours)",
+    "evidence_id": "98bd328e-ff02-4ad4-91dd-8e82ca776703",
+    "source_sha256": "2154b9dda0ae0a72eb3d2d84e05623aac227e7cbd182a9022d632016d714dea7",
+    "source_url": "https://www.latrobe.edu.au/courses/bachelor-of-podiatry-honours",
+    "job_id": "7396da82-9088-44ea-b590-d2a61c4ebbdd",
+    "text_sha256": "f2f2839a9544729bb5874fc9fc3d18f6a774e39e5f507b282fda60d9970e529f"
+  },
+  {
+    "provider": "4f86e09a-557c-4544-a0a3-3eb5dc8468a9",
+    "file": "la-trobe-2.txt.gz",
+    "course_id": "0406c0c9-8848-425d-bebf-52eef8bedfe9",
+    "course_code": "084537E",
+    "canonical_title": "Bachelor of Commerce/Bachelor of Arts",
+    "evidence_id": "bd99f86e-caf8-4829-9240-b2c5fd810bb1",
+    "source_sha256": "f90a714b90902b97e97910bfbff444ea6fff0caf7b6f969315786572ccced4c8",
+    "source_url": "https://www.latrobe.edu.au/courses/bachelor-of-commerce-bachelor-of-arts",
+    "job_id": "11ef1346-08b9-4103-abab-ff9a85a406bd",
+    "text_sha256": "5f7d5aecfd0f086d66909dd6fca882d9d1697c8b629e95f0e447ab5be735aa90"
+  },
+  {
+    "provider": "4f86e09a-557c-4544-a0a3-3eb5dc8468a9",
+    "file": "la-trobe-3.txt.gz",
+    "course_id": "04bb220f-1bb4-43a6-85ca-05d23bca586d",
+    "course_code": "106770K",
+    "canonical_title": "Graduate Diploma in Logistics and Supply Chain Management",
+    "evidence_id": "1bf9e8bb-75b8-40cf-a39d-eefee60019d8",
+    "source_sha256": "4f57257270debd05721c8a33e4dada5fa1b23e568bdfa9db83a6a10027371e71",
+    "source_url": "https://www.latrobe.edu.au/courses/graduate-diploma-in-logistics-and-supply-chain-management",
+    "job_id": "11ef1346-08b9-4103-abab-ff9a85a406bd",
+    "text_sha256": "fb8a0f3be6cd4ef5449ed38ecbcd1a4edc21387a08a4ba6730a93aeb411dfcbc"
+  },
+  {
+    "provider": "de6d32b0-f91b-4dd0-a3da-a542f1aba5f2",
+    "file": "melbourne-1.txt.gz",
+    "course_id": "3656bbea-3453-4abf-8e7a-023d474dc039",
+    "course_code": "098317B",
+    "canonical_title": "Master of Ecosystem Management and Conservation",
+    "evidence_id": "38369497-4558-4ca7-9762-8a8bf0a46fa5",
+    "source_sha256": "0a4060e549a2aed1653a087c0bbdd4c777bb5dd764654b3b3a59726d37b95ae8",
+    "source_url": "https://study.unimelb.edu.au/find/courses/graduate/master-of-ecosystem-management-and-conservation/entry-requirements",
+    "job_id": "01d69de9-0a9d-4480-92c6-06cef4a837b0",
+    "text_sha256": "9528266e96daeb3d35160af9201bfa7ad5447005f31d5078574e2fa8b4dec683"
+  },
+  {
+    "provider": "de6d32b0-f91b-4dd0-a3da-a542f1aba5f2",
+    "file": "melbourne-2.txt.gz",
+    "course_id": "73b24bef-026f-4e67-8acf-74616e633380",
+    "course_code": "061951C",
+    "canonical_title": "Master of Philosophy - Engineering and IT",
+    "evidence_id": "11e635b3-131a-403a-a660-76e338d1f91f",
+    "source_sha256": "56cac3a5e27fc7baaafec5c4badb1918c9e9cab9e4fcc9c2bc4fca0e5296a140",
+    "source_url": "https://study.unimelb.edu.au/find/courses/graduate/master-of-philosophy-engineering-and-it",
+    "job_id": "01d69de9-0a9d-4480-92c6-06cef4a837b0",
+    "text_sha256": "cf3f3da13e8b499e1adf40f0c43f2b63e616907677da6b0f4043be3f129e4989"
+  },
+  {
+    "provider": "de6d32b0-f91b-4dd0-a3da-a542f1aba5f2",
+    "file": "melbourne-3.txt.gz",
+    "course_id": "b6a98c3a-7a5d-4b9a-ae62-3155e9e64d1b",
+    "course_code": "121351D",
+    "canonical_title": "Master of Philosophy - Medicine, Dentistry and Health Sciences",
+    "evidence_id": "096139e9-f635-4052-b9a9-e63eff9c21b2",
+    "source_sha256": "fe0befbbb22a1016288b0e964d5cbc2ff361617fad9b736da9078ab9c845887e",
+    "source_url": "https://study.unimelb.edu.au/find/courses/graduate/master-of-philosophy-medicine-dentistry-and-health-sciences/entry-requirements/",
+    "job_id": "41d0b8b4-ef28-4206-aee5-ba76ebbd3f2b",
+    "text_sha256": "45a7201a197176bf0ac1ceda121749d2efeddda0e2ff4bb8dfaf334c3d2454d2"
+  }
+]
