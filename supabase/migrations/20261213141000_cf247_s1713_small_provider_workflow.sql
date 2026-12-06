@@ -489,7 +489,7 @@ begin
  select distinct p_run,e.id,e.content_hash,k.route,intended from pipeline.small_provider_work_items w join pipeline.evidence_artifacts e on e.id=w.evidence_id
     and e.content_hash=w.sha256 and e.source_url=coalesce(w.captured_url,w.url) and e.storage_path is not null
  cross join lateral (select case when w.mime_type ilike '%pdf%' then 'pdf_tables' else 'page_text_v1' end route
-   union all select 'calendar_v1' where w.class_key='intake_calendar' and w.mime_type ilike '%html%') k
+   union all select 'calendar_v1' where w.class_key='intake_calendar' and (w.mime_type ilike '%html%' or w.mime_type ilike '%markdown%' or w.mime_type='text/plain')) k
  where w.run_id=p_run and w.provider_id=r.provider_id and security.provider_page_host_v1(r.provider_id,e.source_url)='own'
    and pipeline.evidence_provider_v1(e.entity_id,e.metadata,e.id)=r.provider_id on conflict do nothing;
 
@@ -749,6 +749,15 @@ begin
  return total;
 end $fn$;
 revoke all on function security.small_provider_fee_apply_v1(uuid) from public,anon,authenticated,service_role;
+-- The approved calendar may print a US-style date which calendar_v1 does not
+-- parse. Match the complete printed date in the exact quote on signed page text.
+create function security.small_provider_printed_date_v1(p_quote text,p_day date) returns boolean
+language sql immutable strict set search_path='' as $fn$
+ select exists(select from unnest(array[p_day::text,to_char(p_day,'FMDD FMMonth YYYY'),to_char(p_day,'FMDD Mon YYYY'),
+   to_char(p_day,'FMMonth FMDD, YYYY'),to_char(p_day,'FMMonth FMDD YYYY'),to_char(p_day,'Mon FMDD, YYYY')]) fmt
+   where lower(p_quote) ~ ('(^|[^[:alnum:]])'||lower(fmt)||'([^[:alnum:]]|$)'));
+$fn$;
+revoke all on function security.small_provider_printed_date_v1(text,date) from public,anon,authenticated,service_role;
 create function security.small_provider_intakes_v1(p_run uuid) returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare u pipeline.university_runs; courses uuid[]; owned uuid[]; proof jsonb; old_rows jsonb; checks jsonb; result jsonb; changed record; ev bigint;
  verified int:=0; year_expected int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
@@ -777,11 +786,22 @@ begin
   join pipeline.evidence_artifacts e on e.id=w.evidence_id and e.content_hash=w.sha256 and e.source_url=a.calendar_url and e.storage_path is not null
   join pipeline.provider_policy_proposals pp on pp.id=a.proposal_id and pp.provider_id=u.provider_id and pp.status='approved'
     and pp.evidence_id=e.id and pp.content_hash=e.content_hash and pp.url=e.source_url
-  join pipeline.small_provider_reads rd on rd.run_id=p_run and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='calendar_v1'
+  join pipeline.small_provider_reads rd on rd.run_id=p_run and rd.evidence_id=e.id and rd.sha256=e.content_hash and rd.state='done' and rd.route='page_text_v1'
   join pipeline.reader_job_item_results raw on raw.job_id=rd.job_id and raw.evidence_id=e.id and raw.evidence_sha256=e.content_hash and raw.route=rd.route and raw.reader_build=rd.build
+  join catalogue.course_intakes ci on ci.id=a.intake_id and ci.course_id=a.course_id
   where a.rule='calendar-v3-nearest-start' and a.provider_id=u.provider_id and a.new_start is not null and extract(year from a.new_start)=year_expected
    and coalesce(btrim(a.page_quote),'')<>'' and coalesce(btrim(a.start_quote),'')<>'' and security.provider_page_host_v1(u.provider_id,e.source_url)='own'
-   and exists(select from jsonb_array_elements(raw.output->'rows') z where z->>'date'=a.new_start::text and coalesce(btrim(z->>'quote'),'')<>'')
+   and a.page_quote !~* '^adapter pattern:'
+   and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),regexp_replace(a.start_quote,'[[:space:]]+',' ','g'))>0
+   and a.start_quote !~* '\m(exams?|census|recommences?|holidays?|deadline|withdrawal)\M'
+   and ((a.start_quote ~* '\m(starts?|commences?|begins?|week 1)\M' and security.small_provider_printed_date_v1(a.start_quote,a.new_start))
+    or exists(select from pipeline.small_provider_reads cr join pipeline.reader_job_item_results calendar on calendar.job_id=cr.job_id and calendar.route=cr.route
+       and calendar.reader_build=cr.build and calendar.evidence_id=e.id and calendar.evidence_sha256=e.content_hash
+       cross join lateral jsonb_array_elements(calendar.output->'rows') z where cr.run_id=p_run and cr.evidence_id=e.id and cr.sha256=e.content_hash
+       and cr.route='calendar_v1' and cr.state='done' and cr.build=rd.build and z->>'date'=a.new_start::text and btrim(z->>'quote')=btrim(a.start_quote)))
+   and (ci.application_deadline is not null or a.new_deadline is null or
+      (a.deadline_quote ~* '(applications? (close|deadline)|apply by)' and security.small_provider_printed_date_v1(a.deadline_quote,a.new_deadline)
+       and strpos(regexp_replace(raw.output->>'text','[[:space:]]+',' ','g'),regexp_replace(a.deadline_quote,'[[:space:]]+',' ','g'))>0))
   order by a.intake_id
  ), safe_courses as (
    select course_id from planned group by course_id having bool_and(exists(select from exact x where x.intake_id=planned.intake_id))
@@ -801,7 +821,7 @@ begin
      then raise sqlstate 'P1713' using message='PLANNER_WRITE_OUTSIDE_SIGNED_CALENDAR_BATCH'; end if;
      insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','pilot_write_v1',changed.id::text,jsonb_build_object(
        'contract','pilot_write_v1','by','provider.small','lane','BUILD','batch',p_run,'field','intake','table','catalogue.course_intakes','row_id',changed.id,'course_id',changed.course_id,
-       'provider_id',u.provider_id,'source_id',changed.source_id,'write','update','reason','Rule B approved calendar and exact course month wording, confirmed by the signed calendar reader',
+       'provider_id',u.provider_id,'source_id',changed.source_id,'write','update','reason','Rule B approved calendar date and course month wording confirmed against the signed source',
        'quote',changed.matched->'start_quote','course_quote',changed.matched->'page_quote','evidence',jsonb_build_object('id',changed.matched->'calendar_evidence_id',
        'url',changed.matched->'calendar_url','sha256',changed.matched->'sha256','storage_path',changed.matched->'storage_path'),
        'before',changed.before_row,'after',changed.after_row,'reversible',true)) returning id into ev;
