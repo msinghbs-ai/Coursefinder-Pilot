@@ -123,7 +123,7 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
   }
   let cap: Capture;
-  if (b.provider_small) {
+  if (b.provider_small || b.action === "mapping_document") {
     try {
       const doc = await readProviderDocument(url, hosts, Number(b.document_max_bytes), DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
       cap = { ...doc, markdown: "", via: "direct", credits: 0 };
@@ -261,6 +261,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (!ok) return j({ error: "UNAUTHORISED", workerVersion: VERSION }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
       if (b.action === "page") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1614
+      if (b.action === "mapping_document") { const out = await capturePage(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }
       if (b.action === "map") { const out = await mapSite(c, b); return j({ ...out, workerVersion: VERSION }, out.ok ? 200 : 422) }  // s1654
       if (b.action === "provider_health") {
         const { data, error } = await c.rpc("svc_small_provider_runtime_v1", { p_version: VERSION, p_ticket: b.ticket });
