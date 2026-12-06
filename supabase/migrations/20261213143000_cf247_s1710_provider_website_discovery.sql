@@ -773,3 +773,31 @@ from pipeline.workflow_templates where template_key='university.standard' and ve
 insert into pipeline.workflow_stages(template_key,version,seq,stage_kind,config,toolset_key,is_on,max_age,engine_kind)
  select template_key,2,seq+1,stage_kind,config,toolset_key,is_on,max_age,engine_kind from pipeline.workflow_stages where template_key='university.standard' and version=1;
 insert into pipeline.workflow_stages(template_key,version,seq,stage_kind,engine_kind) values('university.standard',2,1,'plan','website_discover');
+
+insert into pipeline.release_records(release,migration_version,functions)
+select 's1710','20261213143000',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure))) from unnest(array[
+ 'public.svc_website_check_capture_v1(uuid,text,text,integer,jsonb)',
+ 'public.svc_website_check_context_v1(uuid[])',
+ 'public.svc_website_check_spend_v1(uuid,boolean)',
+ 'public.svc_website_register_host_v1(uuid,uuid,uuid,text,text,text)',
+ 'public.svc_website_registry_complete_v1(uuid,uuid)',
+ 'public.svc_website_registry_evidence_v1(uuid,uuid,text,text,text,integer,jsonb)',
+ 'public.svc_website_registry_input_v1(uuid,uuid)',
+ 'public.svc_website_search_claim_v1(uuid,uuid,boolean)',
+ 'public.svc_website_search_record_v1(uuid,uuid,text,integer,jsonb,text)',
+ 'security.ondemand_crawl_start_v1(uuid,text,text)',
+ 'security.provider_crawl_root_v1(uuid)',
+ 'security.website_accept_v1(uuid)',
+ 'security.website_baseline_rule_v1()',
+ 'security.website_course_signals_v1(uuid)',
+ 'security.website_directory_proposal_v1(uuid,text)',
+ 'security.website_discover_stage_v1(uuid,text,jsonb)',
+ 'security.website_discovery_stop_v1(uuid,uuid,text,boolean)',
+ 'security.website_exception_digest_v1()',
+ 'security.website_precision_tick_v1()',
+ 'security.website_queue_checks_v1(uuid)',
+ 'security.website_register_files_v1(uuid)',
+ 'security.website_rule_adopt_precision_v1(date)',
+ 'security.website_search_tick_v1(uuid)',
+ 'security.website_signal_decision_v1(uuid,jsonb,numeric)'
+]) f;
