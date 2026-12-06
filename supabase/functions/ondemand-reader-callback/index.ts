@@ -66,6 +66,26 @@ Deno.serve(async (req) => {
       const { data: ok } = await c.rpc("svc_pilot_consume_nonce", { p_function: "ondemand-reader-callback", p_nonce: nonce });
       if (!ok) return j({ error: "UNAUTHORISED" }, 401);
       const b = JSON.parse(new TextDecoder().decode(raw) || "{}");
+      if (b.action === "engine_pilot_plan") {
+        const id = String(b.id || ""), slot = "engine-pilot";
+        const key = Deno.env.get("READER_BURST_SIGNING_KEY"), base = Deno.env.get("READER_BURST_URL");
+        if (!key || !base || !/^[0-9a-f-]{36}$/.test(id)) return j({ error: "PILOT_GATEWAY_UNAVAILABLE" }, 503);
+        const path = "/engine-pilot", ts = String(Math.floor(Date.now() / 1000));
+        const body = JSON.stringify({ id, cap_usd: b.cap_usd, context: b.context, prompt: b.prompt });
+        const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body)));
+        const sig = await hmac(key, ["POST", path, id, ts, slot, hash].join("\n"));
+        let answer: any;
+        try {
+          const upstream = await fetch(base.replace(/\/$/, "") + path, { method: "POST", body,
+            headers: { "content-type": "application/json", "x-ss-request-id": id, "x-ss-ts": ts, "x-ss-slot": slot, "x-ss-body-sha256": hash, "x-ss-signature": sig },
+            signal: AbortSignal.timeout(110000) });
+          answer = await upstream.json().catch(() => ({ error: "PILOT_RESPONSE_UNKNOWN" }));
+          if (!upstream.ok && !answer?.error) answer = { error: "PILOT_HTTP_ERROR" };
+        } catch { answer = { error: "PILOT_BILL_UNKNOWN" }; }
+        const result = await c.rpc("svc_engine_pilot_answer_v1", { p_request: id, p_answer: answer });
+        if (result.error) return dbFail("PILOT_RECORD", id, result.error);
+        return j({ ok: true, workerVersion: VERSION });
+      }
       if (b.action === "restart") {
         // s1580 (DR-1, C36): a forced restart of a running job's slot, signed like a status read; the job resumes from its checkpoint
         const base = Deno.env.get("READER_BURST_URL") || "", key = Deno.env.get("READER_BURST_SIGNING_KEY") || "";

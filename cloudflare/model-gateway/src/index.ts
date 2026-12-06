@@ -6,6 +6,8 @@
 //   - provider: data_collection "deny", zdr true, require_parameters true (ISM-2103, s811); temperature 0;
 //   - a daily spend cap (DAILY_CAP_USD, US$5): the day's cost is kept in a Durable Object; a call that would start over the cap is refused.
 // Errors carry fixed codes only.
+import { pilotPlan } from "./engine-pilot.ts"
+
 export interface Env {
   OPENROUTER_API_KEY: string
   MODEL: string
@@ -40,10 +42,29 @@ export async function allowed(body: any, env: Pick<Env, "MODEL" | "PROMPT_SHA256
 export class SpendLedger {
   constructor(private ctx: DurableObjectState) {
     ctx.storage.sql.exec("create table if not exists spend (day text primary key, usd real not null, calls integer not null)")
+    ctx.storage.sql.exec("create table if not exists pilot_reservations (id text primary key, day text not null, usd real not null, settled integer not null default 0)")
   }
   async fetch(req: Request): Promise<Response> {
     const u = new URL(req.url), d = day()
     const row = () => this.ctx.storage.sql.exec("select usd, calls from spend where day = ?", d).toArray()[0] as any
+    if (u.pathname === "/pilot-reserve" || u.pathname === "/pilot-settle") {
+      const op = await req.json() as { id: string; usd: number; daily?: number }
+      if (req.method !== "POST" || !/^[0-9a-f-]{36}$/.test(op.id) || !Number.isFinite(op.usd) || op.usd < 0) return j({ error: "INVALID" }, 400)
+      return this.ctx.storage.transactionSync(() => {
+        const sql = this.ctx.storage.sql
+        const existing = sql.exec("select day,usd,settled from pilot_reservations where id=?", op.id).toArray()[0] as any
+        if (u.pathname === "/pilot-reserve") {
+          if (existing || !Number.isFinite(op.daily) || Number(row()?.usd || 0) + op.usd > Number(op.daily)) return j({ error: "REFUSED" }, 409)
+          sql.exec("insert into pilot_reservations(id,day,usd) values(?,?,?)", op.id, d, op.usd)
+          sql.exec("insert into spend(day,usd,calls) values(?,?,1) on conflict(day) do update set usd=usd+excluded.usd,calls=calls+1", d, op.usd)
+        } else {
+          if (!existing || existing.settled) return j({ error: "REFUSED" }, 409)
+          sql.exec("update spend set usd=usd+? where day=?", op.usd - Number(existing.usd), existing.day)
+          sql.exec("update pilot_reservations set settled=1,usd=? where id=?", op.usd, op.id)
+        }
+        return j({ ok: true })
+      })
+    }
     if (u.pathname === "/add") {
       const usd = Math.max(0, Number(u.searchParams.get("usd")) || 0)
       this.ctx.storage.sql.exec("insert into spend (day, usd, calls) values (?, ?, 1) on conflict (day) do update set usd = usd + excluded.usd, calls = calls + 1", d, usd)
@@ -57,6 +78,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const u = new URL(req.url)
     const ledger = env.SPEND.get(env.SPEND.idFromName("daily"))
+    if (req.method === "POST" && u.pathname === "/v1/engine-pilot") return pilotPlan(await req.json().catch(() => null), env, ledger)
     if (req.method === "GET" && u.pathname === "/v1/spend") return ledger.fetch("https://ledger/get")
     if (req.method !== "POST" || u.pathname !== "/v1/chat") return j({ error: "NOT_FOUND" }, 404)
     if (!env.OPENROUTER_API_KEY) return j({ error: "NOT_CONFIGURED" }, 503)
