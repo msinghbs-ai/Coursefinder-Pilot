@@ -581,4 +581,32 @@ begin
     raise exception 'DEVC: the attributed over-budget first cycle did not roll back exactly once: %',outcome;
   end if;
 end $proof$;
+
+do $first_tick$
+declare
+  call record;
+  received jsonb;
+  attempts_before integer;
+begin
+  select target.call_sql,target.call_md5 into strict call from pipeline.rollup_targets target
+    where target.target_code='mapping-autoswitch' and target.enabled;
+  if md5(call.call_sql) is distinct from call.call_md5 then
+    raise exception 'DEVC: the dispatcher target did not retain its call integrity'; end if;
+  execute call.call_sql into received;
+  if received->'off' is distinct from 'true'::jsonb then
+    raise exception 'DEVC: bootstrap switch did not prevent scheduled activation'; end if;
+  update pipeline.platform_toolset_settings set value='1'::jsonb
+    where toolset_key='pipeline' and key in ('autoswitch.on','autoswitch.batch_size');
+  select count(*) into attempts_before from pipeline.mapping_autoswitch_attempts;
+  execute call.call_sql into received;
+  if not received ?& array['switched_on','refused','rolled_back']
+    or not exists(select from pipeline.mapping_autoswitch_clock where singleton and next_at=now()+interval '15 minutes')
+    or (select count(*) from pipeline.mapping_autoswitch_attempts)>attempts_before+1 then
+    raise exception 'DEVC: the first registered tick did not report a bounded activation pass: %',received;
+  end if;
+  execute call.call_sql into received;
+  if received->'not_due' is distinct from 'true'::jsonb then
+    raise exception 'DEVC: the same 15-minute slot was executed twice'; end if;
+end $first_tick$;
+
 do $done$ begin raise exception 'CF-DBTEST-PASSED DEVC autoswitch (real D56 gate, separate qualification, actor, strict five per cent and verified rollback)'; end $done$;
