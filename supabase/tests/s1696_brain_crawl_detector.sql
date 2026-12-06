@@ -33,9 +33,11 @@ begin
   end if;
   perform security.brain_crawl_ingest_v1(1);
   select count(*) into gap_count from pipeline.gap_register g join pipeline.brain_gap_progress p on p.gap_id=g.id
+  join pipeline.enrichment_flags f on f.id=p.flag_id
   where g.gap_kind='d68_roadblock' and g.scope_key=provider::text and g.module='crawl' and g.source_key='crawl:'||crawl
     and g.evidence= jsonb_build_object('class_key','challenge_page','crawl_id',crawl,'finished_at',now()-interval '1 hour')
-    and p.flag_id is null and (p.class_key,p.state)=('challenge_page','queued');
+    and (f.source,f.kind,f.entity,f.entity_key)=('brain-detector','soft','ondemand_crawl',crawl::text)
+    and (p.class_key,p.state)=('challenge_page','queued');
   if gap_count<>1 then raise exception 's1696: wrong scope, evidence exposure or duplicate progress'; end if;
 
   begin

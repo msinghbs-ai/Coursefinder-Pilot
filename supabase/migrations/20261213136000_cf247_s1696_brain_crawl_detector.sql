@@ -1,5 +1,5 @@
 -- CF-247 s1696, D68. Open typed roadblocks from completed on-demand crawl refusals.
--- Replaces: security.engine_gap_open_v1, security.engine_pilot_start_v1, security.brain_tick_v1, security.brain_admin_read_v1.
+-- Replaces: security.engine_gap_open_v1, security.engine_pilot_start_v1, security.brain_tick_v1.
 -- Retires: nothing.
 
 create function security.brain_crawl_class_v1(p_state text,p_refused text) returns text
@@ -16,10 +16,6 @@ language sql immutable set search_path='' as $fn$
   end
 $fn$;
 revoke all on function security.brain_crawl_class_v1(text,text) from public,anon,authenticated,service_role;
-
-alter table pipeline.brain_gap_progress alter column flag_id drop not null;
-alter table pipeline.brain_gap_progress add constraint brain_stall_requires_flag
-  check (class_key<>'stall' or flag_id is not null);
 
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
 values ('pipeline','brain.crawl_lookback_hours','Crawl refusal lookback','Hours of completed on-demand crawls eligible for D68 intake.',
@@ -57,6 +53,7 @@ declare
   recent_since timestamptz := now()-make_interval(hours=>security.pipeline_num_v1('brain.crawl_lookback_hours',24)::integer);
   work record;
   gap bigint;
+  detector_flag bigint;
   opened integer := 0;
 begin
   if p_limit is null or p_limit<1 then return 0; end if;
@@ -81,8 +78,18 @@ begin
     gap:=security.engine_gap_open_v1('d68_roadblock','university',work.provider_id::text,work.provider_id,'crawl',
       jsonb_build_object('class_key',work.class_key,'crawl_id',work.id,'finished_at',work.finished_at),
       'brain-detector',work.source_key);
-    insert into pipeline.brain_gap_progress(gap_id,class_key,version)
-    values (gap,work.class_key,work.version)
+    insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
+    values ('ondemand_crawl',work.id::text,work.provider_id,'crawl',work.class_key,'Typed on-demand crawl refusal',
+      'brain-detector','soft',jsonb_build_object('crawl_id',work.id,'gap_id',gap))
+    on conflict(entity,entity_key,field,reason_code) do nothing
+    returning id into detector_flag;
+    if detector_flag is null then
+      select id into strict detector_flag from pipeline.enrichment_flags
+      where (entity,entity_key,field,reason_code)=('ondemand_crawl',work.id::text,'crawl',work.class_key);
+    end if;
+
+    insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version)
+    values (gap,detector_flag,work.class_key,work.version)
     on conflict(gap_id) do nothing;
     if found then opened:=opened+1; end if;
   end loop;
@@ -101,20 +108,10 @@ begin
   execute replace(definition,anchor,anchor||$new$
   opened_count := opened_count + security.brain_crawl_ingest_v1(batch_size - opened_count);$new$);
 
-  definition := pg_get_functiondef('security.brain_admin_read_v1(text)'::regprocedure);
-  anchor := $old$select p.*,g.scope_kind,g.scope_key,g.provider_id,g.module,f.reason_code
-        from pipeline.brain_gap_progress p join pipeline.gap_register g on g.id=p.gap_id
-        join pipeline.enrichment_flags f on f.id=p.flag_id$old$;
-  if md5(definition)<>'8a22f43d89ddc9884d1fbbd2d3548d47' or strpos(definition,anchor)=0
-    then raise exception 's1696: brain Admin read baseline changed'; end if;
-  execute replace(definition,anchor,$new$select p.*,g.scope_kind,g.scope_key,g.provider_id,g.module,
-          coalesce(f.reason_code,g.evidence->>'class_key') as reason_code
-        from pipeline.brain_gap_progress p join pipeline.gap_register g on g.id=p.gap_id
-        left join pipeline.enrichment_flags f on f.id=p.flag_id$new$);
 end $patch$;
 
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1696','20261213136000',jsonb_object_agg(signature,md5(pg_get_functiondef(signature::regprocedure)))
 from unnest(array['security.brain_crawl_class_v1(text,text)','security.brain_crawl_ingest_v1(integer)',
   'security.engine_gap_open_v1(text,text,text,uuid,text,jsonb,text,text)','security.engine_pilot_start_v1()',
-  'security.brain_tick_v1()','security.brain_admin_read_v1(text)']) as function_signatures(signature);
+  'security.brain_tick_v1()']) as function_signatures(signature);
