@@ -1,3 +1,4 @@
+import { readRorAffiliation, readWikidataWebsite } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";
 import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts";
@@ -611,6 +612,51 @@ async function handle(req: Request): Promise<Response> {
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = String(body.mode || "");
+    if (mode === "website_registry") {
+      const attempt = String(body.attempt || "");
+      const provider = await rpc("svc_website_registry_input_v1", { p_attempt: attempt });
+      if (!provider) return j({ ok: false, reason: "No collecting discovery attempt" }, 409);
+      const read = async (url: string) => {
+        const response = await fetch(url, { redirect: "error", headers: { accept: "application/json", "user-agent": UA }, signal: AbortSignal.timeout(provider.timeout_ms) });
+        if (!response.ok || !response.body) throw Error("Registry HTTP " + response.status);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8", { fatal: true });
+        const chunks: string[] = [];
+        let size = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > provider.max_bytes) throw Error("Website registry response exceeds the configured byte limit");
+            chunks.push(decoder.decode(value, { stream: true }));
+          }
+          return chunks.join("") + decoder.decode();
+        } finally {
+          await reader.cancel().catch(() => undefined);
+        }
+      };
+      const store = async (authority: string, url: string, response: string, candidates: unknown[]) => {
+        const bytes = new TextEncoder().encode(response);
+        const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x => x.toString(16).padStart(2, "0")).join("");
+        const path = "layer2/website-discovery/" + provider.provider_id + "/" + sha + ".json";
+        const saved = await c.storage.from("evidence").upload(path, bytes, { contentType: "application/json", upsert: false });
+        if (saved.error && String(saved.error.statusCode) !== "409" && saved.error.message !== "The resource already exists") throw saved.error;
+        return await rpc("svc_website_registry_evidence_v1", { p_attempt: attempt, p_authority: authority, p_url: url,
+          p_sha: sha, p_bytes: bytes.length, p_candidates: candidates });
+      };
+      const ror = await readRorAffiliation(provider.name, provider.country, read);
+      const evidence = [await store("ror", ror.url, ror.response, ror.candidates)];
+      const candidate = ror.candidates[0];
+      for (const entity of new Set<string>(candidate?.wikidata || [])) {
+        const result = await readWikidataWebsite(entity, provider.country, { property: "P6782", value: candidate.identifier.split("/").at(-1) }, read);
+        for (const [index, record] of result.evidence.entries()) {
+          evidence.push(await store("wikidata", record.url, record.response, index === 0 ? result.candidates : []));
+        }
+      }
+      return j({ ok: true, attempt, evidence });
+    }
+
     const fc = await rpc("svc_coverage_firecrawl", {});
     let fcRemaining = fc?.budget_status?.allowed === false ? 0 : Math.max(0, Number(fc?.budget_status?.remaining_units ?? 0) - Number(fc?.budget_status?.stop_at_remaining_units ?? 0));
     const fcHeaders = { authorization: `Bearer ${fc?.secret}`, "content-type": "application/json" };

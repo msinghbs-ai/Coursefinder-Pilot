@@ -121,3 +121,55 @@ language sql stable set search_path='' as $fn$
    else jsonb_build_object('outcome','collect_more','reason','insufficient_evidence') end from preferred p;
 $fn$;
 revoke all on function security.website_signal_decision_v1(uuid,jsonb,numeric) from public,anon,authenticated,service_role;
+
+-- Preserve primary registry responses, including searches with no candidate. A retry snapshots the same bytes once.
+create table pipeline.website_registry_reads (
+ attempt_id uuid not null references pipeline.website_discovery_attempts(id),
+ authority text not null check(authority in ('ror','wikidata')), request_url text not null,
+ sha256 text not null check(sha256 ~ '^[0-9a-f]{64}$'), evidence_id uuid not null references pipeline.evidence_artifacts(id),
+ captured_at timestamptz not null default now(), primary key(attempt_id,request_url,sha256)
+);
+alter table pipeline.website_registry_reads enable row level security;
+revoke all on pipeline.website_registry_reads from public,anon,authenticated,service_role;
+
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
+ ('pipeline','website.registry_response_bytes','Maximum registry response size','Hold oversized website registry responses before retaining or parsing them.','number','4194304',1024,16777216,'bytes',9108,'Website discovery','coverage-sweep','D67 bounded official register evidence'),
+ ('pipeline','website.registry_timeout_ms','Registry request timeout','Time allowed for an official registry JSON request.','number','15000',1000,60000,'ms',9109,'Website discovery','coverage-sweep','D67 bounded official register evidence');
+create function public.svc_website_registry_input_v1(p_attempt uuid) returns jsonb language sql stable security definer set search_path='' as $fn$
+ select jsonb_build_object('provider_id',p.id,'name',p.canonical_name,'country',c.iso_alpha2,
+   'max_bytes',security.pipeline_num_v1('website.registry_response_bytes',4194304),'timeout_ms',security.pipeline_num_v1('website.registry_timeout_ms',15000))
+ from pipeline.website_discovery_attempts a join catalogue.providers p on p.id=a.provider_id
+ join ref.countries c on c.id=p.country_id where a.id=p_attempt and a.state='collecting' and nullif(btrim(p.website),'') is null;
+$fn$;
+revoke all on function public.svc_website_registry_input_v1(uuid) from public,anon,authenticated;
+grant execute on function public.svc_website_registry_input_v1(uuid) to service_role;
+
+create function public.svc_website_registry_evidence_v1(p_attempt uuid,p_authority text,p_url text,p_sha text,p_bytes int,p_candidates jsonb)
+returns uuid language plpgsql security definer set search_path='' as $fn$
+declare a pipeline.website_discovery_attempts; stored uuid; path text; candidate jsonb; host text;
+begin
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' for update;
+ if p_authority is null or p_url is null or not((p_authority='ror' and p_url ~ '^https://api[.]ror[.]org/v2/organizations[?]affiliation=')
+     or (p_authority='wikidata' and p_url ~ '^https://www[.]wikidata[.]org/wiki/Special:EntityData/Q[1-9][0-9]*[.]json$'))
+     or p_sha is null or p_sha !~ '^[0-9a-f]{64}$' or coalesce(p_bytes,0) not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304) or jsonb_typeof(p_candidates) is distinct from 'array' then
+   raise exception 'Invalid D67 registry capture'; end if;
+ path:='layer2/website-discovery/'||a.provider_id||'/'||p_sha||'.json';
+ if not exists(select from storage.objects o where o.bucket_id='evidence' and o.name=path and (o.metadata->>'size')::bigint=p_bytes) then
+   raise exception 'Registry response is not in the evidence store'; end if;
+ select evidence_id into stored from pipeline.website_registry_reads where attempt_id=p_attempt and request_url=p_url and sha256=p_sha;
+ if stored is null then
+   insert into pipeline.evidence_artifacts(evidence_type,entity_id,source_url,storage_path,content_hash,mime_type,captured_at,metadata)
+   values('source_snapshot',a.provider_id,p_url,path,p_sha,'application/json',now(),jsonb_build_object('kind','website_registry','authority',p_authority,'attempt',p_attempt)) returning id into stored;
+   insert into pipeline.website_registry_reads(attempt_id,authority,request_url,sha256,evidence_id) values(p_attempt,p_authority,p_url,p_sha,stored);
+ end if;
+ for candidate in select value from jsonb_array_elements(p_candidates) loop
+   if candidate->>'authority' is distinct from p_authority then raise exception 'Registry authority mismatch'; end if;
+   host:=lower(substring(candidate->>'url' from '^https://([A-Za-z0-9.-]+)(?:/|$)'));
+   if host is null then raise exception 'Invalid registry website'; end if;
+   insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+   values(p_attempt,regexp_replace(host,'^www[.]',''),'register_host',p_authority,stored,candidate) on conflict do nothing;
+ end loop;
+ return stored;
+end $fn$;
+revoke all on function public.svc_website_registry_evidence_v1(uuid,text,text,text,int,jsonb) from public,anon,authenticated;
+grant execute on function public.svc_website_registry_evidence_v1(uuid,text,text,text,int,jsonb) to service_role;

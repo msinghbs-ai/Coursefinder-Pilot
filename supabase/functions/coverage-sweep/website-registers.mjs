@@ -45,7 +45,7 @@ export async function readRorAffiliation(name, country, read) {
   const endpoint = new URL('https://api.ror.org/v2/organizations')
   endpoint.searchParams.set('affiliation', name)
   const response = await read(endpoint.href)
-  return { response, candidates: rorCandidates(JSON.parse(response), country) }
+  return { url: endpoint.href, response, candidates: rorCandidates(JSON.parse(response), country) }
 }
 
 export async function readWikidataWebsite(entityId, country, identity, read) {
