@@ -38,3 +38,25 @@ test('a replayed reservation or ambiguous bill cannot trigger a second call', as
   expect((await pilotPlan(input, env, ledger, unknown)).status).toBe(502)
   expect(charges).toEqual(['https://ledger/pilot-reserve'])
 })
+
+test('Task manager shows both estimates and sends an explicit reviewed decision in the local UI', async ({ page }) => {
+  const { mockAdmin } = await import('./support/admin-mock.mjs')
+  await mockAdmin(page)
+  const job = { id: 'pilot-job', kind: 'engine_pilot_approval', state: 'paused', title: 'Review pilot for fees', args: {} }
+  const plan = { need: 'mapping', steps: ['Reread the owned pages'], estimated_ai_usd: 0, estimated_firecrawl_usd: 0,
+    estimated_minutes: 15, expected_gain: 'Cover the intended course pages', evaluation_set: ['sample-1'], acceptance_criteria: { min_agreement: 0.95, min_coverage: 0.9 } }
+  let submitted
+  await page.route('https://example.supabase.co/rest/v1/rpc/admin_jobs', route => route.fulfill({ json: { jobs: [job], job, kinds: {} } }))
+  await page.route('https://example.supabase.co/rest/v1/rpc/admin_engine_pilot_review_v1', route => {
+    const body = route.request().postDataJSON()
+    if (body.p_decision) submitted = body
+    return route.fulfill({ json: body.p_decision ? { decision: body.p_decision } : { plan, gap: { module: 'fees', gap_kind: 'coverage', scope_key: 'example' }, sample_ids: ['sample-1'], plan_usd: 0 } })
+  })
+  await page.goto('/#scheduled-jobs?tab=tasks')
+  await page.getByText(job.title, { exact: true }).first().click()
+  await expect(page.getByText('Estimated Firecrawl cost')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve pilot' })).toBeDisabled()
+  await page.getByLabel('Decision reason').fill('Use the owned sample for this pilot')
+  await page.getByRole('button', { name: 'Approve pilot' }).click()
+  await expect.poll(() => submitted).toEqual({ p_job: job.id, p_decision: 'approved', p_adjusted: plan, p_reason: 'Use the owned sample for this pilot' })
+})
