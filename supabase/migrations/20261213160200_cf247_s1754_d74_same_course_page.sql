@@ -33,7 +33,7 @@ AS $function$
     select x.which,
            regexp_replace(regexp_replace(lower(split_part(split_part(x.u, '#', 1), '?', 1)), '^https?://(www[.])?', 'https://'), '/+$', '') path,
            coalesce((select string_agg(lower(q), '&' order by lower(q)) from unnest(string_to_array(split_part(split_part(x.u, '#', 1), '?', 2), '&')) q
-                      where q <> '' and (x.which = 'link' or lower(q) <> all ((select d from drops)))), '') query
+                      where q <> '' and (x.which = 'link' or lower(q) <> all (select x from drops, unnest(drops.d) x))), '') query
       from (values ('link', p_link), ('source', p_source)) x(which, u)
   )
   select p_link = p_source
