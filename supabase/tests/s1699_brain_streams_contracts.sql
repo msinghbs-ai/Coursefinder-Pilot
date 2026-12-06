@@ -126,4 +126,24 @@ begin
     raise exception 'Compared English qualification did not reach D56 on the original job: %',answer;
   end if;
 end $qualified_copy$;
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, exact D57 read-back and two actual P0 replays)'; end $done$;
+do $fresh_fields$
+declare
+  retry pipeline.workflow_requalifications;
+  answer jsonb;
+  current_job uuid;
+begin
+  select q.* into strict retry from pipeline.workflow_requalifications q
+  where q.result ? 'fresh_read_retry' and q.module in ('fees','intakes') and q.job_id is null
+  order by q.run_id limit 1;
+  answer:=security.workflow_advance_v1(retry.run_id);
+  select job_id into current_job from pipeline.workflow_requalifications where run_id=retry.run_id;
+  if answer#>>'{answer,status}' is distinct from 'wait' or current_job is null
+    or current_job::text=retry.result#>>'{fresh_read_retry,prior_job_id}'
+    or not exists(select from pipeline.reader_job_manifests m where m.job_id=current_job and m.route='fields_v1'
+      and m.reader_version='fields-v1-requal-'||retry.run_id
+      and m.mappings @> jsonb_build_array(jsonb_build_object('provider_id',retry.provider_id,
+        'mapping_version',retry.draft_version,'mapping_sha256',retry.mapping_sha256))) then
+    raise exception 'A held fields job did not get one exact fresh retry: %',answer;
+  end if;
+end $fresh_fields$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, exact D57 read-back and three actual P0 replays)'; end $done$;

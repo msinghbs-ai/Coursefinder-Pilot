@@ -299,6 +299,11 @@ begin
       return security.workflow_requalify_hold_v1(p_run,'READER_MANIFEST_UNPROVEN',jsonb_build_object('reason',sqlerrm));
     end;
     update pipeline.workflow_requalifications$a$);
+  if strpos(d,$a$answer:=public.svc_ondemand_submit_v1(work.provider_id,'fields_v1',sample,'module-qualification',draft.mapping,null,v_reason);$a$)=0
+    then raise exception 's1699: fields reader submission baseline changed'; end if;
+  d:=replace(d,$a$answer:=public.svc_ondemand_submit_v1(work.provider_id,'fields_v1',sample,'module-qualification',draft.mapping,null,v_reason);$a$,
+    $a$answer:=public.svc_ondemand_submit_v1(work.provider_id,'fields_v1',sample,'module-qualification',draft.mapping,null,v_reason,
+      'fields-v1-requal-'||p_run);$a$);
   execute d;
 end $typed$;
 
@@ -329,6 +334,28 @@ from pipeline.workflow_requalifications q
 where q.run_id=u.id and q.job_id is not null and q.finished_at is null and u.template_key='university.requalify'
   and u.state not in ('done','failed','refused') and u.next_at is null
   and u.report#>>'{held,reason}'='STAGE_ERROR: column reference "reason" is ambiguous';
+
+-- The standard reader deliberately reuses identical results. The passed qualification
+-- must instead point to fresh results from its own job, so retry just the proven reuse cases once.
+with reused as materialized (
+  select q.run_id,q.job_id from pipeline.workflow_requalifications q
+  join pipeline.university_runs u on u.id=q.run_id and u.state='refused' and u.template_key='university.requalify'
+  where q.result->>'hold'='PINNED_READER_EVIDENCE_INCOMPLETE' and q.module in ('fees','intakes')
+    and not q.result ? 'fresh_read_retry' and q.qualified_version is null
+    and exists(select from pipeline.reader_job_items i where i.job_id=q.job_id and i.outcome='reused' and i.status='ok')
+    and not exists(select from pipeline.workflow_requalifications other
+      where (other.provider_id,other.module)=(q.provider_id,q.module) and other.run_id<>q.run_id
+        and (other.finished_at is null or other.draft_version>q.draft_version))
+), restarted as (
+  update pipeline.workflow_requalifications q
+  set job_id=null,finished_at=null,
+    result=(q.result-'hold'-'hold_evidence')||jsonb_build_object(
+      'fresh_read_retry',jsonb_build_object('prior_job_id',reused.job_id,'reason',q.result->>'hold','at',now()))
+  from reused where q.run_id=reused.run_id returning q.run_id
+)
+update pipeline.university_runs u set state='mapping',ended_at=null,next_at=now(),lease_until=null,
+  report=(u.report-'held')||jsonb_build_object('fresh_read_retry',u.report->'held')
+from restarted where u.id=restarted.run_id;
 
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1699','20261213135250',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
