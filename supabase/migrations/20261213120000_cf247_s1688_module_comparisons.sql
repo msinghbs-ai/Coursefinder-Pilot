@@ -46,7 +46,7 @@ begin
     compared:=required||array['country_id','min_grade','min_value','grade_scale','min_entry_score','min_entry_score_basis','benchmark_band'];
   elsif kind='matrix_compare' then
     required:=array['country_code','qualification_name','curriculum_heading'];
-    compared:=required||array['matrix_kind','benchmark_band','course_id','level_label','min_grade','min_value','grade_scale','conditions','audience','edition','intake_year','routes','aer_level'];
+    compared:=required||array['matrix_kind','benchmark_band','course_id','course_label','level_label','min_grade','min_value','grade_scale','conditions','audience','edition','intake_year','routes','aer_level'];
     if (coalesce(e->>'min_grade',e->>'min_value') is null and coalesce(e->'routes','[]')='[]'::jsonb) or
        (coalesce(o->>'min_grade',o->>'min_value') is null and coalesce(o->'routes','[]')='[]'::jsonb) then return jsonb_build_object('verdict','missing_entry_threshold'); end if;
   elsif kind='component_compare' then
@@ -306,7 +306,13 @@ begin
       heading:=c.expected->>'curriculum_heading';
       if item->>'curriculum_heading' is distinct from heading and
          (item->>'qualification_name' is distinct from heading or not security.engine_entry_column_v1(item->>'quote',heading,item->>'min_grade')) then continue; end if;
-      choices:=choices||jsonb_build_array(item||jsonb_build_object('curriculum_heading',heading,'edition',coalesce(item->'edition',o#>'{result,edition}'),'intake_year',coalesce(item->'intake_year',o#>'{result,intake_year}')));
+      -- Mirror the existing svc_entry_matrix_record projection from reader cells into catalogue columns.
+      obs:=jsonb_build_object('matrix_kind',case when nullif(btrim(item->>'course_name'),'') is not null then 'course_minimum'
+          when item->>'grade_scale'='rank' then 'rank_band' when nullif(btrim(item->>'benchmark_band'),'') is not null then 'band_ladder' else 'provider_minimum' end,
+        'audience','international','course_label',nullif(btrim(item->>'course_name'),''),'level_label',nullif(btrim(item->>'study_level'),''),
+        'grade_scale',coalesce(nullif(item->>'grade_scale',''),'none'),'conditions',coalesce(item->'conditions','{}'),
+        'edition',o#>'{result,edition}','intake_year',o#>'{result,intake_year}','curriculum_heading',heading);
+      choices:=choices||jsonb_build_array(item||obs);
     end loop;
   elsif c.module='scholarships' then
     if route<>'page_text_v1' or lower(o->>'title') is distinct from lower(c.expected->>'award_name') then return null; end if;
@@ -567,7 +573,9 @@ begin
     where x0.status='active' and x0.country_code is not null and x0.qualification_name='GaoKao' and security.engine_entry_column_v1(x0.quote,x0.qualification_name,x0.min_grade) limit 1;
   n:=public.svc_entry_matrix_compare_case_v1(x.id);
   select * into strict c from pipeline.module_comparison_cases where id=n;
-  raw:=jsonb_build_object('proven',true,'result',jsonb_build_object('rows',jsonb_build_array(to_jsonb(x))));
+  raw:=jsonb_build_object('proven',true,'result',jsonb_build_object('edition',x.edition,'intake_year',x.intake_year,'rows',jsonb_build_array(jsonb_build_object(
+    'country_code',x.country_code,'qualification_name',x.qualification_name,'study_level',x.level_label,'course_name',x.course_label,
+    'min_grade',x.min_grade,'min_value',x.min_value,'grade_scale',x.grade_scale,'benchmark_band',x.benchmark_band,'quote',x.quote,'conditions',x.conditions))));
   obs:=security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1');
   if security.engine_module_comparison_v1('matrix_compare',c.expected,obs)->>'verdict' is distinct from 'agree' then raise exception 'Stored matrix column failed'; end if;
   raw:=jsonb_set(raw,'{result,rows,0,min_grade}','"neighbouring grade"');

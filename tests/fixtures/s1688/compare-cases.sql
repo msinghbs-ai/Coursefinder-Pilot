@@ -85,7 +85,9 @@ begin
     where x0.status='active' and x0.country_code is not null and x0.qualification_name='GaoKao' and security.engine_entry_column_v1(x0.quote,x0.qualification_name,x0.min_grade) limit 1;
   n:=public.svc_entry_matrix_compare_case_v1(x.id);
   select * into strict c from pipeline.module_comparison_cases where id=n;
-  raw:=jsonb_build_object('proven',true,'result',jsonb_build_object('rows',jsonb_build_array(to_jsonb(x))));
+  raw:=jsonb_build_object('proven',true,'result',jsonb_build_object('edition',x.edition,'intake_year',x.intake_year,'rows',jsonb_build_array(jsonb_build_object(
+    'country_code',x.country_code,'qualification_name',x.qualification_name,'study_level',x.level_label,'course_name',x.course_label,
+    'min_grade',x.min_grade,'min_value',x.min_value,'grade_scale',x.grade_scale,'benchmark_band',x.benchmark_band,'quote',x.quote,'conditions',x.conditions))));
   obs:=security.engine_module_observation_v1(c,'{}',raw,'entry_tables_v1');
   if security.engine_module_comparison_v1('matrix_compare',c.expected,obs)->>'verdict' is distinct from 'agree' then raise exception 'Stored matrix column failed'; end if;
   raw:=jsonb_set(raw,'{result,rows,0,min_grade}','"neighbouring grade"');
