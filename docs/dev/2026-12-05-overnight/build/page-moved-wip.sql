@@ -418,7 +418,12 @@ begin
   gap:=security.engine_gap_open_v1('d68_roadblock','university',item.provider_id::text,item.provider_id,'links',proof,'brain-detector',item.signature);
   if exists(select from pipeline.brain_gap_progress where gap_id=gap) then continue; end if;
   insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
-  values(case when item.course_id is null then 'provider' else 'course' end,coalesce(item.course_id,item.provider_id)::text,item.provider_id,'official_course_url','page_moved',case when item.held_evidence is null then 'Coverage link points to an older teaching edition' else 'D74 retained evidence needs an exact active official course link' end,'brain-detector','soft',proof) returning id into flag;
+  values(case when item.held_evidence is not null then 'evidence_artifact' else 'course' end,coalesce(item.held_evidence,item.course_id)::text,item.provider_id,'official_course_url','page_moved',case when item.held_evidence is null then 'Coverage link points to an older teaching edition' else 'D74 retained evidence needs an exact active official course link' end,'brain-detector','soft',proof)
+  on conflict(entity,entity_key,field,reason_code) do nothing returning id into flag;
+  if flag is null then
+   select id into strict flag from pipeline.enrichment_flags f where f.entity=case when item.held_evidence is not null then 'evidence_artifact' else 'course' end
+     and f.entity_key=coalesce(item.held_evidence,item.course_id)::text and f.field='official_course_url' and f.reason_code='page_moved';
+  end if;
   insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version)
   select gap,flag,'page_moved',version from pipeline.brain_playbooks where class_key='page_moved' and active;
   if not found then raise exception 'No active moved-page playbook'; end if;
