@@ -229,3 +229,81 @@ index 630ee1c5..713d3d58 100644
 -- 
 2.56.1
 
+From 7bed9254e819851f2fff25665b5a5ffc67f57d39 Mon Sep 17 00:00:00 2001
+From: Mandeep Singh <msingh.bs@gmail.com>
+Date: Sun, 6 Dec 2026 22:49:24 +1100
+Subject: [PATCH] Record the s1713 served-fee revision rehearsal before Pilot
+ publication
+
+---
+ docs/CURRENT-STATE.md                                      | 2 ++
+ docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md          | 2 ++
+ docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md           | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md     | 2 ++
+ project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md      | 2 ++
+ 6 files changed, 12 insertions(+)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index 9d540b40..3fc78034 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8529,3 +8529,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+ 
+ 6 December 2026, S3-BUILD, s1713 (Pilot #2030, COORD-282/286). The provider.small workflow ranks active Australian non-university providers, classifies retained policy pages, and processes fees, dated intakes, English and native entry through registered admission, D57 validation and provider/field publication batches. The pinned, fenced fallback has a one-use claim, cost ceiling and independently checked quotes. Startup requires both deployed runtime acknowledgements. Unpublished courses receive typed holds. Entry publication requires a registered matrix target and missing hosts await D67. The exact rollback 47644775605 passed at 504c5f43 (ef07c0bf). Behavioural rollback 47644644073 passed (e4892de4), and 20 local guards passed. Existing rollup capacity is used. No new cron job.
++
++6 December 2026, S3-BUILD, s1713 release addendum for Pilot #2030. Rollback 47645579266 (ce1ae9b7) verified a served fee through admission, D57, an acknowledged publisher revision and both v3 consumers. With unchanged snapshot hashes, the workflow requests a revision only after all receipts in the field pass their canonical checks and both consumers already show the values. It then runs the D57 validator again. Pilot f1550bda passed the exact SQL rehearsal 47645674971 (bb546de3). The earlier unpublished-course hold remains covered.
+diff --git a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+index f16a9bcd..8bfa7b26 100644
+--- a/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
++++ b/docs/platform/2026-12-06-D61-D62-ENGINE-DESIGN.md
+@@ -192,3 +192,5 @@ s1682 (Pilot #2005) records qualifying holds in `pipeline.rule_candidates`. The
+ 6 December 2026, S3-BUILD. Pilot #2025, s1714, from the COORD-285 stage-error detector. UQ College's standard run stopped on five HTTP addresses at fetch. The engine records each invalid-address refusal on the plan, retains the original address and continues to the next item. Unrelated errors keep their normal handling. Rollback on run 7698d644 recorded five typed refusals, preserved its four stored pages and advanced the workflow. Exact rehearsal 47638658183 (d295c4c9) and behavioural rehearsal 47638681167 (e8a54dc9) passed. The combined local run passed 26 tests. C35 record before the Pilot merge under C90. No new cron or vendor spend.
+ 
+ 6 December 2026, S3-BUILD, s1713 (Pilot #2030, COORD-282/286). The provider.small workflow ranks active Australian non-university providers, classifies retained policy pages, and processes fees, dated intakes, English and native entry through registered admission, D57 validation and provider/field publication batches. The pinned, fenced fallback has a one-use claim, cost ceiling and independently checked quotes. Startup requires both deployed runtime acknowledgements. Unpublished courses receive typed holds. Entry publication requires a registered matrix target and missing hosts await D67. The exact rollback 47644775605 passed at 504c5f43 (ef07c0bf). Behavioural rollback 47644644073 passed (e4892de4), and 20 local guards passed. Existing rollup capacity is used. No new cron job.
++
++6 December 2026, S3-BUILD, s1713 release addendum for Pilot #2030. Rollback 47645579266 (ce1ae9b7) verified a served fee through admission, D57, an acknowledged publisher revision and both v3 consumers. With unchanged snapshot hashes, the workflow requests a revision only after all receipts in the field pass their canonical checks and both consumers already show the values. It then runs the D57 validator again. Pilot f1550bda passed the exact SQL rehearsal 47645674971 (bb546de3). The earlier unpublished-course hold remains covered.
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 887bf995..21bd3ab9 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -1888,3 +1888,5 @@ Each row is owned by the lane named and none blocks another. S1-Build keeps this
+ 6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+ 
+ 6 December 2026, S3-BUILD, s1713 (Pilot #2030, COORD-282/286). The provider.small workflow ranks active Australian non-university providers, classifies retained policy pages, and processes fees, dated intakes, English and native entry through registered admission, D57 validation and provider/field publication batches. The pinned, fenced fallback has a one-use claim, cost ceiling and independently checked quotes. Startup requires both deployed runtime acknowledgements. Unpublished courses receive typed holds. Entry publication requires a registered matrix target and missing hosts await D67. The exact rollback 47644775605 passed at 504c5f43 (ef07c0bf). Behavioural rollback 47644644073 passed (e4892de4), and 20 local guards passed. Existing rollup capacity is used. No new cron job.
++
++6 December 2026, S3-BUILD, s1713 release addendum for Pilot #2030. Rollback 47645579266 (ce1ae9b7) verified a served fee through admission, D57, an acknowledged publisher revision and both v3 consumers. With unchanged snapshot hashes, the workflow requests a revision only after all receipts in the field pass their canonical checks and both consumers already show the values. It then runs the D57 validator again. Pilot f1550bda passed the exact SQL rehearsal 47645674971 (bb546de3). The earlier unpublished-course hold remains covered.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 713d3d58..f61e140d 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2713,3 +2713,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+ 
+ 6 December 2026, S3-BUILD, s1713 (Pilot #2030, COORD-282/286). The provider.small workflow ranks active Australian non-university providers, classifies retained policy pages, and processes fees, dated intakes, English and native entry through registered admission, D57 validation and provider/field publication batches. The pinned, fenced fallback has a one-use claim, cost ceiling and independently checked quotes. Startup requires both deployed runtime acknowledgements. Unpublished courses receive typed holds. Entry publication requires a registered matrix target and missing hosts await D67. The exact rollback 47644775605 passed at 504c5f43 (ef07c0bf). Behavioural rollback 47644644073 passed (e4892de4), and 20 local guards passed. Existing rollup capacity is used. No new cron job.
++
++6 December 2026, S3-BUILD, s1713 release addendum for Pilot #2030. Rollback 47645579266 (ce1ae9b7) verified a served fee through admission, D57, an acknowledged publisher revision and both v3 consumers. With unchanged snapshot hashes, the workflow requests a revision only after all receipts in the field pass their canonical checks and both consumers already show the values. It then runs the D57 validator again. Pilot f1550bda passed the exact SQL rehearsal 47645674971 (bb546de3). The earlier unpublished-course hold remains covered.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 571c6cb9..34ef0133 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2713,3 +2713,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ S3-UI next steps: obtain the expanded Overview and Onboarding contracts and the governed Exception decision, Playbook switch and Digest delivery controls. Confirm the purpose-built C6 catalogue read before carrying over the existing catalogue. Verify the new Worker with a signed Platform Admin after Cloudflare setup.
+ 
+ 6 December 2026, S3-BUILD, s1713 (Pilot #2030, COORD-282/286). The provider.small workflow ranks active Australian non-university providers, classifies retained policy pages, and processes fees, dated intakes, English and native entry through registered admission, D57 validation and provider/field publication batches. The pinned, fenced fallback has a one-use claim, cost ceiling and independently checked quotes. Startup requires both deployed runtime acknowledgements. Unpublished courses receive typed holds. Entry publication requires a registered matrix target and missing hosts await D67. The exact rollback 47644775605 passed at 504c5f43 (ef07c0bf). Behavioural rollback 47644644073 passed (e4892de4), and 20 local guards passed. Existing rollup capacity is used. No new cron job.
++
++6 December 2026, S3-BUILD, s1713 release addendum for Pilot #2030. Rollback 47645579266 (ce1ae9b7) verified a served fee through admission, D57, an acknowledged publisher revision and both v3 consumers. With unchanged snapshot hashes, the workflow requests a revision only after all receipts in the field pass their canonical checks and both consumers already show the values. It then runs the D57 validator again. Pilot f1550bda passed the exact SQL rehearsal 47645674971 (bb546de3). The earlier unpublished-course hold remains covered.
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 713d3d58..f61e140d 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2713,3 +2713,5 @@ The release migration passed rolled-back rehearsal 47599155014 (MD5 prefix `4023
+ 6 December 2026, S3-UI. s1720, amended D70, Pilot #2023 at d63fffb5. The rebased `studysearch-admin` scaffold now has Home and signed Platform Admin reads for Roadblocks, Playbooks, Exceptions, Learning and Digest. Exceptions are grouped by opening day. Onboarding shows “Not available yet” pending its read. The Worker build and 51 UI checks passed, including Home and Exceptions at phone width. Cloudflare setup, authenticated Worker read-back, expanded Overview figures, governed controls and the catalogue carry-over remain open. Pilot #2015 is the superseded current-Admin proposal.
+ 
+ 6 December 2026, S3-BUILD, s1713 (Pilot #2030, COORD-282/286). The provider.small workflow ranks active Australian non-university providers, classifies retained policy pages, and processes fees, dated intakes, English and native entry through registered admission, D57 validation and provider/field publication batches. The pinned, fenced fallback has a one-use claim, cost ceiling and independently checked quotes. Startup requires both deployed runtime acknowledgements. Unpublished courses receive typed holds. Entry publication requires a registered matrix target and missing hosts await D67. The exact rollback 47644775605 passed at 504c5f43 (ef07c0bf). Behavioural rollback 47644644073 passed (e4892de4), and 20 local guards passed. Existing rollup capacity is used. No new cron job.
++
++6 December 2026, S3-BUILD, s1713 release addendum for Pilot #2030. Rollback 47645579266 (ce1ae9b7) verified a served fee through admission, D57, an acknowledged publisher revision and both v3 consumers. With unchanged snapshot hashes, the workflow requests a revision only after all receipts in the field pass their canonical checks and both consumers already show the values. It then runs the D57 validator again. Pilot f1550bda passed the exact SQL rehearsal 47645674971 (bb546de3). The earlier unpublished-course hold remains covered.
+-- 
+2.56.1
+
