@@ -1,7 +1,7 @@
 -- CF-247 s1752 executed cases. Runs only inside a rolled-back rehearsal after 20261213148100. Every batch, row and receipt rolls back.
 create temp table s1752_t (n int, name text, pass boolean, detail jsonb);
 do $t$
-declare r jsonb; ok boolean; g bigint; p uuid; j uuid; a jsonb := '{}'::jsonb; b jsonb := '{}'::jsonb; q jsonb := '{}'::jsonb;
+declare r jsonb; ok boolean; g bigint; p uuid; c1 int; c2 int; a jsonb := '{}'::jsonb; b jsonb := '{}'::jsonb; q jsonb := '{}'::jsonb;
 begin
   -- 1. the block reader on the printed wordings
   select bool_and(case n
@@ -23,9 +23,9 @@ begin
   insert into s1752_t values (1, 'the named block: complete wordings read, a partly named block held, no default copied', ok, r);
   -- 2. ENG-110: Adelaide's nine retained pages (example 115658B, 0be2b651)
   select count(*) filter (where (x->>'complete') = 'true' and (x->>'overall')::numeric = 6.5 and (x->>'lowest')::numeric = 6), count(*), jsonb_agg(x->'quote') filter (where x is not null)
-    into j, g, r from (select security.ielts_named_block_v1(t.output->>'text') x from pipeline.reader_job_item_results t
+    into c1, c2, r from (select security.ielts_named_block_v1(t.output->>'text') x from pipeline.reader_job_item_results t
                         where t.evidence_id = '0be2b651-99f2-457a-a58b-48e4a3c9c0d9' and t.route = 'page_text_v1' and t.status = 'ok' order by t.recorded_at desc limit 1) z;
-  insert into s1752_t values (2, 'ENG-110 Adelaide 115658B: Overall 6.5 and four components of 6, complete', j::text = '1', jsonb_build_object('quotes', r));
+  insert into s1752_t values (2, 'ENG-110 Adelaide 115658B: Overall 6.5 and four components of 6, complete', c1 = 1, jsonb_build_object('quotes', r));
   -- 3. census per university (COORD-324) and the row check again
   for g, p in select b.gap_id, b.provider_id from pipeline.mapping_builds b where b.gap_id in (2036, 2038, 2040, 2041, 2042, 2043, 2044) order by b.gap_id loop
     a := a || jsonb_build_object(g::text, security.mapping_build_census_v1(g));
