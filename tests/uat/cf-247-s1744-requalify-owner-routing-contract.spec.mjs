@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const migration = fs.readFileSync('supabase/migrations/20261213151000_cf247_s1744_requalify_owner_routing.sql', 'utf8')
+const migration = fs.readFileSync('supabase/migrations/20261213161000_cf247_s1744_requalify_owner_routing.sql', 'utf8')
 
 test('routes one addressable pending item per provider and module without widening relay rights', () => {
   expect(migration).toContain('primary key(provider_id,module)')

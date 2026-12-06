@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const migration = fs.readFileSync('supabase/migrations/20261213151500_cf247_s1745_mapping_autoswitch.sql', 'utf8')
+const migration = fs.readFileSync('supabase/migrations/20261213165000_cf247_s1745_mapping_autoswitch.sql', 'utf8')
 
 test('keeps qualification and switch-on separate and consumes each proof only once per version', () => {
   expect(migration).toContain('unique(provider_id,module,version,qualification_key)')
