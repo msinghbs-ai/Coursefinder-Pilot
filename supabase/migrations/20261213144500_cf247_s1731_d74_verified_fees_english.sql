@@ -80,8 +80,9 @@ language sql stable security definer set search_path='' as $fees$
       when f.fee->>'year' is distinct from p_year::text
         or not coalesce(f.quote ~ ('(^|[^0-9])'||p_year||'([^0-9]|$)'),false) then 'TARGET_YEAR_UNPROVED'
       when f.printed is null or not coalesce(security.gdam_printed_v1(f.printed,f.quote),false) then 'QUOTE_NOT_ON_PAGE'
-      when f.amount is null or f.amount<=0 or not coalesce(replace(f.quote,',','') ~*
-        ('(\\mAUD\\M[[:space:]]*[$]?[[:space:]]*|\\mA[$][[:space:]]*|(?<![[:alpha:]])[$][[:space:]]*)'
+      when f.amount is null or f.amount<=0 or f.quote ~* '\m(USD|NZD|CAD|SGD|EUR|GBP)\M'
+        or not coalesce(replace(f.quote,',','') ~*
+        ('(\mAUD\M[[:space:]]*[$]?[[:space:]]*|\mA[$][[:space:]]*|(?<![[:alpha:]])[$][[:space:]]*)'
           ||replace(trim_scale(f.amount)::text,'.','[.]')||'([.]00)?(?![0-9.])'),false)
         then 'AUD_VALUE_NOT_IN_QUOTE'
       when coalesce(f.fee->>'period',f.output->>'fee_period','') not in ('year','annual')
@@ -123,7 +124,7 @@ language sql stable security definer set search_path='' as $english$
       when e.source_url !~ ('/'||p_year||'([/?#]|$)') then 'REPORTING_YEAR_PAGE_UNPROVED'
       when length(coalesce(e.quote,'')) not between 8 and 400 then 'IELTS_QUOTE_OUTSIDE_NATIVE_RANGE' -- fixed: native IELTS reader evidence width
       when e.printed is null or not coalesce(security.gdam_printed_v1(e.printed,e.quote),false) then 'QUOTE_NOT_ON_PAGE'
-      when e.quote ~* '\\m(ielts general training|english pathway|foundation pathway|english language course)\\M'
+      when e.quote ~* '\m(ielts general training|english pathway|foundation pathway|english language course)\M'
         then 'IELTS_PATHWAY_OR_NON_ACADEMIC'
       when e.overall is null or e.overall not between 4 and 9 or e.minimum_band is null
         or e.minimum_band not between 4 and e.overall then 'IELTS_BAND_OUT_OF_RANGE'
