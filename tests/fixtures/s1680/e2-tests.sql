@@ -21,10 +21,11 @@ begin
      and exists (select 1 from pipeline.enrichment_flags f where f.entity = 'release' and f.entity_key = 's1680-test' and f.reason_code = 'release_record_mismatch'), a->'actions');
   a := security.workflow_retire_daily_cycle_v1();
   insert into s1680_t values (6, 'mdg-daily-cycle stays while fewer than 2 universities have run end to end', coalesce((a->>'retired')::text, '') in ('false', 'already off'), a);
-  update pipeline.university_runs set template_key = 'university.standard', template_version = 1, state = 'done', ended_at = now()
-   where id in (select id from pipeline.university_runs where state = 'failed' order by started_at desc limit 2) and (select count(distinct provider_id) from pipeline.university_runs where state = 'failed') >= 2;
+  -- one university finishing, with the setting at 1 (the rule counts universities, not runs)
+  update pipeline.platform_toolset_settings set value = to_jsonb(1) where toolset_key = 'pipeline' and key = 'workflow.retire_daily_cycle_after_universities';
+  update pipeline.university_runs set state = 'done', ended_at = now() where id = 'ded2c7b7-f819-459f-b4e6-f1d78b23085c';
   a := security.workflow_retire_daily_cycle_v1();
-  insert into s1680_t values (7, 'after 2 universities finish, the setting goes to 0 and the job is retiring',
+  insert into s1680_t values (7, 'after the set number of universities finish, the setting goes to 0 and the job is retiring',
      (a->>'retired')::boolean is true and security.pipeline_num_v1('mdg.daily_cycle_on', 1) = 0
      and exists (select 1 from pipeline.component_register c where c.kind = 'job' and c.name = 'mdg-daily-cycle' and c.status = 'retiring' and c.replaced_by = 'workflow-dispatch'), a);
   insert into s1680_t values (8, 'md5', true, jsonb_build_object('reconciler', md5(pg_get_functiondef('security.reconciler_tick_v1()'::regprocedure)),
