@@ -147,3 +147,48 @@ begin
  return jsonb_build_object('status','wait','reason','EXACT_NATIVE_RELINK_RECEIPT_PENDING','course_id',j.course_id,'url',j.candidate_url);
 end $fn$;
 revoke all on function security.page_moved_step_v1(bigint,text) from public,anon,authenticated,service_role;
+
+-- Only an edition path segment or an explicit handbook-year parameter is an old-year address.
+create function security.page_moved_stale_edition_v1(p_url text,p_edition int) returns boolean
+language sql immutable set search_path='' as $fn$
+ select exists(select from regexp_matches(split_part(p_url,'#',1),
+  '(?:/|[?&](?:year|handbook_year|academic_year)=)((?:19|20)[0-9]{2})(?=[/?&#.]|$)','gi') y
+  where y[1]::int<p_edition)
+ and not exists(select from regexp_matches(split_part(p_url,'#',1),
+  '(?:/|[?&](?:year|handbook_year|academic_year)=)((?:19|20)[0-9]{2})(?=[/?&#.]|$)','gi') y
+  where y[1]::int>=p_edition)
+$fn$;
+revoke all on function security.page_moved_stale_edition_v1(text,int) from public,anon,authenticated,service_role;
+
+create function security.page_moved_sweep_v1() returns int
+language plpgsql security definer set search_path='' as $fn$
+declare yr int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
+ cap int:=security.pipeline_num_v1('brain.batch_size',20)::int; item record; flag bigint; gap bigint; proof jsonb; created int:=0;
+begin
+ if not pg_try_advisory_xact_lock(hashtextextended('page-moved-sweep',0)) then return 0; end if;
+ for item in
+  with priority as materialized (select provider_id,pos from security.course_relink_order_v1())
+  select cp.course_id,cp.provider_id,cp.url,'old-course-url:'||yr||':'||cp.course_id||':'||md5(cp.url) signature from pipeline.coverage_course_pages cp
+  join catalogue.courses c on c.id=cp.course_id and c.provider_id=cp.provider_id and c.lifecycle_status='active' and c.open_to_international
+  join catalogue.providers p on p.id=c.provider_id and p.lifecycle_status='active'
+  join ref.provider_types t on t.id=p.provider_type_id and t.code in ('university','university_college')
+  join ref.countries country on country.id=p.country_id and country.iso_alpha2='AU'
+  left join priority on priority.provider_id=p.id
+  where cp.url~'^https?://' and security.page_moved_stale_edition_v1(cp.url,yr)
+   and not exists(select from pipeline.gap_register g where g.gap_kind='d68_roadblock' and g.scope_kind='university'
+    and g.scope_key=p.id::text and g.module='links' and g.source_key='old-course-url:'||yr||':'||cp.course_id||':'||md5(cp.url))
+  order by priority.pos nulls last,cp.provider_id,cp.course_id limit cap
+ loop
+  proof:=jsonb_build_object('class_key','page_moved','course_id',item.course_id,'old_url',item.url,'edition',yr);
+  gap:=security.engine_gap_open_v1('d68_roadblock','university',item.provider_id::text,item.provider_id,'links',proof,'brain-detector',item.signature);
+  if exists(select from pipeline.brain_gap_progress where gap_id=gap) then continue; end if;
+  insert into pipeline.enrichment_flags(entity,entity_key,provider_id,field,reason_code,reason,source,kind,evidence)
+  values('course',item.course_id::text,item.provider_id,'official_course_url','page_moved','Coverage link points to an older teaching edition','brain-detector','soft',proof) returning id into flag;
+  insert into pipeline.brain_gap_progress(gap_id,flag_id,class_key,version)
+  select gap,flag,'page_moved',version from pipeline.brain_playbooks where class_key='page_moved' and active;
+  if not found then raise exception 'No active moved-page playbook'; end if;
+  created:=created+1;
+ end loop;
+ return created;
+end $fn$;
+revoke all on function security.page_moved_sweep_v1() from public,anon,authenticated,service_role;
