@@ -810,6 +810,26 @@ async function handle(req: Request): Promise<Response> {
       fcRemaining -= units; return { ok: true, why: null };
     };
     const useFc = async (purpose: string, providerId: string | null, url: string, anyProvider = false) => (await useFcWhy(purpose, providerId, url, anyProvider)).ok;
+    if (mode === "website_search") {
+      const id = String(body.search_id || ""), ticket = String(body.ticket || "");
+      const input = await rpc("svc_website_search_claim_v1", {p_id:id,p_ticket:ticket,p_available:Boolean(fc?.secret && fcRemaining >= 2)});
+      if (!input) return j({ok:true,mode,held:true});
+      const record = (sha: string | null, bytes: number, candidates: string[], error: string | null) =>
+        rpc("svc_website_search_record_v1",{p_id:id,p_ticket:ticket,p_sha:sha,p_bytes:bytes,p_candidates:candidates,p_error:error});
+      const search = await fcx.search({query:input.query,lang:"en",country:input.country,limit:input.limit},
+        {use_case:"find_site",provider_id:input.provider_id},{version:"v1",timeoutMs:45000});
+      if (!search.ok) { await record(null,0,[],"FIRECRAWL_SEARCH_UNCONFIRMED"); return j({ok:false,mode},502); }
+      const candidates = search.raw.flatMap((item: any) => {
+        try { const u = new URL(item.url); return u.protocol === "https:" && !u.username && !u.password && !u.port ? [u.href] : []; }
+        catch { return []; }
+      }).slice(0,input.limit);
+      const bytes = new TextEncoder().encode(JSON.stringify({query:input.query,language:"en",country:input.country,results:search.raw}));
+      const sha = await sha256(bytes);
+      const path = "layer2/website-discovery/" + input.provider_id + "/" + sha + ".json";
+      const saved = await c.storage.from("evidence").upload(path,bytes,{contentType:"application/json",upsert:false});
+      if (saved.error && String(saved.error.statusCode) !== "409" && saved.error.message !== "The resource already exists") throw saved.error;
+      return j({ok:await record(sha,bytes.length,candidates,null),mode});
+    }
     // v1.0.63 (s1343): the entry reader's route to the qualified Cloudflare reader (signed as in mode burst_read). It returns the positioned pages
     // (pdf.ts pdfPages, read by the container from the same stored copy, hash checked) or null, in which case the caller reads the PDF here.
     const burstEntryPages = async (storagePath: string, bytes: Uint8Array): Promise<any[] | null> => {

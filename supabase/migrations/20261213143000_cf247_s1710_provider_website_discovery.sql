@@ -382,6 +382,155 @@ end $fn$;
 revoke all on function security.website_accept_v1(uuid) from public,anon,authenticated,service_role;
 
 -- workflow_advance_v1 pins template versions, handles retries and only calls registered private handlers.
+-- Each paid search form is reserved once. A timed-out vendor call is recorded
+-- as unconfirmed and never submitted again on the same reservation.
+create table pipeline.website_search_reads (
+ id uuid primary key default gen_random_uuid(),attempt_id uuid not null references pipeline.website_discovery_attempts(id),
+ form text not null check(form in ('identity','official')),query_text text not null,
+ state text not null default 'queued' check(state in ('queued','dispatched','reading','done','deferred','unknown')),
+ ticket uuid, sent_at timestamptz,claimed_at timestamptz,finished_at timestamptz,reason text,
+ evidence_id uuid references pipeline.evidence_artifacts(id),credits numeric not null default 0,
+ unique(attempt_id,form)
+);
+alter table pipeline.website_search_reads enable row level security;
+revoke all on pipeline.website_search_reads from public,anon,authenticated,service_role;
+
+create function security.website_search_tick_v1(p_attempt uuid) returns void language plpgsql security definer set search_path='' as $fn$
+declare a pipeline.website_discovery_attempts; x pipeline.website_search_reads; token uuid:=gen_random_uuid();
+begin
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt and state='collecting' for update;
+ insert into pipeline.website_search_reads(attempt_id,form,query_text)
+ select a.id,form,case form when 'identity' then '"'||split_part(p.canonical_name,';',1)||'" '||
+    coalesce((select upper(registration_scheme)||' '||registration_code from catalogue.provider_registrations where provider_id=p.id
+      and lower(registration_scheme) in ('cricos','rto','ukprn','nzqa','ircc_dli') and coalesce(status,'active') not in ('cancelled','inactive','archived')
+      order by registration_scheme,registration_code limit 1),c.name)||' provider'
+    else '"'||coalesce(nullif(p.display_name,''),split_part(p.canonical_name,';',1))||'" official website admissions contact '||c.name end
+ from catalogue.providers p join ref.countries c on c.id=p.country_id cross join unnest(array['identity','official']) f(form)
+ where p.id=a.provider_id on conflict do nothing;
+ update pipeline.website_search_reads set state='queued',ticket=null where attempt_id=a.id and state='dispatched'
+ and sent_at<now()-make_interval(mins=>greatest(1,security.pipeline_num_v1('workflow.lease_minutes',10)::int));
+ update pipeline.website_search_reads set state='unknown',ticket=null,finished_at=now(),reason='SEARCH_RESPONSE_UNCONFIRMED' where attempt_id=a.id and state='reading'
+ and claimed_at<now()-make_interval(mins=>greatest(1,security.pipeline_num_v1('workflow.lease_minutes',10)::int));
+ if exists(select from pipeline.website_search_reads where attempt_id=a.id and state in ('dispatched','reading')) then return; end if;
+ select * into x from pipeline.website_search_reads where attempt_id=a.id and state='queued' order by form limit 1 for update;
+ if found then
+   update pipeline.website_search_reads set state='dispatched',ticket=token,sent_at=now() where id=x.id;
+   perform pipeline.svc_pilot_submit_nonce('coverage-sweep',jsonb_build_object('mode','website_search','search_id',x.id,'ticket',token));
+ end if;
+end $fn$;
+revoke all on function security.website_search_tick_v1(uuid) from public,anon,authenticated,service_role;
+
+create function public.svc_website_search_claim_v1(p_id uuid,p_ticket uuid,p_available boolean) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare x pipeline.website_search_reads; a pipeline.website_discovery_attempts; country text; cost numeric:=2;
+begin
+ select * into x from pipeline.website_search_reads where id=p_id and ticket=p_ticket and state='dispatched' for update;
+ if not found then return null; end if;
+ select * into a from pipeline.website_discovery_attempts where id=x.attempt_id and state='collecting';
+ if not found then return null; end if;
+ select c.iso_alpha2 into country from catalogue.providers p join ref.countries c on c.id=p.country_id where p.id=a.provider_id and nullif(btrim(p.website),'') is null;
+ if country is not null and p_available is true and security.small_provider_budget_room_v1(cost,0) then
+   if public.svc_fc_spend(cost,'search',a.provider_id,x.query_text) then
+     update pipeline.website_search_reads set state='reading',claimed_at=now(),credits=cost where id=x.id;
+     return jsonb_build_object('provider_id',a.provider_id,'country',country,'query',x.query_text,'limit',security.pipeline_num_v1('website.max_candidates',5)::int);
+   end if;
+ end if;
+ update pipeline.website_search_reads set state='deferred',reason='VENDOR_OR_BUDGET_UNAVAILABLE',ticket=null,finished_at=now() where id=x.id;
+ return null;
+end $fn$;
+revoke all on function public.svc_website_search_claim_v1(uuid,uuid,boolean) from public,anon,authenticated;
+grant execute on function public.svc_website_search_claim_v1(uuid,uuid,boolean) to service_role;
+
+create function public.svc_website_search_record_v1(p_id uuid,p_ticket uuid,p_sha text,p_bytes int,p_candidates jsonb,p_error text) returns boolean
+language plpgsql security definer set search_path='' as $fn$
+declare x pipeline.website_search_reads; a pipeline.website_discovery_attempts; path text; evidence uuid; site text; host text;
+begin
+ select * into x from pipeline.website_search_reads where id=p_id and ticket=p_ticket and state='reading' for update;
+ if not found then return false; end if;
+ select * into strict a from pipeline.website_discovery_attempts where id=x.attempt_id;
+ if p_error is not null then update pipeline.website_search_reads set state='unknown',ticket=null,reason=left(p_error,120),finished_at=now() where id=p_id; return true; end if;
+ path:='layer2/website-discovery/'||a.provider_id||'/'||p_sha||'.json';
+ if p_sha is null or p_sha !~ '^[0-9a-f]{64}$' or coalesce(p_bytes,0) not between 1 and security.pipeline_num_v1('website.registry_response_bytes',4194304)
+ or not exists(select from storage.objects where bucket_id='evidence' and name=path and (metadata->>'size')::bigint=p_bytes)
+ or jsonb_typeof(p_candidates) is distinct from 'array' then raise exception 'Search response is not retained'; end if;
+ insert into pipeline.evidence_artifacts(evidence_type,entity_id,source_url,storage_path,content_hash,mime_type,metadata)
+ values('source_snapshot',a.provider_id,'https://api.firecrawl.dev/v1/search',path,p_sha,'application/json',
+  jsonb_build_object('kind','website_search','query',x.query_text,'form',x.form,'attempt',a.id,'language','en')) returning id into evidence;
+ if a.state='collecting' then
+   for site in select value from jsonb_array_elements_text(p_candidates) limit greatest(1,security.pipeline_num_v1('website.max_candidates',5)::int) loop
+     host:=lower(substring(site from '^https://([A-Za-z0-9.-]+)(?:/|$)'));
+     if host is null or host !~ '^[a-z0-9.-]+[.][a-z]{2,63}$' or security.third_party_host_v1(site) then continue; end if;
+     insert into pipeline.website_discovery_signals(attempt_id,host,signal,authority,evidence_id,detail)
+     values(a.id,regexp_replace(host,'^www[.]',''),'candidate','firecrawl_search',evidence,jsonb_build_object('url',site,'form',x.form)) on conflict do nothing;
+   end loop;
+ end if;
+ update pipeline.website_search_reads set state='done',ticket=null,evidence_id=evidence,finished_at=now() where id=x.id;
+ return true;
+end $fn$;
+revoke all on function public.svc_website_search_record_v1(uuid,uuid,text,int,jsonb,text) from public,anon,authenticated;
+grant execute on function public.svc_website_search_record_v1(uuid,uuid,text,int,jsonb,text) to service_role;
+
+create table pipeline.website_discovery_exceptions (
+ attempt_id uuid primary key references pipeline.website_discovery_attempts(id),provider_id uuid not null references catalogue.providers(id),
+ rule_version int not null references pipeline.website_rule_versions(version),reason text not null,evidence jsonb not null,
+ recorded_at timestamptz not null default now(),digest_date date not null default (now() at time zone 'Australia/Sydney')::date
+);
+alter table pipeline.website_discovery_exceptions enable row level security;
+revoke all on pipeline.website_discovery_exceptions from public,anon,authenticated,service_role;
+create table pipeline.website_exception_digests (
+ digest_date date primary key,job_id uuid not null unique references pipeline.admin_jobs(id),exceptions integer not null
+);
+alter table pipeline.website_exception_digests enable row level security;
+revoke all on pipeline.website_exception_digests from public,anon,authenticated,service_role;
+
+insert into pipeline.admin_job_kinds(kind,label,what,can_pause,added_in) values('website_exception_digest','Website discovery exceptions',
+ 'Daily list of providers whose registered discovery routes and source checks were exhausted. Each entry retains its evidence and rule version.',false,'s1710');
+create function security.website_exception_digest_v1() returns integer language plpgsql security definer set search_path='' as $fn$
+declare d record; job uuid; total int:=0;
+begin
+ if not pg_try_advisory_xact_lock(hashtext('website.exception.digest')) then return 0; end if;
+ for d in select e.digest_date,count(*)::int n,jsonb_agg(jsonb_build_object('provider',e.provider_id,'attempt',e.attempt_id,
+    'reason',e.reason,'rule_version',e.rule_version) order by e.provider_id,e.attempt_id) items
+  from pipeline.website_discovery_exceptions e where e.digest_date<(now() at time zone 'Australia/Sydney')::date
+  and not exists(select from pipeline.website_exception_digests sent where sent.digest_date=e.digest_date)
+  group by e.digest_date order by e.digest_date loop
+   insert into pipeline.admin_jobs(kind,lane,state,title,args,requested_by,reason) values('website_exception_digest','engine','paused',
+    'Website discovery exceptions for '||d.digest_date,jsonb_build_object('date',d.digest_date,'providers',d.items),
+    security.system_actor_id(),'D67 all configured discovery routes exhausted') returning id into job;
+   insert into pipeline.website_exception_digests values(d.digest_date,job,d.n); total:=total+d.n;
+ end loop;
+ return total;
+end $fn$;
+revoke all on function security.website_exception_digest_v1() from public,anon,authenticated,service_role;
+insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
+values('website-exception-digest',null,'select security.website_exception_digest_v1()',md5('select security.website_exception_digest_v1()'),
+ '15 * * * *','A',4,true,'live',10000,interval '2 hours','Lodge one digest for each completed Sydney calendar day with exhausted website discoveries.');
+insert into pipeline.automation_catalogue(jobname,area,sort,label,description,control_rank,batch_editable,layer23_stage)
+values('website-exception-digest','Platform upkeep',26,'Collect website discovery exceptions','Groups unresolved providers and their evidence into one Platform Admin digest per Sydney day.',6,false,null);
+
+create function security.website_discovery_stop_v1(p_run uuid,p_attempt uuid,p_reason text,p_exhausted boolean) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare a pipeline.website_discovery_attempts; evidence jsonb; why text:=p_reason; small boolean;
+begin
+ select * into strict a from pipeline.website_discovery_attempts where id=p_attempt for update;
+ select template_key='provider.small' into strict small from pipeline.university_runs where id=p_run and provider_id=a.provider_id;
+ if p_exhausted then
+  if a.registry_done_at is null or not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority='ror')
+   or not exists(select from pipeline.website_registry_reads where attempt_id=a.id and authority='wikidata')
+   or (select count(*) from pipeline.website_search_reads where attempt_id=a.id and state='done' and evidence_id is not null)<>2
+   or exists(select from pipeline.website_candidate_checks c join pipeline.provider_website_checks p on p.id=c.check_id where c.attempt_id=a.id and p.state<>'done')
+   then raise exception 'D67 exhaustion requested before its evidence was complete'; end if;
+  select jsonb_build_object('accepted',false,'reason',why,'registry',(select jsonb_agg(jsonb_build_object('authority',r.authority,'evidence',r.evidence_id))
+    from pipeline.website_registry_reads r where r.attempt_id=a.id),'search',(select jsonb_agg(jsonb_build_object('form',s.form,'evidence',s.evidence_id))
+    from pipeline.website_search_reads s where s.attempt_id=a.id),'checks',(select jsonb_agg(jsonb_build_object('host',c.host,'check',c.check_id,'evidence',c.evidence_id))
+    from pipeline.website_candidate_checks c where c.attempt_id=a.id)) into evidence;
+  insert into pipeline.website_discovery_exceptions values(a.id,a.provider_id,a.rule_version,why,evidence,now(),(now() at time zone 'Australia/Sydney')::date) on conflict do nothing;
+ end if;
+ update pipeline.website_discovery_attempts set state=case when p_exhausted then 'exhausted' else 'superseded' end,registry_ticket=null,
+  finished_at=now(),decision=coalesce(evidence,jsonb_build_object('reason',why)) where id=a.id and state='collecting';
+ return jsonb_build_object('status',case when small then 'done' else 'held' end,'reason',why,'n_held',1,'no_step',true,'state',jsonb_build_object('website_hold',why));
+end $fn$;
+revoke all on function security.website_discovery_stop_v1(uuid,uuid,text,boolean) from public,anon,authenticated,service_role;
 create function security.website_discover_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare r pipeline.university_runs; a pipeline.website_discovery_attempts; rule_weights jsonb; cutoff numeric; v int; ticket uuid;
@@ -402,8 +551,12 @@ begin
    select x.version into strict v from pipeline.website_rule_versions x where x.weights=rule_weights and x.threshold=cutoff;
    insert into pipeline.website_discovery_attempts(provider_id,run_id,rule_version) values(r.provider_id,p_run,v) returning * into a;
  end if;
- if a.state<>'collecting' then return jsonb_build_object('status',case when a.state='accepted' then 'done' else 'held' end,'reason',a.state,'detail',a.decision,'no_step',true); end if;
+ if a.state in ('exhausted','superseded') then return jsonb_build_object('status',case when r.template_key='provider.small' then 'done' else 'held' end,
+   'reason',a.decision->>'reason','state',jsonb_build_object('website_hold',a.decision->>'reason'),'n_held',1,'no_step',true); end if;
+ if a.state='accepted' then return jsonb_build_object('status','done','n_unchanged',1,'no_step',true); end if;
  if a.registry_done_at is null and (a.registry_due is null or a.registry_due<=now()) then
+   if a.registry_dispatches>=greatest(1,security.pipeline_num_v1('reader.dispatch_max_attempts',3)::int) then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_REGISTRY_SERVICE_UNAVAILABLE',false); end if;
    ticket:=gen_random_uuid();
    update pipeline.website_discovery_attempts set registry_ticket=ticket,registry_due=now()+make_interval(mins=>ceil(security.pipeline_num_v1('workflow.lease_minutes',10))::int),
      registry_dispatches=registry_dispatches+1 where id=a.id;
@@ -413,6 +566,19 @@ begin
    perform security.website_course_signals_v1(a.id);
    perform security.website_queue_checks_v1(a.id);
    if security.website_accept_v1(a.id) then return jsonb_build_object('status','done','n_changed',1,'no_step',true); end if;
+   if exists(select from pipeline.website_candidate_checks c join pipeline.provider_website_checks q on q.id=c.check_id where c.attempt_id=a.id and q.state<>'done') then
+     return jsonb_build_object('status','wait','reason','D67_CANDIDATE_CHECK_IN_PROGRESS','no_step',true); end if;
+   if not exists(select from pipeline.website_registry_reads rr where rr.attempt_id=a.id and rr.authority='wikidata') then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_WIKIDATA_ROUTE_UNCONFIRMED',false); end if;
+   perform security.website_search_tick_v1(a.id);
+   if exists(select from pipeline.website_search_reads where attempt_id=a.id and state in ('queued','dispatched','reading')) then
+     return jsonb_build_object('status','wait','reason','D67_SEARCH_IN_PROGRESS','no_step',true); end if;
+   if exists(select from pipeline.website_search_reads where attempt_id=a.id and state in ('unknown','deferred')) then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_SEARCH_UNAVAILABLE',false); end if;
+   if exists(select from pipeline.website_search_reads where attempt_id=a.id) then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_EXHAUSTED_'||upper(coalesce((select
+      security.website_signal_decision_v1(a.id,rule.weights,rule.threshold)->>'reason' from pipeline.website_rule_versions rule where rule.version=a.rule_version),
+      'ADOPTION_HELD')),true); end if;
  end if;
  return jsonb_build_object('status','wait','detail',jsonb_build_object('attempt',a.id,'rule_version',a.rule_version,'registry_complete',a.registry_done_at is not null),'no_step',true);
 end $fn$;
