@@ -27,11 +27,15 @@ export function readCourseFields(input: any, env: GatewayEnv, ledger: Ledger, re
 
 async function cappedCall(input: any, env: GatewayEnv, ledger: Ledger, request: typeof fetch, version: string, prompt: string) {
   if (env.MODEL !== MODEL || !env.OPENROUTER_API_KEY) return json({ error: "PIN_UNAVAILABLE" }, 503)
+  const courseRead = version === COURSE_PROMPT_VERSION;
+  const context = input?.context;
+  const invalidContext = typeof context !== "string" || (courseRead
+    ? context.length > 24000 || Array.from(context).length > 12000
+    : context.length > 12000);
   if (!/^[0-9a-f-]{36}$/.test(input?.id || "") || !Number.isFinite(input.cap_usd) || input.cap_usd <= 0 ||
-      typeof input.context !== "string" || input.context.length > 12000 || input.prompt_version !== version) return json({ error: "INVALID_PLAN_REQUEST" }, 400)
+      invalidContext || input.prompt_version !== version) return json({ error: "INVALID_PLAN_REQUEST" }, 400)
   const quoteRead = version === "provider-small-quotes-v1";
   if (quoteRead && !["fee_schedule", "intake_calendar", "english_policy", "entry_policy"].includes(input.class_key)) return json({ error: "INVALID_PAGE_CLASS" }, 400);
-  const courseRead = version === COURSE_PROMPT_VERSION;
   const systemText = courseRead ? prompt + " Requested fields: " + input.fields.join(", ") :
     quoteRead ? prompt + " Requested class: " + input.class_key : prompt;
   const sourceText = courseRead ? fenceSourceText(input.context) :

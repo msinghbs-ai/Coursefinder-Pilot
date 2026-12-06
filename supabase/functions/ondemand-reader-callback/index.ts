@@ -9,6 +9,10 @@
 // Results are never canonical: the trusted caller admits through GDAM. Errors to callers carry fixed codes only.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { retainedDocumentBytes } from "../ondemand-crawl/provider-document.ts";
+import { challengeMarker, pageIsEnglish } from "../ondemand-crawl/page.ts";
+import { htmlToText } from "../coverage-sweep/extract.ts";
+import { stripHiddenContent } from "../coverage-sweep/untrusted.ts";
 import { signAll, type SignStore } from "./sign.ts";
 
 const VERSION = "ondemand-reader-callback-v1.5.3";  // v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
@@ -73,19 +77,39 @@ Deno.serve(async (req) => {
         const receipt = await c.rpc("svc_small_provider_runtime_v1", {p_version:health.version,p_ticket:b.ticket});
         return j({ok:receipt.data === true,workerVersion:VERSION},receipt.data === true ? 200 : 409);
       }
-      if (b.action === "engine_pilot_plan" || b.action === "small_provider_quotes") {
+      if (b.action === "field_extract_prepare") {
+        let sha = null, text = null, reason = null;
+        try {
+          const {data: blob, error} = await c.storage.from("evidence").download(b.path);
+          if (error || !blob) throw Error("STORAGE_READ_FAILED");
+          const bytes = await retainedDocumentBytes(blob, b.path.endsWith(".gz"), b.byte_limit);
+          sha = hex(await crypto.subtle.digest("SHA-256", bytes));
+          if (sha !== b.sha256) throw Error("SOURCE_HASH_MISMATCH");
+          const rawPage = new TextDecoder("utf-8", {fatal:true}).decode(bytes);
+          if (challengeMarker(rawPage)) throw Error("PAGE_CHALLENGE");
+          if (!pageIsEnglish(rawPage)) throw Error("NOT_ENGLISH");
+          text = cleanText(htmlToText(stripHiddenContent(rawPage))) as string;
+        } catch (e) { reason = e instanceof Error ? e.message.slice(0,150) : "STORED_READ_FAILED"; }
+        const received = await c.rpc("svc_field_extract_prepare_v1", {
+          p_id:b.id, p_lease:b.lease, p_sha:sha, p_text:text, p_error:reason,
+        });
+        if (received.error) return dbFail("FIELD_EXTRACT_PREPARE", b.id, received.error);
+        return j({ok:received.data, reason, workerVersion:VERSION});
+      }
+      if (b.action === "engine_pilot_plan" || b.action === "small_provider_quotes" || b.action === "field_extract") {
+        const courseRead = b.action === "field_extract";
         const quoteRead = b.action === "small_provider_quotes";
         const id = String(b.id || ""), ticket = String(b.ticket || ""), anon = Deno.env.get("SUPABASE_ANON_KEY");
         if (!anon || ![id,ticket].every(x => /^[0-9a-f-]{36}$/.test(x))) return j({ error: "PILOT_GATEWAY_UNAVAILABLE" }, 503);
         let answer: any;
         try {
-          const upstream = await fetch(quoteRead ? "https://studysearch-engine-pilot.techm.workers.dev/provider-quotes" : "https://studysearch-engine-pilot.techm.workers.dev/plan", { method: "POST",
+          const upstream = await fetch(courseRead ? "https://studysearch-engine-pilot.techm.workers.dev/field-extract" : quoteRead ? "https://studysearch-engine-pilot.techm.workers.dev/provider-quotes" : "https://studysearch-engine-pilot.techm.workers.dev/plan", { method: "POST",
             headers: { "content-type": "application/json", apikey: anon }, body: JSON.stringify({ p_request: id, p_ticket: ticket }),
             signal: AbortSignal.timeout(110000) });
           answer = await upstream.json().catch(() => ({ error: "PILOT_RESPONSE_UNKNOWN" }));
           if (!upstream.ok && !answer?.error) answer = { error: "PILOT_HTTP_ERROR" };
         } catch { answer = { error: "PILOT_BILL_UNKNOWN" }; }
-        const result = await c.rpc(quoteRead ? "svc_small_provider_quote_answer_v1" : "svc_engine_pilot_answer_v1", { p_request: id, p_answer: answer });
+        const result = await c.rpc(courseRead ? "svc_field_extract_answer_v1" : quoteRead ? "svc_small_provider_quote_answer_v1" : "svc_engine_pilot_answer_v1", { p_request: id, p_answer: answer });
         if (result.error) return dbFail("PILOT_RECORD", id, result.error);
         return j({ ok: true, workerVersion: VERSION });
       }
