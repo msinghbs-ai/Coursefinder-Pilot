@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.82; reviewed-release=2.17.0; source-commit=f990f352e7e7+local; content-sha256=5908e343cf86bbfbca1317ecb8815a6e17edea5167fcb1d18adec658a3959590 -->
+<!-- sop-export: id=admin-sop; version=2.83; reviewed-release=2.17.0; source-commit=5a6fb21d88ff+local; content-sha256=95bf4b230499804208131140ea6c4e488567294ea18bfb02219d4e4e91883b3b -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.82 (reviewed for platform release v2.17.0)  
+**Version:** 2.83 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -61,10 +61,11 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | # | Who | Do | Why | Done when |
 |---|---|---|---|---|
-| 1 | Platform Admin | Layer 2/3 › Universities: with Admit automatically on, open three or four universities marked "Admitted automatically", compare a few admitted values on Courses with their pages, and switch Admit off on Layer 2/3 › Universities for any that are wrong (with a reason). With it off, admit the Ready to admit fields yourself. Check the pilot and the top 50 on Coverage & completeness › Progress against yesterday. _(Layer 2/3 Build & enrich › Universities)_ | Automatic admits are the control point for everything after stage 4; your spot-check keeps them honest. | Spot-check noted; wrong admits undone with a reason. |
-| 2 | Platform Admin | Layer 2/3 › Operations › Approvals waiting (or Adapter builder 1.3 for one university): for each fee schedule, English policy and calendar, open the document, compare three or four values, then approve or reject with a reason. Proposals marked ai:gpt-4.1-mini were read by the AI; check each quoted value against the page. _(Layer 2/3 Build & enrich › Universities)_ | Approval writes values to every course of that university that has none. | Approvals waiting falls; rejected ones carry a reason. |
-| 3 | Platform Admin | Layer 2/3 › Universities (Journey: Needs a person, Stopped): read each row's reason and What to do, fix it, tick the rows and choose Retry selected. _(Layer 2/3 Build & enrich › Universities)_ | A stopped university gets no adapter until someone acts. | Only rows that truly need outside help remain stopped. |
-| 4 | Platform Admin | Scholarships › Coverage: open three or four scholarships from the latest automatic publishing; compare the value and who it is for with the page; Hold anything wrong, with a reason. _(Scholarships › Coverage)_ | Publishing is automatic every hour; your spot-check is the control on it. | Spot-check recorded; holds explained. |
+| 1 | Platform Admin | Open Review repeated fixes in Scheduled jobs › Task manager. Check the hold and fix receipts, choose a configuration or reject each candidate, enter the batch reason and apply the selected decisions. _(Scheduled jobs › Task manager)_ | Only the Platform Admin approves a repeated fix. Mapping activation checks D56. | Each decided candidate records the configuration, decision and reason. Unselected candidates remain pending. |
+| 2 | Platform Admin | Layer 2/3 › Universities: with Admit automatically on, open three or four universities marked "Admitted automatically", compare a few admitted values on Courses with their pages, and switch Admit off on Layer 2/3 › Universities for any that are wrong (with a reason). With it off, admit the Ready to admit fields yourself. Check the pilot and the top 50 on Coverage & completeness › Progress against yesterday. _(Layer 2/3 Build & enrich › Universities)_ | Automatic admits are the control point for everything after stage 4; your spot-check keeps them honest. | Spot-check noted; wrong admits undone with a reason. |
+| 3 | Platform Admin | Layer 2/3 › Operations › Approvals waiting (or Adapter builder 1.3 for one university): for each fee schedule, English policy and calendar, open the document, compare three or four values, then approve or reject with a reason. Proposals marked ai:gpt-4.1-mini were read by the AI; check each quoted value against the page. _(Layer 2/3 Build & enrich › Universities)_ | Approval writes values to every course of that university that has none. | Approvals waiting falls; rejected ones carry a reason. |
+| 4 | Platform Admin | Layer 2/3 › Universities (Journey: Needs a person, Stopped): read each row's reason and What to do, fix it, tick the rows and choose Retry selected. _(Layer 2/3 Build & enrich › Universities)_ | A stopped university gets no adapter until someone acts. | Only rows that truly need outside help remain stopped. |
+| 5 | Platform Admin | Scholarships › Coverage: open three or four scholarships from the latest automatic publishing; compare the value and who it is for with the page; Hold anything wrong, with a reason. _(Scholarships › Coverage)_ | Publishing is automatic every hour; your spot-check is the control on it. | Spot-check recorded; holds explained. |
 
 ### Afternoon
 
@@ -148,6 +149,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
 | 2.82 | 22 Nov 2026 | v2.16.84 | Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year. |
 | 2.81 | 20 Nov 2026 | v2.16.70 | Layer 4 Review › Entry requirements: read System recovery / Re-read available apart from Waiting for a reviewer. On a completeness-gate card with a stored copy, Re-read from stored copy ($0) replaces the stale partial read with a deterministic re-read; with no stored page, Queue stored-page fetch. Audit samples stay with Waiting for a reviewer. |
 | 2.80 | 20 Nov 2026 | v2.16.68 | Dashboard: start from the five cards and Active failures (genuine failures and warnings only); Waiting for your approval, Waiting for you and Also are gone. Layer 4 Review opens on Review by rule: every waiting item of a queue grouped by its rule, one card at a time, Preview the batch, and one confirmed batch for Contains a banned word only. Platform health: Page Capture and AI Extraction & Auto-Clean show their rate against normal. |
