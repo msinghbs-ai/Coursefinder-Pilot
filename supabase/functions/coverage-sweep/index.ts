@@ -1,5 +1,5 @@
 import { scanRows } from "../_shared/cf247-register-zip.ts";
-import { nationalRegisterWebsites } from "./website-registers.mjs";
+import { dliRegisterWebsites, nationalRegisterWebsites } from "./website-registers.mjs";
 import { challengeMarker, pageIsEnglish } from "../ondemand-crawl/page.ts";
 import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
@@ -655,7 +655,17 @@ async function handle(req: Request): Promise<Response> {
         if (error || !data || data.size > provider.max_bytes) throw Error("Stored national register missing or exceeds its size limit");
         const bytes = new Uint8Array(await data.arrayBuffer());
         if ((await sha256(bytes)) !== file.sha) throw Error("National register evidence hash differs");
-        const addresses = nationalRegisterWebsites(new TextDecoder().decode(bytes), file, scanRows);
+        const source = new TextDecoder().decode(bytes);
+        let addresses: string[];
+        if (file.format === "cricos_csv") addresses = nationalRegisterWebsites(source, file, scanRows);
+        else if (file.format === "ircc_html") addresses = dliRegisterWebsites(source, file.code);
+        else if (file.format === "nzqa_json") {
+          const batch = JSON.parse(source);
+          const entries = Array.isArray(batch) ? batch : batch?.providers;
+          if (!Array.isArray(entries)) throw Error("NZQA register has no provider batch");
+          addresses = [...new Set(nzqaReferenceRecords(entries).filter(row => row.x.provider_code === file.code)
+            .map(row => row.x.website).filter(url => /^https:\/\//i.test(url)))];
+        } else throw Error("Unrecognised website register format");
         for (const address of addresses) await rpc("svc_website_register_host_v1", { p_attempt: attempt, p_ticket: ticket,
           p_evidence: file.id, p_scheme: file.scheme, p_code: file.code, p_url: address });
       }

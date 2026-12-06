@@ -144,20 +144,24 @@ insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,v
  ('pipeline','website.registry_timeout_ms','Registry request timeout','Time allowed for an official registry JSON request.','number','15000',1000,60000,'ms',9109,'Website discovery','coverage-sweep','D67 bounded official register evidence');
 -- National-register field mappings are configuration shared by all countries.
 create table pipeline.website_register_sources (
- scheme text primary key, archive_name text not null, code_column text not null, website_column text not null
+ scheme text primary key, archive_name text, code_column text, website_column text, format text not null
 );
 comment on table pipeline.website_register_sources is 'Defines the registered website discovery sources used for each jurisdiction.';
 alter table pipeline.website_register_sources enable row level security;
 revoke all on pipeline.website_register_sources from public,anon,authenticated,service_role;
-insert into pipeline.website_register_sources values('cricos','CRICOS Institutions.csv','CRICOS Provider Code','Website');
+insert into pipeline.website_register_sources values('cricos','CRICOS Institutions.csv','CRICOS Provider Code','Website','cricos_csv'),
+ ('ircc_dli',null,null,null,'ircc_html'),('nzqa',null,null,null,'nzqa_json');
 
 create function security.website_register_files_v1(p_provider uuid) returns jsonb language sql stable set search_path='' as $fn$
- select coalesce(jsonb_agg(jsonb_build_object('scheme',m.scheme,'code',r.registration_code,
+ select coalesce(jsonb_agg(jsonb_build_object('scheme',m.scheme,'format',m.format,'code',r.registration_code,
    'code_column',m.code_column,'website_column',m.website_column,'id',e.id,'path',e.storage_path,'sha',e.content_hash)
    order by m.scheme,r.registration_code),'[]')
  from catalogue.provider_registrations r join pipeline.website_register_sources m on m.scheme=r.registration_scheme
  cross join lateral (select f.id,f.storage_path,f.content_hash from pipeline.evidence_artifacts f where f.source_id=r.source_id
-   and f.evidence_type='regulatory_snapshot' and f.mime_type='text/csv' and f.metadata->>'archive_name'=m.archive_name
+   and f.evidence_type='regulatory_snapshot' and (
+     (m.format='cricos_csv' and f.mime_type='text/csv' and f.metadata->>'archive_name'=m.archive_name)
+     or (m.format='ircc_html' and f.id=r.evidence_id and f.mime_type='text/html')
+     or (m.format='nzqa_json' and f.id=r.evidence_id and f.mime_type='application/json'))
    and f.storage_path is not null and f.content_hash ~ '^[0-9a-f]{64}$' order by f.captured_at desc nulls last,f.id limit 1) e
  where r.provider_id=p_provider and r.registration_code is not null and coalesce(r.status,'active')='active'
    and (r.valid_to is null or r.valid_to>=current_date);
@@ -758,6 +762,8 @@ begin
        select from pipeline.provider_website_checks p where p.id=c.check_id and p.state='done' and
        (p.result->>'discovery_observation') in ('CHALLENGE','NOT_ENGLISH','HTTP_NOT_FOUND','HOST_MISMATCH'))))) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_CANDIDATE_READ_UNCONFIRMED',false); end if;
+   if jsonb_array_length(security.website_register_files_v1(a.provider_id))=0 then
+     return security.website_discovery_stop_v1(p_run,a.id,'D67_NATIONAL_REGISTER_UNAVAILABLE',false); end if;
    if exists(select from pipeline.website_search_reads where attempt_id=a.id) then
      return security.website_discovery_stop_v1(p_run,a.id,'D67_EXHAUSTED_'||upper(coalesce((select
       security.website_signal_decision_v1(a.id,rule.weights,rule.threshold)->>'reason' from pipeline.website_rule_versions rule where rule.version=a.rule_version),

@@ -84,3 +84,10 @@ test('retained English institutional identity pages can establish declared names
   expect(websiteCheckProof({ ...input, html: structured.replace('CollegeOrUniversity', 'Product'), text: 'newdesk@example.edu' }))
     .toMatchObject({ name: false, contact: false })
 })
+
+test('IRCC contributes only the institution-name link next to the exact DLI number', async () => {
+  const { dliRegisterWebsites } = await import('../../supabase/functions/coverage-sweep/website-registers.mjs')
+  const html = '<tr><td><a href="https://sample.ca/">Sample</a></td><td>O12345678901</td><td><a href="https://city.ca/">City</a></td></tr>'
+  expect(dliRegisterWebsites(html, 'O12345678901')).toEqual(['https://sample.ca/'])
+  expect(dliRegisterWebsites(html, 'O1234567890')).toEqual([])
+})

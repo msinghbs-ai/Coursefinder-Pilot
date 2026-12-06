@@ -85,6 +85,20 @@ export async function searchWikidataNames(name, limit, read) {
 }
 
 
+export function dliRegisterWebsites(html, code) {
+  const rows = html.match(/<tr\b[\s\S]*?<\/tr>/gi) || []
+  const matches = []
+  for (const row of rows) {
+    const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(m => m[1])
+    const index = cells.findIndex(cell => cell.replace(/<[^>]*>/g, '').trim() === code)
+    if (index < 1) continue
+    const urls = [...cells[index - 1].matchAll(/<a\b[^>]*?\shref\s*=\s*(["'])(.*?)\1/gi)]
+      .map(([, , href]) => websiteUrl(href)).filter(Boolean)
+    matches.push(...urls)
+  }
+  return [...new Set(matches)]
+}
+
 export function nationalRegisterWebsites(csv, file, scanRows) {
   const urls = new Set()
   scanRows(csv, get => {
