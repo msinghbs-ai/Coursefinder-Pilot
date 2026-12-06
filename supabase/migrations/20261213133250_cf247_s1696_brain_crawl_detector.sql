@@ -111,7 +111,7 @@ begin
 end $patch$;
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1696','20261213136000',jsonb_object_agg(signature,md5(pg_get_functiondef(signature::regprocedure)))
+select 's1696','20261213133250',jsonb_object_agg(signature,md5(pg_get_functiondef(signature::regprocedure)))
 from unnest(array['security.brain_crawl_class_v1(text,text)','security.brain_crawl_ingest_v1(integer)',
   'security.engine_gap_open_v1(text,text,text,uuid,text,jsonb,text,text)','security.engine_pilot_start_v1()',
   'security.brain_tick_v1()']) as function_signatures(signature);
