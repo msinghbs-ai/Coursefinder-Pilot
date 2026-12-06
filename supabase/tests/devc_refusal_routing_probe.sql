@@ -4,6 +4,7 @@ create table pipeline.brain_requalify_fee_intake_owners (
   owner_code text not null check (owner_code in ('FI','FIB','MAP1','MAP2','MAP3')),
   source_ref text not null
 );
+alter table pipeline.brain_requalify_fee_intake_owners enable row level security;
 revoke all on pipeline.brain_requalify_fee_intake_owners from public,anon,authenticated,service_role;
 insert into pipeline.brain_requalify_fee_intake_owners(provider_id,owner_code,source_ref) values
   ('9109fe0c-9f44-4e2d-a136-eb00dec24701', 'FI', 'COORD-20261206-240'),
@@ -65,6 +66,7 @@ create table pipeline.brain_requalify_entry_owners (
   owner_code text not null check (owner_code in ('AER','AER2')),
   source_ref text not null
 );
+alter table pipeline.brain_requalify_entry_owners enable row level security;
 revoke all on pipeline.brain_requalify_entry_owners from public,anon,authenticated,service_role;
 
 create table pipeline.brain_requalify_refusal_records (
@@ -74,6 +76,7 @@ create table pipeline.brain_requalify_refusal_records (
   evidence jsonb not null,
   recorded_at timestamptz not null default now()
 );
+alter table pipeline.brain_requalify_refusal_records enable row level security;
 revoke all on pipeline.brain_requalify_refusal_records from public,anon,authenticated,service_role;
 
 create table pipeline.brain_requalify_owner_queue (
@@ -85,9 +88,12 @@ create table pipeline.brain_requalify_owner_queue (
   run_id uuid not null references pipeline.university_runs(id),
   evidence jsonb not null,
   updated_at timestamptz not null default now(),
+  resolved_by_run uuid references pipeline.university_runs(id),
+  resolved_at timestamptz,
   primary key(provider_id,module),
   foreign key(provider_id,draft_version) references pipeline.uni_adapter_mapping_versions(provider_id,version)
 );
+alter table pipeline.brain_requalify_owner_queue enable row level security;
 revoke all on pipeline.brain_requalify_owner_queue from public,anon,authenticated,service_role;
 
 create function security.brain_requalify_owner_v1(p_provider uuid,p_module text) returns text
@@ -148,6 +154,7 @@ declare
   flag bigint;
   book_version integer;
   counted integer:=0;
+  resolved integer:=0;
 begin
   if coalesce(p_limit,0)<1 then return jsonb_build_object('opened',0); end if;
   if not pg_try_advisory_xact_lock(hashtext('brain-requalify-refusal-ingest')) then return jsonb_build_object('busy',true); end if;
@@ -183,11 +190,25 @@ begin
       values(item.provider_id,item.module,item.draft_version,security.brain_requalify_owner_v1(item.provider_id,item.module),
         gap,item.run_id,evidence)
       on conflict(provider_id,module) do update set draft_version=excluded.draft_version,owner_code=excluded.owner_code,
-        gap_id=excluded.gap_id,run_id=excluded.run_id,evidence=excluded.evidence,updated_at=now()
+        gap_id=excluded.gap_id,run_id=excluded.run_id,evidence=excluded.evidence,updated_at=now(),
+        resolved_by_run=null,resolved_at=null
       where next_item.draft_version<excluded.draft_version;
     counted:=counted+1;
   end loop;
-  return jsonb_build_object('opened',counted);
+  with passing as (
+    select distinct on(q.provider_id,q.module) q.provider_id,q.module,q.draft_version,q.run_id,q.finished_at
+    from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id
+      and u.template_key='university.requalify' and u.requested_by='workflow-requalify-start' and u.trigger='scheduled'
+    where u.state='done' and q.finished_at is not null and q.qualified_version is not null
+      and q.result#>'{qualification,passed}'='true'::jsonb
+    order by q.provider_id,q.module,q.draft_version desc
+  )
+  update pipeline.brain_requalify_owner_queue item
+    set resolved_by_run=p.run_id,resolved_at=p.finished_at
+  from passing p where (item.provider_id,item.module)=(p.provider_id,p.module)
+    and item.resolved_at is null and item.draft_version<=p.draft_version;
+  get diagnostics resolved=row_count;
+  return jsonb_build_object('opened',counted,'resolved',resolved);
 end $fn$;
 revoke all on function security.brain_requalify_refusal_ingest_v1(integer) from public,anon,authenticated,service_role;
 
@@ -406,6 +427,11 @@ begin
     or not exists(select from pipeline.brain_requalify_owner_queue q where q.provider_id=sydney and q.module='english'
       and q.draft_version>=13 and q.owner_code='ENG') then
     raise exception 'DEVC: the detector duplicated a version or lost the owning queue';
+  end if;
+  if not exists(select from pipeline.brain_requalify_owner_queue q
+    where q.provider_id='551383f9-7732-4588-a843-dd2b97c13f6f' and q.module='intakes'
+      and q.draft_version=2 and q.resolved_by_run='0477459c-c640-4935-bfec-6b9df76ab313' and q.resolved_at is not null) then
+    raise exception 'DEVC: UniSQ intake v3 passed, but the owning queue still asks for the old refused case';
   end if;
 
   select v.mapping into strict mapping from pipeline.uni_adapter_mapping_versions v
