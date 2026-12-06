@@ -19,7 +19,7 @@ begin
       and r.qualification_id=qualification and r.validator_md5=before_md5) then
     raise exception 's1742: the qualified recheck did not reconcile %',answer;
   end if;
-  if (select count(*) from pipeline.pilot_write_outcomes_latest_v1 o
+  if (select count(*) from pipeline.pilot_write_outcomes o
     where o.receipt_event_id=any(cohort) and o.state='valid' and o.reason='matches' and o.run_id=checked_run
       and o.checks->>'refresh'='acknowledged' and o.consumer->>'website'='showing' and o.consumer->>'zoho'='showing')<>13 then
     raise exception 's1742: the recheck did not freshly validate all 13 exact consumer receipts %',answer;
