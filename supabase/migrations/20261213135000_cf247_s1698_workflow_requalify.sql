@@ -23,7 +23,7 @@ create unique index workflow_requalifications_open_module_idx on pipeline.workfl
 
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
   ('pipeline','workflow.requalify_starts_per_tick','University draft qualification starts','Maximum provider and module pairs opened on one scheduler tick.',
-    'number','16',1,100,'runs',3548,'Job sizes','security.workflow_requalify_start_v1','COORD-285 P0'),
+    'number','48',1,100,'runs',3548,'Job sizes','security.workflow_requalify_start_v1','COORD-285 P0'),
   ('pipeline','workflow.requalify_lookback_hours','University draft lookback','Hours of university drafts eligible for automatic qualification.',
     'number','72',1,720,'hours',3549,'Job sizes','security.workflow_requalify_start_v1','COORD-285 P0'),
   ('pipeline','workflow.requalify_wait_minutes','University reader wait','Maximum minutes to await the existing reader queue before recording a typed qualification hold.',
@@ -49,14 +49,15 @@ revoke all on function security.workflow_requalify_block_v1(jsonb,text) from pub
 -- The scoped workflow replaces that version only after checking the exact provider and hash.
 create function security.workflow_requalify_pin_v1(p_job uuid,p_provider uuid,p_version int,p_sha256 text)
 returns void language plpgsql security definer set search_path='' as $fn$
+declare pinned_state text;
 begin
-  if not exists (
-    select from pipeline.uni_adapter_mapping_versions v where (v.provider_id,v.version)=(p_provider,p_version)
-      and encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex')=p_sha256
-  ) then raise exception 'Requalification mapping does not match the pinned hash'; end if;
+  select v.state into pinned_state from pipeline.uni_adapter_mapping_versions v
+  where (v.provider_id,v.version)=(p_provider,p_version)
+    and encode(sha256(convert_to(v.mapping::text,'UTF8')),'hex')=p_sha256;
+  if not found then raise exception 'Requalification mapping does not match the pinned hash'; end if;
 
   update pipeline.reader_job_manifests m
-  set mappings=jsonb_build_array(m.mappings->0||jsonb_build_object('mapping_version',p_version))
+  set mappings=jsonb_build_array(m.mappings->0||jsonb_build_object('mapping_version',p_version,'mapping_state',pinned_state))
   where m.job_id=p_job and m.pilot_tag='module-qualification'
     and m.mappings->0->>'provider_id'=p_provider::text and m.mappings->0->>'mapping_sha256'=p_sha256
     and jsonb_array_length(m.mappings)=1;
@@ -210,33 +211,37 @@ create function security.workflow_requalify_start_v1() returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare
   recent_since timestamptz:=now()-make_interval(hours=>security.pipeline_num_v1('workflow.requalify_lookback_hours',72)::int);
-  batch_size int:=security.pipeline_num_v1('workflow.requalify_starts_per_tick',16)::int;
+  batch_size int:=security.pipeline_num_v1('workflow.requalify_starts_per_tick',48)::int;
   work record;
   run uuid;
   started int:=0;
 begin
   if not pg_try_advisory_xact_lock(hashtext('workflow-requalify-start')) then return jsonb_build_object('busy',true); end if;
   for work in
-    select distinct on (draft.provider_id,m.module) draft.provider_id,draft.version,draft.mapping,m.module,st.active_version
-    from pipeline.uni_adapter_mapping_versions draft
-    join catalogue.providers p on p.id=draft.provider_id
-    join ref.countries c on c.id=p.country_id and c.iso_alpha2='AU'
-    join ref.provider_types pt on pt.id=p.provider_type_id and pt.code in ('university','university_college')
-    join pipeline.module_registry m on m.state='active'
-    left join pipeline.mapping_module_state st on (st.provider_id,st.module)=(draft.provider_id,m.module)
-    left join pipeline.uni_adapter_mapping_versions base on (base.provider_id,base.version)=(st.provider_id,st.active_version)
-    cross join lateral (select security.workflow_requalify_block_v1(draft.mapping,m.module) block) d
-    where draft.state='draft' and draft.created_at>=recent_since and draft.created_at>coalesce(base.created_at,'-infinity'::timestamptz)
-      and d.block is not null and d.block not in ('null','{}','[]','""')
-      and draft.mapping is distinct from base.mapping
-      and not exists (
-        select from pipeline.workflow_requalifications q
-        where (q.provider_id,q.module)=(draft.provider_id,m.module)
-          and (q.finished_at is null or q.draft_version>=draft.version)
-      )
-    order by draft.provider_id,m.module,draft.version desc
+    select * from (
+      select distinct on (draft.provider_id,m.module)
+        draft.provider_id,draft.version,draft.mapping,m.module,st.active_version,draft.created_at
+      from pipeline.uni_adapter_mapping_versions draft
+      join catalogue.providers p on p.id=draft.provider_id
+      join ref.countries c on c.id=p.country_id and c.iso_alpha2='AU'
+      join ref.provider_types pt on pt.id=p.provider_type_id and pt.code in ('university','university_college')
+      join pipeline.module_registry m on m.state='active'
+      left join pipeline.mapping_module_state st on (st.provider_id,st.module)=(draft.provider_id,m.module)
+      left join pipeline.uni_adapter_mapping_versions base on (base.provider_id,base.version)=(st.provider_id,st.active_version)
+      cross join lateral (select security.workflow_requalify_block_v1(draft.mapping,m.module) block) d
+      where draft.state='draft' and draft.created_at>=recent_since and draft.created_at>coalesce(base.created_at,'-infinity'::timestamptz)
+        and d.block is not null and d.block not in ('null','{}','[]','""')
+        and draft.mapping is distinct from base.mapping
+        and not exists (
+          select from pipeline.workflow_requalifications q
+          where (q.provider_id,q.module)=(draft.provider_id,m.module)
+            and (q.finished_at is null or q.draft_version>=draft.version)
+        )
+      order by draft.provider_id,m.module,draft.version desc
+    ) newest
+    order by newest.created_at,newest.provider_id,newest.module
+    limit batch_size
   loop
-    exit when started>=batch_size;
     insert into pipeline.university_runs(provider_id,trigger,reason,requested_by,template_key,template_version,
       scope_kind,scope_id,stage_seq,next_at,sandbox,mapping_versions)
     values(work.provider_id,'scheduled','COORD-285 university draft qualification','workflow-requalify-start',
