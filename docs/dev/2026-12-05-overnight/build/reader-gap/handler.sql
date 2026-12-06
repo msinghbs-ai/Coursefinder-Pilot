@@ -65,9 +65,9 @@ language sql stable set search_path='' as $fn$
   when 'intakes' then proposal->>'year'='2027' and written->>'intake_year'='2027'
    and case when pg_input_is_valid(written->>'start_date','date') and jsonb_typeof(proposal->'dates')='array' then
     exists(select from jsonb_array_elements_text(proposal->'dates') d
-      cross join lateral (select (written->>'start_date')::date day) w
-      where lower(d)=any(array[day::text,lower(to_char(day,'FMDD FMMonth YYYY')),lower(to_char(day,'FMDD Mon YYYY')),
-       lower(to_char(day,'FMMonth FMDD, YYYY')),to_char(day,'DD/MM/YYYY'),to_char(day,'FMDD/FMMM/YYYY')])) else false end
+      cross join lateral (select (written->>'start_date')::date as intake_date) w
+      where lower(d)=any(array[w.intake_date::text,lower(to_char(w.intake_date,'FMDD FMMonth YYYY')),lower(to_char(w.intake_date,'FMDD Mon YYYY')),
+       lower(to_char(w.intake_date,'FMMonth FMDD, YYYY')),to_char(w.intake_date,'DD/MM/YYYY'),to_char(w.intake_date,'FMDD/FMMM/YYYY')])) else false end
   when 'english' then lower(proposal->>'test') in ('ielts','ielts academic') and proposal->'overall'=written->'overall_score'
    and jsonb_typeof(proposal->'bands')='object' and written->'component_scores' @> proposal->'bands'
    and exists(select from ref.english_tests t where t.id::text=written->>'english_test_id' and upper(t.code)='IELTS')
