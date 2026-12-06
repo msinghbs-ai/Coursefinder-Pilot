@@ -1,9 +1,12 @@
 -- CF-247 s1713, COORD-282/286. Provider-scoped discovery and receipt-based processing.
--- Replaces: public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text).
+-- Replaces: public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text), security.ondemand_page_capture_v2(uuid,text,text,text,text,text), public.svc_ondemand_crawl_page_v1(text,text,text,text).
 -- Retires: nothing.
 do $pre$ begin
  if md5(pg_get_functiondef('public.svc_ondemand_site_map_store_v1(uuid,text[],numeric,text)'::regprocedure))
     is distinct from '8c2fd867a3d147eddb3e90c20fefdd75' then raise exception 's1713: live site-map callback changed'; end if;
+ if md5(pg_get_functiondef('security.ondemand_page_capture_v2(uuid,text,text,text,text,text)'::regprocedure)) is distinct from 'a7a05a5d055c23ce4651a258044b2209'
+ or md5(pg_get_functiondef('public.svc_ondemand_crawl_page_v1(text,text,text,text)'::regprocedure)) is distinct from '75cebb50193a600576c47afa9acb0c1b' then
+ raise exception 's1713: capture or evidence callback changed'; end if;
 end $pre$;
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
 values('pipeline','provider.small_scope','Small provider workflow scope','Country and eligible provider types for the small-provider queue. University types are always outside this workflow.',
@@ -292,3 +295,100 @@ begin
   end if;
   return jsonb_build_object('ok', true, 'state', 'done', 'urls', coalesce(cardinality(p_urls), 0), 'on_site', cardinality(v_on), 'planned', v_planned, 'already_stored', v_stored, 'by_kind', v_counts);
 end $function$;
+
+-- The signed service dispatch chooses the scoped reader. Existing page capture callers keep their original payload.
+do $capture$ declare src text:=pg_get_functiondef('security.ondemand_page_capture_v2(uuid,text,text,text,text,text)'::regprocedure);
+ anchor text:=$a$'hosts', to_jsonb(security.provider_hosts_v1(p_provider)))$a$;
+begin
+ if strpos(src,anchor)=0 then raise exception 's1713: missing host binding'; end if;
+ execute replace(src,anchor,anchor||$a$ || case when p_via='provider_small' then jsonb_build_object('provider_small',true,
+   'document_max_bytes',security.pipeline_num_v1('entry.pdf_max_bytes',0)::int) else '{}'::jsonb end$a$);
+end $capture$;
+CREATE OR REPLACE FUNCTION public.svc_ondemand_crawl_page_v1(p_job text, p_url text, p_storage_path text, p_sha256 text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r pipeline.ondemand_crawls%rowtype; v_new boolean; v_ev uuid;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  select * into r from pipeline.ondemand_crawls c where c.firecrawl_job_id = p_job and c.state = 'running';
+  if r.id is null then return jsonb_build_object('ok', false, 'code', 'UNKNOWN_CRAWL'); end if;
+  -- s1614: a page capture records only the address it was asked for (the query string is part of the address)
+  if r.page_url is not null and p_url is distinct from r.page_url and p_url is distinct from r.redirected_to then  -- s1675: or the recorded redirect target
+    return jsonb_build_object('ok', false, 'code', 'NOT_THE_REQUESTED_ADDRESS');
+  end if;
+  insert into pipeline.ondemand_crawl_pages (crawl_id, url, storage_path, sha256) values (r.id, left(p_url, 1000), p_storage_path, lower(p_sha256))
+  on conflict do nothing returning true into v_new;
+  if coalesce(v_new, false) then
+    -- D24: the stored page becomes evidence the reader container reads by id (the file is gzipped HTML; the container checks the sha256)
+    insert into pipeline.evidence_artifacts (entity_id, evidence_type, source_url, storage_path, content_hash, mime_type, metadata)
+    values (case when exists (select 1 from pim.entity_registry e where e.id = r.provider_id) then r.provider_id end, 'source_snapshot', left(p_url, 1000),
+            p_storage_path, lower(p_sha256), case when r.requested_via='provider_small' and p_job like '%:direct'
+       and p_storage_path='layer2/AU/ondemand-crawl/'||r.provider_id||'/'||r.id||'/'||lower(p_sha256)||'.pdf.gz'
+       then 'application/pdf' else 'text/html' end,
+            jsonb_build_object('url', left(p_url, 1000), 'provider_id', r.provider_id, 'crawl_id', r.id, 'firecrawl_job', p_job, 'pilot', 'crawl:' || r.id::text,
+                               'kind', 'ondemand_crawl_page', 'read_via', case when r.page_url is null then 'firecrawl_crawl' when p_job like '%:direct' then 'direct_read' else 'firecrawl_scrape' end, 'requested_via', r.requested_via))
+    returning id into v_ev;
+    update pipeline.ondemand_crawl_pages set evidence_id = v_ev where crawl_id = r.id and url = left(p_url, 1000);
+    update pipeline.ondemand_crawls set pages_stored = pages_stored + 1 where id = r.id;
+  end if;
+  return jsonb_build_object('ok', true, 'evidence_id', v_ev);
+end $function$;
+alter table pipeline.small_provider_work_items add column captured_url text;
+create table pipeline.small_provider_captures (
+ run_id uuid not null references pipeline.small_provider_runs(run_id),
+ url text not null,crawl_id uuid not null references pipeline.ondemand_crawls(id), primary key(run_id,url)
+);
+alter table pipeline.small_provider_captures enable row level security;
+revoke all on pipeline.small_provider_captures from public,anon,authenticated,service_role;
+
+create function security.small_provider_fetch_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare r pipeline.university_runs; item record; receipt jsonb; crawl uuid; pending int; retained int; missing int; total int; reasons jsonb;
+begin
+ select * into strict r from pipeline.university_runs where id=p_run for update;
+ if p_kind is distinct from 'small_provider_fetch' or r.sandbox or r.template_key is distinct from 'provider.small'
+   or not exists(select from pipeline.small_provider_runs s where s.run_id=r.id and s.provider_id=r.provider_id) or not security.small_provider_eligible_v1(r.provider_id) then
+   return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE','no_step',true); end if;
+ for item in select distinct w.url from pipeline.small_provider_work_items w
+   where w.run_id=p_run and w.provider_id=r.provider_id and w.evidence_id is null
+     and not exists(select from pipeline.small_provider_captures c where c.run_id=p_run and c.url=w.url)
+   order by w.url limit greatest(1,security.pipeline_num_v1('fetch.batch_per_tick',10)::int) loop
+   if security.provider_page_host_v1(r.provider_id,item.url) is distinct from 'own' then continue; end if;
+   select x.id into crawl from pipeline.ondemand_crawls x where x.provider_id=r.provider_id and x.page_url=item.url
+     and x.requested_via='provider_small' and x.state in ('starting','running') order by x.created_at desc limit 1;
+   if crawl is null then
+     if not security.small_provider_paid_room_v1(greatest(1,ceil(security.pipeline_num_v1('ondemand.scrape_worst_credits',5)))) then
+       return jsonb_build_object('status','wait','reason','PLATFORM_PAID_CAP','no_step',true); end if;
+     receipt:=security.ondemand_page_capture_v2(r.provider_id,item.url,'Stream B document '||p_run,'provider_small','direct_first',null);
+     crawl:=(receipt->>'crawl_id')::uuid;
+   end if;
+   insert into pipeline.small_provider_captures(run_id,url,crawl_id) values(p_run,item.url,crawl);
+ end loop;
+
+ -- A capture belongs to the exact requested page, or its recorded first-party redirect, on this provider.
+ update pipeline.small_provider_work_items w set evidence_id=doc.id,sha256=doc.content_hash,mime_type=doc.mime_type,captured_url=doc.source_url
+ from pipeline.small_provider_captures s join pipeline.ondemand_crawls c on c.id=s.crawl_id
+ join pipeline.ondemand_crawl_pages cp on cp.crawl_id=c.id and cp.url=coalesce(c.redirected_to,c.page_url)
+ join pipeline.evidence_artifacts doc on doc.id=cp.evidence_id and doc.source_url=cp.url and doc.content_hash=cp.sha256 and doc.storage_path is not null
+ where s.run_id=p_run and w.run_id=s.run_id and w.url=s.url and c.page_url=s.url and w.evidence_id is null
+ and c.provider_id=r.provider_id and w.provider_id=r.provider_id and c.state='done' and cp.sha256 ~ '^[0-9a-f]{64}$'
+ and security.provider_page_host_v1(r.provider_id,doc.source_url)='own' and pipeline.evidence_provider_v1(doc.entity_id,doc.metadata,doc.id)=r.provider_id;
+
+ select count(*),count(w.evidence_id),count(*) filter(where w.evidence_id is null and security.provider_page_host_v1(r.provider_id,w.url)='own'
+   and (s.crawl_id is null or c.state in ('starting','running'))) into total,retained,pending from pipeline.small_provider_work_items w
+ left join pipeline.small_provider_captures s on s.run_id=w.run_id and s.url=w.url left join pipeline.ondemand_crawls c on c.id=s.crawl_id where w.run_id=p_run;
+ select jsonb_object_agg(h.reason,h.n) into reasons from (
+   select coalesce(nullif(c.refused,''),'OWNED_RETAINED_DOCUMENT_MISSING') reason,count(*) n from pipeline.small_provider_work_items w
+   left join pipeline.small_provider_captures s on s.run_id=w.run_id and s.url=w.url left join pipeline.ondemand_crawls c on c.id=s.crawl_id
+   where w.run_id=p_run and w.evidence_id is null and coalesce(c.state,'') not in ('starting','running') group by 1
+ ) h;
+ missing:=total-retained-pending;
+ return jsonb_build_object('status',case when pending>0 then 'wait' else 'done' end,'n_in',total,'n_out',retained,'n_held',missing,
+   'held_by_reason',coalesce(reasons,'{}'::jsonb),'detail',jsonb_build_object('pending',pending,'retained',retained,'missing',missing));
+end $fn$;
+revoke all on function security.small_provider_fetch_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
+ ('small_provider_fetch','fetch','security.small_provider_fetch_v1(uuid,text,jsonb)'::regprocedure,'Capture provider policy documents on their owned hosts and retain their exact evidence.');

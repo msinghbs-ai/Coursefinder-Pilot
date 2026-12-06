@@ -31,10 +31,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
+import { readProviderDocument } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.6.0";  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
+const VERSION = "ondemand-crawl-v1.7.0";  // s1713: owned provider documents, including PDF bytes
+// Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
 // was v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
 // was v1.4.0 (s1673): action scripts, the script addresses of a stored page (no fetch)
 // was v1.3.0 (s1654): action map, the university site map that fills the download plan
@@ -49,7 +51,7 @@ const COOKIE_MAX_HOPS = 5;  // fixed: redirects followed by hand on a cookie cap
 const UA = "CourseFinder-Pilot/ondemand-page-1.1";
 
 type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
-type Capture = { html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
+type Capture = { pdf?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
 
 const ownHost = (target: string, hosts: string[]): boolean => {
   let host = ""; try { host = new URL(target).hostname.toLowerCase() } catch { return false }
@@ -120,7 +122,14 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
   }
   let cap: Capture;
-  try { cap = await readPage(c, url, read, provider, cookie, hosts) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  if (b.provider_small) {
+    try {
+      const doc = await readProviderDocument(url, hosts, Number(b.document_max_bytes), DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
+      cap = { ...doc, markdown: "", via: "direct", credits: 0 };
+    } catch (error) {
+      cap = { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: (error instanceof Error ? error.message : "READ_FAILED").slice(0, 150) };
+    }
+  } else try { cap = await readPage(c, url, read, provider, cookie, hosts) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
   const job = `page:${crawl}:${cap.via}`;
   // nothing read and nothing charged: the start fails and settles at 0
   if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }
@@ -146,9 +155,10 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
 }
 
 async function storePage(c: any, cap: Capture, job: string, crawl: string, provider: string, url: string, fail: (code: string) => Promise<Outcome>): Promise<Outcome> {
-  const sha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cap.html)));
-  const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.html.gz`;
-  const up = await c.storage.from("evidence").upload(path, await gzip(cap.html), { contentType: "application/gzip", upsert: true });
+  const bytes = cap.pdf ?? new TextEncoder().encode(cap.html);
+  const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
+  const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.${cap.pdf ? "pdf" : "html"}.gz`;
+  const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
   const upMd = cap.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(cap.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
   if (up.error || upMd.error) return await fail("STORAGE_REFUSED");  // C31: a refused storage write is not recorded
   const { data: rec } = await c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url, p_storage_path: path, p_sha256: sha });
@@ -173,8 +183,8 @@ export async function signatureOk(raw: Uint8Array, header: string | null, secret
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return safeEqual(hex(await crypto.subtle.sign("HMAC", key, raw)), sig.toLowerCase());
 }
-async function gzip(s: string) {
-  const cs = new CompressionStream("gzip"); const w = cs.writable.getWriter(); w.write(new TextEncoder().encode(s)); w.close();
+async function gzip(s: string | Uint8Array) {
+  const cs = new CompressionStream("gzip"); const w = cs.writable.getWriter(); w.write(typeof s === "string" ? new TextEncoder().encode(s) : s); w.close();
   return new Uint8Array(await new Response(cs.readable).arrayBuffer());
 }
 
@@ -249,7 +259,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         if (!html || !url) continue;
         const sha = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html)));
         const provider = String(ev?.metadata?.provider_id || "unknown"), crawl = String(ev?.metadata?.crawl_id || job);
-        const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.html.gz`;
+        const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.${cap.pdf ? "pdf" : "html"}.gz`;
         const up = await c.storage.from("evidence").upload(path, await gzip(html), { contentType: "application/gzip", upsert: true });
         const upMd = p.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(String(p.markdown)), { contentType: "application/gzip", upsert: true }) : { error: null };
         if (up.error || upMd.error) { refused++; continue }  // C31: a refused storage write is not recorded
