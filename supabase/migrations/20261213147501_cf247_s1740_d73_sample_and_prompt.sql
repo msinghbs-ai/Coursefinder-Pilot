@@ -447,10 +447,12 @@ begin
   if not exists (select 1 from pipeline.ai_model_catalogue m where m.code = p_code) then raise exception 'model % is not in the list', p_code; end if;
   if p_status = 'qualified' and length(btrim(coalesce(p_evidence, ''))) < 10 then raise exception 'say what the qualification rests on (the evidence)'; end if;
   if p_service='field_extract_ai_v1' and p_status='qualified' then
-    select t.version into strict v_prompt from pipeline.prompt_templates t
-      where t.service_code=p_service and t.version='field-extract-ai-v1' and t.pinned_models=array[p_code]
-        and t.system_sha256='2119dc1cbf7a8a1534f9eb9705ae1fdfd7bd38437acc845cc342bc5972a8adeb'
-        and t.system_sha256=encode(sha256(convert_to(t.system_text,'UTF8')),'hex');
+    -- The gateway owns this version and digest; the browser contract hashes its deployed source.
+    if p_code<>'qwen3-30b' or not exists(select from pipeline.ai_model_catalogue m where m.code=p_code
+        and m.model_identifier='qwen/qwen3-30b-a3b-instruct-2507') then
+      raise exception 'D73 qualification requires the deployed single-model pin';
+    end if;
+    v_prompt:='field-extract-ai-v1';
   end if;
   select to_jsonb(q) into v_before from pipeline.ai_route_qualifications q where q.service_code = p_service and q.model_code = p_code;
   insert into pipeline.ai_route_qualifications (service_code, model_code, status, provisional, evidence, qualified_at, qualified_by, note, changed_at, prompt_version)
@@ -459,7 +461,7 @@ begin
         prompt_version = case when p_service='field_extract_ai_v1' then excluded.prompt_version else pipeline.ai_route_qualifications.prompt_version end,
         qualified_at = excluded.qualified_at, qualified_by = excluded.qualified_by, note = excluded.note, changed_at = now();
   insert into pipeline.admin_control_events(area, action, target, detail, actor)
-  values ('ai_models', 'route_qualification', p_service || ' / ' || p_code, jsonb_build_object('before', v_before - 'evidence_detail', 'after', p_status, 'evidence', p_evidence, 'prompt_version', v_prompt, 'reason', v_reason), auth.uid());
+  values ('ai_models', 'route_qualification', p_service || ' / ' || p_code, jsonb_build_object('before', v_before - 'evidence_detail', 'after', p_status, 'evidence', p_evidence, 'prompt_version', v_prompt, 'prompt_sha256', case when v_prompt is not null then '2119dc1cbf7a8a1534f9eb9705ae1fdfd7bd38437acc845cc342bc5972a8adeb' end, 'reason', v_reason), auth.uid());
   return public.admin_ai_overview_v1();
 end $function$;
 
