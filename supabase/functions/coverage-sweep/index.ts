@@ -1,3 +1,9 @@
+import { scanRows } from "../_shared/cf247-register-zip.ts";
+import { readProviderDocument } from "../ondemand-crawl/provider-document.ts";
+import { dliRegisterWebsites, nationalRegisterWebsites, regulatorWebsite } from "./website-registers.mjs";
+import { challengeMarker, pageIsEnglish } from "../ondemand-crawl/page.ts";
+import { websiteCheckProof } from "./website-check.mjs";
+import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";
 import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts";
@@ -279,6 +285,12 @@ const flat = (s: string) => String(s || "").toLowerCase().normalize("NFKD").repl
 // so the database and the Task manager show where OpenRouter starts to push back.
 // v0.22.1: stored copies are gzip (course pages) or plain (contact page snapshots); read either. v0.79.0: one loader for enrich_ai and aer_v2_shadow
 // deno-lint-ignore no-explicit-any
+function checkWebsiteUpload(error: { message: string } | null) {
+  if (!error || error.message === "The resource already exists" ||
+      ("statusCode" in error && String(error.statusCode) === "409")) return;
+  throw error;
+}
+
 async function readEvidenceCopy(c: any, path: string): Promise<string> {
   const { data, error } = await c.storage.from("evidence").download(path); if (error || !data) throw Error(error?.message || "missing");
   const buf = new Uint8Array(await data.arrayBuffer());
@@ -611,6 +623,80 @@ async function handle(req: Request): Promise<Response> {
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = String(body.mode || "");
+    if (mode === "website_registry") {
+      const attempt = String(body.attempt || "");
+      const ticket = String(body.ticket || "");
+      const provider = await rpc("svc_website_registry_input_v1", { p_attempt: attempt, p_ticket: ticket });
+      if (!provider) return j({ ok: false, reason: "No collecting discovery attempt" }, 409);
+      const read = async (url: string) => {
+        const response = await fetch(url, { redirect: "error", headers: { accept: "application/json", "user-agent": UA }, signal: AbortSignal.timeout(provider.timeout_ms) });
+        if (!response.ok || !response.body) throw Error("Registry HTTP " + response.status);
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder("utf-8", { fatal: true });
+        const chunks: string[] = [];
+        let size = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > provider.max_bytes) throw Error("Website registry response exceeds the configured byte limit");
+            chunks.push(decoder.decode(value, { stream: true }));
+          }
+          return chunks.join("") + decoder.decode();
+        } finally {
+          await reader.cancel().catch(() => undefined);
+        }
+      };
+      const store = async (authority: string, url: string, response: string, candidates: unknown[]) => {
+        const bytes = new TextEncoder().encode(response);
+        const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x => x.toString(16).padStart(2, "0")).join("");
+        const path = "layer2/website-discovery/" + provider.provider_id + "/" + sha + ".json";
+        const saved = await c.storage.from("evidence").upload(path, bytes, { contentType: "application/json", upsert: false });
+        checkWebsiteUpload(saved.error);
+        return await rpc("svc_website_registry_evidence_v1", { p_attempt: attempt, p_ticket: ticket, p_authority: authority, p_url: url,
+          p_sha: sha, p_bytes: bytes.length, p_candidates: candidates });
+      };
+      for (const file of provider.register_files) {
+        const { data, error } = await c.storage.from("evidence").download(file.path);
+        if (error || !data || data.size > provider.max_bytes) throw Error("Stored national register missing or exceeds its size limit");
+        const bytes = new Uint8Array(await data.arrayBuffer());
+        if ((await sha256(bytes)) !== file.sha) throw Error("National register evidence hash differs");
+        const source = new TextDecoder().decode(bytes);
+        let addresses: string[];
+        if (file.format === "cricos_csv") addresses = nationalRegisterWebsites(source, file, scanRows);
+        else if (file.format === "ircc_html") addresses = dliRegisterWebsites(source, file.code).filter((url): url is string => typeof url === "string");
+        else if (file.format === "nzqa_json") {
+          const batch = JSON.parse(source);
+          const entries = Array.isArray(batch) ? batch : batch?.providers;
+          if (!Array.isArray(entries)) throw Error("NZQA register has no provider batch");
+          addresses = [...new Set(nzqaReferenceRecords(entries).filter(row => row.x.provider_code === file.code)
+            .map(row => row.x.website).filter(url => /^https:\/\//i.test(url)))];
+        } else throw Error("Unrecognised website register format");
+        for (const address of addresses.length ? addresses : [null]) await rpc("svc_website_register_host_v1", { p_attempt: attempt, p_ticket: ticket,
+          p_evidence: file.id, p_scheme: file.scheme, p_code: file.code, p_url: address });
+      }
+      const ror = await readRorAffiliation(provider.name, provider.country, read);
+      const evidence = [await store("ror", ror.url, ror.response, ror.candidates)];
+      const candidate = ror.candidates[0];
+      const linked = new Set<string>(candidate?.wikidata || []);
+      let entities = [...linked];
+      if (entities.length === 0) {
+        const search = await searchWikidataNames(provider.name, provider.max_candidates, read);
+        evidence.push(await store("wikidata", search.url, search.response, []));
+        entities = search.ids;
+      }
+      for (const entity of entities.slice(0, provider.max_candidates)) {
+        const identity = linked.has(entity) ? { property: "P6782", value: candidate.identifier.split("/").at(-1) } : { name: provider.name };
+        const result = await readWikidataWebsite(entity, provider.country, identity, read);
+        for (const [index, record] of result.evidence.entries()) {
+          evidence.push(await store("wikidata", record.url, record.response, index === 0 ? result.candidates : []));
+        }
+      }
+      const complete = await rpc("svc_website_registry_complete_v1", { p_attempt: attempt, p_ticket: ticket });
+      return j({ ok: complete === true, attempt, evidence }, complete ? 200 : 409);
+    }
+
     const fc = await rpc("svc_coverage_firecrawl", {});
     let fcRemaining = fc?.budget_status?.allowed === false ? 0 : Math.max(0, Number(fc?.budget_status?.remaining_units ?? 0) - Number(fc?.budget_status?.stop_at_remaining_units ?? 0));
     const fcHeaders = { authorization: `Bearer ${fc?.secret}`, "content-type": "application/json" };
@@ -742,6 +828,50 @@ async function handle(req: Request): Promise<Response> {
       fcRemaining -= units; return { ok: true, why: null };
     };
     const useFc = async (purpose: string, providerId: string | null, url: string, anyProvider = false) => (await useFcWhy(purpose, providerId, url, anyProvider)).ok;
+    if (mode === "website_search") {
+      const id = String(body.search_id || ""), ticket = String(body.ticket || "");
+      const input = await rpc("svc_website_search_claim_v1", {p_id:id,p_ticket:ticket,p_available:Boolean(fc?.secret && fcRemaining >= 2)});
+      if (!input) return j({ok:true,mode,held:true});
+      const regulatorReads: Record<string, unknown>[] = [];
+      const record = (sha: string | null, bytes: number, candidates: string[], error: string | null) =>
+        rpc("svc_website_search_record_v1",{p_id:id,p_ticket:ticket,p_sha:sha,p_bytes:bytes,p_candidates:candidates,p_error:error,p_regulators:regulatorReads});
+      const search = await fcx.search({query:input.query,lang:"en",country:input.country,limit:input.limit},
+        {use_case:"find_site",provider_id:input.provider_id},{version:"v1",timeoutMs:45000});
+      if (!search.ok) { await record(null,0,[],"FIRECRAWL_SEARCH_UNCONFIRMED"); return j({ok:false,mode},502); }
+      const candidates = search.raw.flatMap((item: any) => {
+        try { const u = new URL(item.url); return u.protocol === "https:" && !u.username && !u.password && !u.port ? [u.href] : []; }
+        catch { return []; }
+      }).slice(0,input.limit);
+      const bytes = new TextEncoder().encode(JSON.stringify({query:input.query,language:"en",country:input.country,results:search.raw}));
+      const sha = await sha256(bytes);
+      const path = "layer2/website-discovery/" + input.provider_id + "/" + sha + ".json";
+      const saved = await c.storage.from("evidence").upload(path,bytes,{contentType:"application/json",upsert:false});
+      checkWebsiteUpload(saved.error);
+      // Only the configured official regulator origin can be read here. The register must name its website explicitly.
+      for (const register of input.regulators) {
+        const profile = candidates.find((address: string) => {
+          const u = new URL(address);
+          return u.hostname.replace(/^www\./, "") === register.host && !u.search && !u.hash &&
+            new RegExp(register.path_pattern, "i").test(u.pathname);
+        });
+        if (!profile) continue;
+        const receipt = { authority: register.authority, url: profile };
+        try {
+          const page = await readProviderDocument(profile, [register.host], input.max_bytes, input.timeout_ms, 0, UA);
+          if (!page.html) throw Error("REGULATOR_HTML_UNAVAILABLE");
+          const pageBytes = new TextEncoder().encode(page.html);
+          const digest = await sha256(pageBytes);
+          const archive = "layer2/website-discovery/" + input.provider_id + "/" + digest + ".html";
+          const upload = await c.storage.from("evidence").upload(archive,pageBytes,{contentType:"text/html",upsert:false});
+          checkWebsiteUpload(upload.error);
+          regulatorReads.push({ ...receipt, sha:digest, bytes:pageBytes.length,
+            website:regulatorWebsite(page.html,htmlToText(page.html),input.registers) });
+        } catch (error) {
+          regulatorReads.push({ ...receipt, hold:error instanceof Error ? error.message.slice(0,160) : "REGULATOR_READ_UNAVAILABLE" });
+        }
+      }
+      return j({ok:await record(sha,bytes.length,candidates,null),mode});
+    }
     // v1.0.63 (s1343): the entry reader's route to the qualified Cloudflare reader (signed as in mode burst_read). It returns the positioned pages
     // (pdf.ts pdfPages, read by the container from the same stored copy, hash checked) or null, in which case the caller reads the PDF here.
     const burstEntryPages = async (storagePath: string, bytes: Uint8Array): Promise<any[] | null> => {
@@ -1252,6 +1382,7 @@ async function handle(req: Request): Promise<Response> {
     if (mode === "site_check") {
       const items: { id: string; provider_id: string; url: string; name: string; trading: string | null; country: string | null; cricos: string | null; dli: string | null; register_site: string | null }[] =
         await rpc("svc_provider_website_check_next", { p_limit: Math.min(Number(body.limit || 5), 10) });
+      const contexts = items.length ? await rpc("svc_website_check_context_v1", { p_checks: items.map(it => it.id) }) : {};
       const skipDomains: string[] = await rpc("svc_reference_domains", { p_use: "not_provider_site" });
       if (!Array.isArray(skipDomains) || skipDomains.length === 0) return j({ ok: false, mode, error: "reference sources list is empty or unavailable" }, 503);
       const skip = (host: string) => { const h = host.toLowerCase(); return skipDomains.some((d) => d.includes(".") ? (h === d || h.endsWith("." + d)) : new RegExp("(^|\\.)" + d.replace(/[^a-z0-9-]/g, "")).test(h)); };
@@ -1264,16 +1395,39 @@ async function handle(req: Request): Promise<Response> {
         if (!origin) { res.answers = false; res.note = "not a web address"; out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) }); return }
         const cc = String(it.country || "AU").toUpperCase(), code = String(it.cricos || "").toUpperCase();
         let html = "", http: number | null = null, finalUrl = origin + "/", via = "direct";
-        try {
+        const discovery = contexts[it.id];
+        if (discovery && !discovery.active) {
+          res.answers = false; res.note = "Discovery attempt already finished";
+          out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) });
+          return;
+        }
+        const retained = discovery?.stored || discovery?.identity_pages?.[0];
+        if (retained) {
+          const held = await readEvidenceCopy(c, retained.path);
+          if ((await sha256Hex(held)) !== retained.sha) throw Error("Stored website check hash differs");
+          html = held; finalUrl = retained.url; via = "stored";
+        }
+        if (!discovery) try {
           const r = await fetch(origin + "/", { headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml" }, redirect: "follow", signal: AbortSignal.timeout(15000) });
           http = r.status; finalUrl = r.url || finalUrl; html = r.ok ? await r.text() : "";
         } catch (e) { res.fetch_error = e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200) }
-        if ((!html || (http !== null && [401, 403, 429, 503].includes(http))) && (await useFc("site_verify", it.provider_id, origin + "/", true))) {
+        const needsPage = !html || (http !== null && [401, 403, 429, 503].includes(http));
+        const allowRead = needsPage && (discovery
+          ? await rpc("svc_website_check_spend_v1", { p_check: it.id, p_available: Boolean(fc?.secret && fcRemaining >= 1) })
+          : await useFc("site_verify", it.provider_id, origin + "/", true));
+        if (allowRead) {
+          if (discovery) fcRemaining--;
           // v0.94.0 (R7): a home page the scraper rendered with a 4xx/5xx status is not taken as the site answering
-          const sc = await fcx.scrape({ proxy: FC_PROXY, url: origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, ...(/^[A-Z]{2}$/.test(cc) ? { location: { country: cc } } : {}) }, { use_case: "site_check", provider_id: it.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
+          const sc = await fcx.scrape({ proxy: discovery ? "basic" : FC_PROXY, url: origin + "/", formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, ...(/^[A-Z]{2}$/.test(cc) ? { location: { country: cc, ...(discovery ? { languages: ["en"] } : {}) } } : {}) }, { use_case: "site_check", provider_id: it.provider_id }, { timeoutMs: 60000 });  // fixed: API time-out
+          if (discovery && (sc.page_status === 404 || sc.page_status === 410)) res.discovery_observation = "HTTP_NOT_FOUND";
           if (fcFailed(sc)) res.scraper_error = String(sc.rec.error || "").slice(0, 200);
           else if (sc.soft_error) res.scraper_page_status = sc.page_status;
-          if (sc.html) { html = sc.html; via = "scraper"; finalUrl = sc.finalUrl || finalUrl }
+          if (sc.html && (!discovery || (!fcFailed(sc) && !sc.soft_error && sc.finalUrl))) { if (discovery) http = sc.page_status ?? http; html = sc.html; via = "scraper"; finalUrl = sc.finalUrl || finalUrl }
+        }
+        if (discovery && html) {
+          if (challengeMarker(html)) { html = ""; res.discovery_observation = "CHALLENGE"; }
+          else if (!pageIsEnglish(html)) { html = ""; res.discovery_observation = "NOT_ENGLISH"; }
+          else if (bare(new URL(finalUrl).hostname) !== discovery.host) { html = ""; res.discovery_observation = "HOST_MISMATCH"; }
         }
         let host = bare(new URL(origin).hostname);
         try { host = bare(new URL(finalUrl).hostname); res.final_url = new URL(finalUrl).origin } catch { res.final_url = origin }
@@ -1288,6 +1442,32 @@ async function handle(req: Request): Promise<Response> {
         res.domain_fits = domainFitsName(host, siteNorm(it.name)) || (it.trading ? domainFitsName(host, siteNorm(it.trading)) : false);
         let reg: string | null = null; try { reg = it.register_site ? bare(new URL(it.register_site).hostname) : null } catch { /* none */ }
         res.register_site = it.register_site; res.register_match = reg ? reg === host : null;
+        if (discovery) {
+          const capture = async (source: string, url: string) => {
+            if (!source || challengeMarker(source) || !pageIsEnglish(source)) return;
+            const bytes = new TextEncoder().encode(source);
+            if (bytes.byteLength > discovery.max_bytes) return;
+            const proof = websiteCheckProof({ url, host: discovery.host, html: source, text: htmlToText(source),
+              title: titleOf(source), registers: discovery.registers, names: [it.name, it.trading],
+              city: discovery.city, postcode: discovery.postcode, phone: discovery.phone, email: discovery.email,
+              country: it.country, directory: skip(new URL(url).hostname) });
+            if (!proof) return;
+            const digest = await sha256(bytes);
+            const path = `layer2/website-discovery/${it.provider_id}/${digest}.html`;
+            const upload = await c.storage.from("evidence").upload(path, bytes, { contentType: "text/html", upsert: false });
+            checkWebsiteUpload(upload.error);
+            const receipt = await rpc("svc_website_check_capture_v1", { p_check: it.id, p_url: url,
+              p_sha: digest, p_bytes: bytes.byteLength, p_proof: proof });
+            res.website_evidence_id ??= receipt;
+          };
+          await capture(html, finalUrl);
+          for (const page of discovery.identity_pages || []) {
+            if (page.url === finalUrl) continue;
+            const copy = await readEvidenceCopy(c, page.path);
+            if ((await sha256Hex(copy)) !== page.sha) throw Error("Stored identity page hash differs");
+            await capture(copy, page.url);
+          }
+        }
         out.push({ id: it.id, ...(await rpc("svc_provider_website_check_record", { p_id: it.id, p_result: res })) });
       });
       return j({ ok: true, mode, items: items.length, checks: out, firecrawlRemainingAboveReserve: fcRemaining, ms: Date.now() - t0, workerVersion: VERSION });
