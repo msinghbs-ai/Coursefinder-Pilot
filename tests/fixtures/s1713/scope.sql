@@ -14,8 +14,11 @@ end $case$;
 -- Exercise the real runner on retained maps without dispatching a paid request.
 do $route$ declare p uuid; w uuid; m uuid; a jsonb;
 begin
- select x.provider_id,x.id into strict p,m from pipeline.university_site_maps x where x.state='done' and security.small_provider_eligible_v1(x.provider_id)
- and exists(select from catalogue.providers y where y.id=x.provider_id and security.provider_page_host_v1(y.id,y.website)='own') limit 1;
+ select y.id into strict p from catalogue.providers y where nullif(btrim(y.website),'') is not null and
+    security.small_provider_eligible_v1(y.id) and security.provider_page_host_v1(y.id,y.website)='own' limit 1;
+ -- No scoped provider had a completed site map in the 6 December live read. Seed only the map receipt in this rollback.
+ insert into pipeline.university_site_maps(provider_id,root_url,state,reason,credits,finished_at)
+ select y.id,y.website,'done','Stream B rollback map receipt',0,now() from catalogue.providers y where y.id=p returning id into m;
  insert into pipeline.university_runs(provider_id,trigger,reason,template_key,template_version,scope_kind,scope_id,stage_seq)
  values(p,'scheduled','Stream B rollback','provider.small',1,'source',p,1) returning id into w;
  insert into pipeline.small_provider_runs(run_id,provider_id,courses_at_start,map_id) values(w,p,1,m);
