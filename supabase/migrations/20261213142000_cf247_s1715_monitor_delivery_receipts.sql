@@ -11,6 +11,7 @@ create table pipeline.monitor_remote_inventory (
  requested_at timestamptz,checked_at timestamptz,registered_at timestamptz not null,state text not null default 'pending'
  check(state in ('pending','verified','drift','unknown')),expected_urls integer not null, result jsonb
 );
+comment on table pipeline.monitor_remote_inventory is 'Records the latest read-only vendor registration check for each monitor, including its lease, target count, configuration drift and next check.';
 alter table pipeline.monitor_remote_inventory enable row level security;
 revoke all on pipeline.monitor_remote_inventory from public,anon,authenticated,service_role;
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
