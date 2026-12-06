@@ -1,4 +1,4 @@
-// Guards: D38 new lightweight Admin UI (Platform Admin 4 Dec 2026 10:21; SS-Admin-UI start pack §3): separate Worker studysearch-admin in admin/, same sign-in and roles, public key only, no legacy controls, purpose-built reads; Platform Admin 4 Dec 2026 13:12: users carry a name and branch, the Proposal PDF's header, disclaimer and footer are managed from the Admin, and reported data gaps arrive in one Requests inbox
+// Guards: D38 new lightweight Admin UI (Platform Admin 4 Dec 2026 10:21; SS-Admin-UI start pack §3): separate Worker studysearch-admin in admin/, same sign-in and roles, public key only, no legacy controls, purpose-built reads; Platform Admin 4 Dec 2026 13:12: users carry a name and branch, the Proposal PDF's header, disclaimer and footer are managed from the Admin, and reported data gaps arrive in one Requests inbox; COORD-310 records the signed University funnel.
 // CF-247 s1700: the new Admin is its own app and Worker in admin/, beside the current Admin (repository root) and the Portal (portal/), and changes neither.
 // It reads only small purpose-built RPCs (never the heavy admin_read operations), registers every control against the formalised object it drives,
 // and leaves every role decision to the database as well as the screen.
@@ -48,13 +48,16 @@ test('access follows the database role rank; actions are the Platform Admin\'s',
 
 test('design v1.1: the catalogue, the control plane, the Portal and access are registered, each screen with its own small read', async () => {
   const { SCREENS, SECTIONS } = await import('../../admin/src/lib/screens.js')
-  expect(SCREENS.length).toBe(36)
+  expect(SCREENS.length).toBe(37)
   expect(new Set(SCREENS.map((s) => s.path)).size).toBe(SCREENS.length)
   expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
   for (const s of SCREENS) expect(SECTIONS, s.id).toContain(s.section)
   const labels = (section) => SCREENS.filter((s) => s.section === section).map((s) => s.label)
   // the catalogue as the current Admin has it (src/nav-map.js SECTIONS 'Catalogue')
   expect(labels('Catalogue')).toEqual(['Courses', 'Providers', 'Provider contacts', 'Scholarships', 'Entry requirements', 'Rankings & statistics', 'Destination data', 'Reference data'])
+  expect(SCREENS.find(s => s.id === 'university-funnel')).toMatchObject({
+    section: 'Autonomy', path: '/university-funnel', minRank: 6, reads: ['admin_brain_overview_v1'],
+  })
   expect(labels('Portal')).toEqual(['Portal settings & branding', 'Branches & teams'])
   expect(labels('Access')).toEqual(['Users & roles', 'Sign-in & email'])
   for (const id of ['mappings', 'jobs', 'layer4', 'requests', 'sources', 'routes', 'rules', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
