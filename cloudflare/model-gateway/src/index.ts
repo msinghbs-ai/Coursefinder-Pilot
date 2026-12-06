@@ -6,6 +6,7 @@
 //   - provider: data_collection "deny", zdr true, require_parameters true (ISM-2103, s811); temperature 0;
 //   - a daily spend cap (DAILY_CAP_USD, US$5): the day's cost is kept in a Durable Object; a call that would start over the cap is refused.
 // Errors carry fixed codes only.
+import { COURSE_FIELDS, COURSE_PROMPT_VERSION } from "./course-fields.ts"
 import { pilotPlan, readProviderQuotes, readCourseFields } from "./engine-pilot.ts"
 
 export interface Env {
@@ -80,6 +81,9 @@ export default {
     const ledger = env.SPEND.get(env.SPEND.idFromName("daily"))
     if (req.method === "POST" && u.pathname === "/v1/engine-pilot") return pilotPlan(await req.json().catch(() => null), env, ledger)
     if (req.method === "POST" && u.pathname === "/v1/field_extract_ai_v1") return readCourseFields(await req.json().catch(() => null), env, ledger)
+    if (req.method === "GET" && u.pathname === "/v1/field-extract-health") {
+      return Response.json({ version: COURSE_PROMPT_VERSION, model: env.MODEL, fields: COURSE_FIELDS });
+    }
     if (req.method === "GET" && u.pathname === "/v1/provider-quote-health") return Response.json({ version: "provider-small-quotes-v1" });
     if (req.method === "POST" && u.pathname === "/v1/provider-quotes") return readProviderQuotes(await req.json().catch(() => null), env, ledger)
     if (req.method === "GET" && u.pathname === "/v1/spend") return ledger.fetch("https://ledger/get")
