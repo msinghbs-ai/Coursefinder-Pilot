@@ -110,8 +110,12 @@ language sql stable security definer set search_path='' as $fn$
     'class_key','qualification_dispatch_blocked','run_id',q.run_id,'provider_id',q.provider_id,
     'module',q.module,'version',q.draft_version,'job_id',q.job_id,
     'reason',coalesce(q.result->>'hold',u.report#>>'{held,reason}'),
-    'reason_evidence',q.result->'hold_evidence','disagreeing_cases',coalesce(comparison.cases,'[]'),
-    'cases_available',comparison.cases is not null,'manifest_items',manifest.items_count
+    'reason_evidence',q.result->'hold_evidence',
+    'disagreeing_cases',coalesce(comparison.cases,
+      q.result#>array['hold_evidence','refusal_cases',q.module],'[]'),
+    'cases_available',comparison.cases is not null
+      or q.result#>array['hold_evidence','refusal_cases',q.module] is not null,
+    'manifest_items',manifest.items_count
   )
   from pipeline.workflow_requalifications q join pipeline.university_runs u on u.id=q.run_id and u.template_key='university.requalify'
       and u.trigger='scheduled' and u.requested_by='workflow-requalify-start'
@@ -186,6 +190,80 @@ begin
   return jsonb_build_object('opened',counted);
 end $fn$;
 revoke all on function security.brain_requalify_refusal_ingest_v1(integer) from public,anon,authenticated,service_role;
+
+-- Reuse the existing roadblock tick and the same per-draft identity as the age detector.
+do $brain_ingest$
+declare
+  d text:=pg_get_functiondef('security.brain_tick_v1()'::regprocedure);
+  anchor text:=$old$  opened_count := opened_count
+    + security.brain_module_ingest_v1(ceil((batch_size - opened_count) / 2.0)::integer);$old$;
+begin
+  if md5(d)<>'f2299dba9cfa728a9caf762e74804c73'
+     or (length(d)-length(replace(d,anchor,'')))/length(anchor)<>1 then
+    raise exception 'DEVC: brain refusal ingestion baseline changed';
+  end if;
+  execute replace(d,anchor,$new$  opened_count := opened_count + coalesce(
+    (security.brain_requalify_refusal_ingest_v1(least(20,greatest(1,batch_size/4),batch_size-opened_count))->>'opened')::integer,0);
+$new$||anchor);
+end $brain_ingest$;
+
+-- Capture the field disagreements at qualification time, against the exact baseline and reader result.
+do $field_refusals$
+declare
+  d text:=pg_get_functiondef('security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)'::regprocedure);
+  intake_anchor text:=$old$  i as (select f.evidence_id,$old$;
+  cohort_anchor text:=$old$                              and not exists (select 1 from jsonb_array_elements(f0.pv->'intakes') z0 where nullif(z0->>'year', '') is not null)) pm from f f0) f)
+  select jsonb_build_object($old$;
+  report_anchor text:=$old$    'intake_basis', case when v_tp is null and v_tpn is null then 'whole_set' else 'teaching_periods' end,$old$;
+begin
+  if md5(d)<>'32f47a71ac5259f43e5bb2515886c098'
+    or (length(d)-length(replace(d,intake_anchor,'')))/length(intake_anchor)<>1
+    or (length(d)-length(replace(d,cohort_anchor,'')))/length(cohort_anchor)<>1
+    or (length(d)-length(replace(d,report_anchor,'')))/length(report_anchor)<>1 then
+    raise exception 'DEVC: native field comparison baseline changed';
+  end if;
+  d:=replace(d,intake_anchor,intake_anchor||' f.course_id,');
+  d:=replace(d,cohort_anchor,replace(cohort_anchor,E'\n  select jsonb_build_object(',$new$,
+  fee_cases as (
+    select f.course_id,f.evidence_id,f.pv->'fee' as expected,f.o->'fee' as observed,
+      case
+        when f.ca is null then 'fee_missing'
+        when f.pa<>f.ca and not ((f.pb='total' and f.cp='year' and f.fy is not null and abs(f.pa - f.ca*f.fy)<=greatest(f.fy,1))
+                              or (f.pb='year' and f.cp='total' and f.fy is not null and abs(f.ca - f.pa*f.fy)<=greatest(f.fy,1)))
+          then 'fee_value_differs'
+        when f.pa=f.ca and f.pb is not null and f.cp is not null and f.pb<>f.cp
+             and not (f.fy is not null and f.fy<1 and f.pb in ('year','total') and f.cp in ('year','total'))
+          then 'fee_period_differs'
+      end reason
+    from f where f.pa is not null and coalesce(f.py,v_year)=v_year
+  ), intake_subset as (
+    select f.course_id,f.evidence_id,
+      array(select distinct z->>'date' from jsonb_array_elements(coalesce(f.pv->'intakes','[]'::jsonb)) z
+        where nullif(z->>'date','') is not null and extract(year from (z->>'date')::date)=v_year
+        and not (lower(coalesce(z->>'location',''))=any(v_skip)) order by 1) expected,
+      array(select distinct z->>'date' from jsonb_array_elements(coalesce(f.o->'intakes','[]'::jsonb)) z
+        where z->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and (z->>'year')::int=v_year order by 1) observed
+    from f where p_baseline='admitted_subset'
+  ), intake_cases as (
+    select s.course_id,s.evidence_id,to_jsonb(s.expected) expected,to_jsonb(s.observed) observed,
+      'missing_admitted_dates' reason from intake_subset s where not s.expected<@s.observed
+    union all
+    select i.course_id,i.evidence_id,to_jsonb(i.pi),to_jsonb(i.ci),'intake_set_differs'
+    from i where p_baseline<>'admitted_subset' and i.pi<>i.ci
+      and ((v_tp is null and v_tpn is null) or cardinality(i.pi)>0)
+  )
+  select jsonb_build_object($new$));
+  execute replace(d,report_anchor,$new$    'refusal_cases',jsonb_build_object(
+      'fees',(select coalesce(jsonb_agg(jsonb_build_object('course_id',c.course_id,'evidence_id',e.id,
+        'sha256',e.content_hash,'expected',c.expected,'observed',c.observed,'reason',c.reason)
+        order by c.course_id,c.evidence_id,c.reason),'[]') from fee_cases c
+        join pipeline.evidence_artifacts e on e.id=c.evidence_id where c.reason is not null),
+      'intakes',(select coalesce(jsonb_agg(jsonb_build_object('course_id',c.course_id,'evidence_id',e.id,
+        'sha256',e.content_hash,'expected',c.expected,'observed',c.observed,'reason',c.reason)
+        order by c.course_id,c.evidence_id,c.reason),'[]') from intake_cases c
+        join pipeline.evidence_artifacts e on e.id=c.evidence_id)),
+$new$||report_anchor);
+end $field_refusals$;
 
 -- The version number is not an input. Changing an unrelated module does not warrant a second paid read.
 create function security.workflow_requalify_input_fingerprint_v1(p_provider uuid,p_module text,p_mapping jsonb,p_sample uuid[])
@@ -270,6 +348,9 @@ do $proof$
 declare
   sydney uuid:='68022bdf-43e8-44b3-ac14-e9eed9f71e83';
   earlier uuid:='f82c6695-961e-4685-bb42-97c42b47ad97';
+  intake_run uuid:='83f33fe2-40fa-46bf-9b8a-01ab1979302f';
+  fee_run uuid:='74bc35df-7685-4eb9-ba5a-50d652030148';
+  stored_case record;
   mapping jsonb;
   fingerprint text;
   next_version integer;
@@ -292,7 +373,31 @@ begin
       where c ?& array['course_id','expected','observed','evidence_id','sha256']) then
     raise exception 'DEVC: exact refused Sydney comparison evidence was omitted';
   end if;
-  perform security.brain_requalify_refusal_ingest_v1(200);
+  for stored_case in select q.* from pipeline.workflow_requalifications q where q.run_id in (intake_run,fee_run)
+  loop
+    outcome:=security.uni_adapter_mapping_qualify_v2(stored_case.provider_id,stored_case.draft_version,stored_case.job_id,
+      stored_case.result#>>'{hold_evidence,baseline}','DEVC rolled-back comparison evidence');
+    if not exists(select from jsonb_array_elements(outcome#>array['refusal_cases',stored_case.module]) c
+      join pipeline.evidence_artifacts e on e.id::text=c->>'evidence_id' and e.content_hash=c->>'sha256'
+      join catalogue.courses course on course.id::text=c->>'course_id' and course.provider_id=stored_case.provider_id
+      where c->>'reason'=case stored_case.module when 'fees' then 'fee_period_differs' else 'missing_admitted_dates' end
+        and c->'expected' is distinct from c->'observed') then
+      raise exception 'DEVC: missing exact current evidence for % refusal %: %',stored_case.module,stored_case.run_id,outcome;
+    end if;
+    update pipeline.workflow_requalifications set result=jsonb_set(result,'{hold_evidence}',outcome)
+      where run_id=stored_case.run_id;
+    if security.brain_requalify_refusal_evidence_v1(stored_case.run_id)->'disagreeing_cases'
+        is distinct from outcome#>array['refusal_cases',stored_case.module] then
+      raise exception 'DEVC: the queue did not retain exact field qualification output';
+    end if;
+  end loop;
+  if position('security.brain_requalify_refusal_ingest_v1(' in
+     pg_get_functiondef('security.brain_tick_v1()'::regprocedure))=0 then
+    raise exception 'DEVC: the existing D68 target does not call the refusal detector';
+  end if;
+  loop
+    exit when coalesce((security.brain_requalify_refusal_ingest_v1(200)->>'opened')::integer,0)=0;
+  end loop;
   select count(*) into gap_count from pipeline.brain_requalify_refusal_records;
   perform security.brain_requalify_refusal_ingest_v1(200);
   if (select count(*) from pipeline.brain_requalify_refusal_records)<>gap_count
