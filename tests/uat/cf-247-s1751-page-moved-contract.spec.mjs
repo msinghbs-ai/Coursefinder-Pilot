@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const migration = readFileSync(new URL('../../supabase/migrations/20261213147502_cf247_s1741_page_moved.sql', import.meta.url), 'utf8')
+const migration = readFileSync(new URL('../../supabase/migrations/20261213148002_cf247_s1751_page_moved.sql', import.meta.url), 'utf8')
 
 test('held pages require one current registration, the mapped URL and the signed international evidence', () => {
   for (const guard of ['NO_UNIQUE_REGISTERED_COURSE', 'EXACT_RETAINED_URL_NOT_MAPPED', 'DOMESTIC_COURSE_VIEW', 'CURRENT_EDITION_UNPROVED', 'CONFLICTING_READER_CRICOS', 'INTERNATIONAL_VIEW_UNPROVED']) {

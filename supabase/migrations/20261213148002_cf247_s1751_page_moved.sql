@@ -618,7 +618,7 @@ insert into pipeline.automation_catalogue(jobname,area,sort,label,description,co
 select security.page_moved_sweep_v1();
 
 insert into pipeline.release_records(release,migration_version,functions)
-select 's1741','20261213147502',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
+select 's1751','20261213148002',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
 from unnest(array[
  'security.page_moved_courses_v1(uuid,text)',
  'security.page_moved_proof_v1(uuid,text,int)',
