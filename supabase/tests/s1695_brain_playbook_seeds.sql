@@ -29,3 +29,4 @@ begin
     raise exception 'D56 handoff must follow the matching module qualification';
   end if;
 end $test$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1695 (complete disabled catalog and gated order)'; end $done$;
