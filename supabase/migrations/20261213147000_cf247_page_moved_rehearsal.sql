@@ -378,7 +378,8 @@ begin
           ('observe_plan_gate','d63_qualified_adoption_receipt'),('stored_read','owned_course_artifact_read'),
           ('requalify','pinned_draft_passes_module_qualification'),('mapping_activation_handoff','d56_activation_gate_receipt')))
          or (a.class_key='page_moved' and r.execution_mode='registered_service' and
-          r.target='security.page_moved_step_v1(bigint,text)'::regprocedure and (step.action_kind,step.success_test) in
+          ((step.action_kind='map' and r.toolset_key='firecrawl' and r.target='security.ondemand_site_map_v1(uuid,text[],text,text,uuid)'::regprocedure)
+            or (step.action_kind in ('course_code_filter','course_relink') and r.toolset_key='pipeline' and r.target='security.page_moved_step_v1(bigint,text)'::regprocedure)) and (step.action_kind,step.success_test) in
              (('map','official_map_available'),('course_code_filter','one_exact_course_code'),('course_relink','bound_url_verified')))
          or (a.class_key='mapping_incomplete' and r.execution_mode='registered_service'
           and step.action_kind=any(array['fetch_planned','derive_url_pattern','derive_intl_view','mine_patterns','calendar_lookup','fee_schedule_lookup','save_draft','qualify_by_row'])
@@ -468,16 +469,15 @@ begin
   return handled;
 end $function$;
 
-insert into pipeline.brain_action_routes(action_kind,toolset_key,target,execution_mode,required_gate)
-values ('map','pipeline','security.page_moved_step_v1(bigint,text)'::regprocedure,'registered_service','Existing owned map or budgeted governed map for a uniquely identified old address');
 update pipeline.brain_action_routes set target='security.page_moved_step_v1(bigint,text)'::regprocedure,
  execution_mode='registered_service' where toolset_key='pipeline' and action_kind in ('course_code_filter','course_relink');
-update pipeline.brain_playbook_steps set enabled=true,toolset_key='pipeline' where class_key='page_moved'
+update pipeline.brain_playbook_steps set enabled=true where class_key='page_moved'
  and version=(select version from pipeline.brain_playbooks where class_key='page_moved' and active)
  and (action_kind,success_test) in (('map','official_map_available'),('course_code_filter','one_exact_course_code'),('course_relink','bound_url_verified'));
 do $registered$ begin
  if (select count(*) from pipeline.brain_playbook_steps s join pipeline.brain_action_routes r using(action_kind,toolset_key) join pipeline.brain_playbooks b using(class_key,version)
-  where s.class_key='page_moved' and b.active and s.enabled and r.target='security.page_moved_step_v1(bigint,text)'::regprocedure)<>3 then raise exception 'B-2 registration incomplete'; end if;
+  where s.class_key='page_moved' and b.active and s.enabled and ((s.action_kind='map' and r.target='security.ondemand_site_map_v1(uuid,text[],text,text,uuid)'::regprocedure)
+    or (s.action_kind in ('course_code_filter','course_relink') and r.target='security.page_moved_step_v1(bigint,text)'::regprocedure)))<>3 then raise exception 'B-2 registration incomplete'; end if;
 end $registered$;
 do $cadence$ declare cmd text;
 begin
