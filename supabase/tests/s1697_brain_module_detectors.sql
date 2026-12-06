@@ -115,7 +115,7 @@ begin
   if sample->>'channel' is distinct from 'email' then raise exception 's1697: digest preference was not replaced'; end if;
 
   select id into strict provider from catalogue.providers order by id limit 1;
-  sample_gap:=security.engine_gap_open_v1('d68_roadblock','university',provider::text,provider,
+  sample_gap:=security.engine_gap_open_v1('unresolved_hold','university',provider::text,provider,
     'fees',jsonb_build_object('fixture',class),'s1697-fixture',class);
   insert into pipeline.brain_roadblock_classes(class_key,label,detector,scope_kind,escalation,lesson_reason_codes)
     values(class,'s1697 Admin fixture','test','module','exhausted',array['fixture_evidence']);
