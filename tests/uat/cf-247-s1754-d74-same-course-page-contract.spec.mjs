@@ -1,9 +1,9 @@
 // Guards: CF-247 s1754 (COORD-20261207-330): D74's official-link test treats two addresses as the same course page only when the path is identical after scheme, www, trailing slash, fragment, case and query order are set aside, and after the query pair the provider's own mapping declares as its international view is removed from the evidence address; a different path stays a relink job
-// CF-247 s1754. supabase/migrations/20261213160200_cf247_s1754_d74_same_course_page.sql
+// CF-247 s1754. supabase/migrations/20261213164000_cf247_s1754_d74_same_course_page.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213160200_cf247_s1754_d74_same_course_page.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213164000_cf247_s1754_d74_same_course_page.sql', 'utf8')
 const CASES = fs.readFileSync('tests/fixtures/s1754/s1754-tests.sql', 'utf8')
 
 test('only the declared international-view query is removed; the path is never loosened', () => {

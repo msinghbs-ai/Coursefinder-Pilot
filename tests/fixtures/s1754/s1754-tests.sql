@@ -1,4 +1,4 @@
--- CF-247 s1754 executed cases. Runs only inside a rolled-back rehearsal after 20261213160200.
+-- CF-247 s1754 executed cases. Runs only inside a rolled-back rehearsal after 20261213164000.
 create temp table s1754_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare unisq uuid; cqu uuid; scu uuid; r jsonb := '{}'::jsonb; p record; f text;
