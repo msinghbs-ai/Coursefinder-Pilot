@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.86; reviewed-release=2.17.0; source-commit=8abb71a14544+local; content-sha256=029ea21a54a87d574b3b94c878cb5adc11c1aa0173f055703a8de78adf6563b8 -->
+<!-- sop-export: id=admin-sop; version=2.87; reviewed-release=2.17.0; source-commit=d63fffb50745+local; content-sha256=4ceaeebeb05d386505129a66607fe02d910817302ecb992e2dd122f152679fc9 -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.86 (reviewed for platform release v2.17.0)  
+**Version:** 2.87 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -129,6 +129,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 ## 8. What to pay attention to
 
 - In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.
+- On Home, Australian course coverage shows how many active courses have each field and how many are missing it, by provider type. Fees and dated intakes follow the reporting year shown. Use Onboarding to see due and held workflow runs, provider stages and register sources by country.
 - Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
 - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
 - Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.
@@ -152,6 +153,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.87 | 6 Dec 2026 | v2.17.0 | Read Australian course coverage and onboarding counts in the new StudySearch Admin. |
 | 2.86 | 6 Dec 2026 | v2.17.0 | Review engine activity, playbooks and exceptions in the new StudySearch Admin. |
 | 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
 | 2.84 | 6 Dec 2026 | v2.17.0 | Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason. |
