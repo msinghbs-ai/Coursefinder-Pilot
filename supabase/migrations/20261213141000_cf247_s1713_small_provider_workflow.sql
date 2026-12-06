@@ -144,6 +144,9 @@ begin
    insert into pipeline.university_runs(provider_id,trigger,reason,requested_by,template_key,template_version,scope_kind,scope_id,stage_seq,next_at,sandbox)
    values(rec.provider_id,'scheduled','COORD-282 provider scope',t.template_key,t.template_key,t.version,'source',rec.provider_id,1,now(),false) returning id into work;
    insert into pipeline.small_provider_runs(run_id,provider_id,courses_at_start) values(work,rec.provider_id,rec.courses);
+   insert into pipeline.small_provider_course_dispositions(run_id,course_id,class_key,disposition,reason)
+   select work,c.id,k.class_key,'pending','AWAITING_PROVIDER_WORKFLOW' from catalogue.courses c cross join pipeline.small_provider_page_classes k
+    where c.provider_id=rec.provider_id and c.lifecycle_status='active';
    opened:=opened+1;
  end loop;
  return opened;
@@ -1125,7 +1128,7 @@ begin
    -- Matrix projection is specific to the applicant's country and study level.
    -- Require the target's own registered consumer read-back as the platform adds it.
    declare target_fn regprocedure; answer jsonb; answer_sql text; begin
-     select to_regprocedure(t.readback_fn) into target_fn from pipeline.pilot_write_validator_targets t where t.table_name=receipt.target_table;
+     select t.readback_fn into target_fn from pipeline.pilot_write_validator_targets t where t.table_name=receipt.target_table;
      if target_fn is null then return jsonb_build_object('class','not_showing','reason','C74_CONSUMER_READBACK_UNAVAILABLE'); end if;
      select format('select %I.%I($1)',n.nspname,p.proname) into strict answer_sql from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace
        where p.oid=target_fn and n.nspname='security' and p.proargtypes='2950'::oidvector and p.prorettype='jsonb'::regtype;
@@ -1152,3 +1155,79 @@ begin
    'reason',case when w and z then null when not w and not z then 'NEITHER_CONSUMER' when not w then 'WEBSITE_MISSING' else 'ZOHO_MISSING' end);
 end $fn$;
 revoke all on function security.small_provider_receipt_showing_v1(bigint) from public,anon,authenticated,service_role;
+create table pipeline.small_provider_course_dispositions (
+ run_id uuid not null references pipeline.small_provider_runs(run_id), course_id uuid not null references catalogue.courses(id),
+ class_key text not null references pipeline.small_provider_page_classes(class_key), disposition text not null,
+ reason text not null, receipt_ids bigint[] not null default '{}', checked_at timestamptz not null default now(),primary key(run_id,course_id,class_key)
+);
+alter table pipeline.small_provider_course_dispositions enable row level security;
+revoke all on pipeline.small_provider_course_dispositions from public,anon,authenticated,service_role;
+
+create function security.small_provider_report_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+ u pipeline.university_runs; receipt record; shown jsonb; summary jsonb; n int; confirmed int; still_due int;
+ edition int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
+ cap int:=greatest(0,security.pipeline_num_v1('validator.consumer_readbacks_per_run',40)::int);
+ deadline timestamptz:=clock_timestamp()+make_interval(secs=>greatest(1,security.pipeline_num_v1('workflow.dispatch_tick_seconds_max',20)::int)/2.0);
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if p_kind is distinct from 'small_provider_report' or u.sandbox or u.template_key is distinct from 'provider.small'
+ or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id)
+ then return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+ for receipt in select r.event_id from pipeline.small_provider_write_receipts r where r.run_id=p_run
+   and not exists(select from pipeline.small_provider_consumer_results cr where cr.event_id=r.event_id) order by r.event_id limit cap loop
+   exit when clock_timestamp()>=deadline;
+   shown:=security.small_provider_receipt_showing_v1(receipt.event_id);
+   insert into pipeline.small_provider_consumer_results values(receipt.event_id,coalesce(shown->>'class','not_showing'),
+     shown->>'reason',coalesce(shown,'{}'),now());
+ end loop;
+ select count(*) into still_due from pipeline.small_provider_write_receipts r where r.run_id=p_run
+   and not exists(select from pipeline.small_provider_consumer_results cr where cr.event_id=r.event_id);
+ if still_due>0 then return jsonb_build_object('status','wait','reason','V3_READBACK_PENDING','detail',jsonb_build_object('pending',still_due)); end if;
+ insert into pipeline.small_provider_course_dispositions(run_id,course_id,class_key,disposition,reason)
+ select u.id,c.id,k.class_key,'pending','AWAITING_PROVIDER_WORKFLOW' from catalogue.courses c cross join pipeline.small_provider_page_classes k
+ where c.provider_id=u.provider_id and c.lifecycle_status='active' on conflict do nothing;
+ with inventory as materialized (
+   select w.class_key,count(*) pages,count(w.evidence_id) copies from pipeline.small_provider_work_items w where w.run_id=p_run group by w.class_key
+ ), admissions as materialized (
+   select a.course_id,a.class_key,array_agg(a.event_id order by a.event_id) receipts,bool_and(a.class='showing') visible,
+     string_agg(distinct a.reason,', ' order by a.reason) reasons from (
+       select r.course_id,r.class_key,r.event_id,v.class,v.reason from pipeline.small_provider_write_receipts r
+       left join pipeline.small_provider_consumer_results v using(event_id) where r.run_id=p_run and r.course_id is not null
+     ) a group by a.course_id,a.class_key
+ ), classified as (
+   select d.course_id,d.class_key,coalesce(a.receipts,'{}'::bigint[]) receipts,
+    case when c.provider_id is distinct from u.provider_id or c.lifecycle_status<>'active' then 'COURSE_LEFT_ACTIVE_PROVIDER_SCOPE'
+      when a.visible then 'BOTH_V3_CONSUMERS_SHOW_VALUE'
+      when cardinality(a.receipts)>0 then coalesce(nullif(a.reasons,''),'V3_READBACK_NOT_SHOWING')
+      when d.class_key='fee_schedule' and exists(select from catalogue.course_fees f where f.course_id=c.id and f.status='active' and f.fee_year=edition
+       and f.audience='international' and f.fee_type='provider_current_tuition' and f.amount>0) then 'EXISTING_ACTIVE_VALUE'
+      when d.class_key='intake_calendar' and exists(select from catalogue.course_intakes i where i.course_id=c.id and i.status='active'
+       and i.intake_year=edition and extract(year from i.start_date)=edition) then 'EXISTING_ACTIVE_VALUE'
+      when d.class_key='english_policy' and exists(select from catalogue.course_english_requirements e where e.course_id=c.id and e.status='active'
+       and (e.overall_score is not null or e.score_grade is not null)) then 'EXISTING_ACTIVE_VALUE'
+      when d.class_key='entry_policy' and exists(select from catalogue.course_entry_requirements e where e.course_id=c.id and e.status='active') then 'EXISTING_ACTIVE_VALUE'
+      when security.layer4_entity_or_parent_blocked('course',c.id,'operational') then 'LAYER4_OPERATIONAL_HOLD'
+      when inv.pages is null then 'PROVIDER_PAGE_NOT_IDENTIFIED'
+      when inv.copies=0 then 'NO_VERIFIED_COPY'
+      when d.class_key='fee_schedule' then 'CODE_KEYED_EDITION_FEE_NOT_ADMITTED'
+      when d.class_key='intake_calendar' then coalesce(u.stage_state#>>'{intake_decision,reason}','NO_APPLICABLE_APPROVED_CALENDAR_DATE')
+      when d.class_key='english_policy' then 'UNIVERSAL_ENGLISH_SCOPE_OR_SCORE_UNPROVED'
+      when d.class_key='entry_policy' then coalesce(u.stage_state#>>'{entry_decision,reason}','NO_VERIFIED_COURSE_ENTRY_VALUE')
+    end reason
+   from pipeline.small_provider_course_dispositions d join catalogue.courses c on c.id=d.course_id
+   left join inventory inv using(class_key) left join admissions a on a.course_id=d.course_id and a.class_key=d.class_key where d.run_id=p_run
+ )
+ update pipeline.small_provider_course_dispositions d set reason=f.reason,disposition=case f.reason when 'BOTH_V3_CONSUMERS_SHOW_VALUE' then 'showing'
+   when 'EXISTING_ACTIVE_VALUE' then 'existing' when 'COURSE_LEFT_ACTIVE_PROVIDER_SCOPE' then 'out_of_scope' else 'operational_hold' end,
+   receipt_ids=f.receipts,checked_at=now() from classified f where d.run_id=p_run and d.course_id=f.course_id and d.class_key=f.class_key;
+ select jsonb_agg(to_jsonb(g) order by g.class_key,g.disposition,g.reason),coalesce(sum(g.courses),0),coalesce(sum(g.courses) filter(where g.disposition='showing'),0)
+ into summary,n,confirmed from (select class_key,disposition,reason,count(*) courses from pipeline.small_provider_course_dispositions where run_id=p_run group by 1,2,3) g;
+ return jsonb_build_object('status','done','n_in',n,'n_out',confirmed,'detail',jsonb_build_object('fields',coalesce(summary,'[]'),'consumer_results',
+   (select coalesce(jsonb_object_agg(x.class,x.n),'{}') from (select v.class,count(*) n from pipeline.small_provider_consumer_results v
+     join pipeline.small_provider_write_receipts w using(event_id) where w.run_id=p_run group by v.class) x)));
+end $fn$;
+revoke all on function security.small_provider_report_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
+ ('small_provider_report','report','security.small_provider_report_stage_v1(uuid,text,jsonb)'::regprocedure,'Read back actual consumer values and retain the reason for each course and field.');
