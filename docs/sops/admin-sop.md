@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.85; reviewed-release=2.17.0; source-commit=c7fc7102c308+local; content-sha256=e4b983e0ce601e1d9194a5fcf08716bfef4be778a5809a649d257c8a0fc0a70b -->
+<!-- sop-export: id=admin-sop; version=2.86; reviewed-release=2.17.0; source-commit=8abb71a14544+local; content-sha256=029ea21a54a87d574b3b94c878cb5adc11c1aa0173f055703a8de78adf6563b8 -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.85 (reviewed for platform release v2.17.0)  
+**Version:** 2.86 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -128,6 +128,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 ## 8. What to pay attention to
 
+- In the new StudySearch Admin, open Home for engine activity and follow View exceptions for cases grouped by opening day. Read the recorded reason and playbook version. On Roadblocks, Playbooks, Learning and Digest, use Refresh to check the latest stored figures.
 - Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
 - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
 - Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.
@@ -151,6 +152,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.86 | 6 Dec 2026 | v2.17.0 | Review engine activity, playbooks and exceptions in the new StudySearch Admin. |
 | 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
 | 2.84 | 6 Dec 2026 | v2.17.0 | Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason. |
 | 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
