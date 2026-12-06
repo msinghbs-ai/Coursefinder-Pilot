@@ -181,7 +181,7 @@ comment on column pipeline.workflow_stages.engine_kind is 's1687: selected engin
 create table pipeline.engine_pilots (
   id uuid primary key default gen_random_uuid(),gap_id bigint not null unique references pipeline.gap_register(id),
   plan_run uuid not null unique references pipeline.university_runs(id),sandbox_run uuid unique references pipeline.university_runs(id),
-  provider_id uuid not null references catalogue.providers(id), planning_request uuid unique,plan_sent_at timestamptz,
+  provider_id uuid not null references catalogue.providers(id), planning_request uuid unique,ticket_hash bytea,gateway_consumed_at timestamptz,planning_context text,plan_sent_at timestamptz,
   plan_cap_usd numeric, actual_plan_usd numeric, planning_error text, plan jsonb,
   proposal_id bigint unique references pipeline.ai_improvement_proposals(id), job_id uuid unique references pipeline.admin_jobs(id),
   approved_plan jsonb,decided_by uuid,decided_at timestamptz,decision_reason text, decision text check(decision in ('approved','rejected')),
@@ -243,6 +243,18 @@ begin
   return jsonb_build_object('proposal',prop,'job',job);
 end $fn$;
 revoke all on function security.engine_pilot_propose_v1(uuid,jsonb,numeric) from public,anon,authenticated,service_role;
+create function public.engine_pilot_gateway_claim_v1(p_request uuid,p_ticket uuid) returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare ep pipeline.engine_pilots;
+begin
+  update pipeline.engine_pilots p set gateway_consumed_at=clock_timestamp() where p.planning_request=p_request and p.ticket_hash=sha256(convert_to(p_ticket::text,'UTF8'))
+    and p.gateway_consumed_at is null and p.planning_error is null and p.plan is null and p.plan_sent_at>now()-interval '5 minutes'
+    and p.plan_cap_usd>0 and exists(select from pipeline.gap_register g where g.id=p.gap_id and g.state='open')
+    returning * into ep;
+  if not found then return null; end if;
+  return jsonb_build_object('id',p_request,'cap_usd',ep.plan_cap_usd,'context',ep.planning_context,'prompt',(select system_text from pipeline.prompt_templates where service_code='engine_pilot' and version='v1'));
+end $fn$;
+revoke all on function public.engine_pilot_gateway_claim_v1(uuid,uuid) from public,authenticated,service_role;
+grant execute on function public.engine_pilot_gateway_claim_v1(uuid,uuid) to anon;
 create function public.svc_engine_pilot_answer_v1(p_request uuid,p_answer jsonb) returns jsonb language plpgsql security definer set search_path='' as $fn$
 declare ep pipeline.engine_pilots; cost numeric; pinned text;
 begin
@@ -347,7 +359,7 @@ revoke all on function security.engine_pilot_job_guard_v1() from public,anon,aut
 create trigger engine_pilot_job_guard before update of state on pipeline.admin_jobs for each row when (old.kind='engine_pilot_approval' and old.state is distinct from new.state) execute function security.engine_pilot_job_guard_v1();
 
 create function security.engine_pilot_stage_v1(work uuid,kind text,config jsonb) returns jsonb language plpgsql security definer set search_path='' as $fn$
-declare run pipeline.university_runs; ep pipeline.engine_pilots; g pipeline.gap_register; req uuid; cap numeric; context jsonb; pg_sample jsonb; choice jsonb;
+declare run pipeline.university_runs; ep pipeline.engine_pilots; g pipeline.gap_register; req uuid; ticket uuid; cap numeric; context jsonb; pg_sample jsonb; choice jsonb;
         answer jsonb; version_row pipeline.uni_adapter_mapping_versions; mod text; num integer; job uuid; job_state text; intended text; terminal boolean;
 begin
   select * into strict run from pipeline.university_runs where id=work and sandbox;
@@ -389,10 +401,9 @@ begin
       order by rr.recorded_at desc limit 1;
     context:=jsonb_build_object('kind',g.gap_kind,'module',g.module,'provider',ep.provider_id,'source_evidence',g.evidence,
       'owned_evaluation_set',ep.sample_ids,'stored_page',pg_sample);
-    req:=gen_random_uuid();
-    update pipeline.engine_pilots set planning_request=req,plan_cap_usd=cap,plan_sent_at=now() where id=ep.id;
-    perform pipeline.svc_pilot_submit_nonce('ondemand-reader-callback',jsonb_build_object('action','engine_pilot_plan','id',req,'cap_usd',cap,'context',left(context::text,12000),
-      'prompt',(select system_text from pipeline.prompt_templates where service_code='engine_pilot' and version='v1')));
+    req:=gen_random_uuid(); ticket:=gen_random_uuid();
+    update pipeline.engine_pilots set planning_request=req,plan_cap_usd=cap,plan_sent_at=now(),ticket_hash=sha256(convert_to(ticket::text,'UTF8')),planning_context=left(context::text,12000) where id=ep.id;
+    perform pipeline.svc_pilot_submit_nonce('ondemand-reader-callback',jsonb_build_object('action','engine_pilot_plan','id',req,'ticket',ticket));
     return jsonb_build_object('status','wait','reason','Capped planning request submitted');
   end if;
   if run.template_key<>'engine.pilot.sandbox' or ep.sandbox_run is distinct from work or ep.decided_by is null or ep.decision is distinct from 'approved'
@@ -529,7 +540,7 @@ values('engine-pilot-adopt','Platform upkeep',24,'Adopt qualified engine pilots'
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1687','20261213119000',jsonb_object_agg(s,md5(pg_get_functiondef(s::regprocedure))) from unnest(array[
 'security.workflow_advance_v1(uuid)','security.engine_plan_valid_v1(jsonb)','security.engine_pilot_propose_v1(uuid,jsonb,numeric)',
-'public.svc_engine_pilot_answer_v1(uuid,jsonb)','security.engine_pilot_start_v1()','public.admin_engine_pilot_review_v1(uuid,text,jsonb,text)',
+'public.engine_pilot_gateway_claim_v1(uuid,uuid)','public.svc_engine_pilot_answer_v1(uuid,jsonb)','security.engine_pilot_start_v1()','public.admin_engine_pilot_review_v1(uuid,text,jsonb,text)',
 'security.engine_pilot_job_guard_v1()','security.engine_pilot_stage_v1(uuid,text,jsonb)','security.engine_pilot_adopt_v1()']) s;
 -- Rolled-back workflow fixture. Exercise deterministic planning and refusal paths without an Admin identity or a paid request.
 do $cases$
