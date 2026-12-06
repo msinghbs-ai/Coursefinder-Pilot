@@ -1,4 +1,4 @@
--- CF-247 s1762 integration fixture (COORD-20261207-339, engine defect 5). Run by scripts/ci/db-test.sh inside one transaction that always ends in an
+-- CF-247 s1763 integration fixture (COORD-20261207-339, engine defect 5). Run by scripts/ci/db-test.sh inside one transaction that always ends in an
 -- exception, so nothing is kept. It passes only when the last block raises CF-DBTEST-PASSED.
 -- T1: WSU v7 intakes (job a41d6ea9): sample_only now passes intakes on its proven rows (at least mapping.qualify_min_ok_rows, none
 --     contradicting); WSU's course pages print no fee, so fees do not pass.
@@ -11,7 +11,7 @@
 do $t1$
 declare v_wsu uuid := '1719c3ba-1ddf-483e-935e-c750124ba99c'; r jsonb;
 begin
-  r := security.uni_adapter_mapping_qualify_v2(v_wsu, 7, 'a41d6ea9-259f-4899-962c-1317afc75100', 'CF-247 s1762 integration test', 'sample_only');
+  r := security.uni_adapter_mapping_qualify_v2(v_wsu, 7, 'a41d6ea9-259f-4899-962c-1317afc75100', 'CF-247 s1763 integration test', 'sample_only');
   if r->>'baseline' is distinct from 'sample_only' then raise exception 'T1.0 baseline %', r->>'baseline'; end if;
   if not coalesce(r->'modules_passed' ? 'intakes', false) then raise exception 'T1.1 WSU v7 intakes did not pass: %', r->'row_rule'->'intakes'; end if;
   if (r #>> '{row_rule,intakes,ok}')::int < security.pipeline_num_v1('mapping.qualify_min_ok_rows', 5)
@@ -24,7 +24,7 @@ end $t1$;
 do $t2$
 declare r jsonb;
 begin
-  r := security.uni_adapter_mapping_qualify_v2('739948f6-6338-4ee9-8d0c-a8c8e953c29d', 5, '3ed5b1bc-91d0-441a-894b-1c1d6e4040cd', 'CF-247 s1762 integration test', 'sample_only');
+  r := security.uni_adapter_mapping_qualify_v2('739948f6-6338-4ee9-8d0c-a8c8e953c29d', 5, '3ed5b1bc-91d0-441a-894b-1c1d6e4040cd', 'CF-247 s1763 integration test', 'sample_only');
   if not coalesce(r->'modules_passed' ? 'intakes', false) then raise exception 'T2.1 Bond v5 intakes did not pass: %', r->'row_rule'->'intakes'; end if;
   if (r #>> '{row_rule,intakes,contradicting}')::int <> 0 then raise exception 'T2.2 Bond v5 contradictions %', r->'row_rule'->'intakes'; end if;
 end $t2$;
@@ -82,4 +82,4 @@ begin
     raise exception 'T6.3 the sample_only branch does not use the row rule'; end if;
 end $t6$;
 
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1762 (T1 WSU v7 intakes pass, fees not; T2 Bond v5; T3 contradiction refuses; T4 fee rows proven; T5 activation; T6 setting and fingerprint)'; end $done$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1763 (T1 WSU v7 intakes pass, fees not; T2 Bond v5; T3 contradiction refuses; T4 fee rows proven; T5 activation; T6 setting and fingerprint)'; end $done$;

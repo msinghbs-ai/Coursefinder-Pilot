@@ -1,4 +1,4 @@
--- CF-247 s1762 (COORD-20261207-339, engine defect 5; C92): a sample_only qualification passes on proven rows, not on a 100% sample.
+-- CF-247 s1763 (COORD-20261207-339, engine defect 5; C92): a sample_only qualification passes on proven rows, not on a 100% sample.
 --   The Platform Admin's approval of 6 Dec 23:55 replaced "the reviewed-baseline and 100%-sample requirement with row-level admission on exact
 --   evidence". The sample_only branch of security.uni_adapter_mapping_qualify_v2 still demanded that 90% of the sample rows prove out and that
 --   90% of the pages with an intake block carry rows, and it never passed fees at all. With s1761 live, WSU v7 (20 pages, 43 rows, 20 ok, the
@@ -27,8 +27,8 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
   ('pipeline', 'mapping.qualify_min_ok_rows', 'Mapping qualification (sample only): least proven rows per module',
    'A draft qualified on its sampled stored pages passes a module (fees or intakes) when at least this many of its rows are proven on the stored page and none contradicts an admitted value. Rows that are not proven stay held one by one.',
    'number', to_jsonb(5), 1, 100, 'rows', 3485, 'Job sizes',
-   'security.mapping_sample_row_rule_v1; security.uni_adapter_mapping_qualify_v2 sample_only; security.mapping_module_activate_service_v1 (s1762)',
-   'CF-247 s1762 (COORD-20261207-339)')
+   'security.mapping_sample_row_rule_v1; security.uni_adapter_mapping_qualify_v2 sample_only; security.mapping_module_activate_service_v1 (s1763)',
+   'CF-247 s1763 (COORD-20261207-339)')
 on conflict do nothing;
 
 create function security.mapping_sample_row_rule_v1(p_provider uuid, p_job uuid, p_year integer, p_sample jsonb, p_pages jsonb)
@@ -119,7 +119,7 @@ begin
   return jsonb_build_object('basis', 'row_level', 'year', p_year, 'intakes', v_int, 'fees', v_fee);
 end $fn$;
 comment on function security.mapping_sample_row_rule_v1(uuid,uuid,integer,jsonb,jsonb) is
-  'CF-247 s1762 (COORD-339, engine defect 5): per module (fees, intakes), the proven rows of a sample_only qualification''s sampled stored pages and the rows that contradict an admitted value; passed when at least mapping.qualify_min_ok_rows are proven and none contradicts.';
+  'CF-247 s1763 (COORD-339, engine defect 5): per module (fees, intakes), the proven rows of a sample_only qualification''s sampled stored pages and the rows that contradict an admitted value; passed when at least mapping.qualify_min_ok_rows are proven and none contradicts.';
 revoke all on function security.mapping_sample_row_rule_v1(uuid,uuid,integer,jsonb,jsonb) from public, anon, authenticated, service_role;
 
 do $qualify$
@@ -133,7 +133,7 @@ declare
                   and (r->>'sample_ok')::numeric / greatest((r->>'sample_rows')::numeric,1)
                     >= security.pipeline_num_v1('mapping.qualify_intake_agree_min',0.9)
                   and (r->>'intake_pages_with_rows')::numeric / greatest((r->>'intake_pages_read')::numeric, 1) >= security.pipeline_num_v1('mapping.activate_min_coverage', 0.9);$o$,
-          $n$    -- s1762 (COORD-339, engine defect 5; Platform Admin 6 Dec 23:55): each module passes on its own proven rows of the sampled stored pages:
+          $n$    -- s1763 (COORD-339, engine defect 5; Platform Admin 6 Dec 23:55): each module passes on its own proven rows of the sampled stored pages:
     -- at least mapping.qualify_min_ok_rows proven and none contradicting an admitted value; rows not proven stay held one by one in D74
     r := r || jsonb_build_object('row_rule', security.mapping_sample_row_rule_v1(p_provider, p_job, v_year, r->'sample', r->'sample_page_ids'));
     v_fee_pass := coalesce((r #>> '{row_rule,fees,passed}')::boolean, false);
@@ -144,7 +144,7 @@ declare
 begin
   for i in 1 .. array_length(pairs, 1) loop
     if (length(d) - length(replace(d, pairs[i][1], ''))) / length(pairs[i][1]) <> 1 then
-      raise exception 's1762: qualify replacement % is not the expected one', i;
+      raise exception 's1763: qualify replacement % is not the expected one', i;
     end if;
     d := replace(d, pairs[i][1], pairs[i][2]);
   end loop;
@@ -156,7 +156,7 @@ declare
   d text := pg_get_functiondef('security.mapping_module_activate_service_v1(uuid,text,integer,text,text)'::regprocedure);
   o1 text := $o$  if p_module = 'fees' then
     v_agree := (r->>'fee_agree')$o$;
-  n1 text := $n$  if r->>'baseline' = 'sample_only' and jsonb_typeof(r->'row_rule'->p_module) = 'object' then  -- s1762 (COORD-339): the module's proven rows
+  n1 text := $n$  if r->>'baseline' = 'sample_only' and jsonb_typeof(r->'row_rule'->p_module) = 'object' then  -- s1763 (COORD-339): the module's proven rows
     v_agree := (r->'row_rule'->p_module->>'ok')::numeric
                / nullif((r->'row_rule'->p_module->>'ok')::numeric + (r->'row_rule'->p_module->>'contradicting')::numeric, 0);
     v_cov := least(1, (r->'row_rule'->p_module->>'ok')::numeric / nullif((r->'row_rule'->p_module->>'min_ok_rows')::numeric, 0));
@@ -165,8 +165,8 @@ declare
   o2 text := $o$and r->>'baseline' in ('admitted_subset', 'sample_only') and exists$o$;
   n2 text := $n$and r->>'baseline' in ('admitted_subset', 'sample_only') and jsonb_typeof(r->'row_rule'->'intakes') is distinct from 'object' and exists$n$;
 begin
-  if (length(d) - length(replace(d, o1, ''))) / length(o1) <> 1 then raise exception 's1762: the activation figures are not the expected ones'; end if;
-  if (length(d) - length(replace(d, o2, ''))) / length(o2) <> 2 then raise exception 's1762: the activation sample checks are not the expected ones'; end if;
+  if (length(d) - length(replace(d, o1, ''))) / length(o1) <> 1 then raise exception 's1763: the activation figures are not the expected ones'; end if;
+  if (length(d) - length(replace(d, o2, ''))) / length(o2) <> 2 then raise exception 's1763: the activation sample checks are not the expected ones'; end if;
   execute replace(replace(d, o1, n1), o2, n2);
 end $activate$;
 
@@ -178,7 +178,7 @@ declare
       ||pg_get_functiondef('security.mapping_sample_row_rule_v1(uuid,uuid,integer,jsonb,jsonb)'::regprocedure));$n$;
 begin
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then
-    raise exception 's1762: the fees and intakes comparator is not the expected one';
+    raise exception 's1763: the fees and intakes comparator is not the expected one';
   end if;
   execute replace(d, o, n);
 end $fingerprint$;

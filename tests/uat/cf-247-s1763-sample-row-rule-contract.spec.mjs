@@ -1,10 +1,10 @@
-// Guards: CF-247 s1762 (COORD-20261207-339, engine defect 5; Platform Admin 6 Dec 23:55 row-level admission; C92): a sample_only qualification passes a module (fees or intakes) when at least mapping.qualify_min_ok_rows of its rows on the sampled stored pages are proven and none contradicts an admitted value; rows not proven stay held one by one; the page-count floor stays; activation reads the same row figures; the requalification fingerprint includes the rule; the threshold is a setting; nothing switched on; exact replacements, each found the expected number of times
-// CF-247 s1762. supabase/migrations/20261213165800_cf247_s1762_sample_row_rule.sql
+// Guards: CF-247 s1763 (COORD-20261207-339, engine defect 5; Platform Admin 6 Dec 23:55 row-level admission; C92): a sample_only qualification passes a module (fees or intakes) when at least mapping.qualify_min_ok_rows of its rows on the sampled stored pages are proven and none contradicts an admitted value; rows not proven stay held one by one; the page-count floor stays; activation reads the same row figures; the requalification fingerprint includes the rule; the threshold is a setting; nothing switched on; exact replacements, each found the expected number of times
+// CF-247 s1763. supabase/migrations/20261213165800_cf247_s1763_sample_row_rule.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213165800_cf247_s1762_sample_row_rule.sql', 'utf8')
-const T = fs.readFileSync('supabase/tests/d74_s1762_sample_row_rule.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213165800_cf247_s1763_sample_row_rule.sql', 'utf8')
+const T = fs.readFileSync('supabase/tests/d74_s1763_sample_row_rule.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: Replaces and Retires lines; nothing dropped or deleted; no job, schedule, validator or activation call', () => {
@@ -40,14 +40,14 @@ test('qualify uses the row rule for both modules and keeps the page-count floor;
   expect(body).toContain("if r->>'baseline' = 'sample_only' and jsonb_typeof(r->'row_rule'->p_module) = 'object' then")
   expect(body).toContain("jsonb_typeof(r->'row_rule'->'intakes') is distinct from 'object' and exists")
   expect(body).toContain("||pg_get_functiondef('security.mapping_sample_row_rule_v1(uuid,uuid,integer,jsonb,jsonb)'::regprocedure));")
-  expect(body).toContain("raise exception 's1762: qualify replacement % is not the expected one', i;")
+  expect(body).toContain("raise exception 's1763: qualify replacement % is not the expected one', i;")
   expect(body).toContain("/ length(o2) <> 2 then raise exception")
 })
 
 test('the integration fixture proves WSU v7, Bond v5, a contradiction refusal and fee rows', () => {
-  expect(T).toContain("'a41d6ea9-259f-4899-962c-1317afc75100', 'CF-247 s1762 integration test', 'sample_only'")
-  expect(T).toContain("'3ed5b1bc-91d0-441a-894b-1c1d6e4040cd', 'CF-247 s1762 integration test', 'sample_only'")
+  expect(T).toContain("'a41d6ea9-259f-4899-962c-1317afc75100', 'CF-247 s1763 integration test', 'sample_only'")
+  expect(T).toContain("'3ed5b1bc-91d0-441a-894b-1c1d6e4040cd', 'CF-247 s1763 integration test', 'sample_only'")
   expect(T).toContain('T3.1 contradiction not caught')
   expect(T).toContain('T4.1 fee rows')
-  expect(T).toMatch(/raise exception 'CF-DBTEST-PASSED s1762/)
+  expect(T).toMatch(/raise exception 'CF-DBTEST-PASSED s1763/)
 })
