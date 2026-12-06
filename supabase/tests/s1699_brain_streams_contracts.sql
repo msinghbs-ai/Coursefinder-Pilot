@@ -105,4 +105,25 @@ begin
           'mapping_version',ticket.draft_version,'mapping_sha256',ticket.mapping_sha256))
     ) then raise exception 'The canonical first-party policy did not submit the exact pin: %',answer; end if;
 end $unbound_policy$;
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, exact D57 read-back and live held-policy replay)'; end $done$;
+-- Charles Sturt already has a completed reader job. Resume qualification without another submission.
+do $qualified_copy$
+declare
+  run constant uuid:='3e2f107e-425a-41b8-9a98-58fd90631bd7';
+  prior_job uuid;
+  ticket pipeline.workflow_requalifications;
+  answer jsonb;
+begin
+  select job_id into strict prior_job from pipeline.workflow_requalifications where run_id=run;
+  if prior_job is null or not exists(select from pipeline.university_runs u where u.id=run
+    and u.next_at is not null and u.report->'qualification_retry'->>'reason'='STAGE_ERROR: column reference "reason" is ambiguous') then
+    raise exception 'The Charles Sturt completed reader job was not preserved for retry';
+  end if;
+  answer:=security.workflow_advance_v1(run);
+  select * into strict ticket from pipeline.workflow_requalifications where run_id=run;
+  if ticket.job_id is distinct from prior_job or ticket.qualified_version is null
+    or (answer#>>'{answer,status}' is distinct from 'done'
+       and answer#>>'{answer,reason}' is distinct from 'D56_ACTIVATION_REFUSED') then
+    raise exception 'Compared English qualification did not reach D56 on the original job: %',answer;
+  end if;
+end $qualified_copy$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1699 (AU scope, exact D57 read-back and two actual P0 replays)'; end $done$;

@@ -1,5 +1,5 @@
 -- CF-247 s1699, COORD-283. Hourly AU field coverage and signed Admin reads for Streams and Onboarding.
--- Replaces: security.workflow_requalify_pin_v1 and security.workflow_requalify_stage_v1.
+-- Replaces: security.workflow_requalify_pin_v1, security.workflow_requalify_stage_v1 and security.engine_module_qualify_v1.
 -- Retires: nothing.
 
 create table pipeline.brain_streams_hourly (
@@ -310,8 +310,28 @@ where q.run_id=u.id and q.job_id is null and q.finished_at is null and u.templat
   and u.state not in ('done','failed','refused') and u.next_at is null
   and u.report#>>'{held,reason}'='STAGE_ERROR: Qualification job lacks the exact provider and mapping manifest';
 
+-- The compared English result can pass before the qualified-copy lookup encounters an ambiguous local name.
+do $qualify$
+declare d text:=pg_get_functiondef('security.engine_module_qualify_v1(uuid,integer,uuid,text,text)'::regprocedure);
+begin
+  if md5(d) is distinct from '3de5ff9bb83fde812cbebbbbfa1833fd' then
+    raise exception 's1699: compared-module qualification baseline changed'; end if;
+  d:=replace(d,'saved integer; reason text;','saved integer; v_source_reason text;');
+  d:=replace(d,'    reason:=','    v_source_reason:=');
+  d:=replace(d,'source_ref=reason and mapping=m.mapping','source_ref=v_source_reason and mapping=m.mapping');
+  d:=replace(d,',p_reason,reason)->>',',p_reason,v_source_reason)->>');
+  execute d;
+end $qualify$;
+
+update pipeline.university_runs u set next_at=now(),lease_until=null,
+  report=(u.report-'held')||jsonb_build_object('qualification_retry',u.report->'held','qualification_retry_at',now())
+from pipeline.workflow_requalifications q
+where q.run_id=u.id and q.job_id is not null and q.finished_at is null and u.template_key='university.requalify'
+  and u.state not in ('done','failed','refused') and u.next_at is null
+  and u.report#>>'{held,reason}'='STAGE_ERROR: column reference "reason" is ambiguous';
+
 insert into pipeline.release_records(release,migration_version,functions)
 select 's1699','20261213135250',jsonb_object_agg(f,md5(pg_get_functiondef(f::regprocedure)))
 from unnest(array['security.brain_streams_capture_v1(timestamptz)','public.admin_brain_streams_v1()','public.admin_brain_onboarding_v1()','security.brain_small_provider_readback_v1(uuid,bigint[])',
   'security.brain_small_provider_validate_stage_v1(uuid,text,jsonb)','security.workflow_requalify_pin_v1(uuid,uuid,integer,text)',
-  'security.workflow_requalify_stage_v1(uuid,text,jsonb)']) f;
+  'security.workflow_requalify_stage_v1(uuid,text,jsonb)','security.engine_module_qualify_v1(uuid,integer,uuid,text,text)']) f;
