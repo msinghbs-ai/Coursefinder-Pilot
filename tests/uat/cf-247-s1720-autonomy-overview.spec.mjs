@@ -21,7 +21,7 @@ async function expectNoHorizontalOverflow(page) {
 }
 
 test('Overview shows live-shaped counts, labels, and zero exceptions', async ({ page }) => {
-  await mockAdmin(page, { rank: 5 })
+  await mockAdmin(page)
   await page.route(endpoint, route => reply(route, overview))
   await page.goto('/#autonomy')
   const panel = page.getByRole('tabpanel', { name: 'Overview' })
@@ -35,7 +35,17 @@ test('Overview shows live-shaped counts, labels, and zero exceptions', async ({ 
   await expect(panel.getByText('4 by the platform', { exact: true })).toBeVisible()
   await expect(panel.getByText('2 by chats', { exact: true })).toBeVisible()
   await expect(panel.getByText('0', { exact: true })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Digest' })).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Digest' })).toBeVisible()
+})
+
+test('DEVC s1691 shows the exception count while the other figures are unavailable', async ({ page }) => {
+  await mockAdmin(page)
+  await page.route(endpoint, route => reply(route, { classes: 11, active_playbooks: 1, queued: 2, solved: 3, exceptions: 4 }))
+  await page.goto('/#autonomy')
+  const panel = page.getByRole('tabpanel', { name: 'Overview' })
+  await expect(panel.getByText('Open exceptions')).toBeVisible()
+  await expect(panel.getByText('4', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Not available yet', { exact: true })).toHaveCount(6)
 })
 
 test('all seven tabs show unavailable while their reads are absent', async ({ page }) => {
@@ -68,15 +78,15 @@ test('a failed read offers a retry and a later incomplete snapshot preserves ava
   await expect(panel.getByText('Daily credit cap', { exact: true })).toHaveCount(0)
 })
 
-test('a Pipeline Operator cannot open Overview or start its read', async ({ page }) => {
-  await mockAdmin(page, { rank: 4 })
+test('a PIM Admin cannot open Overview or start its signed Platform Admin read', async ({ page }) => {
+  await mockAdmin(page, { rank: 5 })
   const reads = []
   await page.route(endpoint, route => {
     reads.push(route.request().url())
     return reply(route, overview)
   })
   await page.goto('/#autonomy')
-  await expect(page.getByText(/PIM Admin.*rank 5/i)).toBeVisible()
+  await expect(page.getByText(/Platform Admin.*rank 6/i)).toBeVisible()
   await expect(page.getByRole('tablist', { name: 'Autonomy sections' })).toHaveCount(0)
   expect(reads).toHaveLength(0)
 })

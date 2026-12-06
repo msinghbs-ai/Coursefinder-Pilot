@@ -624,41 +624,41 @@ Tab key `completeness` · Curator and above
 
 ### Autonomy — `#autonomy`
 
-Page key `autonomy` · opens for PIM Admin and above · 7 tabs
+Page key `autonomy` · opens for Platform Admin and above · 7 tabs
 
 #### Autonomy › Overview — `#autonomy`
 
-Tab key `overview` · PIM Admin and above
+Tab key `overview` · Platform Admin and above
 
 - **Screen:** `AutonomyOverview` (AutonomyOverview.jsx)
 
 #### Autonomy › Roadblocks — `#autonomy?tab=roadblocks`
 
-Tab key `roadblocks` · PIM Admin and above
+Tab key `roadblocks` · Platform Admin and above
 
 - **Screen:** `AutonomyUnavailable` (AutonomyOverview.jsx)
 
 #### Autonomy › Playbooks — `#autonomy?tab=playbooks`
 
-Tab key `playbooks` · PIM Admin and above
+Tab key `playbooks` · Platform Admin and above
 
 - **Screen:** `AutonomyUnavailable` (AutonomyOverview.jsx)
 
 #### Autonomy › Exceptions — `#autonomy?tab=exceptions`
 
-Tab key `exceptions` · PIM Admin and above
+Tab key `exceptions` · Platform Admin and above
 
 - **Screen:** `AutonomyUnavailable` (AutonomyOverview.jsx)
 
 #### Autonomy › Onboarding — `#autonomy?tab=onboarding`
 
-Tab key `onboarding` · PIM Admin and above
+Tab key `onboarding` · Platform Admin and above
 
 - **Screen:** `AutonomyUnavailable` (AutonomyOverview.jsx)
 
 #### Autonomy › Learning — `#autonomy?tab=learning`
 
-Tab key `learning` · PIM Admin and above
+Tab key `learning` · Platform Admin and above
 
 - **Screen:** `AutonomyUnavailable` (AutonomyOverview.jsx)
 

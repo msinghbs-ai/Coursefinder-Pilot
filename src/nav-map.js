@@ -130,12 +130,12 @@ export const PAGES = {
     { key: 'completeness', label: 'Country & category completeness', min: 3 },
   ] },
   autonomy: { label: 'Autonomy', slug: 'autonomy', icon: 'activity', subtitle: 'What the platform handles on its own and what needs a person.', tabs: [
-    { key: 'overview', label: 'Overview', min: 5 },
-    { key: 'roadblocks', label: 'Roadblocks', min: 5 },
-    { key: 'playbooks', label: 'Playbooks', min: 5 },
-    { key: 'exceptions', label: 'Exceptions', min: 5 },
-    { key: 'onboarding', label: 'Onboarding', min: 5 },
-    { key: 'learning', label: 'Learning', min: 5 },
+    { key: 'overview', label: 'Overview', min: 6 },
+    { key: 'roadblocks', label: 'Roadblocks', min: 6 },
+    { key: 'playbooks', label: 'Playbooks', min: 6 },
+    { key: 'exceptions', label: 'Exceptions', min: 6 },
+    { key: 'onboarding', label: 'Onboarding', min: 6 },
+    { key: 'learning', label: 'Learning', min: 6 },
     { key: 'digest', label: 'Digest', min: 6 },
   ] },
   jobs: { label: 'Scheduled jobs', slug: 'scheduled-jobs', icon: 'workflow', subtitle: 'Every automation the platform runs, the order work is taken in, and job history.', tabs: [
