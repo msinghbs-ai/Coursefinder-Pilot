@@ -19,6 +19,6 @@ test('starts a bounded live dispatcher and checks its last batch before starting
   expect(migration).toContain('p_invalid::bigint*100>p_written::bigint*2')
   expect(migration).toContain("b.state in ('awaiting_readback','stopped')")
   expect(migration).toContain('perform security.pilot_write_validate_v1(receipt,0,true)')
-  expect(migration).toContain("e.position nulls last")
+  expect(migration).toContain("e.priority_rank nulls last")
   expect(migration).not.toMatch(/cron\.(schedule|alter_job)\s*\(/)
 })
