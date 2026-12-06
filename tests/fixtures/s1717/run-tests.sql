@@ -4,7 +4,10 @@ declare m pipeline.university_site_maps; urls text[]; root text; policy text; an
 begin
  select x.* into strict m from pipeline.small_provider_runs r join pipeline.university_site_maps x on x.id=r.map_id
  where cardinality(x.include_paths)=0 order by (x.state='starting') desc,x.id limit 1;
- root:=rtrim(m.root_url,'/'); policy:=root||'/international/tuition-fees/s1717-probe';
+ root:=rtrim(m.root_url,'/');
+ update catalogue.providers set website=regexp_replace(root,'^https://','http://') where id=m.provider_id;
+ if security.provider_crawl_root_v1(m.provider_id) is null or security.provider_crawl_root_v1(m.provider_id) !~ '^https://' then
+   raise exception 'registered HTTP website has no HTTPS crawl root'; end if; policy:=root||'/international/tuition-fees/s1717-probe';
  select array_agg(root||'/s1717-map-item/'||i order by i) into urls from generate_series(1,4998) i;
  urls:=urls||array[policy,'https://unrelated.invalid/international/tuition-fees'];
  update pipeline.university_site_maps set state='starting' where id=m.id;
