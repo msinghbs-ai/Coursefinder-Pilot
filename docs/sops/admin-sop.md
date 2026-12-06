@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.84; reviewed-release=2.17.0; source-commit=77717bfeabe0+local; content-sha256=1e08f94d57cf12b093d791ce1f72a10000da8fd861b357c4692f0d478e507e51 -->
+<!-- sop-export: id=admin-sop; version=2.85; reviewed-release=2.17.0; source-commit=c7fc7102c308+local; content-sha256=e4b983e0ce601e1d9194a5fcf08716bfef4be778a5809a649d257c8a0fc0a70b -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.84 (reviewed for platform release v2.17.0)  
+**Version:** 2.85 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -54,8 +54,9 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 | 3 | Platform Admin | Models & services › Firecrawl credits by university: read Today (each purpose against its share and the billed total), then tick Flagged only. For Search stopped, check the website on the Adapter builder (1.1) and press Search again with a reason; for Mostly wrong pages or No pages, note the university for its adapter or website. _(Models & services)_ | Firecrawl bills against the daily budget shown on the same card; credits spent without correct pages are waste. | No university is flagged without a note, and no share was used up before the afternoon. |
 | 4 | Platform Admin | Same card, Refused today, by university: a university held by the scholarship cap, or with Search held (an adapter check, for example Victoria University and Adelaide University), needs its adapter or website checked; then press Search again with a reason. Directory site and fewer than 30 courses are the platform keeping credits off waste, not faults. _(Models & services)_ | Refusals show where credits would have gone; a held top-50 university is lost coverage. | No top-50 university is held without a note. |
 | 5 | Platform Admin | Platform health › Health checks: read the 4-stage pipeline under the summary (an amber or red stage first, then open the screen it names), clear every Critical, and read each Warning and fix it or note why it can wait. _(Platform health › Health checks)_ | The checks run every 10 minutes over jobs, queues, budgets and the database. | No Critical open. |
-| 6 | Platform Admin | Scheduled jobs › Automations: "Failed in the last 24 hours". Open each failed job and read its last error (Platform guide › Signal → action). _(Scheduled jobs › Automations)_ | A job failing every run means its stage has stopped. | Every repeated failure is fixed, paused with a note, or raised with the platform engineer. |
-| 7 | Platform Admin | Dashboard: read the five cards and Active failures (genuine failures and warnings, worst first), then open Layer 4 Review › Review by rule and note the largest rule groups. _(Dashboard)_ | One view of what is failing and what waits for a person. | You know today's queue. |
+| 6 | Platform Admin | Open Refresh adapter monitor watches in Scheduled jobs › Automations. For a silent monitor, check its latest delivery, the adapter source URL and the remaining weekly Firecrawl credits. _(Scheduled jobs › Automations)_ | A missing delivery delays the refresh for that university. An archived change starts a run for the registered source. | The watch has a recent delivery, or its hold and owner are recorded. |
+| 7 | Platform Admin | Scheduled jobs › Automations: "Failed in the last 24 hours". Open each failed job and read its last error (Platform guide › Signal → action). _(Scheduled jobs › Automations)_ | A job failing every run means its stage has stopped. | Every repeated failure is fixed, paused with a note, or raised with the platform engineer. |
+| 8 | Platform Admin | Dashboard: read the five cards and Active failures (genuine failures and warnings, worst first), then open Layer 4 Review › Review by rule and note the largest rule groups. _(Dashboard)_ | One view of what is failing and what waits for a person. | You know today's queue. |
 
 ### Morning: decisions only you can make
 
@@ -150,6 +151,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.85 | 6 Dec 2026 | v2.17.0 | Check adapter source watches, weekly Firecrawl credits and overdue deliveries. |
 | 2.84 | 6 Dec 2026 | v2.17.0 | Review an engine pilot’s evidence, costs, acceptance criteria and scoped sandbox in Task manager. Record an adjustment, approval or rejection with a reason. |
 | 2.83 | 6 Dec 2026 | v2.17.0 | Review evidenced fixes in Task manager and decide their configuration as a batch. |
 | 2.82 | 22 Nov 2026 | v2.16.84 | Rankings: check the attribution of a new edition, publish an edition that is not yet published, and unpublish (roll back) a wrong one with a reason, on Rankings & statistics › Datasets › Ranking editions. THE and ARWU are read automatically; QS is uploaded once a year. |

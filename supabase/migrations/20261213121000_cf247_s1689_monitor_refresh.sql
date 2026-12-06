@@ -47,6 +47,14 @@ join pipeline.monitor_routes r on r.source_class=x.value->>'class'
 where btrim(x.value->>'url') ~ '^https://[a-zA-Z0-9.-]+([/?#][^[:space:][:cntrl:]]*)?$'
  and position(chr(92) in x.value->>'url')=0 and security.provider_page_host_v1(v.provider_id,btrim(x.value->>'url'))='own';
 revoke all on pipeline.monitor_adapter_sources from public,anon,authenticated,service_role;
+update pipeline.component_register set status='retiring',replaced_by='pipeline.monitor_adapter_sources',
+ retire_after=(now()+make_interval(days=>ceil(security.pipeline_num_v1('hygiene.retire_after_days',14))::int))::date,
+ note='s1689 D66 replaces hand-selected course priorities with adapter sources.',updated_at=now()
+ where kind='table' and name='pipeline.monitor_watch_courses';
+insert into pipeline.component_register(kind,name,layer,area,purpose,status,introduced_in,note)
+values('job','monitor-refresh','pipeline','Platform upkeep','Reconcile adapter watch subscriptions and flag missing deliveries','active','s1689','D66. Runs through rollup-scheduler.')
+on conflict(kind,name) do nothing;
+
 
 create table pipeline.monitor_subscriptions (
  provider_id uuid not null references catalogue.providers(id),target_type text not null check(target_type in ('search','scrape')),
@@ -230,6 +238,9 @@ $guard$||gate);
     v_n:=security.monitor_attach_v1(e,v_ev);
     update pipeline.monitor_events set outcome=v_n->>'outcome',outcome_detail=v_n,processed_at=now() where id=e.id;
     return v_n;
+  elsif exists(select from pipeline.monitor_subscriptions s where s.provider_id=e.provider_id and s.monitor_id=e.monitor_id and s.applied_settings is not null) then
+    update pipeline.monitor_events set outcome='source_removed',processed_at=now() where id=e.id;
+    return jsonb_build_object('outcome','source_removed','evidence_id',v_ev);
   end if;
 $dispatch$||route);
  d:=replace(d,'where m.course_id is not null and security.monitor_url_key_v1','where m.provider_id=e.provider_id and m.course_id is not null and security.monitor_url_key_v1');
