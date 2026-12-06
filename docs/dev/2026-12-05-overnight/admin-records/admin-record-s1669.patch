@@ -1,0 +1,159 @@
+From 5a55a517333bb09f5107644f95869844ba3f3ec0 Mon Sep 17 00:00:00 2001
+From: S2-Dev-C <noreply@anthropic.com>
+Date: Sun, 6 Dec 2026 11:13:18 +1100
+Subject: [PATCH] CF-247 s1669 record (S2-Dev-C): write validator v13
+ scholarship classes, Pilot #2000 ready
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01URYoDqTyScWY6awuJJMvFJ
+---
+ docs/CURRENT-STATE.md                           | 17 +++++++++++++++++
+ .../platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md |  1 +
+ docs/platform/TEST-REGISTER.md                  |  7 ++++---
+ .../milestone-2/m2.4/m2.4.7/CURRENT-STATE.md    | 17 +++++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/NEXT-CHAT.md        | 17 +++++++++++++++++
+ .../milestone-2/m2.4/m2.4.7/RUNSHEET.md         | 17 +++++++++++++++++
+ 6 files changed, 73 insertions(+), 3 deletions(-)
+
+diff --git a/docs/CURRENT-STATE.md b/docs/CURRENT-STATE.md
+index af34337..34f6cfd 100644
+--- a/docs/CURRENT-STATE.md
++++ b/docs/CURRENT-STATE.md
+@@ -8343,3 +8343,20 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+   - retire `mdg-daily-cycle` automatically once two universities have run end to end.
+ - The design does not yet cover D63 "Self-piloting engine" (6 Dec, 10:40): the gap register, AI plan stage, approval job, sandbox pilot and adoption. BUILD adds it as stage E3b. E1 starts now.
+ - s1678 is live: head 20261213108500, ondemand-crawl v1.6.0.
++
++### S2-Dev-C record, 6 Dec 2026 11:30 AEDT, database clock (s1669; validator lane)
++
++- **Release (ready to merge, ruling C35; COORD-20261206-227, live on deploy):** Pilot #2000 (head `951e6e15`), migration `20261213110500` (md5 c781739a). Rehearsal 47586414519 passed against live head 20261213109500 and was rolled back. Rolled-back integration test 47586203931 passed (`supabase/tests/s1669_validator_scholarship_classes.sql`, md5 399c51b8). Branch `s2/devc-s1669-validator-v13-scholarships`.
++- **Why (S4-SCH, SCH-20261206-006 and -007):**
++  - Held value writes were graded on publishability.
++  - Row-named hold reconciliations that write nothing could not reach not_a_row_write.
++  - Scholarship consumers were never read back (readback_unavailable).
++  - The holds table was not a registered target.
++- **What changes (write validator v13):**
++  - (a) `held_value_only`: an open publication hold and an unpublished award mean value and evidence are proven, not publishability.
++  - (b) `not_a_row_write` for writes_row false with before equal to after.
++  - (c) Stable-key read-back through `public.website_v3_scholarship` and `api.zoho_scholarship_lookup_v1` (read only). Published shows on both; unpublished shows on neither.
++  - (d) `pipeline.scholarship_publication_holds` registered (key scholarship_id, no consumer).
++  - No state or constraint changes. The validator md5 changes, so the standing jobs pause until the post-deploy qualification passes.
++- **s1668 since deploy:** qualification 27 passed 44 of 44 (md5 328cd1c9). The 36 AER follow-ups are re-judged as their recheck comes round. Refresh lists went to FI, AER and S4-DESC (DEVC-060 to 062). The E2 reconciler rule spec went to BUILD (DEVC-063).
++- **Test:** `cf-247-s1669-validator-v13-scholarship-classes-contract` (7 tests).
+diff --git a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+index 059130e..af4c4d3 100644
+--- a/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
++++ b/docs/platform/CONTINUOUS-DELIVERY-MASTER-PLAN.md
+@@ -515,6 +515,7 @@ Not an S3 route: **descriptions**. Provider and course descriptions are written
+ **S3 P1 handoff (22 Nov 2026 23:07 AEDT):** Production baseline cross-check: migration `20261122180000`, manual locks **7,585**; Layer 4 fluctuated **1,582→1,580** between reads; active cron jobs **137**, all registered (supplied ceiling 136 **not met**). Canonical baseline confirmed: AER course-entry **26,995**, exact active intakes **4,896**, published scholarships **1,074**, provider descriptions **2,216**. Identified vendor ledger **11 calls** (6 scholarship scrape, 5 map) between 22:06–22:43 AEDT. Set existing `firecrawl.daily_budget_total` from **4,000→0**, `daily_budget_on` remains true; at the next read, **0 further logged Firecrawl spend** since 23:07. The historical on-demand exemption requires the existing `public.svc_fc_spend` in-place hard-zero patch (Pilot s976). A rolled-back live rehearsal passed for normal, scholarship and on-demand calls; source md5 matched. This **does not** close the other P1 blockers or authorise AI/Firecrawl spend. FID cohort-stage table has **0 rows**, while the two old `run_now_cohorts` rows date to 5 Nov and are not the 7,324 staged FID population; identify producing path before writing synthetic history. Current IQ-00313 remains P0 `production_verification`; IQ-00367, IQ-00555, IQ-00029 P1 `triaged`; IQ-00239 P1 `reopened`. **No blanket Layer 4 close/settle and no AER approvals were run.** Next: complete S3 bounded in-place IQ fixes only after proving current logic, source identity, negative regression, G3/lock invariants and live-dry-run; do not report shadow rows as canonical gains.
+ 
+ **S3 post-containment verification — 22 November 2026:** The existing `firecrawl-runs` cron (job 108, one-minute dispatch) was paused **only after** verifying zero active Firecrawl runs, zero leased run items and the zero-credit setting. This changes 137 active registered cron jobs to **136**, meeting the S3 cap without deleting a job or replacing its schedule. Existing Firecrawl `daily_budget_total=0`, `daily_budget_on=true`; the vendor ledger showed **0 new charged calls/credits after the 23:07 cap**, as of the follow-up read. Pilot #1481 adds the guarded hard-zero branch to the existing `public.svc_fc_spend`, including on-demand exemptions; PR is waiting on exact-head CI and is **not yet deployed**. The prior first full CI run on #1481 failed only housekeeping s42 because migration omitted its required Replaces/Retires headers; the next head fixes these comments, so actual green checks and deploy are still required. Layer 4 automatic reconciliation independently found **0 policy-proven resolvable** items among all **340** pending official-course-URL, tuition or ELR cases; no forced closures, no 859 AER item decisions or reread bypass. FID `fid_det_readings` currently includes 380 already-admitted and 5,837 held intake readings; 7,023 readings recorded across 15,181 FID pages, distinct from the empty old Run Now cohort-stage history. Supabase Edge logs for 22 Nov 20:00–23:40 AEDT showed 37 coverage-sweep HTTP 546 and 8 HTTP 500, so **0 errors is not verified**; this remains P1 investigation. No extra Firecrawl or paid AI was invoked by S3; the AI ledger recorded spend from unrelated scheduled `enrich_fields` jobs, thus a platform-wide AI $0 claim is not supported. Drive `M3`/Monitoring mirrors could not be identified in the connected Google Drive search and are **not marked synced**. Five IQ items remain open until cause-specific green release and net canonical gains.\n\n## 6. Status log
++- 6 Dec 2026 11:30 AEDT (database clock), S2-Dev-C: s1668 live (qualification 27, 44/44). s1669 (write validator v13: held value-only scholarship writes, no-write reconciliations, stable-key consumer read-back, holds target) tested and rehearsed (md5 c781739a). Pilot #2000 is ready.
+ - 6 Dec 2026 10:45 AEDT (database clock), S2-Dev-C: s1667 live (qualification 44/44). s1668 (write validator v12: follow-ups take the review item of the receipt they cite) tested and rehearsed (md5 e8585068). Pilot #1999 is ready.
+ - 6 Dec 2026 08:50 AEDT (database clock), S2-Dev-C: s1667 (write validator v11: not_a_row_write, summary_without_rows, row_retired_later; lists as settings outside the md5) tested and rehearsed (md5 76393b38). Pilot #1997 is ready and merges once main is green.
+ - 6 Dec 2026 06:25 AEDT (database clock), S2-Dev-C: s1665 live (receipt indexes). s1666 (validator tick keeps inside the two-minute cron limit; the batch ticks failed after runs_per_tick went to 6) tested and rehearsed (md5 88aa6a3a). Pilot #1992 is ready.
+diff --git a/docs/platform/TEST-REGISTER.md b/docs/platform/TEST-REGISTER.md
+index 545ec34..5780932 100644
+--- a/docs/platform/TEST-REGISTER.md
++++ b/docs/platform/TEST-REGISTER.md
+@@ -5,11 +5,11 @@ Generated by `node scripts/test-register.mjs` on 4 Dec 2026.
+ | Category | Specs | Tests | Local suite | Deployed track |
+ |---|---|---|---|---|
+ | Rule guards (standing rules) | 9 | 39 | 38 | 1 |
+-| Regression guards (one decision or change each) | 1371 | 6013 | 6008 | 5 |
++| Regression guards (one decision or change each) | 1372 | 6020 | 6015 | 5 |
+ | Deployed specs (run against the live site by deployed-uat) | 47 | 129 | 0 | 129 |
+-| **Total** | **1427** | **6181** | **6046** | **135** |
++| **Total** | **1428** | **6188** | **6053** | **135** |
+ 
+-Local suite (`--grep-invert @deployed`): 6046 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
++Local suite (`--grep-invert @deployed`): 6053 tests, one run each (desktop; phone only for `@responsive`). Phone-width tests (`@responsive`, phone project only): 139. Deployed track: 135 tests (129 in deployed specs, 6 tagged `@deployed` inside rule or regression specs), desktop plus the phone gate; 10 of them act on the live site (`@live-acting`) and run only when the live-acting switch is on (default off), so 125 safe tests run each week.
+ 
+ | Id | Category | Guards | Tests (source / browser) | Viewports | Acts on live | Added | Status |
+ |---|---|---|---|---|---|---|---|
+@@ -786,6 +786,7 @@ Local suite (`--grep-invert @deployed`): 6046 tests, one run each (desktop; phon
+ | cf-247-s1666-validator-tick-time-budget-contract | regression | CF-247 s1666 (validator lane; G2; s1642): a validator tick starts another run only while the firing has spent less than validator_jobs.tick_seconds_max (labelled setting, 10 to 110 seconds, below the two-minute cron statement limit), and reports elapsed_ms and stopped_for; other stops unchanged; outside the validator md5; changed only by exact replacements of the live s1642 tick; nothing dropped or deleted | 4 / 0 | desktop | no | 89ee81f4 2026-12-06 | not run |
+ | cf-247-s1667-validator-v11-receipt-classes-contract | regression | CF-247 s1667 (validator lane; COORD-20261206-211, -212; G2): a receipt naming no row whose action is in validator_lists.non_write_actions, or whose counts are holds only, is cannot_validate not_a_row_write; a row-less summary with counts and no rows is summary_without_rows; an incomplete receipt on a row whose status is in validator_lists.retired_row_statuses, with a later receipt naming the row, is row_retired_later naming it; both lists labelled settings outside the validator md5; no state, constraint or target changed; exact replacements of the live s1664 definitions; nothing dropped or deleted | 7 / 0 | desktop | no | f76778fc 2026-12-06 | not run |
+ | cf-247-s1668-validator-v12-followup-review-item-contract | regression | CF-247 s1668 (validator lane; COORD-20261206-219): a follow-up or correction receipt that names no review item takes it from the earlier receipt it cites on the same row (follow_up_of, corrects_event or original_write_event), recorded in checks.review_item_from; a receipt's own review item always wins; the Layer 4 decision still read from the review item; no state, setting, target or constraint changed; exact replacements of the live s1667 definitions; nothing dropped or deleted | 4 / 0 | desktop | no | 72f6bca1 2026-12-06 | not run |
++| cf-247-s1669-validator-v13-scholarship-classes-contract | regression | CF-247 s1669 (validator lane; COORD-20261206-227): a held value-only scholarship write (open hold, unpublished) is validated for value and evidence, not publishability; a row-named reconciliation with writes_row false and before equal to after is not_a_row_write; scholarship consumers read back by stable key through website_v3_scholarship and zoho_scholarship_lookup_v1 (read only); pipeline.scholarship_publication_holds registered; no state or constraint changed; exact replacements of the live s1668 definitions; nothing dropped or deleted | 7 / 0 | desktop | no | 951e6e15 2026-12-06 | not run |
+ | cf-247-s1670-duration-fees-pattern-pages-contract | regression | CF-247 s1670 (COORD-199, -201; C44, C77, C81, C84): qualify_v2 takes the course duration from the page's course (not evidence entity_id) so sub-year totals and annual rates agree by duration; sample_only reads on-demand captures that name the provider; security.mapping_qualify_pages_v2 lists stored HTML pages fitting a version's url_pattern and view; the mapping checker accepts year_context page_label with its quoted label | 4 / 0 | desktop | no | ce688a7 2026-12-06 | not run |
+ | cf-247-s1671-burst-settle-clean-contract | regression | CF-247 s1671 (COORD-20261206-202 (1)): once a controller cycle is admitted, security.mdg_cycle_step_v1 hands over each burst member still pending whose completeness row is clean and evaluated since its start (counted unchanged or ready in settled_clean), so the bursts end drained instead of waiting for max_until | 3 / 0 | desktop | no | 77d769f 2026-12-06 | not run |
+ | cf-247-s1672-requal-lifecycle-block-refusal-contract | regression | CF-247 s1672 (COORD-204, -205; C86): a requalified (already qualified or active) mapping version keeps each passing module in pipeline.mapping_module_qualifications and the activation service reads the newest; the run gate leaves out courses on the Layer 1 lifecycle list (security.layer1_course_lifecycle_list_v1) and reports them, and the Layer 1 read carries the list; sample_only coverage counts pages matching intake_block_re; a refused capture always names its reason | 4 / 0 | desktop | no | 2e4a8a8 2026-12-06 | not run |
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+index 3439d80..1383151 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/CURRENT-STATE.md
+@@ -2527,3 +2527,20 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+   - retire `mdg-daily-cycle` automatically once two universities have run end to end.
+ - The design does not yet cover D63 "Self-piloting engine" (6 Dec, 10:40): the gap register, AI plan stage, approval job, sandbox pilot and adoption. BUILD adds it as stage E3b. E1 starts now.
+ - s1678 is live: head 20261213108500, ondemand-crawl v1.6.0.
++
++### S2-Dev-C record, 6 Dec 2026 11:30 AEDT, database clock (s1669; validator lane)
++
++- **Release (ready to merge, ruling C35; COORD-20261206-227, live on deploy):** Pilot #2000 (head `951e6e15`), migration `20261213110500` (md5 c781739a). Rehearsal 47586414519 passed against live head 20261213109500 and was rolled back. Rolled-back integration test 47586203931 passed (`supabase/tests/s1669_validator_scholarship_classes.sql`, md5 399c51b8). Branch `s2/devc-s1669-validator-v13-scholarships`.
++- **Why (S4-SCH, SCH-20261206-006 and -007):**
++  - Held value writes were graded on publishability.
++  - Row-named hold reconciliations that write nothing could not reach not_a_row_write.
++  - Scholarship consumers were never read back (readback_unavailable).
++  - The holds table was not a registered target.
++- **What changes (write validator v13):**
++  - (a) `held_value_only`: an open publication hold and an unpublished award mean value and evidence are proven, not publishability.
++  - (b) `not_a_row_write` for writes_row false with before equal to after.
++  - (c) Stable-key read-back through `public.website_v3_scholarship` and `api.zoho_scholarship_lookup_v1` (read only). Published shows on both; unpublished shows on neither.
++  - (d) `pipeline.scholarship_publication_holds` registered (key scholarship_id, no consumer).
++  - No state or constraint changes. The validator md5 changes, so the standing jobs pause until the post-deploy qualification passes.
++- **s1668 since deploy:** qualification 27 passed 44 of 44 (md5 328cd1c9). The 36 AER follow-ups are re-judged as their recheck comes round. Refresh lists went to FI, AER and S4-DESC (DEVC-060 to 062). The E2 reconciler rule spec went to BUILD (DEVC-063).
++- **Test:** `cf-247-s1669-validator-v13-scholarship-classes-contract` (7 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+index 3439d80..1383151 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/NEXT-CHAT.md
+@@ -2527,3 +2527,20 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+   - retire `mdg-daily-cycle` automatically once two universities have run end to end.
+ - The design does not yet cover D63 "Self-piloting engine" (6 Dec, 10:40): the gap register, AI plan stage, approval job, sandbox pilot and adoption. BUILD adds it as stage E3b. E1 starts now.
+ - s1678 is live: head 20261213108500, ondemand-crawl v1.6.0.
++
++### S2-Dev-C record, 6 Dec 2026 11:30 AEDT, database clock (s1669; validator lane)
++
++- **Release (ready to merge, ruling C35; COORD-20261206-227, live on deploy):** Pilot #2000 (head `951e6e15`), migration `20261213110500` (md5 c781739a). Rehearsal 47586414519 passed against live head 20261213109500 and was rolled back. Rolled-back integration test 47586203931 passed (`supabase/tests/s1669_validator_scholarship_classes.sql`, md5 399c51b8). Branch `s2/devc-s1669-validator-v13-scholarships`.
++- **Why (S4-SCH, SCH-20261206-006 and -007):**
++  - Held value writes were graded on publishability.
++  - Row-named hold reconciliations that write nothing could not reach not_a_row_write.
++  - Scholarship consumers were never read back (readback_unavailable).
++  - The holds table was not a registered target.
++- **What changes (write validator v13):**
++  - (a) `held_value_only`: an open publication hold and an unpublished award mean value and evidence are proven, not publishability.
++  - (b) `not_a_row_write` for writes_row false with before equal to after.
++  - (c) Stable-key read-back through `public.website_v3_scholarship` and `api.zoho_scholarship_lookup_v1` (read only). Published shows on both; unpublished shows on neither.
++  - (d) `pipeline.scholarship_publication_holds` registered (key scholarship_id, no consumer).
++  - No state or constraint changes. The validator md5 changes, so the standing jobs pause until the post-deploy qualification passes.
++- **s1668 since deploy:** qualification 27 passed 44 of 44 (md5 328cd1c9). The 36 AER follow-ups are re-judged as their recheck comes round. Refresh lists went to FI, AER and S4-DESC (DEVC-060 to 062). The E2 reconciler rule spec went to BUILD (DEVC-063).
++- **Test:** `cf-247-s1669-validator-v13-scholarship-classes-contract` (7 tests).
+diff --git a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+index 3439d80..1383151 100644
+--- a/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
++++ b/project-runsheets/milestone-2/m2.4/m2.4.7/RUNSHEET.md
+@@ -2527,3 +2527,20 @@ Pilot #1664 (WITT programme-table draft) is kept as `docs/platform/evidence/2026
+   - retire `mdg-daily-cycle` automatically once two universities have run end to end.
+ - The design does not yet cover D63 "Self-piloting engine" (6 Dec, 10:40): the gap register, AI plan stage, approval job, sandbox pilot and adoption. BUILD adds it as stage E3b. E1 starts now.
+ - s1678 is live: head 20261213108500, ondemand-crawl v1.6.0.
++
++### S2-Dev-C record, 6 Dec 2026 11:30 AEDT, database clock (s1669; validator lane)
++
++- **Release (ready to merge, ruling C35; COORD-20261206-227, live on deploy):** Pilot #2000 (head `951e6e15`), migration `20261213110500` (md5 c781739a). Rehearsal 47586414519 passed against live head 20261213109500 and was rolled back. Rolled-back integration test 47586203931 passed (`supabase/tests/s1669_validator_scholarship_classes.sql`, md5 399c51b8). Branch `s2/devc-s1669-validator-v13-scholarships`.
++- **Why (S4-SCH, SCH-20261206-006 and -007):**
++  - Held value writes were graded on publishability.
++  - Row-named hold reconciliations that write nothing could not reach not_a_row_write.
++  - Scholarship consumers were never read back (readback_unavailable).
++  - The holds table was not a registered target.
++- **What changes (write validator v13):**
++  - (a) `held_value_only`: an open publication hold and an unpublished award mean value and evidence are proven, not publishability.
++  - (b) `not_a_row_write` for writes_row false with before equal to after.
++  - (c) Stable-key read-back through `public.website_v3_scholarship` and `api.zoho_scholarship_lookup_v1` (read only). Published shows on both; unpublished shows on neither.
++  - (d) `pipeline.scholarship_publication_holds` registered (key scholarship_id, no consumer).
++  - No state or constraint changes. The validator md5 changes, so the standing jobs pause until the post-deploy qualification passes.
++- **s1668 since deploy:** qualification 27 passed 44 of 44 (md5 328cd1c9). The 36 AER follow-ups are re-judged as their recheck comes round. Refresh lists went to FI, AER and S4-DESC (DEVC-060 to 062). The E2 reconciler rule spec went to BUILD (DEVC-063).
++- **Test:** `cf-247-s1669-validator-v13-scholarship-classes-contract` (7 tests).
+-- 
+2.43.0
+

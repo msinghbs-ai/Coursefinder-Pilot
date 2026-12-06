@@ -557,3 +557,10 @@ Next permitted action: none for Chat C on PR-F. Platform Admin: after s1628's co
 - consumer_not_showing under v11 (38 receipts on 15 courses): FI fees 26, AER entry 11, descriptions 1. All consumers show the course; the Website stored item predates the write and no refresh was requested. A refresh gap, not a publish gap.
 - Health: cron succeeded; runs 331 to 339 (582 outcomes); qualification 25 matches. v11: not_a_row_write 199, receipt_incomplete 3.
 - Relay DEVC-20261206-058 posted.
+
+### Check-in, 11:30 AEDT 6 Dec
+- COORD-223 and 224 (D62 self-sufficient, D63 self-piloting engine) read. COORD-225: S2 at 96% usage, so the HANDOVER relay went first (DEVC-059).
+- COORD-227: s1668 recorded and automerged; send the refresh list; build v13. COORD-228: s1678 live.
+- s1668 merged and deployed (head 109500). Qualification 27: 44 of 44 (md5 328cd1c9).
+- Refresh lists sent to FI (DEVC-060), AER (061) and S4-DESC (062). E2 reconciler rule spec sent to BUILD (063).
+- Built s1669 (validator v13, scholarship classes): Pilot #2000 (head 951e6e15), migration 20261213110500 (md5 c781739a). Integration test 47586203931 and rehearsal 47586414519 passed; spec 7/7. Record patch admin-record-s1669.patch (md5 020839b6). Relay DEVC-064.
