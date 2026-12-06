@@ -229,6 +229,37 @@ begin
 end $fn$;
 revoke all on function security.d74_batch_readback_v1(uuid) from public,anon,authenticated,service_role;
 
+create function security.d74_validate_pending_v1(p_batch uuid,p_limit integer) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare
+  batch pipeline.d74_field_batches;
+  qualified text;
+  receipt bigint;
+begin
+  select * into strict batch from pipeline.d74_field_batches b where b.id=p_batch for update;
+  if batch.state<>'awaiting_readback' then return security.d74_batch_readback_v1(p_batch); end if;
+  select q.validator_md5 into qualified from pipeline.pilot_write_validator_qualifications q
+    where q.verdict='pass' order by q.id desc limit 1;
+  if qualified is distinct from security.pilot_write_validator_md5_v1() then
+    return jsonb_build_object('batch',p_batch,'state','awaiting_readback','reason','VALIDATOR_QUALIFICATION_REQUIRED');
+  end if;
+  for receipt in
+    select d.receipt_id from pipeline.d74_row_dispositions d
+    left join lateral (select v.state,v.reason,v.validated_at from pipeline.pilot_write_outcomes v
+      where v.receipt_event_id=d.receipt_id order by v.id desc limit 1) o on true
+    where d.batch_id=p_batch and d.receipt_id is not null
+      and (o.state is null or o.state='cannot_validate' and o.reason in ('consumer_not_showing','refresh_not_acknowledged')
+        and exists(select from pipeline.refresh_revisions r where r.course_id=d.course_id and r.state='acknowledged'
+          and r.acknowledged_at>o.validated_at))
+    order by o.validated_at nulls first,d.receipt_id
+    limit greatest(0,least(coalesce(p_limit,0),security.pipeline_num_v1('validator.consumer_readbacks_per_run',40)::integer))
+  loop
+    perform security.pilot_write_validate_v1(receipt,0,true);
+  end loop;
+  return security.d74_batch_readback_v1(p_batch);
+end $fn$;
+revoke all on function security.d74_validate_pending_v1(uuid,integer) from public,anon,authenticated,service_role;
+
 create function security.d74_intake_batch_v1(p_provider uuid,p_job uuid,p_year integer,p_limit integer) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare
@@ -421,6 +452,8 @@ declare
   qualification jsonb;
   receipt_count integer;
   unisq_fees integer;
+  canberra_batch uuid;
+  invalid_sample bigint;
 begin
   select jsonb_object_agg(p.reason,p.count) into counts from (
     select reason,count(*) from security.d74_intake_proofs_v1(provider,job,2027) group by reason
@@ -460,16 +493,26 @@ begin
       is distinct from 'PRIOR_D57_BATCH_PENDING_OR_STOPPED' then
     raise exception 'DEVC D74: Canberra row admission, receipts or readback gate failed: % / %',applied,receipt_count;
   end if;
+  canberra_batch:=(applied->>'batch')::uuid;
+  select min(d.receipt_id) into invalid_sample from pipeline.d74_row_dispositions d where d.batch_id=canberra_batch;
+  perform security.d74_validate_pending_v1(canberra_batch,3);
+  if not exists(select from pipeline.pilot_write_outcomes o where o.receipt_event_id=invalid_sample) then
+    raise exception 'DEVC D74: the batch recovery did not invoke the actual D57 checker'; end if;
+  insert into pipeline.pilot_write_outcomes(receipt_event_id,state,reason,area,action,validator_version)
+    values(invalid_sample,'invalid','DEVC D74 cutoff fixture','intakes','pilot_write_v1','DEVC fixture');
+  applied:=security.d74_batch_readback_v1(canberra_batch);
+  if applied->>'state' is distinct from 'stopped' or applied->>'invalid' is distinct from '1' then
+    raise exception 'DEVC D74: the receipt-driven field gate stayed open over two per cent: %',applied; end if;
   select count(*) into unisq_fees from security.d74_fee_proofs_v1(
     '551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027)
     where reason='ROW_VERIFIED';
-  if unisq_fees=0 or not exists(select from security.d74_fee_proofs_v1(
+  if unisq_fees<>20 or not exists(select from security.d74_fee_proofs_v1(
       '551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027)
       where evidence_id='08c06147-fdf2-437e-ba94-69a0858ffec9' and amount=40120 and reason='ROW_VERIFIED') then
     raise exception 'DEVC D74: the pinned UniSQ international view did not produce a quote-backed annual fee (%)',unisq_fees;
   end if;
   applied:=security.d74_fee_batch_v1('551383f9-7732-4588-a843-dd2b97c13f6f','0fde342f-d1dc-40ec-9657-1326301fa471',2027,40);
-  if (applied->>'written')::integer<1 or applied->>'state'<>'awaiting_readback' or not exists(
+  if (applied->>'written')::integer<>20 or applied->>'state'<>'awaiting_readback' or not exists(
     select from pipeline.d74_row_dispositions p join pipeline.admin_control_events e on e.id=p.receipt_id
     join catalogue.course_fees f on f.id::text=e.detail->>'row_id' and f.course_id=p.course_id
     where p.batch_id::text=applied->>'batch' and f.amount=40120 and e.detail#>>'{after,amount}'='40120'
