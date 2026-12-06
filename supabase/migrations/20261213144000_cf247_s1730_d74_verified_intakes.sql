@@ -1,6 +1,23 @@
 -- CF-247 s1730 (COORD-304, -306, -307, D-1): quote-verified, blank-only 2027 international intake admission.
 -- Replaces: admitted-only baselines for small cohorts and the fixed 100% sample rule with the configured checks.
 -- Retires: dependence on an active module for the independent D74 row-admission path.
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason)
+values
+  ('pipeline','d74.intake_lookback_days','Verified intake lookback','Use retained reader jobs within the D74 backfill window.',
+    'number','7',1,7,'days',3600,'D74','security.d74_intake_candidates_v1, security.d74_course_pages_v1','COORD-304'),
+  ('pipeline','d74.intake_reporting_year_ahead','Verified intake reporting year','Read this many years ahead of the platform calendar.',
+    'number','1',1,3,'years',3601,'D74','security.d74_intakes_tick_v1','COORD-307'),
+  ('pipeline','d74.intake_rows_per_batch','Verified intake rows per batch','Maximum row dispositions in one university batch.',
+    'number','40',1,40,'rows',3602,'D74','security.d74_intake_batch_v1','COORD-307'),
+  ('pipeline','d74.intake_jobs_per_tick','New verified-intake jobs per firing','Maximum universities opened by a single scheduler firing.',
+    'number','2',1,10,'jobs',3603,'D74','security.d74_intakes_tick_v1','COORD-307'),
+  ('pipeline','d74.intake_readback_batches','Verified intake batches checked per firing','Maximum previously published batches read back before new admission.',
+    'number','2',1,10,'batches',3604,'D74','security.d74_intakes_tick_v1','COORD-307'),
+  ('pipeline','d74.intake_readbacks_per_batch','Verified intake receipts read per batch','Maximum D57 receipt read-backs attempted in one batch per firing.',
+    'number','20',1,40,'receipts',3605,'D74','security.d74_intakes_tick_v1','COORD-307'),
+  ('pipeline','d74.intake_max_invalid_pct','Verified intake field stop','Stop new batches when the invalid share exceeds this percentage.',
+    'number','2',0,2,'percent',3606,'D74','security.d74_batch_must_stop_v1','COORD-304');
+
 create function security.d74_course_pages_v1(p_provider uuid,p_job uuid)
 returns table(evidence_id uuid,output jsonb,content_hash text,source_url text,storage_path text,
   evidence_sha256 text,printed text,course_id uuid,bound boolean)
@@ -31,7 +48,8 @@ language sql stable security definer set search_path='' as $pages$
       where lower(cr.scheme)='cricos' and upper(btrim(cr.registration_code))=upper(result.output->>'cricos')
       having count(distinct c.id)=1
     ) identity on true
-    where job.id=p_job and job.route='fields_v1' and job.state='done' and coalesce(job.finished_at,job.created_at)>=now()-interval '7 days'
+    where job.id=p_job and job.route='fields_v1' and job.state='done'
+      and coalesce(job.finished_at,job.created_at)>=now()-make_interval(days=>security.pipeline_num_v1('d74.intake_lookback_days',7)::integer)
       and exists(select from jsonb_array_elements(manifest.mappings) m where m->>'provider_id'=p_provider::text)
 $pages$;
 revoke all on function security.d74_course_pages_v1(uuid,uuid) from public,anon,authenticated,service_role;
@@ -83,8 +101,8 @@ $proof$;
 revoke all on function security.d74_intake_proofs_v1(uuid,uuid,integer) from public,anon,authenticated,service_role;
 
 create function security.d74_batch_must_stop_v1(p_written integer,p_invalid integer) returns boolean
-language sql immutable set search_path='' as $threshold$
-  select p_written>0 and p_invalid::bigint*100>p_written::bigint*2
+language sql stable set search_path='' as $threshold$
+  select p_written>0 and p_invalid::numeric*100>p_written::numeric*security.pipeline_num_v1('d74.intake_max_invalid_pct',2)
 $threshold$;
 revoke all on function security.d74_batch_must_stop_v1(integer,integer) from public,anon,authenticated,service_role;
 
@@ -122,7 +140,8 @@ begin
     raise exception 'DEVC D74: field baseline contract changed';
   end if;
   execute replace(d,anchor,$new$security.d74_baseline_v1(work.provider_id,work.module,
-    extract(year from (now() at time zone 'Australia/Sydney'))::integer+1));$new$);
+    extract(year from (now() at time zone 'Australia/Melbourne'))::integer
+      +security.pipeline_num_v1('d74.intake_reporting_year_ahead',1)::integer));$new$);
 end $baseline$;
 
 do $agreement$
@@ -163,6 +182,8 @@ create table pipeline.d74_row_dispositions (
   proof_ok boolean not null,
   primary key(batch_id,evidence_id,row_number)
 );
+comment on table pipeline.d74_field_batches is 'Tracks native D74 admission batches through publication, D57 verification and the field stop.';
+comment on table pipeline.d74_row_dispositions is 'Retains one typed decision, source proof and optional receipt per selected reader row.';
 alter table pipeline.d74_field_batches enable row level security;
 alter table pipeline.d74_row_dispositions enable row level security;
 revoke all on pipeline.d74_field_batches,pipeline.d74_row_dispositions from public,anon,authenticated,service_role;
@@ -250,7 +271,7 @@ begin
         where prior.provider_id=p_provider and prior.job_id=p_job and prior.field='intakes' and prior.reporting_year=p_year
         and (seen.evidence_id,seen.row_number)=(v.evidence_id,v.row_number))
       order by v.evidence_id,v.row_number
-      limit greatest(0,least(coalesce(p_limit,0),40))
+      limit greatest(0,least(coalesce(p_limit,0),security.pipeline_num_v1('d74.intake_rows_per_batch',40)::integer))
     ) x;
   if proof is null then return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_INTAKE_ROWS'); end if;
   insert into pipeline.d74_field_batches(provider_id,job_id,field,reporting_year,state)
@@ -273,7 +294,8 @@ begin
       begin
         insert into catalogue.course_intakes(course_id,intake_year,intake_label,start_date,campus_id,status,
           source_id,evidence_id,confidence,source_intake_key)
-        values(item.course_id,p_year,item.intake_label,item.start_date,item.campus_id,'active',source,item.evidence_id,0.95,
+        values(item.course_id,p_year,item.intake_label,item.start_date,item.campus_id,'active',source,item.evidence_id,
+          security.pipeline_num_v1('structured_intake.confidence_verified',0.9),
           'd74:'||item.start_date||':'||coalesce(item.campus_id::text,'all'))
         on conflict (course_id,source_id,source_intake_key) where source_id is not null and source_intake_key is not null
           do nothing returning id into row_id;
@@ -342,6 +364,8 @@ create table pipeline.d74_intake_job_completion (
   completed_at timestamptz not null default now(),
   primary key(provider_id,job_id,reporting_year)
 );
+comment on table pipeline.d74_intake_priority is 'Stores the authorised starting order for the nineteen university intake backfills.';
+comment on table pipeline.d74_intake_job_completion is 'Records retained reader jobs whose rows have all received a D74 disposition in the reporting year.';
 alter table pipeline.d74_intake_priority enable row level security;
 alter table pipeline.d74_intake_job_completion enable row level security;
 revoke all on pipeline.d74_intake_priority,pipeline.d74_intake_job_completion from public,anon,authenticated,service_role;
@@ -359,7 +383,7 @@ language sql stable security definer set search_path='' as $fn$
     join ref.provider_types t on t.id=p.provider_type_id and t.code in ('university','university_college')
     left join pipeline.d74_intake_priority priority on priority.provider_id=p.id
     where j.state='done' and j.route='fields_v1' and manifest.fee_year=p_year
-      and coalesce(j.finished_at,j.created_at)>=now()-interval '7 days'
+      and coalesce(j.finished_at,j.created_at)>=now()-make_interval(days=>security.pipeline_num_v1('d74.intake_lookback_days',7)::integer)
       and exists(select from pipeline.reader_job_item_results r where r.job_id=j.id and r.status='ok'
         and case when jsonb_typeof(r.output->'intakes')='array' then jsonb_array_length(r.output->'intakes')>0 else false end)
       and not exists(select from pipeline.d74_intake_job_completion completed
@@ -371,7 +395,7 @@ language sql stable security definer set search_path='' as $fn$
   )
   select e.provider_id,e.job_id,e.position from next_per_provider e
   order by e.position nulls last,e.finished_at desc,e.job_id
-  limit greatest(0,least(coalesce(p_limit,0),40))
+  limit greatest(0,least(coalesce(p_limit,0),security.pipeline_num_v1('d74.intake_jobs_per_tick',2)::integer))
 $fn$;
 revoke all on function security.d74_intake_candidates_v1(integer,integer) from public,anon,authenticated,service_role;
 
@@ -383,9 +407,9 @@ declare
   checked jsonb:='[]'::jsonb;
   admissions jsonb:='[]'::jsonb;
   qualification text;
-  reporting_year integer:=extract(year from (now() at time zone 'Australia/Sydney'))::integer+1;
-  -- One bounded slot within the existing dispatcher.
-  cutoff timestamptz:=clock_timestamp()+interval '15 seconds';
+  reporting_year integer:=extract(year from (now() at time zone 'Australia/Melbourne'))::integer
+    +security.pipeline_num_v1('d74.intake_reporting_year_ahead',1)::integer;
+  cutoff timestamptz:=clock_timestamp()+interval '15 seconds'; -- fixed: dispatcher time-out safety margin
 begin
   if not pg_try_advisory_xact_lock(hashtext('d74-intakes-tick')) then return jsonb_build_object('busy',true); end if;
   select q.validator_md5 into qualification from pipeline.pilot_write_validator_qualifications q
@@ -394,14 +418,18 @@ begin
     return jsonb_build_object('status','held','reason','VALIDATOR_QUALIFICATION_REQUIRED');
   end if;
   for candidate in select b.id from pipeline.d74_field_batches b where b.field='intakes' and b.state='awaiting_readback'
-    order by b.last_readback_at nulls first,b.created_at limit 2
+    order by b.last_readback_at nulls first,b.created_at
+    limit security.pipeline_num_v1('d74.intake_readback_batches',2)::integer
   loop
     exit when clock_timestamp()>=cutoff;
-    checked:=checked||jsonb_build_array(security.d74_validate_pending_v1(candidate.id,20));
+    checked:=checked||jsonb_build_array(security.d74_validate_pending_v1(candidate.id,
+      security.pipeline_num_v1('d74.intake_readbacks_per_batch',20)::integer));
   end loop;
-  for candidate in select * from security.d74_intake_candidates_v1(reporting_year,2) loop
+  for candidate in select * from security.d74_intake_candidates_v1(reporting_year,
+    security.pipeline_num_v1('d74.intake_jobs_per_tick',2)::integer) loop
     exit when clock_timestamp()>=cutoff;
-    result:=security.d74_intake_batch_v1(candidate.provider_id,candidate.job_id,reporting_year,40);
+    result:=security.d74_intake_batch_v1(candidate.provider_id,candidate.job_id,reporting_year,
+      security.pipeline_num_v1('d74.intake_rows_per_batch',40)::integer);
     if result->>'reason'='NO_STRUCTURED_INTAKE_ROWS' then
       insert into pipeline.d74_intake_job_completion(provider_id,job_id,reporting_year)
         values(candidate.provider_id,candidate.job_id,reporting_year) on conflict do nothing;
