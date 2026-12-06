@@ -213,19 +213,20 @@ end $fn$;
 revoke all on function security.brain_requalify_refusal_ingest_v1(integer) from public,anon,authenticated,service_role;
 
 -- Project one current, addressable item per university and module for a governed relay consumer.
-create function security.brain_requalify_owner_items_v1(p_limit integer)
+create function security.brain_requalify_owner_items_v1(p_limit integer,p_after text default null)
 returns table(msg_id text,recipient text,reply_to text,subject text,body jsonb)
 language sql stable security definer set search_path='' as $fn$
-  select 'BRAIN-D60-'||q.provider_id||'-'||q.module||'-'||q.draft_version,q.owner_code,
+  select key.msg_id,q.owner_code,
     'COORD-20261206-293','Requalification refusal: '||q.module,
     jsonb_build_object('provider',p.display_name,'provider_id',q.provider_id,'module',q.module,'draft',q.draft_version,
       'run',q.run_id,'roadblock',q.gap_id,'refusal',q.evidence)
   from pipeline.brain_requalify_owner_queue q join catalogue.providers p on p.id=q.provider_id
-  where q.owner_code is not null and q.resolved_at is null
-  order by q.updated_at,q.provider_id,q.module
+  cross join lateral (select 'BRAIN-D60-'||q.provider_id||'-'||q.module||'-'||q.draft_version msg_id) key
+  where q.owner_code is not null and q.resolved_at is null and (p_after is null or key.msg_id>p_after)
+  order by key.msg_id
   limit least(200,greatest(0,coalesce(p_limit,0)))
 $fn$;
-revoke all on function security.brain_requalify_owner_items_v1(integer) from public,anon,authenticated,service_role;
+revoke all on function security.brain_requalify_owner_items_v1(integer,text) from public,anon,authenticated,service_role;
 
 -- Reuse the existing roadblock tick and the same per-draft identity as the age detector.
 do $brain_ingest$
@@ -453,8 +454,12 @@ begin
     and q.msg_id='BRAIN-D60-'||sydney||'-english-'||(q.body->>'draft'))
     or exists(select from security.brain_requalify_owner_items_v1(200) q
     where q.body->>'provider_id'='551383f9-7732-4588-a843-dd2b97c13f6f' and q.body->>'module'='intakes')
-    or has_function_privilege('authenticated','security.brain_requalify_owner_items_v1(integer)','execute') then
+    or has_function_privilege('authenticated','security.brain_requalify_owner_items_v1(integer,text)','execute') then
     raise exception 'DEVC: pending relay projection misrouted, repeated resolved work, or widened access';
+  end if;
+  if exists(select from security.brain_requalify_owner_items_v1(1) a
+    cross join lateral security.brain_requalify_owner_items_v1(1,a.msg_id) b where b.msg_id<=a.msg_id) then
+    raise exception 'DEVC: owner relay pages did not advance through unique message IDs';
   end if;
 
   select v.mapping into strict mapping from pipeline.uni_adapter_mapping_versions v
