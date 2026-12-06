@@ -1,5 +1,5 @@
 -- CF-247 s1689. D66. Reconcile adapter sources with budgeted remote watches and route archived changes.
--- Replaces: security.monitor_watchlist_plan_v1(), public.svc_monitor_event_v1(jsonb), public.svc_monitor_route_v1(bigint,jsonb,jsonb), security.workflow_stage_v1(uuid,text,jsonb), security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamptz), security.ondemand_site_map_v2(uuid,text,text[],text,text,uuid), public.svc_calendar_refresh_v1(text).
+-- Replaces: security.monitor_watchlist_plan_v1(), public.svc_monitor_event_v1(jsonb), public.svc_monitor_route_v1(bigint,jsonb,jsonb), security.workflow_stage_v1(uuid,text,jsonb), security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamptz), security.ondemand_site_map_v2(uuid,text,text[],text,text,uuid).
 -- Retires: the hand-built monitor target selection. Its registrations and delivery history are retained.
 do $pre$
 begin
@@ -21,6 +21,7 @@ insert into pipeline.monitor_routes(source_class,action,module,description) valu
  ('entry','changed_page','entry','Run the entry module on the changed page'),
  ('english','changed_page','english','Run the English module on the changed policy'),
  ('scholarships','changed_page','scholarships','Run the scholarships module on the changed page');
+comment on table pipeline.monitor_routes is 'D66 source classes and their governed workflow actions.';
 alter table pipeline.monitor_routes enable row level security;
 revoke all on pipeline.monitor_routes from public,anon,authenticated,service_role;
 
@@ -45,6 +46,7 @@ create table pipeline.monitor_subscriptions (
  request uuid, requested_urls text[], requested_active boolean, request_until timestamptz, error text, changed_at timestamptz not null default now(),
  primary key(provider_id,target_type)
 );
+comment on table pipeline.monitor_subscriptions is 'Desired changes, remote monitor identities, acknowledged URLs and reconciliation leases.';
 alter table pipeline.monitor_subscriptions enable row level security;
 revoke all on pipeline.monitor_subscriptions from public,anon,authenticated,service_role;
 -- Existing Firecrawl targets keep their identity until the API acknowledges a replacement or a pause.
@@ -141,6 +143,7 @@ create table pipeline.monitor_refresh_runs (
  check (fee_year is null or fee_year between 1000 and 9999)
 );
 create unique index monitor_refresh_event_use on pipeline.monitor_refresh_runs(event_id,source_class,registration,coalesce(fee_year,0));
+comment on table pipeline.monitor_refresh_runs is 'D66 event and source registration, captured evidence, jobs and receipts for one scoped university workflow.';
 alter table pipeline.monitor_refresh_runs enable row level security;
 revoke all on pipeline.monitor_refresh_runs from public,anon,authenticated,service_role;
 
@@ -276,10 +279,10 @@ begin
 end $fn$;
 revoke all on function security.monitor_fee_stage_v1(pipeline.monitor_refresh_runs,uuid,text) from public,anon,authenticated,service_role;
 
-alter table pipeline.monitor_refresh_runs add column calendar_credits numeric;
+alter table pipeline.monitor_refresh_runs add column calendar_request bigint references pipeline.calendar_refresh_requests(id);
 create function security.monitor_calendar_stage_v1(t pipeline.monitor_refresh_runs,provider uuid,step text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
-declare f pipeline.provider_fact_sources; cost numeric; booked numeric; answer jsonb;
+declare f pipeline.provider_fact_sources; cost numeric; booked numeric; answer jsonb; reader text; request_id bigint;
 begin
  select x.* into f from pipeline.provider_fact_sources x where x.provider_id=provider and x.url=t.url and x.kind='intake_calendar'
   and (t.registration='' or x.id::text=t.registration) and (select count(*) from pipeline.provider_fact_sources y where y.provider_id=provider and y.url=t.url
@@ -292,9 +295,12 @@ begin
      or f.status='reading' then return jsonb_build_object('status','wait','reason','Calendar capture already running'); end if;
    cost:=greatest(security.pipeline_num_v1('central.calendar_refresh_credits_per_read',5),(select coalesce(max(credits_used),0) from pipeline.firecrawl_calls where url=t.url));
    select coalesce(sum(greatest(credit_estimate,coalesce(credits_used,0))),0) into booked from pipeline.calendar_refresh_requests;
-   select booked+coalesce(sum(calendar_credits),0) into booked from pipeline.monitor_refresh_runs;
+   select reader_version into reader from pipeline.calendar_reread_state where fact_source_id=f.id and reader_version is not null;
+   if reader is null then return jsonb_build_object('status','held','reason','Calendar has no registered reader version'); end if;
    if booked+cost>security.pipeline_num_v1('central.calendar_refresh_credit_budget',40) then return jsonb_build_object('status','held','reason','Calendar refresh credit budget'); end if;
-   update pipeline.monitor_refresh_runs set calendar_requested_at=now(),calendar_credits=cost where run_id=t.run_id;
+   insert into pipeline.calendar_refresh_requests(fact_source_id,provider_id,url,reader_version,reason,old_evidence_id,old_content_hash,old_read_at,credit_estimate)
+    values(f.id,provider,t.url,reader,'Firecrawl change event '||t.event_id,f.evidence_id,f.content_hash,f.read_at,cost) returning id into request_id;
+   update pipeline.monitor_refresh_runs set calendar_requested_at=now(),calendar_request=request_id where run_id=t.run_id;
    update pipeline.provider_fact_sources set status='found',attempts=0,updated_at=now() where id=f.id;
    return jsonb_build_object('status','wait','reason','Registered calendar queued');
   end if;
@@ -341,7 +347,7 @@ begin
      select from jsonb_array_elements(m.items) i left join pipeline.evidence_artifacts e on e.id=(i->>'evidence_id')::uuid
      where e.source_url is distinct from t.url or e.content_hash is distinct from art.content_hash or i->>'sha256' is distinct from art.content_hash
        or not exists(select from pipeline.coverage_course_pages b where b.evidence_id=e.id and b.status='bound' and b.course_id=any(owned))
-       or exists(select from pipeline.coverage_course_pages b where b.evidence_id=e.id and b.status='bound' and b.course_id<>all(owned))))) then
+       or exists(select from pipeline.coverage_course_pages b where b.evidence_id=e.id and b.status='bound' and b.course_id<>all(owned)))) then
    raise exception using errcode='P0661',message='No complete reader job confined to the changed bytes and course bindings';
   end if;
   update pipeline.mdg_cycles set requested_by='workflow:'||r.id where id=cycle_id;
@@ -467,12 +473,6 @@ $add$);
  execute replace(d,anchor,$add$and not exists(select from pipeline.monitor_refresh_runs t join pipeline.monitor_events e on e.id=t.event_id
       where t.run_id=p_run and t.action='remap' and m.started_at<e.received_at)
      $add$||anchor);
- d:=pg_get_functiondef('public.svc_calendar_refresh_v1(text)'::regprocedure);
- anchor:='into v_spent from pipeline.calendar_refresh_requests q;';
- if md5(d)<>'ca33532c697d4f3995193dae16b3fcc6' or strpos(d,anchor)=0 then raise exception 's1689: calendar budget predecessor'; end if;
- execute replace(d,anchor,anchor||$add$
-  select v_spent+coalesce(sum(t.calendar_credits),0) into v_spent from pipeline.monitor_refresh_runs t;
-$add$);
  d:=pg_get_functiondef('public.svc_monitor_event_v1(jsonb)'::regprocedure);
  anchor:='  if v_type = ''monitor.check.completed'' then';
  if md5(d)<>'f162084a3fbc4702f79babb3381cd684' or strpos(d,anchor)=0 then raise exception 's1689: monitor delivery predecessor'; end if;
@@ -501,4 +501,4 @@ select 's1689','20261213121000',jsonb_object_agg(f,md5(pg_get_functiondef(f::reg
  'security.monitor_attach_v1(pipeline.monitor_events,uuid)','security.monitor_scoped_stage_v1(pipeline.university_runs,text)',
  'security.monitor_fee_stage_v1(pipeline.monitor_refresh_runs,uuid,text)','security.monitor_calendar_stage_v1(pipeline.monitor_refresh_runs,uuid,text)',
  'security.monitor_course_cycle_v1(pipeline.monitor_refresh_runs,pipeline.university_runs)','security.workflow_stage_v1(uuid,text,jsonb)',
- 'security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamptz)','security.ondemand_site_map_v2(uuid,text,text[],text,text,uuid)','public.svc_calendar_refresh_v1(text)']) f;
+ 'security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamptz)','security.ondemand_site_map_v2(uuid,text,text[],text,text,uuid)']) f;
