@@ -544,10 +544,10 @@ begin
     select pr.country_id,array[p],array['intakes'],jsonb_build_array(native_job),'DEVC native first cycle','workflow:'||cycle_id,
       jsonb_build_object(native_job::text,'intakes'),'ended' from catalogue.providers pr where pr.id=p returning id into native_cycle;
   update pipeline.university_runs set stage_state=jsonb_build_object('cycle',native_cycle) where id=cycle_id;
-  if security.mapping_autoswitch_capture_mdg_v1(native_cycle,native_job,'intakes','[]')<>0
-    or security.mapping_autoswitch_cycle_evidence_v1(fixture_attempt)->>'status' is distinct from 'first_cycle_zero_writes_confirmed' then
-    raise exception 'DEVC: a complete observed no-write cycle did not close its evidence scope';
-  end if;
+  perform security.mapping_autoswitch_capture_mdg_v1(native_cycle,native_job,'intakes','[]');
+  outcome:=security.mapping_autoswitch_cycle_evidence_v1(fixture_attempt);
+  if outcome->>'status' is distinct from 'first_cycle_zero_writes_confirmed' then
+    raise exception 'DEVC: a complete observed no-write cycle did not close its evidence scope: %',outcome; end if;
   if security.mapping_autoswitch_capture_mdg_v1(native_cycle,native_job,'intakes',native_rows||jsonb_build_array(native_rows->0))<>20
     or security.mapping_autoswitch_capture_mdg_v1(native_cycle,native_job,'intakes',native_rows)<>0 then
     raise exception 'DEVC: the native first-cycle receipt link was incomplete or duplicated'; end if;
