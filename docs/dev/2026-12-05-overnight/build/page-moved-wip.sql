@@ -35,7 +35,8 @@ language sql stable security definer set search_path='' as $fn$
   join pipeline.reader_job_items i on i.job_id=r.job_id and i.evidence_id=r.evidence_id and i.route=r.route
   cross join lateral (select line from regexp_split_to_table(r.output->>'text',E'\n') line
     where line~*('\mCRICOS(?: course)?(?: code)?[^[:alnum:]\n]{1,18}'||c.code||'\M') order by length(line),line limit 1) t
-  where i.fenced and u.url~'^https://' and u.url<>p_old_url and security.provider_page_host_v1(c.provider_id,u.url)='own'
+  where i.fenced and u.url~'^https://' and security.course_relink_url_norm_v1(u.url) is distinct from security.course_relink_url_norm_v1(p_old_url) and security.provider_page_host_v1(c.provider_id,u.url)='own'
+   and not exists(select from security.page_hosts_retired_v1() h where h.provider_id=c.provider_id and h.host=security.site_host_v1(u.url))
    and not security.page_refused_v1(c.id,u.url) and r.output->'text_truncated'='false'::jsonb
    and not exists(select from regexp_matches(u.url,'(?:^|[^0-9])((?:19|20)[0-9]{2})(?=[^0-9]|$)','g') y where y[1]<>p_year::text)
    and (u.url~('(^|[^0-9])'||p_year||'([^0-9]|$)') or r.output->>'title'~*('\m('||p_year||' (course|handbook|intake|entry)|course handbook '||p_year||')\M'))
@@ -64,7 +65,7 @@ revoke all on pipeline.page_moved_jobs from public,anon,authenticated,service_ro
 create function security.page_moved_step_v1(p_gap bigint,p_action text) returns jsonb
 language plpgsql security definer set search_path='' as $fn$
 declare j pipeline.page_moved_jobs; g pipeline.gap_register; old_address text; ids uuid[]; found_urls text[]; proof record;
- verified record; result jsonb; service_active boolean;
+ verified record; bound pipeline.coverage_course_pages; retained pipeline.evidence_artifacts; recorded jsonb;
  yr int:=extract(year from now() at time zone 'Australia/Sydney')::int+security.pipeline_num_v1('gates.fee_year_ahead',1)::int;
 begin
  select * into strict g from pipeline.gap_register where id=p_gap;
@@ -105,6 +106,38 @@ begin
  if p_action<>'course_relink' then raise exception 'Unknown moved-page action %',p_action; end if;
  if (j.candidate_url,j.evidence_id,j.sha256,j.reader_job) is distinct from (proof.url,proof.evidence_id,proof.sha256,proof.job_id) then
    return jsonb_build_object('status','failed','reason','MOVED_PAGE_PROOF_CHANGED'); end if;
+ select * into bound from pipeline.coverage_course_pages cp where cp.course_id=j.course_id and cp.provider_id=j.provider_id for update;
+ if not found then return jsonb_build_object('status','failed','reason','NO_NATIVE_BINDING'); end if;
+ if bound.url is distinct from j.candidate_url then
+  if bound.url is distinct from j.old_url or bound.basis='manual' or bound.leased_until>now() then
+    return jsonb_build_object('status','failed','reason','ORIGINAL_BINDING_CHANGED_OR_LOCKED'); end if;
+  if not security.coverage_identity_allowed(j.provider_id,'cricos_code','official_url') then
+    return jsonb_build_object('status','failed','reason','COURSE_IDENTITY_GATE_REFUSED'); end if;
+  if exists(select from pipeline.course_link_search s where s.course_id=j.course_id and s.state in ('queued','sent','found')) then
+    return jsonb_build_object('status','wait','reason','NATIVE_RELINK_IN_FLIGHT'); end if;
+  if exists(select from pipeline.page_refind r where r.course_id=j.course_id and r.state='open'
+    and (r.old_url is distinct from j.old_url or r.new_domain is distinct from security.site_host_v1(j.candidate_url))) then
+    return jsonb_build_object('status','wait','reason','DIFFERENT_OPEN_REFIND'); end if;
+  select * into retained from pipeline.evidence_artifacts e where e.id=j.evidence_id and e.content_hash=j.sha256 and e.source_url=j.candidate_url
+   and e.source_id=security.coverage_sweep_source(j.provider_id) and e.metadata->>'kind'='provider_course_page'
+   and (e.entity_id=j.course_id or e.metadata->>'course_id'=j.course_id::text)
+   and e.metadata->>'identity_basis'='cricos_code' and coalesce(e.metadata->>'fetched_via','')<>'' and e.storage_path is not null;
+  if not found then return jsonb_build_object('status','failed','reason','NATIVE_COURSE_READER_RECEIPT_NEEDED','evidence_id',j.evidence_id); end if;
+  -- A finished or different native request is another owner's history. Only reopen via its normal request path.
+  if exists(select from pipeline.page_refind where course_id=j.course_id and state<>'open') then
+    return jsonb_build_object('status','failed','reason','EXISTING_REFIND_REQUIRES_NEW_NATIVE_REQUEST'); end if;
+  insert into pipeline.page_refind(course_id,provider_id,old_url,old_basis,new_domain,reason,state)
+   values(j.course_id,j.provider_id,j.old_url,bound.basis,security.site_host_v1(j.candidate_url),'Retained CRICOS-verified current-edition course page','open')
+   on conflict(course_id) do nothing;
+  perform security.course_link_bind_v1(j.course_id,j.provider_id,j.candidate_url,'cricos_code_on_page');
+  if not exists(select from pipeline.coverage_course_pages where course_id=j.course_id and provider_id=j.provider_id and url=j.candidate_url and status='bound') then
+    raise exception 'Native course bind declined the pinned candidate'; end if;
+  recorded:=public.svc_coverage_read_record(j.course_id,'read',case when retained.metadata->>'page_status'~'^[0-9]{3}$' then (retained.metadata->>'page_status')::int end,
+    retained.metadata->>'fetched_via','cricos_code',retained.storage_path,j.sha256,jsonb_build_object('final_url',j.candidate_url,'reused_reader_job',j.reader_job));
+  if recorded->>'evidence_id' is distinct from j.evidence_id::text then raise exception 'Native reader returned different evidence'; end if;
+  update pipeline.page_refind set state='replaced',decided_at=now(),result_url=j.candidate_url
+    where course_id=j.course_id and old_url=j.old_url and state='open' and new_domain=security.site_host_v1(j.candidate_url);
+ end if;
  select cp.evidence_id,cp.identity_basis,cp.url into verified from pipeline.coverage_course_pages cp
  join pipeline.evidence_artifacts e on e.id=cp.evidence_id and e.content_hash=j.sha256 and e.source_url=j.candidate_url and e.storage_path is not null
  where cp.course_id=j.course_id and cp.provider_id=j.provider_id and cp.status='bound' and cp.read_status='read'
