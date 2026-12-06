@@ -26,4 +26,13 @@ begin
  if public.svc_field_extract_answer_v1(r.id,answer)->>'already_recorded' is distinct from 'true' then raise exception 'double settlement'; end if;
  if exists(select from unnest(security.field_extract_fields_v1()) f where f='entry') then raise exception 'invalid field did not stop'; end if;
  if (select count(*) from pipeline.ai_spend_ledger where source='field_extract_ai_v1' and source_id=r.id::text and cost_usd=0.001)<>1 then raise exception 'ledger mismatch'; end if;
+ if security.field_extract_coverage_v1('all',win)<>0 then raise exception 'coverage opened without independent field verdicts'; end if;
+ insert into pipeline.field_extract_verdicts(page_id,field,verifier_version,verdict,evidence)
+ select p0.id,f,'rollback-fixture',case when f='fee' then 'agree' else 'disagree' end,'{"fixture":true}' from pipeline.field_extract_pages p0
+ cross join lateral unnest(p0.reference_fields) f where p0.phase='sample';
+ if (select array_agg(field order by field) from security.field_extract_agreement_v1() where eligible) is distinct from array['fee'] then
+   raise exception 'independent sample denominator failed'; end if;
+ if security.field_extract_coverage_v1('sample',win)<>0 or security.field_extract_coverage_v1('priority',win)=0 then raise exception 'scoped coverage did not dispatch'; end if;
+ if exists(select from pipeline.field_extract_pages p0 where p0.phase='coverage' and (not p0.priority or p0.requested_fields<>array['fee']))
+ then raise exception 'unqualified field or university enqueued'; end if;
 end $cases$;
