@@ -24,3 +24,12 @@ begin
   m:=jsonb_set(f.mapping,'{english,levels,HDR,IELTS,overall}','8');
   if security.engine_module_observation_v1(c,m,f.output,'page_text_v1') is not null then raise exception 'Unprinted configured band was accepted'; end if;
 end $english$;
+
+do $grade$
+declare sample text:='Occupational English Test overall grade C+ reading grade C+ writing grade B listening grade B speaking grade C+';
+        mixed text:='IELTS and Duolingo English Test overall score 7 reading 7'; got jsonb;
+begin
+  got:=security.engine_english_policy_observation_v1(sample,sample,'OET');
+  if got->>'score_grade' is distinct from 'C+' or got#>>'{subtest_grades,writing}' is distinct from 'B' or got ? 'overall' then raise exception 'Grade-only evidence was changed'; end if;
+  if security.engine_english_policy_observation_v1(mixed,mixed,'IELTS') is not null then raise exception 'Mixed test passage accepted'; end if;
+end $grade$;
