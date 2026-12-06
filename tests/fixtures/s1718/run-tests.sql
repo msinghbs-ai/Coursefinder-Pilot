@@ -48,6 +48,12 @@ begin
      select mapping into strict doc from pipeline.uni_adapter_mapping_versions where provider_id=pid and version=v and state='draft' and created_by='brain';
      if doc->>'url_pattern' is null or doc#>>'{page_view,type}' is null then raise exception 'ECU URL and international view unproved %',doc; end if;
      if (security.mapping_build_save_v1(g)->>'version')::int is distinct from v then raise exception 'duplicate saved version'; end if;
+     res:=security.mapping_build_qualify_v1(g);
+     if res->>'reason' is distinct from 'QUALIFICATION_SUBMITTED' or res->>'job' is null then raise exception 'ECU did not submit exact draft: %',res; end if;
+     if security.mapping_build_qualify_v1(g)->>'job' is distinct from res->>'job' then raise exception 'qualification retry scheduled another job'; end if;
+     if not exists(select from pipeline.reader_job_manifests m where m.job_id=(res->>'job')::uuid and m.items_count=3 and m.pilot_tag='module-qualification'
+       and m.mappings#>>'{0,mapping_version}'=v::text and m.mappings#>>'{0,mapping_sha256}'=encode(sha256(convert_to(doc::text,'UTF8')),'hex'))
+       then raise exception 'unbound qualification manifest'; end if;
    end if;
  end loop;
  select jsonb_agg(to_jsonb(x) order by x.provider_id,x.module) into active_after from pipeline.mapping_module_state x;
