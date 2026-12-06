@@ -65,7 +65,8 @@ test('shadow only: no live status, and nothing in the worker or another migratio
     const source = fs.readFileSync(migrationPath(f), 'utf8')
     // These releases record one audit copy each. All runtime registry references remain forbidden.
     const checked = ['20261213119000_cf247_s1687_governed_engine_pilot.sql',
-      '20261213141000_cf247_s1713_small_provider_workflow.sql'].includes(f)
+      '20261213141000_cf247_s1713_small_provider_workflow.sql',
+      '20261213145100_cf247_s1716_course_field_reader.sql'].includes(f)
       ? source.replace('insert into pipeline.prompt_templates(', 'insert into audit_copy(')
       : source
     expect(checked, f).not.toMatch(/prompt_templates/)
