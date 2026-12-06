@@ -192,6 +192,25 @@ test('an exception decision uses the signed RPC and requires a reason', async ({
   expect(submissions).toEqual([{ p_gap_id: 134, p_choice: 'escalate', p_reason: 'Qualification needs a new review.' }])
 })
 
+test('an exception decision with a mismatched receipt asks the admin to refresh', async ({ page }) => {
+  await signIn(page, 6, {
+    ...reads,
+    admin_brain_exceptions_v1: [{ ...sampleException, decision: null }],
+    admin_brain_exception_decide_v1: payload => ({
+      gap_id: 135, choice: payload.p_choice, reason: payload.p_reason, decided_at: observedAt,
+    }),
+  })
+  await page.goto(`${base}/#/exceptions`)
+  await page.getByRole('button', { name: 'Record a decision' }).click()
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  const reason = page.getByRole('textbox', { name: 'Reason', exact: true })
+  await reason.fill('Confirmed with the provider.')
+  await page.getByRole('button', { name: 'Save decision' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Refresh to check whether the decision was recorded.')
+  await expect(page.getByText(/Decision recorded for exception/)).toHaveCount(0)
+  await expect(reason).toHaveValue('Confirmed with the provider.')
+})
+
 test('a playbook switch needs eligible evidence and records a reason against the current step', async ({ page }) => {
   const submissions = []
   const jobId = '00000000-0000-0000-0000-000000000019'
