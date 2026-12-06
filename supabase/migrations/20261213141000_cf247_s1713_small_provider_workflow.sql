@@ -947,3 +947,63 @@ begin
  return submitted;
 end $fn$;
 revoke all on function security.small_provider_calendar_submit_v1(uuid) from public,anon,authenticated,service_role;
+-- Read the result of the native intake worker. A proposal or Layer 4 hold is
+-- reported as such. Only a new active row inserted by this item's own matrix run
+-- can yield a Stream B receipt; existing or superseded rows never count as gains.
+create function security.small_provider_matrix_receipts_v1(p_run uuid) returns integer
+language plpgsql security definer set search_path='' as $fn$
+declare u pipeline.university_runs; row_read record; ev bigint; written int:=0;
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if u.sandbox or u.template_key is distinct from 'provider.small' or not security.small_provider_eligible_v1(u.provider_id)
+    or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then return 0; end if;
+ for row_read in select m.*,to_jsonb(m) after_row, i.id intake_item,e.storage_path from pipeline.small_provider_document_outcomes o
+   join pipeline.structured_intake_items i on i.id=(o.outcome->>'item_id')::uuid and i.submitter='native-l1-small-entry' and i.provider_id=u.provider_id
+     and i.batch_ref='provider.small:'||p_run and i.domain='aer' and i.scope='provider_minimum' and i.status='proposed'
+   join pipeline.entry_matrix_runs mr on mr.id=(i.verification#>>'{admission,run_id}')::uuid and mr.provider_id=i.provider_id
+   join catalogue.provider_entry_matrix m on m.run_id=mr.id and m.provider_id=mr.provider_id and m.content_hash=mr.content_hash
+     and m.created_at>=i.created_at and m.evidence_id=o.evidence_id and m.status='active' and m.valid_to is null and m.matrix_kind='provider_minimum'
+   join pipeline.evidence_artifacts e on e.id=m.evidence_id and e.content_hash=m.content_hash and e.storage_path is not null and e.source_url=m.source_url
+   where o.run_id=p_run and o.class_key='entry_policy' and i.verification#>>'{admission,evidence_id}'=e.id::text
+     and security.provider_page_host_v1(u.provider_id,e.source_url)='own'
+     and exists(select from jsonb_array_elements(i.candidate->'proof') p where p->>'quote'=m.quote and p->>'sha256'=m.content_hash)
+     and not exists(select from pipeline.small_provider_write_receipts receipt where receipt.run_id=p_run and receipt.row_id=m.id
+       and receipt.target_table='catalogue.provider_entry_matrix') order by m.id for share of m loop
+    insert into pipeline.admin_control_events(area,action,target,detail) values('ondemand_pilot','pilot_write_v1',row_read.id::text,
+      jsonb_build_object('contract','pilot_write_v1','by','provider.small','lane','BUILD','batch',p_run,'field','p_entry_matrix','table','catalogue.provider_entry_matrix',
+        'row_id',row_read.id,'provider_id',u.provider_id,'source_id',row_read.source_id,'write','insert','quote',row_read.quote,
+        'reason','C74 credential at the named level admitted by the native GDAM matrix writer','matrix_run',row_read.run_id,'item',row_read.intake_item,
+        'evidence',jsonb_build_object('id',row_read.evidence_id,'sha256',row_read.content_hash,'url',row_read.source_url,'storage_path',row_read.storage_path),
+        'before',null,'after',row_read.after_row,'reversible',true,'reverse',jsonb_build_object('status','inactive'))) returning id into ev;
+    insert into pipeline.small_provider_write_receipts values(p_run,'entry_policy',null,'catalogue.provider_entry_matrix',row_read.id,ev);
+    written:=written+1;
+ end loop;
+ return written;
+end $fn$;
+revoke all on function security.small_provider_matrix_receipts_v1(uuid) from public,anon,authenticated,service_role;
+
+create function security.small_provider_admit_stage_v1(p_run uuid,p_kind text,p_config jsonb) returns jsonb
+language plpgsql security definer set search_path='' as $fn$
+declare u pipeline.university_runs; english int; fees int; calendars int; intake jsonb; entry jsonb; ids bigint[]; matrix int; pending int;
+begin
+ select * into strict u from pipeline.university_runs where id=p_run for update;
+ if p_kind is distinct from 'small_provider_admit' or u.template_key is distinct from 'provider.small' or u.sandbox or not security.small_provider_eligible_v1(u.provider_id)
+    or not exists(select from pipeline.small_provider_runs s where s.run_id=u.id and s.provider_id=u.provider_id) then return jsonb_build_object('status','held','reason','PROVIDER_SMALL_OUT_OF_SCOPE'); end if;
+ english:=security.small_provider_english_apply_v1(p_run);
+ fees:=security.small_provider_fee_apply_v1(p_run);
+ calendars:=security.small_provider_calendar_submit_v1(p_run);
+ intake:=security.small_provider_intakes_v1(p_run);
+ if exists(select from pipeline.pilot_write_validator_targets where table_name='catalogue.provider_entry_matrix') then
+   entry:=security.small_provider_entry_submit_v1(p_run);
+ else entry:=jsonb_build_object('submitted',0,'reason','D57_MATRIX_TARGET_NOT_REGISTERED'); end if;
+ matrix:=security.small_provider_matrix_receipts_v1(p_run);
+ select count(*) into pending from pipeline.small_provider_document_outcomes d join pipeline.structured_intake_items i on i.id=(d.outcome->>'item_id')::uuid
+ where d.run_id=p_run and d.class_key='entry_policy' and i.batch_ref='provider.small:'||p_run and i.status in ('received','verifying');
+ if pending>0 then return jsonb_build_object('status','wait','reason','NATIVE_ENTRY_VERIFICATION_PENDING','detail',jsonb_build_object('items',pending)); end if;
+ select coalesce(array_agg(event_id order by event_id),'{}'::bigint[]) into ids from pipeline.small_provider_write_receipts where run_id=p_run;
+ return jsonb_build_object('status','done','n_out',cardinality(ids),'detail',jsonb_build_object('english',english,'fees',fees,'calendar_proposals',calendars,
+   'intakes',intake,'entry_intake',entry,'matrix_writes',matrix),'state',jsonb_build_object('d57_receipts',to_jsonb(ids),'intake_decision',intake,'entry_decision',entry));
+end $fn$;
+revoke all on function security.small_provider_admit_stage_v1(uuid,text,jsonb) from public,anon,authenticated,service_role;
+insert into pipeline.workflow_engine_kinds(kind,step,handler,description) values
+ ('small_provider_admit','admit','security.small_provider_admit_stage_v1(uuid,text,jsonb)'::regprocedure,'Admit scoped provider facts and retain the exact write event identifiers.');
