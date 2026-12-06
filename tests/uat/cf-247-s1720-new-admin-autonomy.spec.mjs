@@ -146,6 +146,7 @@ test('Roadblocks reads class totals and distinguishes an on step with no executo
     steps: [
       { version: 1, active: true, position: 1, label: 'Observe dispatcher', enabled: true, executor_exists: false },
       { version: 1, active: true, position: 2, label: 'Review stored evidence', enabled: false, executor_exists: true },
+      { version: 1, active: true, position: 3, label: 'Check qualification', enabled: true, executor_exists: true, execution_mode: 'observation' },
     ],
   }] })
   await page.goto(`${base}/#/roadblocks`)
@@ -158,6 +159,8 @@ test('Roadblocks reads class totals and distinguishes an on step with no executo
   const built = classes.getByRole('row', { name: /Review stored evidence/ })
   await expect(built.getByRole('cell', { name: 'Off', exact: true })).toBeVisible()
   await expect(built.getByRole('cell', { name: 'Yes', exact: true })).toBeVisible()
+  const observer = classes.getByRole('row', { name: /Check qualification/ })
+  await expect(observer.getByRole('cell', { name: 'Yes · Observation only', exact: true })).toBeVisible()
   expect(calls).not.toContain('admin_brain_playbooks_v1')
 })
 
