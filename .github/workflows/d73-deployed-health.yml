@@ -1,0 +1,17 @@
+name: D73 deployed bridge health
+on:
+  push:
+    branches: [s3-build-d73-health-probe-wip]
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify the deployed D73 gateway through the public bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          health=$(curl --fail --silent --show-error --max-time 15 --retry 2 https://studysearch-engine-pilot.techm.workers.dev/field-extract-health)
+          jq -e '.version == "field-extract-ai-v1" and .model == "qwen/qwen3-30b-a3b-instruct-2507" and (.fields | sort) == ["english","fee","intakes"]' <<<"$health"
+          echo "::notice::Verified field-extract-ai-v1, qwen/qwen3-30b-a3b-instruct-2507, fee/intakes/english through the deployed bridge"
