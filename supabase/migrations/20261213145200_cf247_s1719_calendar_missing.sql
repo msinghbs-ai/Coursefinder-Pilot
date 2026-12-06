@@ -378,19 +378,19 @@ end $cases$;
 
 -- An executor advances a retained source through the registered path without dispatching a paid reader.
 do $cases$
-declare j pipeline.calendar_gap_jobs; probe record; start_count int; state_after text;
+declare j pipeline.calendar_gap_jobs; probe record; start_count int; 
 begin
  if (select count(*) from pipeline.brain_playbook_steps where class_key='calendar_missing' and enabled)<>4 then raise exception 'four enabled calendar steps required'; end if;
  if security.brain_governed_classes_v1(1,array['fixture_no_such_class'])<>0 then raise exception 'class-scoped worker reached another playbook'; end if;
- if exists(select from pipeline.calendar_gap_jobs j join pipeline.calendar_qualify_decisions d on d.provider_id=j.provider_id and d.edition_year=j.edition
-   where security.calendar_gap_decision_v1(j.provider_id,j.edition) is not null) then raise exception 'opened an already approved edition'; end if;
+ if exists(select from pipeline.calendar_gap_jobs cj join pipeline.calendar_qualify_decisions d on d.provider_id=cj.provider_id and d.edition_year=cj.edition
+   where security.calendar_gap_decision_v1(cj.provider_id,cj.edition) is not null) then raise exception 'opened an already approved edition'; end if;
  select cj.* into j from pipeline.calendar_gap_jobs cj where exists(select from security.calendar_gap_source_v1(cj.provider_id,cj.edition)) order by cj.gap_id limit 1;
- if j.gap_id is not null then
+ if j.gap_id is null then raise exception 'missing source-backed calendar fixture'; end if;
+
   update pipeline.brain_gap_progress set next_at=now()+interval '1 day' where class_key='calendar_missing' and gap_id<>j.gap_id;
   select count(*) into start_count from pipeline.recovery_actions where scope_key=j.gap_id::text;
   if security.brain_governed_classes_v1(1,array['calendar_missing'])<>1 then raise exception 'source step did not run'; end if;
   select action,result into probe from pipeline.recovery_actions where scope_key=j.gap_id::text order by id desc limit 1;
   if probe.action is distinct from 'calendar_official_source_lookup' or probe.result->>'outcome' is distinct from 'advance' then raise exception 'source did not advance %',probe; end if;
   if (select count(*) from pipeline.recovery_actions where scope_key=j.gap_id::text)<>start_count+1 then raise exception 'wrong action count'; end if;
- end if;
 end $cases$;
