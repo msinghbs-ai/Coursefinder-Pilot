@@ -96,6 +96,11 @@ begin
   if p_kind<>'requalify' then raise exception 'Wrong handler for university qualification'; end if;
   if work.finished_at is not null then return jsonb_build_object('status','done'); end if;
 
+  if now()-run.started_at>=interval '15 minutes' and not work.result ? 'deadline_missed_at' then
+    update pipeline.workflow_requalifications set result=result||jsonb_build_object('deadline_missed_at',now())
+    where run_id=p_run;
+  end if;
+
   perform pg_advisory_xact_lock(hashtext('uni_mapping:'||work.provider_id));
   select * into strict draft from pipeline.uni_adapter_mapping_versions
   where (provider_id,version)=(work.provider_id,work.draft_version);
@@ -126,7 +131,7 @@ begin
     end if;
     job:=(answer#>>'{jobs,0}')::uuid;
     perform security.workflow_requalify_pin_v1(job,work.provider_id,work.draft_version,work.mapping_sha256);
-    update pipeline.workflow_requalifications set job_id=job,result=jsonb_build_object('submitted_at',now(),'job',job)
+    update pipeline.workflow_requalifications set job_id=job,result=result||jsonb_build_object('submitted_at',now(),'job',job)
     where run_id=p_run;
     return jsonb_build_object('status','wait','reason','Awaiting pinned reader job');
   end if;
