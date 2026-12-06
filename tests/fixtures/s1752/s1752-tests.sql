@@ -31,7 +31,7 @@ begin
     a := a || jsonb_build_object(g::text, security.mapping_build_census_v1(g));
     begin
       q := q || jsonb_build_object(g::text, (select jsonb_build_object('status', x->>'status', 'reason', x->>'reason',
-              'english', x#>'{row_checks,english}' - 'census', 'fees', x#>'{row_checks,fees}' - 'census', 'intakes', x#>'{row_checks,intakes}' - 'census')
+              'english', (x#>'{row_checks,english}') - 'census', 'fees', (x#>'{row_checks,fees}') - 'census', 'intakes', (x#>'{row_checks,intakes}') - 'census')
             from (select security.mapping_build_qualify_v1(g) x) y));
     exception when others then q := q || jsonb_build_object(g::text, jsonb_build_object('error', left(sqlerrm, 200)));
     end;
