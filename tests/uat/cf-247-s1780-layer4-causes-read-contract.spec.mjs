@@ -49,9 +49,12 @@ test('every waiting item is grouped by cause; counts are full counts; only order
 })
 
 test('examples carry their evidence: proposed and current value, quote, stored page, capture time and sha256', () => {
-  for (const key of ["'proposed', s.proposed_value", "'current', s.before_value", "'quote', coalesce(s.layer2_state ->> 'quote', s.layer3_state ->> 'quote')",
+  for (const key of ["'proposed', pv.shown", "'current', cv.shown", "'quote', coalesce(s.layer2_state ->> 'quote', s.layer3_state ->> 'quote')",
     "'page_url', coalesce(e.source_url, s.layer2_state ->> 'page')", "'captured_at', e.captured_at", "'content_hash', e.content_hash"]) expect(body).toContain(key)
   expect(body).toContain('left join pipeline.evidence_artifacts e on e.id = s.evidence_id')
+  // values travel in short form so the read stays light on a phone: a fee, a page, a plain value or a row count, else the field names
+  expect(body.match(/cross join lateral \(/g)).toHaveLength(2)
+  expect(body).toContain("else jsonb_build_object('fields', (select jsonb_agg(f order by f) from jsonb_object_keys(x.v) f)) end as shown")
 })
 
 test('the batch preview follows layer4_batch_decide_v1: operator role, descriptions and entry items one at a time, approve only for course facts', () => {
@@ -80,5 +83,7 @@ test('the new Admin Layer 4 inbox reads it and decides only through the register
   expect(view.valueText(null)).toBe('—')
   expect(view.valueText({})).toBe('—')
   expect(view.valueText({ rows: 'x'.repeat(400) })).toHaveLength(160)
+  expect(view.valueText({ rows: 3 })).toBe('3 rows')
+  expect(view.valueText({ fields: ['active_rows', 'sample'] })).toBe('Fields: Active rows, Sample')
   expect(view.causeMatches({ field_code: 'duration', reason: 'More than one duration', samples: [{ provider: 'Murdoch University' }] }, 'murdoch')).toBe(true)
 })

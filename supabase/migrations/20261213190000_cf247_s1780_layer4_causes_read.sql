@@ -11,7 +11,9 @@
 --   - causes: every waiting item, none cut by a limit (s930), grouped by entity type, field and reason. Numbers inside the recorded reason
 --     (row counts, reader versions) are read as N, so one cause is not split by its counts. Each cause carries its waiting, late, due_soon
 --     and fresh counts, oldest_days, alert (late, due_soon or none), the oldest item's reason text and how many wordings it has, the samples
---     (the oldest items, up to layer4.cause_samples, each with its course or provider, the proposed and current value, the page quote held,
+--     (the oldest items, up to layer4.cause_samples, each with its course or provider, the proposed and current value in short form (a fee's
+--     amount, currency, basis and year, a page address, a plain value or a row count; otherwise the names of its fields, so the read stays
+--     light on a phone; the full value stays on the item), the page quote held,
 --     the stored page address, when it was captured and its sha256), and batch: whether it can be decided in one batch and why not
 --     (role; one_at_a_time for university descriptions; aer_review_path_only for entry requirement items, decision A2; too_few when fewer
 --     than 2 items are free), the actions the batch decision accepts for that kind (approve only for course facts), and ids: the oldest
@@ -108,18 +110,38 @@ begin
                  'samples', coalesce((
                    select jsonb_agg(jsonb_build_object(
                             'id', s.id, 'age_days', floor(s.age_days)::integer,
-                            'title', case when s.entity_type = 'course' then coalesce(co.display_title, co.canonical_title) else pv.display_name end,
+                            'title', case when s.entity_type = 'course' then coalesce(co.display_title, co.canonical_title) else pr.display_name end,
                             'code', co.course_code,
-                            'provider', coalesce(cp.display_name, pv.display_name),
-                            'proposed', s.proposed_value, 'current', s.before_value,
+                            'provider', coalesce(cp.display_name, pr.display_name),
+                            'proposed', pv.shown, 'current', cv.shown,
                             'quote', coalesce(s.layer2_state ->> 'quote', s.layer3_state ->> 'quote'),
                             'page_url', coalesce(e.source_url, s.layer2_state ->> 'page'),
                             'captured_at', e.captured_at, 'content_hash', e.content_hash)
                           order by s.created_at, s.id)
                      from (select k2.* from keyed k2 where k2.cause_key = c.cause_key order by k2.created_at, k2.id limit v_samples) s
+                     cross join lateral (
+                       select case when jsonb_typeof(x.v) is distinct from 'object' then x.v
+                                   when x.brief <> '{}'::jsonb then x.brief
+                                   else jsonb_build_object('fields', (select jsonb_agg(f order by f) from jsonb_object_keys(x.v) f)) end as shown
+                         from (select s.proposed_value as v,
+                                      jsonb_strip_nulls(jsonb_build_object(
+                                        'amount', s.proposed_value -> 'amount', 'currency_code', s.proposed_value -> 'currency_code',
+                                        'basis', s.proposed_value -> 'basis', 'fee_year', s.proposed_value -> 'fee_year', 'url', s.proposed_value -> 'url',
+                                        'value', case when jsonb_typeof(s.proposed_value -> 'value') in ('string', 'number', 'boolean') then s.proposed_value -> 'value' end,
+                                        'rows', case when jsonb_typeof(s.proposed_value -> 'rows') = 'number' then s.proposed_value -> 'rows' end)) as brief) x) pv
+                     cross join lateral (
+                       select case when jsonb_typeof(x.v) is distinct from 'object' then x.v
+                                   when x.brief <> '{}'::jsonb then x.brief
+                                   else jsonb_build_object('fields', (select jsonb_agg(f order by f) from jsonb_object_keys(x.v) f)) end as shown
+                         from (select s.before_value as v,
+                                      jsonb_strip_nulls(jsonb_build_object(
+                                        'amount', s.before_value -> 'amount', 'currency_code', s.before_value -> 'currency_code',
+                                        'basis', s.before_value -> 'basis', 'fee_year', s.before_value -> 'fee_year', 'url', s.before_value -> 'url',
+                                        'value', case when jsonb_typeof(s.before_value -> 'value') in ('string', 'number', 'boolean') then s.before_value -> 'value' end,
+                                        'rows', case when jsonb_typeof(s.before_value -> 'rows') = 'number' then s.before_value -> 'rows' end)) as brief) x) cv
                      left join catalogue.courses co on s.entity_type = 'course' and co.id = s.entity_id
                      left join catalogue.providers cp on cp.id = co.provider_id
-                     left join catalogue.providers pv on s.entity_type = 'provider' and pv.id = s.entity_id
+                     left join catalogue.providers pr on s.entity_type = 'provider' and pr.id = s.entity_id
                      left join pipeline.evidence_artifacts e on e.id = s.evidence_id), '[]'::jsonb),
                  'batch', jsonb_build_object(
                    'allowed', v_rank >= 4 and c.field_code <> 'provider_description' and not (c.field_code = any (v_aer)) and c.free >= 2,

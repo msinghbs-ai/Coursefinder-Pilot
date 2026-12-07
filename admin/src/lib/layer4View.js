@@ -37,6 +37,8 @@ export function valueText(value) {
   }
   if (typeof value.url === 'string') return value.url
   if (value.value !== undefined && value.value !== null && typeof value.value !== 'object') return String(value.value)
+  if (typeof value.rows === 'number') return `${num(value.rows)} ${value.rows === 1 ? 'row' : 'rows'}`
+  if (Array.isArray(value.fields)) return value.fields.length ? `Fields: ${value.fields.map(words).join(', ')}` : '—'
   const text = JSON.stringify(value)
   if (text === '{}' || text === '[]') return '—'
   return text.length > longest ? `${text.slice(0, longest - 1)}…` : text
