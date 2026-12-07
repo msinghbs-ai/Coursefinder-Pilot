@@ -43,6 +43,14 @@ const SKIP = /^(?:-|–|—|n\/?a|na|not applicable|not available|unavailable|no
 const CONTACT = /\b(please )?contact\b|\benquire\b|\bassessed (?:on an )?individual(?:ly)?\b|\bcase[- ]by[- ]case\b/i;
 const clean = (s: unknown) => String(s ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
 const low = (s: unknown) => String(s ?? "").toLowerCase();
+// s1779 (COORD-20261207-411, charter item 1): one printed cell that lists several qualifications, each with its own minimum ("CBSE/CISCE: Minimum 60% ... OR,
+// Higher Secondary Certificate/State Boards: Minimum 65% ... OR, Punjab/Haryana: 75%"), is read as one row per qualification. A cell is split only on an
+// upper-case OR (or "or" opening a new sentence) and only when at least two pieces print a minimum; otherwise it stays one row as printed.
+export function aerCellPieces(cell: string): string[] {
+  const parts = String(cell || "").split(/\s+OR,?\s+|(?<=[.;])\s+or\s+(?=[A-Z])/).map((x) => x.trim().replace(/^[,;:]\s*/, "")).filter(Boolean);
+  if (parts.length < 2 || parts.filter((x) => entryCellMinimum(x)).length < 2) return [String(cell || "")];
+  return parts;
+}
 
 // the mapping is checked before use: a mapping that does not say what it reads is refused, never guessed
 export function aerTableMappingProblem(m: unknown): string | null {
@@ -88,7 +96,9 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
   let header: string[] = [], section = "", lines = 0;
   const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
   const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "") => {
-    const lab = entryCellLabel(label, idx, quals);
+    let lab = entryCellLabel(label, idx, quals);
+    // s1777: a section that names no country ("GLOBAL") holds international qualifications: the row is the qualification's when its own words name one
+    if (lab.kind === "unknown") { const lq = entryCellLabel(qual || req, idx, quals); if (lq.kind === "qualification") { lab = lq; label = "" } }
     if (lab.kind === "unknown") { out.dropped.push({ reason: "unknown_country", country: label, quote: quote.slice(0, 300) }); return }
     if (!proven.has(quote)) { out.dropped.push({ reason: "quote_not_on_page", country: label, quote: quote.slice(0, 300) }); return }
     if (!req || SKIP.test(req)) return;
@@ -121,7 +131,11 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
     lines++;
     const val = (want: unknown) => named.find((n) => has(n.h, want));
     const label = m.country!.from === "section" ? (lead || section) : (val(m.country!.header)?.v || "");
-    if (!label) { out.dropped.push({ reason: "unknown_country", country: "", quote: line.slice(0, 300) }); continue }
+    // s1777: a line with no country cell (the notes of a merged row) that prints no minimum in a mapped column is a note, not a lost row
+    if (!label && m.country!.from === "column" && !m.levels!.some((l) => { const c = named.find((n) => has(n.h, l.header_contains)); return c && entryCellMinimum(c.v) })) {
+      out.dropped.push({ reason: "no_minimum_published", country: "", quote: line.slice(0, 300) }); continue }
+    if (!label && m.country!.from === "column") { /* a qualification row may still name itself below */ }
+    else if (!label) { out.dropped.push({ reason: "unknown_country", country: "", quote: line.slice(0, 300) }); continue }
     if (m.level_header) {
       const lv = val(m.level_header); if (!lv) continue;
       const map = level(lv.v);
@@ -134,6 +148,12 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
       for (const l of m.levels!) {
         const c = named.slice(m.country!.from === "column" ? 1 : 0).find((n) => has(n.h, l.header_contains)); if (!c) continue;
         const q0 = prefix + c.cell + " |", q = proven.has(q0) ? q0 : line;  // the cell's proven form line, else the whole proven row
+        const pieces = aerCellPieces(c.v);
+        if (pieces.length > 1) {  // s1779: one row per qualification of a proven cell; each piece's line is the proven cell's own words
+          for (const piece of pieces) { const pq = prefix + `${c.h}: ${piece}` + " |"; proven.add(pq);
+            if (entryCellMinimum(piece)) push(label, l.study_level, c.h, piece, "", piece, pq); else out.dropped.push({ reason: "no_minimum_published", country: label, quote: pq.slice(0, 300) }) }
+          continue;
+        }
         push(label, l.study_level, c.h, c.v, "", c.v, q);
       }
     }
@@ -272,16 +292,22 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
       for (const c of cols) {
         const cell = clean(row[c.col]), colHead = clean(head[c.col]);
         if (!cell || SKIP.test(cell)) { out.stats.empty = (out.stats.empty || 0) + 1; continue }
-        const line = add(`${labelHead}: ${label} | ${colHead}: ${cell}`);
-        if (CONTACT.test(cell)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
-        const min = entryCellMinimum(cell);
+        const pieces = aerCellPieces(cell);
+        for (const piece of pieces) {
+        const line = add(`${labelHead}: ${label} | ${colHead}: ${piece}`);
+        if (CONTACT.test(piece)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
+        const min = entryCellMinimum(piece);
+        if (pieces.length > 1 && !min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
+        const cell0 = cell; { const cell = piece;
         out.answer.rows.push({
           country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: c.study_level,
           qualification_name: lab.kind === "qualification" ? label : entryCellQualification(cell).slice(0, 200),
           min_grade: (min?.grade ?? cell).slice(0, 200), min_value: min?.value ?? null, grade_scale: min ? min.scale : "none",
           benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
-          conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, column: colHead, ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
+          conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, column: colHead, ...(pieces.length > 1 ? { cell_piece: `${pieces.indexOf(piece) + 1} of ${pieces.length}` } : {}),
+                        ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
           quote: line.slice(0, 300) });
+        void cell0; } }
       }
     }
   } else {
