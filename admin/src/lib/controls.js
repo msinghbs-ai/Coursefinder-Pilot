@@ -1,4 +1,4 @@
-import { PLATFORM_ADMIN_RANK } from './access.js'
+import { PIM_ADMIN_RANK, PLATFORM_ADMIN_RANK } from './access.js'
 
 const OPERATOR = 4 // fixed: role rule (Pipeline Operator), the minimum of layer4_batch_decide_v1
 
@@ -71,6 +71,10 @@ export const CONTROLS = [
   { id: 'brain.playbook.step', screen: 'playbooks', label: 'Review step switch',
     drives: { kind: 'function', name: 'public.admin_brain_playbook_step_switch_v1' }, via: { rpc: 'admin_brain_playbook_step_switch_v1' },
     formalisedBy: 's1697', minRank: PLATFORM_ADMIN_RANK },
+  // Control plane › Universities & mappings › Configuration (s1781): one mapping section saved as a new draft version with a reason.
+  { id: 'mapping.config.save', screen: 'mappings', label: 'Save as a new draft',
+    drives: { kind: 'function', name: 'security.uni_adapter_mapping_save_v1' }, via: { rpc: 'admin_mapping_config_save_v1' },
+    formalisedBy: 's1781', minRank: PIM_ADMIN_RANK },
   // Control plane › Layer 4 inbox (s1780, U-4): one governed batch decision per cause, each item decided on its own with the same reason.
   { id: 'layer4.batch.decide', screen: 'layer4', label: 'Decide in one batch',
     drives: { kind: 'function', name: 'public.layer4_batch_decide_v1' }, via: { rpc: 'layer4_batch_decide_v1' },

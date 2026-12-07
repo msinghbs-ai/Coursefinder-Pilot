@@ -5,6 +5,7 @@ import { useControlState } from '../lib/controlState.js'
 import { ScreenHead, ReadProblem, Empty, Badge, Stat, LoadTime } from '../components/ui.jsx'
 import { when, num } from '../lib/format.js'
 import { writerTone, writerLabel, qualificationFacts, reasonOk } from '../lib/mappingView.js'
+import { MappingConfig } from './MappingConfig.jsx'
 
 // Screen 2 (v7.2 flow page): Universities and mappings. D19 mapping modules only (one adapter per university, versioned field modules,
 // one writer per field). List: contract C2 public.admin_mapping_overview_v1. Detail, Activate and Roll back: public.admin_mapping_modules_v1
@@ -118,6 +119,7 @@ function ProviderDetail({ provider, access, controls, onClose, onChanged }) {
               {canRollback && <RollbackForm provider={provider} writers={writers} onDone={refresh} />}
             </div>
           )}
+          <MappingConfig provider={provider} access={access} controls={controls} onChanged={refresh} />
           <div className="card">
             <h3>Versions</h3>
             {versions.length === 0 ? <Empty>No mapping versions.</Empty> : versions.map(v => <VersionCard key={v.version} v={v} />)}
