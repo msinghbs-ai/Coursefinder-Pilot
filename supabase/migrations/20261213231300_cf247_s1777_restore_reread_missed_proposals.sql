@@ -42,10 +42,12 @@ begin
   -- 3. a done run still holding an earlier reading's proposals beside a reading recorded onto it with no request (before s1776): CDU run 3f8b9d04, 50 earlier
   --    proposals beside the container's 58. They are marked as s1776 marks them, then kept (reread_missing_country) or superseded by the reading's countries.
   for v_run in select r.id from pipeline.entry_matrix_runs r
-                where r.state = 'done' and (select count(*) from catalogue.provider_entry_matrix x where x.run_id = r.id and x.status = 'proposed') > r.rows_admitted loop
+                where r.state = 'done' and (select count(*) from catalogue.provider_entry_matrix x where x.run_id = r.id and x.status = 'proposed'
+                                                and not coalesce(x.provenance ? 'reread_missing_country', false)) > r.rows_admitted loop
     update catalogue.provider_entry_matrix m set provenance = coalesce(m.provenance, '{}'::jsonb) || jsonb_build_object('reread_pending',
              jsonb_build_object('at', now(), 'reason', 'CF-247 s1777: an earlier reading left beside a reading recorded with no request')), updated_at = now()
      where m.run_id = v_run and m.status = 'proposed' and not (coalesce(m.provenance, '{}'::jsonb) ? 'reread_pending')
+       and not coalesce(m.provenance ? 'reread_missing_country', false)
        and m.created_at < (select r.done_at from pipeline.entry_matrix_runs r where r.id = v_run) - interval '1 minute';  -- fixed: the reading's own rows came with its record
     get diagnostics v_n = row_count;
     if v_n > 0 then v_stale := v_stale + v_n; v_stale_runs := v_stale_runs + 1; v_kept := v_kept + security.entry_matrix_reread_keep_v1(v_run, true); end if;
