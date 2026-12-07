@@ -218,3 +218,4 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--code-bg); bo
 /* Layer 4 inbox by cause (s1780): evidence lists and folds, with phone-size targets */
 ul.plain { list-style:none; padding:0; margin:.5rem 0 0 }
 details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:600 }
+.stack.tight { gap:.2rem }
