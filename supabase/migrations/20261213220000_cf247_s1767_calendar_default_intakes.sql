@@ -198,7 +198,7 @@ end $fn$;
 comment on function security.d74_quote_recheck_tg_v1() is 'CF-247 s1767 (defect 12): a page_text_v1 result re-queues the page''s held QUOTE_NOT_ON_PAGE rows.';
 revoke all on function security.d74_quote_recheck_tg_v1() from public, anon, authenticated, service_role;
 
-create trigger d74_quote_recheck_on_page_text after insert on pipeline.reader_job_item_results
+create trigger d74_quote_recheck_on_page_text after insert or update of status, output on pipeline.reader_job_results
   for each row when (new.route = 'page_text_v1' and new.status = 'ok') execute function security.d74_quote_recheck_tg_v1();
 
 -- Once: the held rows whose page has text now.

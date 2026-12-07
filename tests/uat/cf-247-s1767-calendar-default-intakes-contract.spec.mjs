@@ -34,7 +34,7 @@ test('wired into D74 proof, candidates, receipt and qualification; {year} pages;
   expect(body).toContain("'calendar',(select security.d74_calendar_default_v1(p_provider,p_year,f)")
   expect(body).toContain("jsonb_array_elements(security.d74_calendar_intakes_v1(v.mapping, v_year, sp.o)) z")
   expect(body).toContain("v_pat := replace(v_pat, '{year}', security.d74_reporting_year_v1()::text);")
-  expect(body).toContain("for each row when (new.route = 'page_text_v1' and new.status = 'ok') execute function security.d74_quote_recheck_tg_v1();")
+  expect(body).toContain("after insert or update of status, output on pipeline.reader_job_results\n  for each row when (new.route = 'page_text_v1' and new.status = 'ok') execute function security.d74_quote_recheck_tg_v1();")
   expect((body.match(/is not the expected one'; end if;|are not the expected ones'; end if;/g) || []).length).toBe(7)
 })
 
