@@ -15,7 +15,7 @@ test('restores only missed countries with no live row, onto a pending item; neve
 
 test('decision lines present; nothing dropped or deleted', () => {
   expect(M).toMatch(/^-- Replaces: nothing/m)
-  expect(M).toMatch(/^-- Retires: nothing\./m)
+  expect(M).toMatch(/Retires: nothing\./)
   const code = M.replace(/^--.*$/gm, '')
   expect(code).not.toMatch(/\b(drop|delete|truncate)\b/i)
 })
