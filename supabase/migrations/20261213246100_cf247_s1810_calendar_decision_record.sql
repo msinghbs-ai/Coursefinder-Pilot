@@ -113,13 +113,13 @@ begin
       if v_heading is null then raise exception 'INVALID_INPUT: the year % is printed neither in the quote for % nor in a heading of the page', p_edition, v_period using errcode = '22023'; end if;
       v_year_basis := 'heading';
     end if;
-    v_quotes := v_quotes || jsonb_build_object('period', v_period, 'date', v_date, 'quote', v_quote, 'year_basis', v_year_basis)
-                         || case when v_heading is null then '{}'::jsonb else jsonb_build_object('year_quote', left(btrim(v_heading), 300)) end;
-    v_periods := v_periods || jsonb_build_object('period', v_period, 'years', jsonb_build_array(p_edition), 'months', jsonb_build_array(v_mon),
+    v_quotes := v_quotes || jsonb_build_array(jsonb_build_object('period', v_period, 'date', v_date, 'quote', v_quote, 'year_basis', v_year_basis)
+                         || case when v_heading is null then '{}'::jsonb else jsonb_build_object('year_quote', left(btrim(v_heading), 300)) end);
+    v_periods := v_periods || jsonb_build_array(jsonb_build_object('period', v_period, 'years', jsonb_build_array(p_edition), 'months', jsonb_build_array(v_mon),
                    'quotes', jsonb_build_array(v_quote), 'deadlines', '[]'::jsonb,
                    'starts', jsonb_build_array(jsonb_build_object('day', v_day, 'month', v_mon, 'year', p_edition, 'date', v_date, 'quote', v_quote,
                                                                   'meaning', 'teaching_start', 'year_basis', v_year_basis)
-                                               || case when v_heading is null then '{}'::jsonb else jsonb_build_object('year_quote', left(btrim(v_heading), 300)) end));
+                                               || case when v_heading is null then '{}'::jsonb else jsonb_build_object('year_quote', left(btrim(v_heading), 300)) end)));
   end loop;
 
   -- another live calendar Rule B reads for this edition must not give a period another date

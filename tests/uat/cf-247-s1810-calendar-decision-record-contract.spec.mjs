@@ -43,6 +43,8 @@ test('writes an approved decision Rule B reads, refuses a conflicting live calen
   expect(body).toContain("v_rule constant text := 'platform_admin_recorded';")
   expect(body).toContain("values (v_prop, p_provider, fs.id, v_rule, 'approved', 'platform_admin_approved',")
   expect(body).toContain('ev.id, ev.content_hash, ev.captured_at, p_edition, fs.url, v_quotes, v_before, v_after, now())')
+  // each period is one element of the quotes Rule B reads (rehearsal caught an empty element when an object was appended unwrapped)
+  expect(body).toContain("v_quotes := v_quotes || jsonb_build_array(jsonb_build_object('period', v_period, 'date', v_date, 'quote', v_quote, 'year_basis', v_year_basis)")
   expect(body).toContain("and (d.verdict = 'approved' or d.verdict = 'held' and d.reason = 'adds_no_new_value')")
   expect(body).toContain("raise exception 'INVALID_INPUT: another live calendar gives these periods other dates; withdraw it first: %'")
   expect(body).toContain("raise exception 'INVALID_INPUT: this approval is already recorded (proposal %); withdraw it first to record another'")
