@@ -15,6 +15,7 @@ import{isCourseDescription}from'./CourseDescriptionPanel'
 import{checkDescription,markBanned,stripBanned}from'./lib/description-check.js'
 import{REREAD_SKIP,batchAdmits,batchRereads,descPartOf,firstSentence,groupLabel,inBucket,isRecoveryGroup,plainHold,refsOf,rereadAction,settleChoices}from'./lib/l4-rules.js'
 import'./ops-pulse.css'
+import GlobalQualifications from'./GlobalQualifications.jsx' // s1799 (COORD-413)
 
 const rpc=async(action,args)=>{const{data,error}=await supabase.rpc('admin_layer4_inbox',{p_action:action,p_args:args||{}});if(error)throw new Error(error.message);return data||{}}
 const FOCUS_WINDOW=8 // fixed: cards read ahead of the focused one (screen comfort, not an operational limit)
@@ -112,7 +113,9 @@ export default function Layer4Focus({kinds,kind,part='',providerId='',country=''
           <span className="l4f-nav"><Button compact disabled={at===0} onClick={()=>setIdx(at-1)} aria-label="Previous card" data-l4-focus-prev><ChevronLeft size={14}/>Previous</Button>
             <Button compact disabled={at>=refs.length-1} onClick={()=>setIdx(at+1)} aria-label="Next card" data-l4-focus-next>Next<ChevronRight size={14}/></Button></span>
         </header>
-        {curItem?<div key={cur} data-l4-focus-card={cur}>{renderItem(curItem,done,groupLabel(curGroup||{}),curGroup?.key||'')}</div>:<Loading compact label="Reading the card…"/>}
+        {curItem?<div key={cur} data-l4-focus-card={cur}>{renderItem(curItem,done,groupLabel(curGroup||{}),curGroup?.key||'')}
+          {/* s1799 (COORD-413): an entry-requirement review filtered by the student's country also shows the provider's global qualifications */}
+          {kind==='aer_review'&&sourceCountry&&(curItem.provider_id||providerId)&&<GlobalQualifications providerId={curItem.provider_id||providerId} country={sourceCountry}/>}</div>:<Loading compact label="Reading the card…"/>}
       </>}
     </section>
   </div>

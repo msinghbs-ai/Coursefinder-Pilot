@@ -19,6 +19,7 @@ import{DataTable,FilterSelect}from'./DataTable'
 import{ReasonAction}from'./ProviderOnboarding'
 import AerReadNow from'./AerReadNow'
 import AttachmentNotes from'./AttachmentNotes'
+import GlobalQualifications from'./GlobalQualifications.jsx' // s1799 (COORD-413)
 import{SourceAttach,SourceDiscovery,useSourceMeta,classLabels}from'./AerSourceManage'
 import{hrefFor}from'./nav-map'
 import{Overlay}from'./Overlay'
@@ -198,6 +199,8 @@ export function MatrixView({rank,onError,navigate,routeParams}){
         <FilterSelect label="Read" value={f.read_state} onChange={(v,l)=>set('read_state',v,l)} options={Object.entries(READ_LABEL).map(([k,l])=>opt(k,l))}/>
       </div>
       <Chips filters={f} labels={{...labels,status:labels.status||ROW_PILL[f.status]?.[1]}} names={MATRIX_NAMES} set={set} clear={clear}/>
+      {/* s1799 (COORD-413): with a provider and a student's education country chosen, the provider's global qualifications for that country */}
+      {f.country&&(f.provider_id?<GlobalQualifications providerId={f.provider_id} country={f.country}/>:<p className="gq-note" data-global-quals-hint>Choose a provider to see its global qualifications (IB, Cambridge, Pearson and others) for this country.</p>)}
       {err&&<p className="fr-error" role="alert" data-aer-error>{err}</p>}
       {edit&&can?<EditList kind="matrix" rows={rows} busy={busy} fields={MATRIX_FIELDS} levels={o.levels||[]} scales={withNotStated(o.scales)} label={r=>`${r.provider_name} · ${r.country} · ${short(r.qualification,40)}`} onSaved={onSaved} onOpen={r=>setOpen(r)}/>
         :<DataTable rows={rows} columns={cols} loading={busy} sort={f.sort} direction={f.direction} onSort={sortBy} onRow={r=>setOpen(r)} selected={open?.id} tableId="aer-matrix"/>}
