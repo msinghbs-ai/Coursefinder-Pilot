@@ -15,7 +15,7 @@ const S = (section, id, label, path, minRank, state, reads, contract, from, summ
 export const SECTIONS = ['', 'Catalogue', 'Autonomy', 'Control plane', 'Quality', 'Consumers & AI', 'Portal', 'Access', 'Governance', 'Help']
 
 export const SCREENS = [
-  S('', 'home', 'Home', '/', CURATOR, 'built', ['admin_brain_overview_v1', 'admin_brain_streams_v1'], null, 'Dashboard', 'What the engine handles and what needs a person.'),
+  S('', 'home', 'Home', '/', CURATOR, 'built', ['admin_brain_overview_v1', 'admin_brain_streams_v1', 'admin_served_and_cost_v1'], null, 'Dashboard', 'What the engine handles and what needs a person, what was admitted but is not served, and the cost per admitted row.'),
 
   S('Catalogue', 'courses', 'Courses', '/courses', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Courses', 'Every course, with its sources and evidence.'),
   S('Catalogue', 'providers', 'Providers', '/providers', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Providers (Providers, Campuses, Logos, Archived)', 'Providers, their campuses, logos and archive.'),

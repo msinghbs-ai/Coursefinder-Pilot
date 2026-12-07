@@ -1,9 +1,9 @@
 // Guards: CF-247 s1794 (Platform Admin 7 Dec 2026 15:26, COORD-20261207-374; simple flow v1.1 sections 2a and 2b, D82; s930): the signed Workflow & automations read returns the university workflow steps with where each runs, every university's recent runs and last run with its recorded reason, the jobs still on a Supabase schedule, and every retiring job and every never-restored paused job that is still off, with its replacement and retire date; read only, Curator or higher, no list cut by a limit.
-// CF-247 s1794. supabase/migrations/20261213230000_cf247_s1794_workflow_automations_read.sql
+// CF-247 s1794. supabase/migrations/20261213233000_cf247_s1794_workflow_automations_read.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213230000_cf247_s1794_workflow_automations_read.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213233000_cf247_s1794_workflow_automations_read.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 const screens = fs.readFileSync('admin/src/lib/screens.js', 'utf8')
 
