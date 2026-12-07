@@ -12,7 +12,7 @@ begin
   r2 := security.aer_decision_adapter_v1(uwa);
   select count(*) into live1 from catalogue.provider_entry_matrix where provider_id = uwa_prov and status = 'active' and run_id is distinct from (select run_id from pipeline.aer_adapter_decisions where review_item_id = uwa order by id desc limit 1);
   select count(*) into study from jsonb_array_elements(coalesce((select held_rows from pipeline.aer_adapter_decisions where review_item_id = uwa order by id desc limit 1), '[]')) h where h->'why' ? 'label_not_qualification';
-  insert into s1778_t values (2, 'UWA 0cade68d holds its Study rows and replaces none of the live rows', study = 8 and live1 = live0, r2 || jsonb_build_object('study_held', study, 'live_before', live0, 'live_other_runs_after', live1));
+  insert into s1778_t values (2, 'UWA 0cade68d holds its Study rows and replaces none of the live rows', study = 8 and (select count(*) from catalogue.provider_entry_matrix where provider_id = uwa_prov and status = 'active') = live0, r2 || jsonb_build_object('study_held', study, 'live_before', live0, 'live_other_runs_after', live1));
   -- A3 for a person below Platform Admin is unchanged: the configuration check is false outside the adapter
   insert into s1778_t values (3, 'outside the adapter the A3 configuration check is false', not security.aer_decision_adapter_caller_v1(), '{}'::jsonb);
   insert into s1778_t values (4, 'rules and settings registered', (select count(*) from pipeline.aer_row_rules) = 7

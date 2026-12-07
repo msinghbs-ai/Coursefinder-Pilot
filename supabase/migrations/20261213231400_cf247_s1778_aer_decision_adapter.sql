@@ -190,14 +190,21 @@ begin
 
   with base as (
     select m.id, m.row_hash, m.country_code, lower(btrim(coalesce(m.qualification_name, ''))) qn, nullif(btrim(coalesce(m.level_label, '')), '') lvl, m.min_value, m.grade_scale,
-           coalesce(m.qualification_name, '') q, coalesce(m.min_grade, '') g, coalesce(m.quote, '') qt,
+           coalesce(m.qualification_name, '') q, coalesce(m.min_grade, '') g, coalesce(m.quote, '') qt, regexp_replace(lower(coalesce(m.quote, '')), '[^[:alnum:]]', '', 'g') nq,
            nullif(substring(coalesce(m.min_grade, '') from '(?i)(?:out of|/)\s*([0-9]+(?:\.[0-9]+)?)'), '')::numeric mx
       from catalogue.provider_entry_matrix m where m.run_id = v_run.id and m.status = 'proposed'),
   ev as (
     select b.*, array_remove(array[
       case when v_on_num and b.min_value is null then 'no_numeric_value' end,
-      case when v_on_quote and (v_text is null or length(regexp_replace(lower(b.qt), '[^[:alnum:]]', '', 'g')) = 0
-                                 or strpos(v_text, regexp_replace(lower(b.qt), '[^[:alnum:]]', '', 'g')) = 0) then 'quote_not_in_stored_text' end,
+      -- the quote whole, or (a table reader's line, "Label: cell | Label: cell") every cell, with or without its column label, is in the stored text
+      case when v_on_quote and not (v_text is not null and length(b.nq) > 0 and (strpos(v_text, b.nq) > 0
+             or (b.qt like '%|%' and exists (select 1 from unnest(string_to_array(b.qt, '|')) sg where length(regexp_replace(lower(sg), '[^[:alnum:]]', '', 'g')) > 0)
+                 and not exists (select 1 from unnest(string_to_array(b.qt, '|')) sg
+                                  where length(regexp_replace(lower(sg), '[^[:alnum:]]', '', 'g')) > 0
+                                    and strpos(v_text, regexp_replace(lower(sg), '[^[:alnum:]]', '', 'g')) = 0
+                                    and strpos(v_text, regexp_replace(lower(regexp_replace(sg, '^\s*[^:]{1,80}:\s+', '')), '[^[:alnum:]]', '', 'g')) = 0
+                                    or length(regexp_replace(lower(regexp_replace(sg, '^\s*[^:]{1,80}:\s+', '')), '[^[:alnum:]]', '', 'g')) = 0
+                                       and strpos(v_text, regexp_replace(lower(sg), '[^[:alnum:]]', '', 'g')) = 0)))) then 'quote_not_in_stored_text' end,
       case when v_on_eng and (regexp_replace(b.q || ' ' || b.g, '\(\s*including\s+english\s*\)', '', 'gi') ~* '\menglish\M'
                               or (b.q || ' ' || b.g) ~* '(full[- ]time equivalent|medium of instruction)') then 'english_rule' end,
       case when v_on_one and (length(b.q) > v_max_chars or (b.q || ' ' || b.g) ~* ':\s*min(imum)?\M.*:\s*min(imum)?\M') then 'joined_qualifications' end,
