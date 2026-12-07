@@ -102,14 +102,16 @@ const callOutcome = (rec: FcRec, okOutcome: string) => rec.error && rec.http ===
 // (security.fc_scrape_profiles_check_v1) before anything is saved; the worker checks again before anything is sent.
 // Only these formats can be asked for: the others add credits per page or run an AI pass with no pinned model (json, summary, question,
 // highlights, changeTracking, branding, ...), and onlyCleanContent is an AI pass too. A format Firecrawl adds later is refused as well.
-export const FC_FORMATS = ["markdown", "rawHtml", "html", "links", "screenshot"];
+// s1802 (COORD-20261208-425, Platform Admin 8 Dec 2026 07:39): rawBase64 is the original response body (a PDF as the file itself), Base64, with its
+// content type in metadata.contentType; it is sent only as the one format of a request, with parsers: [] (no parsing, 1 credit flat)
+export const FC_FORMATS = ["markdown", "rawHtml", "html", "links", "screenshot", "rawBase64"];
 export const FC_ACTION_TYPES = ["click", "wait", "scroll", "press", "write"];
 export const LANE_OWN = "lane_own";  // a lane mapped here sends its own request unchanged (AER v1 lanes: Decision 276)
-const PROFILE_KEYS = new Set(["name", "about", "formats", "onlyMainContent", "includeTags", "excludeTags", "maxAgeMs", "waitFor", "timeout", "actions", "screenshotFullPage", "crawl"]);
+const PROFILE_KEYS = new Set(["name", "about", "formats", "onlyMainContent", "includeTags", "excludeTags", "maxAgeMs", "waitFor", "timeout", "actions", "screenshotFullPage", "crawl", "parsers"]);
 const CRAWL_KEYS = new Set(["limit", "maxDiscoveryDepth", "includePaths", "excludePaths", "sitemap"]);
 const tagOk = (t: unknown) => typeof t === "string" && /^[a-zA-Z][a-zA-Z0-9-]{0,40}$|^[.#][A-Za-z0-9_-]{1,60}$/.test(t);
 const intIn = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
-export type ScrapeProfile = { name?: string; about?: string; formats: string[]; onlyMainContent?: boolean; includeTags?: string[]; excludeTags?: string[];
+export type ScrapeProfile = { name?: string; about?: string; formats: string[]; onlyMainContent?: boolean; includeTags?: string[]; excludeTags?: string[]; parsers?: [];
   maxAgeMs?: number | null; waitFor?: number | null; timeout?: number | null; actions?: Record<string, unknown>[] | null; screenshotFullPage?: boolean;
   crawl?: { limit?: number; maxDiscoveryDepth?: number; includePaths?: string[]; excludePaths?: string[]; sitemap?: string } };
 export type FcProfiles = { version: number; profiles: Record<string, ScrapeProfile>; lanes: Record<string, string>; overrides: { provider_id: string; lane: string; profile: string; why?: string }[] };
@@ -122,8 +124,10 @@ export function checkProfile(p: any, name = "profile"): string[] {
   else {
     for (const f of p.formats) if (!FC_FORMATS.includes(String(f))) e.push(`${name}: format ${typeof f === "string" ? f : JSON.stringify(f)} is never sent (only ${FC_FORMATS.join(", ")})`);
     if (new Set(p.formats).size !== p.formats.length) e.push(`${name}: a format is named twice`);
-    if (!p.formats.some((f: string) => ["markdown", "rawHtml", "html", "links"].includes(f))) e.push(`${name}: a screenshot alone is not a page read; add markdown, rawHtml, html or links`);
+    if (p.formats.includes("rawBase64")) { if (p.formats.length > 1) e.push(`${name}: rawBase64 (the original file) is asked for alone`) }  // s1802
+    else if (!p.formats.some((f: string) => ["markdown", "rawHtml", "html", "links"].includes(f))) e.push(`${name}: a screenshot alone is not a page read; add markdown, rawHtml, html or links`);
   }
+  if (p.parsers !== undefined && !(Array.isArray(p.parsers) && p.parsers.length === 0)) e.push(`${name}: parsers is only [] (a PDF returned as the file, not parsed)`);  // s1802
   if (p.onlyMainContent !== undefined && typeof p.onlyMainContent !== "boolean") e.push(`${name}: onlyMainContent is yes or no`);
   for (const k of ["includeTags", "excludeTags"]) if (p[k] !== undefined && (!Array.isArray(p[k]) || p[k].length > 40 || !p[k].every(tagOk))) e.push(`${name}: ${k} is a list of tag names or .class/#id selectors`);
   if (p.maxAgeMs != null && !intIn(p.maxAgeMs, 0, 30 * 86400000)) e.push(`${name}: the Firecrawl copy age is 0 to 30 days`);
@@ -178,11 +182,15 @@ export function applyProfile(body: Record<string, unknown>, prof: ScrapeProfile 
     if (prof.waitFor != null) b.waitFor = prof.waitFor;
     if (prof.timeout != null) b.timeout = prof.timeout;
     if (prof.actions?.length) b.actions = prof.actions;
+    if (Array.isArray(prof.parsers)) b.parsers = [];  // s1802: never a parser (no PDF parsing is bought)
   }
   if (fresh && prof) b.maxAge = 0;  // on demand: always a fresh page, never Firecrawl's stored copy (a lane sending its own request keeps it)
   // never sent, whoever asked: a format outside the allow-list (string or object) and onlyCleanContent
   if (Array.isArray(b.formats)) b.formats = (b.formats as unknown[]).filter((f) => (typeof f === "string" ? FC_FORMATS.includes(f) : !!f && typeof f === "object" && (f as any).type === "screenshot"));
   delete b.onlyCleanContent;
+  // s1802: the original file is asked for alone; any parser a lane names is reduced to none
+  if (Array.isArray(b.formats) && (b.formats as unknown[]).includes("rawBase64")) b.formats = ["rawBase64"];
+  if (b.parsers !== undefined) b.parsers = [];
   return b;
 }
 /** The formats a request asks for, as names. */
@@ -230,8 +238,9 @@ export function fcClient(o: { headers: Record<string, string>; log: (p: Record<s
     const { http, d, rec } = await call("scrape", body, opts);
     const ps = rec.page_status;
     const raw = pageHtml(d), md = String(d?.data?.markdown || "");
-    const outcome = readOutcome(rec, raw || md, raw ? textLen(raw) : md.trim().length);
-    const accepted = rec.success && pageOk(ps) && !!(raw || md || (Array.isArray(d?.data?.links) && d.data.links.length));
+    const b64 = typeof d?.data?.rawBase64 === "string" ? String(d.data.rawBase64) : "";  // s1802: the original response body
+    const outcome = readOutcome(rec, raw || md || b64, raw ? textLen(raw) : md ? md.trim().length : b64.length);
+    const accepted = rec.success && pageOk(ps) && !!(raw || md || b64 || (Array.isArray(d?.data?.links) && d.data.links.length));
     const log = await write("scrape", body, ctx, rec, outcome, opts);
     return {
       d, rec, http, outcome, log, accepted, page_status: ps, soft_error: rec.success && !pageOk(ps), profile, body,
@@ -239,6 +248,7 @@ export function fcClient(o: { headers: Record<string, string>; log: (p: Record<s
       screenshot: accepted && typeof d?.data?.screenshot === "string" ? String(d.data.screenshot) : null,
       code: ps ?? http,  // the page's own status when Firecrawl reported it, otherwise the API's
       html: accepted ? raw : "", markdown: accepted ? md : "", links: accepted && Array.isArray(d?.data?.links) ? (d.data.links as unknown[]).map(String) : [] as string[],
+      raw_base64: accepted ? b64 : "", content_type: String(d?.data?.metadata?.contentType || ""),  // s1802: the original response body and its content type
       finalUrl: String(d?.data?.metadata?.url || d?.data?.metadata?.sourceURL || body.url || ""),
     };
   };

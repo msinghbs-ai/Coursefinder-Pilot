@@ -26,9 +26,13 @@
 // 7. v1.6.0 (s1678, COORD-20261206-216; Carleton): a page capture may carry one Cookie header (from security.ondemand_page_capture_v2, checked there:
 //    name=value pairs only). It is sent on the direct read only, never to Firecrawl (no fallback: the capture fails with the direct read's reason), and
 //    never to another host: redirects are followed by hand, only to https addresses on the provider's hosts, robots.txt read again on a new origin.
+// 8. v1.10.0 (s1802, COORD-20261208-425, Platform Admin 8 Dec 2026 07:39): a page capture with read "original_file" stores the university's document
+//    itself: the direct read first ($0, robots.txt respected, the provider's hosts only, at most document_max_bytes), then, only when that fails, one
+//    Firecrawl scrape asking for rawBase64 (the original response body) with parsers [] through the format profiles (lane ondemand_original_file).
+//    A challenge page is never accepted. The decoded bytes are the evidence: a file that begins %PDF is stored as the PDF, otherwise as the page.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { fcClient, fcFailed } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
+import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
@@ -36,7 +40,8 @@ import { readProviderDocument, retainedDocumentBytes } from "./provider-document
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.9.0";  // s1753: the university's own sitemap read by plain HTTP ($0)
+const VERSION = "ondemand-crawl-v1.10.0";  // s1802: a capture may ask for the original file (direct first, then Firecrawl rawBase64)
+// was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
 // was v1.8.0 (s1738): direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
 // was v1.5.0 (s1675): a page capture follows a redirect on the provider's own hosts; otherwise its target is recorded
@@ -115,6 +120,51 @@ async function readPage(c: any, url: string, read: string, provider: string, coo
   return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
 }
 
+// s1802: the format profiles as every lane reads them (Toolsets & limits › Firecrawl › Format profiles); a set that does not pass the check is not used
+async function fcProfilesFrom(c: any): Promise<FcProfiles | null> {
+  const { data: ws } = await c.rpc("svc_worker_settings_v1", {});
+  const P = ws?.scrape_profiles, L = ws?.scrape_profile_lanes, O = ws?.scrape_profile_overrides;
+  if (!P || typeof P !== "object" || Array.isArray(P)) return null;
+  const all = { version: Number(ws.scrape_profiles_version) || 0, profiles: P as Record<string, ScrapeProfile>, lanes: (L && typeof L === "object" ? L : {}) as Record<string, string>,
+                overrides: (Array.isArray(O) ? O : []) as FcProfiles["overrides"] };
+  return checkProfiles(all).length ? null : all;
+}
+const b64Bytes = (v: string) => { const bin = atob(v); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out };
+const isPdf = (x: Uint8Array) => x.length > 4 && x[0] === 0x25 && x[1] === 0x50 && x[2] === 0x44 && x[3] === 0x46;  // fixed: "%PDF", the file's own signature
+
+// s1802: the university's document itself. The direct read first; Firecrawl (rawBase64) only when it fails for a reason other than a policy refusal
+async function readOriginal(c: any, url: string, provider: string, hosts: string[], maxBytes: number): Promise<Capture> {
+  let directError = "";
+  try {
+    const doc = await readProviderDocument(url, hosts, maxBytes, DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
+    return { ...doc, markdown: "", via: "direct", credits: 0 };
+  } catch (error) {
+    directError = (error instanceof Error ? error.message : "DIRECT_FAILED").slice(0, 120);
+  }
+  // a policy refusal is final: robots.txt, an address off the provider's hosts, another language, a document over the size cap, the size setting unset
+  if (/^(ROBOTS_|OFF_HOST_REDIRECT|NOT_ENGLISH|DOCUMENT_SIZE)/.test(directError)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: directError };
+  const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
+  if (!fc?.secret) return { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: directError || "NO_KEY" };
+  const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) },
+                        profiles: await fcProfilesFrom(c).catch(() => null) });
+  const r: any = await fcx.scrape({ url, formats: ["rawBase64"], parsers: [], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
+    { use_case: "ondemand_original_file", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
+  const credits = Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
+  const fail = (why: string): Capture => ({ html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: `${directError}; ${why}`.slice(0, 200) });
+  if (!r?.accepted || !r.raw_base64) return fail(`FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}`);
+  let bytes: Uint8Array;
+  try { bytes = b64Bytes(String(r.raw_base64)) } catch { return fail("FIRECRAWL_NOT_BASE64") }
+  if (!bytes.length) return fail("FIRECRAWL_EMPTY");
+  if (bytes.length > maxBytes) return fail("DOCUMENT_SIZE");
+  const finalUrl = String(r?.finalUrl || url);
+  if (isPdf(bytes)) return { html: "", pdf: bytes, markdown: "", via: "firecrawl", credits, finalUrl };
+  if (!/html/i.test(String(r.content_type || ""))) return fail(`FIRECRAWL_DOCUMENT_TYPE:${String(r.content_type || "unknown").slice(0, 40)}`);
+  const html = new TextDecoder().decode(bytes);
+  const mark = challengeMarker(html);
+  if (mark) return fail(`FIRECRAWL_CHALLENGE:${mark}`);  // never bypassed
+  return { html, markdown: "", via: "firecrawl", credits, finalUrl };
+}
+
 async function capturePage(c: any, b: any): Promise<Outcome> {
   const crawl = String(b.crawl_id), provider = String(b.provider_id), url = String(b.url), read = String(b.read || "direct_first");
   const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
@@ -124,7 +174,10 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
   }
   let cap: Capture;
-  if (b.provider_small || b.action === "mapping_document") {
+  if (read === "original_file") {  // s1802
+    try { cap = await readOriginal(c, url, provider, hosts, Number(b.document_max_bytes)) }
+    catch { cap = { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  } else if (b.provider_small || b.action === "mapping_document") {
     try {
       const doc = await readProviderDocument(url, hosts, Number(b.document_max_bytes), DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
       cap = { ...doc, markdown: "", via: "direct", credits: 0 };
