@@ -4,6 +4,7 @@
 --   1. On request (security.aer_reread_v1 and public.admin_entry_matrix_reread, newest copy's run, done or failed): the run's proposals are no longer
 --      superseded. They are marked (provenance.reread_pending) and the run's still-pending item is superseded as before (its trigger quarantines them).
 --      The run's active rows are marked as an earlier reading (provenance.reread_earlier), so the new reading can replace them on approval.
+--      A reading recorded onto a run that still holds an earlier reading's rows with no request (the container admit path) marks them the same way.
 --   2. When the re-read is recorded (public.svc_entry_matrix_record), security.entry_matrix_reread_keep_v1 (new) supersedes each marked proposal whose country
 --      the new reading gives again, and restores the rest as proposed with provenance.reread_missing_country = true, on the new Layer 4 item (counted as
 --      kept_missing_country). A person decides them with the rest; nothing is admitted by the machine. A re-read that ends failed restores the marked
@@ -109,6 +110,7 @@ begin
     $o$    return jsonb_build_object('ok', true, 'status', 'error');$o$,
     $o$  if v_in + v_qin > 0 then
     v_field :=$o$,
+    $o$  v_first := not exists (select 1 from catalogue.provider_entry_matrix m where m.provider_id = r.provider_id and m.status = 'active');$o$,
     $o$
                 'qualification_rows', v_qin,
 $o$];
@@ -122,6 +124,13 @@ $o$];
   v_kept := security.entry_matrix_reread_keep_v1(r.id, true);
   if v_in + v_qin + v_kept > 0 then
     v_field :=$n$,
+    $n$  v_first := not exists (select 1 from catalogue.provider_entry_matrix m where m.provider_id = r.provider_id and m.status = 'active');
+  -- s1776: a reading recorded onto a run that still holds an earlier reading's proposals or active rows (a container record with no re-read request) marks
+  -- them as a request would, so this reading replaces only the countries it gives again (CDU run 3f8b9d04 kept 50 earlier proposals beside 58 new rows)
+  update catalogue.provider_entry_matrix set provenance = coalesce(provenance, '{}'::jsonb) || jsonb_build_object('reread_earlier', jsonb_build_object('run', r.id, 'at', now())), updated_at = now()
+   where run_id = r.id and status = 'active' and not (coalesce(provenance, '{}'::jsonb) ? 'reread_earlier');
+  update catalogue.provider_entry_matrix set provenance = coalesce(provenance, '{}'::jsonb) || jsonb_build_object('reread_pending', jsonb_build_object('at', now(), 'reason', 'recorded again without a request')), updated_at = now()
+   where run_id = r.id and status = 'proposed' and not (coalesce(provenance, '{}'::jsonb) ? 'reread_pending');$n$,
     $n$
                 'qualification_rows', v_qin,
                 'kept_missing_country', v_kept,

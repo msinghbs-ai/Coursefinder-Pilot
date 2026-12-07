@@ -27,6 +27,15 @@ begin
   insert into s1776_t values (3, 'the gate counts only the new reading as waiting', (g->>'waiting')::int = 1, g - 'flagged' - 'dropped_lost');
   insert into s1776_t values (4, 'approval compares a marked earlier active row of the same run as an earlier reading (10 places)',
     (select count(*) from regexp_matches(pg_get_functiondef('security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)'::regprocedure), 'reread_earlier', 'g')) = 10, '{}'::jsonb);
+  -- a reading recorded again onto the run with no request (the container admit path): earlier proposals are marked first, so only Nepal is new
+  rec := public.svc_entry_matrix_record(run, jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('country_code', 'NP', 'country_name', 'Nepal', 'study_level', 'Bachelor',
+            'qualification_name', 's1776 rehearsal qualification NP', 'min_grade', '65%', 'min_value', 65, 'grade_scale', 'percentage', 'confidence', 0.9, 'conditions', '{}'::jsonb,
+            'quote', 's1776 rehearsal quote 65%')), 'dropped', '[]'::jsonb, 'completeness', jsonb_build_object('status', 'complete', 'matched', 1), 'reader', 'aer-table-map-v1', 'worker', 's1776-rehearsal'), 0, null);
+  g := security.entry_matrix_gate_v1(run);
+  select count(*) filter (where status = 'proposed' and not coalesce(provenance ? 'reread_missing_country', false)), count(*) filter (where provenance ? 'reread_pending') into x1, x2
+    from catalogue.provider_entry_matrix where run_id = run;
+  insert into s1776_t values (6, 'recorded again with no request: earlier proposals marked and kept or superseded; only the new reading waits', x1 = 1 and x2 = 0 and (g->>'waiting')::int = 1,
+    jsonb_build_object('waiting_new', x1, 'still_marked', x2, 'record', rec, 'gate_waiting', g->'waiting', 'gate_reasons', g->'reasons'));
   insert into s1776_t values (5, 'md5', true, jsonb_build_object(
     'aer_reread', md5(pg_get_functiondef('security.aer_reread_v1(uuid,text,uuid)'::regprocedure)),
     'admin_reread', md5(pg_get_functiondef('public.admin_entry_matrix_reread(uuid[],text)'::regprocedure)),
