@@ -65,6 +65,18 @@ test('6.6 defect 14: the cadence counts only university.standard runs; 6.7 defec
   expect(body).toContain("('pipeline', 'workflow.stage_stuck_minutes', 'Workflow: a stage with no progress is stuck after',")
 })
 
+test('COORD-386: a read refused by a draining burst waits (never closes); bursts block only the universities they read', () => {
+  expect(body).toContain("if sqlstate = '55000' and sqlerrm like 'HELD:%draining%' then")
+  expect(body).toContain("return jsonb_build_object('status', 'wait', 'reason', 'read waits: ' || left(substr(sqlerrm, 6), 200));")
+  expect(body).toContain("and coalesce(a->>'reason', '') not like 'read waits:%'")
+  expect(body).toContain('alter table pipeline.mdg_bursts add column if not exists provider_ids uuid[];')
+  expect(body).toContain("and (b.provider_ids is null or b.provider_ids && p_providers)) then$n$")
+  expect(body).toContain('exception when unique_violation then')
+  expect(M).toContain("not like '9d9a60ca%' then raise exception 's1795 pre-check: burst start'")
+  // the one-burst index is dropped only by the Platform Admin's paste file, never by this migration
+  expect(body).not.toMatch(/drop index/i)
+})
+
 test('G2: every operating value is a setting; only role ranks, the template name and time units stay in code, marked fixed', () => {
   for (const k of ['workflow.stage_stuck_minutes', 'ondemand.fetch_batch_per_tick', 'ondemand.max_universities', 'ondemand.firecrawl_credits_per_page',
     'ondemand.container_seconds_per_page', 'ondemand.ai_usd_per_page', 'ondemand.requests_listed']) {

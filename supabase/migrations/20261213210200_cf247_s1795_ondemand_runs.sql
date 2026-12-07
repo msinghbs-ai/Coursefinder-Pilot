@@ -20,13 +20,19 @@
 --   6.7 Defect 15: a stage that keeps answering wait with no recorded progress (no run step) for workflow.stage_stuck_minutes is held as
 --       STAGE_STUCK; the s1765 path then closes the run as failed and opens one typed stall gap (UTS and Swinburne in mapping since
 --       6 Dec 20:42; TAFE Queensland and Le Cordon Bleu in fetching since 6 Dec 23:22).
+--   COORD-20261207-386 (in this release): (a) a read refused because a burst of the same domain and country is draining makes the run wait and
+--       retry after workflow.wait_minutes (it is not stuck and never closes); (b) mdg_burst_start_v2 blocks only on a draining burst that reads
+--       one of the same universities (bursts record their universities in pipeline.mdg_bursts.provider_ids), so different universities in a
+--       country read in parallel up to the reader slots once the Platform Admin's paste file (admin docs/paste/PASTE-s1795-mdg-bursts-parallel.sql)
+--       drops the index mdg_bursts_one_draining; until then a second burst in a country is refused as before and its run waits.
 --   Never overridden (section 5): robots.txt and crawl delay, challenge pages, G3, the manual locks, D74 row proof, Layer 4, account limits,
 --   D56 switch-on.
 -- Replaces: security.workflow_start_tick_v1 (9d9eb1af…, one exact replacement), security.workflow_advance_v1 (bba3ac49…, three exact
---   replacements), security.workflow_stage_v1 (a112f6d8…, two exact replacements), security.workflow_dispatch_tick_v1 (04428208…, s1790; the
---   on-demand order and the settle call).
+--   replacements), security.workflow_stage_v1 (a112f6d8…, three exact replacements), security.workflow_dispatch_tick_v1 (04428208…, s1790; the
+--   on-demand order and the settle call), security.mdg_burst_start_v2 (9d9a60ca…, two exact replacements).
 -- Retires: nothing.
--- One new table (RLS on, closed to the app), seven settings, one catalogue row, seven new functions, four replaced. No cron job, edge function
+-- One new table and one new column (pipeline.mdg_bursts.provider_ids; RLS on, closed to the app), seven settings, one catalogue row, seven new
+-- functions, five replaced. No cron job, edge function
 -- or consumer API change. Nothing dropped or deleted.
 
 do $pre$ begin
@@ -36,6 +42,7 @@ do $pre$ begin
   if md5(pg_get_functiondef('security.workflow_dispatch_tick_v1()'::regprocedure)) not like '04428208%' then raise exception 's1795 pre-check: dispatch tick'; end if;
   if md5(pg_get_functiondef('security.university_run_start_v1(uuid,text)'::regprocedure)) not like 'ff2024cc%' then raise exception 's1795 pre-check: run start'; end if;
   if md5(pg_get_functiondef('security.workflow_attach_v1(uuid,text,text)'::regprocedure)) not like 'dcc9eda2%' then raise exception 's1795 pre-check: attach'; end if;
+  if md5(pg_get_functiondef('security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamp with time zone)'::regprocedure)) not like '9d9a60ca%' then raise exception 's1795 pre-check: burst start'; end if;
 end $pre$;
 
 -- 1. The request record (6.1)
@@ -124,6 +131,7 @@ declare
   n3 text := $n$  -- s1795 (defect 15): a stage that keeps answering wait with no recorded progress past workflow.stage_stuck_minutes is held as stuck,
   -- so the held path below parks it, closes the run and opens a stall gap (s1765)
   if a->>'status' = 'wait' and coalesce((a->>'n_in')::int, 0) + coalesce((a->>'n_out')::int, 0) + coalesce((a->>'n_held')::int, 0) = 0
+     and coalesce(a->>'reason', '') not like 'read waits:%' -- a read waiting for a draining burst waits on a bounded queue (mdg.burst_max_minutes)
      and greatest(r.started_at,
                   case when pg_input_is_valid(r.report #>> '{attached,at}', 'timestamp with time zone') then (r.report #>> '{attached,at}')::timestamptz end,
                   (select max(x.at) from pipeline.university_run_steps x where x.run_id = p_run))
@@ -150,11 +158,43 @@ declare
   n2 text := $n$    -- s1795: the per-tick capture batch is raised for an accepted on-demand run only
     v_cap := greatest(1, ceil(case when r.stage_state #> '{ondemand,override}' = 'true'::jsonb then security.pipeline_num_v1('ondemand.fetch_batch_per_tick', 50)
                                    else security.pipeline_num_v1('fetch.batch_per_tick', 10) end)::int);$n$;
+  o3 text := $o$      return jsonb_build_object('status', 'held', 'reason', 'READ_START_REFUSED: ' || left(sqlerrm, 200));$o$;
+  n3 text := $n$      -- s1795 (COORD-386 a): a read refused because a burst of the same domain is draining waits and retries; it never closes the run
+      if sqlstate = '55000' and sqlerrm like 'HELD:%draining%' then
+        return jsonb_build_object('status', 'wait', 'reason', 'read waits: ' || left(substr(sqlerrm, 6), 200));
+      end if;
+      return jsonb_build_object('status', 'held', 'reason', 'READ_START_REFUSED: ' || left(sqlerrm, 200));$n$;
 begin
   if (length(d) - length(replace(d, o1, ''))) / length(o1) <> 1 then raise exception 's1795: the budget gate of workflow_stage_v1 is not the expected one'; end if;
   if (length(d) - length(replace(d, o2, ''))) / length(o2) <> 1 then raise exception 's1795: the fetch batch of workflow_stage_v1 is not the expected one'; end if;
-  execute replace(replace(d, o1, n1), o2, n2);
+  if (length(d) - length(replace(d, o3, ''))) / length(o3) <> 1 then raise exception 's1795: the read refusal of workflow_stage_v1 is not the expected one'; end if;
+  execute replace(replace(replace(d, o1, n1), o2, n2), o3, n3);
 end $stage$;
+
+-- 6b. COORD-386 (b): bursts record their universities; a draining burst blocks only the universities it reads
+alter table pipeline.mdg_bursts add column if not exists provider_ids uuid[];
+comment on column pipeline.mdg_bursts.provider_ids is 'CF-247 s1795 (COORD-20261207-386): the universities a burst reads (mdg_burst_start_v2); null for a country-wide burst. A draining burst blocks only bursts of the same domain and country that read one of these universities.';
+do $burst$
+declare
+  d text := pg_get_functiondef('security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamp with time zone)'::regprocedure);
+  o1 text := $o$  if exists (select 1 from pipeline.mdg_bursts b where b.domain = p_domain and b.country_id is not distinct from p_country and b.state = 'draining') then$o$;
+  n1 text := $n$  -- s1795 (COORD-386 b): a draining burst blocks only the universities it reads (a burst with no list blocks the whole country)
+  if exists (select 1 from pipeline.mdg_bursts b where b.domain = p_domain and b.country_id is not distinct from p_country and b.state = 'draining'
+               and (b.provider_ids is null or b.provider_ids && p_providers)) then$n$;
+  o2 text := $o$  insert into pipeline.mdg_bursts (id, domain, country_id, state, watermark, cohort_size, started_at, max_until, requested_by)
+  values (v_id, p_domain, p_country, 'draining', v_now, 0, v_now, v_now + make_interval(mins => security.pipeline_num_v1('mdg.burst_max_minutes', 240)::int), p_requested_by);$o$;
+  n2 text := $n$  begin
+    insert into pipeline.mdg_bursts (id, domain, country_id, state, watermark, cohort_size, started_at, max_until, requested_by, provider_ids)
+    values (v_id, p_domain, p_country, 'draining', v_now, 0, v_now, v_now + make_interval(mins => security.pipeline_num_v1('mdg.burst_max_minutes', 240)::int), p_requested_by, p_providers);
+  exception when unique_violation then
+    -- s1795: until the Platform Admin's paste file drops mdg_bursts_one_draining, one burst a domain and country drains at a time
+    return jsonb_build_object('refused', 'a burst of this domain and country is draining');
+  end;$n$;
+begin
+  if (length(d) - length(replace(d, o1, ''))) / length(o1) <> 1 then raise exception 's1795: the draining check of mdg_burst_start_v2 is not the expected one'; end if;
+  if (length(d) - length(replace(d, o2, ''))) / length(o2) <> 1 then raise exception 's1795: the burst insert of mdg_burst_start_v2 is not the expected one'; end if;
+  execute replace(replace(d, o1, n1), o2, n2);
+end $burst$;
 
 -- 7. Scope and steps
 create or replace function security.ondemand_scope_providers_v1(p_scope jsonb)
@@ -567,6 +607,7 @@ select 's1795', '20261213210200', jsonb_object_agg(f, md5(pg_get_functiondef(f::
     'security.workflow_advance_v1(uuid)',
     'security.workflow_stage_v1(uuid,text,jsonb)',
     'security.workflow_dispatch_tick_v1()',
+    'security.mdg_burst_start_v2(text,uuid,uuid[],text,timestamp with time zone)',
     'security.ondemand_scope_providers_v1(jsonb)',
     'security.ondemand_steps_v1(text[])',
     'security.ondemand_preview_v1(uuid[],text[])',
