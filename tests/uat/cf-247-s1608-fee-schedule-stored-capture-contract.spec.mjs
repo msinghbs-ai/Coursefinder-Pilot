@@ -51,9 +51,12 @@ test('the existing parser reads those rows unchanged: the annual amount, the fir
 
 test('the legacy capture follows a direct refusal and the retained-only route checks the selected SHA before any use', () => {
   const at = (s) => E.indexOf(s)
-  const retained = 'else if (registerSource || retainedOnly || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status)))'
-  expect(at('if (rr?.ok) b = new Uint8Array')).toBeGreaterThan(-1)
-  expect(at('if (rr?.ok) b = new Uint8Array')).toBeLessThan(at(retained))
+  // s1801: the routes run in the order of reader rule fees.schedule_routes (seed: direct, stored_capture, firecrawl); a stored copy is used only when the
+  // request names one, and only after a refused direct read when direct comes first (any other direct failure stops the run)
+  const retained = 'if (!(registerSource || retainedOnly || t(body.storage_path))) continue;'
+  expect(E).toContain('if (!refusedStatus(rr.status)) throw Error(`HTTP ${rr.status}`);')
+  expect(at('if (rr.ok) { b = new Uint8Array')).toBeGreaterThan(-1)
+  expect(at('if (rr.ok) { b = new Uint8Array')).toBeLessThan(at(retained))
   expect(at(retained)).toBeLessThan(at('svc_coverage_firecrawl'))
   expect(E).toContain('if (retainedOnly && want !== expectedSha) throw Error')
   expect(E).toContain('c.rpc("svc_fee_schedule_stored_capture_v1", { p_storage_path: t(body.storage_path), p_url: sc.url })')

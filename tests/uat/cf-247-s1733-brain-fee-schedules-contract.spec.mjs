@@ -6,7 +6,7 @@ const migration = fs.readFileSync('supabase/migrations/20261213145500_cf247_s173
 const worker = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 
 test('uses exact retained documents for the four registered actions', () => {
-  expect(worker).toContain('registerSource || retainedOnly ? null')
+  expect(worker).toContain('registerSource || retainedOnly ? ["stored_capture"]')  // s1801: retained work reads only the stored copy
   expect(worker).toContain('want !== expectedSha')
   expect(worker).toContain('retainedScheduleYearContext(headingRows, sc)')
   expect(migration).toContain("r.state='active' and not r.capture_only")
