@@ -1,0 +1,35 @@
+{
+  "author": "S2-Adapters",
+  "identity": {
+    "note": "Pages print only the provider code (\"CRICOS Provider Code: 03662D\"); no course CRICOS. Identity by exact unique register title only, otherwise Layer 4 (expanded-title matches always Layer 4).",
+    "rule": "title"
+  },
+  "discovery": {
+    "note": "Award courses only; /short-course/ excluded. The site lists them in award_course-sitemap.xml.",
+    "method": "map",
+    "include_paths": [
+      "/award-course/"
+    ]
+  },
+  "page_view": {
+    "type": "not_found"
+  },
+  "exceptions": [
+    {
+      "hold": "COURSE_IDENTITY_NO_PRINTED_CRICOS",
+      "rule": "No course code on award pages.",
+      "module": "all"
+    },
+    {
+      "hold": "NO_FEE_ON_PAGE",
+      "rule": "The page refers to indicative fees \"above\" but prints no amount.",
+      "module": "fees"
+    },
+    {
+      "hold": "NO_INTAKE_ON_PAGE",
+      "rule": "Only application closing dates (7 October 2026).",
+      "module": "intakes"
+    }
+  ],
+  "url_pattern": "^https://www\\.aftrs\\.edu\\.au/award-course/[a-z0-9-]+/?$"
+}

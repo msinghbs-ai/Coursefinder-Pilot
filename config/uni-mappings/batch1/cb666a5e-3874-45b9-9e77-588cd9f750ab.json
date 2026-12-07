@@ -1,0 +1,61 @@
+{
+  "author": "S2-Adapters",
+  "calendar": {
+    "year": 2027,
+    "quotes": {
+      "Semester 1": "Semester 1: 1 March - 11 June 2027",
+      "Semester 2": "Semester 2: 2 August - 12 November 2027"
+    },
+    "source": "https://www.ac.edu.au/wp-content/uploads/2026/09/2027-calendar-HE-2.pdf",
+    "pending": "Read from the live 2027 Higher Education calendar PDF on 7 Dec; the PDF text is laid out as a grid and other \"Semester\" lines (22 Feb, 22 Mar, 26 Jul, 23 Aug) may be census or other dates. Verify on the stored copy before any date is used. Not stored yet.",
+    "periods": {
+      "Semester 1": "2027-03-01",
+      "Semester 2": "2027-08-02"
+    },
+    "evidence_id": null,
+    "default_intakes": true
+  },
+  "identity": {
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "CRICOS:\\s*([0-9]{6}[A-Z])\\b"
+  },
+  "discovery": {
+    "note": "Course pages are /awards/<slug>/ (128 stored addresses, the largest cluster); /study/ and /course-categories/ are listings.",
+    "method": "map",
+    "include_paths": [
+      "/awards/"
+    ]
+  },
+  "page_view": {
+    "note": "COORD-358: international view not proven on any of 20 sampled award pages. The award pages carry a \"Domestic International\" toggle; no stored copy of the international state yet. Next: the /study/international/ section (stored address exists, no text).",
+    "type": "not_found"
+  },
+  "exceptions": [
+    {
+      "hold": "PATTERN_UNPROVEN_NO_PAGE_TEXT",
+      "rule": "1,632 Alphacrucis addresses are stored (109 in the last 30 minutes) but none has page text yet; the CRICOS pattern comes from the live page layout (\"CRICOS: 089241C\" on /awards/ac-bachelor-education-primary/) and is unproven until stored copies are read.",
+      "module": "all"
+    },
+    {
+      "hold": "TARGET_YEAR_UNPROVED",
+      "rule": "Pages print \"Fees $2,436 per subject / Fees with CSP $613 per subject\" with no year and no separate international fee.",
+      "module": "fees"
+    },
+    {
+      "hold": "TARGET_YEAR_UNPROVED",
+      "rule": "\"Start Dates Feb (S1), July (S2)\" with no year; key dates give terms without years.",
+      "module": "intakes"
+    }
+  ],
+  "exclusions": {
+    "note": "VET awards (e.g. 11088NAT Certificate IV in Ministry) are not higher-education CRICOS course pages for this module.",
+    "vet_titles": "^(?:[0-9A-Z]+ ?NAT ?)?(Certificate [IVX]+|Diploma of|Advanced Diploma)"
+  },
+  "url_pattern": "^https://(?:www\\.)?ac\\.edu\\.au/awards/[a-z0-9-]+/?$",
+  "other_calendars": [
+    "https://www.ac.edu.au/wp-content/uploads/2026/07/2027-calendar-SED.pdf (education courses)",
+    "https://www.ac.edu.au/wp-content/uploads/2026/11/2027-Academic-Calendar-Graduate-Research-School-HDR-v2.pdf (HDR)"
+  ]
+}

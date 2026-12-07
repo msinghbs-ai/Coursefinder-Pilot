@@ -1,0 +1,68 @@
+{
+  "author": "S2-Adapters",
+  "sources": [
+    {
+      "url": "https://aut.edu.au/wp-content/uploads/2026/08/Fee-Summary-2027-Students.pdf",
+      "class": "fee_schedule",
+      "fee_year": 2027
+    },
+    {
+      "url": "https://aut.edu.au/fees/",
+      "class": "fee_schedule",
+      "fee_year": 2027
+    }
+  ],
+  "identity": {
+    "note": "Own printed course CRICOS; no provider footer or affiliated-college inference",
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "Cricos code:\\s*([0-9]{6}[A-Z])\\b"
+  },
+  "discovery": {
+    "method": "map",
+    "include_paths": [
+      "/course/"
+    ]
+  },
+  "page_view": {
+    "note": "No inferred international fee view; source-only initial draft, not an extraction pass",
+    "type": "none"
+  },
+  "exceptions": [
+    {
+      "hold": "INTERNATIONAL_VIEW_UNPROVED",
+      "rule": "Course pages print only \"$12,648 per semester for full-time (48cp) domestic students (2026 course fees)\". The 2027 Fee Summary (evidence 0f2482d8) gives per-unit rates in two unlabelled column sets by AQF level (e.g. \"AQF units Level 5-7 $253.50 ... $292.25\"), so a course fee needs the column audience proven and a load rule; MAP3 holds kept.",
+      "module": "fees"
+    },
+    {
+      "hold": "NO_INTAKE_ON_PAGE",
+      "rule": "No 2027 dated starts on course pages.",
+      "module": "intakes"
+    }
+  ],
+  "url_pattern": "^https://(?:www[.])?aut[.]edu[.]au/course/[A-Za-z0-9_-]+/?$",
+  "source_review": {
+    "status": "held",
+    "reasons": "DOMESTIC_2026_ONLY_ON_COURSE; MAXIMUM_NOT_ACTUAL; COLLEGE_OFFERING_UNPROVED",
+    "evidence": [
+      {
+        "id": "0f2482d8-39fa-4a07-8cf8-df61fc805317",
+        "url": "https://aut.edu.au/wp-content/uploads/2026/08/Fee-Summary-2027-Students.pdf",
+        "sha256": "12d1e651990a050eb2151f3c94b8d2073504f189f6703dfa4abde7abfe1a7020",
+        "captured_at": "2026-12-06T03:30:49.63429+00:00",
+        "storage_path": "layer2/AU/ondemand-crawl/95a1f220-4617-4ea1-81e5-b50debd72404/1a144575-e386-441a-b11a-6573ab9a627d/12d1e651990a050eb2151f3c94b8d2073504f189f6703dfa4abde7abfe1a7020.html.gz"
+      },
+      {
+        "id": "889a71b2-b70e-4727-b2d1-579eafe7f71d",
+        "url": "https://aut.edu.au/fees/",
+        "sha256": "40de3a10a5f8ebc0cdc9ef7ea66111fed81b9c1d29ef0bb9b88ba1b8f2fe01cf",
+        "captured_at": "2026-12-06T03:40:31.583212+00:00",
+        "storage_path": "layer2/AU/ondemand-crawl/95a1f220-4617-4ea1-81e5-b50debd72404/629fa959-4b38-4fcf-a143-4558e45aa1e3/40de3a10a5f8ebc0cdc9ef7ea66111fed81b9c1d29ef0bb9b88ba1b8f2fe01cf.html.gz"
+      }
+    ],
+    "admission_claim": "none",
+    "fee_pattern_status": "No safe actual international course-fee pattern demonstrated",
+    "intake_pattern_status": "No safe course-applicable2027dated pattern demonstrated"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "author": "S2-Adapters",
+  "identity": {
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "CRICOS CODE:\\s*([0-9]{6}[A-Z])\\b"
+  },
+  "discovery": {
+    "note": "Course pages are /study/<area>/<slug>/ (education, counselling, business, social-work, creative-and-performing-arts); professional-development pages are short courses.",
+    "method": "map",
+    "include_paths": [
+      "/study/"
+    ]
+  },
+  "page_view": {
+    "note": "The fee line names both audiences: \"Tuition Fee: International students: $8,333 semester/$50,000 in total, Domestic (FEE-HELP)\".",
+    "type": "none",
+    "marker": "International students:"
+  },
+  "exceptions": [
+    {
+      "hold": "PATTERN_UNPROVEN_NO_PAGE_TEXT",
+      "rule": "245 Excelsia addresses stored (84 by the current crawl), none with page text; the CRICOS pattern is from the live layout (\"CRICOS CODE: 106164K\" on bachelor-of-business-accounting) and is unproven until stored copies are read.",
+      "module": "all"
+    },
+    {
+      "hold": "TARGET_YEAR_UNPROVED",
+      "rule": "International fee printed per semester and in total with no year.",
+      "module": "fees"
+    },
+    {
+      "hold": "NO_INTAKE_ON_PAGE",
+      "rule": "No start dates on the live course page.",
+      "module": "intakes"
+    }
+  ],
+  "url_pattern": "^https://(?:www\\.)?excelsia\\.edu\\.au/study/(?!professional-development/)[a-z0-9-]+/[a-z0-9-]+/?$"
+}

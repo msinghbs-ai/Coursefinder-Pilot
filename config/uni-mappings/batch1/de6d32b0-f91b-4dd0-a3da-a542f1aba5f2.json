@@ -1,0 +1,712 @@
+{
+  "author": "S2-Adapters",
+  "sources": [
+    {
+      "url": "https://study.unimelb.edu.au/__data/assets/pdf_file/0034/462949/2027-International-Fee-Tables.pdf",
+      "class": "fee_schedule",
+      "fee_year": 2027
+    },
+    {
+      "url": "https://www.unimelb.edu.au/dates/future",
+      "class": "academic_calendar",
+      "fee_year": 2027,
+      "registration": "ca446aa6-3aa7-40c8-a0b8-ec7baa3a7413"
+    },
+    {
+      "url": "https://study.unimelb.edu.au/how-to-apply/undergraduate-study/international-applications/entry-requirements",
+      "class": "entry"
+    },
+    {
+      "url": "https://study.unimelb.edu.au/how-to-apply/graduate-coursework-study/international-applications/entry-requirements",
+      "class": "entry"
+    },
+    {
+      "url": "https://study.unimelb.edu.au/how-to-apply/english-language-requirements/undergraduate-english-language-requirements",
+      "class": "english"
+    },
+    {
+      "url": "https://study.unimelb.edu.au/how-to-apply/english-language-requirements/graduate-english-language-requirements",
+      "class": "english"
+    }
+  ],
+  "identity": {
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "CRICOS code:\\s*([0-9]{6}[A-Z])\\b",
+    "intakes": [
+      {
+        "re": "(?:Intake|Start date|Commencement date)\\s*:?\\s*(?<day>[0-9]{1,2})\\s+(?<month>January|February|March|April|May|June|July|August|September|October|November|December)\\s+(?<year>{year})",
+        "kind": "dated"
+      }
+    ]
+  },
+  "discovery": {
+    "note": "v10 include path /2026/courses/ fell outside url_pattern (handbook 2027 only); course roots live under study.unimelb.edu.au/find/courses/.",
+    "method": "catalogue",
+    "include_paths": [
+      "/find/courses/graduate/",
+      "/find/courses/undergraduate/",
+      "/find/courses/honours/"
+    ]
+  },
+  "page_view": {
+    "note": "Default course page is the domestic view and prints only the footer provider code CRICOS: 00116K (307 of 316 stored default pages carry no course code). The ?residency=international view prints the course code, e.g. evidence for master-of-information-technology/?residency=international: \"CRICOS code: 077475F\".",
+    "type": "query",
+    "query": "residency=international",
+    "marker": "CRICOS code:"
+  },
+  "exceptions": [
+    {
+      "hold": "TARGET_YEAR_UNPROVED",
+      "rule": "Course pages print only \"AUD $NN,NNN (2026 indicative first year fee)\" (97 of 97 stored pages with a fee; 0 print 2027). Never read the course-page fee for 2027; 2027 fees come only from fee_schedule (2027 International Fee Tables PDF).",
+      "module": "fees"
+    },
+    {
+      "hold": "TARGET_YEAR_UNPROVED",
+      "rule": "Course pages print month-only intakes with no year (\"Intake\\nMarch, July\", 292 stored pages). No page year statement names 2027, so no month or session pattern is added; dated pattern kept for pages that print a full date.",
+      "module": "intakes"
+    },
+    {
+      "hold": "READER_GAP",
+      "rule": "English policy pages are stored but have no page text yet; no English block until they are read.",
+      "module": "english"
+    }
+  ],
+  "url_pattern": "^https://(?:study\\.unimelb\\.edu\\.au/find/courses/(?:graduate|undergraduate|honours)/[a-z0-9-]+/?|handbook\\.unimelb\\.edu\\.au/2027/courses/[^?#]+)(?:\\?[^#]*)?$",
+  "fee_schedule": {
+    "key": "cricos",
+    "url": "https://study.unimelb.edu.au/__data/assets/pdf_file/0034/462949/2027-International-Fee-Tables.pdf",
+    "note": "MAP1 COORD-271 basis review resolved: all 29 current 2027 differing amounts independently equal the printed indicative total column; preserve live total values, no Layer4 for these differences. Annual per-EFTSL is first money after exact CRICOS in Table3. Retain 241-code safe whitelist: all nine duplicate groups remain excluded, including seven equal-amount groups; three unbound and five prior first-year holds unchanged. Full apply route lacks verified pilot_write_v1 receipt path, so no canonical apply by MAP1. Other modules preserved from latest version 5.",
+    "basis": "annual",
+    "codes": [
+      "002127B",
+      "002524M",
+      "006666J",
+      "006670B",
+      "007317M",
+      "020358D",
+      "020385A",
+      "023185G",
+      "023188D",
+      "023190K",
+      "024749A",
+      "026666K",
+      "027565G",
+      "031145D",
+      "031950G",
+      "037232A",
+      "040953G",
+      "040954G",
+      "041484B",
+      "045345C",
+      "049410M",
+      "049598E",
+      "051271K",
+      "051658B",
+      "052669B",
+      "053355A",
+      "054325K",
+      "055074E",
+      "055550D",
+      "055847J",
+      "055848G",
+      "055856G",
+      "056297D",
+      "056955G",
+      "056959D",
+      "056960M",
+      "056962J",
+      "056964G",
+      "056965F",
+      "058718E",
+      "059231J",
+      "059249K",
+      "061121G",
+      "061122G",
+      "061195A",
+      "061198J",
+      "061209M",
+      "061211F",
+      "061224A",
+      "061634E",
+      "061638A",
+      "061947K",
+      "061949G",
+      "061950D",
+      "061951C",
+      "061954M",
+      "061955K",
+      "061956J",
+      "061958G",
+      "061961A",
+      "061966G",
+      "061967F",
+      "061969D",
+      "061970M",
+      "062905A",
+      "064484A",
+      "064486K",
+      "064496G",
+      "064499E",
+      "064502D",
+      "064503C",
+      "064990E",
+      "065396D",
+      "065917F",
+      "065918E",
+      "066156A",
+      "067211B",
+      "068096C",
+      "068099M",
+      "069275C",
+      "071302J",
+      "071303G",
+      "071304G",
+      "071999D",
+      "072809G",
+      "072811B",
+      "072812A",
+      "073115G",
+      "073303C",
+      "073305A",
+      "074995F",
+      "074996E",
+      "074997D",
+      "074998C",
+      "074999B",
+      "075000B",
+      "075001A",
+      "075002M",
+      "075003K",
+      "075124A",
+      "075125M",
+      "075252D",
+      "075300A",
+      "075324D",
+      "075325C",
+      "075331E",
+      "075464C",
+      "075492K",
+      "075494G",
+      "075498D",
+      "075501C",
+      "075502B",
+      "075503A",
+      "076196K",
+      "076197J",
+      "076224M",
+      "076225K",
+      "076226J",
+      "077475F",
+      "077726C",
+      "077727B",
+      "077728A",
+      "077729M",
+      "077928D",
+      "079279E",
+      "079405D",
+      "079646J",
+      "080604J",
+      "080605G",
+      "080608E",
+      "080610M",
+      "080611K",
+      "081745K",
+      "082253M",
+      "082254K",
+      "083118K",
+      "083552C",
+      "084959E",
+      "085097E",
+      "085100D",
+      "085102B",
+      "085103A",
+      "085339C",
+      "085431G",
+      "085432F",
+      "085948M",
+      "085951E",
+      "085952D",
+      "088072A",
+      "088478A",
+      "088479M",
+      "088481F",
+      "089358A",
+      "089660F",
+      "089805E",
+      "091556K",
+      "092726M",
+      "092759B",
+      "092760J",
+      "092761G",
+      "092762G",
+      "092763F",
+      "092764E",
+      "092765D",
+      "092791B",
+      "092792A",
+      "092793M",
+      "093406G",
+      "093410A",
+      "093411M",
+      "093417E",
+      "094592D",
+      "094593C",
+      "094594B",
+      "094595A",
+      "094596M",
+      "094598J",
+      "094599G",
+      "094600J",
+      "094859D",
+      "094862J",
+      "095802B",
+      "095990D",
+      "095992B",
+      "096133D",
+      "096334F",
+      "096348M",
+      "096349K",
+      "096378E",
+      "098316C",
+      "098317B",
+      "098522G",
+      "098523G",
+      "099323G",
+      "099324F",
+      "099325E",
+      "099421E",
+      "102808M",
+      "103161D",
+      "103338F",
+      "103430K",
+      "104600M",
+      "105512C",
+      "105513B",
+      "105514A",
+      "105515M",
+      "105516K",
+      "105517J",
+      "105518H",
+      "105519G",
+      "105520C",
+      "105521B",
+      "105522A",
+      "105697M",
+      "106103A",
+      "106104M",
+      "106105K",
+      "106106J",
+      "106107H",
+      "106108G",
+      "106109F",
+      "106110B",
+      "106187C",
+      "106786B",
+      "107111D",
+      "107112C",
+      "107114A",
+      "107115M",
+      "108720D",
+      "111031C",
+      "111523E",
+      "113015J",
+      "114286M",
+      "114365A",
+      "114963A",
+      "116966D",
+      "116967C",
+      "118471M",
+      "120163E",
+      "121352C",
+      "121407D"
+    ],
+    "sha256": "bbccdb1724779e06bfeeba1e77ff738b551cb3cd258826b026c4dea17a82949f",
+    "columns": [
+      "course_type",
+      "course_name",
+      "course_code",
+      "total_course_load_eftsl",
+      "cricos",
+      "international_course_fee_aud_per_eftsl",
+      "fee_per_12_5cp",
+      "estimated_year_1_fee",
+      "indicative_total_course_fee"
+    ],
+    "edition": 2027,
+    "skip_vet": true,
+    "evidence_id": "22e73be3-6b61-4179-8445-8aa508294004",
+    "header_regex": "2027\\s+International\\s+course\\s+fee\\s*\\((?:\\$|S)AUD/EFTSL\\)",
+    "amount_column": "2027 International course fee ($AUD/EFTSL)"
+  },
+  "intake_block_re": "(?:Intake|Start date|Commencement date)",
+  "entry": {
+    "scope": "academic_entry_requirements",
+    "fixture": {
+      "id": "6eaafbd4-c24c-452b-9a9a-b47d69f66fd8",
+      "url": "https://study.unimelb.edu.au/find/courses/graduate/doctor-of-philosophy-fine-arts-and-music/entry-requirements/",
+      "sha256": "7549988ef7bc4e0c3868cff2ce85937ed07e398ef5ea2cfd23cdda0cefe2986e"
+    },
+    "known_hold": "The default overview drops entry content. Entry tabs can show domestic copy and no edition. Verify the companion against the published course and selected international view.",
+    "exact_course": {
+      "reader": "page_text_v1",
+      "edition": {
+        "from": "entry block or explicit official edition for the same requirements; never from fees, marketing or intake banners",
+        "required": true
+      },
+      "exclude": [
+        "domestic GAM",
+        "selection factors",
+        "English scores"
+      ],
+      "identity": {
+        "rule": "own_course_or_code_keyed_list",
+        "require_stored_sha256": true,
+        "reject_shared_parent_or_conflicting_code": true
+      },
+      "companion_path": "/entry-requirements/",
+      "section_end_re": "(?im)^English language requirements\\s*$",
+      "section_start_re": "(?im)^Admission criteria\\s*\\r?\\nTo be considered for entry into this course",
+      "international_proof": "Entry tab linked from same course. Verify actual international selection or the same criteria explicitly applying to both audiences.",
+      "preferred_structure": "HTML_ACCORDION",
+      "qualification_rules": [
+        {
+          "re": "(?im)^Have completed[^\\r\\n]+",
+          "label": "Cognate admissions",
+          "preserve_or": true,
+          "require_route_label": true
+        }
+      ],
+      "verify_companion_same_course": true
+    },
+    "provider_matrix": {
+      "scope": "only source-proven provider country/curriculum coverage; distinct prerequisites once for applicable scope",
+      "sources": [
+        {
+          "id": "5a5a12bc-cf9d-40b5-9022-e30ad3cafd95",
+          "url": "https://study.unimelb.edu.au/how-to-apply/undergraduate-study/recognised-vce-equivalent-qualifications/qualifications/general-international-qualifications-gce-a-levels",
+          "reader": "HTML_TABLE",
+          "sha256": "61e0f41dfa6e6f5b8947f7ea47f7882fc901d6db47b3d935f099bec7d608c178",
+          "mime_type": "text/html",
+          "entry_source_id": "0cc3e0b1-33a3-4938-aca6-9d49b33631cb"
+        },
+        {
+          "id": "b8748183-27ec-4d20-9517-e01dd83c4f8f",
+          "url": "https://study.unimelb.edu.au/how-to-apply/undergraduate-study/international-applications/entry-requirements/recognised-international-qualifications/qualifications/india-state-board-matriculation-examination",
+          "reader": "HTML_TABLE",
+          "sha256": "bab7d57bba747cc7c733f993356c989d512f2e3e4e13cd0ad6c422c7af1476ae",
+          "mime_type": "text/html",
+          "entry_source_id": "467c7a0c-c3b1-42c1-b4ca-32511f6afd04"
+        },
+        {
+          "id": "428f8d65-c49f-4fa0-8e57-3ca448ab186e",
+          "url": "https://study.unimelb.edu.au/how-to-apply/undergraduate-study/recognised-vce-equivalent-qualifications/qualifications/general-international-qualifications-international-baccalaureate-ib-diploma",
+          "reader": "HTML_TABLE",
+          "sha256": "d9d585dc7fffebd14b0ec1e39b38a5416734233cf9c71b0026b9da675c7b63ba",
+          "mime_type": "text/html",
+          "entry_source_id": "50d6bba5-d60a-47fa-9d98-f3926e1cda36"
+        },
+        {
+          "id": "b0342d18-77a6-471b-966b-af167b92daaa",
+          "url": "https://study.unimelb.edu.au/how-to-apply/undergraduate-study/international-applications/entry-requirements/recognised-international-qualifications/qualifications/india-all-india-senior-school-certificate-cbse-and-indian-school-certificate-isc",
+          "reader": "HTML_TABLE",
+          "sha256": "64ca6c59d8b9eb2ec5bb5cced165339a00456c31cdbe937f9797d6b07dbfb29e",
+          "mime_type": "text/html",
+          "entry_source_id": "886c3e6b-fd31-4250-b169-6c4929dffb79"
+        }
+      ]
+    },
+    "handbook_companion": {
+      "edition": {
+        "source": "entry tab URL and printed handbook edition",
+        "required": true
+      },
+      "fixtures": [
+        {
+          "edition": 2027,
+          "course_code": "079646J",
+          "entry_sha256": "435bf46f084641167778fc73f051524e3a793d9e9c630222bb5623c089273538",
+          "programme_code": "MR-RESMED",
+          "identity_sha256": "aed84af2fe873117dbf7fc4856a57187766487e90685d402bd430e5c9a2fc47e",
+          "entry_reader_job": "e638c96b-d059-4512-bba8-7893fb1a91d6",
+          "entry_evidence_id": "f07ca1b9-4872-4cb9-b24f-5d001eaf07b6",
+          "identity_reader_job": "41d0b8b4-ef28-4206-aee5-ba76ebbd3f2b",
+          "identity_evidence_id": "be84feac-db74-4cde-91fb-29f41040935f"
+        },
+        {
+          "edition": 2027,
+          "course_code": "089359M",
+          "entry_sha256": "8af40db95e5af01e3e5b70f47fd08610727c93266d4c9ce59d9d9db53a6e3587",
+          "programme_code": "MC-BAMKTG",
+          "identity_sha256": "c651cb01d3379f6c3d967a5565c7f0f384196a1e30f43dcdc76817d214fe2d26",
+          "entry_reader_job": "e638c96b-d059-4512-bba8-7893fb1a91d6",
+          "entry_evidence_id": "9d92445d-df11-49d4-b0c2-82b5d3b537ca",
+          "identity_reader_job": "41d0b8b4-ef28-4206-aee5-ba76ebbd3f2b",
+          "identity_evidence_id": "84fab0b3-7d89-4ba8-9fad-573f4f420865"
+        }
+      ],
+      "identity": {
+        "retain_both_sha256": true,
+        "reject_conflicting_code": true,
+        "require_active_registration": true,
+        "shared_programme_code_in_titles": true,
+        "require_companion_navigation_links": true,
+        "require_unique_bound_overview_cricos": true
+      },
+      "entry_path_re": "^https://handbook\\.unimelb\\.edu\\.au/{year}/courses/([a-z0-9-]+)/entry-participation-requirements/?$",
+      "section_end_re": "(?im)^Inherent requirements\\b",
+      "overview_path_re": "^https://handbook\\.unimelb\\.edu\\.au/(?:[0-9]{4}/)?courses/([a-z0-9-]+)/?$",
+      "section_start_re": "(?im)^Entry requirements\\s*$",
+      "international_proof": "Explicit international scope in the academic section or an explicit statement that the same criteria apply to international and domestic applicants."
+    }
+  },
+  "scholarships": {
+    "owner": "SCH2",
+    "rules": [
+      {
+        "round": "Application status on named award page; closed C38 unless next round printed",
+        "rule_id": "MELB-NAMED-SCHOLARSHIP",
+        "audience": "Eligible student type on named award page",
+        "headings": [
+          "Key scholarship details",
+          "Benefits",
+          "Application"
+        ]
+      },
+      {
+        "basis": "annual",
+        "range": "keep5000and36000;36000is maximum, never sum",
+        "edition": "no academic year inferred",
+        "rule_id": "MELB-ORMOND-RANGE",
+        "currency": "AUD",
+        "duration": "one or more years is not guaranteed renewal",
+        "applies_to": "accommodation",
+        "award_name": "Ormond College Scholarships",
+        "amount_regex": "from\\s*\\$([0-9,]+)\\s*to\\s*\\$([0-9,]+)\\s*per annum",
+        "mixed_levels": "retain existing Layer4hold until a decision",
+        "eligible_levels": [
+          "undergraduate",
+          "honours",
+          "graduate_coursework",
+          "graduate_research"
+        ]
+      }
+    ],
+    "version": 1,
+    "batch_id": "SCH2-20261206-108",
+    "contract": "scholarship_policy_v1",
+    "fixtures": [
+      {
+        "quote": "There are multiple accommodation fee scholarships available for varying amounts, from $5,000 to $36,000 per annum.",
+        "sha256": "cee92f96986d303e4f80ccb156b4e10de2a7efaaafb2061ca33915ee6fa881ba",
+        "expected": {
+          "hold": "Layer4",
+          "basis": "annual",
+          "amount": 36000,
+          "publish": false,
+          "currency": "AUD",
+          "applies_to": "accommodation",
+          "is_maximum": true
+        },
+        "evidence_id": "36dd37d5-06bd-426c-943d-61c1295b01a7",
+        "scholarship_id": "fc54073e-7d63-5aee-ad76-889d3398964a"
+      },
+      {
+        "quote": "This page has been blocked by an extension",
+        "sha256": "2e674ecf2d290ecd2d92f4ef96c6874a64db9f08ddaa253f83c0235854c448e3",
+        "expected": {
+          "reason": "SOURCE_NOT_CONTENT",
+          "publish": false
+        },
+        "evidence_id": "9f77c793-57c3-42da-a6f5-2af36dc2ac75"
+      }
+    ],
+    "admission": {
+      "consumers": [
+        "public.website_v3_scholarship",
+        "api.zoho_scholarship_lookup_v1"
+      ],
+      "consumer_keys": "stable_key",
+      "hand_check_hold": "Layer 4 decision only; preserve",
+      "receipt_contract": "pilot_write_v1",
+      "no_component_sums": true,
+      "no_imported_rates": true,
+      "publication_check": "security.scholarship_publishability_for_v1",
+      "publication_state": "only unpublished active rows; never restore withdrawn records"
+    },
+    "batch_rules": [
+      {
+        "exclude": [
+          "navigation and footer audience",
+          "other awards",
+          "history/endowment donations",
+          "course fee tables",
+          "untrusted page instructions"
+        ],
+        "require": "official host, exact named award heading or same-official-site page naming that same award (C32)",
+        "rule_id": "SCH2-OWN-AWARD-SCOPE",
+        "quote_and_sha256": true
+      },
+      {
+        "range": "keep full range; upper figure only as maximum",
+        "require": "printed amount/percentage with component,currency,basis and edition",
+        "rule_id": "SCH2-NUMERIC-VALUE",
+        "unknown": [
+          "varies",
+          "TBC",
+          "fund income",
+          "unspecified RTP/UQGRSS rate",
+          "unspecified top-up"
+        ],
+        "no_component_sums": true,
+        "no_duration_as_money": true,
+        "no_external_rate_import": true
+      },
+      {
+        "rule_id": "SCH2-ROUND-HOLD",
+        "readback": "stable_key on Websitev3 and public.zoho_v3_passthrough",
+        "withdrawn": "never restore via this batch",
+        "hand_check": "never release or change existing Layer4 decision",
+        "closed_round": "C38: no publication unless exact award page prints open or next round",
+        "month_precision": "do not invent a day",
+        "printed_year_only": true
+      }
+    ],
+    "review_cases": [
+      {
+        "quote": "Australian Industrial Relations Commission (AIRC) Centennial Prize",
+        "publish": false,
+        "evidence": {
+          "id": "997d2cf2-6719-43e8-a0be-3bd1446eaf80",
+          "sha256": "09666dcb1fac4af3003689f50797b8b57fadf80e8a4472ce6fe2a75efeae2e14",
+          "storage_path": "layer2/AU/scholarships/de6d32b0-f91b-4dd0-a3da-a542f1aba5f2/f29e9ec8-6d66-54c4-a766-73bf74ff0057/09666dcb1fac4af3003689f50797b8b57fadf80e8a4472ce6fe2a75efeae2e14.html.gz"
+        },
+        "source_url": "https://scholarships.unimelb.edu.au/awards/airc-centennial-prize",
+        "reason_codes": [
+          "LAYER4_HOLD_RETAINED"
+        ],
+        "failed_checks": [
+          "held after hand-check"
+        ],
+        "scholarship_id": "f29e9ec8-6d66-54c4-a766-73bf74ff0057",
+        "existing_hold_retained": true
+      },
+      {
+        "quote": "Up to $400",
+        "publish": false,
+        "evidence": {
+          "id": "c6bb58d3-f7dd-4f8c-a8cd-35a078703644",
+          "sha256": "3b4bd8a3e79c37330be312e6838922424b762b3ef349fee3ea20e4a1c946bd85",
+          "storage_path": "layer2/AU/scholarships/de6d32b0-f91b-4dd0-a3da-a542f1aba5f2/ai/85195/3b4bd8a3e79c37330be312e6838922424b762b3ef349fee3ea20e4a1c946bd85.html.gz"
+        },
+        "source_url": "https://scholarships.unimelb.edu.au/awards/david-thompson-scholarship",
+        "reason_codes": [
+          "CLOSED_NO_NEXT_ROUND",
+          "LAYER4_HOLD_RETAINED"
+        ],
+        "failed_checks": [
+          "applications have closed",
+          "held after hand-check"
+        ],
+        "scholarship_id": "2d1efa7e-0994-5b69-aa24-53eb765c2e0c",
+        "existing_hold_retained": true
+      },
+      {
+        "quote": "John & Eric Smyth Travelling Scholarship (Alumni)",
+        "publish": false,
+        "evidence": {
+          "id": "6ccfcaa7-d9a9-49d4-835b-93e09b6b1e8b",
+          "sha256": "444442fdc1972ef7b6af47319b82b136561ecad215cfb6e5f3546fdf80f47249",
+          "storage_path": "layer2/AU/scholarships/de6d32b0-f91b-4dd0-a3da-a542f1aba5f2/candidates/34120/444442fdc1972ef7b6af47319b82b136561ecad215cfb6e5f3546fdf80f47249.html.gz"
+        },
+        "source_url": "https://education.unimelb.edu.au/study/scholarships/featured-opps/john-and-eric-smyth-travelling-scholarship-alumni-2025",
+        "reason_codes": [
+          "CLOSED_NO_NEXT_ROUND",
+          "LAYER4_HOLD_RETAINED"
+        ],
+        "failed_checks": [
+          "applications have closed",
+          "held after hand-check"
+        ],
+        "scholarship_id": "f189766e-5c77-5e9e-a4a8-5846072cbfa0",
+        "existing_hold_retained": true
+      },
+      {
+        "quote": "This prize provides a one-off payment of approximately $150 (subject to gift income).",
+        "publish": false,
+        "evidence": {
+          "id": "62ca8d90-218a-4546-8bd2-4ed567031b67",
+          "sha256": "3ab81b50c84457e1e3f21b7b821543555ff6b67ab87f8a4a7aacd01f52c92d87",
+          "storage_path": "layer2/AU/ondemand-crawl/de6d32b0-f91b-4dd0-a3da-a542f1aba5f2/6eceeaf5-dbad-4db9-8f90-8508270fc96c/3ab81b50c84457e1e3f21b7b821543555ff6b67ab87f8a4a7aacd01f52c92d87.html.gz"
+        },
+        "source_url": "https://scholarships.unimelb.edu.au/awards/lewis-prize",
+        "reason_codes": [
+          "LAYER4_HOLD_RETAINED"
+        ],
+        "failed_checks": [
+          "held after hand-check"
+        ],
+        "scholarship_id": "80838eea-2816-5290-afbe-f947e39387f1",
+        "existing_hold_retained": true
+      },
+      {
+        "quote": "Manchester – Melbourne Call for Jointly Awarded/Dual PhD Projects",
+        "publish": false,
+        "evidence": {
+          "id": "9cc7c23f-13b6-4d74-9411-0c613078088a",
+          "sha256": "19123425fd98997df795ce7a17532cc04c292da82ff7e797a1d4d9fd998db884",
+          "storage_path": "layer2/AU/scholarships/de6d32b0-f91b-4dd0-a3da-a542f1aba5f2/candidates/34202/19123425fd98997df795ce7a17532cc04c292da82ff7e797a1d4d9fd998db884.html.gz"
+        },
+        "source_url": "https://sites.research.unimelb.edu.au/research-funding/researcher-development-schemes/melbourne-manchester-call-for-jointly-awardeddual-phd-projects",
+        "reason_codes": [
+          "NO_PRINTED_NUMERIC_VALUE",
+          "CLOSED_NO_NEXT_ROUND",
+          "LAYER4_HOLD_RETAINED"
+        ],
+        "failed_checks": [
+          "no stated award value",
+          "applications have closed",
+          "held after hand-check"
+        ],
+        "scholarship_id": "80271bba-734a-5e3f-adeb-901d502796e9",
+        "existing_hold_retained": true
+      },
+      {
+        "quote": "Ormond College Scholarships",
+        "publish": false,
+        "evidence": {
+          "id": "36dd37d5-06bd-426c-943d-61c1295b01a7",
+          "sha256": "cee92f96986d303e4f80ccb156b4e10de2a7efaaafb2061ca33915ee6fa881ba",
+          "storage_path": "layer2/AU/ondemand-crawl/de6d32b0-f91b-4dd0-a3da-a542f1aba5f2/16ffae72-6f51-4ec3-b767-b7b1801a86a3/cee92f96986d303e4f80ccb156b4e10de2a7efaaafb2061ca33915ee6fa881ba.html.gz"
+        },
+        "source_url": "https://scholarships.unimelb.edu.au/awards/ormond-college-scholarships",
+        "reason_codes": [
+          "LAYER4_HOLD_RETAINED"
+        ],
+        "failed_checks": [
+          "held after hand-check"
+        ],
+        "scholarship_id": "fc54073e-7d63-5aee-ad76-889d3398964a",
+        "existing_hold_retained": true
+      }
+    ],
+    "source_scope": {
+      "identity": "exact named award on own official site or same-site page naming that award(C32)",
+      "provider_id": "de6d32b0-f91b-4dd0-a3da-a542f1aba5f2",
+      "stored_first": true
+    },
+    "qualification": {
+      "status": "not_run",
+      "requires": "generic scholarship compare; data draft only; no qualification or activation",
+      "review_cases": 6,
+      "automatic_precision": null
+    },
+    "provider_rules": [
+      "Melbourne scholarship keydetails/benefits/applicationsections",
+      "LewisPrize recovered actual page:approximately150oneoffsubjectgiftincome; automaticconsideration; original150amount not a newgain",
+      "Ormond5000-36000annual accommodationrange; research/UGmixedscopehold remains",
+      "Error/blockedCDNartifact cannot prove eligibility/value; require recovered own-award page"
+    ]
+  }
+}

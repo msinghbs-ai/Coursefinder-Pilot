@@ -1,0 +1,59 @@
+{
+  "author": "S2-Adapters",
+  "calendar": {
+    "pdfs": [
+      "https://www.nida.edu.au/wp-content/uploads/2027-NIDA-Student-Calendar_BFA_final.pdf",
+      "https://www.nida.edu.au/wp-content/uploads/2027-NIDA-Student-Calendar_MFA_final.pdf"
+    ],
+    "year": 2027,
+    "quotes": {
+      "Term 1": "1 Feb – 18 Jun (BFA); 1 Feb – 25 Jun (MFA)",
+      "Term 2": "19 Jul – 19 Nov (BFA); 19 Jul – 3 Dec (MFA)"
+    },
+    "sha256": "9706269c238c2a5652e545d58cd36d28bfe6e2e4f2fce99f39e3e4014cafcf48",
+    "source": "https://www.nida.edu.au/study/students/student-calendars/",
+    "pending": "Dates read from the live page on 7 Dec; the stored copy (ca9da6a0) has no page text yet, so the quotes are unproven until it is read. BFA and MFA share the term starts.",
+    "periods": {
+      "Term 1": "2027-02-01",
+      "Term 2": "2027-07-19"
+    },
+    "evidence_id": "ca9da6a0-72d0-45fd-824f-c66323823231",
+    "default_intakes": true
+  },
+  "identity": {
+    "note": "Header \"CRICOS: 083696J\"; the provider code 00756M (\"CRICOS CODE: 00756M\") is excluded by the six-digit pattern.",
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "CRICOS:\\s*([0-9]{6}[A-Z])\\b"
+  },
+  "discovery": {
+    "note": "Vocational diplomas (/study/vocational-studies/) are VET.",
+    "method": "map",
+    "include_paths": [
+      "/study/undergraduate/",
+      "/study/postgraduate/"
+    ]
+  },
+  "page_view": {
+    "type": "not_found"
+  },
+  "exceptions": [
+    {
+      "hold": "PATTERN_UNPROVEN_NO_PAGE_TEXT",
+      "rule": "132 NIDA addresses stored (93 by the current crawl), none with page text.",
+      "module": "all"
+    },
+    {
+      "hold": "INTERNATIONAL_VIEW_UNPROVED",
+      "rule": "\"Fees 2027 $18,960 / year AUD (domestic)\" only; no international fee on the page.",
+      "module": "fees"
+    },
+    {
+      "hold": "RULE_B_APPROVED_CALENDAR_REQUIRED",
+      "rule": "\"Semester Dates 2027 / Semester 1: 1 February – 18 June\" are teaching dates, not labelled as course starts; 2027 applications closed.",
+      "module": "intakes"
+    }
+  ],
+  "url_pattern": "^https://www\\.nida\\.edu\\.au/study/(?:undergraduate|postgraduate)/(?!nested-content/)[a-z0-9-]+/?$"
+}

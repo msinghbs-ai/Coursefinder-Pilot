@@ -1,0 +1,102 @@
+{
+  "fee": {
+    "note": "C85: coursework fees are not published per course (typed hold \"fee not published per course\"); research degrees take the award-type annual rate",
+    "period": "year"
+  },
+  "author": "S2-Adapters",
+  "english": {
+    "note": "TOEFL on new 1-6 scale from Jan 2026; not written",
+    "rules": [
+      {
+        "level": "RESEARCH",
+        "match": {
+          "exclude": "coursework+thesis and professional doctorates",
+          "study_levels": [
+            "doctorate",
+            "masters_research"
+          ]
+        },
+        "rule_id": "UNDA-RESEARCH",
+        "precedence": 4
+      }
+    ],
+    "levels": {
+      "PGCW": {
+        "PTE": {
+          "overall": 58,
+          "min_each": 50
+        },
+        "note": "higher requirements may apply to selected programs",
+        "IELTS": {
+          "overall": 6.5,
+          "min_each": 6.0
+        }
+      },
+      "RESEARCH": {
+        "PTE": {
+          "bands": {
+            "L": 58,
+            "R": 58,
+            "S": 58,
+            "W": 68
+          },
+          "overall": 68
+        },
+        "IELTS": {
+          "bands": {
+            "L": 6.5,
+            "R": 6.5,
+            "S": 6.5,
+            "W": 7.0
+          },
+          "overall": 7.0
+        }
+      }
+    },
+    "contract": "english_policy_v1",
+    "evidence": [
+      {
+        "id": "6cce3bdb-3aa6-437e-bf43-1e0e723dcdb8"
+      }
+    ],
+    "year_check": "page captured 4 Oct 2026",
+    "provider_id": "dce54a01-39c1-4bdf-877d-b67da3afc81e"
+  },
+  "identity": {
+    "note": "Program pages print \"Program code\\n6003\\nCRICOS code\\n075781A\" in the key-facts panel; a newer layout (\"Codes Program code: 3589\") prints no CRICOS and is not an identity source.",
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "CRICOS code\\s+([0-9]{6}[A-Z])\\b"
+  },
+  "discovery": {
+    "note": "v4 mapped only three postgraduate school folders (business, health sciences, nursing) while url_pattern covers every school and level; now all of /programs/.",
+    "method": "map",
+    "include_paths": [
+      "/programs/"
+    ]
+  },
+  "page_view": {
+    "note": "english module reads policy pages; base block placeholder set by S2-English (C80), FI replaces",
+    "type": "none"
+  },
+  "exceptions": {
+    "intakes": "Key facts print \"Commencement Semester 1; Semester 2\" with no year (TARGET_YEAR_UNPROVED); no calendar block yet.",
+    "coursework_fee": "typed hold: fee not published per course (C85)"
+  },
+  "url_pattern": "^https://(www\\.)?notredame\\.edu\\.au/programs/(arts-and-sciences|school-of-[a-z-]+)/(undergraduate|postgraduate)/[a-z0-9-]+/?([?#].*)?$",
+  "fee_schedule": {
+    "key": "award_type",
+    "url": "https://www.notredame.edu.au/__data/assets/pdf_file/0029/460595/2027-Indicative-Annual-International-Fees.pdf",
+    "rows": {
+      "Masters by Research": 44600,
+      "Doctorate & Doctor of Philosophy (PhD)": 50200
+    },
+    "match": "award exactly the label: \"Master of <field> (Research)\" and \"Doctor of Philosophy (...)\"; Master of Philosophy, professional doctorates and Doctor of Physiotherapy Research wait for a ruling",
+    "edition": 2027,
+    "skip_vet": true,
+    "coursework": "discipline-area rates (undergraduate/postgraduate) are not course fees: the PDF says fees vary with the mix of courses (C85)",
+    "year_basis": "\"2027 INDICATIVE INTERNATIONAL STUDENT FEES\"; \"2027 ANNUAL TUITION FEES\"",
+    "evidence_id": "9eee39f7-d0c3-481b-924a-ac2a8a42ac7b"
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "author": "S2-Adapters",
+  "sources": [
+    {
+      "url": "https://www.avondale.edu.au/study/fees/",
+      "note": "Discipline-band rates, not course-keyed.",
+      "class": "fee_schedule",
+      "fee_year": 2027,
+      "evidence_id": "015d571f-9bde-4ef6-8f6b-c767668dd384"
+    },
+    {
+      "url": "https://www.avondale.edu.au/wp-content/uploads/2026/10/2027-HE-Academic-Calendar-v3-Sept-2026.pdf",
+      "note": "Stored, no page text yet.",
+      "class": "academic_calendar",
+      "fee_year": 2027
+    },
+    {
+      "url": "https://www.avondale.edu.au/wp-content/uploads/2026/10/2027-HDR-Academic-Calendar-v2-May-2026.pdf",
+      "class": "academic_calendar",
+      "scope": "HDR",
+      "fee_year": 2027
+    }
+  ],
+  "calendar": {
+    "note": "Nursing levels 3 & 5 start February 16, 2027 (same page); not a general international start, so not used.",
+    "year": 2027,
+    "scope": {
+      "levels": [
+        "undergraduate",
+        "postgraduate coursework"
+      ],
+      "offerings": [
+        "standard Semester 1 start"
+      ]
+    },
+    "quotes": {
+      "Semester 1": "All other classes start: February 23, 2027",
+      "Semester 2": "Units & classes commence (S2, N2, N4 & YR-M) 3 August"
+    },
+    "sha256": "992a7844b5a4890db7c857ea960bbf3843b165bf7c447a6659ae547e2c6e16ed",
+    "source": "https://www.avondale.edu.au/calendars/ (Key Dates, Commencement of classes)",
+    "pending": "Semester 2 read from the live 2027 HE Academic Calendar v3 on 7 Dec. The PDF is a grid, so the date must be checked on the stored copy (evidence cde22fb1, no page text yet) before use. Intensives (INT-1 4 Jan, INT-2 31 May, INT-3 8 Nov) are not general starts and are not used.",
+    "periods": {
+      "Semester 1": "2027-02-23",
+      "Semester 2": "2027-08-03"
+    },
+    "evidence": {
+      "Semester 1": {
+        "id": "840d6a09-40c0-43d2-ae07-3fcf02feb9e5",
+        "sha256": "992a7844b5a4890db7c857ea960bbf3843b165bf7c447a6659ae547e2c6e16ed"
+      },
+      "Semester 2": {
+        "id": "cde22fb1-a420-471b-befd-eb5e444e7e5c",
+        "url": "https://www.avondale.edu.au/wp-content/uploads/2026/10/2027-HE-Academic-Calendar-v3-Sept-2026.pdf",
+        "sha256": "26d9bf12e5c8d6d6bc103bd46c0fc581eaffedbecb83146ebbc6cba161b14fb7"
+      }
+    },
+    "evidence_id": "840d6a09-40c0-43d2-ae07-3fcf02feb9e5",
+    "default_intakes": true
+  },
+  "identity": {
+    "note": "Own printed course CRICOS; no provider footer or affiliated-college inference",
+    "rule": "cricos_on_page"
+  },
+  "patterns": {},
+  "discovery": {
+    "method": "catalogue",
+    "include_paths": [
+      "/course/"
+    ]
+  },
+  "fee_bands": [
+    {
+      "band": "Education, Nursing, Science/Maths & Business",
+      "match": {
+        "titles_re": "(Education|Teaching|Nursing|Science|Business)",
+        "exclude_titles_re": "(Certificate IV|Diploma of Outdoor|General English|University Preparation|Doctor of Philosophy|Master of Philosophy)"
+      },
+      "quote": "Per Semester - 4 units (24 credit points)\\n$20,244",
+      "amount": 20244,
+      "period": "semester",
+      "sha256": "185520875bdf11666d26e3e9b459d9cbc7f8230b8fc90fca0a2feaee7f36c7ea",
+      "evidence_id": "015d571f-9bde-4ef6-8f6b-c767668dd384",
+      "periods_per_year": 2
+    },
+    {
+      "band": "Theology, Arts (non-Music)",
+      "match": {
+        "titles_re": "(Theolog|Ministry|Arts)",
+        "exclude_titles_re": "(Music|Doctor of Philosophy|Master of Philosophy)"
+      },
+      "quote": "Per Semester - 4 units (24 credit points)\\n$21,616",
+      "amount": 21616,
+      "period": "semester",
+      "sha256": "185520875bdf11666d26e3e9b459d9cbc7f8230b8fc90fca0a2feaee7f36c7ea",
+      "evidence_id": "015d571f-9bde-4ef6-8f6b-c767668dd384",
+      "periods_per_year": 2
+    },
+    {
+      "band": "Arts (Music)",
+      "held": "PER_UNIT_ONLY",
+      "quote": "Arts (Music)\\nPer Unit Cost*\\n$6,837",
+      "evidence_id": "015d571f-9bde-4ef6-8f6b-c767668dd384"
+    }
+  ],
+  "page_view": {
+    "note": "No inferred international fee view; source-only initial draft, not an extraction pass",
+    "type": "none"
+  },
+  "exceptions": [
+    {
+      "hold": "FEE_BAND_NOT_COURSE_KEYED",
+      "rule": "2027 International Fees are per discipline band: \"Education, Nursing, Science/Maths & Business ... Per Semester - 4 units (24 credit points) $20,244\"; \"Theology, Arts (non-Music) ... $21,616\"; \"Arts (Music) Per Unit Cost* $6,837\" (no semester figure); electives from another field \"may attract a different rate\". A band-to-course rule (like C85) needs a Platform Admin ruling before any course fee is written; C44 would give 2 semesters x the semester figure.",
+      "module": "fees"
+    },
+    {
+      "hold": "PATTERN_UNPROVEN_NO_PAGE_TEXT",
+      "rule": "18 stored /course/ pages, none with page text; /courses/vet/ pages are VET.",
+      "module": "all"
+    }
+  ],
+  "url_pattern": "^https://(?:www[.])?avondale[.]edu[.]au/course/[a-z0-9-]+/?$",
+  "source_review": {
+    "status": "held",
+    "reasons": "SOURCE_FEE_NOT_COURSE_KEYED; ELECTIVE_RATE_VARIES; COURSE_ENTRY_YEAR_APPLICABILITY_UNPROVED",
+    "evidence": [
+      {
+        "id": "015d571f-9bde-4ef6-8f6b-c767668dd384",
+        "url": "https://www.avondale.edu.au/study/fees/",
+        "sha256": "185520875bdf11666d26e3e9b459d9cbc7f8230b8fc90fca0a2feaee7f36c7ea",
+        "captured_at": "2026-12-06T03:30:37.337276+00:00",
+        "storage_path": "layer2/AU/ondemand-crawl/fd815678-46ec-49f1-bcc4-ac9b5880d76c/13361767-7e5b-4305-9b89-8fd9d9121669/185520875bdf11666d26e3e9b459d9cbc7f8230b8fc90fca0a2feaee7f36c7ea.html.gz"
+      },
+      {
+        "id": "840d6a09-40c0-43d2-ae07-3fcf02feb9e5",
+        "url": "https://www.avondale.edu.au/calendars/",
+        "sha256": "992a7844b5a4890db7c857ea960bbf3843b165bf7c447a6659ae547e2c6e16ed",
+        "captured_at": "2026-12-06T03:40:32.035057+00:00",
+        "storage_path": "layer2/AU/ondemand-crawl/fd815678-46ec-49f1-bcc4-ac9b5880d76c/712f2f0d-471e-4621-bebb-2f72cade11b4/992a7844b5a4890db7c857ea960bbf3843b165bf7c447a6659ae547e2c6e16ed.html.gz"
+      }
+    ],
+    "admission_claim": "none",
+    "fee_pattern_status": "No safe actual international course-fee pattern demonstrated",
+    "intake_pattern_status": "No safe course-applicable2027dated pattern demonstrated"
+  },
+  "fee_bands_note": "D81: one band match gives fee = amount x 2; none or several (e.g. Bachelor of Arts/Bachelor of Teaching matches both) is held. The year comes from the heading \"2027 International Fees\" on the same page. HDR, VET, English and enabling awards are excluded."
+}

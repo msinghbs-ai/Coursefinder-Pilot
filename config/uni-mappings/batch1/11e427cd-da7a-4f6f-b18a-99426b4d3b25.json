@@ -1,0 +1,32 @@
+{
+  "author": "S2-Adapters",
+  "identity": {
+    "note": "Course pages print \"CRICOS 063703C\" under Fee-related Information (12 of 12 stored course pages with text).",
+    "rule": "cricos_on_page"
+  },
+  "patterns": {
+    "cricos": "CRICOS ([0-9]{6}[A-Z])\\b"
+  },
+  "discovery": {
+    "method": "map",
+    "include_paths": [
+      "/courses/"
+    ]
+  },
+  "page_view": {
+    "type": "none"
+  },
+  "exceptions": [
+    {
+      "hold": "FEE_SET_BY_TEACHING_COLLEGE",
+      "rule": "Pages print no amount (0 of 12): \"an application for enrolment must be made to the Registrar of the teaching institution... including fees\". Fees live with each member college; a source row per college is needed.",
+      "module": "fees"
+    },
+    {
+      "hold": "NO_INTAKE_ON_PAGE",
+      "rule": "\"Commencing Study\" heading with no dates; set by the teaching college.",
+      "module": "intakes"
+    }
+  ],
+  "url_pattern": "^https://(?:www\\.)?aucd\\.edu\\.au/courses/[a-z0-9-]+/?$"
+}
