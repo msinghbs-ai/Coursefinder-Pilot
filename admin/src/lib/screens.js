@@ -41,7 +41,7 @@ export const SCREENS = [
   S('Control plane', 'sources', 'Sources & editions', '/sources', CURATOR, 'contract', ['admin_sources_v1'], 'C7', 'Layer 1 Register', 'Every source the pipeline reads, and its yearly editions.'),
   S('Control plane', 'routes', 'Routes & builds', '/routes', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Reader routes, their builds, golden sets and the build each job is pinned to.'),
   S('Control plane', 'rules', 'Rules', '/rules', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Triage and admission rules, their versions and what each one closed.'),
-  S('Control plane', 'maintenance', 'Maintenance & freshness', '/maintenance', CURATOR, 'planned', [], null, 'Coverage & completeness', 'Freshness clock per field, link and lifecycle checks, rollover.'),
+  S('Control plane', 'maintenance', 'Maintenance & freshness', '/freshness', CURATOR, 'built', ['admin_currency_summary_v1'], 'C16', 'Coverage & completeness', 'Whether each university\'s course links, international fees and intakes are current: open notes by code, the trend since yesterday and the engine step each note has queued.'),
   S('Control plane', 'countries', 'Countries', '/countries', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Country packs: identity, fee basis, calendar, sources, owners and budget.'),
 
   S('Quality', 'evidence', 'Evidence', '/evidence', CURATOR, 'contract', ['admin_evidence_v1'], 'C7', 'Evidence', 'Saved source pages and files, and what they changed.'),

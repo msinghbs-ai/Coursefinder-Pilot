@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.96; reviewed-release=2.17.0; source-commit=aee649e90eb7+local; content-sha256=09aee4f5df93301007c472780b0bb8d77edd056615e290ceb961a2a4af9c8a74 -->
+<!-- sop-export: id=admin-sop; version=2.97; reviewed-release=2.17.0; source-commit=6de907efdef8+local; content-sha256=e185408aa3e65be8e31a66d3a107ef2f93b08a4503578e290307fe5349c6e00c -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.96 (reviewed for platform release v2.17.0)  
+**Version:** 2.97 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -135,6 +135,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 - In Exceptions, choose Record a decision on an undecided item. Select Acknowledge, Mark for escalation or Dismiss, give a reason and save. Dismiss takes the item out of the decision queue. If the result is unclear, use Refresh to check which decision was recorded. In Digest, choose Push or Email and select Save delivery choice.
 - In Playbooks, use Refresh to reload the steps and the weekly review. Open Review switch on or Review switch off when eligible evidence is available. Choose the evidence, give a reason and save. Check the new version shown after the switch. Existing runs keep their version.
 - In the new Admin Layer 4 inbox, start with the late alert and the causes marked Late; they come first. Each cause card shows its waiting, late, due soon and newer counts and the oldest wait. Open Evidence of the oldest to check each example’s proposed and current value, the quote on the page, the stored page, when it was captured and its SHA-256. When the evidence holds for the whole cause, a Pipeline Operator chooses Decide in one batch, picks the decision, gives a reason of at least 8 characters and types the confirmation shown. The batch decides the oldest items one by one with that reason; refresh to decide the next batch. Entry requirement items and university descriptions are still decided one at a time.
+- In the new Admin Maintenance & freshness screen, check whether each university’s course links, international fees and intakes are current. Universities with the most open notes come first. Each row shows the courses checked, the open notes by code (link missing, old-year link, not international view, link broken, fee previous year or missing, intake previous year or missing), the change since yesterday and the engine step each note has queued. A university marked Engine not updating has had no admission for longer than the setting allows. Choose a count to see the courses behind it, each note in the words counsellors see, its queued step and the evidence links; the course page opens on the international view where it is held. Notes close by themselves when a later validator run passes; the screen changes nothing.
 - In Digest, check Hours reported to see how many stored hourly reports contributed to each Sydney day’s totals. The hourly reports are listed underneath.
 - Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
 - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
@@ -159,6 +160,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.97 | 7 Dec 2026 | v2.17.0 | Check Maintenance & freshness in the new Admin: open currency notes by university and code, the trend since yesterday and the queued engine step. |
 | 2.96 | 7 Dec 2026 | v2.17.0 | Work the new Admin Layer 4 inbox by cause: late items first, the evidence of the oldest items, one batch decision per cause. |
 | 2.95 | 7 Dec 2026 | v2.17.0 | Check each priority university in University funnel, including runs refused by reason. |
 | 2.94 | 7 Dec 2026 | v2.17.0 | Read roadblocks by class and distinguish step settings from executor availability. |
