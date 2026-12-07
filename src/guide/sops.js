@@ -45,7 +45,7 @@ const step = (o) => o
 
 export const SOPS = [
   {
-    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.95', audience: 'Platform Admin (role rank 6)',
+    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.96', audience: 'Platform Admin (role rank 6)',
     purpose: 'How the Platform Admin runs StudySearch day to day: the approvals only you can give, the budgets and models you own, and the checks that keep automatic admission trustworthy.',
     owns: ['Admitting university adapters (Layer 2/3 › Universities)', 'Approving central pages: fee schedules, English policies, academic calendars', 'AI models, their order, AI admission and the AI allowances', 'Firecrawl and OpenRouter budgets and service keys', 'Onboarding settings, Retry and Stop', 'Users and roles; new countries; go-live'],
     schedule: [
@@ -127,6 +127,7 @@ export const SOPS = [
       'On Home, Australian course coverage shows how many active courses have each field and how many are missing it, by provider type. Fees and dated intakes follow the reporting year shown. Use Onboarding to see due and held workflow runs, provider stages and register sources by country.',
       'In Exceptions, choose Record a decision on an undecided item. Select Acknowledge, Mark for escalation or Dismiss, give a reason and save. Dismiss takes the item out of the decision queue. If the result is unclear, use Refresh to check which decision was recorded. In Digest, choose Push or Email and select Save delivery choice.',
       'In Playbooks, use Refresh to reload the steps and the weekly review. Open Review switch on or Review switch off when eligible evidence is available. Choose the evidence, give a reason and save. Check the new version shown after the switch. Existing runs keep their version.',
+      'In the new Admin Layer 4 inbox, start with the late alert and the causes marked Late; they come first. Each cause card shows its waiting, late, due soon and newer counts and the oldest wait. Open Evidence of the oldest to check each example’s proposed and current value, the quote on the page, the stored page, when it was captured and its SHA-256. When the evidence holds for the whole cause, a Pipeline Operator chooses Decide in one batch, picks the decision, gives a reason of at least 8 characters and types the confirmation shown. The batch decides the oldest items one by one with that reason; refresh to decide the next batch. Entry requirement items and university descriptions are still decided one at a time.',
       'In Digest, check Hours reported to see how many stored hourly reports contributed to each Sydney day’s totals. The hourly reports are listed underneath.',
       'Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.',
       'English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.',
@@ -144,7 +145,8 @@ export const SOPS = [
       'Scholarships withdrawn by the nightly review: a jump means a rule changed or a site moved its pages.',
     ],
     escalate: ['A job that fails the same way after a fix, a worker refusing work ("invalid key", "nonce"), or data written where it should not be: pause the job, note what you saw, raise it with the platform engineer with the change-control reference (CF-247).'],
-    changes: [{ version: '2.95', date: '7 Dec 2026', release: '2.17.0', change: 'Check each priority university in University funnel, including runs refused by reason.' },
+    changes: [{ version: '2.96', date: '7 Dec 2026', release: '2.17.0', change: 'Work the new Admin Layer 4 inbox by cause: late items first, the evidence of the oldest items, one batch decision per cause.' },
+      { version: '2.95', date: '7 Dec 2026', release: '2.17.0', change: 'Check each priority university in University funnel, including runs refused by reason.' },
       { version: '2.94', date: '7 Dec 2026', release: '2.17.0', change: 'Read roadblocks by class and distinguish step settings from executor availability.' },
       { version: '2.93', date: '7 Dec 2026', release: '2.17.0', change: 'Confirm exception decisions against their recorded details.' },
       { version: '2.92', date: '6 Dec 2026', release: '2.17.0', change: 'Refresh the steps and weekly review together in Playbooks.' },

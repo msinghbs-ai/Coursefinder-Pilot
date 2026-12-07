@@ -36,7 +36,7 @@ export const SCREENS = [
 
   S('Control plane', 'mappings', 'Universities & mappings', '/mappings', PIM_ADMIN_RANK, 'built', ['admin_mapping_overview_v1', 'admin_mapping_modules_v1'], 'C2', 'Layer 2/3 Build & enrich (part)', 'Per university and field: draft, qualified and active mapping versions, with evidence. Activate and Roll back for the Platform Admin.'),
   S('Control plane', 'jobs', 'Jobs, burst & spend', '/jobs', PIM_ADMIN_RANK, 'built', ['admin_jobs_overview_v1'], 'C3', 'Scheduled jobs, Platform health (part)', 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use.'),
-  S('Control plane', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'contract', ['admin_layer4_inbox_summary_v1', 'layer4_review_desk_v1'], 'C4', 'Layer 4 Review', 'Pending items by field, age and owner.'),
+  S('Control plane', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'built', ['admin_layer4_causes_v1'], null, 'Layer 4 Review', 'Every waiting item grouped by cause, with age alerts, the evidence of the oldest items and a batch decision for each cause.'),
   S('Control plane', 'requests', 'Requests inbox', '/requests', PLATFORM_ADMIN_RANK, 'built', ['admin_inbox_v1'], 'C15', '— (new, Platform Admin 4 Dec 13:12)', 'Data gaps reported by Portal and Admin users. Resolve each by an edit or an on-demand job; the reporter is told.'),
   S('Control plane', 'sources', 'Sources & editions', '/sources', CURATOR, 'contract', ['admin_sources_v1'], 'C7', 'Layer 1 Register', 'Every source the pipeline reads, and its yearly editions.'),
   S('Control plane', 'routes', 'Routes & builds', '/routes', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Reader routes, their builds, golden sets and the build each job is pinned to.'),

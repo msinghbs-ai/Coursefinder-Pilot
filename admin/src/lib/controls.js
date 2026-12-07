@@ -1,5 +1,7 @@
 import { PLATFORM_ADMIN_RANK } from './access.js'
 
+const OPERATOR = 4 // fixed: role rule (Pipeline Operator), the minimum of layer4_batch_decide_v1
+
 // Control register (legacy retirement plan §5; D38 rule 3). Every control that changes something is listed here against the formalised
 // job, setting or function it drives (formalisedBy: the decision or released spec that made it formal). No legacy control is built. When that object is marked retiring or retired (pipeline.component_register,
 // read through contract C5 admin_control_state_v1), the control is hidden automatically. The database still checks the role on every call.
@@ -69,6 +71,10 @@ export const CONTROLS = [
   { id: 'brain.playbook.step', screen: 'playbooks', label: 'Review step switch',
     drives: { kind: 'function', name: 'public.admin_brain_playbook_step_switch_v1' }, via: { rpc: 'admin_brain_playbook_step_switch_v1' },
     formalisedBy: 's1697', minRank: PLATFORM_ADMIN_RANK },
+  // Control plane › Layer 4 inbox (s1780, U-4): one governed batch decision per cause, each item decided on its own with the same reason.
+  { id: 'layer4.batch.decide', screen: 'layer4', label: 'Decide in one batch',
+    drives: { kind: 'function', name: 'public.layer4_batch_decide_v1' }, via: { rpc: 'layer4_batch_decide_v1' },
+    formalisedBy: 's1780', minRank: OPERATOR },
 ]
 
 export const controlById = id => CONTROLS.find(c => c.id === id) || null
