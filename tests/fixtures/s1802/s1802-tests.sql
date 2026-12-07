@@ -20,9 +20,9 @@ begin
     (select e.mime_type from pipeline.evidence_artifacts e where e.id = ev) = 'application/pdf'
     and (select e.metadata->>'format' from pipeline.evidence_artifacts e where e.id = ev) = 'original_file', r);
   insert into s1802_t values (4, 'the usual reads are queued for it (pdf_tables and page_text_v1), or a refusal is logged',
-    (select count(distinct j.route) from pipeline.reader_jobs j join pipeline.reader_job_items i on i.job_id = j.id where i.evidence_id = ev and j.route in ('pdf_tables', 'page_text_v1')) = 2
+    (select count(distinct m.route) from pipeline.reader_job_manifests m where m.items @> jsonb_build_array(jsonb_build_object('evidence_id', ev)) and m.route in ('pdf_tables', 'page_text_v1')) = 2
     or exists (select 1 from pipeline.admin_control_events a where a.area = 'ondemand_crawl' and a.action = 'reads_not_queued' and a.target = cid::text),
-    jsonb_build_object('jobs', (select jsonb_agg(distinct j.route) from pipeline.reader_jobs j join pipeline.reader_job_items i on i.job_id = j.id where i.evidence_id = ev),
+    jsonb_build_object('jobs', (select jsonb_agg(distinct m.route) from pipeline.reader_job_manifests m where m.items @> jsonb_build_array(jsonb_build_object('evidence_id', ev))),
                        'refused', (select a.detail from pipeline.admin_control_events a where a.area = 'ondemand_crawl' and a.target = cid::text limit 1)));
   begin perform security.ondemand_page_capture_v2(p, 'https://cdn.csu.edu.au/x.pdf', 's1802 rehearsal', 'claude_session', 'pdf_please', null);
     insert into s1802_t values (6, 'an unknown read is refused', false, '{}'::jsonb);
