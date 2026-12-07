@@ -1,9 +1,9 @@
 // Guards: CF-247 s1814 (COORD-20261208-427 item 13; s1754 the path is never loosened unless a rule says so; s1801 reader rules): a last path segment that is a year is set aside when a course page is bound to its official link only where the provider's reader rule all.path_year_segment is ignored (global exact); SCU is set to ignored, logged; the rest of the path and the query still match exactly.
-// CF-247 s1814. supabase/migrations/20261213246500_cf247_s1814_year_path_segment_binding.sql
+// CF-247 s1814. supabase/migrations/20261213247300_cf247_s1814_year_path_segment_binding.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213246500_cf247_s1814_year_path_segment_binding.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213247300_cf247_s1814_year_path_segment_binding.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: guarded edit, nothing dropped or deleted, register row', () => {
