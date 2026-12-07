@@ -909,7 +909,7 @@ The separate `studysearch-admin` Worker registers these routes in `admin/src/lib
 | Autonomy | Digest | `#/digest` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_digest_v1`, `admin_brain_overview_v1` |
 | Control plane | Universities & mappings | `#/mappings` | PIM Admin | `admin/src/screens/Mappings.jsx` | `admin_mapping_overview_v1`, `admin_mapping_modules_v1` |
 | Control plane | Jobs, burst & spend | `#/jobs` | PIM Admin | `admin/src/screens/Jobs.jsx` | `admin_jobs_overview_v1` |
-| Control plane | Layer 4 inbox | `#/layer4` | Curator | Placeholder | `admin_layer4_inbox_summary_v1`, `layer4_review_desk_v1` |
+| Control plane | Layer 4 inbox | `#/layer4` | Curator | `admin/src/screens/Layer4.jsx` | `admin_layer4_causes_v1` |
 | Control plane | Requests inbox | `#/requests` | Platform Admin | `admin/src/screens/Requests.jsx` | `admin_inbox_v1` |
 | Control plane | Sources & editions | `#/sources` | Curator | Placeholder | `admin_sources_v1` |
 | Control plane | Routes & builds | `#/routes` | PIM Admin | Placeholder | — |

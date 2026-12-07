@@ -214,3 +214,7 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--code-bg); bo
 .tpl-preview { width:100%; min-height:420px; border:1px solid var(--line); border-radius:10px; background:var(--logo-plate) }
 @media (max-width: 900px) { .tpl-layout { grid-template-columns:1fr } .tpl-preview { min-height:320px } }
 .publish-bar.static { position:static; box-shadow:none }
+
+/* Layer 4 inbox by cause (s1780): evidence lists and folds, with phone-size targets */
+ul.plain { list-style:none; padding:0; margin:.5rem 0 0 }
+details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:600 }
