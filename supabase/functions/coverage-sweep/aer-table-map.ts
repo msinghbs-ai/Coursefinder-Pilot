@@ -9,6 +9,10 @@
 //   heading_panels  (s1774, COORD-20261207-399) no table: inside a mapped section ("Undergraduate entry requirements"), one panel per country, its heading
 //                   printed as "<Country> Entry Requirements" (an accordion or dropdown panel), each requirement line under it one row at the section's
 //                   study level: Charles Sturt. A panel heading names a country only through the country index; a line is quoted exactly as printed.
+//   pdf_rows        (s1774, COORD-20261207-399, PDF_TABLE) a PDF whose table pdf.ts proves (ruled-cells-v1, the proven text of pdfTables), one printed row per
+//                   line: the country from the row's section (a country bar above its rows) or a named column; the study level either from a column whose
+//                   value names the level (VU "VU course: Bachelor courses") or one column per level (Federation "Undergraduate Entry"). Each row is quoted as
+//                   the proven line (or the proven form line of one level's cell), so the quote is on the page; the minimum is read from the mapped column.
 // Shared processing is reused unchanged: htmlTableGrid (merged cells carried), the country index and label rules (entry-cells.ts), the cell minimum and
 // qualification readers (entry-cells.ts). Each cell becomes a row in the shape the pinned entry-matrix model returns, quoted as one proven line, so every
 // existing check runs on it unchanged (entry.ts entryMatrixParsed: quote on the page, grade and value in the quote, scale). Nothing is inferred that the
@@ -20,13 +24,14 @@ import { entryCellCountryIndex, entryCellLabel, entryCellMinimum, entryCellQuali
 export const AER_TABLE_MAP_READER = "aer-table-map-v1";
 
 export type AerTableMapping = {
-  reader?: string; shape: "label_by_level" | "band_ladder" | "heading_panels";
+  reader?: string; shape: "label_by_level" | "band_ladder" | "heading_panels" | "pdf_rows";
+  level_header?: string; qualification_header?: string; minimum_header?: string;  // pdf_rows: the level column (its value names the level), qualification and result
   sections?: { heading_contains: string; study_level: string }[];        // heading_panels: each section heading (words it prints) and its study level
   panel_heading?: string;                                                // heading_panels: the words after the country in a panel heading ("Entry Requirements")
   table?: { index?: number; header_contains?: string[]; all?: boolean }; // which table: its position on the page, or words its header row prints; all: every match
   label_column?: number;                                                 // label_by_level: the column that names the country, board or qualification
   levels?: { header_contains: string; study_level: string }[];           // label_by_level: which columns, and the study level each one is
-  country?: { from: "url_slug" | "fixed"; code?: string };               // band_ladder: the country the page is about
+  country?: { from: "url_slug" | "fixed" | "section" | "column"; code?: string; header?: string };  // band_ladder: the page's country; pdf_rows: section or column
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
   value_scale?: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank" | "none";
   audience?: "international" | "domestic" | "all";
@@ -61,7 +66,82 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!String(x.panel_heading || "").trim()) return "heading_panels needs panel_heading";
     return null;
   }
-  return "shape is label_by_level, band_ladder or heading_panels";
+  if (x.shape === "pdf_rows") {
+    if (!Array.isArray(x.levels) || !x.levels.length || x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "pdf_rows needs levels (header_contains, study_level)";
+    if (!x.country || !["section", "column"].includes(String(x.country.from))) return "pdf_rows needs country.from section or column";
+    if (x.country.from === "column" && !String(x.country.header || "").trim()) return "a country column needs its header";
+    return null;
+  }
+  return "shape is label_by_level, band_ladder, heading_panels or pdf_rows";
+}
+
+// s1774 pdf_rows: the proven text of a ruled PDF table (pdf.ts pdfTables: "| A | B |" header, "| --- |", data lines "| [section | ]A: x | B: y |",
+// section bars "§ X") and its form lines (one level's cell with the row's first cell). Pure: the PDF is read by pdf.ts in the container.
+export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping, refs: EntryCountryRef[], quals: EntryQualification[] = [],
+                               aliases: Record<string, string> = {}): AerTableMapRead {
+  const out: AerTableMapRead = { reader: AER_TABLE_MAP_READER, answer: { rows: [] }, text: "", dropped: [], table: null, reason: null, stats: {} };
+  const problem = m.shape === "pdf_rows" ? aerTableMappingProblem(m) : "shape is not pdf_rows";
+  if (problem) { out.reason = `mapping refused: ${problem}`; return out }
+  const idx = entryCellCountryIndex(refs, aliases), aud = m.audience || "international", L = String(text || "").split("\n");
+  const proven = new Set([...L.map((l) => l.trim()), ...(forms || []).map((f) => String(f).trim())]), used: string[] = [];
+  const has = (h: string, want: unknown) => low(h).includes(low(want).trim());
+  let header: string[] = [], section = "", lines = 0;
+  const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
+  const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "") => {
+    const lab = entryCellLabel(label, idx, quals);
+    if (lab.kind === "unknown") { out.dropped.push({ reason: "unknown_country", country: label, quote: quote.slice(0, 300) }); return }
+    if (!proven.has(quote)) { out.dropped.push({ reason: "quote_not_on_page", country: label, quote: quote.slice(0, 300) }); return }
+    if (!req || SKIP.test(req)) return;
+    used.push(quote);
+    if (CONTACT.test(req)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: quote.slice(0, 300) }); return }
+    let min = entryCellMinimum(minText);
+    // a bare result ("2.41 (out of 4)") takes its scale from the printed words of the column before it ("Completed with a GPA of"); the grade stays the
+    // result exactly as printed, so it is in the quote
+    if (!min && words) { const w = entryCellMinimum(`${words} ${minText}`); if (w && w.value != null && minText.includes(String(w.value))) min = { ...w, grade: minText.trim() } }
+    if (!min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: quote.slice(0, 300) }); return }
+    out.answer.rows.push({
+      country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: studyLevel,
+      qualification_name: (qual || entryCellQualification(req)).slice(0, 200), min_grade: min.grade.slice(0, 200), min_value: min.value ?? null, grade_scale: min.scale,
+      benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: as for the other shapes
+      conditions: { reader: AER_TABLE_MAP_READER, audience: aud, page_basis: "ruled-cells-v1", level_label: levelLabel,
+                    ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
+      quote: quote.slice(0, 300) });
+  };
+  for (let i = 0; i < L.length; i++) {
+    const line = L[i].trim();
+    if (line.startsWith("§ ")) { const t = line.slice(2).trim(); if (t.split(" ").length <= 8) section = t; continue }
+    if (!line.startsWith("| ") || !line.endsWith(" |")) continue;
+    const cells = line.slice(2, -2).split(" | ");
+    if (/^\|\s*---/.test(String(L[i + 1] || "").trim())) { header = cells; section = ""; i++; continue }  // a header row and its rule
+    if (!header.length) continue;
+    const byLen = [...header].filter(Boolean).sort((a, b) => b.length - a.length);
+    const named: { h: string; v: string; cell: string }[] = []; let lead = "";
+    for (const c of cells) { const h = byLen.find((x) => c.startsWith(x + ": ")); if (h) named.push({ h, v: c.slice(h.length + 2).trim(), cell: c }); else if (!named.length) lead = c }
+    if (!named.length) continue;
+    lines++;
+    const val = (want: unknown) => named.find((n) => has(n.h, want));
+    const label = m.country!.from === "section" ? (lead || section) : (val(m.country!.header)?.v || "");
+    if (!label) { out.dropped.push({ reason: "unknown_country", country: "", quote: line.slice(0, 300) }); continue }
+    if (m.level_header) {
+      const lv = val(m.level_header); if (!lv) continue;
+      const map = level(lv.v);
+      if (!map) { out.dropped.push({ reason: "level_not_mapped", country: label, quote: line.slice(0, 300) }); continue }
+      const rc = m.minimum_header ? val(m.minimum_header) : undefined, res = m.minimum_header ? (rc?.v || "") : line;
+      const before = rc ? named[named.indexOf(rc) - 1] : undefined;
+      push(label, map.study_level, lv.v, res || line, val(m.qualification_header)?.v || "", res, line, before && before !== lv ? before.v : "");
+    } else {
+      const prefix = "| " + (lead ? `${lead} | ` : "") + named[0].cell + " | ";
+      for (const l of m.levels!) {
+        const c = named.slice(m.country!.from === "column" ? 1 : 0).find((n) => has(n.h, l.header_contains)); if (!c) continue;
+        const q0 = prefix + c.cell + " |", q = proven.has(q0) ? q0 : line;  // the cell's proven form line, else the whole proven row
+        push(label, l.study_level, c.h, c.v, "", c.v, q);
+      }
+    }
+  }
+  out.text = [...new Set(used)].join("\n");
+  out.stats = { rows: out.answer.rows.length, dropped: out.dropped.length, lines };
+  if (!lines) out.reason = "no proven table line"; else if (!out.answer.rows.length) out.reason = "the mapped columns gave no row";
+  return out;
 }
 
 // s1774 heading_panels: the page as a list of headings and the lines under them (headings h1-h6, button and summary labels; lines from p, li, div, dd)
@@ -236,7 +316,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
 
 // the read's own completeness: every mapped cell gave a row or a named drop the gate accepts (no_minimum_published); anything else is incomplete
 export function aerTableMapCompleteness(r: AerTableMapRead): { status: "complete" | "incomplete"; basis: string; expected: number; matched: number; reason: string | null } {
-  const lost = r.dropped.filter((d) => d.reason !== "no_minimum_published" && d.reason !== "panel_without_lines");
+  const lost = r.dropped.filter((d) => d.reason !== "no_minimum_published" && d.reason !== "panel_without_lines" && d.reason !== "level_not_mapped");
   const expected = r.answer.rows.length + r.dropped.length;
   return { status: lost.length || !r.answer.rows.length ? "incomplete" : "complete", basis: AER_TABLE_MAP_READER, expected, matched: r.answer.rows.length,
            reason: lost.length ? `${lost.length} mapped cell(s) gave no row: ${[...new Set(lost.map((d) => d.reason))].join(", ")}` : (r.answer.rows.length ? null : r.reason) };
