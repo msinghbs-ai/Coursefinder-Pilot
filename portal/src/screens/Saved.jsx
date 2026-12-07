@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
-import { durationText, durationInYears, money, dateText, shortMonths, initials, placeText, NOT_RECORDED } from '../lib/format.js'
+import { durationText, durationInYears, money, dateText, initials, placeText, NOT_RECORDED } from '../lib/format.js'
 import { PageHead, StudyInBar, LoadState, Pill, ViewToggle, RegBadge, ProviderLine } from '../components/ui.jsx'
 import { usePortal } from '../lib/portal.jsx'
-import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, lowestAnnualFee } from '../lib/courseDetailFormat.js'
+import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, lowestAnnualFee, nextIntakeShown } from '../lib/courseDetailFormat.js'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
@@ -81,7 +81,7 @@ export default function Saved() {
     ['Level', c => <strong>{c.level || NOT_RECORDED}</strong>],
     ['Delivery', c => <strong>{DELIVERY[c.delivery_mode] || NOT_RECORDED}</strong>],
     ['State and campus', c => <strong>{placeText(c) || NOT_RECORDED}</strong>],
-    ['Next intake', c => c.next_intake ? <><strong>{shortMonths(c.next_intake.label) || dateText(c.next_intake.start_date, 'day') || NOT_RECORDED}</strong>{c.next_intake.start_date && c.next_intake.label && <small>Starts {dateText(c.next_intake.start_date, 'day')}</small>}</> : <><strong>{NOT_RECORDED}</strong><small>No open intake on file</small></>],
+    ['Next intake', c => c.next_intake ? <><strong>{nextIntakeShown(c.next_intake) || NOT_RECORDED}</strong>{c.next_intake.start_date && c.next_intake.label && <small>Starts {dateText(c.next_intake.start_date, 'day')}</small>}</> : <><strong>{NOT_RECORDED}</strong><small>No open intake on file</small></>],
     [market ? `Academic entry (published, ${marketName || market})` : 'Academic entry (published)', c => fromDetail(c, entryCell)],
     ['English (published)', c => fromDetail(c, englishCell)],
     ['Last checked', c => <strong>{dateText(c.last_verified_at) || NOT_RECORDED}</strong>],

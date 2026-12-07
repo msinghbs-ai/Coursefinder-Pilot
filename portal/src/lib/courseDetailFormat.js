@@ -87,6 +87,14 @@ export function orderIntakes(intakes, today = zoneDay(new Date()), want = null) 
   rows.sort((a, b) => (a.k.key === null) - (b.k.key === null) || (a.k.key && b.k.key && a.k.key.localeCompare(b.k.key)) || a.n - b.n)
   return rows.map(({ i, k }) => ({ ...i, shown: k.inferredYear ? `${MON[k.month - 1]} ${k.year}` : intakeText(i), hit: intakeHit(k.key, want) }))
 }
+// s1802 (COORD-20261208-424, FB-8A.04): the one next intake a list, the comparison or a proposal shows. A published start date shows its
+// label (or the date); a month-only intake shows its month with the year of its next occurrence ("Mar 2027"), as the course rows do. No day is
+// ever inferred from a month (Intake Rule B), so a day is printed only from a published start date.
+export function nextIntakeShown(i, today = zoneDay(new Date())) {
+  if (!i) return null
+  const k = intakeOrderKey(i, today)
+  return k.inferredYear ? `${MON[k.month - 1]} ${k.year}` : (shortMonths(i.label) || dateText(i.start_date, 'day') || null)
+}
 export const deliveryText = m => DELIVERY[m] || NOT_RECORDED
 export { durationText }
 
