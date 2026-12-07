@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const SQL = fs.readFileSync('supabase/migrations/20261213235000_cf247_s1797_portal_search_exact_title_with_provider.sql', 'utf8')
+const SQL = fs.readFileSync('supabase/migrations/20261213237500_cf247_s1797_portal_search_exact_title_with_provider.sql', 'utf8')
 const BASE = fs.readFileSync('supabase/migrations/20261210120000_cf247_s1511_portal_search_v2_restore_s1505.sql', 'utf8')
 const body = BASE.slice(BASE.indexOf('$function$'), BASE.lastIndexOf('$function$'))
 const olds = [...SQL.matchAll(/r\d_old constant text := \$o\$([\s\S]*?)\$o\$;/g)].map(m => m[1])
