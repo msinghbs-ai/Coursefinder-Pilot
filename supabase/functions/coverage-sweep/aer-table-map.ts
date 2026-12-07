@@ -88,7 +88,9 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
   let header: string[] = [], section = "", lines = 0;
   const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
   const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "") => {
-    const lab = entryCellLabel(label, idx, quals);
+    let lab = entryCellLabel(label, idx, quals);
+    // s1777: a section that names no country ("GLOBAL") holds international qualifications: the row is the qualification's when its own words name one
+    if (lab.kind === "unknown") { const lq = entryCellLabel(qual || req, idx, quals); if (lq.kind === "qualification") { lab = lq; label = "" } }
     if (lab.kind === "unknown") { out.dropped.push({ reason: "unknown_country", country: label, quote: quote.slice(0, 300) }); return }
     if (!proven.has(quote)) { out.dropped.push({ reason: "quote_not_on_page", country: label, quote: quote.slice(0, 300) }); return }
     if (!req || SKIP.test(req)) return;
@@ -121,7 +123,11 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
     lines++;
     const val = (want: unknown) => named.find((n) => has(n.h, want));
     const label = m.country!.from === "section" ? (lead || section) : (val(m.country!.header)?.v || "");
-    if (!label) { out.dropped.push({ reason: "unknown_country", country: "", quote: line.slice(0, 300) }); continue }
+    // s1777: a line with no country cell (the notes of a merged row) that prints no minimum in a mapped column is a note, not a lost row
+    if (!label && m.country!.from === "column" && !m.levels!.some((l) => { const c = named.find((n) => has(n.h, l.header_contains)); return c && entryCellMinimum(c.v) })) {
+      out.dropped.push({ reason: "no_minimum_published", country: "", quote: line.slice(0, 300) }); continue }
+    if (!label && m.country!.from === "column") { /* a qualification row may still name itself below */ }
+    else if (!label) { out.dropped.push({ reason: "unknown_country", country: "", quote: line.slice(0, 300) }); continue }
     if (m.level_header) {
       const lv = val(m.level_header); if (!lv) continue;
       const map = level(lv.v);
