@@ -1,5 +1,7 @@
 // Guards: CF-247 s1799 (Platform Admin 7 Dec 2026 21:53 via COORD-20261207-413 and -414; s930; s557): when a student's country is chosen, the Course detail blade, the Provider entry matrix and the Layer 4 entry-requirement review also show the provider's global qualifications (IB, Cambridge, Pearson, AP and others) from the signed read public.admin_aer_global_qualifications_v1: each applies, is not yet confirmed for the country, or is greyed out with the reason the provider limits it to other countries; labels come from ref.aer_qualifications; "No global qualifications published" when there are none; read only, any StudySearch role, anon refused, no consumer API change.
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { createServer } from 'vite'
@@ -32,6 +34,8 @@ let base
 test.beforeAll(async () => {
   server = await createServer({
     root, logLevel: 'silent', configFile: false,
+    // its own dependency cache: the shared node_modules/.vite belongs to the app's dev server, which other specs import from directly
+    cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), 'vite-s1799-')),
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://example.supabase.co'),
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify('sb_publishable_coursefinder_test'),
