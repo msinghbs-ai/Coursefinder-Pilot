@@ -47,5 +47,5 @@ begin
 end $validate$;
 
 insert into pipeline.release_records (release, migration_version, functions)
-select 's1796', '20261213220500', jsonb_object_agg(f, md5(pg_get_functiondef(f::regprocedure)))
+select 's1796', '20261213234000', jsonb_object_agg(f, md5(pg_get_functiondef(f::regprocedure)))
   from unnest(array['security.currency_validate_v1(uuid,text)']) f;
