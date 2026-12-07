@@ -7,7 +7,7 @@ begin
   select count(*) filter (where status = 'proposed'), count(*) filter (where status = 'active') into p0, a0 from catalogue.provider_entry_matrix where run_id = run;
   select count(*) into keep_in from catalogue.provider_entry_matrix where run_id = run and status = 'proposed' and country_code = 'IN';
   r := public.admin_entry_matrix_reread(array[src], 's1776 rehearsal (rolled back)');
-  select count(*) filter (where status = 'superseded' and status_reason like 'read again:%'), count(*) filter (where provenance ? 'reread_pending'),
+  select count(*) filter (where status = 'superseded' and updated_at = now()), count(*) filter (where provenance ? 'reread_pending'),
          count(*) filter (where status = 'active' and provenance ? 'reread_earlier') into x1, x2, x3
     from catalogue.provider_entry_matrix where run_id = run;
   insert into s1776_t values (1, 'the request supersedes no proposal: each is marked; the active rows are marked as the earlier reading',
