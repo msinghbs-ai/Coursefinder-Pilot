@@ -1,4 +1,4 @@
--- CF-247 s1785 executed cases. Runs only inside a rolled-back rehearsal after 20261213235500.
+-- CF-247 s1785 executed cases. Runs only inside a rolled-back rehearsal after 20261213239500.
 create temp table s1785_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare r jsonb; a text; b text; c text;

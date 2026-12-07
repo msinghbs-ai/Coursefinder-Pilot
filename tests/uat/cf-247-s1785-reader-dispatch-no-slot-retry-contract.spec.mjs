@@ -1,9 +1,9 @@
 // Guards: CF-247 s1785 (engine defect 13, COORD-20261207-388): a reader dispatch refused only because no reader slot was free (HELD:NO_SLOT) is scheduled again with the backoff up to edge.retry_no_slot_max attempts when its body is kept, otherwise abandoned with the reason; other failures are not retried; dispatch bodies up to edge.retry_body_max_bytes are kept
-// CF-247 s1785. supabase/migrations/20261213235500_cf247_s1785_reader_dispatch_no_slot_retry.sql (rehearsal 47814703574, 4 of 4)
+// CF-247 s1785. supabase/migrations/20261213239500_cf247_s1785_reader_dispatch_no_slot_retry.sql (rehearsal 47814703574, 4 of 4)
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213235500_cf247_s1785_reader_dispatch_no_slot_retry.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213239500_cf247_s1785_reader_dispatch_no_slot_retry.sql', 'utf8')
 
 test('capacity refusals are retried with the backoff; pre-checked; one counted insertion', () => {
   expect(M).toContain("not like '94d33d88%'")
