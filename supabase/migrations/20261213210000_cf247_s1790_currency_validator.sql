@@ -602,7 +602,7 @@ comment on function public.admin_currency_summary_v1(text, uuid, text, integer) 
 revoke all on function public.admin_currency_summary_v1(text, uuid, text, integer) from public, anon;
 grant execute on function public.admin_currency_summary_v1(text, uuid, text, integer) to authenticated;
 
-create or replace function public.portal_course_notes_v1(p_course_ids uuid[])
+create or replace function public.portal_course_notes_v1(course_ids uuid[])
  RETURNS TABLE(course_id uuid, field text, code text, message text)
  LANGUAGE plpgsql
  STABLE
@@ -612,13 +612,13 @@ AS $function$
 -- s1790: the counsellor notes of the courses asked (course notes only; wording only, no evidence)
 begin
   perform security.portal_rank_v1(1); -- fixed: Viewer and above (the Portal's own reads)
-  if coalesce(cardinality(p_course_ids), 0) > security.pipeline_num_v1('currency.portal_max_courses', 200) then
+  if coalesce(cardinality(portal_course_notes_v1.course_ids), 0) > security.pipeline_num_v1('currency.portal_max_courses', 200) then
     raise exception 'INVALID_INPUT: too many courses in one request' using errcode = '22023';
   end if;
   return query
     select n.course_id, n.field, n.code, n.message
       from pipeline.currency_notes n join pipeline.currency_note_codes k on k.code = n.code
-     where n.closed_at is null and k.scope = 'course' and n.course_id = any(coalesce(p_course_ids, '{}'))
+     where n.closed_at is null and k.scope = 'course' and n.course_id = any(coalesce(portal_course_notes_v1.course_ids, '{}'))
      order by n.course_id, k.sort;
 end $function$;
 comment on function public.portal_course_notes_v1(uuid[]) is

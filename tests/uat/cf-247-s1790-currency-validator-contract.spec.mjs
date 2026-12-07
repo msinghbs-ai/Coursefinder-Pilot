@@ -77,7 +77,7 @@ test('reads: the Admin summary for signed Curators; the Portal gets wording only
   // contract C16 (new Admin › Maintenance & freshness): per-university counts, a day earlier, queued steps; a university's courses, paged on the server
   for (const k of ["'open_total'", "'yesterday'", "'queued'", "'engine_not_updating'", "'courses'", "'total_courses'", "'evidence'", "'step_label'"]) expect(body).toContain(k)
   expect(body).toContain('limit v_size offset (v_page - 1) * v_size')
-  expect(body).toContain("where n.closed_at is null and k.scope = 'course' and n.course_id = any(coalesce(p_course_ids, '{}'))")
+  expect(body).toContain("where n.closed_at is null and k.scope = 'course' and n.course_id = any(coalesce(portal_course_notes_v1.course_ids, '{}'))")
   for (const f of ['public.admin_currency_summary_v1(text, uuid, text, integer)', 'public.portal_course_notes_v1(uuid[])']) {
     expect(body).toContain(`revoke all on function ${f} from public, anon;`)
     expect(body).toContain(`grant execute on function ${f} to authenticated;`)
