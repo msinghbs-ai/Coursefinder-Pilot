@@ -55,7 +55,7 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
   ('pipeline', 'aer.source_signin_words', 'AER source reader: words of a sign-in or error page', 'Compared with the stored text, without regard to case.', 'list', '["sign in", "log in", "login", "password", "single sign-on", "access denied", "page not found", "404 not found"]', null, null, 'words', 983, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
   ('pipeline', 'aer.source_signin_max_chars', 'AER source reader: longest sign-in or error page', 'A stored text longer than this is read as a document even when it prints a sign-in word.', 'number', '4000', 200, 100000, 'characters', 984, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
   ('pipeline', 'aer.source_rule_entry_content_on', 'AER source reader: entry content present', 'A candidate whose stored text names fewer countries or international qualifications than the number below is held.', 'number', '1', 0, 1, 'on/off', 985, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
-  ('pipeline', 'aer.source_min_entry_tokens', 'AER source reader: fewest country or qualification names', 'Distinct country names (ref.countries) and international qualification names (ref.aer_qualifications) the stored text must print.', 'number', '3', 1, 200, 'names', 986, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
+  ('pipeline', 'aer.source_min_entry_tokens', 'AER source reader: fewest country or qualification names', 'Distinct country names (ref.countries) and international qualification names (ref.aer_qualifications) the address and stored text must print (a country page names one country).', 'number', '1', 1, 200, 'names', 986, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
   ('pipeline', 'aer.source_rule_edition_on', 'AER source reader: current edition', 'A candidate whose newest printed year (address or text) is before the current year in Melbourne is held as an older edition, unless the university has no entry source of a newer year.', 'number', '1', 0, 1, 'on/off', 987, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
   ('pipeline', 'aer.source_rule_pdf_original_on', 'AER source reader: a PDF is stored as its original file', 'A PDF address whose stored copy is a text conversion is held until the original file is stored (pdf_rows reads cells).', 'number', '1', 0, 1, 'on/off', 988, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_v1'),
   ('pipeline', 'aer.source_batch_items', 'AER source reader: candidates per run', 'The most candidates one source reader run decides.', 'number', '200', 1, 2000, 'candidates', 989, 'CF-247 s1784 (Platform Admin 7 Dec 2026 21:27)', 'Entry requirements', 'security.aer_source_reader_run_v1')
@@ -107,7 +107,7 @@ begin
    where x.evidence_id = v_ev.id and x.route in ('page_text_v1', 'pdf_tables', 'crawl_page') and x.status = 'ok'
      and coalesce(nullif(x.output->>'text', ''), nullif(x.output->'pdf'->>'text', '')) is not null
    order by x.recorded_at desc nulls last limit 1;
-  v_low := lower(coalesce(v_text, ''));
+  v_low := lower(v_url || ' ' || coalesce(v_text, ''));  -- a page about one country names it in its address (ANU, UNE country pages)
   if security.pipeline_num_v1('aer.source_rule_fetched_on', 1) >= 1 then
     v_status := nullif(coalesce(v_ev.metadata->>'http_status', v_ev.metadata->>'status_code', v_ev.metadata->>'status'), '')::int;
     if v_ev.id is null then v_hold := v_hold || 'fetched_normally: no stored copy yet'::text;
@@ -127,7 +127,7 @@ begin
       union
       select q.code from ref.aer_qualifications q where q.scope = 'international'
          and exists (select 1 from unnest(coalesce(q.aliases, '{}'::text[])) a where length(a) >= 4 and strpos(v_low, lower(a)) > 0)) z;
-    if v_tokens < security.pipeline_num_v1('aer.source_min_entry_tokens', 3) then
+    if v_tokens < security.pipeline_num_v1('aer.source_min_entry_tokens', 1) then
       v_hold := v_hold || format('entry_content: %s country or qualification names printed', v_tokens);
     end if;
   end if;
