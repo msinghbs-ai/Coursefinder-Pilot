@@ -335,7 +335,9 @@ export function entryMatrixParsed(a: any, page: string, bandLines: EntryLineSet 
     // a two-letter token that is exactly a qualification alias ("IB" printed where a country goes) is that qualification, not a country code
     const tokenIsQual = /^[A-Z]{2}$/.test(cc) && !!opts.qualifications?.some((q) => (q.aliases || []).some((al) => String(al).toUpperCase() === cc));
     const isCountry = /^[A-Z]{2}$/.test(cc) && !tokenIsQual;
-    const qcode = !isCountry && opts.qualifications?.length ? entryQualificationCode(x?.qualification_name, cc0 || x?.country_name, opts.qualifications) : null;
+    // s1803: a mapped qualification column names its code; it is used when it is one of the job's international qualifications
+    const named = String(x?.conditions?.qualification_code || ""), namedOk = !!named && !!opts.qualifications?.some((q) => q.code === named);
+    const qcode = !isCountry && opts.qualifications?.length ? (namedOk ? named : entryQualificationCode(x?.qualification_name, cc0 || x?.country_name, opts.qualifications)) : null;
     if (!isCountry && !qcode) { d(opts.qualifications?.length && opts.globalTokens?.some((g) => String(g).toUpperCase() === cc0) ? "unknown_qualification" : "unknown_country"); continue }
     if (flat(quote).length < 6) { d("quote_too_short"); continue }  // a bare cell ("70 10.5") proves nothing: the whole row is quoted
     const partsProof = !on(quote) && !!opts.quoteParts && quoteInParts(quote, opts.quoteParts.window);
@@ -379,9 +381,12 @@ export function entryMatrixParsed(a: any, page: string, bandLines: EntryLineSet 
     if (given && !givenNA && published.length === 1 && flat(given) !== flat(published[0])) { d("band_mismatch"); continue }
     const band = published.length === 1 ? published[0] : (givenNA ? null : given);
     if (qcode) {
-      const ap = entryApplicability(cc0 || x?.country_name, quote, opts.globalTokens || []);
+      // s1803 (COORD-20261207-414): a qualification printed under a country applies to that country, as printed; otherwise the every-country rule
+      const listed = (Array.isArray(x?.conditions?.applicable_countries) ? x.conditions.applicable_countries : []).map((c: unknown) => String(c).toUpperCase()).filter((c: string) => /^[A-Z]{2}$/.test(c));
+      const ap: { applicability: string; basis: string } = listed.length ? { applicability: "countries", basis: String(x?.conditions?.applicable_basis || "printed under the country") }
+        : entryApplicability(cc0 || x?.country_name, quote, opts.globalTokens || []);
       qrows.push({ qualification_code: qcode, qualification_name: String(x?.qualification_name || "").trim(), country_token: cc0 || String(x?.country_name || ""),
-        applicability: ap.applicability, applicability_basis: ap.basis, study_level: x?.study_level ?? null, min_grade: grade, min_value: value, grade_scale: scale,
+        applicability: ap.applicability, applicability_basis: ap.basis, ...(listed.length ? { applicable_countries: [...new Set(listed)] } : {}), study_level: x?.study_level ?? null, min_grade: grade, min_value: value, grade_scale: scale,
         benchmark_band: band, course_name: x?.course_name ?? null,
         conditions: { ...(x?.conditions && typeof x.conditions === "object" && !Array.isArray(x.conditions) ? x.conditions : {}), ...(partsProof ? { quote_proof: "parts" } : {}), ...(fromQual ? { country_from_qualification: String(x?.qualification_name || "").slice(0, 120) } : {}), ...(valueRemoved ? { value_removed: valueRemoved } : {}) },
         confidence: Number(x?.confidence ?? 0), quote: quote.slice(0, 300) });
