@@ -139,8 +139,8 @@ update pipeline.component_register set status = 'retiring', replaced_by = 'secur
        note = coalesce(note || ' | ', '') || 's1817: replaced by the reader rule all.scholarship_level_codes', updated_at = now()
  where kind = 'function' and name = 'security.scholarship_level_codes';
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
-  ('function', 'security.scholarship_level_codes_v2', 'Layer 2', 'Scholarships', 'Scholarship study level codes from reader rule all.scholarship_level_codes', 'active', 'security.scholarship_level_codes', 's1817', 'COORD-20261208-433'),
-  ('function', 'security.course_is_vet_v1', 'Layer 2', 'Scholarships', 'A VET-sector course: a current CRICOS observation with a VET national code', 'active', null, 's1817', 'COORD-20261208-433')
+  ('function', 'security.scholarship_level_codes_v2', 'Layer 2', 'Scholarships', 'Scholarship study level codes from reader rule all.scholarship_level_codes', 'active', array['security.scholarship_level_codes'], 's1817', 'COORD-20261208-433'),
+  ('function', 'security.course_is_vet_v1', 'Layer 2', 'Scholarships', 'A VET-sector course: a current CRICOS observation with a VET national code', 'active', null::text[], 's1817', 'COORD-20261208-433')
 on conflict do nothing;
 
 -- run the sweep again for VU, VU Sydney/Brisbane and Federation (COORD-433), read pages only
