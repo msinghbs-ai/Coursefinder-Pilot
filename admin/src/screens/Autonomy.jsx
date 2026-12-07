@@ -5,6 +5,7 @@ import { duration, num, usd, when } from '../lib/format.js'
 import { controlVisible } from '../lib/controls.js'
 import { useControlState } from '../lib/controlState.js'
 import { DigestDelivery, ExceptionDecision, ExceptionReceipt, PlaybookSwitch, playbookCandidates } from './BrainControls.jsx'
+import RunNow from '../components/RunNow.jsx'
 
 const unavailable = 'Not available yet'
 const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', dateStyle: 'short' })
@@ -256,12 +257,13 @@ const refusedColumns = [
   ['Last refused', row => when(row.last_at)],
 ]
 
-function FunnelUniversity({ university }) {
+function FunnelUniversity({ university, access }) {
   const rank = university.in_cohort && university.priority_rank != null ? `${num(university.priority_rank)}. ` : ''
   const headingId = `funnel-${university.provider_id}`
   const refused = university.refused ?? { total: null, by_reason: [] }
   return <section className="card stack" aria-labelledby={headingId}>
-    <h3 id={headingId}>{rank}{university.provider}</h3>
+    <div className="card-head"><h3 id={headingId}>{rank}{university.provider}</h3>
+      <RunNow access={access} providerId={university.provider_id} name={university.provider}/></div>
     {university.has_results
       ? <Rows columns={universityFunnelColumns} empty="No D74 results recorded."
           rows={(university.fields ?? []).map(row => ({ key: row.field, item: row }))}/>
@@ -272,7 +274,7 @@ function FunnelUniversity({ university }) {
   </section>
 }
 
-export function UniversityFunnel({ screen }) {
+export function UniversityFunnel({ screen, access }) {
   const read = useRpc(screen.reads[0])
   const [search, setSearch] = useState('')
   const universities = Array.isArray(read.data?.universities) ? read.data.universities : null
@@ -287,12 +289,12 @@ export function UniversityFunnel({ screen }) {
       <label>Find a university<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
       <section className="stack" aria-labelledby="funnel-priority">
         <h2 id="funnel-priority">Priority universities</h2>
-        {priority.length ? priority.map(row => <FunnelUniversity key={row.provider_id} university={row}/>)
+        {priority.length ? priority.map(row => <FunnelUniversity key={row.provider_id} university={row} access={access}/>)
           : <Empty>{universities.some(row => row.in_cohort) ? 'No priority university matches.' : 'No priority universities recorded.'}</Empty>}
       </section>
       <section className="stack" aria-labelledby="funnel-others">
         <h2 id="funnel-others">Other universities</h2>
-        {others.length ? others.map(row => <FunnelUniversity key={row.provider_id} university={row}/>)
+        {others.length ? others.map(row => <FunnelUniversity key={row.provider_id} university={row} access={access}/>)
           : <Empty>{universities.some(row => !row.in_cohort) ? 'No other university matches.' : 'No other university has results or refused runs.'}</Empty>}
       </section>
     </>}
