@@ -19,12 +19,13 @@
 --   currency.dispatch_providers_per_run a run), or adapter when the university has no active module (waiting for an adapter).
 --   Started by the existing workflow-dispatch tick (no new cron lane, D82): once every currency.full_run_hours over every course, and for each
 --   university whose admission batch completed since its last validation.
---   Reads: public.admin_currency_summary_v1(country) (per university and code, trend since yesterday, queued engine steps; signed Curator or
---   higher), public.admin_currency_notes_v1(provider, code, limit, offset) (the courses behind a count, with evidence), and
---   public.portal_course_notes_v1(course_ids) (counsellor wording only; Portal Viewer and above). Website v2 and Zoho v2 are untouched (G3).
+--   Reads: public.admin_currency_summary_v1(country, provider, code, page) (contract C16 for the new Admin's Maintenance & freshness: per
+--   university and code, a day earlier, queued engine steps; with a university, its courses with notes and evidence, paged; signed Curator or
+--   higher) and public.portal_course_notes_v1(course_ids) (counsellor wording only; Portal Viewer and above). Website v2 and Zoho v2 are
+--   untouched (G3).
 -- Replaces: security.workflow_dispatch_tick_v1 (3760d890…), one exact insertion: the currency tick after the run loop, inside the tick budget.
 -- Retires: nothing.
--- Three new tables (RLS on, closed to the app), ten settings, one catalogue row, eight functions. No cron job, edge function or consumer API
+-- Three new tables (RLS on, closed to the app), ten settings, one catalogue row, seven new functions and one replaced. No cron job, edge function or consumer API
 -- change. Nothing dropped or deleted.
 
 do $pre$ begin
@@ -43,8 +44,7 @@ create table pipeline.currency_note_codes (
   message_template text not null,
   sort integer not null
 );
-comment on table pipeline.currency_note_codes is
-  'CF-247 s1790: the currency validator''s note codes: scope (course or university), field, the engine step a note is sent to, the label and the counsellor wording ({year}, {reporting_year}, {max_days}).';
+comment on table pipeline.currency_note_codes is 'CF-247 s1790: the currency validator''s note codes: scope (course or university), field, the engine step a note is sent to, the label and the counsellor wording ({year}, {reporting_year}, {max_days}).';
 insert into pipeline.currency_note_codes (code, scope, field, engine_step, label, message_template, sort) values
   ('LINK_MISSING', 'course', 'link', 'relink', 'Link missing', 'We don''t have the official course page yet. Check the university website.', 10),
   ('LINK_OLD_YEAR', 'course', 'link', 'relink', 'Old-year link', 'The course link opens the {year} page. Check the {reporting_year} page on the university website.', 20),
@@ -68,8 +68,7 @@ create table pipeline.currency_runs (
   result jsonb not null default '{}'::jsonb,
   dispatched jsonb not null default '{}'::jsonb
 );
-comment on table pipeline.currency_runs is
-  'CF-247 s1790: one row per currency validator run (every course, or one university): trigger (daily, after_admission, on_demand), reporting year, counts opened, closed and open by code, and the engine steps dispatched.';
+comment on table pipeline.currency_runs is 'CF-247 s1790: one row per currency validator run (every course, or one university): trigger (daily, after_admission, on_demand), reporting year, counts opened, closed and open by code, and the engine steps dispatched.';
 create index currency_runs_provider_started_idx on pipeline.currency_runs (provider_id, started_at desc);
 
 create table pipeline.currency_notes (
@@ -91,8 +90,7 @@ create table pipeline.currency_notes (
   opened_run uuid references pipeline.currency_runs(id),
   last_run uuid references pipeline.currency_runs(id)
 );
-comment on table pipeline.currency_notes is
-  'CF-247 s1790: counsellor notes from the currency validator: one open note per course (or university) and code, with its evidence (detail), plain wording, and the engine step it was sent to and that step''s state. A note closes by itself when a later run passes.';
+comment on table pipeline.currency_notes is 'CF-247 s1790: counsellor notes from the currency validator: one open note per course (or university) and code, with its evidence (detail), plain wording, and the engine step it was sent to and that step''s state. A note closes by itself when a later run passes.';
 create unique index currency_notes_open_uq on pipeline.currency_notes (subject_id, code) where closed_at is null;
 create index currency_notes_open_course_idx on pipeline.currency_notes (course_id) where closed_at is null;
 create index currency_notes_open_provider_idx on pipeline.currency_notes (provider_id, code) where closed_at is null;
@@ -134,8 +132,8 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
   'The most courses one Portal request may ask notes for (a page of results).',
   'number', '200', 1, 1000, 'courses', 1908, 'Currency validator', 'public.portal_course_notes_v1 (Portal)', 's1790 COORD-20261207-374'),
 ('pipeline', 'currency.admin_page_max', 'Freshness: most notes listed a page',
-  'The most notes the new Admin''s Maintenance & freshness list returns in one page.',
-  'number', '200', 10, 1000, 'notes', 1909, 'Currency validator', 'public.admin_currency_notes_v1 (new Admin › Maintenance & freshness)', 's1790 COORD-20261207-374')
+  'The most courses the new Admin''s Maintenance & freshness list returns in one page.',
+  'number', '200', 10, 1000, 'courses', 1909, 'Currency validator', 'public.admin_currency_summary_v1 (new Admin › Maintenance & freshness)', 's1790 COORD-20261207-374')
 on conflict do nothing;
 
 -- 4. Catalogue (G1): runs inside workflow-dispatch; no cron job of its own (D82)
@@ -471,19 +469,67 @@ begin
 end $function$;
 
 -- 10. Reads
-create or replace function public.admin_currency_summary_v1(p_country text default null)
+create or replace function public.admin_currency_summary_v1(p_country text default null, p_provider uuid default null, p_code text default null, p_page integer default 1)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
--- s1790: Maintenance & freshness: per university, the courses checked, open notes by code, the trend since yesterday and the engine steps queued
+-- s1790 (contract C16): Maintenance & freshness. Without a university: per university, the courses checked, open notes by code, the same
+-- counts a day earlier, the engine steps queued and whether the engine is updating. With a university (p_provider): its courses with their
+-- open notes (optionally one code) and evidence, paged on the server (currency.admin_page_max a page).
 declare v_c text := upper(nullif(btrim(coalesce(p_country, '')), ''));
+        v_size int := ceil(security.pipeline_num_v1('currency.admin_page_max', 200))::int;
+        v_page int := greatest(coalesce(p_page, 1), 1);
+        v_has_yesterday boolean;
 begin
   if auth.uid() is null or coalesce(security.current_role_rank(), 0) < 3 then -- fixed: signed Curator or higher (read only)
     raise exception 'Signed Curator or higher required' using errcode = '42501';
   end if;
+  if p_code is not null and not exists (select 1 from pipeline.currency_note_codes k where k.code = p_code) then
+    raise exception 'INVALID_INPUT: unknown note code' using errcode = '22023';
+  end if;
+  v_has_yesterday := exists (select 1 from pipeline.currency_runs cr where cr.provider_id is null and cr.finished_at is not null and cr.trigger <> 'rehearsal'
+                               and cr.started_at <= now() - interval '1 day'); -- fixed: trend since yesterday
+
+  if p_provider is not null then
+    return (
+      with nn as (
+        select n.*, k.sort code_sort, k.label code_label
+          from pipeline.currency_notes n join pipeline.currency_note_codes k on k.code = n.code
+         where n.closed_at is null and n.provider_id = p_provider and n.course_id is not null and (p_code is null or n.code = p_code)
+      ), cs as (
+        select c.id course_id, coalesce(c.display_title, c.canonical_title) title, c.course_code
+          from catalogue.courses c where c.id in (select nn.course_id from nn)
+      ), pg as (
+        select cs.* from cs order by cs.title nulls last, cs.course_id limit v_size offset (v_page - 1) * v_size
+      )
+      select jsonb_build_object(
+        'observed_at', now(), 'reporting_year', security.d74_reporting_year_v1(),
+        'provider', (select jsonb_build_object('provider_id', p.id, 'name', p.display_name) from catalogue.providers p where p.id = p_provider),
+        'code', p_code, 'page', v_page, 'page_size', v_size, 'total_courses', (select count(*) from cs),
+        'university_notes', coalesce((select jsonb_agg(jsonb_build_object('code', n.code, 'message', n.message, 'detail', n.detail, 'step', n.engine_step,
+                                       'step_state', n.step_state, 'step_ref', n.step_ref, 'opened_at', n.opened_at))
+                                       from pipeline.currency_notes n where n.closed_at is null and n.provider_id = p_provider and n.course_id is null), '[]'::jsonb),
+        'codes', (select jsonb_agg(jsonb_build_object('code', k.code, 'label', k.label, 'scope', k.scope, 'field', k.field) order by k.sort) from pipeline.currency_note_codes k),
+        'courses', coalesce((select jsonb_agg(jsonb_build_object(
+            'course_id', pg.course_id, 'title', pg.title, 'code', pg.course_code,
+            'notes', (select jsonb_agg(jsonb_build_object(
+                         'code', nn.code, 'label', nn.code_label, 'message', nn.message, 'step', nn.engine_step,
+                         'step_label', case nn.engine_step when 'relink' then 'Relink the course page' when 'capture_view' then 'Capture the international view'
+                                         when 'read_fees' then 'Read fees' when 'read_intakes' then 'Read intakes' when 'run' then 'University workflow run'
+                                         when 'adapter' then 'Waiting for an adapter' end,
+                         'step_state', nn.step_state, 'step_ref', nn.step_ref, 'opened_at', nn.opened_at, 'detail', nn.detail,
+                         'evidence', jsonb_strip_nulls(jsonb_build_object(
+                             'url', nn.detail->>'url', 'year', nn.detail->'year', 'reason', nn.detail->>'reason', 'http_status', nn.detail->'http_status',
+                             'evidence_id', ea.id, 'page_url', ea.source_url, 'captured_at', ea.captured_at, 'content_hash', ea.content_hash)))
+                       order by nn.code_sort)
+                        from nn left join pipeline.evidence_artifacts ea on ea.id = (nn.detail->>'evidence_id')::uuid
+                       where nn.course_id = pg.course_id))
+          order by pg.title nulls last, pg.course_id) from pg), '[]'::jsonb)));
+  end if;
+
   return (
     with prov as (
       select p.id provider_id, p.display_name, rc.iso_alpha2 country, pt.code provider_type
@@ -499,12 +545,19 @@ begin
        group by n.provider_id, n.code, n.engine_step, n.step_state
     ), cl as (
       select n.provider_id, n.code, count(*) k from pipeline.currency_notes n join prov on prov.provider_id = n.provider_id
-       where n.closed_at > now() - interval '1 day' group by n.provider_id, n.code -- fixed: trend since yesterday
+       where n.closed_at > now() - interval '1 day' and n.opened_at <= now() - interval '1 day' group by n.provider_id, n.code -- fixed: trend since yesterday
+    ), byc as (
+      select x.provider_id, x.code, sum(x.k) k, sum(x.k24) k24 from op x group by x.provider_id, x.code
+    ), yd as (
+      select coalesce(b.provider_id, cl.provider_id) provider_id, coalesce(b.code, cl.code) code,
+             coalesce(b.k, 0) - coalesce(b.k24, 0) + coalesce(cl.k, 0) k
+        from byc b full join cl on cl.provider_id = b.provider_id and cl.code = b.code
+    ), eng as (
+      select n.provider_id, n.detail->>'last_admission_at' last_at from pipeline.currency_notes n join prov on prov.provider_id = n.provider_id
+       where n.closed_at is null and n.code = 'ENGINE_NOT_UPDATING'
     ), uni as (
       select prov.*, coalesce(crs.n, 0) courses,
-             exists (select 1 from pipeline.mapping_module_state m where m.provider_id = prov.provider_id and m.active_version is not null) module_active,
-             (select max(cr.started_at) from pipeline.currency_runs cr where cr.finished_at is not null and cr.trigger <> 'rehearsal'
-                and (cr.provider_id is null or cr.provider_id = prov.provider_id)) last_checked_at
+             exists (select 1 from pipeline.mapping_module_state m where m.provider_id = prov.provider_id and m.active_version is not null) module_active
         from prov left join crs on crs.provider_id = prov.provider_id
        where crs.n is not null or exists (select 1 from op where op.provider_id = prov.provider_id)
     )
@@ -512,65 +565,42 @@ begin
       'observed_at', now(),
       'reporting_year', security.d74_reporting_year_v1(),
       'country', v_c,
+      'page_size', v_size,
       'last_full_run', (select jsonb_build_object('started_at', cr.started_at, 'seconds', cr.seconds, 'trigger', cr.trigger, 'courses', cr.result->'courses')
                           from pipeline.currency_runs cr where cr.provider_id is null and cr.finished_at is not null and cr.trigger <> 'rehearsal'
                          order by cr.started_at desc limit 1),
       'codes', (select jsonb_agg(jsonb_build_object('code', k.code, 'label', k.label, 'scope', k.scope, 'field', k.field, 'engine_step', k.engine_step) order by k.sort)
                   from pipeline.currency_note_codes k),
-      'totals', (select jsonb_build_object(
+      'totals', jsonb_build_object(
                    'universities', (select count(*) from uni), 'courses', (select coalesce(sum(uni.courses), 0) from uni),
-                   'open', coalesce((select jsonb_object_agg(x.code, x.k) from (select op.code, sum(op.k) k from op group by op.code) x), '{}'::jsonb),
-                   'opened_24h', coalesce((select jsonb_object_agg(x.code, x.k) from (select op.code, sum(op.k24) k from op group by op.code having sum(op.k24) > 0) x), '{}'::jsonb),
-                   'closed_24h', coalesce((select jsonb_object_agg(x.code, x.k) from (select cl.code, sum(cl.k) k from cl group by cl.code) x), '{}'::jsonb))),
+                   'open', coalesce((select jsonb_object_agg(x.code, x.k) from (select byc.code, sum(byc.k) k from byc group by byc.code) x), '{}'::jsonb),
+                   'yesterday', case when v_has_yesterday then coalesce((select jsonb_object_agg(x.code, x.k) from (select yd.code, sum(yd.k) k from yd group by yd.code) x), '{}'::jsonb) end,
+                   'opened_24h', coalesce((select jsonb_object_agg(x.code, x.k) from (select byc.code, sum(byc.k24) k from byc group by byc.code having sum(byc.k24) > 0) x), '{}'::jsonb),
+                   'closed_24h', coalesce((select jsonb_object_agg(x.code, x.k) from (select cl.code, sum(cl.k) k from cl group by cl.code) x), '{}'::jsonb)),
       'universities', coalesce((select jsonb_agg(jsonb_build_object(
           'provider_id', uni.provider_id, 'name', uni.display_name, 'country', uni.country, 'provider_type', uni.provider_type,
-          'courses', uni.courses, 'module_active', uni.module_active, 'last_checked_at', uni.last_checked_at,
-          'open', coalesce((select jsonb_object_agg(x.code, x.k) from (select op.code, sum(op.k) k from op where op.provider_id = uni.provider_id group by op.code) x), '{}'::jsonb),
-          'opened_24h', coalesce((select sum(op.k24) from op where op.provider_id = uni.provider_id), 0),
+          'courses', uni.courses, 'module_active', uni.module_active,
+          'last_checked_at', (select max(cr.started_at) from pipeline.currency_runs cr where cr.finished_at is not null and cr.trigger <> 'rehearsal'
+                                and (cr.provider_id is null or cr.provider_id = uni.provider_id)),
+          'engine_not_updating', exists (select 1 from eng where eng.provider_id = uni.provider_id),
+          'last_admission_at', (select eng.last_at from eng where eng.provider_id = uni.provider_id limit 1),
+          'open', coalesce((select jsonb_object_agg(b.code, b.k) from byc b where b.provider_id = uni.provider_id), '{}'::jsonb),
+          'open_total', coalesce((select sum(b.k) from byc b where b.provider_id = uni.provider_id), 0),
+          'yesterday', case when v_has_yesterday then coalesce((select jsonb_object_agg(y.code, y.k) from yd y where y.provider_id = uni.provider_id), '{}'::jsonb) end,
+          'opened_24h', coalesce((select sum(b.k24) from byc b where b.provider_id = uni.provider_id), 0),
           'closed_24h', coalesce((select sum(cl.k) from cl where cl.provider_id = uni.provider_id), 0),
+          'queued', coalesce((select jsonb_object_agg(s.engine_step, s.k) from (select op.engine_step, sum(op.k) k from op where op.provider_id = uni.provider_id group by op.engine_step) s), '{}'::jsonb),
           'steps', coalesce((select jsonb_object_agg(s.engine_step, s.states) from (
                       select ss.engine_step, jsonb_object_agg(ss.step_state, ss.k) states
                         from (select op.engine_step, op.step_state, sum(op.k) k from op where op.provider_id = uni.provider_id group by op.engine_step, op.step_state) ss
                        group by ss.engine_step) s), '{}'::jsonb))
-        order by (select coalesce(sum(op.k), 0) from op where op.provider_id = uni.provider_id) desc, uni.display_name) from uni), '[]'::jsonb)
+        order by (select coalesce(sum(b.k), 0) from byc b where b.provider_id = uni.provider_id) desc, uni.display_name) from uni), '[]'::jsonb)
     ));
 end $function$;
-comment on function public.admin_currency_summary_v1(text) is
-  'CF-247 s1790: Maintenance & freshness: per university (optionally one country), courses checked, open currency notes by code, opened and closed since yesterday, and the engine steps queued. Signed Curator or higher; read only.';
-revoke all on function public.admin_currency_summary_v1(text) from public, anon;
-grant execute on function public.admin_currency_summary_v1(text) to authenticated;
-
-create or replace function public.admin_currency_notes_v1(p_provider uuid, p_code text default null, p_limit integer default null, p_offset integer default 0)
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
--- s1790: the open notes behind a count on Maintenance & freshness, with their evidence (address, year, reason, stored page), paged on the server
-declare v_max int := ceil(security.pipeline_num_v1('currency.admin_page_max', 200))::int; v_lim int;
-begin
-  if auth.uid() is null or coalesce(security.current_role_rank(), 0) < 3 then -- fixed: signed Curator or higher (read only)
-    raise exception 'Signed Curator or higher required' using errcode = '42501';
-  end if;
-  if p_provider is null then raise exception 'INVALID_INPUT: provider required' using errcode = '22023'; end if;
-  v_lim := least(greatest(coalesce(p_limit, v_max), 1), v_max);
-  return jsonb_build_object(
-    'provider_id', p_provider, 'code', p_code, 'limit', v_lim, 'offset', greatest(coalesce(p_offset, 0), 0),
-    'total', (select count(*) from pipeline.currency_notes n where n.closed_at is null and n.provider_id = p_provider and (p_code is null or n.code = p_code)),
-    'notes', coalesce((select jsonb_agg(x.j order by x.code_sort, x.title, x.id) from (
-       select n.id, k.sort code_sort, coalesce(c.title, '') title,
-              jsonb_build_object('id', n.id, 'course_id', n.course_id, 'course', c.title, 'code', n.code, 'field', n.field, 'message', n.message,
-                                 'detail', n.detail, 'engine_step', n.engine_step, 'step_state', n.step_state, 'step_ref', n.step_ref, 'opened_at', n.opened_at) j
-         from pipeline.currency_notes n join pipeline.currency_note_codes k on k.code = n.code left join catalogue.courses c on c.id = n.course_id
-        where n.closed_at is null and n.provider_id = p_provider and (p_code is null or n.code = p_code)
-        order by k.sort, coalesce(c.title, ''), n.id
-        limit v_lim offset greatest(coalesce(p_offset, 0), 0)) x), '[]'::jsonb));
-end $function$;
-comment on function public.admin_currency_notes_v1(uuid, text, integer, integer) is
-  'CF-247 s1790: the open currency notes of one university (optionally one code) with their evidence and engine step, paged. Signed Curator or higher; read only.';
-revoke all on function public.admin_currency_notes_v1(uuid, text, integer, integer) from public, anon;
-grant execute on function public.admin_currency_notes_v1(uuid, text, integer, integer) to authenticated;
+comment on function public.admin_currency_summary_v1(text, uuid, text, integer) is
+  'CF-247 s1790 (contract C16): Maintenance & freshness: per university (optionally one country) the open currency notes by code, a day earlier, opened and closed since yesterday and the engine steps queued; with a university, its courses with their notes and evidence, paged. Signed Curator or higher; read only.';
+revoke all on function public.admin_currency_summary_v1(text, uuid, text, integer) from public, anon;
+grant execute on function public.admin_currency_summary_v1(text, uuid, text, integer) to authenticated;
 
 create or replace function public.portal_course_notes_v1(p_course_ids uuid[])
  RETURNS TABLE(course_id uuid, field text, code text, message text)
@@ -611,8 +641,7 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
   ('function', 'security.currency_validate_v1', 'Operations', 'Currency', 'The currency validator (every course or one university)', 'active', 's1790', 'COORD-20261207-374'),
   ('function', 'security.currency_dispatch_v1', 'Operations', 'Currency', 'Sends open currency notes to their engine step (fetch plans, university runs)', 'active', 's1790', 'COORD-20261207-374'),
   ('function', 'security.currency_tick_v1', 'Operations', 'Currency', 'The currency validator inside workflow-dispatch: daily and after each admission batch', 'active', 's1790', 'COORD-20261207-374'),
-  ('function', 'public.admin_currency_summary_v1', 'Operations', 'Currency', 'Maintenance & freshness: open notes per university and code, trend and engine steps', 'active', 's1790', 'COORD-20261207-374'),
-  ('function', 'public.admin_currency_notes_v1', 'Operations', 'Currency', 'Maintenance & freshness: the notes behind a count, with evidence, paged', 'active', 's1790', 'COORD-20261207-374'),
+  ('function', 'public.admin_currency_summary_v1', 'Operations', 'Currency', 'Maintenance & freshness (C16): open notes per university and code, trend, engine steps; a university''s courses with notes and evidence', 'active', 's1790', 'COORD-20261207-374'),
   ('function', 'public.portal_course_notes_v1', 'Operations', 'Currency', 'Portal counsellor notes of the courses shown (wording only)', 'active', 's1790', 'COORD-20261207-374')
 on conflict do nothing;
 
@@ -624,6 +653,5 @@ select 's1790', '20261213201000', jsonb_object_agg(f, md5(pg_get_functiondef(f::
     'security.currency_dispatch_v1(uuid,uuid[])',
     'security.currency_tick_v1()',
     'security.workflow_dispatch_tick_v1()',
-    'public.admin_currency_summary_v1(text)',
-    'public.admin_currency_notes_v1(uuid,text,integer,integer)',
+    'public.admin_currency_summary_v1(text,uuid,text,integer)',
     'public.portal_course_notes_v1(uuid[])']) f;
