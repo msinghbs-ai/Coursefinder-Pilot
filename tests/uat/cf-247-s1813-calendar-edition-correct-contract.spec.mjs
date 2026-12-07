@@ -1,9 +1,9 @@
 // Guards: CF-247 s1813 (COORD-20261208-427 item 11; Rule B reads a calendar for its edition year): a calendar decision's edition year is corrected only by the service role, only to the year most of its dated starts are in (or back to an earlier correction's before value), logged with the reverse; USC's approved 2027 calendar filed as 2028 is corrected and read back through Rule B.
-// CF-247 s1813. supabase/migrations/20261213246400_cf247_s1813_calendar_edition_correct.sql
+// CF-247 s1813. supabase/migrations/20261213247200_cf247_s1813_calendar_edition_correct.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213246400_cf247_s1813_calendar_edition_correct.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213247200_cf247_s1813_calendar_edition_correct.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: service role only, nothing dropped or deleted, register row', () => {
