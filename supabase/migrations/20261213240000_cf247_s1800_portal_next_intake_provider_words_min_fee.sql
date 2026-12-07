@@ -43,7 +43,7 @@ begin
   end if;
   if (select md5(prosrc) from pg_proc where oid = 'catalogue.portal_course_cards_v1(uuid[],text[],numeric,jsonb)'::regprocedure) <> 'eff2a0e9115f21b3eafb240533ea242f' then raise exception 'pre-check: catalogue.portal_course_cards_v1(uuid[],text[],numeric,jsonb) is not the expected body'; end if;
   d := pg_get_functiondef('catalogue.portal_course_cards_v1(uuid[],text[],numeric,jsonb)'::regprocedure);
-  o := $e$order by i.start_date nulls last, i.id limit 1$e$; n := $e$order by portal.intake_next_key_v1(i.intake_label, i.intake_year, i.start_date, (now() at time zone 'Australia/Melbourne')::date) nulls last, i.start_date nulls last, i.id limit 1  -- s1800: the next intake in date order (month-only at its next occurrence)$e$;
+  o := $e$order by i.start_date nulls last, i.id limit 1$e$; n := $e$order by portal.intake_next_key_v1(i.intake_label, i.intake_year, i.start_date, (now() at time zone 'Australia/Melbourne')::date) nulls last, i.start_date nulls last, i.id limit 1 /* s1800: the next intake in date order, a month-only one at its next occurrence */$e$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 'catalogue.portal_course_cards_v1(uuid[],text[],numeric,jsonb): the next-intake order is not found exactly once'; end if;
   d := replace(d, o, n);
   o := $e$and (i.start_date is null or i.start_date >= (now() at time zone 'Australia/Melbourne')::date)$e$; n := $e$and (i.start_date >= (now() at time zone 'Australia/Melbourne')::date or (i.start_date is null and coalesce(portal.intake_next_key_v1(i.intake_label, i.intake_year, null, (now() at time zone 'Australia/Melbourne')::date) >= date_trunc('month', (now() at time zone 'Australia/Melbourne')::date)::date, true)))$e$;
@@ -52,7 +52,7 @@ begin
   execute d;
   if (select md5(prosrc) from pg_proc where oid = 'pipeline.portal_course_snapshot_v1(uuid[],text)'::regprocedure) <> '89859aa8fcd3aec935aba2f19759f949' then raise exception 'pre-check: pipeline.portal_course_snapshot_v1(uuid[],text) is not the expected body'; end if;
   d := pg_get_functiondef('pipeline.portal_course_snapshot_v1(uuid[],text)'::regprocedure);
-  o := $e$order by i.start_date nulls last, i.id limit 1$e$; n := $e$order by portal.intake_next_key_v1(i.intake_label, i.intake_year, i.start_date, (now() at time zone 'Australia/Melbourne')::date) nulls last, i.start_date nulls last, i.id limit 1  -- s1800: the next intake in date order (month-only at its next occurrence)$e$;
+  o := $e$order by i.start_date nulls last, i.id limit 1$e$; n := $e$order by portal.intake_next_key_v1(i.intake_label, i.intake_year, i.start_date, (now() at time zone 'Australia/Melbourne')::date) nulls last, i.start_date nulls last, i.id limit 1 /* s1800: the next intake in date order, a month-only one at its next occurrence */$e$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 'pipeline.portal_course_snapshot_v1(uuid[],text): the next-intake order is not found exactly once'; end if;
   d := replace(d, o, n);
   o := $e$and (i.start_date is null or i.start_date >= (now() at time zone 'Australia/Melbourne')::date)$e$; n := $e$and (i.start_date >= (now() at time zone 'Australia/Melbourne')::date or (i.start_date is null and coalesce(portal.intake_next_key_v1(i.intake_label, i.intake_year, null, (now() at time zone 'Australia/Melbourne')::date) >= date_trunc('month', (now() at time zone 'Australia/Melbourne')::date)::date, true)))$e$;
@@ -61,7 +61,7 @@ begin
   execute d;
   if (select md5(prosrc) from pg_proc where oid = 'public.portal_saved_list_v1()'::regprocedure) <> '26525dd06ec572f0e5b60b446d6dfd9d' then raise exception 'pre-check: public.portal_saved_list_v1() is not the expected body'; end if;
   d := pg_get_functiondef('public.portal_saved_list_v1()'::regprocedure);
-  o := $e$order by i.start_date nulls last, i.id limit 1$e$; n := $e$order by portal.intake_next_key_v1(i.intake_label, i.intake_year, i.start_date, v_today) nulls last, i.start_date nulls last, i.id limit 1  -- s1800: the next intake in date order (month-only at its next occurrence)$e$;
+  o := $e$order by i.start_date nulls last, i.id limit 1$e$; n := $e$order by portal.intake_next_key_v1(i.intake_label, i.intake_year, i.start_date, v_today) nulls last, i.start_date nulls last, i.id limit 1 /* s1800: the next intake in date order, a month-only one at its next occurrence */$e$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 'public.portal_saved_list_v1(): the next-intake order is not found exactly once'; end if;
   d := replace(d, o, n);
   o := $e$and (i.start_date is null or i.start_date >= v_today)$e$; n := $e$and (i.start_date >= v_today or (i.start_date is null and coalesce(portal.intake_next_key_v1(i.intake_label, i.intake_year, null, v_today) >= date_trunc('month', v_today)::date, true)))$e$;
