@@ -399,3 +399,5 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 .d-list .caution, .d-sec > .caution { font-size:.85rem }
 .sheet-course .caution { font-size:.75rem; color:#6b4a00 }
 @media print { .caution { color:#5a3d00 } }
+/* s1798: the intake the search asked for, marked on the course card */
+mark.intake-hit { background:#fff3b0; color:inherit; padding:0 .2em; border-radius:3px; font-weight:600 }

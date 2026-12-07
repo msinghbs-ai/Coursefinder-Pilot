@@ -1,4 +1,4 @@
-import { money, dateText, durationText, NOT_RECORDED } from './format.js'
+import { money, dateText, shortMonths, durationText, NOT_RECORDED } from './format.js'
 import { zoneDay } from './time.js'
 
 // Pure formatting for the Course details panel and the Entry Requirements screen (no network, so a spec can load it). They read what the platform holds, through portal_course_detail_v1 and
@@ -56,7 +56,7 @@ export function outcomeValue(o) {
   if (o.unit === 'percent') return `${Math.round(n * 10) / 10}%`
   return String(n)
 }
-export const intakeText = i => [i.label || dateText(i.start_date, 'day'), i.year && !String(i.label || '').includes(String(i.year)) ? i.year : ''].filter(Boolean).join(' ') || NOT_RECORDED
+export const intakeText = i => shortMonths([i.label || dateText(i.start_date, 'day'), i.year && !String(i.label || '').includes(String(i.year)) ? i.year : ''].filter(Boolean).join(' ')) || NOT_RECORDED  // s1798: one month format
 
 // s1472 (FB-8A.04; S1-Portal-UX-Search design §16, units U-8A04 and U-8A04b): intakes in date order. A dated intake sorts by its start date.
 // One with a month and a year (from the record or its label) sorts at the start of that month. A month-only label ("July") sorts at its next
@@ -79,10 +79,13 @@ export function intakeOrderKey(i, today = zoneDay(new Date())) {
   }
   return { key: `${year}-${String(month).padStart(2, '0')}-00`, inferredYear, year, month }  // "-00": before any dated day of the same month
 }
-export function orderIntakes(intakes, today = zoneDay(new Date())) {
+// s1798 (Portal feedback Wave 3 item 4, FB-8B.PF-01): with the month (and year) the search understood (intake_month {month, year}), each intake
+// says whether it is the one searched for: the same month, and the same year when a year was asked (a month-only label by its next occurrence)
+export const intakeHit = (key, want) => Boolean(want && want.month && key && Number(key.slice(5, 7)) === Number(want.month) && (!want.year || Number(key.slice(0, 4)) === Number(want.year)))
+export function orderIntakes(intakes, today = zoneDay(new Date()), want = null) {
   const rows = (Array.isArray(intakes) ? intakes : []).map((i, n) => ({ i, n, k: intakeOrderKey(i, today) }))
   rows.sort((a, b) => (a.k.key === null) - (b.k.key === null) || (a.k.key && b.k.key && a.k.key.localeCompare(b.k.key)) || a.n - b.n)
-  return rows.map(({ i, k }) => ({ ...i, shown: k.inferredYear ? `${MON[k.month - 1]} ${k.year}` : intakeText(i) }))
+  return rows.map(({ i, k }) => ({ ...i, shown: k.inferredYear ? `${MON[k.month - 1]} ${k.year}` : intakeText(i), hit: intakeHit(k.key, want) }))
 }
 export const deliveryText = m => DELIVERY[m] || NOT_RECORDED
 export { durationText }

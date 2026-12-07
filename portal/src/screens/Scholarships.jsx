@@ -45,7 +45,7 @@ export default function Scholarships() {
   const q = useDebounced(text.trim())
   const list = usePagedList('portal_scholarships_v1', { q, countries: studyIn ? [studyIn] : [], statuses: status ? [status] : [], intake })
   const f = list.facets || {}
-  const intakes = currentIntakeOptions(f.intakes)  // s1798: no past-year intakes; date order
+  const intakes = currentIntakeOptions(f.intakes || [])  // s1798: no past-year intakes; date order
   const intakeValid = !intake || intakes.some(i => i.label === intake)
 
   return (

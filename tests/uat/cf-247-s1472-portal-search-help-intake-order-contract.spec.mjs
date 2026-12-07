@@ -30,7 +30,8 @@ test('mixed records: a month with a year, a dated intake in the same month, and 
     { label: 'March 2027' },
     { label: 'Trimester 2' },
   ], '2026-11-30')
-  expect(r.map((i) => i.shown)).toEqual(['March 2027', 'Mar 2027', 'February 2028', 'Semester 1', 'Trimester 2'])
+  // s1798 (Wave 3 item 9): one month format, so "March 2027" and "February" with year 2028 read "Mar 2027" and "Feb 2028"
+  expect(r.map((i) => i.shown)).toEqual(['Mar 2027', 'Mar 2027', 'Feb 2028', 'Semester 1', 'Trimester 2'])
   expect(orderIntakes([], '2026-11-30')).toEqual([])
   expect(orderIntakes(null, '2026-11-30')).toEqual([])
 })

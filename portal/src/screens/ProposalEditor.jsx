@@ -7,7 +7,7 @@ import {
   blankProposal, addCourses, moveCourse, removeCourse, proposalPayload, isDirty, validateProposal,
   statusInfo, whenText, agoText, groupChanges, changeCount, courseFromSummary, proposalKind, kindFromSaved, templateInfo, footerContact,
 } from '../lib/proposals.js'
-import { money, durationText, durationInYears, dateText, initials, stateShort, NOT_RECORDED } from '../lib/format.js'
+import { money, durationText, durationInYears, dateText, shortMonths, initials, stateShort, NOT_RECORDED } from '../lib/format.js'
 import { Pill, LoadState, MarketOptions, PinCountry } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { ProviderLogo } from '../components/ProviderLogo.jsx'
@@ -86,7 +86,7 @@ function CourseRow({ c, n, count, changes, limits, onWhy, onMove, onRemove }) {
         <div className="cell"><span className="cell-k">Campus</span><span className="cell-v">{place || NOT_RECORDED}</span></div>
         <div className="cell"><span className="cell-k">Length</span><span className="cell-v">{durationText(s.duration_value, s.duration_unit)}</span></div>
         <div className="cell"><span className="cell-k">Tuition per year</span><span className="cell-v">{per || NOT_RECORDED}</span>{total && <small className="muted">about {total} in total</small>}</div>
-        <div className="cell"><span className="cell-k">Next intake</span><span className="cell-v">{intake ? (intake.label || dateText(intake.start_date, 'day') || NOT_RECORDED) : NOT_RECORDED}</span>
+        <div className="cell"><span className="cell-k">Next intake</span><span className="cell-v">{intake ? (shortMonths(intake.label) || dateText(intake.start_date, 'day') || NOT_RECORDED) : NOT_RECORDED}</span>
           {intake?.status && <Pill tone={INTAKE_TONE[intake.status] || 'grey'}>{intake.status_label || intake.status}</Pill>}
         </div>
       </div>
