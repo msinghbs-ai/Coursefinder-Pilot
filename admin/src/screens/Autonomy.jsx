@@ -6,6 +6,7 @@ import { controlVisible } from '../lib/controls.js'
 import { useControlState } from '../lib/controlState.js'
 import { DigestDelivery, ExceptionDecision, ExceptionReceipt, PlaybookSwitch, playbookCandidates } from './BrainControls.jsx'
 import RunNow from '../components/RunNow.jsx'
+import { ServedCost } from './ServedCost.jsx'
 
 const unavailable = 'Not available yet'
 const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', dateStyle: 'short' })
@@ -84,6 +85,7 @@ export function Home({ screen, access }) {
       </div>
       {overview.engine_writes?.since && <p className="muted small">Counts from {when(overview.engine_writes.since)} (Sydney time).</p>}
       {overview.as_of && <p className="muted small">Updated {when(overview.as_of)} (Sydney time).</p>}
+      <ServedCost name={screen.reads[2]}/>
       <div className="autonomy-grid">
         <Region title="Universities on automated admission" empty="No universities in scope."
           columns={[[ 'Country', row => row.country_name ], [ 'Universities', row => `${num(row.universities_on)} of ${num(row.universities_total)}` ]]}
