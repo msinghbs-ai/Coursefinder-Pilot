@@ -219,3 +219,7 @@ pre { white-space:pre-wrap; word-break:break-word; background:var(--code-bg); bo
 ul.plain { list-style:none; padding:0; margin:.5rem 0 0 }
 details > summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:600 }
 .stack.tight { gap:.2rem }
+
+/* Mapping configuration (s1781): a checkbox with its words on one line, at phone-size height */
+label.inline { display:flex; gap:.5rem; align-items:center; min-height:44px }
+fieldset.card { border:1px solid var(--line, #ddd); margin:0 }
