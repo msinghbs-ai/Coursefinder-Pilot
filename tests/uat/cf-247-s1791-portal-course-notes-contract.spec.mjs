@@ -80,7 +80,7 @@ test('the notes are read only, by course id, and never reach a search request (P
 })
 
 const SUPA = 'https://example.supabase.co'
-async function portal(page, run, { notesLive = true } = {}) {
+async function portal(page, run, { notesLive = true, courses = 1, maxIds = 200 } = {}) {
   process.env.VITE_SUPABASE_URL = SUPA
   process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_synthetic_test_key'
   const path = await import('node:path')
@@ -95,6 +95,7 @@ async function portal(page, run, { notesLive = true } = {}) {
       localStorage.setItem(key, JSON.stringify({ access_token: 'synthetic', refresh_token: 'synthetic', token_type: 'bearer', expires_in: 3600, expires_at: now + 3600,
         user: { id: '00000000-0000-4000-8000-000000000001', email: 'counsellor@example.test', aud: 'authenticated', role: 'authenticated', user_metadata: { full_name: 'Synthetic Counsellor' } } }))
     }, ['sb-example-auth-token'])
+    const make = i => ({ ...course, course_id: i === 0 ? A : `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, title: `${course.title} ${i || ''}`.trim() })
     const course = { course_id: A, title: 'Bachelor of Synthetic Studies', provider_name: 'Example Institute (synthetic)', level: 'Bachelor', city: 'SYDNEY', state_code: 'NSW',
       duration_value: 3, duration_unit: 'years', fee: { amount: 38500, currency: 'AUD', basis: 'annual', year: 2026, source: 'provider' }, intakes: [], course_url: 'https://example.test/c' }
     await page.route(`${SUPA}/**`, async (route) => {
@@ -105,18 +106,21 @@ async function portal(page, run, { notesLive = true } = {}) {
       calls.push({ fn, body: route.request().postData() || '' })
       if (fn === 'portal_course_notes_v1') {
         if (!notesLive) return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST202', message: 'Could not find the function public.portal_course_notes_v1 in the schema cache' }) })
-        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([
-          { course_id: A, code: 'FEE_PREVIOUS_YEAR', year: 2026, reporting_year: 2027 },
-          { course_id: A, code: 'INTAKE_MISSING' },
-          { course_id: A, code: 'LINK_NOT_INTERNATIONAL' },
-        ]) })
+        const ids = JSON.parse(route.request().postData() || '{}').course_ids || []
+        if (ids.length > maxIds) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '22023', message: 'INVALID_INPUT: too many courses in one request' }) })
+        // the live row shape (S1BUILD-20261207-001): course_id, field, code, message; the message already carries the years
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ids.flatMap(id => [
+          { course_id: id, field: 'fee', code: 'FEE_PREVIOUS_YEAR', message: "This fee is for 2026. The 2027 fee isn't confirmed yet." },
+          { course_id: id, field: 'intake', code: 'INTAKE_MISSING', message: "Start dates aren't confirmed yet." },
+          { course_id: id, field: 'link', code: 'LINK_NOT_INTERNATIONAL', message: 'The course page may open for local students. Choose "International" on the page.' },
+        ])) })
       }
       const reply = {
         admin_read: { authenticated: true, role_rank: 2, role: 'counsellor' },
         portal_settings_v1: { search_function_version: 'v2', priority_source_countries: ['IN'], default_view: 'list', match_pill: false },
         portal_lookups_v1: { destinations: [{ code: 'AU', name: 'Australia', providers: 1 }], markets: [{ code: 'IN', name: 'India' }] },
         portal_saved_list_v1: { items: [], saved_max: 50, compare_max: 4 },
-        portal_course_search_v2: { understood: [], unresolved: [], exact: [course], exact_total: 1, alternatives: [], alternatives_total: 0, alternative_groups: [], statement: '1 course.', sort: 'best', sorts: ['best'], removed_kinds: [], total: 1 },
+        portal_course_search_v2: { understood: [], unresolved: [], exact: Array.from({ length: courses }, (_, i) => make(i)), exact_total: courses, alternatives: [], alternatives_total: 0, alternative_groups: [], statement: '1 course.', sort: 'best', sorts: ['best'], removed_kinds: [], total: 1 },
         portal_course_detail_v1: { course_id: A, title: course.title, provider: { name: course.provider_name }, primary_fee: { per_year: 38500, currency: 'AUD', year: 2026 }, fees: [], intakes: [], campuses: [], official_url: 'https://example.test/c' },
       }[fn]
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(reply === undefined ? {} : reply) })
@@ -154,5 +158,16 @@ test.describe('mocked browser: s1791 counsellor notes', () => {
       await expect(page.locator('.caution')).toHaveCount(0)
       await expect(page.locator('.notice.bad')).toHaveCount(0)
     }, { notesLive: false })
+  })
+
+  test('a list over the read\'s per-call limit is read again in halves, so every course still shows its notes', async ({ page }) => {
+    test.setTimeout(120_000)
+    await portal(page, async calls => {
+      await expect(page.locator('.list-row[role="listitem"]')).toHaveCount(3)
+      await expect(page.locator('.lr-cell[data-k="Tuition per year"] .caution')).toHaveCount(3)
+      const sizes = calls.filter(c => c.fn === 'portal_course_notes_v1').map(c => JSON.parse(c.body).course_ids.length)
+      expect(sizes[0]).toBe(3)
+      expect(Math.min(...sizes)).toBe(1)                                                 // halved down to what the read takes
+    }, { courses: 3, maxIds: 1 })
   })
 })
