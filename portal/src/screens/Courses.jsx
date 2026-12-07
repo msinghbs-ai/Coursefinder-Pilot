@@ -20,6 +20,8 @@ import { DetailsButton } from '../components/CourseDetails.jsx'
 import { SEARCH_HELP } from '../copy.js'
 import { searchFunction, normaliseReply, chipLabel, unresolvedText, unresolvedChoices, resolveChoice, canShowMore, groupAlternatives, PERSONAL_DETAILS_NOTICE, SEARCH_V2 } from '../lib/search.js'
 import { ProviderLogo } from '../components/ProviderLogo.jsx'
+import { Caution } from '../components/CourseNotes.jsx'
+import { useCourseNotes } from '../lib/courseNotes.js'
 
 // Plain-English course search. The search itself is catalogue.portal_course_search_v1 (S1-Build), called through
 // public.portal_course_search_v1(p_args jsonb). Until it is live this screen says so and never crashes. The response shape is
@@ -88,7 +90,7 @@ const aheadProps = id => ({
   onMouseLeave: () => { clearTimeout(hoverTimers.get(id)); hoverTimers.delete(id) },
 })
 
-function CourseCard({ c, near, onOpen, openId, match, focusProps, ...save }) {
+function CourseCard({ c, near, onOpen, openId, match, focusProps, notes, ...save }) {
   const f = facts(c)
   const score = Number(c.topic_score)
   return (
@@ -112,11 +114,15 @@ function CourseCard({ c, near, onOpen, openId, match, focusProps, ...save }) {
         {near && c.miss_text && !(Array.isArray(c.unmet) && c.unmet.length) && <Pill tone="amber">{c.miss_text}</Pill>}
         <IntlBadge c={c} />
       </div>
+      {/* s1791: counsellor cautions under the start dates, the fee and (above the buttons) the course link */}
+      <Caution lines={notes?.intake} className="small" />
       {f.fee && <FeeLine c={c} fee={f.fee} />}
+      <Caution lines={notes?.fee} className="small" />
       {Array.isArray(c.why) && c.why.length > 0 && <p className="why"><strong>Why it matched:</strong> {c.why.join(' · ')}</p>}
       {/* s1480 (Mockup v2 G13): one green line per filter the course meets, in the chips' words */}
       {!near && Array.isArray(c.metLabels) && c.metLabels.length > 0 && <ul className="meets" aria-label="Matches">{c.metLabels.map(l => <li key={l}>{l}</li>)}</ul>}
       {near && Array.isArray(c.unmet) && c.unmet.length > 0 && <ul className="unmet">{c.unmet.map(u => <li key={u}>Does not meet: {u}</li>)}</ul>}
+      <Caution lines={notes?.link} className="small" />
       <div className="actions">
         <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
         <ExtLink className="btn" href={c.course_url}>Course page ↗</ExtLink>
@@ -138,13 +144,14 @@ function FeeLine({ c, fee }) {
 }
 
 function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFor }) {
+  const notesFor = useCourseNotes(items.map(c => c.course_id))  // s1791: read only, course ids only
   if (view === 'list') {
     return (
       <div className="list" role="list">
         <ListHead />
         {items.map(c => { const f = facts(c); return (
           <CourseRow key={c.course_id} c={c} level={c.level} place={f.place} length={f.length} fee={f.fee ? `${f.fee}${c.fee?.year ? ` (${c.fee.year})` : ''}` : ''}
-            match={<><MatchPill m={matchFor?.(c, near)} /><EntryBadge e={matchFor?.(c, near)?.entry} /></>} rowProps={focusFor?.(c)}
+            match={<><MatchPill m={matchFor?.(c, near)} /><EntryBadge e={matchFor?.(c, near)?.entry} /></>} rowProps={focusFor?.(c)} notes={notesFor(c.course_id)}
             lead={<>{near && c.miss_text ? <Pill tone="amber">{c.miss_text}</Pill> : null}<IntlBadge c={c} /></>}>
             <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
             <ExtLink className="btn" href={c.course_url}>Course page ↗</ExtLink>
@@ -154,7 +161,7 @@ function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFo
       </div>
     )
   }
-  return <div className="card-grid">{items.map(c => <CourseCard key={c.course_id} c={c} near={near} onOpen={onOpen} openId={openId} match={matchFor?.(c, near)} focusProps={focusFor?.(c)} {...saveFor(c)} />)}</div>
+  return <div className="card-grid">{items.map(c => <CourseCard key={c.course_id} c={c} near={near} onOpen={onOpen} openId={openId} match={matchFor?.(c, near)} focusProps={focusFor?.(c)} notes={notesFor(c.course_id)} {...saveFor(c)} />)}</div>
 }
 
 export default function Courses({ params, access }) {

@@ -393,3 +393,9 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
   .card.course .course-head { padding-right:64px }
   .match-cap { max-width:56px }
 }
+/* s1791: counsellor caution notes under the fee, the start dates and the course link (rows, cards, details, proposal sheet) */
+.caution { margin:.2rem 0 0; color:#8a5a00; line-height:1.35 } .caution.small { font-size:.8rem }
+.lr-notes { grid-column:1 / -1; margin-top:-.3rem; display:grid; gap:.1rem }
+.d-list .caution, .d-sec > .caution { font-size:.85rem }
+.sheet-course .caution { font-size:.75rem; color:#6b4a00 }
+@media print { .caution { color:#5a3d00 } }
