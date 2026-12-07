@@ -29,7 +29,7 @@ test('the container still fetches nothing and holds no credential; the readers a
 
 test('the mapping is data, checked before use, and every row goes through the existing parser', () => {
   expect(MAP).toContain('export function aerTableMappingProblem(m: unknown): string | null {')
-  expect(MAP).toContain('return "shape is label_by_level, band_ladder or heading_panels";')  // s1773 adds heading_panels
+  expect(MAP).toContain('return "shape is label_by_level, band_ladder or heading_panels";')  // s1774 adds heading_panels
   expect(SV).toContain('const p = entryMatrixParsed(answer, text, empty, opts.parse || {});')
   expect(SQL).toContain("check (state in ('trial', 'qualified', 'active', 'retired'))")
   expect(SQL).toContain("raise exception 'INVALID_INPUT: shape is label_by_level or band_ladder';")

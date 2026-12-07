@@ -1,14 +1,14 @@
-// Guards: CF-247 s1773 (COORD-20261207-399): the AER v2 mapping reader reads country heading panels (heading_panels): one row per printed requirement line under a "<Country> <panel_heading>" heading inside a mapped section, quoted exactly as printed, at the section's study level; an unknown heading is a named drop; other sections are not read; the save function accepts the shape only with sections and panel_heading
-// CF-247 s1773. supabase/migrations/20261213230000_cf247_s1773_aer_heading_panels.sql and supabase/functions/coverage-sweep/aer-table-map.ts
+// Guards: CF-247 s1774 (COORD-20261207-399): the AER v2 mapping reader reads country heading panels (heading_panels): one row per printed requirement line under a "<Country> <panel_heading>" heading inside a mapped section, quoted exactly as printed, at the section's study level; an unknown heading is a named drop; other sections are not read; the save function accepts the shape only with sections and panel_heading
+// CF-247 s1774. supabase/migrations/20261213230000_cf247_s1774_aer_heading_panels.sql and supabase/functions/coverage-sweep/aer-table-map.ts
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213230000_cf247_s1773_aer_heading_panels.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213230000_cf247_s1774_aer_heading_panels.sql', 'utf8')
 const R = fs.readFileSync('supabase/functions/coverage-sweep/aer-table-map.ts', 'utf8')
 
 test('the reader reads country panels, quoting each line as printed, only in the mapped section', () => {
-  const dir = fs.mkdtempSync('/tmp/s1773-')
+  const dir = fs.mkdtempSync('/tmp/s1774-')
   fs.writeFileSync(`${dir}/t.ts`, `import { aerTableMapRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 const refs = [["AU","AUS","Australia"],["IN","IND","India"],["NP","NPL","Nepal"]].map(([a2,a3,name]) => ({ a2, a3, name, official: null }));
 const html = '<h2>Undergraduate entry requirements</h2><h3>India Entry Requirements</h3><p>Completion of the All India Senior School Certificate with an overall average of 60%</p>'

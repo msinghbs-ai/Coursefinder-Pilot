@@ -6,7 +6,7 @@
 //                   ("Successful completion of Year 13 (NCEA Level 3)", "Senior Year 3 Certificate of Graduation with 80% average"): Manukau, NMIT.
 //   band_ladder     one page per country (the country from the page address or a fixed code in the mapping), a column of Australian ranks and a column of
 //                   the country's score for each rank ("Program Required Entrance Rank | Indicative score required"): ANU indicative entry pages.
-//   heading_panels  (s1773, COORD-20261207-399) no table: inside a mapped section ("Undergraduate entry requirements"), one panel per country, its heading
+//   heading_panels  (s1774, COORD-20261207-399) no table: inside a mapped section ("Undergraduate entry requirements"), one panel per country, its heading
 //                   printed as "<Country> Entry Requirements" (an accordion or dropdown panel), each requirement line under it one row at the section's
 //                   study level: Charles Sturt. A panel heading names a country only through the country index; a line is quoted exactly as printed.
 // Shared processing is reused unchanged: htmlTableGrid (merged cells carried), the country index and label rules (entry-cells.ts), the cell minimum and
@@ -64,7 +64,7 @@ export function aerTableMappingProblem(m: unknown): string | null {
   return "shape is label_by_level, band_ladder or heading_panels";
 }
 
-// s1773 heading_panels: the page as a list of headings and the lines under them (headings h1-h6, button and summary labels; lines from p, li, div, dd)
+// s1774 heading_panels: the page as a list of headings and the lines under them (headings h1-h6, button and summary labels; lines from p, li, div, dd)
 const ENT = (s: string) => s.replace(/&amp;/gi, "&").replace(/&nbsp;|&#160;/gi, " ").replace(/&#39;|&rsquo;|&#8217;/gi, "'").replace(/&ndash;|&#8211;/gi, "–")
   .replace(/&quot;/gi, '"').replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
 function headingBlocks(html: string): { kind: "h" | "l"; level: number; text: string }[] {
