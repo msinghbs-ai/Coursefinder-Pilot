@@ -1,9 +1,9 @@
 // Guards: CF-247 s1760 (COORD-20261207-332 and -346; Standing Charter 4, Rule B permanent, international courses inherit the official calendar): a D74 intake row for a named period or month is proven only against the university's approved, not-withdrawn calendar decisions of the reporting year: the period (or month) printed whole in the quote, exactly one matching approved start, and the same date from the calendar's own quote; no day inferred; otherwise held with a typed RULE_B_* reason; dated rows keep DATE_NOT_IN_QUOTE; held rows queued once on the recheck path; the receipt carries the calendar proof; nothing admitted by the migration
-// CF-247 s1760. supabase/migrations/20261213191100_cf247_s1760_d74_rule_b_calendar.sql
+// CF-247 s1760. supabase/migrations/20261213200100_cf247_s1760_d74_rule_b_calendar.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213191100_cf247_s1760_d74_rule_b_calendar.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213200100_cf247_s1760_d74_rule_b_calendar.sql', 'utf8')
 const T = fs.readFileSync('supabase/tests/d74_s1760_rule_b_calendar.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
