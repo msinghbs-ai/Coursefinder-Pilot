@@ -1,5 +1,5 @@
-// Guards: CF-247 s1776 (COORD-20261207-399 (a)): a re-read request supersedes no proposal; when the re-read is recorded, an earlier proposal is superseded only where the new reading gives its country again and is otherwise kept as proposed (reread_missing_country) on the new Layer 4 item; a failed re-read restores the proposals and their item; approval treats a marked earlier active row of the same run as an earlier reading and the A1 count and D-R3 gate do not count kept proposals
-// CF-247 s1776. supabase/migrations/20261213231200_cf247_s1776_reread_keeps_missing_countries.sql (rehearsal 47791372224, 5 of 5)
+// Guards: CF-247 s1776 (COORD-20261207-399 (a)): a re-read request supersedes no proposal; when the re-read is recorded, an earlier proposal is superseded only where the new reading gives its country again and is otherwise kept as proposed (reread_missing_country) on the new Layer 4 item; a failed re-read restores the proposals and their item; a reading recorded again onto a run with no request marks the earlier reading first; approval treats a marked earlier active row of the same run as an earlier reading and the A1 count and D-R3 gate do not count kept proposals
+// CF-247 s1776. supabase/migrations/20261213231200_cf247_s1776_reread_keeps_missing_countries.sql (rehearsal 47795961422, 6 of 6)
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
@@ -15,6 +15,8 @@ test('both re-read paths mark instead of superseding; the recorder keeps the cou
   expect(M).toContain("'kept_missing_country', v_kept,")
   expect(M).toContain('perform security.entry_matrix_reread_keep_v1(r.id, false)')
   expect(M).toContain("update pipeline.layer4_review_items set status = 'pending' where id = v_prev and status = 'superseded';")
+  expect(M).toContain("'reason', 'recorded again without a request')")
+  expect(F).toContain("'recorded again with no request: earlier proposals marked and kept or superseded; only the new reading waits'")
 })
 
 test('approval and the gate read a re-read run; every replacement is pre-checked and counted; nothing dropped', () => {
