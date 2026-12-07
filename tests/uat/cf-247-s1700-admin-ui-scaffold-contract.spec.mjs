@@ -48,7 +48,7 @@ test('access follows the database role rank; actions are the Platform Admin\'s',
 
 test('design v1.1: the catalogue, the control plane, the Portal and access are registered, each screen with its own small read', async () => {
   const { SCREENS, SECTIONS } = await import('../../admin/src/lib/screens.js')
-  expect(SCREENS.length).toBe(37)
+  expect(SCREENS.length).toBe(38)
   expect(new Set(SCREENS.map((s) => s.path)).size).toBe(SCREENS.length)
   expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
   for (const s of SCREENS) expect(SECTIONS, s.id).toContain(s.section)
@@ -60,7 +60,7 @@ test('design v1.1: the catalogue, the control plane, the Portal and access are r
   })
   expect(labels('Portal')).toEqual(['Portal settings & branding', 'Branches & teams'])
   expect(labels('Access')).toEqual(['Users & roles', 'Sign-in & email'])
-  for (const id of ['mappings', 'jobs', 'layer4', 'requests', 'sources', 'routes', 'rules', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
+  for (const id of ['mappings', 'jobs', 'layer4', 'requests', 'sources', 'routes', 'rules', 'maintenance', 'workflow', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
   for (const s of SCREENS) {
     expect(['built', 'ready', 'contract', 'planned'], s.id).toContain(s.state)
     if (s.state === 'contract') expect(s.contract, s.id).toMatch(/^C\d+$/)
