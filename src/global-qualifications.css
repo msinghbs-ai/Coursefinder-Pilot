@@ -1,0 +1,16 @@
+/* CF-247 s1799: global qualifications for a student's country (GlobalQualifications.jsx) */
+.gq{display:grid;gap:6px;margin-top:10px;min-width:0}
+.gq-head{margin:0;font-size:var(--cf-fs-sm);color:var(--cf-slate-900)}
+.gq-head small{font-weight:400;color:var(--cf-slate-500)}
+.gq-note{margin:0;font-size:var(--cf-fs-xs);color:var(--cf-slate-500);overflow-wrap:anywhere}
+.gq-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gq-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;padding:6px 8px;border-radius:6px;border:1px solid var(--cf-slate-200);font-size:var(--cf-fs-xs);min-width:0}
+.gq-name{min-width:0;overflow-wrap:anywhere}
+.gq-min{color:var(--cf-slate-900);text-align:right;overflow-wrap:anywhere}
+.gq-sub,.gq-why{flex-basis:100%;color:var(--cf-slate-600);overflow-wrap:anywhere}
+.gq-chip{margin-left:6px;padding:0 6px;border-radius:999px;background:var(--cf-slate-100);color:var(--cf-slate-600)}
+.gq-src{font-size:var(--cf-fs-xs)}
+.gq-warn{border-color:var(--cf-amber-300);background:var(--cf-amber-50)}
+.gq-off{opacity:.55;background:var(--cf-slate-50)}
+.gq-off .gq-min{color:var(--cf-slate-500)}
+.gq-muted{background:var(--cf-slate-50)}
