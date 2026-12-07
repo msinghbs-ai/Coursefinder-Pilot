@@ -247,8 +247,8 @@ export function fcClient(o: { headers: Record<string, string>; log: (p: Record<s
       // the screenshot Firecrawl returned (a link it keeps for 24 hours), only for an accepted page that asked for one
       screenshot: accepted && typeof d?.data?.screenshot === "string" ? String(d.data.screenshot) : null,
       code: ps ?? http,  // the page's own status when Firecrawl reported it, otherwise the API's
-      html: accepted ? raw : "", markdown: accepted ? md : "",
-      raw_base64: accepted ? b64 : "", content_type: String(d?.data?.metadata?.contentType || ""),  // s1802 links: accepted && Array.isArray(d?.data?.links) ? (d.data.links as unknown[]).map(String) : [] as string[],
+      html: accepted ? raw : "", markdown: accepted ? md : "", links: accepted && Array.isArray(d?.data?.links) ? (d.data.links as unknown[]).map(String) : [] as string[],
+      raw_base64: accepted ? b64 : "", content_type: String(d?.data?.metadata?.contentType || ""),  // s1802: the original response body and its content type
       finalUrl: String(d?.data?.metadata?.url || d?.data?.metadata?.sourceURL || body.url || ""),
     };
   };

@@ -23,6 +23,8 @@ test('the worker check and the client: rawBase64 alone, parsers only [], and a l
   expect(applyProfile({ url: 'u', formats: ['rawBase64', 'markdown'], parsers: ['pdf'] }, null, false)).toEqual({ url: 'u', formats: ['rawBase64'], parsers: [] })
   expect(applyProfile({ url: 'u', formats: ['rawHtml'] }, { formats: ['rawBase64'], parsers: [] }, true)).toMatchObject({ formats: ['rawBase64'], parsers: [], maxAge: 0 })
   expect(F).toContain('raw_base64: accepted ? b64 : "", content_type: String(d?.data?.metadata?.contentType || ""),')
+  // the page results every lane reads stay as they were (links, html, markdown)
+  expect(F).toContain('html: accepted ? raw : "", markdown: accepted ? md : "", links: accepted && Array.isArray(d?.data?.links) ? (d.data.links as unknown[]).map(String) : [] as string[],')
 })
 
 test('the capture: direct first, Firecrawl rawBase64 only when it fails for no policy reason, a challenge never accepted, a PDF stored as itself', () => {
