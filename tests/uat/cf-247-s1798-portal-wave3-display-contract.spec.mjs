@@ -34,8 +34,10 @@ test('item 9: a month written in full before a year reads as the Portal writes i
   expect(shortMonths('March')).toBe('March')  // no year after it: as written
   expect(shortMonths('Semester 1 2027')).toBe('Semester 1 2027')
   expect(shortMonths(null)).toBe('')
-  for (const f of ['portal/src/lib/courseDetailFormat.js', 'portal/src/screens/Saved.jsx', 'portal/src/screens/ProposalEditor.jsx', 'portal/src/lib/proposals.js']) {
-    expect(fs.readFileSync(f, 'utf8'), f).toContain('shortMonths(')
+  expect(fs.readFileSync('portal/src/lib/courseDetailFormat.js', 'utf8')).toContain('shortMonths(')
+  // s1802: Compare, the proposal editor and the sheet reach the one month format through nextIntakeShown (courseDetailFormat.js)
+  for (const f of ['portal/src/screens/Saved.jsx', 'portal/src/screens/ProposalEditor.jsx', 'portal/src/lib/proposals.js']) {
+    expect(fs.readFileSync(f, 'utf8'), f).toContain('nextIntakeShown(')
   }
 })
 
