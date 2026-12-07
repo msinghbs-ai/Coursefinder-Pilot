@@ -12,6 +12,7 @@ import SignInEmail from './SignInEmail.jsx'
 import Branches from './Branches.jsx'
 import Requests from './Requests.jsx'
 import Freshness from './Freshness.jsx'
+import Workflow from './Workflow.jsx'
 import { Home, Roadblocks, UniversityFunnel, Playbooks, Exceptions, Onboarding, Learning, Digest } from './Autonomy.jsx'
 import { Layer4Causes } from './Layer4.jsx'
 
@@ -19,7 +20,7 @@ const BUILT = {
   home: Home, roadblocks: Roadblocks, 'university-funnel': UniversityFunnel, playbooks: Playbooks, exceptions: Exceptions,
   onboarding: Onboarding, learning: Learning, digest: Digest,
   layer4: Layer4Causes, mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users,
-  'sign-in': SignInEmail, branches: Branches, requests: Requests, maintenance: Freshness,
+  'sign-in': SignInEmail, branches: Branches, requests: Requests, maintenance: Freshness, workflow: Workflow,
 }
 
 export default function Shell({ session, access, loading, error, route, onSignOut }) {
