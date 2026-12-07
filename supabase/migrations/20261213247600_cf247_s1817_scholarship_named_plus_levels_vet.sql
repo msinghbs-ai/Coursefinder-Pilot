@@ -6,8 +6,10 @@
 --      still removes. Each link keeps its own basis: page_named_course for a named course, sweep_level_field_scope for a level or field.
 --   2. Study level codes are a reader rule, all.scholarship_level_codes ("level:code" pairs; seeded with today's map, plus pathway:foundation,
 --      vet: certificate I-IV, certificate, diploma, advanced diploma and vocational short course, and diploma:diploma), read by
---      security.scholarship_level_codes_v2. Codes that come only from "vet" link only VET-sector courses (a current CRICOS registration
---      observation with a VET national code, security.course_is_vet_v1). A VET or TAFE exclusion on the page (reader rule
+--      security.scholarship_level_codes_v2. The higher-education and VET split: a VET-sector course (a current CRICOS registration
+--      observation with a VET national code, security.course_is_vet_v1) is linked by a stated level only when the level is in reader rule
+--      all.scholarship_vet_levels (global ["vet"]); every other level links only higher-education courses (so "pathway" no longer links VET
+--      diplomas and Certificate IV). A named course is linked whatever its sector. A VET or TAFE exclusion on the page (reader rule
 --      all.scholarship_vet_exclusion_patterns, matched against the page's eligibility text and its stored page text) keeps every VET-sector
 --      course out, named or by level.
 --   security.scholarship_level_codes (the literal map) is switched off for the sweep and marked retiring.
@@ -25,8 +27,14 @@ insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind,
    'text_list', null, 1, 'pairs', 'security.scholarship_level_codes_v2 (scholarship_sweep_apply_v1)', true, 54, 'CF-247 s1817'),
   ('all', 'scholarship_vet_exclusion_patterns', 'Scholarship VET exclusion wording',
    'Regular expressions (case ignored). When a scholarship page matches one, no VET-sector course is linked to it.',
-   'regex_list', null, 1, 'patterns', 'security.scholarship_sweep_apply_v1', true, 55, 'CF-247 s1817')
+   'regex_list', null, 1, 'patterns', 'security.scholarship_sweep_apply_v1', true, 55, 'CF-247 s1817'),
+  ('all', 'scholarship_vet_levels', 'Scholarship levels that link VET courses',
+   'A VET-sector course is linked by a stated level only when the level is one of these; every other stated level links only higher-education courses. A named course is linked whatever its sector, unless the page excludes VET.',
+   'text_list', null, 1, 'levels', 'security.scholarship_sweep_apply_v1', true, 56, 'CF-247 s1817')
 on conflict (field, rule_key) do nothing;
+insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, reason, created_by)
+select 'global', null, 'all', 'scholarship_vet_levels', '["vet"]'::jsonb, 's1817 seed: only a stated VET level links VET-sector courses (the higher-education and VET split, COORD-20261208-433)', null
+ where not exists (select 1 from pipeline.reader_rules r where r.scope = 'global' and r.field = 'all' and r.rule_key = 'scholarship_vet_levels' and r.state = 'active');
 insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, reason, created_by)
 select 'global', null, 'all', 'scholarship_level_codes',
   '["undergraduate:bachelor", "undergraduate:bachelor_honours", "undergraduate:associate_degree",
@@ -104,11 +112,14 @@ $o$;
     v_basis := 'page_named_course';$o$;
   a5_old constant text := $o$    v_codes:=security.scholarship_level_codes(f->'levels');$o$;
   a5_new constant text := $o$    v_codes:=security.scholarship_level_codes_v2(s.provider_id, f->'levels');  -- s1817: the level map is a reader rule
-    v_codes_other:=security.scholarship_level_codes_v2(s.provider_id, (select coalesce(jsonb_agg(l), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(f->'levels') = 'array' then f->'levels' else '[]'::jsonb end) l where l #>> '{}' <> 'vet'));
-    v_codes_vet:=array(select x from unnest(v_codes) x where not (x = any(v_codes_other)));  -- codes that come only from vet$o$;
+    -- the higher-education and VET split: VET-sector courses link only by a level of reader rule all.scholarship_vet_levels
+    v_codes_vet:=security.scholarship_level_codes_v2(s.provider_id, (select coalesce(jsonb_agg(l), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(f->'levels') = 'array' then f->'levels' else '[]'::jsonb end) l
+                   where coalesce(security.reader_rule_v1(s.provider_id, 'all', 'scholarship_vet_levels', null), '[]'::jsonb) ? (l #>> '{}')));
+    v_codes_other:=security.scholarship_level_codes_v2(s.provider_id, (select coalesce(jsonb_agg(l), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(f->'levels') = 'array' then f->'levels' else '[]'::jsonb end) l
+                   where not coalesce(security.reader_rule_v1(s.provider_id, 'all', 'scholarship_vet_levels', null), '[]'::jsonb) ? (l #>> '{}')));$o$;
   a6_old constant text := $o$         and (cardinality(v_codes)=0 or sl.code=any(v_codes))
          and (cardinality(v_fields)=0 or exists (select 1 from unnest(v_fields) fp where fos.code like fp||'%'));$o$;
-  a6_new constant text := $o$         and (cardinality(v_codes)=0 or sl.code=any(v_codes_other) or (sl.code=any(v_codes_vet) and security.course_is_vet_v1(c.id)))  -- s1817
+  a6_new constant text := $o$         and (cardinality(v_codes)=0 or case when security.course_is_vet_v1(c.id) then sl.code=any(v_codes_vet) else sl.code=any(v_codes_other) end)  -- s1817: the HE and VET split
          and (cardinality(v_fields)=0 or exists (select 1 from unnest(v_fields) fp where fos.code like fp||'%'))
          and not (v_vet_excluded and security.course_is_vet_v1(c.id))  -- s1817
       on conflict (course_id) do nothing;  -- s1817: a named course keeps its own proof$o$;

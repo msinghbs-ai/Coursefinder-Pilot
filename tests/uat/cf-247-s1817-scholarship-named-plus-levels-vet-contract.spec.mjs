@@ -1,4 +1,4 @@
-// Guards: CF-247 s1817 (COORD-20261208-433, TESTSET-SCHOL; s1801 reader rules): a scholarship page's named courses add to its stated levels and fields (a named exclusion still removes; each link keeps its own basis); study level codes are a reader rule; codes that come only from "vet" link only VET-sector courses; a VET or TAFE exclusion on the page keeps every VET-sector course out.
+// Guards: CF-247 s1817 (COORD-20261208-433, TESTSET-SCHOL; s1801 reader rules): a scholarship page's named courses add to its stated levels and fields (a named exclusion still removes; each link keeps its own basis); study level codes are a reader rule; VET-sector courses link by level only through reader rule all.scholarship_vet_levels (the HE and VET split); a VET or TAFE exclusion on the page keeps every VET-sector course out.
 // CF-247 s1817. supabase/migrations/20261213247600_cf247_s1817_scholarship_named_plus_levels_vet.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
@@ -32,7 +32,8 @@ test('gap 2: level codes and VET exclusion wording are reader rules; vet-only co
   expect(body).toContain('"vet:diploma"')
   expect(body).toContain('"diploma:diploma"')
   expect(body).toContain("v_codes:=security.scholarship_level_codes_v2(s.provider_id, f->'levels');")
-  expect(body).toContain("sl.code=any(v_codes_other) or (sl.code=any(v_codes_vet) and security.course_is_vet_v1(c.id))")
+  expect(body).toContain("case when security.course_is_vet_v1(c.id) then sl.code=any(v_codes_vet) else sl.code=any(v_codes_other) end")
+  expect(body).toContain("('all', 'scholarship_vet_levels', 'Scholarship levels that link VET courses',")
   expect(body).toContain("and not (v_vet_excluded and security.course_is_vet_v1(c.id))  -- s1817")
   expect(body).toContain("where o.course_id = p_course and o.status = 'current' and coalesce(btrim(o.vet_national_code), '') <> '')")
 })
