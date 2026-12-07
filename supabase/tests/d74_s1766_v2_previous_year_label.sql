@@ -6,6 +6,7 @@
 -- T3: intakes: an intake with a numeric year gets year_status; an intake with no year is unchanged (no key added).
 -- T4: Zoho v2 lookup 114557D: fee_used adds the three fields and keeps its existing ones; its intakes follow T3.
 -- T5: the consumer API baseline was re-taken with the D79 reason.
+-- T6: Zoho v2 course 114557D (zoho-api-v2) carries the same tuition label as Website v2.
 
 do $t$
 declare v_ry int := security.d74_reporting_year_v1(); w jsonb; w3 jsonb; z jsonb; v_code text; x jsonb; v_old text[] := array['amount','currency','basis','basis_label','source','year','annual_amount','annual_is_derived'];
@@ -45,7 +46,10 @@ begin
     if jsonb_typeof(x->'year') = 'number' and not x ? 'year_status' then raise exception 'T4.3 Zoho intake without year_status %', x; end if;
   end loop;
 
+  z := public.zoho_v2_course('114557D')->'item';
+  if z->'tuition' is distinct from public.website_v2_course('114557D')->'item'->'tuition' or z->'tuition'->>'year_status' is distinct from 'previous_year' then
+    raise exception 'T6 Zoho v2 course tuition %', z->'tuition'; end if;
   if not exists (select from pipeline.consumer_api_baseline b where b.reason like 'D79, Platform Admin 07 Dec 2026 11:19 AEDT%') then raise exception 'T5 baseline not re-taken'; end if;
 end $t$;
 
-do $done$ begin raise exception 'CF-DBTEST-PASSED s1766 (T1 v2 label additive and equal to v3, T2 current, T3 intakes, T4 Zoho v2, T5 baseline)'; end $done$;
+do $done$ begin raise exception 'CF-DBTEST-PASSED s1766 (T1 v2 label additive and equal to v3, T2 current, T3 intakes, T4 Zoho v2, T5 baseline, T6 Zoho v2 course)'; end $done$;
