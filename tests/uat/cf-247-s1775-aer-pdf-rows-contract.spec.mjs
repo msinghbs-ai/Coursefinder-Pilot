@@ -1,10 +1,10 @@
 // Guards: CF-247 s1775 (COORD-20261207-399, PDF_TABLE): the AER v2 mapping reader reads a ruled PDF entry table (pdf_rows) from pdf.ts's proven text: the country from a section bar or a named column, the level from a level column (VU) or one column per level (Federation), each row quoted as a proven line, a bare result taking its scale from the column before it; unmapped levels and contact cells are named drops; the container reads a PDF only with a pdf_rows mapping; the submit function sends a stored PDF only when its mapping is pdf_rows
-// CF-247 s1775. supabase/migrations/20261213230100_cf247_s1775_aer_pdf_rows.sql, supabase/functions/coverage-sweep/aer-table-map.ts, cloudflare/reader-burst/container/server.ts
+// CF-247 s1775. supabase/migrations/20261213231100_cf247_s1775_aer_pdf_rows.sql, supabase/functions/coverage-sweep/aer-table-map.ts, cloudflare/reader-burst/container/server.ts
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213230100_cf247_s1775_aer_pdf_rows.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213231100_cf247_s1775_aer_pdf_rows.sql', 'utf8')
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
 
 test('VU and Federation shaped tables give one quoted row per mapped level', () => {

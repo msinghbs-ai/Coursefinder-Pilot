@@ -1,4 +1,4 @@
--- CF-247 s1775 executed cases. Runs only inside a rolled-back rehearsal after 20261213230100.
+-- CF-247 s1775 executed cases. Runs only inside a rolled-back rehearsal after 20261213231100.
 create temp table s1775_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare vu uuid; src uuid := 'a84c16f4-7ada-4319-b900-b0e07eacabcf'; r jsonb; bad text; ev uuid[];
