@@ -11,8 +11,8 @@ begin
     and array_to_string(security.fc_scrape_profile_check_v1('{"formats": ["rawBase64"], "parsers": ["pdf"]}'::jsonb, 'p'), ' ') like '%parsers is only []%'
     and array_to_string(security.fc_scrape_profile_check_v1('{"formats": ["screenshot"]}'::jsonb, 'p'), ' ') like '%screenshot alone%', '{}'::jsonb);
   -- a capture that asks for the original file: the row records it beside the page read
-  insert into pipeline.ondemand_crawls (id, provider_id, mapping_version, page_limit, page_url, page_read, page_format, state, reason, requested_via, firecrawl_job_id)
-  values (cid, p, 0, 1, 'https://cdn.csu.edu.au/x/International-Admissions-Matrix.pdf', 'direct_first', 'original_file', 'running', 's1802 rehearsal', 'claude_session', 'page:' || cid || ':firecrawl');
+  insert into pipeline.ondemand_crawls (id, provider_id, mapping_version, reservation_key, include_paths, page_limit, page_url, page_read, page_format, state, reason, requested_via, firecrawl_job_id)
+  values (cid, p, 0, 'ondemand-crawl:' || cid, '{}'::text[], 1, 'https://cdn.csu.edu.au/x/International-Admissions-Matrix.pdf', 'direct_first', 'original_file', 'running', 's1802 rehearsal', 'claude_session', 'page:' || cid || ':firecrawl');
   r := public.svc_ondemand_crawl_page_v1('page:' || cid || ':firecrawl', 'https://cdn.csu.edu.au/x/International-Admissions-Matrix.pdf',
          'layer2/AU/ondemand-crawl/' || p || '/' || cid || '/' || sha || '.pdf.gz', sha);
   ev := (r->>'evidence_id')::uuid;
