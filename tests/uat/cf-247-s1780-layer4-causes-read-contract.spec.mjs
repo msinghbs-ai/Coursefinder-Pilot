@@ -1,9 +1,9 @@
 // Guards: CF-247 s1780 (next-wave plan v1.0 W3-3, U-4, COORD-20261207-313; s930; G2): the signed Layer 4 read groups every waiting item by cause, never cut by a limit, with age alerts from settings, the evidence of the oldest items and a batch preview that follows the governed batch decision's own rules; the new Admin Layer 4 inbox reads it and decides a cause only through the registered control.
-// CF-247 s1780. supabase/migrations/20261213190000_cf247_s1780_layer4_causes_read.sql
+// CF-247 s1780. supabase/migrations/20261213191000_cf247_s1780_layer4_causes_read.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213190000_cf247_s1780_layer4_causes_read.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213191000_cf247_s1780_layer4_causes_read.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 const screens = fs.readFileSync('admin/src/lib/screens.js', 'utf8')
 const screen = fs.readFileSync('admin/src/screens/Layer4.jsx', 'utf8')
