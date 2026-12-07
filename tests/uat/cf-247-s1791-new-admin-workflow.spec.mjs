@@ -103,6 +103,7 @@ test('a Curator sees where each step runs, each university\'s last run and resul
   await expect(page.getByRole('alert')).toContainText('1 job marked retiring is switched on.')
   const jobs = page.getByRole('table', { name: 'Retiring jobs' }).locator('tbody tr')
   await expect(jobs.first()).toContainText('coverage-lane-dispatch-b')
+  await expect(jobs.first()).toContainText('Marked retiring, but switched on in the scheduler now.')
   await expect(jobs.nth(1)).toContainText('Off, not marked retiring')
   await expect(jobs.nth(1)).toContainText('maintenance window 2d8fc3ee')
   await expect(jobs.nth(1)).toContainText('Not recorded yet')

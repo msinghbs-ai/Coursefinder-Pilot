@@ -67,7 +67,7 @@ function Universities({ data, steps }) {
 function Scheduled({ jobs }) {
   return <section className="card stack" aria-labelledby="wf-scheduled">
     <h2 id="wf-scheduled">Still on a Supabase schedule ({num(jobs.length)})</h2>
-    <p className="muted small">The controller, validators, consumer API upkeep and health checks. Nothing here reads university pages.</p>
+    <p className="muted small">Every job still switched on in the Supabase scheduler, with its catalogue label and area.</p>
     {jobs.length
       ? <ul className="plain stack tight">{jobs.map(job => <li key={job.job} className="small"><strong>{job.label}</strong>
           <span className="muted"> · {job.area} · <span className="mono">{job.schedule}</span></span></li>)}</ul>
@@ -107,7 +107,7 @@ function Retiring({ jobs }) {
             return <tr key={job.job} data-job={job.job}>
               <td data-label="Job"><strong className="wrap">{job.job}</strong>{job.area && <div className="muted small">{job.area}</div>}</td>
               <td data-label="State"><Badge tone={state.tone}>{state.label}</Badge></td>
-              <td data-label="Reason" className="small wrap">{[paused, job.note && !(paused && /^switched off$/i.test(job.note)) ? words(job.note) : ''].filter(Boolean).join(' ') || '—'}</td>
+              <td data-label="Reason" className="small wrap">{job.active ? 'Marked retiring, but switched on in the scheduler now.' : [paused, job.note && !(paused && /^switched off$/i.test(job.note)) ? words(job.note) : ''].filter(Boolean).join(' ') || '—'}</td>
               <td data-label="Replaced by" className="small wrap">{job.replaced_by || 'Not recorded yet'}</td>
               <td data-label="Retire after" className="small">{day(job.retire_after)}</td>
             </tr>
