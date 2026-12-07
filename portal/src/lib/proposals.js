@@ -1,7 +1,7 @@
 import { displayZone, instantText, zoneDay } from './time.js'  // s1471 S6a
 // Student proposals: pure helpers (no browser, network or database code), so a spec can run them directly.
 // The contract these helpers expect is in the portal design document ("Release 2 contract: student proposals").
-import { money, durationText, durationInYears, dateText, NOT_RECORDED } from './format.js'
+import { money, durationText, durationInYears, dateText, shortMonths, NOT_RECORDED } from './format.js'
 
 // What the student sheet prints when the platform holds nothing (design: anything not recorded prints this).
 export const CONFIRM = 'Confirm with the provider'
@@ -189,7 +189,7 @@ export function sheetCourse(c, n) {
   const length = durationText(s.duration_value, s.duration_unit)
   const mode = DELIVERY[s.delivery_mode]
   const i = s.next_intake
-  const intake = i ? [i.label || dateText(i.start_date, 'day'), i.note].filter(Boolean).join(', ') : null
+  const intake = i ? [shortMonths(i.label) || dateText(i.start_date, 'day'), i.note].filter(Boolean).join(', ') : null
   return {
     n: n + 1, courseId: c.course_id,
     title: s.title || CONFIRM, provider: confirm(s.provider_name), campus: confirm(place),

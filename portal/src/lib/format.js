@@ -50,6 +50,10 @@ const dateParts = (iso, timeZone) => {
 }
 
 // s1471 (S6a): an instant follows the person's display time zone (lib/time.js); a calendar date (YYYY-MM-DD) is never converted
+// s1798 (Portal feedback Wave 3 item 9): one month format. A month written in full before a year ("September 2027", as some intake labels hold it)
+// is shown as the Portal shows its own dates ("Sep 2027"); a month with no year after it ("March") is left as written.
+export const shortMonths = s => String(s ?? '').replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b(?=[\s,]+(?:19|20)\d{2}\b)/gi, m => m.slice(0, 3))
+
 export function dateText(iso, precision) {
   if (!iso) return null
   const p = dateParts(iso, displayZone())

@@ -120,6 +120,6 @@ test('the pure formatting reads recorded values and never adds fee lines togethe
   expect(f.englishLine({ test_name: 'IELTS Academic', overall_score: 6.5, component_scores: { reading: 6, writing: 6 } })).toEqual({ test: 'IELTS Academic', overall: '6.5 overall', parts: 'Reading 6 · Writing 6', notes: '' })
   expect(f.outcomeValue({ unit: 'percent', value: 78.54 })).toBe('78.5%'); expect(f.outcomeValue({ unit: 'AUD', value: 65000 })).toBe('A$65,000')
   expect(f.outcomeValue({ unit: 'percent', value: null })).toBe('Not recorded')
-  expect(f.intakeText({ label: 'March', year: 2027 })).toBe('March 2027')
+  expect(f.intakeText({ label: 'March', year: 2027 })).toBe('Mar 2027')  // s1798 (Wave 3 item 9): one month format
   expect(f.deliveryText('on_campus_and_online')).toBe('On campus and online'); expect(f.deliveryText(null)).toBe('Not recorded')
 })

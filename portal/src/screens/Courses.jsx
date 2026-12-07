@@ -50,14 +50,21 @@ function normaliseRelaxations(r) {
 // Course details, which opens the right-hand drawer.
 // s1480 (Mockup v2 G11): every intake the card holds, in date order (s1472), shown as "Intakes: Mar 2027 · Jul 2027 · Nov 2027", at most this many then "+N"
 const CARD_INTAKES = 3  // fixed: a layout limit on the card, not an operational value (the full list is in Course details)
-function facts(c) {
+function facts(c, want = null) {
   const place = placeText(c)  // s1275: the city, or "Multiple campuses" when no one campus can be named
   const intakes = Array.isArray(c.intakes) && c.intakes.length ? c.intakes : c.next_intake ? [c.next_intake] : []
   const shown = orderIntakes(intakes).map(i => i.label || i.start_date ? i.shown : '').filter(Boolean)
   const intake = shown[0] || ''  // s1472 (FB-8A.04): the earliest intake (the list view's column)
-  const intakeLine = shown.length ? `${shown.slice(0, CARD_INTAKES).join(' · ')}${shown.length > CARD_INTAKES ? ` +${shown.length - CARD_INTAKES}` : ''}` : ''
-  return { place, cardPlace: placeText(c, ', ', true), intake, intakeLine, intakeCount: shown.length, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
+  const items = orderIntakes(intakes, undefined, want).filter(i => (i.label || i.start_date) && i.shown).map(i => ({ text: i.shown, hit: i.hit }))
+  // s1798 (FB-8B.PF-01): the card keeps date order but always shows the searched intake, marked, even when it is past the first few
+  let cardItems = items.slice(0, CARD_INTAKES)
+  const firstHit = items.find(i => i.hit)
+  if (firstHit && !cardItems.some(i => i.hit)) cardItems = [...items.slice(0, CARD_INTAKES - 1), firstHit]
+  const intakeLine = shown.length ? `${cardItems.map(i => i.text).join(' · ')}${shown.length > cardItems.length ? ` +${shown.length - cardItems.length}` : ''}` : ''
+  return { place, cardPlace: placeText(c, ', ', true), intake, intakeLine, cardItems, hit: Boolean(firstHit), more: shown.length - cardItems.length, intakeCount: shown.length, length: lengthOrBlank(c.duration_value, c.duration_unit), fee: primaryFeeAmount(c.fee) }
 }
+// s1798: the intake month (and year) the search understood, or null
+const intakeWantOf = chips => { const u = (chips || []).find(x => x?.key === 'intake_month'); const v = u?.value; return v && typeof v === 'object' && Number(v.month) ? { month: Number(v.month), year: Number(v.year) || null } : null }
 
 function SaveButtons({ c, canSave, saved, busy, onToggle, compared, onCompare }) {
   const [inBasket, setInBasket] = useState(() => basket.has(c.course_id))
@@ -90,8 +97,8 @@ const aheadProps = id => ({
   onMouseLeave: () => { clearTimeout(hoverTimers.get(id)); hoverTimers.delete(id) },
 })
 
-function CourseCard({ c, near, onOpen, openId, match, focusProps, notes, ...save }) {
-  const f = facts(c)
+function CourseCard({ c, near, onOpen, openId, match, focusProps, notes, want, ...save }) {
+  const f = facts(c, want)
   const score = Number(c.topic_score)
   return (
     <article className="card course" {...(focusProps || {})} {...aheadProps(c.course_id)}>
@@ -109,7 +116,8 @@ function CourseCard({ c, near, onOpen, openId, match, focusProps, notes, ...save
       {match?.entry && <div className="entry-line"><EntryBadge e={match.entry} /></div>}
       <div className="tags">
         {c.level && <Pill>{c.level}</Pill>}{f.cardPlace && <Pill>{f.cardPlace}</Pill>}{f.length && <Pill>{f.length}</Pill>}
-        {f.intakeLine && <Pill tone="blue">{f.intakeCount > 1 ? 'Intakes' : 'Intake'}: {f.intakeLine}</Pill>}
+        {f.intakeLine && !f.hit && <Pill tone="blue">{f.intakeCount > 1 ? 'Intakes' : 'Intake'}: {f.intakeLine}</Pill>}
+        {f.intakeLine && f.hit && <Pill tone="blue">{f.intakeCount > 1 ? 'Intakes' : 'Intake'}: {f.cardItems.map((i, n) => <React.Fragment key={n}>{n > 0 && ' · '}{i.hit ? <mark className="intake-hit" title="The intake you searched for">{i.text}</mark> : i.text}</React.Fragment>)}{f.more > 0 && ` +${f.more}`}</Pill>}
         {c.topic_match && <Pill tone="teal">Topic match{Number.isFinite(score) && score > 0 ? ` ${Math.round(score <= 1 ? score * 100 : score)}%` : ''}</Pill>}
         {near && c.miss_text && !(Array.isArray(c.unmet) && c.unmet.length) && <Pill tone="amber">{c.miss_text}</Pill>}
         <IntlBadge c={c} />
@@ -143,13 +151,13 @@ function FeeLine({ c, fee }) {
   return <p className="fee-line"><strong>{fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span>{mode === 'both' && total ? <span className="muted small"> · about {total} in total</span> : null}</p>
 }
 
-function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFor }) {
+function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFor, want }) {
   const notesFor = useCourseNotes(items.map(c => c.course_id))  // s1791: read only, course ids only
   if (view === 'list') {
     return (
       <div className="list" role="list">
         <ListHead />
-        {items.map(c => { const f = facts(c); return (
+        {items.map(c => { const f = facts(c, want); return (
           <CourseRow key={c.course_id} c={c} level={c.level} place={f.place} length={f.length} fee={f.fee ? `${f.fee}${c.fee?.year ? ` (${c.fee.year})` : ''}` : ''}
             match={<><MatchPill m={matchFor?.(c, near)} /><EntryBadge e={matchFor?.(c, near)?.entry} /></>} rowProps={focusFor?.(c)} notes={notesFor(c.course_id)}
             lead={<>{near && c.miss_text ? <Pill tone="amber">{c.miss_text}</Pill> : null}<IntlBadge c={c} /></>}>
@@ -161,7 +169,7 @@ function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFo
       </div>
     )
   }
-  return <div className="card-grid">{items.map(c => <CourseCard key={c.course_id} c={c} near={near} onOpen={onOpen} openId={openId} match={matchFor?.(c, near)} focusProps={focusFor?.(c)} notes={notesFor(c.course_id)} {...saveFor(c)} />)}</div>
+  return <div className="card-grid">{items.map(c => <CourseCard key={c.course_id} c={c} near={near} onOpen={onOpen} openId={openId} match={matchFor?.(c, near)} focusProps={focusFor?.(c)} notes={notesFor(c.course_id)} want={want} {...saveFor(c)} />)}</div>
 }
 
 export default function Courses({ params, access }) {
@@ -348,7 +356,7 @@ export default function Courses({ params, access }) {
             </div>
           )}
           {r.exactTotal > exact.length && exact.length > 0 && !canShowMore(r, exact.length) && <p className="muted small">Showing the best {exact.length}. Add a filter to narrow the rest.</p>}
-          <Results items={exact} view={view} onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} matchFor={matchFor} focusFor={focusFor} />
+          <Results items={exact} view={view} onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} matchFor={matchFor} focusFor={focusFor} want={intakeWantOf(chips)} />
           {canShowMore(r, exact.length) && (
             <div className="actions"><button type="button" className="btn" disabled={more.busy} onClick={showMore}>{more.busy ? 'Loading…' : `Show more (${exact.length} of ${r.exactTotal.toLocaleString('en-AU')} shown)`}</button>{more.error && <span role="alert"> {more.error}</span>}</div>
           )}
@@ -360,7 +368,7 @@ export default function Courses({ params, access }) {
               {groupAlternatives(near, r.groups).map(g => (
                 <div key={g.key || 'rest'} className="alt-group">
                   {g.label && <h3>{g.label}{g.count !== null ? ` (${g.count})` : ''}</h3>}
-                  <Results items={g.items} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} matchFor={matchFor} focusFor={focusFor} />
+                  <Results items={g.items} view={view} near onOpen={setOpenCourse} openId={openCourse?.course_id} saveFor={saveFor} matchFor={matchFor} focusFor={focusFor} want={intakeWantOf(chips)} />
                 </div>
               ))}
             </details>
