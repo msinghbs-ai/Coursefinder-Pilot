@@ -18,7 +18,7 @@ import { readPageText } from "./reader/page-text.ts";
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./reader/entry-html-table.ts";
 import { htmlTableGrid } from "./reader/entry-html-table.ts";
-import { AER_TABLE_MAP_READER, aerTableMapCompleteness, aerTableMapRead } from "./reader/aer-table-map.ts";
+import { AER_TABLE_MAP_READER, aerPdfRowsRead, aerTableMapCompleteness, aerTableMapRead } from "./reader/aer-table-map.ts";
 
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -30,6 +30,13 @@ async function gunzipCapped(b: Uint8Array): Promise<Uint8Array> {
   for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > MAX_RAW) { await r.cancel(); throw new Error("INFLATED_SIZE") } parts.push(value) }
   const all = new Uint8Array(n); let o = 0; for (const p of parts) { all.set(p, o); o += p.length }
   return all;
+}
+
+// the s1253 scope retry, exactly as coverage-sweep index.ts storedText (s1774: moved here unchanged from /process, so entry-tables-v1 reads a PDF the same way)
+function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>) {
+  let pages = pages0, t = pdfTables(pages);
+  if (t.status !== "ok") { const sc = entryTablePageScope(pages); if (sc && (sc.first > pages[0].p || sc.last < pages[pages.length - 1].p)) { let sp = pages.filter((q) => q.p >= sc.first && q.p <= sc.last), st = pdfTables(sp); if (st.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; st = pdfTables(sp) } } if (st.status === "ok") { pages = sp; t = { ...st, reason: `scoped to pages ${sc.first}-${sc.last}` } } } }
+  return { pages, t };
 }
 
 Deno.serve({ port: 8080 }, async (req) => {
@@ -104,8 +111,25 @@ Deno.serve({ port: 8080 }, async (req) => {
       const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
-      if (raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46) return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
-      const html = new TextDecoder().decode(raw), refs = Array.isArray(j.refs) ? j.refs : [], quals = Array.isArray(j.quals) ? j.quals : [];
+      const isPdf = raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46;
+      // s1774 (COORD-20261207-399, PDF_TABLE): a PDF is read only with a pdf_rows mapping, through pdf.ts (ruled cells proven, the s1253 scope retry)
+      if (isPdf && j.mapping?.shape !== "pdf_rows") return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
+      const refs = Array.isArray(j.refs) ? j.refs : [], quals = Array.isArray(j.quals) ? j.quals : [];
+      if (isPdf) {
+        const aliases0 = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts0 = j.opts && typeof j.opts === "object" ? j.opts : {};
+        const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
+        const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400));  // fixed: the Worker's MAX_PAGES bound
+        const outline = t.tables.slice(0, 60).map((tb, i) => ({ index: i, page: tb.page, rows: tb.rows, head: [tb.header.join(" | ").slice(0, 200)] }));  // fixed: outline bounds
+        if (t.status !== "ok") return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
+        if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, opts0.parse || {});
+        const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],
+                         edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: AER_TABLE_MAP_READER, page_basis: PDF_METHOD,
+                         completeness: aerTableMapCompleteness(m), ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };
+        return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: AER_TABLE_MAP_READER, reason: m.reason, result, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+      }
+      const html = new TextDecoder().decode(raw);
       const aliases = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts = j.opts && typeof j.opts === "object" ? j.opts : {};
       const outline = (html.match(/<table\b[\s\S]*?<\/table>/gi) || []).slice(0, 60).map((tb, i) => { const g = htmlTableGrid(tb); return { index: i, rows: g.grid.length, head: g.grid.slice(0, 2).map((r) => r.join(" | ").slice(0, 200)) } });  // fixed: outline bounds
       const empty = Object.assign([], { forms: [] }) as EntryLineSet;
@@ -141,9 +165,7 @@ Deno.serve({ port: 8080 }, async (req) => {
     if (!(raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46)) return out(415, { ok: false, error: "NOT_PDF", request_id: rid });
     const rawBytes = raw.length;  // read before pdf.js takes the buffer
     const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
-    let pages = await pdfPages(doc, OPS, maxPages), t = pdfTables(pages);
-    // the s1253 scope retry, exactly as coverage-sweep index.ts storedText
-    if (t.status !== "ok") { const sc = entryTablePageScope(pages); if (sc && (sc.first > pages[0].p || sc.last < pages[pages.length - 1].p)) { let sp = pages.filter((q) => q.p >= sc.first && q.p <= sc.last), st = pdfTables(sp); if (st.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; st = pdfTables(sp) } } if (st.status === "ok") { pages = sp; t = { ...st, reason: `scoped to pages ${sc.first}-${sc.last}` } } } }
+    let { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, maxPages));
     const mem = Deno.memoryUsage();
     return out(200, {
       ok: true, request_id: rid, method: PDF_METHOD, source_sha256: sha, raw_bytes: rawBytes, doc_pages: doc.numPages, read_pages: pages.length,
