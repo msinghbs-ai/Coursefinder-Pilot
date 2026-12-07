@@ -1,4 +1,4 @@
--- CF-247 s1784 executed cases. Runs only inside a rolled-back rehearsal after 20261213232500 (COORD-20261207-410 candidates).
+-- CF-247 s1784 executed cases. Runs only inside a rolled-back rehearsal after 20261213239000 (COORD-20261207-410 candidates).
 create temp table s1784_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare r jsonb;

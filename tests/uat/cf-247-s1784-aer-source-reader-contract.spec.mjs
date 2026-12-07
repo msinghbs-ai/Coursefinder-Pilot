@@ -1,9 +1,9 @@
 // Guards: PA 7 Dec 2026 21:27 AER source reader (CF-247 s1784, COORD-20261207-410): attaching an entry source is a reader step with configured rules (pipeline.aer_source_rules, each switched and tuned by a setting); a candidate is attached only when it passes every rule that is on, as the system automation account with the rule versions and evidence; failing candidates are held or refused with the reason and never deleted; a directory or third-party host and a challenge are refused and never bypassed
-// CF-247 s1784. supabase/migrations/20261213232500_cf247_s1784_aer_source_reader.sql
+// CF-247 s1784. supabase/migrations/20261213239000_cf247_s1784_aer_source_reader.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213232500_cf247_s1784_aer_source_reader.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213239000_cf247_s1784_aer_source_reader.sql', 'utf8')
 
 test('six attach rules as data, each with its setting; held or refused, never deleted', () => {
   for (const k of ['official_host', 'fetched_normally', 'real_document', 'entry_content', 'current_edition', 'pdf_original']) expect(M).toContain(`('${k}', `)
