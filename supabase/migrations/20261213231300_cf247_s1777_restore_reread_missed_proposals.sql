@@ -15,7 +15,7 @@
 do $s1777$
 declare v_restore int; v_mark int;
 begin
-  create temp table s1777_c on commit drop as
+  create temp table s1777_c as  -- a session table, gone when the session ends
   select m.id, r.state run_state, li.status item_status, r.content_hash is not distinct from s.content_hash cur
     from catalogue.provider_entry_matrix m
     join pipeline.entry_matrix_runs r on r.id = m.run_id
