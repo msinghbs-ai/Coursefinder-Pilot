@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import RunNow from '../components/RunNow.jsx'
 import { Badge, Empty, ReadProblem, ScreenHead, Stat } from '../components/ui.jsx'
 import { useRpc } from '../lib/api.js'
 import { num, when } from '../lib/format.js'
@@ -60,7 +61,16 @@ function Note({ note, codes }) {
   </li>
 }
 
-function CourseList({ screen, selection, codes, universities }) {
+// s1795: the steps a note code's Run now starts with (the panel can switch to the whole workflow)
+const RUN_STEPS_FOR_CODE = {
+  LINK_NOT_INTERNATIONAL: ['plan', 'fetch', 'currency_validator'],
+  FEE_PREVIOUS_YEAR: ['fetch', 'read', 'admit', 'validate', 'publish', 'currency_validator'],
+  FEE_MISSING: ['fetch', 'read', 'admit', 'validate', 'publish', 'currency_validator'],
+  INTAKE_PREVIOUS_YEAR: ['fetch', 'read', 'admit', 'validate', 'publish', 'currency_validator'],
+  INTAKE_MISSING: ['fetch', 'read', 'admit', 'validate', 'publish', 'currency_validator'],
+}
+
+function CourseList({ screen, selection, codes, universities, access }) {
   const args = { p_provider: selection.provider, p_code: selection.code || null, p_page: selection.page }
   const read = useRpc(screen.reads[0], args)
   const data = read.data
@@ -75,6 +85,8 @@ function CourseList({ screen, selection, codes, universities }) {
       <h2 id={headingId}>{name}: {selection.code ? labelFor(selection.code, codes) : 'all open notes'}</h2>
       <button type="button" className="btn small-btn" onClick={() => go(screen.path, {})}>Back to all universities</button>
       {selection.code && <button type="button" className="btn small-btn" onClick={() => go(screen.path, { provider: selection.provider })}>Every code</button>}
+      <RunNow key={`${selection.provider}-${selection.code || ''}`} access={access} providerId={selection.provider} name={name}
+        steps={RUN_STEPS_FOR_CODE[selection.code] || null} label={selection.code ? `Run now for ${labelFor(selection.code, codes).toLocaleLowerCase('en-AU')}` : 'Run now'}/>
     </div>
     <ReadProblem error={read.error} contract={screen.contract} onRetry={read.reload}/>
     {read.loading && <p className="muted">Loading the courses…</p>}
@@ -94,7 +106,7 @@ function CourseList({ screen, selection, codes, universities }) {
   </section>
 }
 
-export default function Freshness({ screen, route }) {
+export default function Freshness({ screen, route, access }) {
   const read = useRpc(screen.reads[0])
   const [search, setSearch] = useState('')
   const selection = selectionFrom(route?.params)
@@ -125,7 +137,7 @@ export default function Freshness({ screen, route }) {
         {CODE_GROUPS.flatMap(group => group.codes).map(code => <div key={code}><dt>{labelFor(code, codes)}</dt><dd>{num(totals.by_code[code] ?? 0)}</dd></div>)}
       </dl>}
     </>}
-    {selection.provider && !read.error && <CourseList screen={screen} selection={selection} codes={codes} universities={universities}/>}
+    {selection.provider && !read.error && <CourseList screen={screen} selection={selection} codes={codes} universities={universities} access={access}/>}
     {universities && <>
       <label>Find a university<input type="search" value={search} onChange={event => setSearch(event.target.value)}/></label>
       {shown.length

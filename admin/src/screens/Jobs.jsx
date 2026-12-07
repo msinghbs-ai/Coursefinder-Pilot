@@ -89,6 +89,35 @@ export default function Jobs({ screen }) {
           )}
         </>
       )}
+      <OnDemandRequests/>
+    </section>
+  )
+}
+
+// s1795 (on-demand flow 6.5): the Platform Admin's on-demand requests (Run now), with each run's stage and the result once it has settled
+function OnDemandRequests() {
+  const r = useRpc('admin_ondemand_requests_v1', {})
+  const requests = Array.isArray(r.data?.requests) ? r.data.requests : null
+  return (
+    <section className="card stack" aria-labelledby="ondemand-requests" data-ondemand-requests>
+      <h3 id="ondemand-requests">On-demand runs</h3>
+      <ReadProblem error={r.error} onRetry={r.reload}/>
+      {requests && (requests.length === 0
+        ? <Empty>No on-demand runs yet. Run now is on University funnel and Maintenance &amp; freshness.</Empty>
+        : <div className="table-wrap"><table className="grid compact" aria-label="On-demand runs">
+            <thead><tr><th>Asked</th><th>Universities</th><th>Steps</th><th>State</th><th>Runs</th><th>Admitted</th><th>Held</th><th>Notes closed</th><th>Container</th></tr></thead>
+            <tbody>{requests.map(q => <tr key={q.request}>
+              <td>{when(q.requested_at)}</td>
+              <td>{(q.universities || []).map(u => u.name).join(', ')}</td>
+              <td>{(q.steps || []).join(', ')}</td>
+              <td><Badge tone={q.state === 'closed' ? 'good' : 'info'}>{q.state === 'closed' ? 'Finished' : 'Running'}</Badge></td>
+              <td>{(q.runs || []).map(run => `${run.state}${run.stage ? ` · ${run.stage}` : ''}`).join('; ') || '—'}</td>
+              <td>{q.result ? num(q.result.admitted?.cycle_rows) : '—'}</td>
+              <td>{q.result ? num(q.result.held?.cycle_rows) : '—'}</td>
+              <td>{q.result ? num(q.result.notes?.closed) : '—'}</td>
+              <td>{q.result ? `${num(q.result.cost?.container_items)} items · ${num(q.result.cost?.container_minutes)} min` : '—'}</td>
+            </tr>)}</tbody>
+          </table></div>)}
     </section>
   )
 }
