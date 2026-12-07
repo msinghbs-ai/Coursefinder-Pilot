@@ -91,9 +91,9 @@ on conflict (rule_key) do nothing;
 
 -- the registered adapter (configuration): switching it off returns A3 to the Platform Admin only
 insert into pipeline.native_intake_modules (module_key, layer, enabled, domains, caller_proc, owner_lane, reason, change_ref)
-select 'aer-decision-adapter', 'l4', true, array['l4_decision', 'aer_decision'], 'security.aer_decision_adapter_v1(uuid)', 'S2-Build',
+select 'native-l4-aer-decision-adapter', 'l4', true, array['l4_decision', 'aer_decision'], 'security.aer_decision_adapter_v1(uuid)', 'S2-Build',
        'AER decision adapter: decides pending provider entry-matrix items by the row rules (Platform Admin 7 Dec 2026 20:44, COORD-20261207-407)', 'CF-247 s1778'
- where not exists (select 1 from pipeline.native_intake_modules where module_key = 'aer-decision-adapter');
+ where not exists (select 1 from pipeline.native_intake_modules where module_key = 'native-l4-aer-decision-adapter');
 
 create or replace function security.aer_decision_adapter_caller_v1()
 returns boolean
@@ -254,7 +254,7 @@ begin
                             'held', jsonb_array_length(v_held), 'held_reasons', v_reasons, 'error', v_err, 'status', r->>'status');
 end $function$;
 revoke all on function security.aer_decision_adapter_v1(uuid) from public, anon, authenticated, service_role;
-comment on function security.aer_decision_adapter_v1(uuid) is 'CF-247 s1778: the registered AER decision adapter (native Layer 4 module aer-decision-adapter): decides one pending provider entry-matrix item by the row rules, as Approve except; never through the API.';
+comment on function security.aer_decision_adapter_v1(uuid) is 'CF-247 s1778: the registered AER decision adapter (native Layer 4 module native-l4-aer-decision-adapter): decides one pending provider entry-matrix item by the row rules, as Approve except; never through the API.';
 
 create or replace function security.aer_decision_adapter_run_v1(p_limit int default null)
 returns jsonb
