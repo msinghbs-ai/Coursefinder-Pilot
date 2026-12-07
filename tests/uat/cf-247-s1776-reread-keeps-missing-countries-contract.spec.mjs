@@ -1,9 +1,9 @@
 // Guards: CF-247 s1776 (COORD-20261207-399 (a)): a re-read request supersedes no proposal; when the re-read is recorded, an earlier proposal is superseded only where the new reading gives its country again and is otherwise kept as proposed (reread_missing_country) on the new Layer 4 item; a failed re-read restores the proposals and their item; approval treats a marked earlier active row of the same run as an earlier reading and the A1 count and D-R3 gate do not count kept proposals
-// CF-247 s1776. supabase/migrations/20261213230500_cf247_s1776_reread_keeps_missing_countries.sql (rehearsal 47791372224, 5 of 5)
+// CF-247 s1776. supabase/migrations/20261213231200_cf247_s1776_reread_keeps_missing_countries.sql (rehearsal 47791372224, 5 of 5)
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213230500_cf247_s1776_reread_keeps_missing_countries.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213231200_cf247_s1776_reread_keeps_missing_countries.sql', 'utf8')
 const F = fs.readFileSync('tests/fixtures/s1776/s1776-tests.sql', 'utf8')
 
 test('both re-read paths mark instead of superseding; the recorder keeps the countries the re-read misses', () => {

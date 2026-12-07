@@ -1,4 +1,4 @@
--- CF-247 s1776 executed cases. Runs only inside a rolled-back rehearsal after 20261213230500 (Federation's entry PDF source, run 1f327610).
+-- CF-247 s1776 executed cases. Runs only inside a rolled-back rehearsal after 20261213231200 (Federation's entry PDF source, run 1f327610).
 create temp table s1776_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare src uuid := '58c60102-e549-4482-be03-7b6358059ada'; run uuid; item0 uuid; p0 int; a0 int; r jsonb; rec jsonb; item1 uuid; x1 int; x2 int; x3 int; g jsonb; keep_in int;
