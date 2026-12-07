@@ -8,9 +8,10 @@ const run = fs.readFileSync('scripts/fee-schedule-run.mjs', 'utf8')
 
 test('the direct read comes first; only an HTML schedule the site refuses goes to Firecrawl, through the one client and the spend gate', () => {
   expect(w).toContain('import { fcClient } from "../coverage-sweep/firecrawl.ts";')
-  const i = w.indexOf('const rr = await fetch(su,'), k = w.indexOf('fcx.scrape(')
+  const i = w.indexOf('rr = await fetch(su,'), k = w.indexOf('fcx.scrape(')  // s1801: the routes run in the order of reader rule fees.schedule_routes
   expect(i).toBeGreaterThan(0); expect(k).toBeGreaterThan(i)
-  expect(w).toContain('sc.format === "html" && [401, 403, 406, 429].includes(rr.status)')
+  expect(w).toContain('sc.format === "html" && refusedStatus(rr.status)')
+  expect(w).toContain('const refusedStatus = (s?: number) => !!s && [401, 403, 406, 429].includes(s);')
   expect(w.indexOf('rpc("svc_fc_spend"')).toBeLessThan(k)
   expect(w).toContain('log: async (p) => { await c.rpc("svc_fc_call_log", { p }) }')
   expect(w).toContain('proxy: "basic"')

@@ -10,7 +10,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.12";  // s1733: exact retained year, preview and D57 schedule path
+const VERSION = "fee-schedule-etl-v0.9.13";  // s1801: route order from the reader rule fees.schedule_routes
 // v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
 // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
 // v0.9.9 (s1608, Platform Admin 4 Dec 2026 16:46 (3), FI-20261204-019 (4)): when the site refuses the direct read (401, 403, 406, 429) and the request
@@ -252,47 +252,64 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         throw Error("Retained-only schedule work requires the exact captured path and SHA-256");
       }
       const su = new URL(sc.url);
-      const rr = registerSource || retainedOnly ? null
-        : await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
+      // v0.9.13 (s1801, Platform Admin 8 Dec 2026 06:36; COORD-20261208-423 (4)): the route order is a reader rule (fees.schedule_routes, the provider's own
+      // or the global one), so adding or reordering a university's routes is a row, not code. Routes: direct, stored_capture, firecrawl; each keeps its own
+      // conditions below (a stored copy only when the request names one; Firecrawl only for an HTML schedule whose site refused the direct read).
+      const { data: rule, error: ruleErr } = await c.rpc("svc_reader_rule_v1", { p_provider: /^[0-9a-f-]{36}$/i.test(t(body.provider_id)) ? t(body.provider_id) : null,
+        p_provider_cricos: sc.provider_cricos, p_field: "fees", p_key: "schedule_routes" });
+      if (ruleErr) throw Error("reader rule fees.schedule_routes: " + ruleErr.message);
+      const routes: string[] = registerSource || retainedOnly ? ["stored_capture"] : (Array.isArray(rule?.value) ? rule.value.map((x: unknown) => t(x)) : []);
+      if (!routes.length) throw Error("no schedule routes configured (reader rule fees.schedule_routes); nothing read");
+      const refusedStatus = (s?: number) => !!s && [401, 403, 406, 429].includes(s);  // fixed: HTTP refusals after which another route may be tried
+      let rr: Response | null = null;
       // v0.9.1 (s1334, SS-Programme-Control 28 Nov 2026 07:44 and 09:03: direct read first, then the authorised Firecrawl route): an HTML schedule whose
       // site refuses the direct read (401, 403, 406, 429) is read once through the existing Firecrawl client, only when svc_fc_spend allows it (an open
       // on-demand request for the provider, the monthly plan limit, never a directory site); a challenge page is never accepted (no bypass)
-      let b: ReturnType<TextEncoder["encode"]>, via = "direct";
+      let b: ReturnType<TextEncoder["encode"]> = new Uint8Array(0), via = "direct", got = false;
       let capture: { evidence_id: string; storage_path: string; content_hash: string; captured_at: string; kind: "pdf" | "html" | "md" } | null = null;
-      if (rr?.ok) b = new Uint8Array(await rr.arrayBuffer());
-      else if (registerSource || retainedOnly || (t(body.storage_path) && rr && [401, 403, 406, 429].includes(rr.status))) {
-        // s1608: the stored capture first ($0); a capture of another address, or one whose bytes changed, is refused
-        const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_stored_capture_v1", { p_storage_path: t(body.storage_path), p_url: sc.url });
-        if (ce || !cap?.storage_path) throw Error(`stored capture refused: ${ce?.message || "not found"}`);
-        const dl = await c.storage.from("evidence").download(String(cap.storage_path));
-        if (dl.error || !dl.data) throw Error("stored capture could not be read: " + (dl.error?.message || "empty"));
-        const stored = new Uint8Array(await dl.data.arrayBuffer());
-        const gz = /\.gz$/i.test(String(cap.storage_path));
-        b = gz ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
-        const hex = async (x: typeof b) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
-        const want = String(cap.content_hash || "");
-        if (retainedOnly && want !== expectedSha) throw Error("Retained schedule changed after the exact evidence was selected");
-        if (want !== await hex(stored) && want !== await hex(b)) throw Error("stored capture differs from its recorded sha-256; nothing read");
-        const isPdfBytes = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;  // fixed: "%PDF", the file's own signature
-        const kind = isPdfBytes ? "pdf" : /\.md(\.gz)?$/i.test(String(cap.storage_path)) ? "md" : "html";
-        if (kind === "html" && sc.format !== "html") throw Error("stored capture is HTML but the schedule is registered as a PDF; nothing read");
-        capture = { evidence_id: String(cap.evidence_id), storage_path: String(cap.storage_path), content_hash: want, captured_at: String(cap.captured_at), kind };
-        via = "stored_capture";
+      for (const route of routes) {
+        if (route === "direct") {
+          rr = await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
+          if (rr.ok) { b = new Uint8Array(await rr.arrayBuffer()); via = "direct"; got = true; break; }
+          if (!refusedStatus(rr.status)) throw Error(`HTTP ${rr.status}`);
+        } else if (route === "stored_capture") {
+          if (!(registerSource || retainedOnly || t(body.storage_path))) continue;
+          // s1608: the stored capture first ($0); a capture of another address, or one whose bytes changed, is refused
+          const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_stored_capture_v1", { p_storage_path: t(body.storage_path), p_url: sc.url });
+          if (ce || !cap?.storage_path) throw Error(`stored capture refused: ${ce?.message || "not found"}`);
+          const dl = await c.storage.from("evidence").download(String(cap.storage_path));
+          if (dl.error || !dl.data) throw Error("stored capture could not be read: " + (dl.error?.message || "empty"));
+          const stored = new Uint8Array(await dl.data.arrayBuffer());
+          const gz = /\.gz$/i.test(String(cap.storage_path));
+          b = gz ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
+          const hex = async (x: typeof b) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
+          const want = String(cap.content_hash || "");
+          if (retainedOnly && want !== expectedSha) throw Error("Retained schedule changed after the exact evidence was selected");
+          if (want !== await hex(stored) && want !== await hex(b)) throw Error("stored capture differs from its recorded sha-256; nothing read");
+          const isPdfBytes = b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;  // fixed: "%PDF", the file's own signature
+          const kind = isPdfBytes ? "pdf" : /\.md(\.gz)?$/i.test(String(cap.storage_path)) ? "md" : "html";
+          if (kind === "html" && sc.format !== "html") throw Error("stored capture is HTML but the schedule is registered as a PDF; nothing read");
+          capture = { evidence_id: String(cap.evidence_id), storage_path: String(cap.storage_path), content_hash: want, captured_at: String(cap.captured_at), kind };
+          via = "stored_capture"; got = true;
+          break;
+        } else if (route === "firecrawl") {
+          if (!(rr && sc.format === "html" && refusedStatus(rr.status))) continue;
+          const pid = t(body.provider_id);
+          if (!/^[0-9a-f-]{36}$/i.test(pid)) throw Error(`HTTP ${rr.status}; FIRECRAWL_NEEDS_PROVIDER ${sc.provider_cricos}`);
+          const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
+          if (!fc?.secret) throw Error(`HTTP ${rr.status}; no Firecrawl key`);
+          const { data: allowed } = await c.rpc("svc_fc_spend", { p_units: 1, p_purpose: "fee_schedule_read", p_provider_id: pid, p_url: sc.url });
+          if (allowed !== true) throw Error(`HTTP ${rr.status}; Firecrawl refused by the spend gate`);
+          const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+          const r2: any = await fcx.scrape({ proxy: "basic", url: sc.url, formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, timeout: 30000 },
+            { use_case: "fee_schedule_read", provider_id: pid }, { timeoutMs: 45000 });  // fixed: API time-out of one Firecrawl read
+          const html = String(r2?.html || "");
+          if (!html || /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i.test(html)) throw Error(`HTTP ${rr.status}; Firecrawl returned no readable page (${r2?.http ?? "no answer"})`);
+          b = new TextEncoder().encode(html); via = "firecrawl"; got = true;
+          break;
+        }
       }
-      else if (rr && sc.format === "html" && [401, 403, 406, 429].includes(rr.status)) {
-        const pid = t(body.provider_id);
-        if (!/^[0-9a-f-]{36}$/i.test(pid)) throw Error(`HTTP ${rr.status}; FIRECRAWL_NEEDS_PROVIDER ${sc.provider_cricos}`);
-        const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
-        if (!fc?.secret) throw Error(`HTTP ${rr.status}; no Firecrawl key`);
-        const { data: allowed } = await c.rpc("svc_fc_spend", { p_units: 1, p_purpose: "fee_schedule_read", p_provider_id: pid, p_url: sc.url });
-        if (allowed !== true) throw Error(`HTTP ${rr.status}; Firecrawl refused by the spend gate`);
-        const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
-        const r2: any = await fcx.scrape({ proxy: "basic", url: sc.url, formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, timeout: 30000 },
-          { use_case: "fee_schedule_read", provider_id: pid }, { timeoutMs: 45000 });  // fixed: API time-out of one Firecrawl read
-        const html = String(r2?.html || "");
-        if (!html || /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i.test(html)) throw Error(`HTTP ${rr.status}; Firecrawl returned no readable page (${r2?.http ?? "no answer"})`);
-        b = new TextEncoder().encode(html); via = "firecrawl";
-      } else throw Error(`HTTP ${rr?.status}`);
+      if (!got) throw Error(`HTTP ${rr?.status}`);
       const hb = await crypto.subtle.digest("SHA-256", b);
       const sha = [...new Uint8Array(hb)].map((x) => x.toString(16).padStart(2, "0")).join("");
       // D66 binds an automatic apply to the exact bytes accepted by its completed preview.
