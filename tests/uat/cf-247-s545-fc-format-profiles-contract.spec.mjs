@@ -38,7 +38,7 @@ const SEED = { version: 1, profiles: seed('scrape_profiles'), lanes: seed('scrap
 
 test('surcharge formats and onlyCleanContent are refused by the worker check and never sent by the client', async () => {
   const { checkProfile, checkProfiles, applyProfile, FC_FORMATS } = await load('firecrawl.ts', 'fc')
-  expect(FC_FORMATS).toEqual(['markdown', 'rawHtml', 'html', 'links', 'screenshot'])
+  expect(FC_FORMATS).toEqual(['markdown', 'rawHtml', 'html', 'links', 'screenshot', 'rawBase64'])  // s1802: rawBase64 (the original file, alone, parsers []) is the one addition
   for (const f of SURCHARGE) expect(checkProfile({ formats: ['markdown', f] }, 'p').join(' ')).toContain(`format ${f} is never sent`)
   expect(checkProfile({ formats: ['markdown'], onlyCleanContent: true }, 'p').join(' ')).toContain('onlyCleanContent is never sent')
   expect(checkProfile({ formats: ['markdown'], onlyCleanContent: false }, 'p')).not.toEqual([])
