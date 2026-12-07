@@ -5,12 +5,16 @@ import { initials } from '../lib/format.js'
 import { LoadState } from '../components/ui.jsx'
 import { usePortal } from '../lib/portal.jsx'
 import { ProviderLogo } from '../components/ProviderLogo.jsx'
+import { Caution } from '../components/CourseNotes.jsx'
+import { useCourseNotes } from '../lib/courseNotes.js'
 
 // The Student Proposal Sheet (Mockups 13 and 14). It is the browser's own print layout: Save as PDF / Print opens the
 // browser's print window, where "Save as PDF" makes the file. Nothing is rendered on a server, so there is no daily allowance
 // to run out and the same sheet prints from a desktop or a phone.
 // The sheet prints only what the student may see. The counsellor notes, internal labels and other students never reach it:
 // sheetModel() does not read them, and the print styles hide everything outside .sheet.
+// s1791: the course cautions (portal_course_notes_v1) are different: they are short public lines about a course fact (an older fee
+// year, start dates not confirmed, a course link to check), read live when the sheet opens and printed under that fact.
 const rowsOf = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out }
 
 export default function ProposalSheet({ id }) {
@@ -35,6 +39,7 @@ export default function ProposalSheet({ id }) {
     return x
   }, [state.p, settings])
   const closed = useMemo(() => (state.p ? closedIntakes(state.p) : []), [state.p])
+  const notesFor = useCourseNotes(m ? m.courses.map(k => k.courseId) : [])
 
   const markSent = async () => {
     setBusy(true); setNote(null)
@@ -120,12 +125,13 @@ export default function ProposalSheet({ id }) {
                   <div><dt>Provider</dt><dd>{k.provider}</dd></div>
                   <div><dt>Campus</dt><dd>{k.campus}</dd></div>
                   <div><dt>Length</dt><dd>{k.length}</dd></div>
-                  <div><dt>Tuition</dt><dd>{k.tuition}{k.tuitionTotal && <small>{k.tuitionTotal}</small>}</dd></div>
-                  <div><dt>Next intake</dt><dd>{k.nextIntake}</dd></div>
+                  <div><dt>Tuition</dt><dd>{k.tuition}{k.tuitionTotal && <small>{k.tuitionTotal}</small>}<Caution lines={notesFor(k.courseId).fee} /></dd></div>
+                  <div><dt>Next intake</dt><dd>{k.nextIntake}<Caution lines={notesFor(k.courseId).intake} /></dd></div>
                   <div><dt>Entry</dt><dd>{k.entry}</dd></div>
                   <div><dt>English</dt><dd>{k.english}</dd></div>
                   <div><dt>Scholarship</dt><dd>{k.scholarship}</dd></div>
                 </dl>
+                <Caution lines={notesFor(k.courseId).link} />
                 {k.why && <p className="sheet-why"><strong>Why this course:</strong> {k.why}</p>}
               </article>
             ))}

@@ -5,6 +5,8 @@ import { rpc } from '../lib/api.js'
 import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
 import { dateText, stateShort, money, cityText, NOT_RECORDED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
+import { Caution } from './CourseNotes.jsx'
+import { useCourseNotes } from '../lib/courseNotes.js'
 import { Pill, Select, MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
 
 // Course details (Courses, Saved courses, Entry Requirements). Since s1222 it opens in the right-hand drawer (DetailDrawer.jsx), and
@@ -21,18 +23,19 @@ const None = ({ what }) => <p className="muted">{what || NOT_RECORDED}</p>
 export function CourseDetails({ id, courseId }) {
   const { market, markets, setMarket, priority } = usePortal()
   const d = useCourseDetail(courseId, true)
+  const notes = useCourseNotes([courseId])(courseId)  // s1791: counsellor cautions, read only
   const body = d.data
   return (
     <div className="details" id={id} role="region" aria-label="Course details" aria-live="polite">
       {d.loading && <p className="muted" role="status">Loading the course details…</p>}
       {d.error && <div className="notice bad" role="alert">{d.unavailable ? 'Course details are not switched on yet.' : d.error}</div>}
       {d.gone && <div className="notice" role="status">This course is no longer listed, so its details are not shown.</div>}
-      {body && <Body body={body} market={market} markets={markets} priority={priority} setMarket={setMarket} />}
+      {body && <Body body={body} notes={notes} market={market} markets={markets} priority={priority} setMarket={setMarket} />}
     </div>
   )
 }
 
-function Body({ body, market, markets, priority, setMarket }) {
+function Body({ body, notes, market, markets, priority, setMarket }) {
   const campuses = body.campuses || [], fees = body.fees || [], intakes = orderIntakes(body.intakes || [])  // s1472 (FB-8A.04): date order
   const english = (body.english_requirements || []).map(englishLine)
   const outcomes = body.career_outcomes || []
@@ -64,6 +67,7 @@ function Body({ body, market, markets, priority, setMarket }) {
         {primaryFeeAmount(primary) ? (
           <ul className="d-list"><li><span className="d-k">Tuition per year (provider){primary.year ? ` · ${primary.year}` : ''}</span><strong className="d-v">{primaryFeeAmount(primary)}</strong><span className="muted small">{primaryFeeNote(primary)}</span></li></ul>
         ) : <None what="Annual tuition fee: Not recorded" />}
+        <Caution lines={notes?.fee} />
         {fees.length > 0 && (
           <details className="d-more"><summary>Other recorded fee lines ({fees.length})</summary><FeeList rows={fees} regulator={body.regulator} /></details>
         )}
@@ -74,6 +78,7 @@ function Body({ body, market, markets, priority, setMarket }) {
           <li key={n}><strong>{i.shown}</strong>
             <span className="muted">{i.start_date ? `starts ${dateText(i.start_date, 'day')}` : 'start date not recorded'} · {i.application_deadline ? `apply by ${dateText(i.application_deadline, 'day')}` : 'deadline not recorded'}{i.campus ? ` · ${i.campus}` : ''}</span></li>
         ))}</ul>}
+        <Caution lines={notes?.intake} />
       </Section>
 
       <EntrySection body={body} market={market} markets={markets} priority={priority} setMarket={setMarket} marketName={marketName} />
@@ -92,6 +97,7 @@ function Body({ body, market, markets, priority, setMarket }) {
           <ExtLink className="btn" href={body.provider_website}>Open the provider website</ExtLink>
         </div>
         {!body.official_url && <None what="The official course page is not recorded" />}
+        <Caution lines={notes?.link} />
         {!body.provider_website && <None what="Provider website: Not recorded" />}
         <p className="muted small">Last checked {dateText(body.last_checked, 'day') || NOT_RECORDED}. Confirm fees and entry requirements with the provider before advising a student.</p>
       </Section>

@@ -10,6 +10,7 @@ import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { DetailsButton } from '../components/CourseDetails.jsx'
+import { useCourseNotes } from '../lib/courseNotes.js'
 
 // Entry Requirements (AER): academic and English entry requirements by destination, study level, provider or course, and the
 // student's country of education. It lists courses that hold a recorded requirement (portal_aer_list_v1, s1214; study levels from
@@ -81,6 +82,7 @@ export default function EntryRequirements({ access }) {
   const q = useDebounced(text)
   const [levels, setLevels] = useState([])
   const [s, setS] = useState({ items: [], total: 0, page: 0, loading: true, more: false, error: '', unavailable: false })
+  const notesFor = useCourseNotes(s.items.map(c => c.course_id))  // s1791: counsellor cautions in the list rows, read only
   const [reload, setReload] = useState(0)
 
   useEffect(() => { let live = true; rpc('portal_study_levels_v1').then(l => { if (live && Array.isArray(l)) setLevels(l) }).catch(() => {}); return () => { live = false } }, [])
@@ -140,7 +142,7 @@ export default function EntryRequirements({ access }) {
             <div className="list" role="list">
               <ListHead />
               {s.items.map(c => { const f = facts(c); return (
-                <CourseRow key={c.course_id} c={c} level={c.level_name} place={f.place} length={f.length} fee={f.fee || ''} lead={<IntlBadge c={c} />}>
+                <CourseRow key={c.course_id} c={c} level={c.level_name} place={f.place} length={f.length} fee={f.fee || ''} lead={<IntlBadge c={c} />} notes={notesFor(c.course_id)}>
                   <DetailsButton open={openCourse?.course_id === c.course_id} id={`drawer-${c.course_id}`} onClick={() => setOpenCourse(c)} />
                   <ExtLink className="btn" href={c.official_url}>Course page ↗</ExtLink>
                   <SaveButtons c={c} {...saveFor(c)} />

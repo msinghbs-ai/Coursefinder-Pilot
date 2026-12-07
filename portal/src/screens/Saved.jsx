@@ -13,6 +13,8 @@ import { compareStore } from '../lib/compare.js'
 import { useCourseDetails } from '../lib/courseDetail.js'
 import { entryForMarket, entryLine, englishLine } from '../lib/courseDetailFormat.js'
 import { ProviderLogo } from '../components/ProviderLogo.jsx'
+import { Caution } from '../components/CourseNotes.jsx'
+import { useCourseNotes } from '../lib/courseNotes.js'
 
 const DELIVERY = { on_campus: 'On campus', online: 'Online', blended: 'Blended', on_campus_and_online: 'On campus and online' }
 
@@ -51,6 +53,7 @@ export default function Saved() {
   const lowest = lowestAnnualFee(chosen.map(feeOf))
   // s1480 (Mockup v2 G21): the published academic entry and English requirements of the compared courses, from the Course details read
   const detailOf = useCourseDetails(chosen.map(c => c.course_id))
+  const notesFor = useCourseNotes(shown.map(c => c.course_id))  // s1791: counsellor cautions, read only, course ids only
   const fromDetail = (c, pick) => { const d = detailOf(c.course_id); return d.loading ? <small className="muted">Loading…</small> : d.error ? <small className="muted">Not available</small> : pick(d.data || {}) }
   const entryCell = b => { const lines = entryForMarket(b.entry_requirements || [], market).map(entryLine); return lines.length
     ? <>{lines.slice(0, 2).map((l, n) => <span key={n}><strong>{l.grade || l.kind}</strong>{l.main && <small>{l.main}</small>}</span>)}{lines.length > 2 && <small>+{lines.length - 2} more in Course details</small>}</>
@@ -113,7 +116,7 @@ export default function Saved() {
               <ListHead />
               {shown.map(c => (
                 <CourseRow key={c.course_id} c={c} level={c.level} place={placeText(c)} length={lengthOrBlank(c.duration_value, c.duration_unit)}
-                  fee={primaryFeeAmount(feeOf(c)) || ''} lead={tick(c)}>
+                  fee={primaryFeeAmount(feeOf(c)) || ''} lead={tick(c)} notes={notesFor(c.course_id)}>
                   {actions(c)}
                 </CourseRow>
               ))}
@@ -140,6 +143,7 @@ export default function Saved() {
                     {lengthOrBlank(c.duration_value, c.duration_unit) && <Pill>{lengthOrBlank(c.duration_value, c.duration_unit)}</Pill>}
                   </div>
                   {primaryFeeAmount(feeOf(c)) && <p className="fee-line"><strong>{primaryFeeAmount(feeOf(c))}</strong> <span className="muted small">{primaryFeeNote(feeOf(c))}</span></p>}
+                  <Caution lines={[...notesFor(c.course_id).fee, ...notesFor(c.course_id).intake, ...notesFor(c.course_id).link]} className="small" />
                   <div className="actions">{actions(c)}</div>
                 </article>
               ))}
