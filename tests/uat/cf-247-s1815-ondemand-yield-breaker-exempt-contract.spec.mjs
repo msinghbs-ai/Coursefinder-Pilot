@@ -1,9 +1,9 @@
 // Guards: CF-247 s1815 (COORD-20261208-427 item 8; on-demand work is held only by the account's own limits, Platform Admin 12 Nov 2026 21:07; G2): a Cloudflare reader domain is exempt from the yield breaker only by its setting cloudflare_reader.breaker_exempt.<domain> (seeded for ondemand); the budget gates still apply.
-// CF-247 s1815. supabase/migrations/20261213246600_cf247_s1815_ondemand_yield_breaker_exempt.sql
+// CF-247 s1815. supabase/migrations/20261213247400_cf247_s1815_ondemand_yield_breaker_exempt.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213246600_cf247_s1815_ondemand_yield_breaker_exempt.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213247400_cf247_s1815_ondemand_yield_breaker_exempt.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping and the setting (label, range, unit, used_by)', () => {
