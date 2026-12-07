@@ -9,6 +9,7 @@
 --   2. The row rules are data: pipeline.aer_row_rules (new) names each rule; each rule's switch and tuning are settings (G2, Settings › Pipeline settings,
 --      Entry requirements). A row is admitted only when it passes every rule that is on; a failing row is held (excluded), never deleted. The item is
 --      settled as Approve except (D4 unchanged: an active row that is not replaced stays active). When every row fails, the item is left for a person.
+--      An earlier reading's proposal kept for a country the new reading did not give (s1776 and s1777, reread_missing_country) is held for a person.
 --   3. security.aer_decision_adapter_v1(item) decides one pending provider entry-matrix item; security.aer_decision_adapter_run_v1(limit) runs it over the
 --      pending items. Every outcome is kept in pipeline.aer_adapter_decisions (new). course_entry_first_read items (course entry rows) are listed as not
 --      covered by these row rules and left for a person.
@@ -191,10 +192,13 @@ begin
   with base as (
     select m.id, m.row_hash, m.country_code, lower(btrim(coalesce(m.qualification_name, ''))) qn, nullif(btrim(coalesce(m.level_label, '')), '') lvl, m.min_value, m.grade_scale,
            coalesce(m.qualification_name, '') q, coalesce(m.min_grade, '') g, coalesce(m.quote, '') qt, regexp_replace(lower(coalesce(m.quote, '')), '[^[:alnum:]]', '', 'g') nq,
-           nullif(substring(coalesce(m.min_grade, '') from '(?i)(?:out of|/)\s*([0-9]+(?:\.[0-9]+)?)'), '')::numeric mx
+           nullif(substring(coalesce(m.min_grade, '') from '(?i)(?:out of|/)\s*([0-9]+(?:\.[0-9]+)?)'), '')::numeric mx,
+           coalesce(m.provenance ? 'reread_missing_country', false) kept
       from catalogue.provider_entry_matrix m where m.run_id = v_run.id and m.status = 'proposed'),
   ev as (
     select b.*, array_remove(array[
+      -- an earlier reading's proposal kept for a country this reading did not give (s1776, s1777) is not part of this reading: a person decides it
+      case when b.kept then 'kept_earlier_reading' end,
       case when v_on_num and b.min_value is null then 'no_numeric_value' end,
       -- the quote whole, or (a table reader's line, "Label: cell | Label: cell") every cell, with or without its column label, is in the stored text
       case when v_on_quote and not (v_text is not null and length(b.nq) > 0 and (strpos(v_text, b.nq) > 0
