@@ -646,7 +646,7 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
 on conflict do nothing;
 
 insert into pipeline.release_records (release, migration_version, functions)
-select 's1790', '20261213201000', jsonb_object_agg(f, md5(pg_get_functiondef(f::regprocedure)))
+select 's1790', '20261213210000', jsonb_object_agg(f, md5(pg_get_functiondef(f::regprocedure)))
   from unnest(array[
     'security.currency_link_old_year_v1(text,integer,integer)',
     'security.currency_validate_v1(uuid,text)',

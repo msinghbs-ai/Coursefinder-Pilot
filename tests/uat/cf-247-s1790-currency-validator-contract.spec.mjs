@@ -1,9 +1,9 @@
 // Guards: CF-247 s1790 (S1 currency validator plan section 3, COORD-20261207-374; D82; G1; G2; G3): the currency validator runs inside the workflow-dispatch tick (no new cron lane), opens and closes one note per course or university and code from stored evidence only, sends each open note to its engine step within settings, and serves counsellor wording to the Portal and per-university counts to the new Admin without touching the consumer API
-// CF-247 s1790. supabase/migrations/20261213201000_cf247_s1790_currency_validator.sql
+// CF-247 s1790. supabase/migrations/20261213210000_cf247_s1790_currency_validator.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213201000_cf247_s1790_currency_validator.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213210000_cf247_s1790_currency_validator.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 const code = M.replace(/\$(function|pre)\$[\s\S]*?\$\1\$/g, '').replace(/^--.*$/gm, '')
 
@@ -91,5 +91,5 @@ test('housekeeping: replaces and retires lines, nothing dropped or deleted, rele
   expect(M).toMatch(/^-- Replaces: security\.workflow_dispatch_tick_v1 \(3760d890…\)/m)
   expect(M).toMatch(/^-- Retires: nothing\./m)
   expect(code).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
-  expect(body).toContain("select 's1790', '20261213201000', jsonb_object_agg(f, md5(pg_get_functiondef(f::regprocedure)))")
+  expect(body).toContain("select 's1790', '20261213210000', jsonb_object_agg(f, md5(pg_get_functiondef(f::regprocedure)))")
 })
