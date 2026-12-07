@@ -17,7 +17,12 @@
 // qualification readers (entry-cells.ts). Each cell becomes a row in the shape the pinned entry-matrix model returns, quoted as one proven line, so every
 // existing check runs on it unchanged (entry.ts entryMatrixParsed: quote on the page, grade and value in the quote, scale). Nothing is inferred that the
 // cell does not print; an empty, "not applicable", "unavailable" or contact-us cell gives no row and is named. Pure functions only (no network, no AI).
+//   s1803 (COORD-20261207-412, -414, part three; Platform Admin 7 Dec 2026 21:52 and 21:53): a mapped column may name an international qualification
+//                   (levels[].qualification_code): its cells are that qualification's minimum for the row's country (applicable_countries) or, on a row
+//                   that names no country, for every country. With international_in_country, a line under a country (panel, section or row) whose own
+//                   words name an international qualification (IB inside the India section) is that qualification's row for that country.
 import type { EntryCountryRef, EntryQualification } from "./entry.ts";
+import { entryQualificationCode } from "./entry.ts";
 import { htmlTableGrid } from "./entry-html-table.ts";
 import { entryCellCountryIndex, entryCellLabel, entryCellMinimum, entryCellQualification } from "./entry-cells.ts";
 
@@ -30,7 +35,9 @@ export type AerTableMapping = {
   panel_heading?: string;                                                // heading_panels: the words after the country in a panel heading ("Entry Requirements")
   table?: { index?: number; header_contains?: string[]; all?: boolean }; // which table: its position on the page, or words its header row prints; all: every match
   label_column?: number;                                                 // label_by_level: the column that names the country, board or qualification
-  levels?: { header_contains: string; study_level: string }[];           // label_by_level: which columns, and the study level each one is
+  levels?: { header_contains: string; study_level: string; qualification_code?: string }[];  // label_by_level / pdf_rows: which columns, the study level of each, and
+                                                                         // (s1803) the international qualification a column is, when it is one
+  international_in_country?: boolean;                                    // s1803: an international qualification printed under a country is that qualification's row
   country?: { from: "url_slug" | "fixed" | "section" | "column"; code?: string; header?: string };  // band_ladder: the page's country; pdf_rows: section or column
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
   value_scale?: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank" | "none";
@@ -52,10 +59,24 @@ export function aerCellPieces(cell: string): string[] {
   return parts;
 }
 
+// s1803: a row of an international qualification. On a country's row or panel it applies to that country (as printed); on a row that names no country it
+// keeps the parser's own every-country rule. code: the column's qualification, else (international_in_country) the one the line's own words name.
+export function aerQualificationRow(row: any, lab: { kind: string; country?: string | null }, code: string | null, label: string): any {
+  if (!code) return row;
+  const countries = lab.kind === "country" && lab.country ? [lab.country] : [];
+  return { ...row, country_code: "", country_name: "", qualification_name: (label || row.qualification_name || code).slice(0, 200),
+           conditions: { ...(row.conditions || {}), qualification_code: code, ...(countries.length ? { applicable_countries: countries, applicable_basis: "printed under the country" } : {}) } };
+}
+const inCountryCode = (m: AerTableMapping, lab: { kind: string }, words: string, quals: EntryQualification[]) =>
+  m.international_in_country && lab.kind === "country" && quals.length ? entryQualificationCode(words, "", quals) : null;
+
 // the mapping is checked before use: a mapping that does not say what it reads is refused, never guessed
 export function aerTableMappingProblem(m: unknown): string | null {
   const x = m as AerTableMapping;
   if (!x || typeof x !== "object") return "no mapping";
+  // s1803: a qualification column names a qualification code (ref.aer_qualifications); the country rule is a yes or no
+  if (Array.isArray(x.levels) && x.levels.some((l) => l && l.qualification_code != null && !/^[A-Z][A-Z0-9_]{1,19}$/.test(String(l.qualification_code)))) return "a qualification_code is a qualification code (IB_DP, GCE_A)";
+  if (x.international_in_country != null && typeof x.international_in_country !== "boolean") return "international_in_country is true or false";
   if (x.shape === "label_by_level") {
     if (!Array.isArray(x.levels) || !x.levels.length) return "label_by_level needs levels";
     if (x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "every level needs header_contains and study_level";
@@ -95,7 +116,7 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
   const has = (h: string, want: unknown) => low(h).includes(low(want).trim());
   let header: string[] = [], section = "", lines = 0;
   const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
-  const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "") => {
+  const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "", qcode: string | null = null) => {
     let lab = entryCellLabel(label, idx, quals);
     // s1777: a section that names no country ("GLOBAL") holds international qualifications: the row is the qualification's when its own words name one
     if (lab.kind === "unknown") { const lq = entryCellLabel(qual || req, idx, quals); if (lq.kind === "qualification") { lab = lq; label = "" } }
@@ -109,13 +130,17 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
     // result exactly as printed, so it is in the quote
     if (!min && words) { const w = entryCellMinimum(`${words} ${minText}`); if (w && w.value != null && minText.includes(String(w.value))) min = { ...w, grade: minText.trim() } }
     if (!min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: quote.slice(0, 300) }); return }
-    out.answer.rows.push({
+    const qn = (qual || entryCellQualification(req)).slice(0, 200);
+    const row0 = {
       country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: studyLevel,
-      qualification_name: (qual || entryCellQualification(req)).slice(0, 200), min_grade: min.grade.slice(0, 200), min_value: min.value ?? null, grade_scale: min.scale,
+      qualification_name: qn, min_grade: min.grade.slice(0, 200), min_value: min.value ?? null, grade_scale: min.scale,
       benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: as for the other shapes
       conditions: { reader: AER_TABLE_MAP_READER, audience: aud, page_basis: "ruled-cells-v1", level_label: levelLabel,
                     ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
-      quote: quote.slice(0, 300) });
+      quote: quote.slice(0, 300) };
+    // s1803: a qualification column, or (international_in_country) a line under a country that names an international qualification
+    const code = lab.kind === "qualification" ? null : (qcode || inCountryCode(m, lab, `${qual} ${req}`, quals));
+    out.answer.rows.push(code ? aerQualificationRow(row0, lab, code, qcode ? levelLabel : qn) : row0);
   };
   for (let i = 0; i < L.length; i++) {
     const line = L[i].trim();
@@ -151,10 +176,10 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
         const pieces = aerCellPieces(c.v);
         if (pieces.length > 1) {  // s1779: one row per qualification of a proven cell; each piece's line is the proven cell's own words
           for (const piece of pieces) { const pq = prefix + `${c.h}: ${piece}` + " |"; proven.add(pq);
-            if (entryCellMinimum(piece)) push(label, l.study_level, c.h, piece, "", piece, pq); else out.dropped.push({ reason: "no_minimum_published", country: label, quote: pq.slice(0, 300) }) }
+            if (entryCellMinimum(piece)) push(label, l.study_level, c.h, piece, "", piece, pq, "", l.qualification_code || null); else out.dropped.push({ reason: "no_minimum_published", country: label, quote: pq.slice(0, 300) }) }
           continue;
         }
-        push(label, l.study_level, c.h, c.v, "", c.v, q);
+        push(label, l.study_level, c.h, c.v, "", c.v, q, "", l.qualification_code || null);
       }
     }
   }
@@ -208,14 +233,16 @@ function headingPanelsRead(html: string, m: AerTableMapping, idx: Map<string, st
       const line = add(cell);
       if (CONTACT.test(cell)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
       const min = entryCellMinimum(cell);
-      out.answer.rows.push({
+      const row0 = {
         country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: sec.study_level,
         qualification_name: lab.kind === "qualification" ? label : entryCellQualification(cell).slice(0, 200),
         min_grade: (min?.grade ?? cell).slice(0, 200), min_value: min?.value ?? null, grade_scale: min ? min.scale : "none",
         benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: as for the other shapes
         conditions: { reader: AER_TABLE_MAP_READER, audience: aud, section: sec.heading_contains, panel: heading,
                       ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
-        quote: line.slice(0, 300) });
+        quote: line.slice(0, 300) };
+      const code = inCountryCode(m, lab, entryCellQualification(cell), quals);  // s1803: IB inside the India panel is IB's row for India
+      out.answer.rows.push(code ? aerQualificationRow(row0, lab, code, entryCellQualification(cell)) : row0);
     }
     closePanel();
   }
@@ -299,14 +326,17 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
         const min = entryCellMinimum(piece);
         if (pieces.length > 1 && !min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
         const cell0 = cell; { const cell = piece;
-        out.answer.rows.push({
+        const row0 = {
           country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: c.study_level,
           qualification_name: lab.kind === "qualification" ? label : entryCellQualification(cell).slice(0, 200),
           min_grade: (min?.grade ?? cell).slice(0, 200), min_value: min?.value ?? null, grade_scale: min ? min.scale : "none",
           benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
           conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, column: colHead, ...(pieces.length > 1 ? { cell_piece: `${pieces.indexOf(piece) + 1} of ${pieces.length}` } : {}),
                         ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
-          quote: line.slice(0, 300) });
+          quote: line.slice(0, 300) };
+        // s1803: a qualification column (this cell is that qualification's minimum for the row's country), or a line under a country naming one
+        const code = lab.kind === "qualification" ? null : (c.qualification_code || inCountryCode(m, lab, entryCellQualification(cell), quals));
+        out.answer.rows.push(code ? aerQualificationRow(row0, lab, code, c.qualification_code ? colHead : entryCellQualification(cell)) : row0);
         void cell0; } }
       }
     }
