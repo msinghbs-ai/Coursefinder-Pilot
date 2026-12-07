@@ -36,7 +36,7 @@ comment on function security.consumer_intake_year_status_v1(jsonb) is
 revoke all on function security.consumer_intake_year_status_v1(jsonb) from public;
 grant execute on function security.consumer_intake_year_status_v1(jsonb) to anon, authenticated, service_role;
 
-do $d79$
+do $dlabel$
 declare
   r record;
 begin
@@ -63,6 +63,6 @@ begin
       execute replace(d, r.o, r.n);
     end;
   end loop;
-end $d79$;
+end $dlabel$;
 
 select security.consumer_api_rebaseline_v1('D79, Platform Admin 07 Dec 2026 11:19 AEDT: additive previous-year label (year_status, year_label, reporting_year) in Website v2 and Zoho v2 (CF-247 s1766)');
