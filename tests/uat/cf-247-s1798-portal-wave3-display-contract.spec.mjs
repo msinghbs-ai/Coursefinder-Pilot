@@ -1,10 +1,11 @@
-// Guards: CF-247 s1798 (Portal feedback Wave 3, COORD-20261207-378; feedback work plan section 5): Portal display fixes. Item 6: the Scholarships "Eligible intake" filter offers no past-year intake and lists the rest in date order (the display zone's year, none in code); item 9: one month format ("Sep 2027"); item 4 (FB-8B.PF-01): the intake the search asked for is marked on the course card
+// Guards: CF-247 s1798 (Portal feedback Wave 3, COORD-20261207-378; feedback work plan section 5): Portal display fixes. Item 6: the Scholarships "Eligible intake" filter offers no past-year intake and lists the rest in date order (the display zone's year, none in code); item 9: one month format ("Sep 2027"); item 4 (FB-8B.PF-01): the intake the search asked for is marked on the course card; item 7 (FB-11E.C02-02): a search stopped by the statement time limit is tried once more and then shown in plain words
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { currentIntakeOptions, labelYears, displayYear } from '../../portal/src/lib/intakeOptions.js'
 import { setDisplayZone } from '../../portal/src/lib/time.js'
 import { shortMonths } from '../../portal/src/lib/format.js'
 import { orderIntakes, intakeHit } from '../../portal/src/lib/courseDetailFormat.js'
+import { toApiError } from '../../portal/src/lib/apiErrors.js'
 
 const opt = (label, count = 1) => ({ label, count })
 
@@ -51,4 +52,15 @@ test('item 4: the searched intake is marked; a month-only label counts by its ne
   expect(src).toContain("x?.key === 'intake_month'")
   expect(src).toContain('if (firstHit && !cardItems.some(i => i.hit)) cardItems = [...items.slice(0, CARD_INTAKES - 1), firstHit]')
   expect(src).toContain("{f.intakeLine && !f.hit && <Pill tone=\"blue\">{f.intakeCount > 1 ? 'Intakes' : 'Intake'}: {f.intakeLine}</Pill>}")
+})
+
+test('item 7: a statement time-out is its own kind, tried once more, then said plainly', () => {
+  const e = toApiError({ code: '57014', message: 'canceling statement due to statement timeout' })
+  expect(e.kind).toBe('timeout')
+  expect(e.message).toBe('This search took too long to answer. Please try again, or narrow it with a level, a place or a university.')
+  expect(toApiError({ message: 'canceling statement due to statement timeout' }).kind).toBe('timeout')
+  expect(toApiError({ code: 'XX000', message: 'boom' }).kind).toBe('failed')
+  const api = fs.readFileSync('portal/src/lib/api.js', 'utf8')
+  expect(api).toContain("if (e.kind !== 'timeout' || signal?.aborted) throw e")
+  expect(api.match(/return once\(\)/g)).toHaveLength(1)  // one more try, never a loop
 })

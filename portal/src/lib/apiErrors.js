@@ -11,6 +11,10 @@ export function toApiError(error) {
   if (code === 'PGRST202' || code === '42883' || /could not find the function|schema cache/i.test(text)) {
     return new ApiError('missing', 'This part of the platform is not switched on yet.')
   }
+  // s1798 (Wave 3 item 7, FB-11E.C02-02): a read stopped by the database statement time limit (57014) is said as such, not as a fault
+  if (code === '57014' || /statement timeout|canceling statement due to/i.test(text)) {
+    return new ApiError('timeout', 'This search took too long to answer. Please try again, or narrow it with a level, a place or a university.')
+  }
   if (code === 'P0002' || /course not found/i.test(text)) return new ApiError('notfound', 'This course is no longer listed, so its details are not shown.')
   if (PLATFORM_PREFIX.test(text)) return new ApiError(text.startsWith('SAVED_LIMIT') ? 'limit' : 'input', text.replace(PLATFORM_PREFIX, ''))
   if (code === '42501' || /permission denied|not allowed|insufficient/i.test(text)) {
