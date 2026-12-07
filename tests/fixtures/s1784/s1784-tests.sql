@@ -17,7 +17,7 @@ begin
     {"provider_id":"f34fae5e-b5b9-4c82-a6ca-44bf0803020e","url":"https://www.studyinaustralia.example/csu-entry"}
   ]'::jsonb);
   insert into s1784_t values (1, 'every candidate decided with a reason; none errors', not exists (select 1 from jsonb_array_elements(r->'results') x where x->>'outcome' = 'error'),
-    (select jsonb_agg(jsonb_build_object('url', right(x->>'url', 48), 'outcome', x->>'outcome', 'why', x->'reasons')) from jsonb_array_elements(r->'results') x));
+    (select jsonb_agg(jsonb_build_object('url', right(x->>'url', 48), 'outcome', x->>'outcome', 'why', coalesce(x->'reasons', to_jsonb(x->>'error')))) from jsonb_array_elements(r->'results') x));
   insert into s1784_t values (2, 'a host not the provider''s is refused', (select x->>'outcome' from jsonb_array_elements(r->'results') x where x->>'url' like '%studyinaustralia%') = 'refused', '{}'::jsonb);
   insert into s1784_t values (3, 'attached sources are recorded as the system account with the rule versions',
     not exists (select 1 from pipeline.aer_source_attachments a join pipeline.aer_source_decisions d on d.attachment_id = a.id where a.attached_by is distinct from security.system_actor_id() or a.ownership->'rules' is null),

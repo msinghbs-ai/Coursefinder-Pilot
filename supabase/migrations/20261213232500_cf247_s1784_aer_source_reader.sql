@@ -132,11 +132,11 @@ begin
     end if;
   end if;
   if security.pipeline_num_v1('aer.source_rule_edition_on', 1) >= 1 then
-    select max(y::int) into v_year from regexp_matches(v_url || ' ' || left(coalesce(v_text, ''), 20000), '\m(20[2-9][0-9])\M', 'g') m(y)  -- fixed: the first pages carry the edition
-     where y::int <= v_now + 2;
+    select max(m[1]::int) into v_year from regexp_matches(v_url || ' ' || left(coalesce(v_text, ''), 20000), '\m(20[2-9][0-9])\M', 'g') m  -- fixed: the first pages carry the edition
+     where m[1]::int <= v_now + 2;
     if v_year is not null and v_year < v_now then
-      select exists (select 1 from pipeline.entry_matrix_sources s, regexp_matches(s.url, '\m(20[2-9][0-9])\M', 'g') m(y)
-                      where s.provider_id = p_provider and s.status <> 'inactive' and s.url <> v_url and y::int > v_year) into v_newer;
+      select exists (select 1 from pipeline.entry_matrix_sources s cross join lateral regexp_matches(s.url, '\m(20[2-9][0-9])\M', 'g') m
+                      where s.provider_id = p_provider and s.status <> 'inactive' and s.url <> v_url and m[1]::int > v_year) into v_newer;
       if v_newer then v_hold := v_hold || format('current_edition: older edition (%s); the university has a newer one', v_year); end if;
     end if;
   end if;
