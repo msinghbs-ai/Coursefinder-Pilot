@@ -123,7 +123,8 @@ Deno.serve({ port: 8080 }, async (req) => {
         if (t.status !== "ok") return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
         if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
-        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, opts0.parse || {});
+        // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
+        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],
                          edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: AER_TABLE_MAP_READER, page_basis: PDF_METHOD,
                          completeness: aerTableMapCompleteness(m), ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };
@@ -145,7 +146,8 @@ Deno.serve({ port: 8080 }, async (req) => {
         else reason = "html-table-v1 proved no table";
       }
       if (!answer) return out(200, { ok: true, request_id: rid, proven: false, reader, reason, outline, wall_ms: Math.round(performance.now() - t0) });
-      const p = entryMatrixParsed(answer, text, empty, opts.parse || {});
+      // s1779: with a mapping, the job's international qualifications reach the parser (qualification rows with no country are kept, not dropped)
+      const p = entryMatrixParsed(answer, text, empty, { ...(j.mapping && quals.length ? { qualifications: quals } : {}), ...(opts.parse || {}) });
       const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...dropped],
                        edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader, page_basis: reader,
                        completeness: compl, ...(mapping_version ? { mapping_version } : {}) };
