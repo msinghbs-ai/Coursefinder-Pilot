@@ -42,6 +42,7 @@ export const SCREENS = [
   S('Control plane', 'routes', 'Routes & builds', '/routes', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Reader routes, their builds, golden sets and the build each job is pinned to.'),
   S('Control plane', 'rules', 'Rules', '/rules', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Triage and admission rules, their versions and what each one closed.'),
   S('Control plane', 'maintenance', 'Maintenance & freshness', '/freshness', CURATOR, 'built', ['admin_currency_summary_v1'], 'C16', 'Coverage & completeness', 'Whether each university\'s course links, international fees and intakes are current: open notes by code, the trend since yesterday and the engine step each note has queued.'),
+  S('Control plane', 'workflow', 'Workflow & automations', '/workflow', CURATOR, 'built', ['admin_workflow_automations_v1'], null, 'Scheduled jobs (Automations)', 'The university workflow steps and where each runs, each university\'s last on-demand run and result, and the old Supabase jobs being retired (D82).'),
   S('Control plane', 'countries', 'Countries', '/countries', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Country packs: identity, fee basis, calendar, sources, owners and budget.'),
 
   S('Quality', 'evidence', 'Evidence', '/evidence', CURATOR, 'contract', ['admin_evidence_v1'], 'C7', 'Evidence', 'Saved source pages and files, and what they changed.'),
