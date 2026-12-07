@@ -1,9 +1,9 @@
 // Guards: CF-247 s1782 (COORD-20261207-313 U-5 and U-6; s930; G2; G3): the signed Home read counts admitted rows not served from the write validator's own record (never the consumer API), places every row at its university, prices Firecrawl credits by a setting over a window setting, keeps AI platform-wide, pages the cost table in a stated order, and reports the accuracy audit as not measured.
-// CF-247 s1782. supabase/migrations/20261213220200_cf247_s1782_served_and_cost_read.sql
+// CF-247 s1782. supabase/migrations/20261213231000_cf247_s1782_served_and_cost_read.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213220200_cf247_s1782_served_and_cost_read.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213231000_cf247_s1782_served_and_cost_read.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 const screens = fs.readFileSync('admin/src/lib/screens.js', 'utf8')
 const panel = fs.readFileSync('admin/src/screens/ServedCost.jsx', 'utf8')
