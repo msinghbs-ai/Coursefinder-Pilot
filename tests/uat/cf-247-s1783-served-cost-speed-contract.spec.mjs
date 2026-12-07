@@ -23,7 +23,7 @@ test('same signature, access and output keys as s1782; replaced in place, nothin
   expect(body).toContain('revoke all on function public.admin_served_and_cost_v1(integer) from public, anon;')
   expect(body).toContain('grant execute on function public.admin_served_and_cost_v1(integer) to authenticated;')
   const keys = text => [...text.matchAll(/'([a-z_]+)', /g)].map(m => m[1]).filter(k => !['uuid', 'not_checked', 'showing', 'not_published', 'not_found'].includes(k))
-  const outputPart = text => text.slice(text.indexOf("select jsonb_build_object(\n      'observed_at'"))
+  const outputPart = text => text.slice(text.indexOf("select jsonb_build_object(\n      'observed_at'"), text.indexOf('end $function$'))
   expect(new Set(keys(outputPart(body)))).toEqual(new Set(keys(outputPart(before))))
   expect(body).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
   expect(M).toMatch(/^-- Replaces: public\.admin_served_and_cost_v1 as created by 20261213231000/m)
