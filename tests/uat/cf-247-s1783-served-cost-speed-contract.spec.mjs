@@ -1,9 +1,9 @@
 // Guards: CF-247 s1783 (s1782 follow-up; COORD-20261207-313 U-5 and U-6): the Home served-and-cost read places rows by plain keys, each id checked and cast once, so it stays well inside the statement time-out; its signature, access and output are those of s1782.
-// CF-247 s1783. supabase/migrations/20261213232000_cf247_s1783_served_cost_speed.sql
+// CF-247 s1783. supabase/migrations/20261213236000_cf247_s1783_served_cost_speed.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213232000_cf247_s1783_served_cost_speed.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213236000_cf247_s1783_served_cost_speed.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 const before = fs.readFileSync('supabase/migrations/20261213231000_cf247_s1782_served_and_cost_read.sql', 'utf8').replace(/^--.*$/gm, '')
 
