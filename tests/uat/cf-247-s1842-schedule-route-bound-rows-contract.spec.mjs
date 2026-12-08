@@ -1,9 +1,9 @@
-// Guards: CF-247 s1833 (COORD-20261208-455, found by SPRINT-A; s1804 fee schedule route): the fee schedule route of mapping qualification counts every qualified schedule source of the provider and passes at mapping.schedule_only_min_rows on the source's preview of bound rows, or, where a source has none, on the reporting-year courses holding an active international tuition fee from it; re-registering an existing schedule keeps the preview it computed (logged); no consumer API change
-// CF-247 s1833. supabase/migrations/20261213280500_cf247_s1833_schedule_route_bound_rows.sql
+// Guards: CF-247 s1842 (COORD-20261208-455, found by SPRINT-A; s1804 fee schedule route): the fee schedule route of mapping qualification counts every qualified schedule source of the provider and passes at mapping.schedule_only_min_rows on the source's preview of bound rows, or, where a source has none, on the reporting-year courses holding an active international tuition fee from it; re-registering an existing schedule keeps the preview it computed (logged); no consumer API change
+// CF-247 s1842. supabase/migrations/20261213290900_cf247_s1842_schedule_route_bound_rows.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213280500_cf247_s1833_schedule_route_bound_rows.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213290900_cf247_s1842_schedule_route_bound_rows.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('the route reads every qualified schedule source: its preview, or the bound and admitted rows; the threshold is still the setting', () => {
@@ -25,5 +25,5 @@ test('re-registering an existing schedule keeps its preview, logged with what it
   expect(body).toContain("values('sources','fee_schedule_preview_refresh','pipeline.sources:'||src.id,")
   expect(body).toContain("'before',jsonb_build_object('preview',qual.metadata->'preview','route',qual.metadata->'route')));")
   expect(body).toContain("'preview',preview,'preview_written',true);")
-  expect(body).toContain("raise exception 's1833: register anchor not found exactly once';")
+  expect(body).toContain("raise exception 's1842: register anchor not found exactly once';")
 })

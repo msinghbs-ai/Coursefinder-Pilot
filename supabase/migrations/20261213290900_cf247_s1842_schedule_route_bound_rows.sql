@@ -1,4 +1,4 @@
--- CF-247 s1833 (S1-Build, 8 Dec 2026; COORD-20261208-455, found by SPRINT-A): the fee schedule route of mapping qualification never passed.
+-- CF-247 s1842 (S1-Build, 8 Dec 2026; COORD-20261208-455, found by SPRINT-A): the fee schedule route of mapping qualification never passed.
 --   security.mapping_schedule_route_v1 read only metadata.preview of the provider's newest qualified schedule source. None of the 13 qualified
 --   schedule sources has one: they were qualified before s1804, and re-registering an existing source returned existing: true and wrote
 --   nothing. So every provider got {"passed": false, "bound": null}: Melbourne, Flinders and Newcastle, and the schedule-only CQU and CSU.
@@ -18,7 +18,7 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
 
 do $pre$ begin
   if (select md5(prosrc) from pg_proc where oid = 'security.mapping_schedule_route_v1(uuid)'::regprocedure) <> 'f71c5e29f53df2e1c1e3025a4a4c0f8d' then
-    raise exception 's1833 pre-check: mapping_schedule_route_v1 changed';
+    raise exception 's1842 pre-check: mapping_schedule_route_v1 changed';
   end if;
 end $pre$;
 
@@ -29,7 +29,7 @@ create or replace function security.mapping_schedule_route_v1(p_provider uuid)
  set search_path to ''
 as $function$
   -- s1804: the fee schedule route of qualification: a qualified fee schedule source of the provider with at least mapping.schedule_only_min_rows bound rows
-  -- s1833 (COORD-20261208-455): every qualified schedule source counts, the one with the most bound rows decides; a source with no preview counts the
+  -- s1842 (COORD-20261208-455): every qualified schedule source counts, the one with the most bound rows decides; a source with no preview counts the
   -- reporting-year courses holding an active international tuition fee from it (rows the schedule bound and admitted)
   with src as (
     select s.id source_id, q.id qualification_id, q.metadata->>'route' route, coalesce(q.metadata->>'schedule_key', s.metadata->>'schedule_key') schedule_key,
@@ -56,7 +56,7 @@ do $m$
 declare
   d text;
   e_old constant text := $o$   return jsonb_build_object('registered',true,'existing',true,'source_id',src.id,'qualification_id',qual.id,'preview',preview);$o$;
-  e_new constant text := $o$   -- s1833 (COORD-20261208-455): the preview just computed is kept on the existing qualification, so the fee schedule route can read it
+  e_new constant text := $o$   -- s1842 (COORD-20261208-455): the preview just computed is kept on the existing qualification, so the fee schedule route can read it
    update pipeline.course_fact_source_qualifications q
       set metadata = coalesce(q.metadata, '{}'::jsonb) || jsonb_build_object('preview', preview, 'route', v_route, 'schedule_key', p_schedule,
                      'evidence_id', artifact.id, 'sha256', p_sha256, 'preview_written_at', now())
@@ -67,9 +67,9 @@ declare
    return jsonb_build_object('registered',true,'existing',true,'source_id',src.id,'qualification_id',qual.id,'preview',preview,'preview_written',true);$o$;
 begin
   d := pg_get_functiondef('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)'::regprocedure);
-  if (length(d) - length(replace(d, e_old, ''))) / length(e_old) <> 1 then raise exception 's1833: register anchor not found exactly once'; end if;
+  if (length(d) - length(replace(d, e_old, ''))) / length(e_old) <> 1 then raise exception 's1842: register anchor not found exactly once'; end if;
   execute replace(d, e_old, e_new);
   if position('fee_schedule_preview_refresh' in (select prosrc from pg_proc where oid = 'security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)'::regprocedure)) = 0 then
-    raise exception 's1833 post-check: the register edit is not in the live body';
+    raise exception 's1842 post-check: the register edit is not in the live body';
   end if;
 end $m$;
