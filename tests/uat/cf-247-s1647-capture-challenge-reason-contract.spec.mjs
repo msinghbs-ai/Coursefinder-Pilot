@@ -26,7 +26,7 @@ test('the edge names what failed and keeps the reason on the crawl; the migratio
   expect(F).not.toMatch(/const CHALLENGE = /)
   expect(F).toContain('directError = !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE";')
   expect(F).toContain('const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";')
-  expect(F).toContain('error: (directError ? directError + "; " : "") + why')
+  expect(F).toContain('error: (errors.join("; ") || "NO_READ_ROUTE").slice(0, 200)')  // s1819: every route's reason, in the order tried
   expect(F).toContain('await c.rpc("svc_ondemand_crawl_reason_v1", { p_crawl: crawl, p_code: code });')
   expect(M).toMatch(/^-- Replaces: nothing/m); expect(M).toMatch(/^-- Retires: a refusal with no reason on the crawl\./m)
   expect(M).toContain("update pipeline.ondemand_crawls set refused = left(btrim(p_code), 200) where id = p_crawl and refused is null and coalesce(btrim(p_code), '') <> '';")

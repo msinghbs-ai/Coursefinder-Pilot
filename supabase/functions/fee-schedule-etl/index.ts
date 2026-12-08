@@ -10,7 +10,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.13";  // s1801: route order from the reader rule fees.schedule_routes
+const VERSION = "fee-schedule-etl-v0.9.14";  // s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it
 // v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
 // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
 // v0.9.9 (s1608, Platform Admin 4 Dec 2026 16:46 (3), FI-20261204-019 (4)): when the site refuses the direct read (401, 403, 406, 429) and the request
@@ -265,7 +265,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       // v0.9.1 (s1334, SS-Programme-Control 28 Nov 2026 07:44 and 09:03: direct read first, then the authorised Firecrawl route): an HTML schedule whose
       // site refuses the direct read (401, 403, 406, 429) is read once through the existing Firecrawl client, only when svc_fc_spend allows it (an open
       // on-demand request for the provider, the monthly plan limit, never a directory site); a challenge page is never accepted (no bypass)
-      let b: ReturnType<TextEncoder["encode"]> = new Uint8Array(0), via = "direct", got = false;
+      let b: ReturnType<TextEncoder["encode"]> = new Uint8Array(0), via = "direct", got = false, fcErr = "";
       let capture: { evidence_id: string; storage_path: string; content_hash: string; captured_at: string; kind: "pdf" | "html" | "md" } | null = null;
       for (const route of routes) {
         if (route === "direct") {
@@ -293,23 +293,37 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           via = "stored_capture"; got = true;
           break;
         } else if (route === "firecrawl") {
-          if (!(rr && sc.format === "html" && refusedStatus(rr.status))) continue;
+          // v0.9.14 (s1819, COORD-20261208-440; Platform Admin 8 Dec 2026 10:52): Firecrawl runs wherever the order puts it (first by default). After a direct
+          // read it is reached only when that read was refused. An HTML schedule is read as rawHtml, a PDF schedule as rawBase64 with parsers []; a failure,
+          // or a challenge (never accepted), goes on to the next route
+          const st = rr ? `HTTP ${rr.status}; ` : "";
           const pid = t(body.provider_id);
-          if (!/^[0-9a-f-]{36}$/i.test(pid)) throw Error(`HTTP ${rr.status}; FIRECRAWL_NEEDS_PROVIDER ${sc.provider_cricos}`);
+          if (!/^[0-9a-f-]{36}$/i.test(pid)) { fcErr = `${st}FIRECRAWL_NEEDS_PROVIDER ${sc.provider_cricos}`; continue; }
           const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
-          if (!fc?.secret) throw Error(`HTTP ${rr.status}; no Firecrawl key`);
+          if (!fc?.secret) { fcErr = `${st}no Firecrawl key`; continue; }
           const { data: allowed } = await c.rpc("svc_fc_spend", { p_units: 1, p_purpose: "fee_schedule_read", p_provider_id: pid, p_url: sc.url });
-          if (allowed !== true) throw Error(`HTTP ${rr.status}; Firecrawl refused by the spend gate`);
+          if (allowed !== true) { fcErr = `${st}Firecrawl refused by the spend gate`; continue; }
           const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
-          const r2: any = await fcx.scrape({ proxy: "basic", url: sc.url, formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, timeout: 30000 },
+          if (sc.format === "html") {
+            const r2: any = await fcx.scrape({ proxy: "basic", url: sc.url, formats: ["rawHtml"], onlyMainContent: false, waitFor: 1500, timeout: 30000 },
+              { use_case: "fee_schedule_read", provider_id: pid }, { timeoutMs: 45000 });  // fixed: API time-out of one Firecrawl read
+            const html = String(r2?.html || "");
+            if (!html || /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i.test(html)) { fcErr = `${st}Firecrawl returned no readable page (${r2?.http ?? "no answer"})`; continue; }
+            b = new TextEncoder().encode(html); via = "firecrawl"; got = true;
+            break;
+          }
+          const r3: any = await fcx.scrape({ url: sc.url, formats: ["rawBase64"], parsers: [], onlyMainContent: false, timeout: 30000 },
             { use_case: "fee_schedule_read", provider_id: pid }, { timeoutMs: 45000 });  // fixed: API time-out of one Firecrawl read
-          const html = String(r2?.html || "");
-          if (!html || /Pardon Our Interruption|Just a moment\.\.\.|cf-challenge|captcha/i.test(html)) throw Error(`HTTP ${rr.status}; Firecrawl returned no readable page (${r2?.http ?? "no answer"})`);
-          b = new TextEncoder().encode(html); via = "firecrawl"; got = true;
+          let pdf: Uint8Array = new Uint8Array(0);
+          try { const bin = atob(String(r3?.raw_base64 || "")); pdf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) pdf[i] = bin.charCodeAt(i); } catch { pdf = new Uint8Array(0); }
+          if (!(r3?.accepted && pdf.length > 4 && pdf[0] === 0x25 && pdf[1] === 0x50 && pdf[2] === 0x44 && pdf[3] === 0x46)) {  // fixed: "%PDF", the file's own signature
+            fcErr = `${st}Firecrawl returned no PDF (${r3?.code ?? r3?.http ?? "no answer"})`; continue;
+          }
+          b = pdf; via = "firecrawl"; got = true;
           break;
         }
       }
-      if (!got) throw Error(`HTTP ${rr?.status}`);
+      if (!got) throw Error([rr ? `HTTP ${rr.status}` : "", fcErr].filter(Boolean).join("; ") || "no schedule route read anything");  // s1819
       const hb = await crypto.subtle.digest("SHA-256", b);
       const sha = [...new Uint8Array(hb)].map((x) => x.toString(16).padStart(2, "0")).join("");
       // D66 binds an automatic apply to the exact bytes accepted by its completed preview.
