@@ -1,5 +1,5 @@
 // Guards: CF-247 s1843 (S1ENG-20261208-057 E1, COORD-20261208-465): English minimums are kept per band, never collapsed to the lowest band: D74 proves the four bands as printed, lowest_only holds bands that differ, per_band writes them, and on_filled compares the bands.
-// CF-247 s1843. supabase/migrations/20261213291400_cf247_s1843_english_per_band.sql
+// CF-247 s1843. supabase/migrations/20261213291600_cf247_s1843_english_per_band.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
