@@ -30,7 +30,7 @@ create index if not exists mapping_requalify_reads_version on pipeline.mapping_r
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
 ('pipeline','batch.mapping_requalify_reads','Mapping re-qualification reads: versions a run',
   'How many qualified or active mapping versions get their missing sampled items read on the confirmed reader build a run.',
-  'number','5',1,200,'versions',3681,'D74','security.mapping_requalify_reads_v1 (rollup target mapping-requalify-reads)','s1820 COORD-20261208-441'),
+  'number','20',1,200,'versions',3681,'D74','security.mapping_requalify_reads_v1 (rollup target mapping-requalify-reads)','s1820 COORD-20261208-441'),
 ('pipeline','mapping.requalify_resubmit_hours','Mapping re-qualification reads: hours before a version is read again',
   'A version whose sampled items were sent to the reader for the confirmed build is not sent again for this many hours.',
   'number','24',1,168,'hours',3682,'D74','security.mapping_requalify_reads_v1','s1820 COORD-20261208-441'),
@@ -48,7 +48,7 @@ as $function$
 declare
   v_build text := (select s.value #>> '{}' from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'cycle.intended_reader_build');
   v_conf record;
-  v_limit integer := greatest(1, coalesce(p_limit, security.pipeline_num_v1('batch.mapping_requalify_reads', 5)::integer));
+  v_limit integer := greatest(1, coalesce(p_limit, security.pipeline_num_v1('batch.mapping_requalify_reads', 20)::integer));
   v_hours numeric := security.pipeline_num_v1('mapping.requalify_resubmit_hours', 24);
   v_secs numeric := security.pipeline_num_v1('mapping.requalify_run_seconds', 40);
   v_t0 timestamptz := clock_timestamp(); v_t1 timestamptz; v_more boolean := false;
@@ -68,6 +68,7 @@ begin
                     v.qualification->'against_admitted', v.qualification->'against_pilot') r
       from pipeline.uni_adapter_mapping_versions v
      where v.state in ('qualified', 'active')
+       and v.mapping ? 'patterns'  -- a field mapping; a page-text-only version has nothing for the field reader to compare and needs a new qualification
        and not exists (select 1 from pipeline.mapping_module_qualifications x where x.provider_id = v.provider_id and x.version = v.version
                         and x.reader_build = v_build and x.saved_at >= v_conf.confirmed_at)
        and (coalesce(v.qualification->>'reader_build', '') <> v_build or nullif(v.qualification->>'bound_at', '')::timestamptz < v_conf.confirmed_at)
@@ -106,6 +107,9 @@ begin
         v_out := v_out || jsonb_build_array(jsonb_build_object('provider_id', c.provider_id, 'version', c.version, 'route', g.route, 'items', cardinality(g.ids), 'jobs', r->'jobs',
                                                      'ms', (extract(epoch from clock_timestamp() - v_t1) * 1000)::integer));
       exception when others then
+        -- kept, so a refused version waits the resubmit window like a submitted one
+        insert into pipeline.mapping_requalify_reads(provider_id, version, build, from_job, route, items, submitted)
+        values (c.provider_id, c.version, v_build, (c.r->>'job')::uuid, g.route, cardinality(g.ids), jsonb_build_object('refused', left(sqlerrm, 300)));
         v_out := v_out || jsonb_build_array(jsonb_build_object('provider_id', c.provider_id, 'version', c.version, 'route', g.route, 'refused', left(sqlerrm, 300)));
       end;
     end loop;

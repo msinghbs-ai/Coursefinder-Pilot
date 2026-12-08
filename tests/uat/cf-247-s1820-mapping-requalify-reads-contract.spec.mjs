@@ -29,3 +29,8 @@ test('only the confirmed build; only missing items; the version\'s own mapping a
 test('a run stops submitting after the time setting; the rest go in the next run', () => {
   expect(body).toContain("if clock_timestamp() - v_t0 > make_interval(secs => v_secs::double precision) then v_more := true; exit; end if;")
 })
+
+test('field mappings only; a refused submission is kept so it waits the window', () => {
+  expect(body).toContain("and v.mapping ? 'patterns'")
+  expect(body).toContain("jsonb_build_object('refused', left(sqlerrm, 300)));")
+})
