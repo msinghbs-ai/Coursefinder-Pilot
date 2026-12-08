@@ -4,7 +4,7 @@ import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { initials } from '../lib/format.js'
 import { EXAMPLE_PROMPTS, SEARCH_HELP, CLEAR_CONFIRM, clearedText } from '../copy.js'
-import { instantText, displayZone, tzLabel } from '../lib/time.js'  // s1471 S6a
+import { instantText, displayZone, tzLabel, zoneCity } from '../lib/time.js'  // s1471 S6a
 import { rpc } from '../lib/api.js'
 import { ProviderLogo } from '../components/ProviderLogo.jsx'
 
@@ -138,7 +138,7 @@ export default function Dashboard({ name, access, userId }) {
 // s1471 (S6a): "Times shown in Kathmandu time · Change"; the list is the database's (portal_timezones_v1), the choice is saved on the server
 // s1845 (D-FB-TZ, Platform Admin 8 Dec 14:30): the default is the branch time zone (portal.default_timezone, Melbourne); a person's own choice overrides it
 function TimezoneNote() {
-  const { timezone, timezoneSource, setTimezone } = usePortal()
+  const { timezone, timezoneSource, setTimezone, defaultTimezone } = usePortal()
   const [open, setOpen] = useState(false)
   const [zones, setZones] = useState(null)
   const [err, setErr] = useState('')
@@ -151,7 +151,7 @@ function TimezoneNote() {
       Times shown in {timezoneSource === 'default_invalid' ? 'UTC (Portal default not set)' : `${label.split(',')[0]}${timezoneSource === 'default' ? ' (branch default)' : ''}`} · <button type="button" className="textlink" onClick={show}>Change</button>
       {open && (
         <select aria-label="Display time zone" value={timezoneSource === 'user' ? timezone : ''} onChange={e => choose(e.target.value)}>
-          <option value="">Use the default</option>
+          <option value="">{`Use the branch default${defaultTimezone ? ` (${zoneCity(defaultTimezone)})` : ''}`}</option>
           {(zones || []).map(z => <option key={z.name} value={z.name}>{z.name.replace(/_/g, ' ')} (UTC{z.utc_offset})</option>)}
         </select>
       )}

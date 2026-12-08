@@ -117,7 +117,7 @@ test('the pure formatting reads recorded values and never adds fee lines togethe
   // a line that names no country applies to everyone; a named country applies to that country only
   const rows = [{ description: 'a', country_code: null }, { description: 'b', country_code: 'IN' }, { description: 'c', country_code: 'NP' }]
   expect(f.entryForMarket(rows, '').map(r => r.description)).toEqual(['a']); expect(f.entryForMarket(rows, 'IN').map(r => r.description)).toEqual(['a', 'b'])
-  expect(f.englishLine({ test_name: 'IELTS Academic', overall_score: 6.5, component_scores: { reading: 6, writing: 6 } })).toEqual({ test: 'IELTS Academic', overall: '6.5 overall', parts: 'Reading 6 · Writing 6', notes: '' })
+  expect(f.englishLine({ test_name: 'IELTS Academic', overall_score: 6.5, component_scores: { reading: 6, writing: 6 } })).toEqual({ test: 'IELTS Academic', overall: '6.5 overall', parts: 'Reading 6 · Writing 6', source: '' })  /* s1855: a plain source replaces the internal note */
   expect(f.outcomeValue({ unit: 'percent', value: 78.54 })).toBe('78.5%'); expect(f.outcomeValue({ unit: 'AUD', value: 65000 })).toBe('A$65,000')
   expect(f.outcomeValue({ unit: 'percent', value: null })).toBe('Not recorded')
   expect(f.intakeText({ label: 'March', year: 2027 })).toBe('Mar 2027')  // s1798 (Wave 3 item 9): one month format

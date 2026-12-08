@@ -47,8 +47,11 @@ export const entryForMarket = (rows, market) => (rows || []).filter(r => !r.coun
 export function englishLine(e) {
   const overall = e.overall_score !== null && e.overall_score !== undefined ? `${Number(e.overall_score)} overall` : e.score_grade || ''
   const comps = e.component_scores && typeof e.component_scores === 'object' ? Object.entries(e.component_scores).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${sentence(k)} ${v}`) : []
-  return { test: e.test_name || e.test_code || 'English test', overall, parts: comps.join(' · '), notes: e.notes || '' }
+  return { test: e.test_name || e.test_code || 'English test', overall, parts: comps.join(' · '), source: sourceText(e.source, e.last_checked) }
 }
+// s1855 (FBC-20261208-052): where a row comes from, in plain words with the day it was checked ("University course page, checked 8 Dec 2026"). The
+// server sends a plain label (portal.course_english_json_v1, portal.course_detail_v1 fees), never the internal note.
+export const sourceText = (source, checked) => (source ? [source, checked ? `checked ${dateText(checked, 'day')}` : ''].filter(Boolean).join(', ') : '')
 export function outcomeValue(o) {
   const n = o.value === null || o.value === undefined || o.value === '' ? NaN : Number(o.value)
   if (!Number.isFinite(n)) return NOT_RECORDED

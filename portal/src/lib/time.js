@@ -45,6 +45,9 @@ export function dateOnlyText(iso, precision = 'day') {
   return f({ day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+// s1855: the city of a zone name (its last part, underscores as spaces), for naming the branch default on the picker
+export const zoneCity = tz => (typeof tz === 'string' && tz ? tz.split('/').pop().replace(/_/g, ' ') : '')
+
 // "Kathmandu time, UTC+05:45" (the offset in force at the given moment, so daylight saving shows)
 export function tzLabel(tz = zone, at = new Date()) {
   const z = validZone(tz) ? tz : zone

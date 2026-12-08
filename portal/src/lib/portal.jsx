@@ -69,6 +69,7 @@ export function PortalProvider({ userId, children }) {
     // s1471: personal pins (server-side), the quick-select limit, the display time zone and its source, and saving them
     pins, togglePin: state.context ? togglePin : null, quickMax: qs?.max || null,
     timezone, timezoneSource: state.context?.display?.timezone_source || null, setTimezone: tz => savePrefs({ timezone: tz || '' }),
+    defaultTimezone: state.context?.display?.default_timezone || null,  // s1855: the branch default (setting portal.default_timezone)
     theme, themes, setTheme,
   }), [state, destinations, studyIn, prefs.market, update, priority, view, pins, togglePin, qs, timezone, savePrefs, theme, themes, setTheme])
   return <PortalContext.Provider value={value}>{children}</PortalContext.Provider>

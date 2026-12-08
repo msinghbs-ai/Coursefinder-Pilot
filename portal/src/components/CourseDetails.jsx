@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { usePortal } from '../lib/portal.jsx'
 import { useCourseDetail } from '../lib/courseDetail.js'
 import { rpc } from '../lib/api.js'
-import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote, careerNote } from '../lib/courseDetailFormat.js'
+import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote, careerNote, sourceText } from '../lib/courseDetailFormat.js'
 import { dateText, stateShort, money, cityText, awardValue, NOT_RECORDED, NOT_PUBLISHED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
 import { Caution } from './CourseNotes.jsx'
@@ -85,7 +85,7 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
       <EntrySection body={body} market={market} markets={markets} priority={priority} setMarket={setMarket} marketName={marketName} />
 
       <Section title="English language requirements">
-        {english.length === 0 ? <None /> : <ul className="d-list">{english.map((e, n) => <li key={n}><strong>{e.test}</strong>{e.overall && <Pill tone="teal">{e.overall}</Pill>}{e.parts && <div className="muted small">{e.parts}</div>}{e.notes && <div className="muted small">{e.notes}</div>}</li>)}</ul>}
+        {english.length === 0 ? <None /> : <ul className="d-list">{english.map((e, n) => <li key={n}><strong>{e.test}</strong>{e.overall && <Pill tone="teal">{e.overall}</Pill>}{e.parts && <div className="muted small">{e.parts}</div>}{e.source && <div className="muted small">{e.source}</div>}</li>)}</ul>}
       </Section>
 
       <ScholarshipsSection courseId={courseId || body.course_id} />
@@ -180,7 +180,7 @@ function MatrixItem({ m }) {
 function FeeList({ rows, regulator }) {
   return <ul className="d-list">{rows.map((f, n) => (
     <li key={n}><span className="d-k">{feeLabel(f, regulator)}{f.year ? ` · ${f.year}` : ''}{feeAudience(f) ? ` · ${feeAudience(f)}` : ''}{f.campus ? ` · ${f.campus}` : ''}</span><strong className="d-v">{feeAmount(f)}</strong>
-      {f.notes && <div className="muted small">{f.notes}</div>}</li>
+      {sourceText(f.source, f.last_checked) && <div className="muted small">{sourceText(f.source, f.last_checked)}</div>}</li>
   ))}</ul>
 }
 
