@@ -27,3 +27,8 @@ test('undated intakes retire only beside a dated same-month intake in the report
   expect(body).toContain("select u.*, count(*) over () total from u where u.dated_id is not null order by u.course_id, u.id limit v_limit")
   expect(body).toContain("values ('intakes', 'intake_undated_retire', r.id::text,")
 })
+
+test('every applied correction republishes the course for the website and Zoho', () => {
+  expect(body).toContain("perform security.gdam_publish_v1(array[p_course], 'courses', case when p_kind = 'stale_twin_hold' then 'links' else 'course_facts' end);")
+  expect(body).toContain("v_pub := security.gdam_publish_v1(v_courses, 'courses', 'intakes');")
+})

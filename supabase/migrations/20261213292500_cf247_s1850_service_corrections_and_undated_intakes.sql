@@ -95,6 +95,8 @@ begin
                              'reason', p_reason, 'actor_label', p_actor, 'approved_ref', p_approved_ref,
                              'reverse', 'security.course_fact_correct_reverse_v1(<this event id>, reason)', 'by', 'S2-Dev-B s1850'), null)
   returning id into v_ev;
+  -- the website and Zoho read the change only once the course is republished (FBC-20261208-051: an active fee did not show until then)
+  perform security.gdam_publish_v1(array[p_course], 'courses', case when p_kind = 'stale_twin_hold' then 'links' else 'course_facts' end);
   return jsonb_build_object('ok', true, 'kind', p_kind, 'event_id', v_ev, 'before', v_before, 'after', v_after);
 end $function$;
 comment on function security.course_fact_correct_v1(text, uuid, jsonb, uuid, text, text, text, text) is
@@ -130,6 +132,7 @@ begin
   end if;
   insert into pipeline.admin_control_events(area, action, target, detail, actor)
   values ('course_facts', 'course_fact_correct_reverse', v_course::text, jsonb_build_object('event_id', p_event, 'kind', d->>'kind', 'reason', p_reason, 'by', 'S2-Dev-B s1850'), null);
+  perform security.gdam_publish_v1(array[v_course], 'courses', case when d->>'kind' = 'stale_twin_hold' then 'links' else 'course_facts' end);
   return jsonb_build_object('ok', true, 'reversed', p_event);
 end $function$;
 comment on function security.course_fact_correct_reverse_v1(bigint, text) is 'CF-247 s1850: reverses one service correction of a course fact.';
@@ -145,7 +148,7 @@ as $function$
 declare
   v_limit integer := least(greatest(1, coalesce(p_limit, security.pipeline_num_v1('intakes.undated_retire_batch', 500)::integer)), security.pipeline_num_v1('intakes.undated_retire_batch', 500)::integer);
   v_year integer := coalesce(nullif(security.pipeline_num_v1('intakes.undated_retire_year', 0)::integer, 0), extract(year from (now() at time zone 'Australia/Melbourne'))::integer + 1);
-  r record; v_n integer := 0; v_ex jsonb := '[]'::jsonb; v_total integer;
+  r record; v_n integer := 0; v_ex jsonb := '[]'::jsonb; v_total integer; v_courses uuid[] := '{}'; v_pub jsonb;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if p_apply and length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason' using errcode = '22023'; end if;
@@ -173,9 +176,11 @@ begin
                                  'before', jsonb_build_object('status', 'active'), 'after', jsonb_build_object('status', 'inactive'),
                                  'kept_dated_intake', r.dated_id, 'reporting_year', v_year, 'reason', p_reason, 'decision', 'COORD-20261208-467 item 2 (Platform Admin)',
                                  'reverse', jsonb_build_object('status', 'active'), 'by', 'S2-Dev-B s1850'), null);
+      v_courses := v_courses || r.course_id;
     end if;
   end loop;
-  return jsonb_build_object('mode', case when p_apply then 'apply' else 'preview' end, 'reporting_year', v_year, 'eligible_total', coalesce(v_total, 0), 'this_call', v_n, 'examples', v_ex);
+  if p_apply and cardinality(v_courses) > 0 then v_pub := security.gdam_publish_v1(v_courses, 'courses', 'intakes'); end if;  -- republish for the website and Zoho
+  return jsonb_build_object('mode', case when p_apply then 'apply' else 'preview' end, 'reporting_year', v_year, 'eligible_total', coalesce(v_total, 0), 'this_call', v_n, 'examples', v_ex, 'published', v_pub);
 end $function$;
 comment on function security.intake_undated_retire_v1(integer, boolean, text) is
   'CF-247 s1850 (COORD-20261208-467): sets inactive an undated intake (no year, no date) only where the course has an active dated intake in that month in the reporting year; preview first; logged with the reverse.';
