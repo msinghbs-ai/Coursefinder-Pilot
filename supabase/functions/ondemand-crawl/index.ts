@@ -29,6 +29,8 @@
 // 8. v1.10.0 (s1802, COORD-20261208-425, Platform Admin 8 Dec 2026 07:39): a page capture with read "original_file" stores the university's document
 //    itself: the direct read first ($0, robots.txt respected, the provider's hosts only, at most document_max_bytes), then, only when that fails, one
 //    Firecrawl scrape asking for rawBase64 (the original response body) with parsers [] through the format profiles (lane ondemand_original_file).
+//    v1.10.1 (COORD-20261208-437): when the platform cannot fetch the host's robots.txt (ROBOTS_UNAVAILABLE), the capture falls through to that Firecrawl
+//    scrape (Firecrawl applies robots.txt itself); a robots.txt that disallows the path, or a challenge, still stops it.
 //    A challenge page is never accepted. The decoded bytes are the evidence: a file that begins %PDF is stored as the PDF, otherwise as the page.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
@@ -40,7 +42,7 @@ import { readProviderDocument, retainedDocumentBytes } from "./provider-document
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.10.0";  // s1802: a capture may ask for the original file (direct first, then Firecrawl rawBase64)
+const VERSION = "ondemand-crawl-v1.10.1";  // s1802: a capture may ask for the original file (direct first, then Firecrawl rawBase64); v1.10.1 (COORD-20261208-437): a robots.txt the platform cannot fetch falls through to Firecrawl
 // was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
 // was v1.8.0 (s1738): direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
@@ -141,8 +143,10 @@ async function readOriginal(c: any, url: string, provider: string, hosts: string
   } catch (error) {
     directError = (error instanceof Error ? error.message : "DIRECT_FAILED").slice(0, 120);
   }
-  // a policy refusal is final: robots.txt, an address off the provider's hosts, another language, a document over the size cap, the size setting unset
-  if (/^(ROBOTS_|OFF_HOST_REDIRECT|NOT_ENGLISH|DOCUMENT_SIZE)/.test(directError)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: directError };
+  // a policy refusal is final: robots.txt that disallows the path or answers with a challenge, an address off the provider's hosts, another language, a
+  // document over the size cap, the size setting unset. v1.10.1 (COORD-20261208-437): a robots.txt the platform cannot fetch (ROBOTS_UNAVAILABLE, e.g. 403;
+  // RFC 9309 treats it as unavailable, not as a refusal) falls through to Firecrawl, which applies robots.txt itself
+  if (/^(ROBOTS_(DISALLOWED|CHALLENGE)|OFF_HOST_REDIRECT|NOT_ENGLISH|DOCUMENT_SIZE)/.test(directError)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: directError };
   const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
   if (!fc?.secret) return { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: directError || "NO_KEY" };
   const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) },
