@@ -1,9 +1,9 @@
 // Guards: CF-247 s1850 (COORD-20261208-467, Platform Admin approval): course fact corrections only through a governed route that needs a stored own-site page printing the quote, records the actor and approval, logs the reverse and never deletes (campus unlink refused as a delete); undated intakes are retired only where a dated intake of the same month exists in the reporting year, preview first, logged, capped.
-// CF-247 s1850. supabase/migrations/20261213292200_cf247_s1850_service_corrections_and_undated_intakes.sql
+// CF-247 s1850. supabase/migrations/20261213292500_cf247_s1850_service_corrections_and_undated_intakes.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213292200_cf247_s1850_service_corrections_and_undated_intakes.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213292500_cf247_s1850_service_corrections_and_undated_intakes.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping; nothing dropped or deleted; settings', () => {
