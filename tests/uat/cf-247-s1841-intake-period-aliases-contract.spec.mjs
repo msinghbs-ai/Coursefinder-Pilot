@@ -1,9 +1,9 @@
 // Guards: CF-247 s1841 (COORD-20261208-451, -453; Intake Rule B, Charter 4): a provider reader rule intakes.period_aliases ("page phrase=calendar label", exact, both ways, empty by default) lets Rule B accept a period printed as its alias (UWA "Beginning of year" for Semester 1) and find the start in the approved calendar under its alias (Federation "semester one"); the year still comes from the approved calendar and the date from Rule B; a malformed pair is refused
-// CF-247 s1841. supabase/migrations/20261213290800_cf247_s1841_intake_period_aliases.sql
+// CF-247 s1841. supabase/migrations/20261213291200_cf247_s1841_intake_period_aliases.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213290800_cf247_s1841_intake_period_aliases.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213291200_cf247_s1841_intake_period_aliases.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('the rule is a reader rule, empty by default, shown on Settings; a pair must be "page phrase=calendar label"', () => {
