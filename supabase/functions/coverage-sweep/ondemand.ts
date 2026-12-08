@@ -15,6 +15,8 @@ export type Mapping = {
   year_context?: { source: "text" | "url"; re: string }[]
   // s1808 (COORD-20261208-428): the page's schema.org course data (CourseInstance name and startDate, a DOMESTIC one never) is read beside its text
   json_ld?: { course_instances?: boolean }
+  // s1821 (COORD-20261208-435 item 1, reader side): the CRICOS code forms (reader rule all.cricos_code_patterns), when the mapping carries them
+  identity?: { rule?: string; cricos_code_forms?: string[] }
 }
 
 // s1808 (COORD-20261208-428; TESTSET-CQU: 136 stored course pages print "hasCourseInstance" with "startDate" in their JSON-LD, which the text loses):
@@ -166,12 +168,31 @@ export function prepareText(htmlOrMd: string): string {
 }
 export const plainText = prepareText  // the name the callers already use
 
+// s1821 (COORD-20261208-435 item 1, reader side; S2-Dev-B): a CRICOS course code is six digits and a letter, or seven digits (the codes now
+// issued), as reader rule all.cricos_code_patterns says (security.cricos_code_ok_v1). A mapping may carry the rule's forms in
+// identity.cricos_code_forms; without them the rule's seed is used.
+const CRICOS_FORMS_SEED = ["^[0-9]{6}[A-Za-z]$", "^[0-9]{7}$"]  // fixed: the seed of reader rule all.cricos_code_patterns, used only when the mapping carries no forms
+function cricosForms(m: Mapping): RegExp[] {
+  const src = Array.isArray(m.identity?.cricos_code_forms) && m.identity!.cricos_code_forms!.length ? m.identity!.cricos_code_forms! : CRICOS_FORMS_SEED
+  const out: RegExp[] = []
+  for (const f of src) { try { if (typeof f === "string" && /^\^.*\$$/.test(f)) out.push(new RegExp(f)) } catch { /* a bad form is skipped */ } }
+  return out.length ? out : CRICOS_FORMS_SEED.map((f) => new RegExp(f))
+}
+export function isCricosCode(code: string, m: Mapping): boolean {
+  const c = String(code || "").toUpperCase()
+  return cricosForms(m).some((re) => re.test(c))
+}
+// the same forms as an unanchored alternation, for the meta tag and the label window
+function cricosAlternation(m: Mapping): string {
+  return cricosForms(m).map((re) => "(?:" + re.source.replace(/^\^/, "").replace(/\$$/, "") + ")").join("|")
+}
+
 export function readCricos(text: string, m: Mapping): string | null {
   const p = m.patterns?.cricos
   if (!p) return null
   const r = rx(p)?.exec(text)
   const code = r?.[1]?.toUpperCase() || null
-  return code && /^[0-9]{6}[A-Z]$/.test(code) ? code : null
+  return code && isCricosCode(code, m) ? code : null
 }
 
 // s1575 (Murdoch trial finding): every CRICOS code a page gives for itself, in order: the mapping's own pattern, the page's cricos meta tag
@@ -180,16 +201,17 @@ export function readCricos(text: string, m: Mapping): string | null {
 // only when the course's own code is among them.
 export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400): string[] {
   const out: string[] = []
-  const add = (s: string | undefined | null) => { const c = String(s || "").toUpperCase(); if (/^[0-9]{6}[A-Z]$/.test(c) && !out.includes(c)) out.push(c) }
+  const add = (s: string | undefined | null) => { const c = String(s || "").toUpperCase(); if (c && isCricosCode(c, m) && !out.includes(c)) out.push(c) }
+  const alt = cricosAlternation(m)
   add(readCricos(text, m))
   for (const mt of raw.matchAll(/<meta\b[^>]*>/gi)) {
     const tag = mt[0]
-    if (/\b(name|property)\s*=\s*["'][^"']*cricos[^"']*["']/i.test(tag)) add((/\bcontent\s*=\s*["']\s*([0-9]{6}[A-Za-z])\s*["']/i.exec(tag) || [])[1])
+    if (/\b(name|property)\s*=\s*["'][^"']*cricos[^"']*["']/i.test(tag)) add((new RegExp("\\bcontent\\s*=\\s*[\"']\\s*(" + alt + ")\\s*[\"']", "i").exec(tag) || [])[1])
   }
   const w = Math.max(40, Math.min(2000, Math.floor(window) || 400))
   for (const lb of text.matchAll(/CRICOS(?! ?provider)/gi)) {
     const span = text.slice(lb.index! + lb[0].length, lb.index! + lb[0].length + w)
-    const hit = /(?<![0-9A-Za-z])([0-9]{6}[A-Za-z])(?![0-9A-Za-z])/.exec(span)
+    const hit = new RegExp("(?<![0-9A-Za-z])(" + alt + ")(?![0-9A-Za-z])").exec(span)
     if (hit) add(hit[1])
   }
   return out

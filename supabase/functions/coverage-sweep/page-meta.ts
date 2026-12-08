@@ -36,7 +36,10 @@ export type BodyOptions = { on?: boolean; skip_headings?: string[]; degree_patte
 const ENT: Record<string, string> = { nbsp: " ", amp: "&", quot: '"', "#39": "'", apos: "'", lt: "<", gt: ">", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘" }
 const dec = (s: string) => s.replace(/&(#?[a-z0-9]+);/gi, (m, e: string) => ENT[e.toLowerCase()] ?? (/^#\d+$/.test(e) ? String.fromCodePoint(Number(e.slice(1))) : /^#x[0-9a-f]+$/i.test(e) ? String.fromCodePoint(parseInt(e.slice(2), 16)) : m))
 const flat = (s: string) => dec(s.replace(/<[^>]+>/g, " ")).replace(/[\s ]+/g, " ").trim()
-export const DEFAULT_CODES: CodePattern[] = [{ kind: "cricos", re: "(?<![0-9A-Za-z.,])([0-9]{6}[A-Z])(?![0-9A-Za-z])" }]
+// s1821 (COORD-20261208-435 item 1): a seven-digit CRICOS code is read only next to a CRICOS label (a bare seven-digit number is often a phone or
+// an ID); six digits and a letter are read anywhere, as before.
+export const DEFAULT_CODES: CodePattern[] = [{ kind: "cricos", re: "(?<![0-9A-Za-z.,])([0-9]{6}[A-Z])(?![0-9A-Za-z])" },
+                                             { kind: "cricos", re: "[Cc][Rr][Ii][Cc][Oo][Ss](?! ?[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr])[^0-9]{0,40}(?<![0-9A-Za-z.,])([0-9]{7})(?![0-9A-Za-z])" }]
 // s1603: one heading list for page-meta-v1 and description-v1 (Queen's programme names sit in h2 and h3)
 export function headingList(raw: string): { text: string; level: number }[] {
   const page = String(raw || "").replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1>/gi, " ")
