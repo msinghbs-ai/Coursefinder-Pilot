@@ -1,9 +1,9 @@
 // Guards: CF-247 s1834 (COORD-20261208-454/458; G3 approved change, Platform Admin 08 Dec 2026 12:58 and 13:45 AEDT): the 40 VU 2027 fees worked out from a printed per-session fee are listed in catalogue.course_fee_derivations and labelled annual_is_derived in website v2 (course and search) and v3 (through v2); value logic only (no field added, renamed, retyped or removed); no other provider is labelled; the migration carries the approval line and re-takes the consumer API baseline; edge functions unchanged
-// CF-247 s1834. supabase/migrations/20261213290500_cf247_s1834_vu_derived_fee_label.sql
+// CF-247 s1834. supabase/migrations/20261213290600_cf247_s1834_vu_derived_fee_label.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213290500_cf247_s1834_vu_derived_fee_label.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213290600_cf247_s1834_vu_derived_fee_label.sql', 'utf8')
 const T = fs.readFileSync('tests/fixtures/s1834/s1834-tests.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
