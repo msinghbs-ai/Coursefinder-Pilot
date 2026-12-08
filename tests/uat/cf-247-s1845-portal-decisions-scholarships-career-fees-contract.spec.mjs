@@ -6,7 +6,7 @@ import { careerNote } from '../../portal/src/lib/courseDetailFormat.js'
 import { scholarshipsNote, scholarshipStatus } from '../../portal/src/lib/courseScholarshipsFormat.js'
 import { sheetCourse } from '../../portal/src/lib/proposals.js'
 
-const MIG = 'supabase/migrations/20261213291000_cf247_s1845_portal_course_scholarships_career_label.sql'
+const MIG = 'supabase/migrations/20261213292000_cf247_s1845_portal_course_scholarships_career_label.sql'
 const strip = f => fs.readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '')
 
 test('FB-10E.C12-01: an amount with cents keeps them; a whole amount shows none', () => {
