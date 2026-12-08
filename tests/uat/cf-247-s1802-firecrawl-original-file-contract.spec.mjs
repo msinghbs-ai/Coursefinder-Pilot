@@ -27,11 +27,11 @@ test('the worker check and the client: rawBase64 alone, parsers only [], and a l
   expect(F).toContain('html: accepted ? raw : "", markdown: accepted ? md : "", links: accepted && Array.isArray(d?.data?.links) ? (d.data.links as unknown[]).map(String) : [] as string[],')
 })
 
-test('the capture: direct first, Firecrawl rawBase64 only when it fails for no policy reason, a challenge never accepted, a PDF stored as itself', () => {
+test('the capture: in the read order (s1819), Firecrawl rawBase64 or the direct read, a policy refusal final, a challenge never accepted, a PDF stored as itself', () => {
   expect(E).toMatch(/const VERSION = "ondemand-crawl-v1\.(1[0-9]|[2-9][0-9])\.[0-9]+";/)  // v1.10.1 (COORD-20261208-437) keeps the s1802 capture
   const fn = E.slice(E.indexOf('async function readOriginal('), E.indexOf('async function capturePage('))
   expect(fn.indexOf('readProviderDocument(url, hosts, maxBytes')).toBeGreaterThan(-1)
-  expect(fn.indexOf('readProviderDocument(url, hosts, maxBytes')).toBeLessThan(fn.indexOf('fcx.scrape('))
+  expect(fn).toContain('for (const route of await readOrder(c, provider, "original_file")) {')  // s1819: the order is the reader rule all.read_order
   // v1.10.1 (COORD-20261208-437): robots.txt the platform cannot fetch falls through to Firecrawl; disallowed or a challenge stays final
   const final = fn.match(/if \((\/\^\(ROBOTS_[^\n]*?\/)\.test\(directError\)\)/)
   expect(final?.[1]).toBe('/^(ROBOTS_(DISALLOWED|CHALLENGE)|OFF_HOST_REDIRECT|NOT_ENGLISH|DOCUMENT_SIZE)/')
@@ -41,7 +41,7 @@ test('the capture: direct first, Firecrawl rawBase64 only when it fails for no p
   expect(fn).toContain('formats: ["rawBase64"], parsers: []')
   expect(fn).toContain('use_case: "ondemand_original_file"')
   expect(fn).toContain('if (isPdf(bytes)) return { html: "", pdf: bytes,')
-  expect(fn).toContain('if (mark) return fail(`FIRECRAWL_CHALLENGE:${mark}`);  // never bypassed')
+  expect(fn).toContain('if (mark) { errors.push(`FIRECRAWL_CHALLENGE:${mark}`); continue }  // never bypassed')  // s1819: the next route is tried; a challenge is never accepted
   expect(fn).toContain('if (bytes.length > maxBytes) return fail("DOCUMENT_SIZE");')
   expect(E).toContain('if (read === "original_file") {  // s1802')
 })

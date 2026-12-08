@@ -66,7 +66,7 @@ test('the seeds equal today\'s values; R10, english.on_filled, band_detail and s
   expect(M).toContain("security.d74_year_source_evidence_v1(p_provider,'fees',p_year,item.evidence_id,item.quote)")
   expect(M).toContain("security.d74_year_source_evidence_v1(p_provider,'intakes',p_year,item.evidence_id,item.quote)")
   // R11: fee-schedule-etl takes its routes in the rule's order
-  expect(W).toContain('const VERSION = "fee-schedule-etl-v0.9.13";')
+  expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(1[3-9]|[2-9][0-9])";/)  // s1819: v0.9.14 keeps the s1801 route order
   expect(W).toContain('c.rpc("svc_reader_rule_v1", {')
   expect(W).toContain('p_field: "fees", p_key: "schedule_routes"')
   expect(W).toContain('for (const route of routes) {')

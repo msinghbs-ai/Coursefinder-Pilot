@@ -6,18 +6,9 @@ import fs from 'node:fs'
 const w = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 const run = fs.readFileSync('scripts/fee-schedule-run.mjs', 'utf8')
 
-test('the direct read comes first; only an HTML schedule the site refuses goes to Firecrawl, through the one client and the spend gate', () => {
-  expect(w).toContain('import { fcClient } from "../coverage-sweep/firecrawl.ts";')
-  const i = w.indexOf('rr = await fetch(su,'), k = w.indexOf('fcx.scrape(')  // s1801: the routes run in the order of reader rule fees.schedule_routes
-  expect(i).toBeGreaterThan(0); expect(k).toBeGreaterThan(i)
-  expect(w).toContain('sc.format === "html" && refusedStatus(rr.status)')
-  expect(w).toContain('const refusedStatus = (s?: number) => !!s && [401, 403, 406, 429].includes(s);')
-  expect(w.indexOf('rpc("svc_fc_spend"')).toBeLessThan(k)
-  expect(w).toContain('log: async (p) => { await c.rpc("svc_fc_call_log", { p }) }')
-  expect(w).toContain('proxy: "basic"')
-  expect(w).not.toMatch(/proxy: "(stealth|enhanced|auto)"/)
-  expect(w).toMatch(/Pardon Our Interruption\|Just a moment/)
-})
+// s1819 (COORD-20261208-440; Platform Admin 8 Dec 2026 10:52, Firecrawl first in a configurable order): the test "the direct read comes first; only an HTML
+// schedule the site refuses goes to Firecrawl" is retired (docs/test-retirement-log.md); the one client, the spend gate, proxy basic and the challenge check are
+// guarded by cf-247-s1819-read-order-contract.
 
 test('the run opens one on-demand window only when the worker asks for it, and always closes it', () => {
   expect(run).toContain('FIRECRAWL_NEEDS_PROVIDER')

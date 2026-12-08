@@ -32,6 +32,9 @@
 //    v1.10.1 (COORD-20261208-437): when the platform cannot fetch the host's robots.txt (ROBOTS_UNAVAILABLE), the capture falls through to that Firecrawl
 //    scrape (Firecrawl applies robots.txt itself); a robots.txt that disallows the path, or a challenge, still stops it.
 //    A challenge page is never accepted. The decoded bytes are the evidence: a file that begins %PDF is stored as the PDF, otherwise as the page.
+// 9. v1.11.0 (s1819, COORD-20261208-440; Platform Admin 8 Dec 2026 10:52): every page capture ("direct_first" and "original_file") reads in one order,
+//    the reader rule all.read_order (default firecrawl, stored_capture, direct), editable per provider on Settings › Toolsets & limits › Reader rules.
+//    robots.txt is read first: a disallowed path or a challenge stops every route; one the platform cannot read stops none. A cookie capture stays direct.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
@@ -42,7 +45,7 @@ import { readProviderDocument, retainedDocumentBytes } from "./provider-document
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.10.1";  // s1802: a capture may ask for the original file (direct first, then Firecrawl rawBase64); v1.10.1 (COORD-20261208-437): a robots.txt the platform cannot fetch falls through to Firecrawl
+const VERSION = "ondemand-crawl-v1.11.0";  // s1819 (COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
 // was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
 // was v1.8.0 (s1738): direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
@@ -93,33 +96,65 @@ async function readWithCookie(url: string, cookie: string, hosts: string[]): Pro
   return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: "DIRECT_TOO_MANY_REDIRECTS" };
 }
 
+// s1819 (COORD-20261208-440; Platform Admin 8 Dec 2026 10:52, "use firecrawl as first choice; leave this a configurable order in the UI"): one read order
+// for every capture, the reader rule all.read_order (the provider's own or the global one; Settings › Toolsets & limits › Reader rules). Routes: firecrawl,
+// direct, stored_capture (a stored copy named by the request; a fresh capture names none, so it is passed over). An explicit read "firecrawl" reads only that.
+const READ_ROUTES = ["firecrawl", "stored_capture", "direct"];
+async function readOrder(c: any, provider: string, read: string): Promise<string[]> {
+  if (read === "firecrawl") return ["firecrawl"];
+  const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: /^[0-9a-f-]{36}$/i.test(provider) ? provider : null, p_provider_cricos: null,
+    p_field: "all", p_key: "read_order" });
+  const order = !error && Array.isArray(data?.value) ? (data.value as unknown[]).map(String).filter((r) => READ_ROUTES.includes(r)) : [];
+  return order.length ? order : ["firecrawl", "direct"];  // fixed: the Platform Admin's order when the rule cannot be read
+}
+// s1819: robots.txt is read once, before any route. A path it disallows, or a challenge in its place, stops every route; one the platform cannot read
+// stops none (Firecrawl applies robots.txt itself; RFC 9309 treats an unavailable robots.txt as unavailable, not as a refusal)
+async function robotsGate(url: string): Promise<"" | "ROBOTS_DISALLOWED" | "ROBOTS_CHALLENGE"> {
+  const u = new URL(url);
+  const robots = await fetch(u.origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) })
+    .then(async (r) => r.ok ? await r.text() : (await r.body?.cancel().catch(() => {}), "")).catch(() => "");
+  if (robots && challengeMarker(robots)) return "ROBOTS_CHALLENGE";
+  if (!robotsAllows(robots, u.pathname + u.search)) return "ROBOTS_DISALLOWED";
+  return "";
+}
+
 async function readPage(c: any, url: string, read: string, provider: string, cookie = "", hosts: string[] = []): Promise<Capture> {
   if (cookie) return await readWithCookie(url, cookie, hosts);  // s1678
   const u = new URL(url);
-  let directError = "";
-  if (read !== "firecrawl") {
-    const robots = await fetch(u.origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) }).then((r) => r.ok ? r.text() : "").catch(() => "");
-    if (!robotsAllows(robots, u.pathname + u.search)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: "ROBOTS_DISALLOWED" };
-    try {
-      const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html" }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
-      const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
-      const mark = html ? challengeMarker(html) : null;  // s1647
-      if (html && !mark) return { html, markdown: "", via: "direct", credits: 0, finalUrl: r.url || url };
-      directError = !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE";
-    } catch { directError = "DIRECT_FAILED" }
+  const stop = await robotsGate(url);  // s1819
+  if (stop) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: stop };
+  const errors: string[] = [];
+  let credits = 0, via: "direct" | "firecrawl" = "direct";
+  for (const route of await readOrder(c, provider, read)) {
+    if (route === "direct") {
+      via = "direct";
+      let directError = "";
+      try {
+        const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html" }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
+        const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
+        const mark = html ? challengeMarker(html) : null;  // s1647
+        if (html && !mark) return { html, markdown: "", via: "direct", credits, finalUrl: r.url || url };
+        directError = !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE";
+      } catch { directError = "DIRECT_FAILED" }
+      errors.push(directError);
+    } else if (route === "firecrawl") {
+      via = "firecrawl";
+      const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
+      if (!fc?.secret) { errors.push("NO_KEY"); continue }
+      const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+      const r: any = await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
+        { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
+      credits += Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
+      const html = String(r?.html || "");
+      // s1647: the reason names what failed (not accepted, empty, or the challenge marker); a challenge is never accepted
+      const mark = html ? challengeMarker(html) : null;
+      const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
+      if (why) { errors.push(why); continue }
+      return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
+    }  // stored_capture: a fresh capture names no stored copy
   }
-  const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
-  if (!fc?.secret) return { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: directError || "NO_KEY" };
-  const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
-  const r: any = await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
-    { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
-  const credits = Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
-  const html = String(r?.html || "");
-  // s1647: the reason names what failed (not accepted, empty, or the challenge marker), after the direct read's own reason
-  const mark = html ? challengeMarker(html) : null;
-  const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
-  if (why) return { html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: (directError ? directError + "; " : "") + why };
-  return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
+  // s1647, s1819: every route's reason, in the order tried
+  return { html: "", markdown: "", via, credits, finalUrl: url, error: (errors.join("; ") || "NO_READ_ROUTE").slice(0, 200) };
 }
 
 // s1802: the format profiles as every lane reads them (Toolsets & limits › Firecrawl › Format profiles); a set that does not pass the check is not used
@@ -134,39 +169,52 @@ async function fcProfilesFrom(c: any): Promise<FcProfiles | null> {
 const b64Bytes = (v: string) => { const bin = atob(v); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out };
 const isPdf = (x: Uint8Array) => x.length > 4 && x[0] === 0x25 && x[1] === 0x50 && x[2] === 0x44 && x[3] === 0x46;  // fixed: "%PDF", the file's own signature
 
-// s1802: the university's document itself. The direct read first; Firecrawl (rawBase64) only when it fails for a reason other than a policy refusal
+// s1802: the university's document itself; s1819: in the read order (all.read_order), Firecrawl asked for rawBase64 with parsers []
 async function readOriginal(c: any, url: string, provider: string, hosts: string[], maxBytes: number): Promise<Capture> {
-  let directError = "";
-  try {
-    const doc = await readProviderDocument(url, hosts, maxBytes, DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
-    return { ...doc, markdown: "", via: "direct", credits: 0 };
-  } catch (error) {
-    directError = (error instanceof Error ? error.message : "DIRECT_FAILED").slice(0, 120);
+  const stop = await robotsGate(url);  // s1819: a disallowed path or a challenge stops every route
+  if (stop) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: stop };
+  const errors: string[] = [];
+  let credits = 0, via: "direct" | "firecrawl" = "direct";
+  const fail = (why: string): Capture => ({ html: "", markdown: "", via, credits, finalUrl: url, error: [...errors, why].join("; ").slice(0, 200) });
+  for (const route of await readOrder(c, provider, "original_file")) {
+    if (route === "direct") {
+      via = "direct";
+      let directError = "";
+      try {
+        const doc = await readProviderDocument(url, hosts, maxBytes, DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
+        return { ...doc, markdown: "", via: "direct", credits };
+      } catch (error) {
+        directError = (error instanceof Error ? error.message : "DIRECT_FAILED").slice(0, 120);
+      }
+      // a policy refusal is final: robots.txt that disallows the path or answers with a challenge, an address off the provider's hosts, another language, a
+      // document over the size cap, the size setting unset. v1.10.1 (COORD-20261208-437): a robots.txt the platform cannot fetch (ROBOTS_UNAVAILABLE, e.g. 403;
+      // RFC 9309 treats it as unavailable, not as a refusal) goes on to the next route
+      if (/^(ROBOTS_(DISALLOWED|CHALLENGE)|OFF_HOST_REDIRECT|NOT_ENGLISH|DOCUMENT_SIZE)/.test(directError)) return fail(directError);
+      errors.push(directError);
+    } else if (route === "firecrawl") {
+      via = "firecrawl";
+      const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
+      if (!fc?.secret) { errors.push("NO_KEY"); continue }
+      const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) },
+                            profiles: await fcProfilesFrom(c).catch(() => null) });
+      const r: any = await fcx.scrape({ url, formats: ["rawBase64"], parsers: [], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
+        { use_case: "ondemand_original_file", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
+      credits += Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
+      if (!r?.accepted || !r.raw_base64) { errors.push(`FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}`); continue }
+      let bytes: Uint8Array;
+      try { bytes = b64Bytes(String(r.raw_base64)) } catch { errors.push("FIRECRAWL_NOT_BASE64"); continue }
+      if (!bytes.length) { errors.push("FIRECRAWL_EMPTY"); continue }
+      if (bytes.length > maxBytes) return fail("DOCUMENT_SIZE");
+      const finalUrl = String(r?.finalUrl || url);
+      if (isPdf(bytes)) return { html: "", pdf: bytes, markdown: "", via: "firecrawl", credits, finalUrl };
+      if (!/html/i.test(String(r.content_type || ""))) { errors.push(`FIRECRAWL_DOCUMENT_TYPE:${String(r.content_type || "unknown").slice(0, 40)}`); continue }
+      const html = new TextDecoder().decode(bytes);
+      const mark = challengeMarker(html);
+      if (mark) { errors.push(`FIRECRAWL_CHALLENGE:${mark}`); continue }  // never bypassed
+      return { html, markdown: "", via: "firecrawl", credits, finalUrl };
+    }  // stored_capture: a fresh capture names no stored copy
   }
-  // a policy refusal is final: robots.txt that disallows the path or answers with a challenge, an address off the provider's hosts, another language, a
-  // document over the size cap, the size setting unset. v1.10.1 (COORD-20261208-437): a robots.txt the platform cannot fetch (ROBOTS_UNAVAILABLE, e.g. 403;
-  // RFC 9309 treats it as unavailable, not as a refusal) falls through to Firecrawl, which applies robots.txt itself
-  if (/^(ROBOTS_(DISALLOWED|CHALLENGE)|OFF_HOST_REDIRECT|NOT_ENGLISH|DOCUMENT_SIZE)/.test(directError)) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: directError };
-  const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
-  if (!fc?.secret) return { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: directError || "NO_KEY" };
-  const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) },
-                        profiles: await fcProfilesFrom(c).catch(() => null) });
-  const r: any = await fcx.scrape({ url, formats: ["rawBase64"], parsers: [], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
-    { use_case: "ondemand_original_file", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
-  const credits = Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
-  const fail = (why: string): Capture => ({ html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: `${directError}; ${why}`.slice(0, 200) });
-  if (!r?.accepted || !r.raw_base64) return fail(`FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}`);
-  let bytes: Uint8Array;
-  try { bytes = b64Bytes(String(r.raw_base64)) } catch { return fail("FIRECRAWL_NOT_BASE64") }
-  if (!bytes.length) return fail("FIRECRAWL_EMPTY");
-  if (bytes.length > maxBytes) return fail("DOCUMENT_SIZE");
-  const finalUrl = String(r?.finalUrl || url);
-  if (isPdf(bytes)) return { html: "", pdf: bytes, markdown: "", via: "firecrawl", credits, finalUrl };
-  if (!/html/i.test(String(r.content_type || ""))) return fail(`FIRECRAWL_DOCUMENT_TYPE:${String(r.content_type || "unknown").slice(0, 40)}`);
-  const html = new TextDecoder().decode(bytes);
-  const mark = challengeMarker(html);
-  if (mark) return fail(`FIRECRAWL_CHALLENGE:${mark}`);  // never bypassed
-  return { html, markdown: "", via: "firecrawl", credits, finalUrl };
+  return fail("NO_READ_ROUTE");
 }
 
 async function capturePage(c: any, b: any): Promise<Outcome> {

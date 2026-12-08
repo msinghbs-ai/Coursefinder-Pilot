@@ -12,7 +12,7 @@ test('Fee schedule worker is deterministic and bounded to registered schedules o
   expect(w).toContain('svc_pilot_consume_nonce')
   expect(w).not.toMatch(/openrouter|json.*schema|formats:\s*\[[^\]]*"(json|extract|summary)"/i)   // no AI extraction
   // s1334 (SS-Programme-Control 28 Nov 2026 07:44): Firecrawl only as an acquisition route (raw HTML through the one client), never as an extractor
-  for (const m of w.matchAll(/fcx\.scrape\(\{[^}]*\}/g)) expect(m[0]).toContain('formats: ["rawHtml"]')
+  for (const m of w.matchAll(/fcx\.scrape\(\{[^}]*\}/g)) expect(m[0]).toMatch(/formats: \["(rawHtml|rawBase64)"\]/)  // s1819: a PDF schedule is read as rawBase64 (the file itself), never extracted
 })
 
 test('Apply binds within the provider, never overwrites a same-year value, and keeps one current tuition',()=>{
