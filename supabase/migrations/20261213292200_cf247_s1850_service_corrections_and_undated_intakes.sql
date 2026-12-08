@@ -77,9 +77,15 @@ begin
     update catalogue.course_links set status = 'inactive', updated_at = now() where course_id = p_course and link_type = 'official_course' and status = 'active';
     update catalogue.courses set lifecycle_status = 'suspended' where id = p_course;
     v_after := jsonb_build_object('lifecycle_status', 'suspended', 'links', 'inactive', 'current_course', v_other);
-  else  -- not_accepting
-    v_res := security.course_offering_hold_v1(array[p_course], jsonb_build_object('evidence_id', e.id, 'url', e.source_url, 'quote', p_quote), p_reason, p_approved_ref);
-    v_before := null; v_after := jsonb_build_object('offering_hold', v_res);
+  else  -- not_accepting: the offering is held as s1818 holds it (lifecycle 'suspended', a row in pipeline.course_offering_holds)
+    if c.lifecycle_status is distinct from 'active' then raise exception 'INVALID_INPUT: the course is not active (%)', c.lifecycle_status using errcode = '22023'; end if;
+    if exists (select 1 from pipeline.course_offering_holds h where h.course_id = p_course and h.state = 'held') then raise exception 'INVALID_INPUT: the course is already held' using errcode = '22023'; end if;
+    v_before := jsonb_build_object('lifecycle_status', c.lifecycle_status);
+    update catalogue.courses set lifecycle_status = 'suspended', updated_at = now() where id = p_course;
+    insert into pipeline.course_offering_holds(course_id, provider_id, state, before_lifecycle, evidence, reason, approved_by, held_by)
+    values (p_course, c.provider_id, 'held', c.lifecycle_status, jsonb_build_object('evidence_id', e.id, 'url', e.source_url, 'quote', p_quote, 'kind', 'not_accepting'),
+            p_reason, p_approved_ref, p_actor);
+    v_after := jsonb_build_object('lifecycle_status', 'suspended', 'offering_hold', 'not_accepting');
   end if;
 
   insert into pipeline.admin_control_events(area, action, target, detail, actor)
@@ -120,7 +126,7 @@ begin
       update catalogue.course_links set status = 'active', updated_at = now() where id = (l->>'id')::uuid and status = 'inactive';
     end loop;
   elsif d->>'kind' = 'not_accepting' then
-    perform security.course_offering_release_v1(array[v_course], p_reason, 'reverse of course_fact_correct ' || p_event);
+    perform security.course_offering_release_v1(array[v_course], p_reason, 'reverse of course_fact_correct ' || p_event);  -- puts the lifecycle back and releases the hold
   end if;
   insert into pipeline.admin_control_events(area, action, target, detail, actor)
   values ('course_facts', 'course_fact_correct_reverse', v_course::text, jsonb_build_object('event_id', p_event, 'kind', d->>'kind', 'reason', p_reason, 'by', 'S2-Dev-B s1850'), null);
