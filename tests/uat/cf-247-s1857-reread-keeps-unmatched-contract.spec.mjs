@@ -1,5 +1,5 @@
 // Guards: CF-247 s1857 (S1ENG-20261208-057 E8, COORD-20261208-481 "BOTH"): a re-read supersedes an earlier entry proposal only when the new reading carries the same qualification for that country (otherwise it is kept as an earlier reading's row), and a plain Approve never supersedes active rows of a country the approved reading leaves out.
-// CF-247 s1857. supabase/migrations/20261213293000_cf247_s1857_reread_keeps_unmatched_and_plain_approve.sql
+// CF-247 s1857. supabase/migrations/20261213293100_cf247_s1857_reread_keeps_unmatched_and_plain_approve.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
