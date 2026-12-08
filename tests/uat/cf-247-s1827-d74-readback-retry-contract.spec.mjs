@@ -12,6 +12,7 @@ test('guarded edit, one setting, housekeeping; nothing dropped or deleted', () =
   expect(body).not.toMatch(/^\s*(drop|truncate)\b/im)
   expect(body).not.toMatch(/\bdelete from\b/i)
   expect(body).toContain("<> '6174925d5fc53eefab8c39638612945a' then")
-  expect(body).toContain("('pipeline','validator.consumer_retry_minutes',")
-  expect(body).toContain("and o.validated_at<now()-make_interval(mins=>security.pipeline_num_v1('validator.consumer_retry_minutes',15)::integer))")
+  expect(body).toContain("('pipeline','d74.consumer_retry_minutes',")
+  expect(body).not.toContain("('pipeline','validator.")  // a validator.* setting would change the validator md5 and stop read-backs
+  expect(body).toContain("and o.validated_at<now()-make_interval(mins=>security.pipeline_num_v1('d74.consumer_retry_minutes',15)::integer))")
 })
