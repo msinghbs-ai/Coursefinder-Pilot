@@ -136,6 +136,7 @@ export default function Dashboard({ name, access, userId }) {
 }
 
 // s1471 (S6a): "Times shown in Kathmandu time · Change"; the list is the database's (portal_timezones_v1), the choice is saved on the server
+// s1845 (D-FB-TZ, Platform Admin 8 Dec 14:30): the default is the branch time zone (portal.default_timezone, Melbourne); a person's own choice overrides it
 function TimezoneNote() {
   const { timezone, timezoneSource, setTimezone } = usePortal()
   const [open, setOpen] = useState(false)
@@ -147,7 +148,7 @@ function TimezoneNote() {
   function choose(v) { setTimezone(v).then(() => { setOpen(false); setErr('') }).catch(e => setErr(e.message)) }
   return (
     <p className="muted small tz-note">
-      Times shown in {timezoneSource === 'default_invalid' ? 'UTC (Portal default not set)' : `${label.split(',')[0]}${timezoneSource === 'default' ? ' (default)' : ''}`} · <button type="button" className="textlink" onClick={show}>Change</button>
+      Times shown in {timezoneSource === 'default_invalid' ? 'UTC (Portal default not set)' : `${label.split(',')[0]}${timezoneSource === 'default' ? ' (branch default)' : ''}`} · <button type="button" className="textlink" onClick={show}>Change</button>
       {open && (
         <select aria-label="Display time zone" value={timezoneSource === 'user' ? timezone : ''} onChange={e => choose(e.target.value)}>
           <option value="">Use the default</option>

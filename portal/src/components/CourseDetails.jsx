@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react'
 import { usePortal } from '../lib/portal.jsx'
 import { useCourseDetail } from '../lib/courseDetail.js'
 import { rpc } from '../lib/api.js'
-import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote } from '../lib/courseDetailFormat.js'
-import { dateText, stateShort, money, cityText, NOT_RECORDED } from '../lib/format.js'
+import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote, careerNote } from '../lib/courseDetailFormat.js'
+import { dateText, stateShort, money, cityText, awardValue, NOT_RECORDED, NOT_PUBLISHED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
 import { Caution } from './CourseNotes.jsx'
 import { useCourseNotes } from '../lib/courseNotes.js'
+import { useCourseScholarships, scholarshipStatus, scholarshipsNote } from '../lib/courseScholarships.js'
 import { Pill, Select, MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
 
 // Course details (Courses, Saved courses, Entry Requirements). Since s1222 it opens in the right-hand drawer (DetailDrawer.jsx), and
@@ -30,12 +31,12 @@ export function CourseDetails({ id, courseId }) {
       {d.loading && <p className="muted" role="status">Loading the course details…</p>}
       {d.error && <div className="notice bad" role="alert">{d.unavailable ? 'Course details are not switched on yet.' : d.error}</div>}
       {d.gone && <div className="notice" role="status">This course is no longer listed, so its details are not shown.</div>}
-      {body && <Body body={body} notes={notes} market={market} markets={markets} priority={priority} setMarket={setMarket} />}
+      {body && <Body body={body} courseId={courseId} notes={notes} market={market} markets={markets} priority={priority} setMarket={setMarket} />}
     </div>
   )
 }
 
-function Body({ body, notes, market, markets, priority, setMarket }) {
+function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
   const campuses = body.campuses || [], fees = body.fees || [], intakes = orderIntakes(body.intakes || [])  // s1472 (FB-8A.04): date order
   const english = (body.english_requirements || []).map(englishLine)
   const outcomes = body.career_outcomes || []
@@ -87,7 +88,9 @@ function Body({ body, notes, market, markets, priority, setMarket }) {
         {english.length === 0 ? <None /> : <ul className="d-list">{english.map((e, n) => <li key={n}><strong>{e.test}</strong>{e.overall && <Pill tone="teal">{e.overall}</Pill>}{e.parts && <div className="muted small">{e.parts}</div>}{e.notes && <div className="muted small">{e.notes}</div>}</li>)}</ul>}
       </Section>
 
-      <Section title="Career outcomes" note={`Provider-level results${outcomes[0]?.years ? `, ${outcomes[0].years}` : ''}${outcomes[0]?.survey ? ` (${outcomes[0].survey})` : ''}. They describe ${body.provider?.name || 'the provider'}, not this course.`}>
+      <ScholarshipsSection courseId={courseId || body.course_id} />
+
+      <Section title="Career outcomes" note={careerNote(outcomes, body.provider?.name)}>
         {outcomes.length === 0 ? <None /> : <OutcomeList rows={outcomes} />}
       </Section>
 
@@ -186,6 +189,31 @@ function EntryItem({ e }) {
     <li><span className="d-k">{e.kind}{e.countryName ? ` · ${e.countryName}` : ''}</span>
       <div>{e.main || NOT_RECORDED}{e.grade && <> <Pill tone="teal">{e.grade}</Pill></>}</div>
       <div className="muted small">{e.asAt ? `Checked ${dateText(e.asAt, 'day')}` : ''} {e.url && <ExtLink className="textlink" href={e.url}>Source</ExtLink>}</div></li>
+  )
+}
+
+// s1845 (COORD-20261208-464, D-FB-SCHOL): the provider's published scholarships that fit this course's level and intake (portal_course_scholarships_v1),
+// open now first. Each says its value, eligible intake, closing date and the provider's page; the full list is on the Scholarships screen.
+function ScholarshipsSection({ courseId }) {
+  const s = useCourseScholarships(courseId)
+  const r = s.data, items = r?.items || []
+  return (
+    <Section title="Scholarships at this university" note={r ? scholarshipsNote(r) : null}>
+      {s.loading && <p className="muted small" role="status">Loading scholarships…</p>}
+      {s.error && <p className="muted small">Scholarships are not available just now.</p>}
+      {r && items.length === 0 && <None what="No scholarship is recorded for this course's level and intake. Check the provider's scholarships page." />}
+      {items.length > 0 && <ul className="d-list schol-list">{items.map(x => {
+        const [tone, word] = scholarshipStatus(x.status)
+        const closes = dateText(x.application_close_date, x.application_close_precision)
+        return (
+          <li key={x.id}><strong>{x.name}</strong> <Pill tone={tone}>{word}</Pill>
+            <div className="muted small">{[`Value: ${awardValue(x)}`, `Eligible intake: ${x.study_start_label || NOT_RECORDED}`, `Applications close: ${closes || NOT_PUBLISHED}`].join(' · ')}</div>
+            {x.source_url ? <ExtLink className="textlink small" href={x.source_url}>Provider scholarship page</ExtLink> : <span className="muted small">Provider page not recorded</span>}
+          </li>
+        )
+      })}</ul>}
+      {r && Number(r.provider_total) > 0 && <p className="small"><a className="textlink" href="#/scholarships">See all scholarships on the Scholarships screen</a></p>}
+    </Section>
   )
 }
 

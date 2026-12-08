@@ -195,7 +195,7 @@ export function sheetCourse(c, n) {
     n: n + 1, courseId: c.course_id,
     title: s.title || CONFIRM, provider: confirm(s.provider_name), campus: confirm(place),
     length: length === NOT_RECORDED ? CONFIRM : [length, mode ? mode.toLowerCase() : ''].filter(Boolean).join(', '),
-    tuition: per ? `${per} a year` : CONFIRM,
+    tuition: per ? `${per} a year${Number(f.year) > 0 ? `, ${f.year} fee` : ''}` : CONFIRM,  // s1845 (D-FB-1): the year printed with the amount
     tuitionTotal: per && total ? `about ${total} in total` : null,
     nextIntake: confirm(intake), startDate: i?.start_date || null,
     entry: confirm(s.entry?.text), english: confirm(s.english?.text), scholarship: confirm(s.scholarship?.text),

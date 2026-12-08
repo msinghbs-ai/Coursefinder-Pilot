@@ -56,6 +56,15 @@ export function outcomeValue(o) {
   if (o.unit === 'percent') return `${Math.round(n * 10) / 10}%`
   return String(n)
 }
+// s1845 (COORD-20261208-464, D-FB-CAREER): career outcomes are the university's own graduate results, labelled "University-wide" with the cohort
+// they cover, the survey and the years. The cohort codes are the survey's (portal.course_detail_v1).
+const COHORT_WORDS = { ALL: 'all graduates', UG: 'all undergraduate graduates', PGC: 'all postgraduate coursework graduates', PGR: 'all postgraduate research graduates' }
+export function careerNote(rows, provider) {
+  const o = (Array.isArray(rows) ? rows : [])[0]
+  if (!o) return ''
+  const src = [o.survey, o.years].filter(Boolean).join(', ')
+  return `University-wide (${COHORT_WORDS[o.cohort] || 'all graduates'})${src ? ` · ${src}` : ''}. These results describe ${provider || 'the university'}, not this course.`
+}
 export const intakeText = i => shortMonths([i.label || dateText(i.start_date, 'day'), i.year && !String(i.label || '').includes(String(i.year)) ? i.year : ''].filter(Boolean).join(' ')) || NOT_RECORDED  // s1798: one month format
 
 // s1472 (FB-8A.04; S1-Portal-UX-Search design §16, units U-8A04 and U-8A04b): intakes in date order. A dated intake sorts by its start date.
