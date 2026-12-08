@@ -1,5 +1,5 @@
 // Guards: CF-247 s1847 (COORD-20261208-472 item 3, S1ENG-20261208-057 E7): a university's own statement that a pathway is not offered to students from a country is recorded, scoped to the country and study levels, active only under the s1803 rules plus the country named in the quote, and read per course as "Not offered to students from <country>" with its quote and source.
-// CF-247 s1847. supabase/migrations/20261213292300_cf247_s1847_entry_pathway_not_offered.sql
+// CF-247 s1847. supabase/migrations/20261213292700_cf247_s1847_entry_pathway_not_offered.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
