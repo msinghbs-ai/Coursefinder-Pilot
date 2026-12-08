@@ -19,7 +19,7 @@ test('guarded edit; nothing dropped or deleted; housekeeping lines and the regis
 test('the reader takes a band only from words naming it, or a rule for every band; OET needs no overall', () => {
   expect(body).toContain('create or replace function security.english_test_named_block_v1(p_text text, p_test text)')
   expect(body).toContain("if (select count(*) from jsonb_object_keys(vals)) = 4 and (overall is not null or upper(p_test) = 'OET') then")
-  expect(body).toContain("'(?:preparation|course|centre|test centre|Essentials|Core|Home)")
+  expect(body).toContain('(?:preparation|course|centre|test centre|Essentials|Core|Home)')
   expect(body).toContain("s1844 read-back: a preparation course was read as a requirement")
 })
 
