@@ -1,9 +1,9 @@
 // Guards: CF-247 s1826 (COORD-20261208-452 item 1): the fee identity gate accepts a row whose own evidence is the course's official link or bound page and on which a reader read the course's own CRICOS code (guarded edit); unverified rows are re-verified only through the gates, capped, logged with the reverse, and never deleted.
-// CF-247 s1826. supabase/migrations/20261213280600_cf247_s1826_fee_own_page_identity.sql
+// CF-247 s1826. supabase/migrations/20261213290300_cf247_s1826_fee_own_page_identity.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213280600_cf247_s1826_fee_own_page_identity.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213290300_cf247_s1826_fee_own_page_identity.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping and a guarded gate edit; nothing dropped or deleted', () => {
