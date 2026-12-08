@@ -78,21 +78,25 @@ begin
                            and not exists (select 1 from catalogue.provider_entry_matrix m where m.provider_id = c.provider_id and m.status = 'active'
                                              and (m.course_id = c.id or m.course_id is null and m.study_level_id is not distinct from c.study_level_id and m.country_id is not null))
              else c.duration_value is null end),
+  d74 as materialized (
+    -- the latest D74 refusal for each course and field in the look-back window, read once
+    select distinct on (d.course_id, b.field) d.course_id, b.field, d.reason
+      from pipeline.d74_field_batches b join pipeline.d74_row_dispositions d on d.batch_id = b.id
+     where b.created_at > now() - make_interval(days => v_look::int) and d.reason <> 'ADMITTED' and d.course_id is not null
+     order by d.course_id, b.field, b.created_at desc, d.row_number),
+  cs as materialized (select distinct m.provider_id from catalogue.provider_entry_matrix m where m.status = 'active' and m.country_id is not null),
   r as (
-    select f.*,
-           (select d.reason from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
-             where d.course_id = f.id and b.field = case f.field when 'fee' then 'fees' when 'intake' then 'intakes' when 'english' then 'english' end
-               and b.created_at > now() - make_interval(days => v_look::int) and d.reason <> 'ADMITTED'
-             order by b.created_at desc, d.row_number limit 1) d74,
-           exists (select 1 from pipeline.layer4_review_items l where l.entity_type = 'course' and l.entity_id = f.id and l.status = 'pending'
+    select f.*, d74.reason d74,
+           exists (select 1 from pipeline.layer4_review_items l where l.entity_id = f.id and l.status = 'pending' and l.entity_type = 'course'
                      and l.field_code = any (case f.field
                            when 'fee' then array['provider_current_tuition', 'provider_current_tuition_validation']
                            when 'intake' then array['intakes']
                            when 'english' then array['course_english']
                            when 'entry' then array['course_entry_first_read']
                            else array['duration'] end)) l4,
-           exists (select 1 from catalogue.provider_entry_matrix m where m.provider_id = f.provider_id and m.status = 'active' and m.country_id is not null) country_src
-      from f)
+           exists (select 1 from cs where cs.provider_id = f.provider_id) country_src
+      from f
+      left join d74 on d74.course_id = f.id and d74.field = case f.field when 'fee' then 'fees' when 'intake' then 'intakes' when 'english' then 'english' end)
   select r.field || ':' || r.id, r.provider_id, r.id, r.field,
          case when r.l4 then 'layer4_waiting'
               when not r.has_link or r.d74 = 'OFFICIAL_COURSE_BINDING_MISSING' then 'no_official_link'
