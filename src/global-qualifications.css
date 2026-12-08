@@ -14,3 +14,7 @@
 .gq-off{opacity:.55;background:var(--cf-slate-50)}
 .gq-off .gq-min{color:var(--cf-slate-500)}
 .gq-muted{background:var(--cf-slate-50)}
+/* CF-247 s1860: the university's own entry statements (pathway not offered, no minimum published) */
+.gq-stmt-course{display:grid;gap:4px;padding:8px 10px;border-radius:6px;border:1px solid var(--cf-slate-300);background:var(--cf-slate-50);font-size:var(--cf-fs-xs);min-width:0;overflow-wrap:anywhere}
+.gq-stmt-course strong{color:var(--cf-slate-900);font-size:var(--cf-fs-sm)}
+.gq-quote{flex-basis:100%;color:var(--cf-slate-600);font-style:italic;overflow-wrap:anywhere}

@@ -31,3 +31,28 @@ export function groupRows(rows){
   for(const r of rows||[])(g[r?.applies]||g.unconfirmed).push(r)
   return g
 }
+
+// CF-247 s1860 (S1BUILD-20261208-045; COORD-20261208-472 item 3): the university's own entry statements in the same block.
+
+/** Study levels a scope statement names, as words ("Diploma, Advanced Diploma"). */
+export function levelsText(st){
+  const l=Array.isArray(st?.level_labels)&&st.level_labels.length?st.level_labels:(Array.isArray(st?.levels)?st.levels:[])
+  return l.filter(Boolean).map(String).join(', ')
+}
+
+/** The open course's own answer, and the other statements without repeating it. A proposed statement is held: its reasons as words. */
+export function splitStatements(data){
+  const course=data?.course_statement&&typeof data.course_statement==='object'?data.course_statement:null
+  const list=(Array.isArray(data?.statements)?data.statements:[]).filter(s=>s&&(!course||s.id!==course.statement_id))
+  return{course,list}
+}
+
+/** Why a statement is shown greyed: held (proposed) with its reasons, or its levels do not cover the open course. Empty when it applies. */
+export function statementNote(st){
+  if(st?.status==='proposed'){
+    const held=(Array.isArray(st.held)?st.held:[]).map(h=>typeof h==='string'?h:(h?.rule||h?.reason||'')).filter(Boolean)
+    return `Held, not yet active${held.length?`: ${held.join(', ').replace(/_/g,' ')}`:st.status_reason?`: ${st.status_reason}`:''}`
+  }
+  if(st?.covers_course===false)return 'Does not cover this course\'s study level'
+  return ''
+}
