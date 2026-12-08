@@ -15,7 +15,8 @@ test('guarded edit and housekeeping; nothing dropped or deleted', () => {
 })
 
 test('one job, once, sample_only, logged', () => {
-  expect(body).toContain("if jsonb_array_length(v_jobs) = 1 and not exists (select 1 from pipeline.admin_control_events ex where ex.action = 'qualification_auto_requalify'")
+  expect(body).toContain("('pipeline','batch.mapping_auto_requalify',")
+  expect(body).toContain("if v_rq_n < v_rq_max and jsonb_array_length(v_jobs) = 1 and not exists (select 1 from pipeline.admin_control_events ex where ex.action = 'qualification_auto_requalify'")
   expect(body).toContain("'COORD-20261208-441/463: automatic re-qualification on the confirmed build (output changed; row rule unchanged)', 'sample_only');")
   expect(body).toContain("values ('mapping', 'qualification_auto_requalify', format('%s v%s', c.provider_id, c.version),")
 })

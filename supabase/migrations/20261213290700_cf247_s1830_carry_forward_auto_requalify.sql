@@ -9,8 +9,14 @@
 --   (qualification_auto_requalify). A passing qualification switches nothing on by itself (autoswitch decides). Guarded edit.
 -- Replaces: nothing.
 -- Retires: nothing.
--- G1: no new job (the carry-forward target). G2: no new value. G3: no consumer object. Nothing dropped or deleted.
+-- G1: no new job (the carry-forward target). G2: one setting, batch.mapping_auto_requalify (3 a run; each runs the full sample check). G3: no consumer object. Nothing dropped or deleted.
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
+
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
+('pipeline','batch.mapping_auto_requalify','Carry-forward: automatic re-qualifications a run',
+  'How many versions whose sample reads differently on the confirmed build the carry-forward re-qualifies in one run (each runs the full sample check).',
+  'number','3',0,50,'versions',3684,'D74','security.mapping_qualification_carry_forward_v1 (rollup target mapping-carry-forward)','s1830 COORD-20261208-463')
+on conflict do nothing;
 
 do $edit$
 declare
@@ -23,12 +29,13 @@ begin
   end if;
   for e in select * from (values
     (1, $a$v_job uuid; v_settings text; v_jobs jsonb;$a$,
-        $a$v_job uuid; v_settings text; v_jobs jsonb; v_rq jsonb;  -- s1830$a$),
+        $a$v_job uuid; v_settings text; v_jobs jsonb; v_rq jsonb; v_rq_n integer := 0;  -- s1830
+  v_rq_max integer := greatest(0, security.pipeline_num_v1('batch.mapping_auto_requalify', 3)::integer);  -- s1830: re-qualifications a run$a$),
     (2, $a$                                                             'why', 'output changed on the confirmed build: a new qualification is needed', 'items', v_n, 'identical', v_same));
 $a$,
         $a$                                                             'why', 'output changed on the confirmed build: a new qualification is needed', 'items', v_n, 'identical', v_same));
       -- s1830 (COORD-20261208-463): re-qualify at once on the job that read every sampled item on the confirmed build (same row rule), once per job
-      if jsonb_array_length(v_jobs) = 1 and not exists (select 1 from pipeline.admin_control_events ex where ex.action = 'qualification_auto_requalify'
+      if v_rq_n < v_rq_max and jsonb_array_length(v_jobs) = 1 and not exists (select 1 from pipeline.admin_control_events ex where ex.action = 'qualification_auto_requalify'
                        and ex.detail->>'provider_id' = c.provider_id::text and ex.detail->>'version' = c.version::text and ex.detail->>'job' = v_job::text) then
         begin
           v_rq := security.uni_adapter_mapping_qualify_v2(c.provider_id, c.version, v_job,
@@ -41,6 +48,7 @@ $a$,
                 jsonb_build_object('decision', 'COORD-20261208-441/463: re-qualify automatically, row rule unchanged', 'provider_id', c.provider_id,
                                    'version', c.version, 'job', v_job, 'build', v_build, 'items', v_n, 'identical', v_same,
                                    'passed', v_rq->'passed', 'saved', v_rq->'saved', 'error', v_rq->'error'), null);
+        v_rq_n := v_rq_n + 1;
         v_out := v_out || jsonb_build_array(jsonb_build_object('provider_id', c.provider_id, 'version', c.version, 'requalified_on', v_job,
                                                                'saved', v_rq->'saved', 'error', v_rq->'error'));
       end if;
