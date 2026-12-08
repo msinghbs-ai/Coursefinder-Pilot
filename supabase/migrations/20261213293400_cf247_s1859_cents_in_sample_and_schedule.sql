@@ -23,13 +23,13 @@ begin
 
   v_def := pg_get_functiondef('security.mapping_sample_row_rule_v2(uuid,uuid,integer,jsonb,jsonb,jsonb)'::regprocedure);
   v_a := $a$replace(trim_scale(f.amount)::text, '.', '[.]') || '([.]00)?(?![0-9.])'$a$;
-  v_b := $a$replace(trim_scale(f.amount)::text, '.', '[.]') || case when f.amount <> trunc(f.amount) then '0?' else '([.]00)?' end || '(?![0-9.])'$a$;  -- s1859
+  v_b := $a$replace(trim_scale(f.amount)::text, '.', '[.]') || case when f.amount <> trunc(f.amount) /* s1859: cents may print a trailing zero */ then '0?' else '([.]00)?' end || '(?![0-9.])'$a$;
   if (length(v_def) - length(replace(v_def, v_a, ''))) / length(v_a) <> 1 then raise exception 's1859: sample anchor not found exactly once'; end if;
   execute replace(v_def, v_a, v_b);
 
   v_def := pg_get_functiondef('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)'::regprocedure);
   v_a := $a$replace(trim_scale(x.printed_amount)::text,'.','[.]')||'([.]00)?(?![0-9.])'$a$;
-  v_b := $a$replace(trim_scale(x.printed_amount)::text,'.','[.]')||case when x.printed_amount <> trunc(x.printed_amount) then '0?' else '([.]00)?' end||'(?![0-9.])'$a$;  -- s1859
+  v_b := $a$replace(trim_scale(x.printed_amount)::text,'.','[.]')||case when x.printed_amount <> trunc(x.printed_amount) /* s1859: cents may print a trailing zero */ then '0?' else '([.]00)?' end||'(?![0-9.])'$a$;
   if (length(v_def) - length(replace(v_def, v_a, ''))) / length(v_a) <> 1 then raise exception 's1859: schedule anchor not found exactly once'; end if;
   execute replace(v_def, v_a, v_b);
 end $e$;

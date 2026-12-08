@@ -16,7 +16,7 @@ test('guarded edits; nothing dropped or deleted; housekeeping lines', () => {
 })
 
 test('cents may print a trailing zero in the sample check and the schedule apply', () => {
-  expect(body).toContain("case when f.amount <> trunc(f.amount) then '0?' else '([.]00)?' end")
-  expect(body).toContain("case when x.printed_amount <> trunc(x.printed_amount) then '0?' else '([.]00)?' end")
+  expect(body).toContain("case when f.amount <> trunc(f.amount) /* s1859: cents may print a trailing zero */ then '0?' else '([.]00)?' end")
+  expect(body).toContain("case when x.printed_amount <> trunc(x.printed_amount) /* s1859: cents may print a trailing zero */ then '0?' else '([.]00)?' end")
   expect(body).toContain("s1859 read-back: the cents pattern is wrong")
 })
