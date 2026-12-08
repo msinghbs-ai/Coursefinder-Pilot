@@ -70,7 +70,7 @@ test('the Course details panel is on Courses, Saved courses and Entry Requiremen
   const p = read(`${SRC}/components/CourseDetails.jsx`)
   for (const h of ['Overview', 'Campuses and delivery', 'Fees', 'Intakes and deadlines', 'Academic entry requirements', 'English language requirements', 'Career outcomes', 'Official source']) expect(p).toContain(`title="${h}"`)
   expect(p).toMatch(/aria-expanded/); expect(read(`${SRC}/lib/courseDetail.js`)).toMatch(/'portal_course_detail_v1', \{ p_course_id: courseId \}/)
-  expect(p).toContain('NOT_RECORDED'); expect(p).toMatch(/Different lines are not added together/); expect(p).toMatch(/not this course/)
+  expect(p).toContain('NOT_RECORDED'); expect(p).toMatch(/Different lines are not added together/); expect(read(`${SRC}/lib/courseDetailFormat.js`)).toMatch(/not this course/)  /* s1845: the career note is careerNote (courseDetailFormat.js) */
   // no sum of fee lines on the panel
   expect(p).not.toMatch(/reduce\(|\bsum\b/)
 })
