@@ -1,9 +1,9 @@
 // Guards: CF-247 s1807 (COORD-20261208-426 item 12, COORD-20261208-439; GOLD2 identity by CRICOS first; D29 a stored page that prints the course's own CRICOS proves it): a fee quarantined by the AU tuition identity gate is re-admitted only by rebinding its course page to the fee's own official course page that prints the course's own CRICOS code (never by accepting a title basis); course_page_rebind_v1 also reads on-demand captures, whose evidence names the provider; a fee quote that bundles other charges with tuition (reader rule fees.bundled_charge_patterns, S2-Adapters-20261208-053) is held FEE_BUNDLES_OTHER_CHARGES
-// CF-247 s1807. supabase/migrations/20261213248100_cf247_s1807_rebind_own_cricos_page_fees.sql
+// CF-247 s1807. supabase/migrations/20261213248500_cf247_s1807_rebind_own_cricos_page_fees.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213248100_cf247_s1807_rebind_own_cricos_page_fees.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213248500_cf247_s1807_rebind_own_cricos_page_fees.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('one guarded edit of course_page_rebind_v1 (before or after s1816), nothing dropped or deleted', () => {
