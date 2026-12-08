@@ -1,9 +1,9 @@
 // Guards: CF-247 s1820 (COORD-20261208-441 item 2; D51/D52 spend reported; G1; G2): only for the confirmed intended build, a qualified mapping version's sampled items that have no result there are submitted to the reader with that version's own mapping and fee year, at most once in the resubmit window, recorded and logged, run by a catalogued rollup target with batch settings; the carry-forward (s1819) then decides.
-// CF-247 s1820. supabase/migrations/20261213249300_cf247_s1820_mapping_requalify_reads.sql
+// CF-247 s1820. supabase/migrations/20261213270200_cf247_s1820_mapping_requalify_reads.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213249300_cf247_s1820_mapping_requalify_reads.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213270200_cf247_s1820_mapping_requalify_reads.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: table with purpose, settings, catalogued rollup target, register rows, nothing dropped or deleted', () => {
