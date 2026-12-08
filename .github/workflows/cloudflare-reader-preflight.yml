@@ -69,6 +69,12 @@ jobs:
           sleep 4
           h=$(docker exec rb deno eval "const r = await fetch('http://127.0.0.1:8080/health'); console.log(r.status, await r.text())" 2>&1 || true)
           echo "- health: $h" | tee -a "$GITHUB_STEP_SUMMARY"
+          # s1831 (COORD-20261208-446): a stored PDF sent to /page-text-v1 comes back as its text, never its bytes
+          python3 scripts/ci/reader-tiny-pdf.py "$RUNNER_TEMP/pt.json"
+          docker cp "$RUNNER_TEMP/pt.json" rb:/tmp/pt.json
+          p=$(docker exec rb deno eval "const j = JSON.parse(await Deno.readTextFile('/tmp/pt.json')); const r = await fetch('http://127.0.0.1:8080/page-text-v1', { method: 'POST', headers: { 'x-ss-request-id': 'smoke', 'x-ss-source-sha256': j.sha }, body: JSON.stringify({ capture: j.capture, url: 'https://x.edu.au/c.pdf' }) }); const o = await r.json(); console.log(r.status, o.format, JSON.stringify(o.text))" 2>&1 || true)
+          echo "- page-text-v1 on a PDF: $p" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$p" in *'200 pdf "Session 1 commences 1 March 2027'*) echo "- PDF text: ok" | tee -a "$GITHUB_STEP_SUMMARY";; *) echo "::error::page-text-v1 did not return the PDF's text"; docker logs rb 2>&1 | tail -20; docker stop rb >/dev/null; exit 1;; esac
           docker logs rb 2>&1 | tail -5
           docker stop rb >/dev/null
       - name: Wrangler dry run (no token, nothing deployed)
