@@ -1,9 +1,9 @@
 // Guards: CF-247 s1828 (COORD-20261208-452 item 3): a D74 course page with no printed CRICOS code is identified by the university's own course code only when the job's mapping declares identity.rule course_code, only by an exact code shared with one active course's active official link, and only when every candidate agrees on one course; guarded edit.
-// CF-247 s1828. supabase/migrations/20261213290600_cf247_s1828_d74_course_code_identity.sql
+// CF-247 s1828. supabase/migrations/20261213290800_cf247_s1828_d74_course_code_identity.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213290600_cf247_s1828_d74_course_code_identity.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213290800_cf247_s1828_d74_course_code_identity.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('guarded edit, housekeeping; nothing dropped or deleted', () => {
