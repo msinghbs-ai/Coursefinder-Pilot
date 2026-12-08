@@ -24,6 +24,21 @@ const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const out = (status: number, o: Record<string, unknown>) => Response.json(o, { status });
 
+// s1831: one PDF page's text items as lines (a new line where the item says so or where the baseline moves)
+function pdfPageText(items: any[]): string {
+  let out = "", y: number | null = null;
+  for (const it of items) {
+    if (typeof it?.str !== "string") continue;
+    const iy = Array.isArray(it.transform) ? Math.round(Number(it.transform[5])) : y;
+    if (y !== null && iy !== y && out && !out.endsWith("\n")) out += "\n";
+    else if (out && !out.endsWith("\n") && !out.endsWith(" ") && it.str && !it.str.startsWith(" ")) out += " ";
+    out += it.str;
+    if (it.hasEOL) out += "\n";
+    y = iy;
+  }
+  return out;
+}
+
 async function gunzipCapped(b: Uint8Array): Promise<Uint8Array> {
   const r = new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
   const parts: Uint8Array[] = []; let n = 0;
@@ -67,6 +82,15 @@ Deno.serve({ port: 8080 }, async (req) => {
       const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
+      // s1831 (COORD-20261208-446; SPRINT-CAL: VU, Newcastle, Notre Dame, SCU, Federation): a stored PDF (an original_file capture) is read as its text,
+      // page by page in reading order, never as its bytes; the same text preparation, codes and limits follow. No tables are proven here (pdf_tables does)
+      if (raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46) {  // fixed: "%PDF", the file's own signature
+        const doc = await getDocumentProxy(raw);
+        const read = Math.min(doc.numPages, Number(j.opts?.max_pages) > 0 ? Math.floor(Number(j.opts.max_pages)) : 400);  // fixed: the Worker's MAX_PAGES bound
+        const pages: string[] = [];
+        for (let i = 1; i <= read; i++) pages.push(pdfPageText((await (await doc.getPage(i)).getTextContent()).items));
+        return out(200, { ok: true, request_id: rid, ...readPageText(pages.join("\n"), j.url || null, j.opts || {}), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read });
+      }
       return out(200, { ok: true, request_id: rid, ...readPageText(new TextDecoder().decode(raw), j.url || null, j.opts || {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
