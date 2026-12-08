@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213290200_cf247_s1832_readback_consumer_retry.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213290400_cf247_s1832_readback_consumer_retry.sql', 'utf8')
 
 test('the retry condition, by settings, outside the validator checksum; nothing dropped, no consumer API change', () => {
   for (const s of ["raise exception 's1832 pre-check: d74_validate_pending_v1'",

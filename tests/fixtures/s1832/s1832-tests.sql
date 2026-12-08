@@ -1,4 +1,4 @@
--- CF-247 s1832 executed cases. Runs only inside a rolled-back rehearsal after 20261213290200.
+-- CF-247 s1832 executed cases. Runs only inside a rolled-back rehearsal after 20261213290400.
 create temp table s1832_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare r jsonb; before int; after int;
