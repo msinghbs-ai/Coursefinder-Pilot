@@ -49,7 +49,7 @@ declare
   v_days numeric := security.pipeline_num_v1('health.university_cycle_days', 7);
   v_rb_hours numeric := security.pipeline_num_v1('health.university_cycle_readback_hours', 24);
   v_look numeric := security.pipeline_num_v1('health.university_cycle_lookback_days', 30);
-  v_cut timestamptz; v_n integer := 0; v_stalled jsonb; v_t0 timestamptz := clock_timestamp(); r record;
+  v_cut timestamptz; v_n integer := 0; v_stalled jsonb; v_t0 timestamptz := clock_timestamp(); u_rec record;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if not pg_try_advisory_xact_lock(hashtext('cf247.university_cycle_health')) then return jsonb_build_object('skipped', 'another run is in progress'); end if;
@@ -81,7 +81,7 @@ begin
              and exists (select 1 from pipeline.d74_row_dispositions d where d.batch_id = b.id and d.receipt_id is not null))
     from u;
 
-  for r in
+  for u_rec in
     select s.*, array_remove(array[
              case when s.captured_at is null or s.captured_at < v_cut then 'capture' end,
              case when s.page_text_at is null or s.page_text_at < v_cut then 'page_text' end,
@@ -93,19 +93,19 @@ begin
   loop
     v_n := v_n + 1;
     insert into pipeline.university_cycle_health as h (provider_id, checked_at, captured_at, page_text_at, fields_at, d74_at, readback_at, unread_batches, stalled, stalled_since)
-    values (r.provider_id, now(), r.captured_at, r.page_text_at, r.fields_at, r.d74_at, r.readback_at, r.unread_batches, r.st, case when cardinality(r.st) > 0 then now() end)
+    values (u_rec.provider_id, now(), u_rec.captured_at, u_rec.page_text_at, u_rec.fields_at, u_rec.d74_at, u_rec.readback_at, u_rec.unread_batches, u_rec.st, case when cardinality(u_rec.st) > 0 then now() end)
     on conflict (provider_id) do update set checked_at = excluded.checked_at, captured_at = excluded.captured_at, page_text_at = excluded.page_text_at,
       fields_at = excluded.fields_at, d74_at = excluded.d74_at, readback_at = excluded.readback_at, unread_batches = excluded.unread_batches,
       stalled = excluded.stalled, stalled_since = case when cardinality(excluded.stalled) = 0 then null else coalesce(h.stalled_since, now()) end;
-    if cardinality(r.st) > 0 then
+    if cardinality(u_rec.st) > 0 then
       insert into pipeline.platform_issues as i (check_key, severity, area, title, detail, first_seen, last_seen, occurrences)
-      values ('university_cycle:' || r.provider_id, 'warning', 'coverage sweep', r.nm || ': cycle stalled (' || array_to_string(r.st, ', ') || ')',
-              jsonb_build_object('provider_id', r.provider_id, 'stalled', r.st, 'captured_at', r.captured_at, 'page_text_at', r.page_text_at,
-                                 'fields_at', r.fields_at, 'd74_at', r.d74_at, 'readback_at', r.readback_at, 'unread_batches', r.unread_batches,
+      values ('university_cycle:' || u_rec.provider_id, 'warning', 'coverage sweep', u_rec.nm || ': cycle stalled (' || array_to_string(u_rec.st, ', ') || ')',
+              jsonb_build_object('provider_id', u_rec.provider_id, 'stalled', u_rec.st, 'captured_at', u_rec.captured_at, 'page_text_at', u_rec.page_text_at,
+                                 'fields_at', u_rec.fields_at, 'd74_at', u_rec.d74_at, 'readback_at', u_rec.readback_at, 'unread_batches', u_rec.unread_batches,
                                  'days', v_days, 'by', 'security.university_cycle_health_v1 (s1859)'), now(), now(), 1)
       on conflict (check_key) where resolved_at is null do update set title = excluded.title, detail = excluded.detail, last_seen = now(), occurrences = i.occurrences + 1;
     else
-      update pipeline.platform_issues set resolved_at = now() where check_key = 'university_cycle:' || r.provider_id and resolved_at is null;
+      update pipeline.platform_issues set resolved_at = now() where check_key = 'university_cycle:' || u_rec.provider_id and resolved_at is null;
     end if;
   end loop;
   -- a university that no longer has an active mapping version leaves the check, and its issue closes

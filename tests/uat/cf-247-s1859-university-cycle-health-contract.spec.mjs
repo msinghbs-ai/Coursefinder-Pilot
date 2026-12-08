@@ -28,7 +28,7 @@ test('the five stages are each measured, and the thresholds are settings', () =>
 
 test('flags go to Platform health and resolve by themselves', () => {
   expect(body).toMatch(/insert into pipeline\.platform_health_checks[\s\S]*'university_cycle'/)
-  expect(body).toMatch(/'university_cycle:' \|\| r\.provider_id/)
+  expect(body).toMatch(/'university_cycle:' \|\| u_rec\.provider_id/)
   expect(body).toMatch(/on conflict \(check_key\) where resolved_at is null do update/)
   expect(body).toMatch(/update pipeline\.platform_issues set resolved_at = now\(\) where check_key = 'university_cycle:'/)
 })
