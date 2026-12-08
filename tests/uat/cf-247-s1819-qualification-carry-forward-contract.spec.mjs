@@ -1,9 +1,9 @@
 // Guards: CF-247 s1819 (COORD-20261208-427 item 7; D53/D56 build confirmation; G1; G2): a qualification is carried to the confirmed intended reader build only when every sampled item has an identical result on that build for the same stored evidence, university and mapping version; the carried row is saved after the confirmation with the proof, logged, run by a catalogued rollup target with a batch setting; anything else is reported, never carried.
-// CF-247 s1819. supabase/migrations/20261213248400_cf247_s1819_qualification_carry_forward.sql
+// CF-247 s1819. supabase/migrations/20261213249100_cf247_s1819_qualification_carry_forward.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213248400_cf247_s1819_qualification_carry_forward.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213249100_cf247_s1819_qualification_carry_forward.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: rollup target catalogued (G1), setting (G2), register rows, nothing dropped or deleted', () => {
