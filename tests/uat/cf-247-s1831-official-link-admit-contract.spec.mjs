@@ -18,7 +18,7 @@ test('housekeeping: setting, rule, catalogued rollup target, register; nothing d
 })
 
 test('own site only, exact proofs, no domestic view, no reopened address, partial to Layer 4, receipt per link', () => {
-  expect(body).toContain("join pages p on p.pid = n.provider_id and security.provider_page_host_v1(n.provider_id, p.source_url) = 'own'")
+  expect(body).toContain("join pages p on p.pc = n.course_id and security.provider_page_host_v1(n.provider_id, p.source_url) = 'own'")
   expect(body).toContain("and not security.d74_domestic_course_url_v2(n.provider_id, p.source_url)")
   expect(body).toContain("where c2.provider_id = n.provider_id and c2.lifecycle_status = 'active' and lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = any (p.codes)) = 1")
   expect(body).toContain("values ('course', c.course_id, 'official_course_link', c.evidence_id, null, jsonb_build_object('url', c.source_url, 'basis', 'partial_title'),")

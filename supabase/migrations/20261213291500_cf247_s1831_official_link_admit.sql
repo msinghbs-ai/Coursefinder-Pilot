@@ -1,6 +1,6 @@
 -- CF-247 s1831 (S2-Dev-B, 8 Dec 2026; COORD-20261208-441 item 3 / COORD-20261208-435 item 3, GOLD2; COORD-20261208-456): no job owned official
 --   course-link admission; S2-Links wrote links by hand. security.official_link_admit_v1(p_limit) admits, for an active course with no active
---   official link, a stored page of the university's own site, on the first proof of reader rule all.official_link_bases (new, global
+--   official link, a stored page of the university's own site captured for that course, on the first proof of reader rule all.official_link_bases (new, global
 --   ["cricos_code","adapter_code","exact_title"]):
 --     cricos_code  the page's printed CRICOS codes (page_text_v1) name exactly one active course of the university, this one;
 --     adapter_code the page address carries the university's own course code (identity.course_code_pattern / all.course_code_patterns) and exactly
@@ -52,7 +52,8 @@ begin
        where co.lifecycle_status = 'active'
          and not exists (select 1 from catalogue.course_links l where l.course_id = co.id and l.link_type = 'official_course' and l.status = 'active')),
     pages as materialized (
-      select r.evidence_id, e.source_url, e.content_hash, e.captured_at, e.storage_path, pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) pid,
+      -- stored pages captured for the course itself (evidence entity = the course), with a page_text_v1 reading of the same stored copy
+      select n.course_id pc, r.evidence_id, e.source_url, e.content_hash, e.captured_at, e.storage_path,
              lower(regexp_replace(regexp_replace(regexp_replace(btrim(e.source_url), '^https?://(www\.)?', '', 'i'), '[?#].*$', ''), '/+$', '')) k,
              array(select distinct upper(x->>'code') from jsonb_array_elements(case when jsonb_typeof(r.output->'codes') = 'array' then r.output->'codes' else '[]'::jsonb end) x
                     where coalesce(x->>'kind', 'cricos') = 'cricos') codes,
@@ -60,14 +61,14 @@ begin
                      from (select r.output->>'title' h union all
                            select x->>'text' from jsonb_array_elements(case when jsonb_typeof(r.output->'headings') = 'array' then r.output->'headings' else '[]'::jsonb end) x
                             where coalesce((x->>'level')::int, 1) = 1) hh where coalesce(h, '') <> '') titles
-        from pipeline.reader_job_results r join pipeline.evidence_artifacts e on e.id = r.evidence_id
-       where r.route = 'page_text_v1' and r.status = 'ok' and e.storage_path is not null and r.evidence_sha256 is not distinct from e.content_hash
-         and pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) in (select distinct nl.provider_id from nolink nl)),
+        from nolink n
+        join pipeline.evidence_artifacts e on e.entity_id = n.course_id and e.storage_path is not null
+        join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash),
     cand as (
       select n.course_id, n.provider_id, p.*, b.basis,
              row_number() over (partition by n.course_id order by array_position(array['cricos_code','adapter_code','exact_title','partial_title'], b.basis), p.captured_at desc nulls last) rn
         from nolink n
-        join pages p on p.pid = n.provider_id and security.provider_page_host_v1(n.provider_id, p.source_url) = 'own'
+        join pages p on p.pc = n.course_id and security.provider_page_host_v1(n.provider_id, p.source_url) = 'own'
         cross join lateral (
           select case
             when 'cricos_code' = any (security.official_link_bases_v1(n.provider_id)) and n.cricos is not null and n.cricos = any (p.codes)
