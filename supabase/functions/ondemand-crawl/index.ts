@@ -35,17 +35,23 @@
 // 9. v1.11.0 (s1819, COORD-20261208-440; Platform Admin 8 Dec 2026 10:52): every page capture ("direct_first" and "original_file") reads in one order,
 //    the reader rule all.read_order (default firecrawl, stored_capture, direct), editable per provider on Settings › Toolsets & limits › Reader rules.
 //    robots.txt is read first: a disallowed path or a challenge stops every route; one the platform cannot read stops none. A cookie capture stays direct.
+// 10. v1.12.0 (s1806, S1-Build, COORD-20261208-426 item 10): a page capture may carry an international view (pipeline.ondemand_crawls.request_view, from
+//    security.page_view_capture_v1, read with public.svc_ondemand_crawl_view_v1). A cookie view (a name of RFC 6265 token characters, UTS) is a direct read
+//    only, as before. A fragment (La Trobe), local storage (Sydney) or query (Melbourne) view is one rendered Firecrawl read: the fragment is added to the
+//    address Firecrawl renders, local storage is set by one fixed script built from the checked key and value, then the page waits wait_ms. A page whose
+//    text lacks the view's marker is refused INTERNATIONAL_VIEW_NOT_SHOWN and never stored. The page is stored at its address without the fragment.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
-import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
+import { challengeMarker, cookieOk, localStorageScript, pageIsEnglish, sameAddress, viewShown, viewUrl } from "./page.ts";  // s1806: the view helpers
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
 import { readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.11.0";  // s1819 (COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
+const VERSION = "ondemand-crawl-v1.12.0";  // s1806 (COORD-20261208-426 item 10): a capture may carry an international view (cookie, fragment, local storage, query)
+// was v1.11.0 (s1819): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
 // was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
 // was v1.8.0 (s1738): direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
@@ -157,6 +163,30 @@ async function readPage(c: any, url: string, read: string, provider: string, coo
   return { html: "", markdown: "", via, credits, finalUrl: url, error: (errors.join("; ") || "NO_READ_ROUTE").slice(0, 200) };
 }
 
+// s1806: one rendered Firecrawl read of a page in its international view (fragment, local storage or query). robots.txt is read first, as for every
+// capture. Firecrawl is the only route: a plain read cannot run the page's own script. A challenge is never accepted.
+type View = { type?: string; cookie?: string; fragment?: string; ls_key?: string; ls_value?: string; marker?: string; render?: boolean; wait_ms?: number };
+async function readRendered(c: any, url: string, provider: string, view: View): Promise<Capture> {
+  const stop = await robotsGate(url);
+  if (stop) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: stop };
+  const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});
+  if (!fc?.secret) return { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: "NO_KEY" };
+  const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+  const wait = Math.max(0, Math.min(Number(view.wait_ms) || 0, 30000));  // fixed: Firecrawl allows at most 30 s of wait (fire guard); the value is the setting ondemand.view_wait_ms
+  const body: Record<string, unknown> = { url: viewUrl(url, view.type === "fragment" ? view.fragment : null), formats: ["rawHtml", "markdown"], onlyMainContent: false,
+    location: { country: "AU", languages: ["en-AU"] } };
+  if (view.type === "local_storage" && view.ls_key && typeof view.ls_value === "string") {
+    body.actions = [{ type: "executeJavascript", script: localStorageScript(view.ls_key, view.ls_value) }, { type: "wait", milliseconds: wait || 1000 }];  // fixed: a reload needs a moment
+  } else if (wait) body.waitFor = wait;
+  const r: any = await fcx.scrape(body, { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
+  const credits = Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
+  const html = String(r?.html || "");
+  const mark = html ? challengeMarker(html) : null;
+  const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
+  if (why) return { html: "", markdown: "", via: "firecrawl", credits, finalUrl: url, error: why };
+  return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: viewUrl(String(r?.finalUrl || url)) };
+}
+
 // s1802: the format profiles as every lane reads them (Toolsets & limits › Firecrawl › Format profiles); a set that does not pass the check is not used
 async function fcProfilesFrom(c: any): Promise<FcProfiles | null> {
   const { data: ws } = await c.rpc("svc_worker_settings_v1", {});
@@ -221,8 +251,15 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
   const crawl = String(b.crawl_id), provider = String(b.provider_id), url = String(b.url), read = String(b.read || "direct_first");
   const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
   // s1678: the cookie the platform checked (name=value pairs); a malformed one is refused before anything is read
-  const cookie = typeof b.cookie === "string" ? b.cookie : "";
-  if (cookie && !/^[A-Za-z0-9_]+=[^;\s]*(; [A-Za-z0-9_]+=[^;\s]*)*$/.test(cookie)) {
+  // s1806: the capture's international view, kept on the capture by security.ondemand_page_capture_view_v1 (none for a document or small-provider read)
+  let view: View | null = null;
+  if (read !== "original_file" && !b.provider_small && b.action !== "mapping_document") {
+    const { data: vw } = await c.rpc("svc_ondemand_crawl_view_v1", { p_crawl: crawl });
+    view = vw && typeof vw === "object" && !Array.isArray(vw) ? vw as View : null;
+  }
+  // s1806: a cookie view supplies the cookie; a cookie name may carry RFC 6265 token characters ("-")
+  const cookie = view?.type === "cookie" && typeof view.cookie === "string" ? view.cookie : typeof b.cookie === "string" ? b.cookie : "";
+  if (cookie && !cookieOk(cookie)) {
     await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
   }
   let cap: Capture;
@@ -236,7 +273,11 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     } catch (error) {
       cap = { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: (error instanceof Error ? error.message : "READ_FAILED").slice(0, 150) };
     }
+  } else if (view?.render) {  // s1806: a rendered international view
+    try { cap = await readRendered(c, url, provider, view) } catch { cap = { html: "", markdown: "", via: "firecrawl", credits: 0, finalUrl: url, error: "READ_FAILED" } }
   } else try { cap = await readPage(c, url, read, provider, cookie, hosts) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  // s1806: a page that does not show its international view is never stored as one
+  if (view && !cap.error && !viewShown(cap.html, view.marker)) cap = { ...cap, html: "", markdown: "", error: "INTERNATIONAL_VIEW_NOT_SHOWN" };
   const job = `page:${crawl}:${cap.via}`;
   // nothing read and nothing charged: the start fails and settles at 0
   if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }

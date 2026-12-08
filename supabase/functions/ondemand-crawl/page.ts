@@ -30,3 +30,25 @@ export function challengeMarker(html: string): string | null {
   if (m && visibleText(h).length < CHALLENGE_TEXT_MIN) return "marker:" + m[0].toLowerCase();
   return null;
 }
+// s1806 (COORD-20261208-426 item 10): the international view of a course page (security.page_view_capture_v1). No imports, so the contract spec runs them.
+// A Cookie header of name=value pairs; a name is RFC 6265 token characters (UTS: student-type=international), a value has no ; , " \ or space
+const COOKIE_PAIR = "[!#$%&'*+.^_`|~0-9A-Za-z-]+=[^;\\s,\"\\\\]*";
+const COOKIE_RE = new RegExp(`^${COOKIE_PAIR}(; ${COOKIE_PAIR})*$`);
+export function cookieOk(cookie: string) {
+  return typeof cookie === "string" && cookie.length > 0 && cookie.length <= 500 && COOKIE_RE.test(cookie);  // fixed: one header of at most 500 characters
+}
+// The address Firecrawl renders: the stored address plus the view's client-side route (La Trobe "#/overview?studentType=int")
+export function viewUrl(url: string, fragment?: string | null) {
+  const base = String(url).split("#")[0];
+  return fragment ? `${base}#${fragment}` : base;
+}
+// The only script ever sent: it sets one local storage item from the checked key and value and reloads the page (Sydney's personalisation).
+// Both are written with JSON.stringify, so neither can end the string or add code.
+export function localStorageScript(key: string, value: string) {
+  return `localStorage.setItem(${JSON.stringify(String(key))}, ${JSON.stringify(String(value))}); location.reload();`;
+}
+// The view is shown when the page's visible text carries the declared marker (case ignored); a view with no marker is taken as shown
+export function viewShown(html: string, marker?: string | null) {
+  if (!marker) return true;
+  return visibleText(html).toLowerCase().includes(String(marker).toLowerCase());
+}
