@@ -1,5 +1,5 @@
 // Guards: CF-247 s1840 (COORD-20261208-459): the qualification sample check reads the fees reader rules of the mapping version under test (provider row, that version's rules block, global row), the same rules and precedence admission applies once the version is active, by guarded edits.
-// CF-247 s1840. supabase/migrations/20261213290600_cf247_s1840_sample_rule_reads_version_under_test.sql
+// CF-247 s1840. supabase/migrations/20261213290700_cf247_s1840_sample_rule_reads_version_under_test.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
