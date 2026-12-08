@@ -1,9 +1,9 @@
 // Guards: CF-247 s1830 (COORD-20261208-463; COORD-20261208-441): a version whose sample reads differently on the confirmed build is re-qualified at once with the same row rule (sample_only) on the one job that read every sampled item there, once per version and job, logged; nothing is switched on by it; guarded edit.
-// CF-247 s1830. supabase/migrations/20261213290700_cf247_s1830_carry_forward_auto_requalify.sql
+// CF-247 s1830. supabase/migrations/20261213290900_cf247_s1830_carry_forward_auto_requalify.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213290700_cf247_s1830_carry_forward_auto_requalify.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213290900_cf247_s1830_carry_forward_auto_requalify.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('guarded edit and housekeeping; nothing dropped or deleted', () => {
