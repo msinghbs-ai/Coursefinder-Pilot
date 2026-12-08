@@ -1,9 +1,9 @@
 // Guards: CF-247 s1851 (FBC-20261208-051 item 4): every governed tool that changes catalogue fee or link rows (fee re-verify, fee year relabel and its reverse, short-course correction, official link admission) republishes the courses it changed in the same call, by guarded edits.
-// CF-247 s1851. supabase/migrations/20261213292600_cf247_s1851_governed_tools_republish.sql
+// CF-247 s1851. supabase/migrations/20261213292800_cf247_s1851_governed_tools_republish.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213292600_cf247_s1851_governed_tools_republish.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213292800_cf247_s1851_governed_tools_republish.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('guarded edits of five tools; nothing dropped or deleted', () => {
