@@ -4,7 +4,9 @@ import { groupNotes, EMPTY_NOTES } from './courseNotesFormat.js'
 
 // CF-247 s1791: counsellor caution notes for the courses on screen, read from public.portal_course_notes_v1 (read only).
 // The read carries course ids only: never a student's details, and the notes never go into a search request (P1 to P3).
-// Each course is read once per page load and kept. Until the read is live (S1-Build), nothing is shown and nothing breaks.
+// s1845 (FBC-20261208-045): the notes are read again each time the courses on screen change (a new search, a page, opening details), so a note
+// the validator has closed since goes away without a reload; the notes already held stay shown until the new reply. Until the read is live, nothing
+// is shown and nothing breaks.
 const FN = 'portal_course_notes_v1'
 const kept = new Map()      // course_id -> { fee, intake, link }
 let argName = 'course_ids'  // the plan's argument name; p_course_ids is tried once if the read is not found under it
@@ -38,13 +40,12 @@ export function useCourseNotes(ids) {
   const [, bump] = useState(0)
   useEffect(() => {
     if (off) return undefined
-    const need = list.filter(id => !kept.has(id))
+    const need = list
     if (need.length === 0) return undefined
     let live = true
-    for (const id of need) kept.set(id, EMPTY_NOTES)
     readNotes(need)
       .then(reply => { const g = groupNotes(reply); for (const id of need) kept.set(id, g[id] || EMPTY_NOTES) })
-      .catch(() => { for (const id of need) kept.delete(id) })  // a failed read shows no notes and is tried again on the next page
+      .catch(() => {})  // a failed read keeps the notes already held and is tried again when the courses on screen change
       .finally(() => { if (live) bump(n => n + 1) })
     return () => { live = false }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps

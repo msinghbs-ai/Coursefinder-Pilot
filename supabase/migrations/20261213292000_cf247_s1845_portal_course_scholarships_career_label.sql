@@ -9,10 +9,11 @@
 -- (2) D-FB-CAREER (13 items): career outcomes stay university-level; when the course's own cohort (UG, PGC, PGR) has no employment or salary rows at
 --     the provider, the all-graduates (ALL) rows are shown, else the provider's other cohort, so the section is not empty when the university
 --     publishes results. Each row already carries its cohort; the Portal labels it "University-wide (all graduates)" with the source and years.
--- Guards: portal.course_detail_v1 is md5-checked first and its one edit must be found exactly once. G1: no job. G2: the list size is a setting;
+-- Guards: portal.course_detail_v1 and catalogue.portal_course_search_v2 are md5-checked first and each edit must be found exactly once. G1: no job. G2: the list size is a setting;
 -- the Melbourne calendar day, the rank floor and the status words are marked fixed. G3: no consumer object (the website and Zoho reads are not
 -- touched; the Portal reads its own server reads). No spend. No reader or container build. Nothing is dropped or deleted.
--- Replaces: portal.course_detail_v1 as live (prosrc md5 d32a9484be026516b978e291601aba73): the career-outcome cohort choice
+-- Replaces: portal.course_detail_v1 as live (prosrc md5 d32a9484be026516b978e291601aba73): the career-outcome cohort choice; the programme match in
+--   catalogue.portal_course_search_v2 as left by 20261213240000 (s1800, body md5 28ed6e404349a1b1bdd211f6d8c91e55)
 -- Retires: nothing
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
 
@@ -98,6 +99,38 @@ begin
     raise exception 's1845: the career-outcome cohort clause is not found exactly once';
   end if;
   execute replace(v_def, v_old, v_new);
+end $do$;
+
+
+-- (3) FBC-20261208-046 (Wave 3 search): "Master of Science (Biotechnology) Swinburne" found nothing although Swinburne's "Master of Science in
+--     Biotechnology" exists: a programme phrase had to stand word for word in the title, so a joining word between its words ("in", "of") made it
+--     miss. The programme is now compared with the joining words in, of, and, the, for and with left out on both sides (portal.prog_words_v1),
+--     where the phrase is recognised and where each course is checked.
+create or replace function portal.prog_words_v1(p text)
+returns text language sql immutable parallel safe as $f$
+  -- no fixed search_path so it is inlined into the per-course matching (as security.portal_fold_v1); every function is named in its schema
+  -- s1845: the folded words padded with spaces, with the joining words left out; a text of joining words only keeps them
+  select ' ' || coalesce(nullif(pg_catalog.btrim(pg_catalog.regexp_replace(pg_catalog.regexp_replace(security.portal_fold_v1(p),
+           '\m(in|of|and|the|for|with)\M', ' ', 'g'), '\s+', ' ', 'g')), ''), security.portal_fold_v1(p)) || ' '  -- fixed: joining words (grammar)
+$f$;
+comment on function portal.prog_words_v1(text) is 'CF-247 s1845: a title or programme phrase folded (security.portal_fold_v1) and padded, with the joining words in, of, and, the, for and with left out.';
+
+do $do$
+declare
+  v_def text := pg_get_functiondef('catalogue.portal_course_search_v2(jsonb)'::regprocedure);
+  v_a text := $o$and (' ' || security.portal_fold_v1(d.course_title) || ' ') like '% ' || v_w || ' %') then$o$;
+  v_b text := $o$(' ' || security.portal_fold_v1(coalesce(nullif(c.display_title, ''), c.canonical_title)) || ' ') like '% ' || v_prog || ' %',$o$;
+begin
+  if (select md5(prosrc) from pg_proc where oid = 'catalogue.portal_course_search_v2(jsonb)'::regprocedure) <> '28ed6e404349a1b1bdd211f6d8c91e55' then
+    raise exception 's1845: catalogue.portal_course_search_v2 is not the expected live body (s1800)';
+  end if;
+  if (length(v_def) - length(replace(v_def, v_a, ''))) / length(v_a) <> 1 or (length(v_def) - length(replace(v_def, v_b, ''))) / length(v_b) <> 1 then
+    raise exception 's1845: a programme edit is not found exactly once';
+  end if;
+  execute replace(replace(v_def, v_a, $n$and portal.prog_words_v1(d.course_title) like '%' || portal.prog_words_v1(v_w) || '%') then  /* s1845: joining words aside */$n$), v_b, $n$portal.prog_words_v1(coalesce(nullif(c.display_title, ''), c.canonical_title)) like '%' || portal.prog_words_v1(v_prog) || '%',  /* s1845 (FBC-20261208-046): "Science Biotechnology" meets "Science in Biotechnology" */$n$);
+  if (select md5(prosrc) from pg_proc where oid = 'catalogue.portal_course_search_v2(jsonb)'::regprocedure) <> '2a9799d347a2007c5a004040d0f959c5' then
+    raise exception 's1845: catalogue.portal_course_search_v2 is not the body built';
+  end if;
 end $do$;
 
 -- read back

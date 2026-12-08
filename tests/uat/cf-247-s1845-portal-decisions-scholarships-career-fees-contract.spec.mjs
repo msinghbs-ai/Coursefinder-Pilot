@@ -1,4 +1,4 @@
-// Guards: CF-247 s1845 (COORD-20261208-464; Platform Admin decisions 8 Dec 2026 14:30: D-FB-SCHOL, D-FB-CAREER, D-FB-1, D-FB-TZ; Wave 3 item 5 FB-10E.C12-01): Course details lists "Scholarships at this university" from its own server read, career outcomes are labelled "University-wide" with cohort, source and years, a proposal's tuition names the fee year, the default time zone reads as the branch default, and fees keep their cents.
+// Guards: CF-247 s1845 (COORD-20261208-464; Platform Admin decisions 8 Dec 2026 14:30: D-FB-SCHOL, D-FB-CAREER, D-FB-1, D-FB-TZ; Wave 3 item 5 FB-10E.C12-01; FBC-20261208-045 and -046): Course details lists "Scholarships at this university" from its own server read, career outcomes are labelled "University-wide" with cohort, source and years, a proposal's tuition names the fee year, the default time zone reads as the branch default, and fees keep their cents, a programme matches with joining words between its words, and counsellor notes are read again when the courses on screen change.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { money } from '../../portal/src/lib/format.js'
@@ -65,4 +65,21 @@ test('the migration: a new read beside the others, a G2 setting, a guarded caree
   expect(m).toMatch(/limit 1\)\),\s+\/\* s1845 \(D-FB-CAREER\)/)  // a block comment: a line comment would swallow the closing brackets that follow
   expect(m).not.toMatch(/website_v[23]_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
   expect(m).not.toMatch(/\b(drop|delete from|truncate)\b/i)
+})
+
+test('FBC-046: a programme meets a title with joining words between its words, where it is recognised and where each course is checked', () => {
+  const m = fs.readFileSync(MIG, 'utf8')
+  expect(m).toContain('create or replace function portal.prog_words_v1(p text)')
+  expect(m).toMatch(/'\\m\(in\|of\|and\|the\|for\|with\)\\M'/)
+  expect(m).toContain("<> '28ed6e404349a1b1bdd211f6d8c91e55' then")
+  expect(m).toContain("<> '2a9799d347a2007c5a004040d0f959c5' then")
+  expect(m).toContain("like '%' || portal.prog_words_v1(v_prog) || '%',")
+  expect(m).toContain("like '%' || portal.prog_words_v1(v_w) || '%') then")
+})
+
+test('FBC-045: counsellor notes are read again when the courses on screen change; held notes stay until the reply', () => {
+  const n = strip('portal/src/lib/courseNotes.js')
+  expect(n).not.toContain('!kept.has(id)')
+  expect(n).toContain('const need = list')
+  expect(n).not.toMatch(/kept\.delete\(/)
 })
