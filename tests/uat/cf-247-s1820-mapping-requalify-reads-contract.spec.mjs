@@ -14,7 +14,7 @@ test('housekeeping: table with purpose, settings, catalogued rollup target, regi
   expect(body).toContain("comment on table pipeline.mapping_requalify_reads is '")
   expect(body).toContain("values('mapping-requalify-reads',null,'select security.mapping_requalify_reads_v1()'")
   expect(body).toContain("values('mapping-requalify-reads','Platform upkeep',26,")
-  for (const k of ['batch.mapping_requalify_reads', 'mapping.requalify_resubmit_hours']) expect(body).toContain(`('pipeline','${k}',`)
+  for (const k of ['batch.mapping_requalify_reads', 'mapping.requalify_resubmit_hours', 'mapping.requalify_run_seconds']) expect(body).toContain(`('pipeline','${k}',`)
 })
 
 test('only the confirmed build; only missing items; the version\'s own mapping and fee year; not again inside the window', () => {
@@ -24,4 +24,8 @@ test('only the confirmed build; only missing items; the version\'s own mapping a
   expect(body).toContain("jsonb_build_object('by_provider', jsonb_build_object(c.provider_id::text, c.mapping)), v_year,")
   expect(body).toContain("select m.fee_year into v_year from pipeline.reader_job_manifests m where m.job_id = (c.r->>'job')::uuid;")
   expect(body).toContain("values ('mapping', 'qualification_requalify_reads', 'build ' || v_build,")
+})
+
+test('a run stops submitting after the time setting; the rest go in the next run', () => {
+  expect(body).toContain("if clock_timestamp() - v_t0 > make_interval(secs => v_secs::double precision) then v_more := true; exit; end if;")
 })

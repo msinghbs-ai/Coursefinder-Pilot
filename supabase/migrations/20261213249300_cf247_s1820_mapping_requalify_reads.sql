@@ -30,10 +30,13 @@ create index if not exists mapping_requalify_reads_version on pipeline.mapping_r
 insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,sort,section,used_by,reason) values
 ('pipeline','batch.mapping_requalify_reads','Mapping re-qualification reads: versions a run',
   'How many qualified or active mapping versions get their missing sampled items read on the confirmed reader build a run.',
-  'number','20',1,200,'versions',3681,'D74','security.mapping_requalify_reads_v1 (rollup target mapping-requalify-reads)','s1820 COORD-20261208-441'),
+  'number','5',1,200,'versions',3681,'D74','security.mapping_requalify_reads_v1 (rollup target mapping-requalify-reads)','s1820 COORD-20261208-441'),
 ('pipeline','mapping.requalify_resubmit_hours','Mapping re-qualification reads: hours before a version is read again',
   'A version whose sampled items were sent to the reader for the confirmed build is not sent again for this many hours.',
-  'number','24',1,168,'hours',3682,'D74','security.mapping_requalify_reads_v1','s1820 COORD-20261208-441')
+  'number','24',1,168,'hours',3682,'D74','security.mapping_requalify_reads_v1','s1820 COORD-20261208-441'),
+('pipeline','mapping.requalify_run_seconds','Mapping re-qualification reads: seconds a run may submit for',
+  'A run stops sending further versions once it has run this long; the rest go in the next run (each reader submission takes about a second).',
+  'number','40',5,240,'seconds',3683,'D74','security.mapping_requalify_reads_v1','s1820 COORD-20261208-441')
 on conflict do nothing;
 
 create or replace function security.mapping_requalify_reads_v1(p_limit integer default null)
@@ -45,8 +48,10 @@ as $function$
 declare
   v_build text := (select s.value #>> '{}' from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'cycle.intended_reader_build');
   v_conf record;
-  v_limit integer := greatest(1, coalesce(p_limit, security.pipeline_num_v1('batch.mapping_requalify_reads', 20)::integer));
+  v_limit integer := greatest(1, coalesce(p_limit, security.pipeline_num_v1('batch.mapping_requalify_reads', 5)::integer));
   v_hours numeric := security.pipeline_num_v1('mapping.requalify_resubmit_hours', 24);
+  v_secs numeric := security.pipeline_num_v1('mapping.requalify_run_seconds', 40);
+  v_t0 timestamptz := clock_timestamp(); v_t1 timestamptz; v_more boolean := false;
   c record; g record; v_year integer; r jsonb;
   v_out jsonb := '[]'::jsonb; v_jobs integer := 0; v_items integer := 0;
 begin
@@ -71,6 +76,7 @@ begin
      order by (v.state = 'active') desc, v.provider_id, v.version desc
      limit v_limit
   loop
+    if clock_timestamp() - v_t0 > make_interval(secs => v_secs::double precision) then v_more := true; exit; end if;
     if c.r is null or not pg_input_is_valid(c.r->>'job', 'uuid') or coalesce((c.r->>'passed')::boolean, false) is not true then continue; end if;
     select m.fee_year into v_year from pipeline.reader_job_manifests m where m.job_id = (c.r->>'job')::uuid;
     -- the qualifying job's items with no result on the confirmed build from a job on this university and version (as s1819 compares)
@@ -90,13 +96,15 @@ begin
        group by q0.route
     loop
       begin
+        v_t1 := clock_timestamp();
         r := public.svc_ondemand_submit_v1(c.provider_id, g.route, g.ids, null,
                jsonb_build_object('by_provider', jsonb_build_object(c.provider_id::text, c.mapping)), v_year,
                format('s1820 item 7: read sampled items of mapping v%s on confirmed build %s for carry-forward', c.version, v_build));
         insert into pipeline.mapping_requalify_reads(provider_id, version, build, from_job, route, items, submitted)
         values (c.provider_id, c.version, v_build, (c.r->>'job')::uuid, g.route, cardinality(g.ids), r);
         v_jobs := v_jobs + coalesce(jsonb_array_length(r->'jobs'), 0); v_items := v_items + cardinality(g.ids);
-        v_out := v_out || jsonb_build_array(jsonb_build_object('provider_id', c.provider_id, 'version', c.version, 'route', g.route, 'items', cardinality(g.ids), 'jobs', r->'jobs'));
+        v_out := v_out || jsonb_build_array(jsonb_build_object('provider_id', c.provider_id, 'version', c.version, 'route', g.route, 'items', cardinality(g.ids), 'jobs', r->'jobs',
+                                                     'ms', (extract(epoch from clock_timestamp() - v_t1) * 1000)::integer));
       exception when others then
         v_out := v_out || jsonb_build_array(jsonb_build_object('provider_id', c.provider_id, 'version', c.version, 'route', g.route, 'refused', left(sqlerrm, 300)));
       end;
@@ -108,7 +116,7 @@ begin
             jsonb_build_object('decision', 'COORD-20261208-441: sampled items read on the confirmed build for carry-forward', 'build', v_build, 'confirmation', v_conf.id,
                                'items', v_items, 'jobs', v_jobs, 'submissions', v_out), null);
   end if;
-  return jsonb_build_object('build', v_build, 'items', v_items, 'jobs', v_jobs, 'submissions', v_out);
+  return jsonb_build_object('build', v_build, 'items', v_items, 'jobs', v_jobs, 'stopped_for_time', v_more, 'submissions', v_out);
 end $function$;
 comment on function security.mapping_requalify_reads_v1(integer) is
   'CF-247 s1820 (COORD-20261208-441): submits reads of a qualified mapping version''s sampled items that have no result on the confirmed reader build (its own mapping and fee year), so s1819 can carry the qualification or report a change.';
@@ -129,5 +137,6 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
   ('function', 'security.mapping_requalify_reads_v1', 'L4 admit', 'Admission', 'Submits the sampled items a qualified mapping lacks on the confirmed build', 'active', '{}'::text[], 's1820', 'COORD-20261208-441'),
   ('job', 'mapping-requalify-reads', 'L4 admit', 'Admission', 'Rollup target: requalification reads, hourly', 'active', '{}'::text[], 's1820', 'COORD-20261208-441'),
   ('setting', 'batch.mapping_requalify_reads', 'L4 admit', 'Admission', 'Versions a requalification-reads run', 'active', '{}'::text[], 's1820', 'COORD-20261208-441'),
-  ('setting', 'mapping.requalify_resubmit_hours', 'L4 admit', 'Admission', 'Hours before a version is read again', 'active', '{}'::text[], 's1820', 'COORD-20261208-441')
+  ('setting', 'mapping.requalify_resubmit_hours', 'L4 admit', 'Admission', 'Hours before a version is read again', 'active', '{}'::text[], 's1820', 'COORD-20261208-441'),
+  ('setting', 'mapping.requalify_run_seconds', 'L4 admit', 'Admission', 'Seconds a requalification-reads run may submit for', 'active', '{}'::text[], 's1820', 'COORD-20261208-441')
 on conflict do nothing;
