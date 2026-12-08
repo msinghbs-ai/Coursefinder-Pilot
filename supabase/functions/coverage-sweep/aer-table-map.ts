@@ -21,6 +21,9 @@
 //                   (levels[].qualification_code): its cells are that qualification's minimum for the row's country (applicable_countries) or, on a row
 //                   that names no country, for every country. With international_in_country, a line under a country (panel, section or row) whose own
 //                   words name an international qualification (IB inside the India section) is that qualification's row for that country.
+//   s1836 (COORD-20261208-450 item 6; S1-English-Entry review): two opt-in mapping keys, off unless a mapping sets them. split_labelled_sentences: a
+//                   cell is also split where a sentence ends and the next opens "Label:", each part printing its own minimum (CDU). skip_text_contains:
+//                   a label, cell, piece or panel line holding one of the phrases is dropped as label_not_qualification, never a row (CSU link labels).
 import type { EntryCountryRef, EntryQualification } from "./entry.ts";
 import { entryQualificationCode } from "./entry.ts";
 import { htmlTableGrid } from "./entry-html-table.ts";
@@ -42,6 +45,10 @@ export type AerTableMapping = {
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
   value_scale?: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank" | "none";
   audience?: "international" | "domestic" | "all";
+  split_labelled_sentences?: boolean;                                   // s1836: label_by_level also splits a cell where a sentence ends and the next opens "Label:",
+                                                                         // only when each part prints its own minimum (CDU "...75% ... subjects. Other State Boards: Minimum 65% ...")
+  skip_text_contains?: string[];                                         // s1836: a row label, cell, piece or panel line holding any of these words is not a qualification
+                                                                         // (CSU "View comprehensive entry requirements table"); dropped as label_not_qualification
 };
 export type AerTableMapRead = { reader: string; answer: { rows: any[] }; text: string; dropped: { reason: string; country: string; quote: string }[];
   table: number | null; reason: string | null; stats: Record<string, number> };
@@ -50,11 +57,24 @@ const SKIP = /^(?:-|–|—|n\/?a|na|not applicable|not available|unavailable|no
 const CONTACT = /\b(please )?contact\b|\benquire\b|\bassessed (?:on an )?individual(?:ly)?\b|\bcase[- ]by[- ]case\b/i;
 const clean = (s: unknown) => String(s ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
 const low = (s: unknown) => String(s ?? "").toLowerCase();
+const skipText = (m: AerTableMapping, s: unknown) => (m.skip_text_contains || []).some((w) => low(s).includes(low(w).trim()));  // s1836
 // s1779 (COORD-20261207-411, charter item 1): one printed cell that lists several qualifications, each with its own minimum ("CBSE/CISCE: Minimum 60% ... OR,
 // Higher Secondary Certificate/State Boards: Minimum 65% ... OR, Punjab/Haryana: 75%"), is read as one row per qualification. A cell is split only on an
 // upper-case OR (or "or" opening a new sentence) and only when at least two pieces print a minimum; otherwise it stays one row as printed.
-export function aerCellPieces(cell: string): string[] {
-  const parts = String(cell || "").split(/\s+OR,?\s+|(?<=[.;])\s+or\s+(?=[A-Z])/).map((x) => x.trim().replace(/^[,;:]\s*/, "")).filter(Boolean);
+// s1836 (COORD-20261208-450 item 6, CDU India and Nepal): with split_labelled_sentences on, a piece is also split where a sentence ends and the next one opens
+// with a label and a colon. A part with no minimum of its own stays with the part before it; the split is kept only when the first part and at least one
+// more print a minimum. Each part is the page's own words, in order (joined with single spaces they give the piece back).
+const LABELLED_SENTENCE = /(?<=[.;])\s+(?=[A-Z][^.:;|]{1,80}:\s)/;
+function labelledSentences(p: string): string[] {
+  const segs = p.split(LABELLED_SENTENCE).map((x) => x.trim()).filter(Boolean);
+  if (segs.length < 2) return [p];
+  const out: string[] = [];
+  for (const g of segs) { if (out.length && !entryCellMinimum(g)) out[out.length - 1] += " " + g; else out.push(g) }
+  return out.length > 1 && entryCellMinimum(out[0]) ? out : [p];
+}
+export function aerCellPieces(cell: string, labelled = false): string[] {
+  const parts0 = String(cell || "").split(/\s+OR,?\s+|(?<=[.;])\s+or\s+(?=[A-Z])/).map((x) => x.trim().replace(/^[,;:]\s*/, "")).filter(Boolean);
+  const parts = labelled ? parts0.flatMap(labelledSentences) : parts0;
   if (parts.length < 2 || parts.filter((x) => entryCellMinimum(x)).length < 2) return [String(cell || "")];
   return parts;
 }
@@ -77,6 +97,9 @@ export function aerTableMappingProblem(m: unknown): string | null {
   // s1803: a qualification column names a qualification code (ref.aer_qualifications); the country rule is a yes or no
   if (Array.isArray(x.levels) && x.levels.some((l) => l && l.qualification_code != null && !/^[A-Z][A-Z0-9_]{1,19}$/.test(String(l.qualification_code)))) return "a qualification_code is a qualification code (IB_DP, GCE_A)";
   if (x.international_in_country != null && typeof x.international_in_country !== "boolean") return "international_in_country is true or false";
+  if (x.split_labelled_sentences != null && typeof x.split_labelled_sentences !== "boolean") return "split_labelled_sentences is true or false";  // s1836
+  if (x.skip_text_contains != null && !(Array.isArray(x.skip_text_contains) && x.skip_text_contains.length <= 20
+      && x.skip_text_contains.every((w) => typeof w === "string" && w.trim().length >= 4 && w.length <= 120))) return "skip_text_contains is a list of up to 20 phrases (4 to 120 characters)";  // fixed: mapping shape bounds
   if (x.shape === "label_by_level") {
     if (!Array.isArray(x.levels) || !x.levels.length) return "label_by_level needs levels";
     if (x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "every level needs header_contains and study_level";
@@ -173,7 +196,8 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
       for (const l of m.levels!) {
         const c = named.slice(m.country!.from === "column" ? 1 : 0).find((n) => has(n.h, l.header_contains)); if (!c) continue;
         const q0 = prefix + c.cell + " |", q = proven.has(q0) ? q0 : line;  // the cell's proven form line, else the whole proven row
-        const pieces = aerCellPieces(c.v);
+        if (skipText(m, c.v)) { out.dropped.push({ reason: "label_not_qualification", country: label, quote: q.slice(0, 300) }); continue }  // s1836
+        const pieces = aerCellPieces(c.v, m.split_labelled_sentences === true);
         if (pieces.length > 1) {  // s1779: one row per qualification of a proven cell; each piece's line is the proven cell's own words
           for (const piece of pieces) { const pq = prefix + `${c.h}: ${piece}` + " |"; proven.add(pq);
             if (entryCellMinimum(piece)) push(label, l.study_level, c.h, piece, "", piece, pq, "", l.qualification_code || null); else out.dropped.push({ reason: "no_minimum_published", country: label, quote: pq.slice(0, 300) }) }
@@ -229,6 +253,7 @@ function headingPanelsRead(html: string, m: AerTableMapping, idx: Map<string, st
       if (!label || !lab || lab.kind === "unknown") continue;
       const cell = b.text;
       if (SKIP.test(cell)) continue;
+      if (skipText(m, cell)) { out.dropped.push({ reason: "label_not_qualification", country: label, quote: cell.slice(0, 300) }); continue }  // s1836
       lines++;
       const line = add(cell);
       if (CONTACT.test(cell)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
@@ -314,14 +339,16 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
     for (let r = hr + 1; r < t.grid.length; r++) {
       const row = t.grid[r], label = clean(row[lc]);
       if (!label || row.every((c, j) => j === lc || !clean(c))) continue;
+      if (skipText(m, label)) { out.dropped.push({ reason: "label_not_qualification", country: label, quote: label.slice(0, 300) }); continue }  // s1836
       const lab = entryCellLabel(label, idx, quals);
       if (lab.kind === "unknown") { out.dropped.push({ reason: "unknown_country", country: label, quote: label }); out.stats.unknown_label = (out.stats.unknown_label || 0) + 1; continue }
       for (const c of cols) {
         const cell = clean(row[c.col]), colHead = clean(head[c.col]);
         if (!cell || SKIP.test(cell)) { out.stats.empty = (out.stats.empty || 0) + 1; continue }
-        const pieces = aerCellPieces(cell);
+        const pieces = aerCellPieces(cell, m.split_labelled_sentences === true);
         for (const piece of pieces) {
         const line = add(`${labelHead}: ${label} | ${colHead}: ${piece}`);
+        if (skipText(m, piece)) { out.dropped.push({ reason: "label_not_qualification", country: label, quote: line.slice(0, 300) }); continue }  // s1836
         if (CONTACT.test(piece)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
         const min = entryCellMinimum(piece);
         if (pieces.length > 1 && !min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
