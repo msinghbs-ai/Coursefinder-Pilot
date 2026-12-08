@@ -1,9 +1,9 @@
 // Guards: CF-247 s1816 (COORD-20261208-435 items 1 and 2, TESTSET-LINKS; s1801 reader rules; D41 English only): CRICOS forms are a reader rule (six digits and a letter, or seven digits) used by every database CRICOS test; a bare first path segment such as /he/ is a language only by the reader rule all.language_path_segments (by default only when the site shows /en/ segments); region segments and language query parameters still refuse.
-// CF-247 s1816. supabase/migrations/20261213247500_cf247_s1816_links_cricos7_language_segment.sql
+// CF-247 s1816. supabase/migrations/20261213248100_cf247_s1816_links_cricos7_language_segment.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213247500_cf247_s1816_links_cricos7_language_segment.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213248100_cf247_s1816_links_cricos7_language_segment.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: guarded edits, nothing dropped or deleted, register rows', () => {
