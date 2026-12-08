@@ -44,9 +44,16 @@ export function entryLine(r) {
 }
 // What applies to a student: lines that name no country apply to everyone; a line that names a country applies to that country only.
 export const entryForMarket = (rows, market) => (rows || []).filter(r => !r.country_code || (market && r.country_code === market))
+// s1862: a score is printed with the decimals its test's score scale names (ref.english_tests.score_scale.decimals, sent as score_decimals);
+// a test with none keeps the number as stored. No test name is written here.
+export const scoreText = (v, decimals) => {
+  const n = Number(v)
+  return Number.isFinite(n) && Number.isInteger(decimals) && decimals >= 0 ? n.toFixed(decimals) : String(Number.isFinite(n) ? n : v)
+}
 export function englishLine(e) {
-  const overall = e.overall_score !== null && e.overall_score !== undefined ? `${Number(e.overall_score)} overall` : e.score_grade || ''
-  const comps = e.component_scores && typeof e.component_scores === 'object' ? Object.entries(e.component_scores).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${sentence(k)} ${v}`) : []
+  const d = e.score_decimals
+  const overall = e.overall_score !== null && e.overall_score !== undefined ? `${scoreText(e.overall_score, d)} overall` : e.score_grade || ''
+  const comps = e.component_scores && typeof e.component_scores === 'object' ? Object.entries(e.component_scores).filter(([, v]) => v !== null && v !== '').map(([k, v]) => `${sentence(k)} ${scoreText(v, d)}`) : []
   return { test: e.test_name || e.test_code || 'English test', overall, parts: comps.join(' · '), source: sourceText(e.source, e.last_checked) }
 }
 // s1855 (FBC-20261208-052): where a row comes from, in plain words with the day it was checked ("University course page, checked 8 Dec 2026"). The
