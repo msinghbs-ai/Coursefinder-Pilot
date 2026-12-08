@@ -1,4 +1,4 @@
--- CF-247 s1857 (S2-Dev-B, 8 Dec 2026; COORD-20261208-482 item 3, UTS and Adelaide calendars): security.calendar_decision_record_v1 (s1824) reads
+-- CF-247 s1858 (S2-Dev-B, 8 Dec 2026; COORD-20261208-482 item 3, UTS and Adelaide calendars): security.calendar_decision_record_v1 (s1824) reads
 --   the start of a period from its quote: the first date after a start word that follows the period label. Adelaide University's official calendar
 --   prints a table whose date comes BEFORE its description ("Semester 1 / Date / Details / Mon 8 Feb / Orientation / Mon 22 Feb / Start of Teaching"),
 --   so no date follows "Start of Teaching" and the recorder fell back to the first date after the label, the orientation day (8 Feb). Its 1,620
@@ -21,7 +21,7 @@ declare
     end if;$a$;
   v_b constant text := $a$        if v_pos[v_k] > v_sw then v_best := v_hits[v_k]; exit; end if;
       end loop;
-      -- s1857: a table that prints the date before its description ("mon 22 feb / start of teaching"): no date follows the start word, so the
+      -- s1858: a table that prints the date before its description ("mon 22 feb / start of teaching"): no date follows the start word, so the
       -- start is the last date between the label and the start word, when only line or table marks separate them
       if v_best is null then
         for v_k in reverse coalesce(array_length(v_pos, 1), 0) .. 1 loop
@@ -37,10 +37,10 @@ declare
   v_def text;
 begin
   if md5((select prosrc from pg_proc where oid = v_sig)) <> '5afd567d8d1e7619586f477ef49e066a' then
-    raise exception 's1857: security.calendar_decision_record_v1 is not the body this change was written for';
+    raise exception 's1858: security.calendar_decision_record_v1 is not the body this change was written for';
   end if;
   v_def := pg_get_functiondef(v_sig);
-  if (length(v_def) - length(replace(v_def, v_a, ''))) / length(v_a) <> 1 then raise exception 's1857: anchor not found exactly once'; end if;
+  if (length(v_def) - length(replace(v_def, v_a, ''))) / length(v_a) <> 1 then raise exception 's1858: anchor not found exactly once'; end if;
   execute replace(v_def, v_a, v_b);
-  if position('s1857: a table that prints the date before' in pg_get_functiondef(v_sig)) = 0 then raise exception 's1857: edit not applied'; end if;
+  if position('s1858: a table that prints the date before' in pg_get_functiondef(v_sig)) = 0 then raise exception 's1858: edit not applied'; end if;
 end $edit$;

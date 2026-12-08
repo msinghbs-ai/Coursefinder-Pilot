@@ -1,9 +1,9 @@
-// Guards: CF-247 s1857 (COORD-20261208-482 item 3): the calendar recorder reads a start printed BEFORE its description ("Mon 22 Feb / Start of Teaching") as the last date between the period label and the start word, only when no date follows the start word and only line or table marks separate them; every other check of the recorder is unchanged.
-// CF-247 s1857. supabase/migrations/20261213293100_cf247_s1857_calendar_date_before_start.sql
+// Guards: CF-247 s1858 (COORD-20261208-482 item 3): the calendar recorder reads a start printed BEFORE its description ("Mon 22 Feb / Start of Teaching") as the last date between the period label and the start word, only when no date follows the start word and only line or table marks separate them; every other check of the recorder is unchanged.
+// CF-247 s1858. supabase/migrations/20261213293100_cf247_s1858_calendar_date_before_start.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213293100_cf247_s1857_calendar_date_before_start.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213293100_cf247_s1858_calendar_date_before_start.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('one guarded edit of the calendar recorder; nothing dropped, deleted or recorded', () => {
@@ -25,7 +25,7 @@ test('the new reading applies only when no date follows the start word, and only
   expect(body).toMatch(/-- fixed: line and table marks/)
   // the existing first reading (a date after the start word) is kept as the anchor, ahead of the new one
   const a = body.indexOf('if v_pos[v_k] > v_sw then v_best := v_hits[v_k]; exit; end if;', body.indexOf('v_b constant'))
-  const b = body.indexOf('s1857: a table that prints the date before')
+  const b = body.indexOf('s1858: a table that prints the date before')
   expect(a).toBeGreaterThan(0)
   expect(b).toBeGreaterThan(a)
 })
