@@ -6,7 +6,7 @@
 // HTML pages are read with page-meta-v1's title, heading, code and link readers (the same code, so both routes agree); a markdown capture (Firecrawl)
 // has its # to ### headings and [text](address) links read here. Options come with the job (settings.page_text, filled from pipeline settings by
 // svc_ondemand_submit_v1): max_chars caps the text returned (its full length is reported), codes replaces the default CRICOS pattern.
-import { prepareText, TEXT_PREP } from "./ondemand.ts";
+import { courseInstanceBlock, JSON_LD_V1, prepareText, TEXT_PREP } from "./ondemand.ts";
 import { DEFAULT_CODES, hostOf, readPageMeta, type CodePattern } from "./page-meta.ts";
 
 export const PAGE_TEXT_V1 = "page-text-v1"
@@ -14,6 +14,7 @@ export type PageTextOptions = { max_chars?: number; codes?: CodePattern[] }
 export type PageText = {
   reader: string
   text_prep: string
+  json_ld: string | null  // s1808: the schema.org course data reader, when the page has course instances (appended after the text)
   format: "html" | "markdown"
   text: string
   text_chars: number
@@ -67,9 +68,12 @@ function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) 
 export function readPageText(raw: string, pageUrl: string | null | undefined, o: PageTextOptions = {}): PageText {
   const page = String(raw || "")
   const pats = Array.isArray(o.codes) && o.codes.length ? o.codes : DEFAULT_CODES
-  const full = prepareText(page.replace(/<!--[\s\S]*?-->/g, " "))  // HTML comments are not page text (a Flinders page left "-->" in it)
+  // s1808 (COORD-20261208-428): the page's schema.org CourseInstance entries (never a domestic-only one) follow the text as a marked section, so a
+  // dated start the page states only in its JSON-LD is on the stored text a proof reads
+  const ld = isMarkdown(page) ? "" : courseInstanceBlock(page)
+  const full = prepareText(page.replace(/<!--[\s\S]*?-->/g, " ")) + ld  // HTML comments are not page text (a Flinders page left "-->" in it)
   const max = Number.isFinite(Number(o.max_chars)) && Number(o.max_chars) > 0 ? Math.floor(Number(o.max_chars)) : full.length
-  const base = { reader: PAGE_TEXT_V1, text_prep: TEXT_PREP, text: full.slice(0, max), text_chars: full.length, text_truncated: full.length > max }
+  const base = { reader: PAGE_TEXT_V1, text_prep: TEXT_PREP, json_ld: ld ? JSON_LD_V1 : null, text: full.slice(0, max), text_chars: full.length, text_truncated: full.length > max }
   if (isMarkdown(page)) {
     const md = readMarkdown(page, pageUrl ?? null, pats)
     return { ...base, format: "markdown", title: md.title, headings: md.headings, links: md.links, links_total: md.total, host: md.host, codes: md.codes, codes_status: md.status }
