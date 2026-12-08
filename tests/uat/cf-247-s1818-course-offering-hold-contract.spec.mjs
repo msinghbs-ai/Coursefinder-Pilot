@@ -1,9 +1,9 @@
 // Guards: CF-247 s1818 (COORD-20261208-436; Platform Admin 8 Dec 2026 10:5x, charter 5(e) answered; G3): a course is held as not currently offered only by the service route, only with no active official link, no bound page and no mention on its university's stored current course list; it is suspended (never deleted), logged with the reverse, capped by a setting, released by the reverse route or automatically when its page is bound again on a reader-rule basis.
-// CF-247 s1818. supabase/migrations/20261213248300_cf247_s1818_course_offering_hold.sql
+// CF-247 s1818. supabase/migrations/20261213249200_cf247_s1818_course_offering_hold.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213248300_cf247_s1818_course_offering_hold.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213249200_cf247_s1818_course_offering_hold.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: new table with comment, setting and reader rule, register rows, nothing dropped or deleted, no consumer object', () => {
