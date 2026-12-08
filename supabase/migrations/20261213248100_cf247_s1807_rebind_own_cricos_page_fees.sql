@@ -17,11 +17,63 @@
 --      - no other course is bound to that page;
 --      - the course has no active fee for that year and type.
 --      A fee whose rebind does not prove identity is left unverified.
--- Replaces: security.course_page_rebind_v1 as live on 8 Dec 2026 (prosrc md5 74aa753714aa5b1c00fe2751288c08b3, or 4be33fd57d02627f1c3655fb71f027d3 after s1816).
+--   3. S2-Adapters-20261208-053: JCU's course-page figure is "2027 estimated annual tuition and student services and amenities fee", so it
+--      includes SSAF and is not the tuition fee. New reader rule fees.bundled_charge_patterns (regex_list; global: tuition followed by and,
+--      plus or including, then the student services and amenities fee or SSAF). A D74 fee quote that matches is held
+--      FEE_BUNDLES_OTHER_CHARGES (security.d74_fee_proofs_v1, guarded edit, live md5 checked). Such a fee is also not re-admitted by step 2.
+--      An empty list switches the check off.
+-- Replaces: security.course_page_rebind_v1 as live on 8 Dec 2026 (prosrc md5 74aa753714aa5b1c00fe2751288c08b3, or 4be33fd57d02627f1c3655fb71f027d3 after s1816);
+--   security.d74_fee_proofs_v1 as live after s1805 (prosrc md5 de3fa23253dd804b9bf52c4238ee5022).
 -- Retires: nothing.
--- G1: no job. G2: no new operational value. G3: no consumer object changed (the fees become active through the existing writer and gate).
--- Nothing dropped or deleted. No spend.
+-- G1: no job. G2: the bundled-charge wording is a reader rule (Settings › Toolsets & limits › Reader rules). G3: no consumer object changed
+-- (the fees become active through the existing writer and gate). Nothing dropped or deleted. No spend.
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
+
+insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
+  ('fees', 'bundled_charge_patterns', 'Fee wording that bundles other charges',
+   'A fee quote that matches one of these (regular expression fragments, case ignored; [[:space:]]+ for a space) is held FEE_BUNDLES_OTHER_CHARGES, because the figure is not the tuition fee alone (for example tuition and the student services and amenities fee). An empty list switches the check off.',
+   'regex_list', null, 0, 'patterns', 'security.d74_fee_proofs_v1', true, 16, 'CF-247 s1807')
+on conflict (field, rule_key) do nothing;
+insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, reason, created_by)
+select 'global', null, 'fees', 'bundled_charge_patterns',
+       '["tuition[[:space:]]+(fees?[[:space:]]+)?(and|plus|\\+|including|includes)[[:space:]]+(the[[:space:]]+)?(student[[:space:]]+services[[:space:]]+and[[:space:]]+amenities|ssaf)"]'::jsonb,
+       's1807 seed (S2-Adapters-20261208-053): a tuition figure that includes the student services and amenities fee is not the tuition fee', null
+ where not exists (select 1 from pipeline.reader_rules r where r.scope = 'global' and r.field = 'fees' and r.rule_key = 'bundled_charge_patterns' and r.state = 'active');
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by)
+select 'reader_rules', k.field || '.' || k.rule_key, k.label, k.help, 'list', r.value, null, null, k.unit, k.sort, 'CF-247 s1807 seed', 'Fees', k.used_by
+  from pipeline.reader_rule_keys k
+  join pipeline.reader_rules r on r.scope = 'global' and r.field = k.field and r.rule_key = k.rule_key and r.state = 'active'
+ where k.field = 'fees' and k.rule_key = 'bundled_charge_patterns'
+on conflict (toolset_key, key) do nothing;
+insert into pipeline.component_register (kind, name, layer, area, purpose, status, introduced_in, note) values
+  ('setting', 'reader_rules.fees.bundled_charge_patterns', 'L4 admit', 'Fees', 'Reader rule: fee wording that bundles other charges with tuition; such a quote is held', 'active', 's1807', 'S2-Adapters-20261208-053')
+on conflict do nothing;
+
+do $p$
+declare
+  d text;
+  b1_old constant text := $o$      security.reader_rule_v1(p_provider, 'fees', 'on_filled', null) #>> '{}' on_filled
+  ), fees as ($o$;
+  b1_new constant text := $o$      security.reader_rule_v1(p_provider, 'fees', 'on_filled', null) #>> '{}' on_filled,
+      security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'fees', 'bundled_charge_patterns', null), 'alternation') bundled_rx  -- s1807
+  ), fees as ($o$;
+  b2_old constant text := $o$        then 'FEE_BASIS_UNPROVED'
+$o$;
+  b2_new constant text := $o$        then 'FEE_BASIS_UNPROVED'
+      when coalesce(f.quote ~* cfg.bundled_rx,false) then 'FEE_BUNDLES_OTHER_CHARGES'  -- s1807 (S2-Adapters-053): not the tuition fee alone
+$o$;
+begin
+  if (select md5(prosrc) from pg_proc where oid = 'security.d74_fee_proofs_v1(uuid,uuid,integer)'::regprocedure) <> 'de3fa23253dd804b9bf52c4238ee5022' then
+    raise exception 's1807 pre-check: d74_fee_proofs_v1 changed';
+  end if;
+  d := pg_get_functiondef('security.d74_fee_proofs_v1(uuid,uuid,integer)'::regprocedure);
+  if (length(d) - length(replace(d, b1_old, ''))) / length(b1_old) <> 1 then raise exception 's1807: proof anchor b1 not found exactly once'; end if;
+  if (length(d) - length(replace(d, b2_old, ''))) / length(b2_old) <> 1 then raise exception 's1807: proof anchor b2 not found exactly once'; end if;
+  execute replace(replace(d, b1_old, b1_new), b2_old, b2_new);
+  if position('FEE_BUNDLES_OTHER_CHARGES' in (select prosrc from pg_proc where oid = 'security.d74_fee_proofs_v1(uuid,uuid,integer)'::regprocedure)) = 0 then
+    raise exception 's1807 post-check: the proof edit is not in the live body';
+  end if;
+end $p$;
 
 do $m$
 declare
@@ -61,6 +113,10 @@ begin
        and not exists (select 1 from pipeline.coverage_course_pages g where g.url = e.source_url and g.course_id <> c.id and g.status = 'bound')
        and not exists (select 1 from catalogue.course_fees a where a.course_id = f.course_id and a.status = 'active' and a.fee_year = f.fee_year
                         and a.audience = f.audience and a.fee_type = f.fee_type)
+       -- s1807 (S2-Adapters-053): a figure that bundles other charges is not re-admitted as tuition
+       and not exists (select 1 from pipeline.d74_row_dispositions dq join pipeline.d74_field_batches bq on bq.id = dq.batch_id and bq.field = 'fees'
+                        where dq.course_id = f.course_id and dq.evidence_id = f.evidence_id
+                          and coalesce(dq.quote ~* security.reader_rule_regex_v1(security.reader_rule_v1(c.provider_id, 'fees', 'bundled_charge_patterns', null), 'alternation'), false))
      order by f.id
   loop
     res := security.course_page_rebind_v1(r.course_id, r.source_url, 'cricos_code_on_page', reason);
