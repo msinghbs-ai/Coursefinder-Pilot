@@ -1,5 +1,5 @@
 // Guards: CF-247 s1856 (S1ENG-20261208-057 E3, COORD-20261208-465): a university's own English document is an English source ("provider_document"): each "title(s) IELTS: ..." line is matched to a course by exact unique title only, proved with the same checks as a course page (bands as printed, year rule, on_filled), and written on request one IELTS row per course with a receipt; a title matching no course or more than one is held.
-// CF-247 s1856. supabase/migrations/20261213292900_cf247_s1856_english_provider_document.sql
+// CF-247 s1856. supabase/migrations/20261213293200_cf247_s1856_english_provider_document.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
