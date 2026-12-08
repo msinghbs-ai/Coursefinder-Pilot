@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213260000_cf247_s1830_calendar_evidence_index.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213280000_cf247_s1830_calendar_evidence_index.sql', 'utf8')
 
 test('a partial index on the provider of calendar evidence, and nothing else', () => {
   expect(M).toContain(`create index if not exists evidence_artifacts_calendar_provider_idx on pipeline.evidence_artifacts ((metadata ->> 'provider_id'))`)

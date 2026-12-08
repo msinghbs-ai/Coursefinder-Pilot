@@ -1,4 +1,4 @@
--- CF-247 s1830 executed cases. Runs only inside a rolled-back rehearsal after 20261213260000.
+-- CF-247 s1830 executed cases. Runs only inside a rolled-back rehearsal after 20261213280000.
 create temp table s1830_t (n int, name text, pass boolean, detail jsonb);
 do $t$
 declare plan text := ''; line text; t0 timestamptz; ms numeric; n int;
