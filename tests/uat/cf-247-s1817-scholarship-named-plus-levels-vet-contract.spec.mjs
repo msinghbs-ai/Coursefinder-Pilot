@@ -1,9 +1,9 @@
 // Guards: CF-247 s1817 (COORD-20261208-433, TESTSET-SCHOL; s1801 reader rules): a scholarship page's named courses add to its stated levels and fields (a named exclusion still removes; each link keeps its own basis); study level codes are a reader rule; VET-sector courses link by level only through reader rule all.scholarship_vet_levels (the HE and VET split); a VET or TAFE exclusion on the page keeps every VET-sector course out.
-// CF-247 s1817. supabase/migrations/20261213247600_cf247_s1817_scholarship_named_plus_levels_vet.sql
+// CF-247 s1817. supabase/migrations/20261213248200_cf247_s1817_scholarship_named_plus_levels_vet.sql
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261213247600_cf247_s1817_scholarship_named_plus_levels_vet.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261213248200_cf247_s1817_scholarship_named_plus_levels_vet.sql', 'utf8')
 const body = M.replace(/^--.*$/gm, '')
 
 test('housekeeping: guarded edits, the old map retiring, nothing dropped, register rows', () => {
