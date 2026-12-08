@@ -86,7 +86,7 @@ begin
     if v_best is null then
       for v_k in reverse coalesce(array_length(v_pos, 1), 0) .. 1 loop
         if v_pos[v_k] < v_ppos then
-          if v_k > 1 and substr(v_nq, v_pos[v_k - 1] + length(v_hits[v_k - 1]), v_pos[v_k] - v_pos[v_k - 1] - length(v_hits[v_k - 1])) ~ '^\s*([-–—]|to|until)\s*(\d{4}\s*)?$'
+          if v_k > 1 and substr(v_nq, v_pos[v_k - 1] + length(v_hits[v_k - 1]), v_pos[v_k] - v_pos[v_k - 1] - length(v_hits[v_k - 1])) ~ '^\s*(\d{4}\s*)?([-–—]|to|until)\s*(\d{4}\s*)?$'
             then v_best := v_hits[v_k - 1];
             else v_best := v_hits[v_k];
           end if;
