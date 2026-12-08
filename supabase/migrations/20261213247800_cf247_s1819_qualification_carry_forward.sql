@@ -68,13 +68,16 @@ begin
            (select x from unnest(array_agg(nb.job_id order by nb.recorded_at desc) filter (where nb.job_id is not null)) x limit 1),
            coalesce(jsonb_agg(distinct nb.job_id) filter (where nb.job_id is not null), '[]'::jsonb)
       into v_n, v_cov, v_same, v_job, v_jobs
+      -- the base tables of pipeline.reader_job_item_results, by their keys (the view has no index)
       from (select r0.evidence_id, r0.evidence_sha256, r0.route, r0.output - 'request_id' - 'reader' o
-              from pipeline.reader_job_item_results r0 where r0.job_id = (c.r->>'job')::uuid and r0.status = 'ok') q0
+              from pipeline.reader_job_items i0
+              join pipeline.reader_job_results r0 on r0.evidence_id = i0.evidence_id and r0.route = i0.route and r0.reader_version = i0.result_reader_version
+             where i0.job_id = (c.r->>'job')::uuid and r0.status = 'ok') q0
       left join lateral (
         select r1.job_id, r1.recorded_at, r1.output - 'request_id' - 'reader' o
-          from pipeline.reader_job_item_results r1
+          from pipeline.reader_job_results r1
           join pipeline.reader_job_manifests mf on mf.job_id = r1.job_id
-         where r1.evidence_id = q0.evidence_id and r1.evidence_sha256 is not distinct from q0.evidence_sha256 and r1.route = q0.route
+         where r1.evidence_id = q0.evidence_id and r1.route = q0.route and r1.evidence_sha256 is not distinct from q0.evidence_sha256
            and r1.status = 'ok' and r1.reader_build = v_build
            and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(mf.mappings) = 'array' then mf.mappings else '[]'::jsonb end) mp
                         where mp->>'provider_id' = c.provider_id::text and mp->>'mapping_version' = c.version::text)

@@ -20,7 +20,7 @@ test('housekeeping: rollup target catalogued (G1), setting (G2), register rows, 
 
 test('only a confirmed intended build; only unchanged sample output for the same evidence, university and mapping version', () => {
   expect(body).toContain("if v_conf.id is null then return jsonb_build_object('held', 'BUILD_NOT_CONFIRMED', 'build', v_build); end if;")
-  expect(body).toContain('where r1.evidence_id = q0.evidence_id and r1.evidence_sha256 is not distinct from q0.evidence_sha256 and r1.route = q0.route')
+  expect(body).toContain('where r1.evidence_id = q0.evidence_id and r1.route = q0.route and r1.evidence_sha256 is not distinct from q0.evidence_sha256')
   expect(body).toContain('and r1.status = \'ok\' and r1.reader_build = v_build')
   expect(body).toContain("where mp->>'provider_id' = c.provider_id::text and mp->>'mapping_version' = c.version::text)")
   expect(body).toContain("'why', 'items not yet read on the confirmed build'")
