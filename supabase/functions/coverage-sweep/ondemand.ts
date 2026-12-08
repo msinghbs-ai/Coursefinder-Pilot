@@ -13,6 +13,45 @@ export type Mapping = {
   // s1588 (D11, Platform Admin 3 Dec 19:16): the page's own statement of its course-entry year (its text or its URL). Inherited by the intake section
   // only; never taken from the fee year. Every entry names {year} (C32).
   year_context?: { source: "text" | "url"; re: string }[]
+  // s1808 (COORD-20261208-428): the page's schema.org course data (CourseInstance name and startDate, a DOMESTIC one never) is read beside its text
+  json_ld?: { course_instances?: boolean }
+}
+
+// s1808 (COORD-20261208-428; TESTSET-CQU: 136 stored course pages print "hasCourseInstance" with "startDate" in their JSON-LD, which the text loses):
+// the schema.org CourseInstance entries of the page's <script type="application/ld+json"> blocks, one line each, in the page's own words and dates.
+// An instance whose audience is domestic only is never returned (never used for international). Page text is untrusted: angle brackets, back ticks
+// and the column bar are removed, each value is cut to 200 characters, at most 60 instances.
+export const JSON_LD_V1 = "schema-org-course-instance-v1"
+export const JSON_LD_HEAD = "[schema.org course data from the page source]"
+export function courseInstanceLines(raw: string): string[] {
+  const clean = (v: unknown) => String(v ?? "").replace(/[<>`|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200)  // fixed: one value's length
+  const out: string[] = [], seen = new Set<string>()
+  const visit = (node: unknown, courseName: string, depth: number) => {
+    if (depth > 8 || out.length >= 60 || !node || typeof node !== "object") return  // fixed: nesting and instance guards
+    if (Array.isArray(node)) { for (const x of node) visit(x, courseName, depth + 1); return }
+    const o = node as Record<string, unknown>
+    const types = ([] as unknown[]).concat(o["@type"] ?? []).map((t) => String(t))
+    const name = types.includes("Course") && o.name ? clean(o.name) : courseName
+    if (types.includes("CourseInstance")) {
+      const start = typeof o.startDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(o.startDate) ? o.startDate.slice(0, 10) : ""
+      const aud = ([] as unknown[]).concat((o.audience as Record<string, unknown> | undefined)?.audienceType ?? []).map(clean).filter(Boolean)
+      const domesticOnly = aud.length > 0 && aud.every((a) => /domestic/i.test(a)) && !aud.some((a) => /international/i.test(a))
+      if (start && !domesticOnly) {
+        const line = `schema.org CourseInstance | course: ${name || "not named"} | name: ${clean(o.name) || "not named"} | startDate: ${start}` + (aud.length ? ` | audience: ${aud.join(", ")}` : "")
+        if (!seen.has(line)) { seen.add(line); out.push(line) }
+      }
+    }
+    for (const [k, v] of Object.entries(o)) if (k !== "audience" && v && typeof v === "object") visit(v, name, depth + 1)
+  }
+  for (const m of String(raw || "").matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try { visit(JSON.parse(m[1].trim()), "", 0) } catch { /* a block that is not JSON is not read */ }
+  }
+  return out
+}
+// the lines as a marked section after the page text (page-text-v1 and fields-v1 append the same block)
+export function courseInstanceBlock(raw: string): string {
+  const lines = courseInstanceLines(raw)
+  return lines.length ? `\n${JSON_LD_HEAD}\n${lines.join("\n")}` : ""
 }
 
 // s1581: a university's intake patterns, by kind (the pilot's four): dated (the page prints the day, month and year), row (a period, its
@@ -303,7 +342,8 @@ export function readIntakesV2(text: string, m: Mapping, year: number, url?: stri
         period = typeof target === "string" ? target : mon  // several periods start that month: ambiguous, so no date
         if (typeof target === "string" && m.calendar?.year === y) date = m.calendar?.periods?.[target] ?? null
       } else if (p.kind === "dated" && g.day && g.month) {
-        const mo = MONTH_NO[String(g.month).slice(0, 3).toLowerCase()]
+        // s1808: a month written as its number (a schema.org startDate, 2027-03-08) as well as its name
+        const mo = /^\d{1,2}$/.test(String(g.month)) && Number(g.month) >= 1 && Number(g.month) <= 12 ? Number(g.month) : MONTH_NO[String(g.month).slice(0, 3).toLowerCase()]
         if (mo) date = `${y}-${String(mo).padStart(2, "0")}-${String(Number(g.day)).padStart(2, "0")}`
       } else if (m.calendar?.year === y) date = m.calendar?.periods?.[period] ?? null  // Rule B: a date only from the official calendar
       const key = `${period}|${campus}|${y}`
@@ -334,7 +374,8 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
   const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
   const range = hasFee && feeRangeRefused(feeText, m, year)
   let fee: any = hasFee && intl && !range ? (() => { const f = readFee(feeText, m, year); return f ? { ...f, year } : null })() : null
-  const intakes = readIntakesV2(text, m, year, url)
+  // s1808 (COORD-20261208-428): a mapping that asks for it reads its intake patterns over the page's schema.org course data too
+  const intakes = readIntakesV2(m.json_ld?.course_instances === true ? text + courseInstanceBlock(raw) : text, m, year, url)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
   let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
   if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year

@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 
 test('calendar-v1.1.0 reads the Murdoch 2027 week grid to the five period starts', async () => {
   const cal = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand-calendar.ts').href)
-  expect(cal.CALENDAR_V1).toBe('calendar-v1.1.0')
+  expect(cal.CALENDAR_V1).toMatch(/^calendar-v1\.([1-9]|[1-9][0-9])\.[0-9]+$/)  // s1808: v1.2.0 keeps the Murdoch week grid
   const t = ['22-Feb-2027 Semester 1 Week 1 Week 7 Week 8', '26-Jul-2027 Semester 2 Week 1 Assessment', '11-Jan-2027 Week 8 Trimester 1 Week 1',
     '03-May-2027 Week 11 Trimester 2 Week 1 May Trimester (TM) Week 1', '23-Aug-2027 Week 5 Trimester 3 Week 1 September', '01-Mar-2027 Week 2 Semester 1 Week 2'].join('\n')
   expect(cal.readCalendar(t, 2027, []).map((x) => [x.period, x.date])).toEqual([

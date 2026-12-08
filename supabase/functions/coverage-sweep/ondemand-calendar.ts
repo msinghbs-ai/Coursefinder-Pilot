@@ -2,7 +2,14 @@
 // Pure functions, shared by the edge engine and the reader container (copied into the image byte for byte). Every date is returned with the words it
 // was read from; a date is kept only when its quote is in the stored copy (L44). No network, no AI.
 const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
-export const CALENDAR_V1 = "calendar-v1.1.0"
+// s1808 (COORD-20261208-426 item 4a): the period names a calendar row may start with, and the words that mark a line as not a teaching start
+const PERIOD = "(?:Semester|Session|Trimester|Term|Study Period|Teaching Period|Autumn Session|Spring Session|Summer Session)\\s*[0-9A-Z]?"
+const MONTH = "(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?"
+const NOT_A_START = /\b(orientation|census|exam|break|withdraw|closing|admission|results|holiday|graduation|proposed|tentative|indicative)\b/i
+// "SESSION 1" as printed in capitals reads as "Session 1"
+const periodName = (p: string) => { const t = p.replace(/\s+/g, " ").trim(); return t === t.toUpperCase() ? t.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase()) : t }
+const iso = (yr: string | number, mon: string, day: string) => `${yr}-${String(MONTHS[mon.slice(0, 3).toLowerCase()]).padStart(2, "0")}-${String(Number(day)).padStart(2, "0")}`
+export const CALENDAR_V1 = "calendar-v1.2.0"
 
 export type CalendarRow = { period: string; campus: string | null; date: string; quote: string }
 
@@ -18,7 +25,29 @@ export function readCalendar(text: string, year: number, campuses: string[] = []
     // s1576 (Murdoch 2027 calendar): a week grid prints the date first ("22-Feb-2027 Semester 1 Week 1"); the date belongs to the period
     // that is followed directly by "Week 1" on the same line
     const g = r ? null : new RegExp(`\\b(\\d{1,2})[-\\s/](Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?[-\\s/](${year})\\b[^\\n]{0,80}?\\b((?:Semester|Session|Trimester|Term|Study Period|Teaching Period)\\s*[0-9A-Z]?)\\s+Week\\s*1\\b`, "i").exec(line)
-    if (!r && !g) continue
+    if (!r && !g) {
+      // s1808 (COORD-20261208-426 item 4a; CSU 2027 principal dates): the date first, then the period and the word that starts it, on one line
+      // ("1 March 2027 2027 SESSION 1 Begins ... classes commence"); a date range or an orientation, census, exam or break line is not a start
+      const d = NOT_A_START.test(line) ? null : new RegExp(`^\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}\\s+(${year})\\b(?!\\s*[-–]\\s*\\d)[^\\n]{0,24}?\\b(${PERIOD})\\s+(?:begins|commences|starts)\\b`, "i").exec(line)
+      if (d) {
+        const period = periodName(d[4]), key = `${campus ?? "-"}|${period.toLowerCase()}`
+        if (!seen.has(key)) { seen.add(key); out.push({ period, campus, date: iso(d[3], d[2], d[1]), quote: line.replace(/\s+/g, " ").trim().slice(0, 200) }) }
+        continue
+      }
+      // s1808 (CQU international key dates): the year once at the start of the line, then each period and its day and month
+      // ("2027 Start Dates Term 1 - 8 March Term 2 - 12 July Term 3 - 8 November"); the quote is the whole line, which carries the year and every date
+      const y = NOT_A_START.test(line) ? null : new RegExp(`^\\s*(${year})\\s+(?:start|commencement|teaching start)\\s+dates?\\b`, "i").exec(line)
+      if (y) {
+        const quote = line.replace(/\s+/g, " ").trim().slice(0, 200)
+        for (const x of line.matchAll(new RegExp(`\\b(${PERIOD})\\s*[-–:]\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+${MONTH}(?![a-z]*\\.?\\s+\\d{4})`, "gi"))) {
+          const period = periodName(x[1]), key = `${campus ?? "-"}|${period.toLowerCase()}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          out.push({ period, campus, date: iso(year, x[3], x[2]), quote })
+        }
+      }
+      continue
+    }
     if (r && !/(start|commence|begin|teaching|classes|week 1|\|)/i.test(line)) continue
     const [day, mon, yr, per] = r ? [r[2], r[3], r[4], r[1]] : [g![1], g![2], g![3], g![4]]
     const date = `${yr}-${String(MONTHS[mon.slice(0, 3).toLowerCase()]).padStart(2, "0")}-${String(Number(day)).padStart(2, "0")}`
