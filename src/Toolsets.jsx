@@ -171,7 +171,7 @@ export default function Toolsets({onError,only=null}){
   </div>
 }
 
-const SECTION_ORDER=['Key and plan limits','How the service is used','Daily guards','Target universities','Read pages','Find pages','Runs','Daily budget','Search pass','Sample runs','Notices']
+const SECTION_ORDER=['Key and plan limits','How the service is used','Daily guards','Target universities','Read pages','Find pages','Runs','Daily budget','Notices'] // v7.2 PR-D D4: 'Search pass' and 'Sample runs' left with the Serper and ScrapingBee cards (only their settings used them)
 function Toolset({t,moved=0,can,write}){
   const sections=SECTION_ORDER.filter(x=>(t.settings||[]).some(s=>(s.section||'Notices')===x))
   return <Card id={`services.toolset.${t.key}`} title={t.label} subtitle={`${(t.layers||[]).map(l=>LAYER[l]).join(', ')}. ${t.help}`} data-toolset={t.key}

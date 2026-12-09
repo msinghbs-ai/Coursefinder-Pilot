@@ -48,7 +48,7 @@ test('access follows the database role rank; actions are the Platform Admin\'s',
 
 test('design v1.1: the catalogue, the control plane, the Portal and access are registered, each screen with its own small read', async () => {
   const { SCREENS, SECTIONS } = await import('../../admin/src/lib/screens.js')
-  expect(SCREENS.length).toBe(38)
+  expect(SCREENS.length).toBe(39)  // v7.2 PR-D D5 (9 Dec 2026): Configuration (one home) added; Rules was already registered
   expect(new Set(SCREENS.map((s) => s.path)).size).toBe(SCREENS.length)
   expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
   for (const s of SCREENS) expect(SECTIONS, s.id).toContain(s.section)
@@ -60,12 +60,14 @@ test('design v1.1: the catalogue, the control plane, the Portal and access are r
   })
   expect(labels('Portal')).toEqual(['Portal settings & branding', 'Branches & teams'])
   expect(labels('Access')).toEqual(['Users & roles', 'Sign-in & email'])
-  for (const id of ['mappings', 'jobs', 'layer4', 'requests', 'sources', 'routes', 'rules', 'maintenance', 'workflow', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
+  // v7.2 PR-D D5 (9 Dec 2026): the configuration homes moved into one Configuration section
+  for (const id of ['mappings', 'jobs', 'layer4', 'sources', 'routes', 'rules', 'workflow']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Configuration')
+  for (const id of ['requests', 'maintenance', 'countries']) expect(SCREENS.find((s) => s.id === id)?.section, id).toBe('Control plane')
   for (const s of SCREENS) {
     expect(['built', 'ready', 'contract', 'planned'], s.id).toContain(s.state)
     if (s.state === 'contract') expect(s.contract, s.id).toMatch(/^C\d+$/)
     if (s.contract) expect(s.contract, s.id).toMatch(/^C\d+$/)
-    if (s.state !== 'planned' && s.id !== 'reference') expect(s.reads.length, s.id).toBeGreaterThan(0)
+    if (s.state !== 'planned' && !['reference', 'configuration'].includes(s.id)) expect(s.reads.length, s.id).toBeGreaterThan(0)  // PR-D D5: the Configuration page lists the register itself
     for (const r of s.reads) expect(r, `${s.id} must not use the heavy admin_read`).not.toBe('admin_read')
     expect(s.from, s.id).toBeTruthy()
   }
