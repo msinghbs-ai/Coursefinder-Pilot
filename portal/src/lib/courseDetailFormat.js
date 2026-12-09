@@ -31,7 +31,7 @@ export function lowestAnnualFee(fees) {
   return cur.size === 1 ? Math.min(...held.map(f => Number(f.per_year))) : null
 }
 export const feeIsAnnual = f => f.fee_type === 'provider_current_tuition' && !/total/i.test(f.basis || '')
-export const feeAmount = f => money(f.amount, f.currency) || NOT_RECORDED
+export const feeAmount = f => { const p = printedOrHeld(f); const m = money(p ?? f.amount, f.currency); return m ? (p || feeIsPerPeriod(f) ? `${m} ${feePeriodText(f)}` : m) : NOT_RECORDED }  // PR-D D1: a printed period stays with its amount
 export const feeAudience = f => (f.audience === 'domestic' ? 'Domestic students' : f.audience === 'international' ? 'International students' : '')
 
 // One academic entry line: the main words, the grade or score where one is held, and where it applies.
@@ -167,9 +167,63 @@ export function groupByScope(lines) {
   if (other.length) out[2].rows.push(...other)
   return out.filter(g => g.rows.length)
 }
+// v7.2 PR-D D1 (Portal feedback decision 9 Dec 2026: "a semester-only fee is shown as printed ('per semester'), never converted"; PR-A A5):
+// the period a fee is printed for. The words the university printed (printed_period_phrase) come first, then the printed period
+// (printed_period), then a basis that names a period (a row stored before A5). A yearly basis, or none, reads "per year". No amount is ever
+// multiplied or divided: a fee printed per semester is shown per semester.
+const YEARLY = /^(annual|indicative_annual|current indicative annual international tuition|per_year|year|yearly|per annum)$/i
+const WHOLE = /total|whole|^(per_)?course$/i
+const periodWords = v => words(v).toLowerCase().replace(/^per\s+/, '')
+export function feePeriodText(f) {
+  if (!f) return ''
+  const phrase = String(f.printed_period_phrase || '').trim()
+  if (phrase) return phrase
+  const p = String(f.printed_period || '').trim() || String(f.basis || '').trim()
+  if (!p || YEARLY.test(p)) return 'per year'
+  if (WHOLE.test(p)) return 'for the whole course'
+  return `per ${periodWords(p)}`
+}
+// A fee printed for a period other than a year or the whole course (a semester, a session, a credit point ...), or with the printed words held
+export const feeIsPerPeriod = f => Boolean(f) && (Boolean(String(f.printed_period_phrase || '').trim()) || !['per year', 'for the whole course'].includes(feePeriodText(f)))
+// The amount as printed: the printed amount when the fee row holds one (A5), otherwise the amount held.
+const printedOrHeld = f => (f && Number(f.printed_amount) > 0 ? Number(f.printed_amount) : null)
+// v7.2 PR-D D3 (Portal feedback decision 8 Dec 2026: the fee year is the year the university prints next to the amount): the year a fee is
+// for, or, when the platform holds no year for it, a plain "year not stated".
+export const FEE_YEAR_NOT_STATED = 'year not stated'
+export const feeYearText = f => (f && Number.isInteger(Number(f.year)) && Number(f.year) > 0 ? String(Number(f.year)) : FEE_YEAR_NOT_STATED)
 // s1222: the one annual tuition fee (portal.primary_fee_v1): the amount, and "per year" with its year and source.
-export const primaryFeeAmount = f => (f && (Number(f.per_year) || Number(f.amount)) ? money(Number(f.per_year) || Number(f.amount), f.currency) : null)
-export const primaryFeeNote = f => (f ? ['per year', f.year ? `${f.year} fee` : '', 'provider'].filter(Boolean).join(' · ') : '')
+// PR-D D1: a fee printed for another period shows its printed amount and that period; PR-D D3: a fee with no year says so.
+export const primaryFeeAmount = f => { const p = printedOrHeld(f); if (p) return money(p, f.currency); return f && (Number(f.per_year) || Number(f.amount)) ? money(Number(f.per_year) || Number(f.amount), f.currency) : null }
+export const primaryFeeNote = f => (f ? [feePeriodText(f), f.year ? `${f.year} fee` : FEE_YEAR_NOT_STATED, 'provider'].filter(Boolean).join(' · ') : '')
+// PR-D D3: the search card's fee line: "A$34,272 · 2027", then the period and source ("per year · provider").
+export const cardFeeYear = f => (f ? `· ${feeYearText(f)}` : '')
+export const cardFeeNote = f => (f ? [feePeriodText(f), 'provider'].join(' · ') : '')
+
+// v7.2 PR-D D6 (PR-A A10; Rule 0 item 8): the outcome recorded for a course field that has no value (portal.course_detail_v1 field_outcomes,
+// settled outcomes only). Each is said in plain words, with the year it is about and the source document. An outcome the Portal has no words
+// for shows the label the platform holds for it. The field names are the platform's own (pipeline.course_field_absence.field).
+const OUTCOME_WORDS = {
+  not_published_for_year: o => `${o.year ? `${o.year} fee` : 'Fee for the year'} not yet published`,
+  not_offered: () => 'Not offered (under review)',
+  not_for_international: () => 'Not for international students',
+  online_only_own_page: () => 'Not for international students (under review)',  // PR-A A10: online only on its own page, waiting in Layer 4
+  not_on_this_page: () => "Not stated on the university's page",
+  explicitly_not_stated: () => "Not stated on the university's page",
+}
+export const FIELD_GROUPS = { course: ['official_url', 'international'], fees: ['fee', 'fees', 'tuition', 'tuition_fee'], intakes: ['intakes', 'intake', 'deadline'], english: ['english'], entry: ['entry_requirements', 'entry'], overview: ['description', 'duration', 'delivery', 'level', 'field_of_study'], campus: ['campus'] }
+export function outcomeText(o) {
+  if (!o) return ''
+  const w = OUTCOME_WORDS[o.outcome]
+  return w ? w(o) : (o.label || sentence(o.outcome))
+}
+export const outcomeLine = o => ({ field: sentence(o.field), text: outcomeText(o), url: o.source_url || '', recorded: o.recorded_at || '', code: o.outcome || '' })
+// The outcomes of one group of fields ("fees", "intakes", ...), or of the fields no group names when group is "other".
+export function outcomesFor(rows, group) {
+  const list = Array.isArray(rows) ? rows : []
+  if (group === 'other') { const named = new Set(Object.values(FIELD_GROUPS).flat()); return list.filter(o => !named.has(String(o.field))).map(outcomeLine) }
+  const keys = new Set(FIELD_GROUPS[group] || [])
+  return list.filter(o => keys.has(String(o.field))).map(outcomeLine)
+}
 // s1222: a concise card shows only what is held; these return '' rather than "Not recorded".
 export const lengthOrBlank = (v, u) => { const t = durationText(v, u); return t === NOT_RECORDED ? '' : t }
 

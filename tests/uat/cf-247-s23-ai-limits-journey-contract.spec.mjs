@@ -54,7 +54,7 @@ test('11500: qualifying ends at Admit; admitted → enrich → scholarship searc
 test('Providers › Onboarding redirects to Layer 2 › Onboarding', () => {
   // v2.15.300: Layer 2/3 › Universities; Layer 4 Attributes opens the Inbox on central pages to approve
   expect(resolveTarget('providers', new URLSearchParams('tab=onboarding'))).toMatchObject({ page: 'layer2', tab: 'universities' })
-  expect(resolveTarget('onboarding')).toMatchObject({ page: 'layer2', tab: 'universities' })
+  expect(resolveTarget('onboarding').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(resolveTarget('layer-4-review', new URLSearchParams('tab=attributes'))).toMatchObject({ page: 'layer4', tab: 'inbox' })
 })
 

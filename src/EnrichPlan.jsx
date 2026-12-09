@@ -7,8 +7,11 @@
 // automatic plans (most missing first) wait for room in each toolset share. Reads and writes: public.admin_enrich_plan.
 // 3 Nov 2026 (Platform Admin 09:32, platform-led enrichment): Cancel the run also cancels the tasks its steps started; a finished run's failed
 // steps can be retried as a Run now; runs export as CSV (one row per step); automatic plans can re-plan a university whose gaps grew.
+// v7.2 PR-D D4 (Platform Admin 9 Dec 2026 17:45; Rule 0): this screen no longer starts reader or adapter work. Run now, Retry failed steps and
+// Switch automatic on are retired here: the engine's workflow runs a university's steps (new Admin › Configuration › Workflow & automations), and an
+// on-demand run starts from new Admin › Autonomy › University funnel. The plan, its estimates, its runs, Cancel and Switch automatic off stay.
 import React,{useEffect,useState}from'react'
-import{Gauge,ListChecks,Play,RefreshCw,Route,UserCheck}from'lucide-react'
+import{Gauge,ListChecks,RefreshCw,Route,UserCheck}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import Card from'./Card'
 import{Button,Empty,Loading,StatusChip,fmtDateTime}from'./ui-kit'
@@ -41,7 +44,7 @@ export default function EnrichPlan({rank=0,onError,initialProvider=''}){
 function Overview({ov,onSaved,onReload,onError}){
   const[reason,setReason]=useState(''),[busy,setBusy]=useState(false)
   const a=ov.auto||{},od=ov.on_demand||{}
-  const toggle=async()=>{setBusy(true);try{onSaved(await call('control',{auto:!a.enabled,reason:reason.trim()}));setReason('')}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
+  const toggle=async()=>{setBusy(true);try{onSaved(await call('control',{auto:false,reason:reason.trim()}));setReason('')}catch(e){onError?.(errText(e))}finally{setBusy(false)}}  // PR-D D4: switching off only
   return <Card id="layer2.plan.limits" title="Enrichment plan: limits today" icon={Gauge}
     subtitle="Automatic plans start for the universities in the priority countries first (Settings › Pipeline settings › Onboarding), then the most missing values; Fill missing fields runs beside the other steps, and each step waits for room in its toolset share. Run now on a university's plan uses the on-demand allowance instead, so manual and automatic work never use up each other's credits. Limits are on Models & services › Toolsets & limits and Settings › Pipeline settings › Onboarding."
     meta={<StatusChip value={a.enabled?'on':'off'} tone={a.enabled?'success':'neutral'} label={`Automatic ${a.enabled?'on':'off'}`}/>} data-plan-limits>
@@ -57,8 +60,8 @@ function Overview({ov,onSaved,onReload,onError}){
     <div className="fc-actions">
       <Button compact onClick={onReload} title="Refresh"><RefreshCw size={14}/>Refresh</Button>
       <ExportRuns label="Export results (CSV)" onError={onError}/>
-      {ov.can_manage&&<><input value={reason} onChange={e=>setReason(e.target.value)} placeholder={a.enabled?'Reason to switch automatic plans off':'Reason to switch automatic plans on'} aria-label="Reason"/>
-        <Button compact onClick={toggle} disabled={busy||reason.trim().length<4}>{a.enabled?'Switch automatic off':'Switch automatic on'}</Button></>}
+      {ov.can_manage&&a.enabled&&<><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason to switch automatic plans off" aria-label="Reason"/>
+        <Button compact onClick={toggle} disabled={busy||reason.trim().length<4}>Switch automatic off</Button></>}
     </div>
   </Card>
 }
@@ -83,7 +86,7 @@ function PlanList({onOpen,onError}){
   const[country,setCountry]=useState(''),[q,setQ]=useState(''),[items,setItems]=useState(null),[offset,setOffset]=useState(0),lk=useLookups()
   useEffect(()=>{setItems(null);const t=setTimeout(()=>call('list',{country,query:q.trim(),limit:50,offset}).then(r=>setItems(r?.items||[])).catch(e=>onError?.(errText(e))),q?250:0);return()=>clearTimeout(t)},[country,q,offset])
   return <Card id="layer2.plan.list" title="Universities by missing values" icon={ListChecks}
-    subtitle="Every university with gaps, most missing values first (then world ranking): the order automatic plans follow. Open a plan to see its steps and estimate, and to run it now." data-plan-list>
+    subtitle="Every university with gaps, most missing values first (then world ranking): the order automatic plans follow. Open a plan to see its steps, its estimate and its runs." data-plan-list>
     <section className="cf-filterbar"><span>Country</span>{[['','All'],...countryPairs(lk)].map(([k,l])=><button key={k||'all'} className={country===k?'active':''} onClick={()=>{setOffset(0);setCountry(k)}}>{l}</button>)}
       <input className="au-search" type="search" value={q} onChange={e=>{setOffset(0);setQ(e.target.value)}} placeholder="Find a university" aria-label="Find a university"/></section>
     {items==null?<Loading compact/>:items.length===0?<Empty text="No university with gaps here."/>:<div className="dq-table-wrap"><table className="dq-table"><thead><tr><th>University</th><th>Country</th><th className="num">Courses</th><th className="num">Missing values</th><th className="num">Best world rank</th><th>Latest plan</th><th/></tr></thead>
@@ -96,43 +99,30 @@ function PlanList({onOpen,onError}){
 }
 
 function PlanPanel({pid,onClose,onRan,onError}){
-  const[p,setP]=useState(null),[pick,setPick]=useState([]),[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState('')
-  const load=()=>call('plan',{provider:pid}).then(d=>{setP(d);setPick((d?.steps||[]).filter(s=>!s.person&&!s.running).map(s=>s.step))}).catch(e=>onError?.(errText(e)))
+  const[p,setP]=useState(null),[busy,setBusy]=useState(false),[note,setNote]=useState(''),lk=useLookups()  // PR-D D4: lk was read here but never declared (the panel failed to draw)
+  const load=()=>call('plan',{provider:pid}).then(setP).catch(e=>onError?.(errText(e)))
   useEffect(()=>{setP(null);load()},[pid])
   useEffect(()=>{if(!p?.open_run)return;const t=setInterval(load,20000);return()=>clearInterval(t)},[p?.open_run?.id])
   if(!p)return <section className="m-panel"><Loading label="Working out the plan…"/></section>
-  const steps=p.steps||[],chosen=steps.filter(s=>pick.includes(s.step))
-  const estC=chosen.reduce((a,s)=>a+Number(s.est_credits||0),0),estU=chosen.reduce((a,s)=>a+Number(s.est_usd||0),0)
-  const over=estC>Number(p.on_demand?.credits_left||0)||estU>Number(p.on_demand?.usd_left||0)
-  const run=async()=>{setBusy(true);setNote('');try{const r=await call('run',{provider:pid,steps:pick,reason:reason.trim()});setNote(`Started. Estimate ${cr(r?.estimate?.credits)} and ${usd(r?.estimate?.usd)}; the steps run in order and this page updates.`);setReason('');load();onRan?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
+  const steps=p.steps||[]
   const cancel=async id=>{setBusy(true);setNote('');try{const r=await call('cancel',{run_id:id,reason:'Cancelled on the plan'});const t=r?.tasks||[],bad=t.filter(x=>!x.cancelled).length
     setNote(r?.cancelled?`Cancelled: ${fmtNumber(r?.steps_cancelled||0)} step(s) stopped and ${fmtNumber(t.length-bad)} task(s) cancelled${bad?`; ${fmtNumber(bad)} task(s) had already finished or could not be cancelled (see the step notes and Task manager)`:''}.`:'The run had already finished.');load();onRan?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
-  // 3 Nov 2026: a finished run's failed, timed-out or stopped steps run again as a Run now (same estimate and on-demand allowance)
-  const retry=async id=>{const reason=window.prompt('Run the failed steps of this run again now? Give a reason (kept with the run).')||'';if(reason.trim().length<4)return
-    setBusy(true);setNote('');try{const r=await call('retry',{run_id:id,reason:reason.trim()});setNote(`Started again: ${(r?.steps||[]).join(', ')}. Estimate ${cr(r?.estimate?.credits)} and ${usd(r?.estimate?.usd)}.`);load();onRan?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
   const open=p.open_run&&p.open_run!=='null'?p.open_run:null
-  // 3 Nov 2026 (P0 mandate 10:44 §3 Agent A): Run now takes over an open automatic plan (its running tasks carry on inside the Run now plan);
-  // an open Run now plan is never taken over
-  const takeover=!!open&&open.mode==='auto'
   return <Card id="layer2.plan.university" title={`Plan: ${p.name}`} icon={Route} level={2}
-    subtitle={`${countryName(lk,p.country)} · ${fmtNumber(p.courses)} courses · ${fmtNumber(p.missing)} missing values. Fill missing fields starts straight away on its own track; the other steps run in order. Each says why it is needed and what it is expected to use.`}
+    subtitle={`${countryName(lk,p.country)} · ${fmtNumber(p.courses)} courses · ${fmtNumber(p.missing)} missing values. Fill missing fields starts straight away on its own track when the engine runs the plan; the other steps run in order. Each step says why it is needed and what it is expected to use.`}
     meta={<Button compact onClick={onClose}>Close</Button>} data-plan-panel>
-    {steps.length===0?<Empty text="Nothing left that a step can fill; remaining gaps need a reader or a person."/>:<div className="dq-table-wrap"><table className="dq-table"><thead><tr><th/><th>Step</th><th>Why</th><th>Fills</th><th className="num">Firecrawl</th><th className="num">AI</th></tr></thead>
+    {steps.length===0?<Empty text="Nothing left that a step can fill; remaining gaps need a reader or a person."/>:<div className="dq-table-wrap"><table className="dq-table"><thead><tr><th>Step</th><th>Why</th><th>Fills</th><th className="num">Firecrawl</th><th className="num">AI</th></tr></thead>
       <tbody>{steps.map((s,i)=><tr key={s.step} data-plan-step={s.step}>
-        <td>{s.person||s.running?null:<input type="checkbox" checked={pick.includes(s.step)} onChange={e=>setPick(e.target.checked?[...pick,s.step]:pick.filter(x=>x!==s.step))} aria-label={`Include ${s.label}`} disabled={!!open&&!takeover}/>}</td>
         <td><strong>{i+1}. {s.label}</strong>{s.person&&<small>A person admits it on Layer 2/3 › Universities</small>}{s.running&&<small>Already running (onboarding)</small>}{s.blocked&&<small>{s.blocked}</small>}</td>
         <td><small>{s.why}</small></td><td><small>{(s.fields||[]).join(', ')}</small></td>
         <td className="num">{cr(s.est_credits)}<small>{GROUP[s.group]||''}</small></td><td className="num">{usd(s.est_usd)}</td></tr>)}</tbody>
-      <tfoot><tr><td/><td colSpan={3}><strong>Chosen steps</strong></td><td className="num"><strong>{cr(estC)}</strong></td><td className="num"><strong>{usd(estU)}</strong></td></tr></tfoot></table></div>}
+      <tfoot><tr><td colSpan={3}><strong>All steps</strong></td><td className="num"><strong>{cr(steps.reduce((a,s)=>a+Number(s.est_credits||0),0))}</strong></td><td className="num"><strong>{usd(steps.reduce((a,s)=>a+Number(s.est_usd||0),0))}</strong></td></tr></tfoot></table></div>}
     {(p.not_proposed||[]).length>0&&<p className="sd-desc" data-plan-not-proposed>Not proposed (nothing eligible to do now): {p.not_proposed.map(x=>`${x.label}: ${x.reason}`).join('; ')}</p>}
     <p className="sd-desc">On-demand left today: {cr(p.on_demand?.credits_left)} and {usd(p.on_demand?.usd_left)}. Estimates are what the same steps used in the last 30 days; the run records what it actually used.</p>
     {open?<div className="fc-actions"><StatusChip value={open.state} tone={(STATUS[open.state]||[])[1]||'info'} label={`${open.mode==='auto'?'Automatic':'Manual'} run ${(STATUS[open.state]||[open.state])[0].toLowerCase()}`}/>
         {p.can_run&&<Button compact onClick={()=>cancel(open.id)} disabled={busy}>Cancel the run</Button>}</div>:null}
-    {(!open||takeover)&&p.can_run&&steps.length>0&&<div className="fc-actions" data-plan-runnow={takeover?'takeover':'new'}>
-        <input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason (kept with the run)" aria-label="Reason for the run"/>
-        <Button compact onClick={run} disabled={busy||pick.length===0||reason.trim().length<4||over} title={over?'More than the on-demand allowance left today':''}><Play size={14}/>{takeover?'Run now (takes over the automatic plan)':'Run now'}</Button>
-        {takeover&&<small className="sd-desc">The automatic plan ends; the steps it is running carry on inside this Run now plan and are not started twice.</small>}
-        {over&&<small className="sd-desc">More than the on-demand allowance left today: untick a step, or raise the allowance on Models &amp; services › Toolsets &amp; limits.</small>}</div>}
+    {/* v7.2 PR-D D4: no Run now here; the engine's workflow runs the steps, and an on-demand run starts from new Admin › Autonomy › University funnel */}
+    <p className="sd-desc" data-plan-no-run>The engine runs these steps through the university's workflow. To run a university now, use Run now on Autonomy › University funnel in the new Admin.</p>
     {note&&<p className="sd-desc" role="status">{note}</p>}
     <h3 className="sd-subhead">Runs</h3>
     <div className="fc-actions"><ExportRuns provider={pid} label="Export this university's runs (CSV)" onError={onError}/></div>
@@ -143,7 +133,6 @@ function PlanPanel({pid,onClose,onRan,onError}){
           <td className="num">{cr(s.est_credits)} · {usd(s.est_usd)}</td><td><small>{s.note||(s.started_at?`started ${fmtDateTime(s.started_at)}`:'')}</small>
             <StepHold s={s}/></td></tr>)}</tbody></table></div>
       {r.needs_person&&<p className="sd-desc" data-run-needs-person><strong>Needs a person:</strong> {r.needs_person}</p>}
-      {p.can_run&&!open&&['done','failed','cancelled'].includes(r.state)&&(r.steps||[]).some(s=>['failed','timed_out','stopped'].includes(s.status))&&<div className="fc-actions"><Button compact onClick={()=>retry(r.id)} disabled={busy} data-plan-retry>Retry failed steps</Button></div>}
       {r.state==='done'&&<p className="sd-desc">Used {cr(r.actual?.credits)} ({cr(r.actual?.credits_on_demand)} on demand) and {usd(r.actual?.usd)}; estimate {cr(r.estimate?.credits)} and {usd(r.estimate?.usd)}. {gained(r)}</p>}
     </div>)}
   </Card>
@@ -159,7 +148,7 @@ function StepHold({s}){
     {h&&<>Held since {fmtDateTime(h.since)}{h.checkpoint?` at ${fmtNumber(Number(h.checkpoint.done))} of ${fmtNumber(Number(h.checkpoint.total))}`:''}; {h.resumes}; gives up {fmtDateTime(h.ends_at)} if nothing moves. </>}
     {rs&&(rs.waits_for_change?<>Restart: waits for new evidence or gaps (the cause does not clear with time).</>
       :rs.retry_on?<>Restart: the automatic plan may retry it after {fmtDateTime(rs.after)} (at most {fmtNumber(Number(rs.retry_max))} times).</>
-      :<>Restart: automatic retry is off; use Retry failed steps.</>)}
+      :<>Restart: automatic retry is off; the engine's workflow runs it again when its cause clears.</>)}
   </small>
 }
 

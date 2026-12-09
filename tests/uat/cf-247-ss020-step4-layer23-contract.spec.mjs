@@ -54,7 +54,7 @@ test('browser: Attributes is read only (no stalled field counters since 18 Nov 2
   await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toBeVisible()
 })
 
-test('browser: Operations shows Progress; Universities offers Build per row; Adapter builder has step 0', async ({ page }) => {
+test('browser: Operations shows Progress; Universities offers Build per row; the Adapter builder has no step 0 (v7.2 PR-D D4)', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/#coverage?tab=progress')
   await expect(page).toHaveURL(/#layer-2-discovery/)
@@ -62,7 +62,7 @@ test('browser: Operations shows Progress; Universities offers Build per row; Ada
   await page.goto('/#layer-2-discovery?tab=universities&build=p-rmit')
   await expect(page.locator('[data-uni-build-open="p-rmit"] [data-build-adapter]')).toBeVisible()
   await page.goto('/#layer-2-discovery?tab=builder')
-  await expect(page.locator('[data-fold="builder-step0"] [data-build-adapter]')).toBeVisible()
+  await expect(page.locator('[data-fold="builder-step0"]')).toHaveCount(0)  // v7.2 PR-D D4 (9 Dec 2026): step 0 (one-click Build) left the Adapter builder
   await page.goto('/#models-services')
   await openServiceDetails(page) // v2.16.12: service details sit in a fold below the summary
   await expect(page.locator('[data-progress-today] [data-progress-budget]')).toBeVisible()

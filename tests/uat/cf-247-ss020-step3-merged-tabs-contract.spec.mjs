@@ -25,7 +25,7 @@ test('LEGACY: every old address of a merged tab lands on its new home', () => {
   expect(go('models-services?tab=limits')).toBe('services/services')
   expect(go('models-services?tab=fetchers')).toBe('services/services')
   expect(go('models-services')).toBe('services/')
-  expect(go('scrapers-fetchers')).toBe('services/services')
+  expect(go('scrapers-fetchers')).toBe('dashboard/')  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   expect(go('administration?section=layer2-providers')).toBe('services/services')
   expect(go('platform-health?tab=queues')).toBe('health/queues')
   expect(go('platform-health?tab=integration&view=yield')).toBe('health/queues')

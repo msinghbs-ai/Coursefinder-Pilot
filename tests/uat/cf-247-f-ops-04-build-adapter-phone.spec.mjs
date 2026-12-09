@@ -45,7 +45,8 @@ async function mount(page, rank = 6) {
     const out = b.p_action === 'list' ? LIST : b.p_action === 'read' ? READ : b.p_action === 'waves' ? WAVES : {}
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) })
   })
-  await page.goto('/#layer-2-discovery?tab=builder')
+  await page.goto('/#layer-2-discovery?tab=universities')  // v7.2 PR-D D4: step 0 left the Adapter builder; the list is in the Universities fold
+  await page.locator('[data-fold="uni-build-waves"] > summary').click()
   await expect(page.locator('[data-build-list] [data-build-row="u-rb"]')).toBeVisible()
 }
 

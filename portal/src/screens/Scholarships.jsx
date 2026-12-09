@@ -4,6 +4,7 @@ import { usePortal, usePagedList, useDebounced } from '../lib/portal.jsx'
 import { awardValue, dateText, NOT_PUBLISHED, NOT_RECORDED } from '../lib/format.js'
 import { PageHead, StudyInBar, PillGroup, Select, LoadState, ShowMore, Count, Pill } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
+import { scholarshipYear } from '../lib/courseScholarshipsFormat.js'
 
 const STATUS = {
   open_now: ['green', 'Open now'], opens_later: ['amber', 'Opens later'], closed: ['red', 'Closed'], dates_not_published: ['grey', 'Dates not published'],
@@ -16,13 +17,15 @@ function ScholarshipCard({ s }) {
   const [tone, word] = STATUS[s.status] || ['grey', statusName(s.status)]
   const opens = dateText(s.application_open_date, s.application_open_precision)
   const closes = dateText(s.application_close_date, s.application_close_precision)
+  const yr = scholarshipYear(s)  // PR-D D2: an earlier year's scholarship carries its year, so it never looks current
   const apply = s.application_required === true ? 'Application required' : s.application_required === false ? 'No separate application' : NOT_RECORDED
   return (
     <article className="card schol">
       <header className="schol-head">
         <div><h3>{s.name}</h3><p className="muted">{s.provider_name}{s.country_code ? ` · ${s.country_code}` : ''}</p></div>
-        <Pill tone={tone}>{word}</Pill>
+        <div className="schol-pills"><Pill tone={tone}>{word}</Pill>{yr && <span title={yr.title} data-schol-year={yr.earlier ? 'earlier' : 'current'}><Pill tone={yr.tone}>{yr.text}</Pill></span>}</div>
       </header>
+      {yr?.earlier && <p className="muted small" data-schol-year-note>{yr.title}</p>}
       <div className="cells">
         <Cell label="Value">{awardValue(s)}</Cell>
         <Cell label="Eligible intake">{s.study_start_label || NOT_RECORDED}</Cell>

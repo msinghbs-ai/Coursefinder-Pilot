@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
 // v2.15.215 (Platform Admin, 7 Oct 2026 20:28 and 22:12): guided adapter build with buttoned steps, and the Providers-list Adapter column.
-test('guided build: no schedule, existing functions per step, admit only ready fields', () => {
+test('guided build: no schedule; the steps that started adapter code are retired (v7.2 PR-D D4); ready fields still measured', () => {
   const fn = fs.readFileSync('supabase/migrations-archive/20261007001901_cf247_adapter_autobuild_functions.sql', 'utf8')
   expect(fn).toContain("coalesce(v_rank, 0) < 5")
   for (const f of ['20261007001902', '20261007001903', '20261007001904', '20261007001905']) expect(fs.readdirSync('supabase/migrations-archive').some(x => x.startsWith(f))).toBe(false)
@@ -11,7 +11,9 @@ test('guided build: no schedule, existing functions per step, admit only ready f
   expect(main).toContain("const adapterCol=type==='provider'&&!completenessMode&&Number(rank)>=6")
   expect(main).toContain("navigate?.('layer2',{tab:'builder',provider:r.id})")
   const ui = fs.readFileSync('src/AdapterBuilderTab.jsx', 'utf8')
-  for (const call of ["rpc('admin_adapter_builder',{p_action:'start'", "rpc('admin_adapter_builder',{p_action:'propose'", "rpc('admin_uni_adapter_write',{p_action:'save'", "rpc('admin_uni_adapter_write',{p_action:'apply'", "rpc('admin_uni_adapter_control',{p_action:'admit'"]) expect(ui).toContain(call)
+  // v7.2 PR-D D4 (9 Dec 2026): the guided build no longer starts adapter code from the screen (capture, proposal, save and apply, admit retired)
+  for (const call of ["rpc('admin_adapter_builder',{p_action:'start'", "rpc('admin_adapter_builder',{p_action:'propose'", "rpc('admin_uni_adapter_write',{p_action:'save'", "rpc('admin_uni_adapter_control',{p_action:'admit'"]) expect(ui).not.toContain(call)
+  expect(ui).toContain('data-builder-retired="admit"')
   expect(ui).not.toContain("admin_adapter_autobuild',{p_action:'start'")
   expect(ui).toContain("Number(x.read||0)<5?'read on fewer than 5 pages'")
   expect(ui).toContain("(Number(x.agree||0)<3||x.agree_share==null)?'not enough held values to check against (needs 3 agreeing courses)'")
@@ -42,25 +44,19 @@ test.describe('mocked browser', () => {
     return calls
   }
 
-  test('Platform Admin: Create adapter opens the guided build; Admit these admits only the ready field', async ({ page }) => {
+  test('Platform Admin: Create adapter opens the guided build; the build shows its measures and starts nothing (v7.2 PR-D D4)', async ({ page }) => {
     const calls = await setup(page, 6)
     await page.goto('/#providers')
     await expect(page.locator('[data-adapter-cell="admitting"]')).toContainText('Open adapter')
     await expect(page.locator('[data-adapter-cell="none"]')).toContainText('Create adapter')
     await page.locator('[data-adapter-cell="none"] button').click()
     await expect(page).toHaveURL(/layer-2-discovery\?tab=builder&provider=p-new/)
-    const g = page.locator('[data-adapter-builder-tab]') // v2.15.245: numbered 2.1 find pages, 3.2 save and apply
-    await expect(g).toContainText('qwen/qwen3-30b-a3b-instruct-2507')
+    const g = page.locator('[data-adapter-builder-tab]')
     await expect(g.locator('[data-builder-step="2.1"]')).toHaveClass(/is-done/)
-    await expect(g.locator('[data-builder-step="3.2"]')).toHaveClass(/is-done/)
     await expect(g.locator('[data-guided-qualify]')).toContainText('held: not enough held values')
-    page.once('dialog', d => d.accept('Checked the measures'))
-    await g.getByRole('button', { name: 'Admit these' }).click()
-    await expect.poll(() => calls.filter(c => c.name === 'admin_uni_adapter_control').length).toBe(1)
-    const admit = calls.find(c => c.name === 'admin_uni_adapter_control')
-    expect(admit.p_action).toBe('admit')
-    expect(admit.p_args).toEqual({ provider_id: 'p-new', admit: true, fields: ['intakes'], reason: expect.stringMatching(/^Adapter builder: Admit /) })
-    if (process.env.AUTOBUILD_SHOT) await page.screenshot({ path: process.env.AUTOBUILD_SHOT, fullPage: true })
+    await expect(g.getByRole('button', { name: 'Admit these' })).toHaveCount(0)
+    await expect(g.locator('[data-builder-retired="admit"]')).toContainText('Universities & mappings')
+    expect(calls.filter(c => c.name === 'admin_uni_adapter_control')).toHaveLength(0)
   })
 
   test('PIM Operator: no Adapter column on the Providers list', async ({ page }) => {

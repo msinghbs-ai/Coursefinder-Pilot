@@ -13,3 +13,15 @@ export function scholarshipsNote(r) {
   const lead = `${fit} of ${all} published scholarship${all === 1 ? '' : 's'}${at} fit${fit === 1 ? 's' : ''} this course's level and intake`
   return shown < fit ? `${lead}; the first ${shown} are listed.` : `${lead}.`
 }
+
+// v7.2 PR-D D2 (Portal feedback decision 9 Dec 2026: "scholarships labelled 2026 are shown with their year when no 2027 edition is published"):
+// the reads send the scholarship's year (its study start, the year in its intake label, or its academic year) and earlier_year, true when that
+// year is before the reporting year (the server works it out from the pipeline setting; no year is written here). A scholarship of an earlier
+// year carries its year, so it never looks current. A read that sends no year (before the migration) shows nothing extra.
+export function scholarshipYear(s) {
+  const y = Number(s?.year)
+  if (!Number.isInteger(y) || y <= 0) return null
+  return s.earlier_year === true
+    ? { tone: 'amber', text: `${y} scholarship`, title: `This is the university's ${y} scholarship. A later edition is not published yet, so check the university's page before you rely on it.`, earlier: true }
+    : { tone: 'blue', text: `${y} scholarship`, title: `The university's ${y} scholarship.`, earlier: false }
+}

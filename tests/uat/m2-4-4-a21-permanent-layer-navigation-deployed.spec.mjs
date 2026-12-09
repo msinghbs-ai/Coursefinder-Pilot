@@ -52,11 +52,12 @@ test.describe('A21 permanent Layer navigation @deployed',()=>{
   }finally{await finish(testInfo,runtime)}})
 
 
-  // v2.15.252: the old Layer 3 address opens Layer 2 › Adapters; Layer 4 stays its own route.
-  test('old Layer 3 address opens Layer 2; Layer 4 is a separate permanent route',async({page},testInfo)=>{const runtime=observeRuntime(page);try{
+  // v2.15.252: Layer 3 retired; v7.2 PR-D D4 (9 Dec 2026): its old address is retired too and opens the Dashboard. Layer 4 stays its own route.
+  test('old Layer 3 address is retired; Layer 2 and Layer 4 are separate permanent routes',async({page},testInfo)=>{const runtime=observeRuntime(page);try{
     await loginAsUatUser(page)
     await page.goto('/#layer-3-ai')
-    await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities$/,{timeout:DETERMINISTIC_UI_TIMEOUT}) // v2.15.300: Adapters is Layer 2/3 › Universities
+    await expect(page).toHaveURL(/#dashboard$/,{timeout:DETERMINISTIC_UI_TIMEOUT})
+    await page.goto('/#layer-2-discovery?tab=universities')
     await expect(page.getByRole('heading',{name:'Layer 2/3 Build & enrich',exact:true}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     await expect(page.getByRole('heading',{name:'Work by task'})).toHaveCount(0)
     await clickPrimaryNav(page,'Layer 4 — Human Resolution')

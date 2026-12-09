@@ -30,19 +30,19 @@ test('old addresses open the new places', () => {
   expect(to('reference-data', { tab: 'imports', system: 'qs' })).toEqual(['rankings', 'datasets', { system: 'qs' }])
   expect(to('reference-data', { tab: 'dates' })).toEqual(['reference', '', { type: 'dates' }])
   expect(to('reference-data', { tab: 'links' })).toEqual(['reference', '', { type: 'links' }])
-  expect(to('important-dates')).toEqual(['reference', '', { type: 'dates' }])
+  expect(to('important-dates')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   expect(to('coverage', { tab: 'flags' })).toEqual(['layer2', 'flags', {}])
   expect(to('coverage', { tab: 'progress', view: 'running' })).toEqual(['jobs', 'tasks', {}])
   expect(to('coverage', { tab: 'progress', view: 'levers' })).toEqual(['environment', 'settings', {}])
   expect(to('coverage', { tab: 'progress', view: 'journeys' })).toEqual(['layer2', 'operations', { view: 'journeys' }]) // SS-020 step 4
   expect(to('layer-1-register', { tab: 'scholarships' })).toEqual(['layer2', 'scholarships', {}])
   expect(to('layer-1-register', { tab: 'operations' })).toEqual(['layer1', '', {}])
-  expect(to('pipeline-sources')).toEqual(['layer1', '', { layer: 'all' }])
-  expect(to('sources')).toEqual(['layer1', '', { layer: 'all' }])
+  expect(to('pipeline-sources')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
+  expect(to('sources')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   expect(to('platform-health', { tab: 'readiness' })).toEqual(['migration', '', {}])
-  expect(to('api-usage')).toEqual(['environment', 'api', {}])
-  expect(to('storage-retention')).toEqual(['health', 'storage', {}])
-  expect(to('data-model')).toEqual(['coverage', 'attributes', {}])
+  expect(to('api-usage')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
+  expect(to('storage-retention')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
+  expect(to('data-model')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
 })
 
 test('role gates are kept: Operators see API usage only on Settings; Curators see Reference data, Flags and Scholarship extraction', () => {

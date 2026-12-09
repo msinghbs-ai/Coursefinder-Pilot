@@ -341,7 +341,9 @@ test('automation control: the per-automation refusal names its role; guide links
   expect(m).toContain("'71951aa2faf643f0dd86aae580e6c34d', '431aff603f21b8c8a030073b07a08259'")
   expect(m).toContain("if v_rank<coalesce(c.control_rank,6) then raise exception 'this automation is changed by the %'")
   expect(m).toMatch(/^-- Retires: nothing/m)
-  expect(G.SPECIALIST_TASKS.find((t) => t.task === 'Read an entry requirement source again').tab).toBe('sources')
+  // v7.2 PR-D D4 (9 Dec 2026): the source is no longer read again from the screen; the task that names it is read only and still opens Sources
+  expect(G.SPECIALIST_TASKS.find((t) => t.task === 'See when an entry requirement source is read again').tab).toBe('sources')
+  expect(G.SPECIALIST_TASKS.some((t) => t.task === 'Read an entry requirement source again')).toBe(false)
   const pg = fs.readFileSync('src/PlatformGuide.jsx', 'utf8')
   expect(pg).toContain('data-opens-from={m}>Opens from {roleName(m)} (rank {m})')
 })

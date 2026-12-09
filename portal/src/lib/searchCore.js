@@ -11,6 +11,8 @@ export function buildIndex(data) {
     course_id: r[at('course_id')], title: r[at('title')] || '', provider_ix: r[at('provider')], country: r[at('country')] || '', level: r[at('level')] || '',
     field: r[at('field')] || '', states: r[at('states')] || [], delivery: r[at('delivery')] || [], fee: r[at('fee')] === null ? null : Number(r[at('fee')]),
     currency: r[at('currency')] || '', intake: r[at('intake')] || null, code: r[at('code')] || '',
+    // PR-D D3: the year of the fee shown (null when none is held); undefined when the index has no fee_year field yet (an index built before it)
+    fee_year: at('fee_year') >= 0 ? (r[at('fee_year')] ?? null) : undefined,
   }))
   const map = new Map()
   rows.forEach((r, i) => {

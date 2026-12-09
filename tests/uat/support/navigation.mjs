@@ -77,8 +77,11 @@ export async function openLayer2Trials(page) {
 // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation retired. Its old address opens Layer 2 › Adapters, which is
 // Layer 2/3 › Universities since v2.15.300 (resolveTarget: legacyL3 → layer2, tab universities);
 // this helper opens the old address and checks where it lands (the Layer 3 menu item no longer exists).
+// v7.2 PR-D D4 (9 Dec 2026): the old address is retired, so it opens the Dashboard; the helper then opens Layer 2/3 › Universities itself.
 export async function openRetiredLayer3(page, address = '/#layer-3-ai') {
   await page.goto(address)
+  await expect(page).toHaveURL(/#dashboard$/, ui)
+  await page.goto('/#layer-2-discovery?tab=universities')
   await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities$/, ui)
   await expect(page.locator('.m-topbar h1')).toHaveText('Layer 2/3 Build & enrich', ui)
   await expect(page.locator('[data-adapters-workspace]')).toBeVisible(data)

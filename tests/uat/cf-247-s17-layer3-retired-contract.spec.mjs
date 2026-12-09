@@ -15,14 +15,14 @@ const EDGE_LIST = Object.entries(JSON.parse(__rf('.github/edge-functions.json', 
 const read = p => fs.readFileSync(p, 'utf8')
 const srcFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? srcFiles(path.join(dir, d.name)) : /\.(jsx?|css)$/.test(d.name) ? [path.join(dir, d.name)] : [])
 
-test('menu: no Layer 3 page or Send back to AI tab; old addresses resolve to Layer 2 › Adapters and the Review queue', () => {
+test('menu: no Layer 3 page or Send back to AI tab; old Layer 3 addresses retired (PR-D D4); Send back to AI opens the Review queue', () => {
   expect(PAGES.layer3).toBeUndefined()
   expect(SECTIONS.flatMap(s => s.pages)).not.toContain('layer3')
   expect(SECTIONS.find(s => s.label === 'Data pipeline').pages).toEqual(['coverage', 'layer1', 'layer2', 'layer4'])
   expect(PAGES.layer4.tabs.map(t => t.key)).not.toContain('sendback')
-  for (const [addr, tab] of [['layer-3-ai', ''], ['layer-3-ai', 'routing'], ['layer-3-ai', 'work'], ['layer-3-ai-interpretation', ''], ['layer3', ''], ['Layer 3 AI validation', '']])
-    expect(resolveTarget(addr, new URLSearchParams(tab ? { tab } : {})), `${addr} ${tab}`).toMatchObject({ page: 'layer2', tab: 'universities' }) // v2.15.300
-  expect(resolveTarget('layer-3-ai', new URLSearchParams({ tab: 'models' })).page).toBe('services') // v2.15.122 kept
+  // v7.2 PR-D D4 (9 Dec 2026): the old Layer 3 addresses are retired; each opens the Dashboard
+  for (const [addr, tab] of [['layer-3-ai', ''], ['layer-3-ai', 'routing'], ['layer-3-ai', 'work'], ['layer-3-ai-interpretation', ''], ['layer3', ''], ['Layer 3 AI validation', ''], ['layer-3-ai', 'models']])
+    expect(resolveTarget(addr, new URLSearchParams(tab ? { tab } : {})), `${addr} ${tab}`).toMatchObject({ page: 'dashboard', unknown: true })
   expect(resolveTarget('layer-4-review', new URLSearchParams({ tab: 'sendback' }))).toMatchObject({ page: 'layer4', tab: 'inbox' }) // v2.15.300: the Inbox on course links
 })
 
@@ -56,15 +56,11 @@ test('source: no Send back to AI decision, Layer 3 dashboard tile or Layer 3 set
 })
 
 test.describe('mocked browser', () => {
-  test('old Layer 3 addresses open Layer 2 › Adapters', async ({ page }) => {
+  test('old Layer 3 addresses are retired: they open the Dashboard and no Layer 3 menu item exists (v7.2 PR-D D4)', async ({ page }) => {
     await mockAdmin(page)
     await page.goto('/#layer-3-ai')
-    await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities$/) // v2.15.300: Layer 2/3 › Universities
-    await expect(page.locator('.m-topbar h1')).toHaveText('Layer 2/3 Build & enrich')
-    await expect(page.getByRole('tab', { name: 'Universities' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page).toHaveURL(/#dashboard$/)
     await expect(page.locator('[data-ui-admin-nav]').getByRole('link', { name: 'Layer 3 AI validation', exact: true })).toHaveCount(0)
-    await page.goto('/#layer-3-ai-interpretation?tab=work')
-    await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities$/)
   })
 
   test('old Send back to AI address opens the Layer 4 Review queue; no Layer 3 tile on the Dashboard', async ({ page }) => {

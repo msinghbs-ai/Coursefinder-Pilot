@@ -458,7 +458,9 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
         if(tab==='plan')return <EnrichPlan rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/>
         // v2.15.287 (Decision 267): Build adapter, one click per university. SS-020 step 4 (Decision 269): no longer a tab; it is step 0 of the
         // Adapter builder (every university and the waves) and a Build row action on Universities (?build=<university>)
-        if(tab==='builder')return <div className="m-page-stack"><LazyFold className="m-panel ba-step0" data="builder-step0" open={!routeParams?.get?.('provider')} summary={<><strong>Step 0: one-click Build</strong> <small>Readiness by field for every university, the waves, and Admit for the ready fields (Decision 267)</small></>}>{()=><BuildAdapter rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/>}</LazyFold><AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>
+        // v7.2 PR-D D4 (9 Dec 2026): step 0 (one-click Build) left the Adapter builder: it started adapter code from the screen. The engine builds
+        // and qualifies mappings (new Admin › Configuration › Universities & mappings); Universities keeps its read of each field's readiness.
+        if(tab==='builder')return <div className="m-page-stack"><AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>
         // v2.15.321: Course sources, found by the platform (job source-find), managed here
         if(tab==='sources')return <CourseSources rank={rank} onError={err}/>
         if(tab==='universities'){const build=routeParams?.get?.('build')||''
