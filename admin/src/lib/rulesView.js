@@ -59,7 +59,8 @@ export function valueText(kind, value) {
 export function groupRules(rules, filter = '') {
   const f = String(filter || '').trim().toLowerCase()
   const shown = (Array.isArray(rules) ? rules : []).filter(r => !f || [r.field, r.key, r.label, r.help, r.used_by].some(x => String(x || '').toLowerCase().includes(f))
-    || (r.providers || []).some(p => String(p.provider || '').toLowerCase().includes(f)))
+    || (r.providers || []).some(p => String(p.provider || '').toLowerCase().includes(f))
+    || (r.countries || []).some(c => [c.country, c.country_name].some(x => String(x || '').toLowerCase().includes(f))))  // v7.2 close item 5
   const out = []
   for (const r of shown) { let g = out.find(x => x.field === r.field); if (!g) { g = { field: r.field, rules: [] }; out.push(g) } g.rules.push(r) }
   return out

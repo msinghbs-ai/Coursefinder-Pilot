@@ -10,7 +10,8 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.16";  // PR-B B1: hosts, English tables, amount cells, range and excluded titles are data, not code
+const VERSION = "fee-schedule-etl-v0.9.17";  // v7.2 close item 3: a declared amount column header printed on the stored document goes with each row
+// was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
 // v0.9.15 (CF-247 v7.2 PR-A A5 and A9, 9 Dec 2026): a fee printed per semester, session, trimester or term is kept as printed with its period
 // (never multiplied by periods_per_year; decisions D78 and C44 superseded 8 Dec); every mode reads the registrations through
@@ -55,14 +56,14 @@ const VERSION = "fee-schedule-etl-v0.9.16";  // PR-B B1: hosts, English tables, 
 // v0.9.7 (3 Dec 2026, CF-247 s1570, S1-Build; Platform Admin direction 13:15, Stage 4c): the registered schedules are data
 // (pipeline.fee_schedule_registrations, read per request through public.svc_fee_schedule_registrations_v1); the list once written here is retired.
 // A registration's header pattern is stored as text and compiled here; a held registration is not handed over, so it cannot run.
-type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; codes?: string[]; captureOnly?: boolean; held?: boolean; fee_period?: string; periods_per_year?: number };
+type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; amountHeader?: string; codes?: string[]; captureOnly?: boolean; held?: boolean; fee_period?: string; periods_per_year?: number };
 
 function schedulesFrom(rows: Record<string, any> | null): Record<string, Schedule> {
   const out: Record<string, Schedule> = {};
   for (const [k, v] of Object.entries(rows || {})) {
     out[k] = { provider_cricos: String(v.provider_cricos), url: String(v.url), fee_year: Number(v.fee_year), basis: String(v.basis), label: String(v.label),
                ...(v.format === "html" ? { format: "html" as const } : {}), ...(v.header ? { header: new RegExp(String(v.header), "i") } : {}),
-               ...(v.bareAmounts ? { bareAmounts: true } : {}), ...(Array.isArray(v.codes) ? { codes: v.codes.map(String) } : {}), ...(v.captureOnly ? { captureOnly: true } : {}),
+               ...(v.bareAmounts ? { bareAmounts: true } : {}), ...(typeof v.amountHeader === "string" && v.amountHeader.trim() ? { amountHeader: String(v.amountHeader) } : {}), ...(Array.isArray(v.codes) ? { codes: v.codes.map(String) } : {}), ...(v.captureOnly ? { captureOnly: true } : {}),
                ...(v.held ? { held: true } : {}), ...(v.fee_period ? { fee_period: String(v.fee_period) } : {}), ...(Number(v.periods_per_year) > 0 ? { periods_per_year: Number(v.periods_per_year) } : {}) };
   }
   return out;
@@ -71,6 +72,22 @@ function htmlTextLines(html: string): string[] {
   return html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|li|tr|h[1-6]|div|td|th)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'")
     .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line.length > 2);
+}
+
+// v7.2 close item 3 (Platform Admin approval by name 10 Dec 2026 07:52 AEDT): a list whose registration declares its amount column header
+// (amount_header_quote) proves that header from the stored document itself: the declared header, spaces aside, is printed on one line or on two or
+// three adjacent lines (a PDF may wrap a header). Returns the declared header when it is printed, else null; the database then reads the list's
+// bare amounts only when the header names the currency (reader rule fees.schedule_currency_header_patterns).
+export function scheduleHeaderPrinted(lines: string[], header: string | undefined | null): string | null {
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+  const want = flat(String(header || ""));
+  if (want.length < 4) return null;  // fixed: the registration's own lower bound on a header
+  for (let i = 0; i < lines.length; i++) {
+    for (let w = 1; w <= 3 && i + w <= lines.length; w++) {
+      if (flat(lines.slice(i, i + w).join(" ")).includes(want)) return String(header);
+    }
+  }
+  return null;
 }
 
 export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">): string | null {
@@ -367,6 +384,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
       const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc) : null;
+      const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;  // v7.2 close item 3
       if (retainedOnly && !yearContext) {
         return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
           schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
@@ -403,7 +421,8 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           ? await c.rpc("svc_fee_schedule_apply_verified_v1", {
             p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: t(body.schedule),
             p_evidence_id: capture.evidence_id, p_sha256: capture.content_hash, p_year_context: yearContext,
-            p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })),
+            // v7.2 close item 3: each row carries the amount column header printed on this same stored document, when the registration declares one
+            p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) })),
           })
           : await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
             p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,
@@ -413,7 +432,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url,
-        sha256: retainedOnly ? capture?.content_hash : sha, year_context: yearContext, bytes: b.length, numPages: d.numPages,
+        sha256: retainedOnly ? capture?.content_hash : sha, year_context: yearContext, amount_header: sc.amountHeader ? amountHeader : undefined, bytes: b.length, numPages: d.numPages,
         parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via, capture,
         // v0.9.3: what the HTML reader saw (tables on the page, tables with the schedule's header, its first rows), so a page shape it cannot read is shown, not guessed
         html: isHtml ? { tablesFound: d.tablesFound, tablesRead: d.numPages, rows: d.pages[0].rows.length, firstRows: d.pages[0].rows.slice(0, 6).map((r: string) => String(r).slice(0, 200)) } : undefined, workerVersion: VERSION });
