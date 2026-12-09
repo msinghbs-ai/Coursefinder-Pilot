@@ -10,7 +10,10 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.14";  // s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it
+const VERSION = "fee-schedule-etl-v0.9.15";  // s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
+// v0.9.15 (CF-247 v7.2 PR-A A5 and A9, 9 Dec 2026): a fee printed per semester, session, trimester or term is kept as printed with its period
+// (never multiplied by periods_per_year; decisions D78 and C44 superseded 8 Dec); every mode reads the registrations through
+// svc_fee_schedule_registrations_v2 (held registrations for a dry run only).
 // v0.9.9 (s1608): dry run and apply from a stored capture (storage_path) when the site refuses the direct read
 // v0.9.8 (s1602): held registrations dry-run only; per-session amounts annualised; ranges and codes with differing fees skipped
 // v0.9.9 (s1608, Platform Admin 4 Dec 2026 16:46 (3), FI-20261204-019 (4)): when the site refuses the direct read (401, 403, 406, 429) and the request
@@ -125,24 +128,23 @@ function parseRows(rows: string[]) {
   return { rows: out, rejected };
 }
 // s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
-//   - a fee per session, semester or trimester is annualised with the registration's periods_per_year (UoW x2 sessions, VU x2 semesters);
+//   - PR-A A5 (9 Dec 2026): a fee per session, semester or trimester is kept as printed, with the registration's own fee_period (no conversion);
 //   - a row printing a range of fees ("$40,000 - $48,000") is skipped (VU 064447F): it is not one fee;
 //   - a code listed more than once with different fees is skipped entirely: research areas under one code (Wollongong 092064M) or a code
 //     printed twice with two fees (the WSU 041109C pattern) are held for a person, never guessed.
 export function scheduleRules(p: { rows: { course_cricos: string; title: string; amount: number; raw: string }[]; rejected: string[] },
                               sc: { fee_period?: string; periods_per_year?: number }) {
   const RANGE = /\$?\s?\d{1,3}(,\d{3})+(\.\d+)?\s*(-|–|—|to)\s*\$?\s?\d{1,3}(,\d{3})+/i;
-  const per = sc.fee_period && sc.fee_period !== "year" && Number(sc.periods_per_year) > 0 ? Number(sc.periods_per_year) : 1;
+  const period = sc.fee_period || "year";  // PR-A A5: the printed period; the amount is never converted
   const ranges: string[] = [];
-  let rows = p.rows.filter((r) => { if (RANGE.test(r.raw)) { ranges.push(r.course_cricos); return false } return true })
-    .map((r) => per === 1 ? r : { ...r, amount: Math.round(r.amount * per * 100) / 100 });
+  let rows = p.rows.filter((r) => { if (RANGE.test(r.raw)) { ranges.push(r.course_cricos); return false } return true });
   const amounts = new Map<string, Set<number>>();
   for (const r of rows) amounts.set(r.course_cricos, (amounts.get(r.course_cricos) || new Set()).add(r.amount));
   const differing = [...amounts].filter(([, a]) => a.size > 1).map(([k]) => k);
   rows = rows.filter((r) => !differing.includes(r.course_cricos));
   const seen = new Set<string>();
   rows = rows.filter((r) => { if (seen.has(r.course_cricos)) return false; seen.add(r.course_cricos); return true });  // one row per code
-  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing, annualised_by: per } };
+  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing }, period };
 }
 const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au", "une.edu.au", "tafeqld.edu.au", "deakin.edu.au", "tafensw.edu.au"];  // s1327: une, tafeqld; s1396: deakin; s1510: tafensw (capture only)
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
@@ -210,8 +212,9 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = t(body.mode || "inspect");
-    // s1570; s1602: a dry run also sees held registrations (flagged held), so a registration can be qualified before it is made active; apply never does
-    const { data: reg, error: re } = mode === "dry_run" ? await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: true }) : await c.rpc("svc_fee_schedule_registrations_v1", {});
+    // s1570; s1602: a dry run also sees held registrations (flagged held), so a registration can be qualified before it is made active; apply never does.
+    // PR-A A9: every mode reads svc_fee_schedule_registrations_v2 (active only unless a dry run), the register the source registration compares with
+    const { data: reg, error: re } = await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: mode === "dry_run" });
     if (re) throw Error("schedule register: " + re.message);
     const SCHEDULES = schedulesFrom(reg);
     // s1510: store a registered schedule as evidence only: one plain read (robots.txt respected, $0, no Firecrawl), no fee read or written
