@@ -80,6 +80,11 @@ export const CONTROLS = [
   { id: 'rules.set', screen: 'rules', label: 'Save rule',
     drives: { kind: 'function', name: 'security.reader_rule_set_v1' }, via: { rpc: 'admin_reader_rule_set_v1' },
     formalisedBy: 's1801', minRank: PLATFORM_ADMIN_RANK },  // s1801 made security.reader_rule_set_v1 the formal route; PR-D D5 gives it a screen
+  // v7.2 close item 5 (Platform Admin 10 Dec 2026 07:52): a value for one country, through the same formal route (security.reader_rule_set_v2 calls v1 for
+  // global and provider values and writes a country value with the same checks and log)
+  { id: 'rules.set.country', screen: 'rules', label: 'Save rule for a country',
+    drives: { kind: 'function', name: 'security.reader_rule_set_v2' }, via: { rpc: 'admin_reader_rule_set_v2' },
+    formalisedBy: 's1801', minRank: PLATFORM_ADMIN_RANK },
   // Control plane › Layer 4 inbox (s1780, U-4): one governed batch decision per cause, each item decided on its own with the same reason.
   { id: 'layer4.batch.decide', screen: 'layer4', label: 'Decide in one batch',
     drives: { kind: 'function', name: 'public.layer4_batch_decide_v1' }, via: { rpc: 'layer4_batch_decide_v1' },

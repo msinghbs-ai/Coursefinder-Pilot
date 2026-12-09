@@ -10,6 +10,9 @@ import { editorFor, toDraft, fromDraft, valueText, groupRules, fieldTitle, reaso
 // university and each university's own value, read live (public.admin_reader_rules_v1). The Platform Admin sets a value, for every university
 // or for one, with a reason (public.admin_reader_rule_set_v1 → security.reader_rule_set_v1, which checks the value and records the change).
 // A setting changed here takes effect at the reader's next read: no pull request, no deploy.
+// v7.2 close item 5 (Platform Admin approval 10 Dec 2026 07:52): a value may also be set for one country (public.admin_reader_rule_set_v2 →
+// security.reader_rule_set_v2). A university's own value is read first, then its country's, then the value for every university. The countries
+// offered come from the read (ref.countries, live); none is written here.
 export default function Rules({ screen, access }) {
   const read = useRpc('admin_reader_rules_v1', undefined)
   const controls = useControlState()
@@ -18,7 +21,10 @@ export default function Rules({ screen, access }) {
   const rules = Array.isArray(read.data?.rules) ? read.data.rules : []
   const groups = useMemo(() => groupRules(rules, filter), [rules, filter])
   const canSet = Boolean(read.data?.can_manage) && controlVisible('rules.set', access, controls.state)
+  const canSetCountry = Boolean(read.data?.can_manage) && controlVisible('rules.set.country', access, controls.state)
+  const countryChoices = Array.isArray(read.data?.country_choices) ? read.data.country_choices : []
   const overrides = rules.reduce((n, r) => n + (r.providers || []).length, 0)
+  const countryValues = rules.reduce((n, r) => n + (r.countries || []).length, 0)
 
   return (
     <section className="stack" data-screen-body="rules">
@@ -30,8 +36,9 @@ export default function Rules({ screen, access }) {
             <Stat label="Rule keys" value={num(rules.length)} />
             <Stat label="Set for every university" value={num(rules.filter(r => r.global).length)} />
             <Stat label="Set for one university" value={num(overrides)} />
+            <Stat label="Set for one country" value={num(countryValues)} />
           </div>
-          <p className="muted small">A reader rule says how a page is read: the words, patterns, years and periods it accepts. A university's own value is used before the value for every university. A change here applies at the next read, with no release.{canSet ? '' : ' Only the Platform Admin changes a rule.'}</p>
+          <p className="muted small">A reader rule says how a page is read: the words, patterns, years and periods it accepts. A university's own value is used first, then the value for its country, then the value for every university. A change here applies at the next read, with no release.{canSet ? '' : ' Only the Platform Admin changes a rule.'}</p>
           <div className="toolbar">
             <label className="grow"><span className="sr">Find a rule</span>
               <input type="search" placeholder="Find a rule, field or university" value={filter} onChange={e => setFilter(e.target.value)} />
@@ -42,7 +49,7 @@ export default function Rules({ screen, access }) {
               <h3>{fieldTitle(g.field)}</h3>
               <div className="table-wrap">
                 <table className="grid" data-table="rules">
-                  <thead><tr><th>Rule</th><th>Every university</th><th>Universities with their own value</th>{canSet && <th><span className="sr">Change</span></th>}</tr></thead>
+                  <thead><tr><th>Rule</th><th>Every university</th><th>Countries with their own value</th><th>Universities with their own value</th>{canSet && <th><span className="sr">Change</span></th>}</tr></thead>
                   <tbody>
                     {g.rules.map(r => (
                       <tr key={`${r.field}.${r.key}`} data-rule={`${r.field}.${r.key}`}>
@@ -51,6 +58,12 @@ export default function Rules({ screen, access }) {
                           {r.used_by && <div className="muted small">Used by {r.used_by}</div>}</td>
                         <td data-label="Every university">{r.global ? <><code className="rule-value">{valueText(r.kind, r.global.value)}</code>
                           <div className="muted small">{when(r.global.set_at)}{r.global.reason ? ` · ${r.global.reason}` : ''}</div></> : <Badge tone="warn">Not set</Badge>}</td>
+                        <td data-label="Countries with their own value" data-rule-countries>{(r.countries || []).length === 0 ? <span className="muted">—</span> : (
+                          <ul className="plain">{r.countries.map(c => (
+                            <li key={c.country}><strong>{c.country_name || c.country}</strong> ({c.country}): <code className="rule-value">{valueText(r.kind, c.value)}</code>
+                              {canSetCountry && <> <button className="link inline" onClick={() => setEdit({ rule: r, scope: 'country', country: c.country, value: c.value })}>Change</button></>}
+                              <div className="muted small">{when(c.set_at)}{c.reason ? ` · ${c.reason}` : ''}</div></li>
+                          ))}</ul>)}</td>
                         <td data-label="Universities with their own value">{(r.providers || []).length === 0 ? <span className="muted">—</span> : (
                           <ul className="plain">{r.providers.map(p => (
                             <li key={p.provider_id}><strong>{p.provider || p.provider_id}</strong>: <code className="rule-value">{valueText(r.kind, p.value)}</code>
@@ -59,7 +72,8 @@ export default function Rules({ screen, access }) {
                           ))}</ul>)}</td>
                         {canSet && <td className="nowrap">
                           <button className="btn small-btn" onClick={() => setEdit({ rule: r, scope: 'global', provider: null, value: r.global?.value })} data-rule-edit="global">Change for every university</button>{' '}
-                          <button className="btn small-btn" onClick={() => setEdit({ rule: r, scope: 'provider', provider: null, value: r.global?.value })} data-rule-edit="provider">Set for one university</button></td>}
+                          <button className="btn small-btn" onClick={() => setEdit({ rule: r, scope: 'provider', provider: null, value: r.global?.value })} data-rule-edit="provider">Set for one university</button>
+                          {canSetCountry && <>{' '}<button className="btn small-btn" onClick={() => setEdit({ rule: r, scope: 'country', country: '', value: r.global?.value })} data-rule-edit="country" data-control="rules.set.country">Set for one country</button></>}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -69,25 +83,27 @@ export default function Rules({ screen, access }) {
           ))}
         </>
       )}
-      {edit && <RuleEditor key={`${edit.rule.field}.${edit.rule.key}.${edit.scope}.${edit.provider?.id || ''}`} edit={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); read.reload() }} />}
+      {edit && <RuleEditor key={`${edit.rule.field}.${edit.rule.key}.${edit.scope}.${edit.provider?.id || edit.country || ''}`} edit={edit} countries={countryChoices} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); read.reload() }} />}
     </section>
   )
 }
 
-function RuleEditor({ edit, onClose, onSaved }) {
+function RuleEditor({ edit, countries, onClose, onSaved }) {
   const { rule, scope } = edit
   const kind = editorFor(rule.kind)
   const [draft, setDraft] = useState(() => toDraft(rule.kind, edit.value))
   const [provider, setProvider] = useState(edit.provider)
+  const [country, setCountry] = useState(edit.country || '')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const checked = fromDraft(rule, draft)
-  const ready = !checked.error && reasonOk(reason) && (scope === 'global' || provider?.id)
+  const ready = !checked.error && reasonOk(reason) && (scope === 'global' || (scope === 'country' ? Boolean(country) : provider?.id))
   const save = async () => {
     setBusy(true); setMsg('')
     try {
-      await rpc('admin_reader_rule_set_v1', { p_scope: scope, p_provider: scope === 'provider' ? provider.id : null, p_field: rule.field, p_key: rule.key, p_value: checked.value, p_reason: reason.trim() })
+      if (scope === 'country') await rpc('admin_reader_rule_set_v2', { p_scope: 'country', p_provider: null, p_country: country, p_field: rule.field, p_key: rule.key, p_value: checked.value, p_reason: reason.trim() })
+      else await rpc('admin_reader_rule_set_v1', { p_scope: scope, p_provider: scope === 'provider' ? provider.id : null, p_field: rule.field, p_key: rule.key, p_value: checked.value, p_reason: reason.trim() })
       onSaved()
     } catch (e) { setMsg(e.message || 'Not saved.') } finally { setBusy(false) }
   }
@@ -98,9 +114,18 @@ function RuleEditor({ edit, onClose, onSaved }) {
         <button className="btn small-btn" onClick={onClose}>Close</button>
       </div>
       <div className="stack">
-        <p className="muted small">{scope === 'global' ? 'For every university that has no value of its own.' : 'For one university only; it is used before the value for every university.'}</p>
+        <p className="muted small">{scope === 'global' ? 'For every university that has no value of its own or for its country.'
+          : scope === 'country' ? 'For every university of one country that has no value of its own; it is used before the value for every university.'
+          : 'For one university only; it is used before the value for its country and for every university.'}</p>
         {rule.help && <p className="muted small">{rule.help}</p>}
         {scope === 'provider' && <ProviderPick value={provider} onChange={setProvider} />}
+        {scope === 'country' && (
+          <label><span>Country</span>
+            <select value={country} onChange={e => setCountry(e.target.value)} data-rule-country>
+              <option value="">Choose…</option>
+              {(countries || []).map(c => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
+            </select></label>
+        )}
         {kind === 'choice' && (
           <label><span>Value</span>
             <select value={draft} onChange={e => setDraft(e.target.value)} data-rule-input>

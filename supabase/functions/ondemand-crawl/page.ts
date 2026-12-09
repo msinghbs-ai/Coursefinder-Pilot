@@ -30,3 +30,29 @@ export function challengeMarker(html: string): string | null {
   if (m && visibleText(h).length < CHALLENGE_TEXT_MIN) return "marker:" + m[0].toLowerCase();
   return null;
 }
+// v7.2 close item 4 (Platform Admin approval 10 Dec 2026 07:52 AEDT): a direct read accepts the university's own page served as HTML, JSON (a course data
+// address) or plain text; the body is kept as text, as read ($0, no Firecrawl). Any other type (a PDF, an image) is not a page read.
+export function readableType(contentType: string | null | undefined) {
+  return /html|application\/(?:[a-z0-9.+-]*\+)?json|text\/plain/i.test(String(contentType || "text/html"));
+}
+// v7.2 close item 8: the Firecrawl steps a mapping page_view declares (checked again here; the database checked them first,
+// security.page_view_actions_check_v1): click a selector, wait milliseconds or for a selector, scroll. Nothing is typed, pressed or submitted, so no
+// sign-in is used and no challenge is passed. Returns the steps to send, or null when there are none or any step may not be sent.
+const SELECTOR = /^[A-Za-z0-9_#.:='"()[\]>+~*^$|, -]{1,200}$/;
+export function pageActions(x: unknown, maxSteps = 20, maxWaitMs = 60000): Record<string, unknown>[] | null {  // fixed: Firecrawl's own bounds; the database applies the settings
+  if (!Array.isArray(x) || x.length === 0 || x.length > maxSteps) return null;
+  const out: Record<string, unknown>[] = [];
+  for (const a of x as any[]) {
+    if (!a || typeof a !== "object" || Array.isArray(a)) return null;
+    const keys = Object.keys(a);
+    if (a.type === "click" && keys.every((k) => ["type", "selector", "all"].includes(k)) && SELECTOR.test(String(a.selector ?? "")) && (a.all === undefined || typeof a.all === "boolean")) {
+      out.push({ type: "click", selector: String(a.selector), ...(a.all === true ? { all: true } : {}) });
+    } else if (a.type === "wait" && keys.every((k) => ["type", "milliseconds", "selector"].includes(k)) && (("milliseconds" in a) !== ("selector" in a))) {
+      if ("milliseconds" in a) { const ms = a.milliseconds; if (!Number.isInteger(ms) || ms < 1 || ms > maxWaitMs) return null; out.push({ type: "wait", milliseconds: ms }) }
+      else if (SELECTOR.test(String(a.selector ?? ""))) out.push({ type: "wait", selector: String(a.selector) }); else return null;
+    } else if (a.type === "scroll" && keys.every((k) => ["type", "direction"].includes(k)) && [undefined, "up", "down"].includes(a.direction)) {
+      out.push({ type: "scroll", direction: a.direction ?? "down" });
+    } else return null;
+  }
+  return out;
+}
