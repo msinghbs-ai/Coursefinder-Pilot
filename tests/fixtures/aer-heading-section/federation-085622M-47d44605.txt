@@ -1,0 +1,24 @@
+Entry requirements (non year 12)
+Admission criteria for applicants with Higher Education study:
+Successful completion of a Bachelor degree in engineering, science, business or information technology.
+Admission criteria for applicants with a Vocational Education and Training study
+Successful completion of a relevant VET qualification at Certificate III level or higher.
+Admission criteria for applicants with work and life experience:
+5 years full-time or part-time of industry experience.
+English language requirements
+Overall IELTS score of 6.0, with no band less than 6.0, or equivalent.
+svg]:rotate-180 text-primary [&[data-state=open]]:text-secondary-royal-blue [&>svg]:text-secondary-royal-blue group px-4 py-[34px] transition-all hover:text-secondary-royal-blue [&>svg]:h-6 [&>svg]:w-6 [&>svg]:min-w-6 [&>svg]:duration-800" data-radix-collection-item=""> How to apply
+If you’re only applying for this course, do it via direct application .
+Ready to fill out your application?
+You'll need this code:
+Direct application
+Federation University code
+Direct application
+Yes
+Federation University code
+EQ4
+svg]:rotate-180 text-primary [&[data-state=open]]:text-secondary-royal-blue [&>svg]:text-secondary-royal-blue group px-4 py-[34px] transition-all hover:text-secondary-royal-blue [&>svg]:h-6 [&>svg]:w-6 [&>svg]:min-w-6 [&>svg]:duration-800" data-radix-collection-item=""> Alternative pathways
+International students : A three or four years bachelor's degree in Engineering, Science, IT or Business.
+Domestic students : (we generally look at a case-by-case basis)
+A three or four years bachelor's degree in Engineering, Science, IT or Business.
+Or Relevant industry experience of +2 years

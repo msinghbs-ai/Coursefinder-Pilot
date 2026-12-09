@@ -39,6 +39,7 @@ import type { CourseSliceOutcome } from "./course-entry.ts";
 import { AER_V2_MODE, AER_V3_CONTRACT, AER_V3_EVAL_MODE, aerV2Answer, aerV2Refs, aerV2Request, aerV2Sha256, aerV2User, aerV2Verify, aerV3Blocks, aerV3Request, aerV3User, aerV3Verify, aerV3QuoteDiag } from "./aer-v2.ts";
 import { PDF_METHOD, pdfPages, pdfTables } from "./pdf.ts"; import { entryPdfExport, isPdfCopy } from "./entry-pdf-export.ts"; import { clipRunningFooter, entryBoundedWindow, entryProvenPageRuns, entryTablePageScope } from "./entry-pdf-scope.ts"; import type { EntryRunsDiag } from "./entry-pdf-scope.ts"; import { hasPdfSignature, retryAsPdf } from "./entry-pdf-sniff.ts";
 import { missDetail } from "./lean-miss.ts";
+import { AER_SECTION_READER, aerHeadingSectionRead, type AerTableMapping } from "./aer-table-map.ts"; import { readPageText } from "./page-text.ts";  // v7.2 PR-A A1
 import { AER_CHUNK_CONTRACTS, AER_CHUNK_INPUT, AER_CHUNK_MODE, aerChunkRequest, aerChunkTotals, aerChunkVerifier } from "./aer-chunk-smoke.ts";
 import { entryChunkGroups, entryChunkUser, entryChunks } from "./entry-chunks.ts";
 import { evidenceLocation, offeringStatements } from "./intake-offering.ts";
@@ -3430,6 +3431,31 @@ async function handle(req: Request): Promise<Response> {
       });
       return j({ ok: true, mode, extractor: scopedAER ? AER_DET_SCOPED_VERSION : AER_DET_VERSION, pages: out, ms: Date.now() - t0, worker: WORKER, workerVersion: VERSION });
     }
+    // v7.2 PR-A A1 (Platform Admin 9 Dec 2026 17:45): read-only. The caller (security.aer_section_sweep_v1, rollup target aer-section-read) sends stored
+    // course pages (course_id, evidence_id, storage_path) with the university's reader rule entry.heading_sections (mapping) and its md5. Each page is
+    // read from storage, prepared exactly as page-text-v1 prepares it (page-text.ts readPageText) and read by the AER v2 heading_section layout
+    // (aer-table-map.ts aerHeadingSectionRead). A row whose quote is not on the prepared text is dropped by name. No model, no fetch, no write.
+    if (mode === "aer_section_read") {
+      const items: { course_id: string; evidence_id: string; storage_path: string; mapping: unknown; rule_md5: string }[] = (Array.isArray(body.items) ? body.items : []).slice(0, 40);  // fixed: bound on one call (CPU and response size)
+      const out: unknown[] = [];
+      const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+      await pool(items, 4, async (it) => {
+        const base = { course_id: it.course_id, evidence_id: it.evidence_id, rule_md5: it.rule_md5 };
+        try {
+          if (Date.now() - t0 > BUDGET_MS) { out.push({ ...base, error: "call_time_used" }); return }
+          const { data, error } = await c.storage.from("evidence").download(it.storage_path); if (error || !data) throw Error(error?.message || "missing");
+          const b = new Uint8Array(await data.arrayBuffer());
+          const raw = b[0] === 0x1f && b[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(b);
+          if (raw.startsWith("%PDF")) { out.push({ ...base, error: "pdf_copy_not_read_here" }); return }  // a stored PDF is read by the container's routes, never here
+          const text = readPageText(raw, null).text, page = flat(text);
+          const r = aerHeadingSectionRead(text, it.mapping as AerTableMapping);
+          const rows = r.answer.rows.filter((x: any) => page.includes(flat(x.quote)));
+          const dropped = [...r.dropped, ...r.answer.rows.filter((x: any) => !page.includes(flat(x.quote))).map((x: any) => ({ reason: "quote_not_on_page", country: "", quote: String(x.quote).slice(0, 300) }))];
+          out.push({ ...base, chars: text.length, sha256: await sha256(new TextEncoder().encode(text)), rows, dropped: dropped.slice(0, 200), stats: r.stats, reason: r.reason });  // fixed: response size bound
+        } catch (e) { out.push({ ...base, error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }) }
+      });
+      return j({ ok: true, mode, reader: AER_SECTION_READER, pages: out, ms: Date.now() - t0, worker: WORKER, workerVersion: VERSION });
+    }
     // s861 (session S1-Structure-Outcomes, 20 Nov 2026): read-only. The caller (job struct-det-sweep, security.struct_det_sweep_v1) sends stored course pages
     // (course_id, evidence_id, storage_path); each is read from storage and read by struct-det-reader.ts (duration, study load, delivery mode; no model, no fetch). Nothing is written here.
     if (mode === "struct_det_read") {
@@ -5736,7 +5762,7 @@ async function handle(req: Request): Promise<Response> {
       }
       return j({ ok: true, mode, items: items.length, next_after: last || null, drops, items_by_class: itemsBy, items_all_provable: allProvable, no_copy: noCopy, failed, samples, worker: WORKER });
     }
-    return j({ ok: false, error: "supported modes: aer_quote_classify, aer_det_read, struct_det_read, elr_det_read, elr_central_read, page_text, credential_read, site_check, fee_ai, discover, read, central_find, ai_match, reidentify, directory_capture, id_qualify, openrouter_key, reference_capture, site_hint_verify, find_site, reextract, tuition_handoff, link_search, provider_facts, provider_facts_inspect, provider_facts_parse, scholarship_read, scholarship_discover, scholarship_reextract, scholarship_inspect, scholarship_listing, scholarship_ai, central_ai, entry_ai, entry_inspect, openrouter_balance", workerVersion: VERSION }, 422);
+    return j({ ok: false, error: "supported modes: aer_quote_classify, aer_det_read, aer_section_read, struct_det_read, elr_det_read, elr_central_read, page_text, credential_read, site_check, fee_ai, discover, read, central_find, ai_match, reidentify, directory_capture, id_qualify, openrouter_key, reference_capture, site_hint_verify, find_site, reextract, tuition_handoff, link_search, provider_facts, provider_facts_inspect, provider_facts_parse, scholarship_read, scholarship_discover, scholarship_reextract, scholarship_inspect, scholarship_listing, scholarship_ai, central_ai, entry_ai, entry_inspect, openrouter_balance", workerVersion: VERSION }, 422);
   } catch (e) {
     return j({ ok: false, error: e instanceof Error ? e.message : String(e), workerVersion: VERSION }, 500);
   }
