@@ -13,8 +13,11 @@
 --     (printed), and the header names the currency by the provider's reader rule fees.schedule_currency_header_patterns and names no foreign currency
 --     (fees.foreign_currency_codes): security.fee_schedule_header_currency_ok_v1. The amount must still stand alone (no digit or point before it, the
 --     amount form after it). The header goes into each receipt.
+-- COORD addition (same writer path, inside the approved scope, 10 Dec 2026): public.svc_fee_schedule_apply, which the verified apply calls, failed with
+--   42702 "column reference r.* is ambiguous": its loop variable `r record` and the table alias `r` of its registration read clash, so no verified fee-list
+--   write ever succeeded (seen live on a 2027 on-campus list: source qualified, 5 new fees refused). The registration read's alias is renamed; nothing else.
 -- Replaces: public.svc_fee_schedule_apply_verified_v1 (pg_get_functiondef md5 627c0b6028016934d387db40680877f1), public.svc_fee_schedule_registrations_v2
---   (d56fa23f9d9f0c4809383b05ee1ffbb0): exact edits, each found once.
+--   (d56fa23f9d9f0c4809383b05ee1ffbb0), public.svc_fee_schedule_apply (8f8efc0ebc943498ec054629f69cd49f): exact edits, each found once.
 -- Retires: nothing.
 -- Guards: md5 pre-checks, edit points found exactly once, read-back below. G1: no job. G2: no operational value. G3: no consumer object. No spend. No
 --   catalogue value (no list, header, currency word or amount). Nothing is dropped or deleted.
@@ -26,6 +29,9 @@ do $pre$ begin
   end if;
   if md5(pg_get_functiondef('public.svc_fee_schedule_registrations_v2(boolean)'::regprocedure)) <> 'd56fa23f9d9f0c4809383b05ee1ffbb0' then
     raise exception 'v7.2 close item 3 pre-check: public.svc_fee_schedule_registrations_v2 is not the expected live body';
+  end if;
+  if md5(pg_get_functiondef('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)'::regprocedure)) <> '8f8efc0ebc943498ec054629f69cd49f' then
+    raise exception 'v7.2 close item 3 pre-check: public.svc_fee_schedule_apply is not the expected live body';
   end if;
 end $pre$;
 
@@ -126,7 +132,15 @@ $o$,
 $n$),
     ('public.svc_fee_schedule_registrations_v2(boolean)',
      $o$'bareAmounts', case when r.bare_amounts then true end,$o$,
-     $n$'bareAmounts', case when r.bare_amounts then true end, 'amountHeader', r.amount_header_quote,$n$)
+     $n$'bareAmounts', case when r.bare_amounts then true end, 'amountHeader', r.amount_header_quote,$n$),
+    -- COORD addition: the registration read's alias no longer shadows the loop variable r (42702)
+    ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)',
+     $o$  select r.* into v_reg from pipeline.fee_schedule_registrations r where r.schedule_key=p_schedule and r.fee_year=p_fee_year
+     and upper(btrim(r.provider_cricos))=upper(btrim(p_provider_cricos));
+$o$,
+     $n$  select fr.* into v_reg from pipeline.fee_schedule_registrations fr where fr.schedule_key=p_schedule and fr.fee_year=p_fee_year
+     and upper(btrim(fr.provider_cricos))=upper(btrim(p_provider_cricos));  -- v7.2 close (COORD addition): alias fr, not the loop variable r (42702)
+$n$)
   ) x(sig, old_text, new_text)
   loop
     v_def := pg_get_functiondef(e.sig::regprocedure);
@@ -150,4 +164,12 @@ begin
   if exists (select 1 from pipeline.fee_schedule_registrations r where r.amount_header_quote is not null) then
     raise exception 'v7.2 close item 3 read-back: a registration has a header before configuration';
   end if;
+  -- the writer runs past its registration read (it stops later, at the missing source, not at 42702); nothing is written (savepoint)
+  begin
+    perform public.svc_fee_schedule_apply('00000Z', 1900, 'x', 'https://x.invalid/', repeat('0', 64), 'v72close_probe', '[]'::jsonb);
+  exception when others then
+    if sqlstate = '42702' or sqlerrm not like 'no qualified fee schedule source for provider %' then
+      raise exception 'v7.2 close item 3 read-back: public.svc_fee_schedule_apply still fails at its registration read (% %)', sqlstate, sqlerrm;
+    end if;
+  end;
 end $post$;

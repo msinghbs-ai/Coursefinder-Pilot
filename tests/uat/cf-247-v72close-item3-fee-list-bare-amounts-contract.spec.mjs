@@ -1,4 +1,4 @@
-// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 3: a registered fee list whose amount column header names the currency (fee_schedule_registrations.amount_header_quote with bare_amounts) reads bare amounts only when the reader found that header printed on the same stored document and it names the currency by the reader rule fees.schedule_currency_header_patterns (no foreign code); every other D-4 proof stays.
+// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 3: a registered fee list whose amount column header names the currency (fee_schedule_registrations.amount_header_quote with bare_amounts) reads bare amounts only when the reader found that header printed on the same stored document and it names the currency by the reader rule fees.schedule_currency_header_patterns (no foreign code); every other D-4 proof stays; and (COORD addition) public.svc_fee_schedule_apply, which it calls, no longer fails 42702 at its registration read.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -21,6 +21,12 @@ test('the apply keeps "$" as before and reads a bare amount only under the decla
   expect(M).toContain('create or replace function security.fee_schedule_registration_amount_header_set_v1(p_schedule text, p_header text, p_reason text)')
   expect(M.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/^\s*update pipeline\.fee_schedule_registrations/im)
   expect(M).toContain("'bareAmounts', case when r.bare_amounts then true end, 'amountHeader', r.amount_header_quote,")
+})
+
+test('COORD addition: the writer the verified apply calls no longer fails 42702 (its registration alias shadowed the loop variable r)', () => {
+  expect(M).toContain("if md5(pg_get_functiondef('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)'::regprocedure)) <> '8f8efc0ebc943498ec054629f69cd49f' then")
+  expect(M).toContain("  select fr.* into v_reg from pipeline.fee_schedule_registrations fr where fr.schedule_key=p_schedule and fr.fee_year=p_fee_year")
+  expect(M).toContain("if sqlstate = '42702' or sqlerrm not like 'no qualified fee schedule source for provider %' then")
 })
 
 test('the reader proves the header from the stored document itself (one line, or a header wrapped over up to three lines)', async () => {
