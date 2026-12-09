@@ -3,13 +3,13 @@
 -- optionally followed by ".00" ('([.]00)?'). So an amount printed with cents ("$34,432.50" for 34432.5) could never be proven, and how an
 -- amount may be printed was engine code. The printed forms are now the reader rule fees.amount_forms (templates with {trim}, {whole} and
 -- {cents2}), read by one helper, security.fee_amount_forms_rx_v1, for the D74 fee proof, the mapping sample check and the verified schedule
--- apply. Today's behaviour is the value ["{trim}", "{trim}.00"], which COORD sets as the global row before this deploys; cents are accepted
+-- apply (PR-A A5 moved the D74 fee proof into security.d74_fee_proofs_v2; security.d74_fee_proofs_v1 now only reads it). Today's behaviour is the value ["{trim}", "{trim}.00"], which COORD sets as the global row before this deploys; cents are accepted
 -- when COORD adds "{whole}.{cents2}". No row: no amount is proven (the row is held, never written).
 -- Supersedes S1-Build's closed #2154 and #2156 (the same fix written as code).
 -- Guards: each live body is md5-checked and each edit point must be found exactly once. G1: no job. G2: no operational value. G3: no consumer
 -- object. No spend. No catalogue value. Nothing is dropped or deleted.
--- Replaces: security.d74_fee_proofs_v1 (prosrc md5 48df816a88b761f85f0ff528b9e5f302), security.mapping_sample_row_rule_v2 (9e82b47e43181cadd1fa42ed170b4594),
---   public.svc_fee_schedule_apply_verified_v1 (3320ad5534aa133608e3e425e11c0226): the written-in '([.]00)?' amount form gives way to fees.amount_forms
+-- Replaces: security.d74_fee_proofs_v2 (prosrc md5 d5f5330d3f139179d225e9c5488045f8, as left by PR-A A5), security.mapping_sample_row_rule_v2
+--   (9e82b47e43181cadd1fa42ed170b4594), public.svc_fee_schedule_apply_verified_v1 (cb96201cb487c8d3e1e2b2fa3e53a19e, as left by PR-A A5): the written-in '([.]00)?' amount form gives way to fees.amount_forms
 -- Retires: nothing
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
 
@@ -35,13 +35,13 @@ declare
   e record; v_def text; v_new text;
 begin
   for e in select * from (values
-    ('security.d74_fee_proofs_v1(uuid,uuid,integer)','48df816a88b761f85f0ff528b9e5f302',
+    ('security.d74_fee_proofs_v2(uuid,uuid,integer)','d5f5330d3f139179d225e9c5488045f8',
       $o$(cfg.aud_rx||replace(trim_scale(f.amount)::text,'.','[.]')||'([.]00)?(?![0-9.])')$o$,
       $n$(cfg.aud_rx||security.fee_amount_forms_rx_v1(f.amount,p_provider))$n$),
     ('security.mapping_sample_row_rule_v2(uuid,uuid,integer,jsonb,jsonb,jsonb)','9e82b47e43181cadd1fa42ed170b4594',
       $o$(v_aud_rx || replace(trim_scale(f.amount)::text, '.', '[.]') || '([.]00)?(?![0-9.])')$o$,
       $n$(v_aud_rx || security.fee_amount_forms_rx_v1(f.amount, p_provider))$n$),
-    ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)','3320ad5534aa133608e3e425e11c0226',
+    ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)','cb96201cb487c8d3e1e2b2fa3e53a19e',
       $o$('[$][[:space:]]*'||replace(trim_scale(x.printed_amount)::text,'.','[.]')||'([.]00)?(?![0-9.])')$o$,
       $n$('[$][[:space:]]*'||security.fee_amount_forms_rx_v1(x.printed_amount,fee_source.provider_id))$n$)
   ) x(sig, md, old_text, new_text)

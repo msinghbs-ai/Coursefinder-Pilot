@@ -8,7 +8,8 @@ test('the three fee checks read the helper instead of the written-in ([.]00)? fo
   expect(m).toContain("(cfg.aud_rx||security.fee_amount_forms_rx_v1(f.amount,p_provider))")
   expect(m).toContain("(v_aud_rx || security.fee_amount_forms_rx_v1(f.amount, p_provider))")
   expect(m).toContain("('[$][[:space:]]*'||security.fee_amount_forms_rx_v1(x.printed_amount,fee_source.provider_id))")
-  for (const md of ['48df816a88b761f85f0ff528b9e5f302', '9e82b47e43181cadd1fa42ed170b4594', '3320ad5534aa133608e3e425e11c0226']) expect(m).toContain(`'${md}'`)
+  expect(m).toContain("'security.d74_fee_proofs_v2(uuid,uuid,integer)'")
+  for (const md of ['d5f5330d3f139179d225e9c5488045f8', '9e82b47e43181cadd1fa42ed170b4594', 'cb96201cb487c8d3e1e2b2fa3e53a19e']) expect(m).toContain(`'${md}'`)
 })
 
 test('the helper reads fees.amount_forms, escapes each template, and gives null without a row', () => {
