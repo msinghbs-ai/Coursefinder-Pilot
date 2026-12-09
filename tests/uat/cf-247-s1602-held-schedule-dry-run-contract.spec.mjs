@@ -1,5 +1,6 @@
 // Guards: CF-247 s1602 (Platform Admin 4 Dec 2026 10:51, item 3: qualify Fees & Intakes' held 2027 schedules; skip research-area fees under one
-// code and ranges; hold a code listed twice with different fees; a held registration is dry-run only).
+// code and ranges; hold a code listed twice with different fees; a held registration is dry-run only). Amended by CF-247 v7.2 PR-A A5 (9 Dec 2026):
+// a per-session or per-semester fee is kept as printed with its period, never annualised (D78 and C44 superseded 8 Dec 2026).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
@@ -14,7 +15,7 @@ function rules() {
   return new Function('p', 'sc', js)
 }
 
-test('ranges, codes with differing fees and repeated codes are skipped; per-session fees are annualised', () => {
+test('ranges, codes with differing fees and repeated codes are skipped; per-session fees are kept as printed (PR-A A5)', () => {
   const f = rules()
   const rows = [
     { course_cricos: '120006G', title: 'Bachelor of Arts', amount: 22656, raw: '120006G | Bachelor of Arts | $22,656' },
@@ -25,17 +26,18 @@ test('ranges, codes with differing fees and repeated codes are skipped; per-sess
     { course_cricos: '041109C', title: 'Master of IT', amount: 30000, raw: '041109C | Master of IT | $30,000' },
   ]
   const out = f({ rows, rejected: [] }, { fee_period: 'session', periods_per_year: 2 })
-  expect(out.rows.map((r) => [r.course_cricos, r.amount])).toEqual([['120006G', 45312], ['041109C', 60000]])
+  expect(out.rows.map((r) => [r.course_cricos, r.amount])).toEqual([['120006G', 22656], ['041109C', 30000]])
   expect(out.skipped.ranges).toEqual(['064447F'])
   expect(out.skipped.differing_fees).toEqual(['092064M'])
-  expect(out.skipped.annualised_by).toBe(2)
+  expect(out.period).toBe('session')
+  expect(out.skipped).not.toHaveProperty('annualised_by')
+  expect(E).not.toMatch(/amount \* per\b/)
   const annual = f({ rows: rows.slice(0, 1), rejected: [] }, { fee_period: 'year' })
   expect(annual.rows[0].amount).toBe(22656)
 })
 
 test('a held registration is dry-run only; apply keeps the active-only register', () => {
-  expect(E).toContain('mode === "dry_run" ? await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: true })')
-  expect(E).toContain('c.rpc("svc_fee_schedule_registrations_v1", {})')
+  expect(E).toContain('await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: mode === "dry_run" })')
   expect(E).toContain('if (mode === "apply" && sc.held) throw Error("held registration: dry run only')
   expect(E).toContain('const parsedAll = scheduleRules(parseRows(')
   expect(M).toContain("where r.state = 'active' or (p_include_held and r.state = 'held')")

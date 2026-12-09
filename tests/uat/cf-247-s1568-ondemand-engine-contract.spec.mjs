@@ -41,7 +41,7 @@ test('4b worker: stored capture first, every fetch reserved and settled once, a 
 })
 
 test('4c: fee-schedule-etl reads its schedules from data; the code list is retired', () => {
-  expect(ETL).toContain('c.rpc("svc_fee_schedule_registrations_v1", {})')
+  expect(ETL).toContain('c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: mode === "dry_run" })')  // PR-A A9: v2 in every mode
   expect(ETL).toContain('const SCHEDULES = schedulesFrom(reg);')
   expect(ETL).toContain('for (const [k, v] of Object.entries(rows || {}))')
   expect(ETL).not.toContain('federation_2026_commencing: {')
