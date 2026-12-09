@@ -8,7 +8,7 @@ const worker = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', '
 test('uses exact retained documents for the four registered actions', () => {
   expect(worker).toContain('registerSource || retainedOnly ? ["stored_capture"]')  // s1801: retained work reads only the stored copy
   expect(worker).toContain('want !== expectedSha')
-  expect(worker).toContain('retainedScheduleYearContext(headingRows, sc)')
+  expect(worker).toContain('retainedScheduleYearContext(headingRows, sc, await yearLineRules(c, sc.provider_cricos, sc.fee_period), yearDoc)')  // v0.9.17: the year line from reader rules
   expect(migration).toContain("r.state='active' and not r.capture_only")
   expect(migration).toContain("'FEE_SCHEDULE_REGISTRATION_MISSING'")
   expect(migration).toContain("'EXACT_SCHEDULE_QUALIFICATION_MISSING'")

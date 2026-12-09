@@ -10,7 +10,17 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.16";  // PR-B B1: hosts, English tables, amount cells, range and excluded titles are data, not code
+const VERSION = "fee-schedule-etl-v0.9.17";  // year line, amount choice, own course codes and apply batches from reader rules and settings; one fault never stops a list
+// v0.9.17 (CF-247 v7.2, Platform Admin 9 Dec 2026 20:57 AEDT: improve the existing fee-list reader generically, under GOLD1/GOLD2):
+//   - the year line's audience and fee words are reader rules (fees.schedule_year_line_audience_words, fees.schedule_year_line_fee_words) and its period
+//     wording is fees.period_patterns (the registration's own period); a year printed next to a mark that is not a digit ("_2027") counts; where
+//     fees.schedule_year_line_sources allows it, the period may come from the amount cells (every chosen cell prints it) and the fee word from the
+//     document's own title, when the year and the audience are on the cover. The year is always printed in the stored document, never inferred;
+//   - every amount cell after a course key is considered in order; the first that matches fees.schedule_amount_cell_patterns and lies inside
+//     fees.schedule_amount_range is the fee (no period is converted);
+//   - a row with no CRICOS cell may be keyed by exactly one cell of the provider's own course code (the pattern security.fee_schedule_bind_v1 binds with);
+//   - apply of a verified list runs in batches of the setting fees.schedule_apply_batch_rows; a batch that fails is recorded with its reason and the
+//     others go on; the answer says complete or partial with counts. A registration the reader cannot read is refused with its reason, never a crash.
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
 // v0.9.15 (CF-247 v7.2 PR-A A5 and A9, 9 Dec 2026): a fee printed per semester, session, trimester or term is kept as printed with its period
 // (never multiplied by periods_per_year; decisions D78 and C44 superseded 8 Dec); every mode reads the registrations through
@@ -73,30 +83,72 @@ function htmlTextLines(html: string): string[] {
     .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line.length > 2);
 }
 
-export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">): string | null {
+// v0.9.17: a POSIX-class pattern (as the database's rule rows are written) read in JavaScript; a pattern that does not compile proves nothing
+export function posixToJs(src: string): string {
+  return String(src).replace(/\[:space:\]/g, "\\s").replace(/\[:alpha:\]/g, "A-Za-z").replace(/\[:digit:\]/g, "0-9").replace(/\[:alnum:\]/g, "A-Za-z0-9")
+    .replace(/\[:upper:\]/g, "A-Z").replace(/\[:lower:\]/g, "a-z").replace(/\\[mMy]/g, "\\b");
+}
+const compile = (src: string, flags = "i") => { try { return new RegExp(src, flags) } catch { return null } };
+// a list of plain words or phrases, matched whole (no letter either side), case ignored; the same form as security.fee_schedule_words_rx_v1
+export function wordsRx(v: unknown): RegExp | null {
+  const w = Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : [];
+  return w.length ? compile("(?<![A-Za-z])(?:" + w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|") + ")(?![A-Za-z])") : null;
+}
+// "period=pattern" entries of fees.period_patterns for one period, each matched whole
+export function periodRxs(v: unknown, period: string): RegExp[] {
+  const out: RegExp[] = [];
+  for (const e of Array.isArray(v) ? v.map(String) : []) {
+    const at = e.indexOf("=");
+    if (at < 1 || e.slice(0, at).trim().toLowerCase() !== period.toLowerCase() || !e.slice(at + 1).trim()) continue;
+    const rx = compile("(?<![A-Za-z])(?:" + posixToJs(e.slice(at + 1).trim()) + ")(?![A-Za-z])");
+    if (rx) out.push(rx);
+  }
+  return out;
+}
+export type YearLineRules = { audience: RegExp | null; fee: RegExp | null; period: RegExp[]; sources: string[] };
+export type YearLineDoc = { coverRows?: number; title?: string; amountCells?: string[] };
+export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, rules: YearLineRules, doc: YearLineDoc = {}): string | null {
   const year = String(schedule.fee_year);
   if (!/^\d{4}$/.test(year)) return null;
-  const unit = schedule.fee_period || "year";
-  const period = unit === "year" ? /\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\b/i
-    : unit === "semester" ? /\bper semester\b/i
-    : unit === "trimester" ? /\bper trimester\b/i
-    : unit === "session" ? /\bper session\b/i
-    : unit === "term" ? /\bper term\b/i
-    : null;
-  if (!period) return null;
-  const years = /\b20[0-9]{2}\b/g;
+  if (!rules.audience || !rules.fee || !rules.period.length) return null;  // no rule row: nothing is proved
+  const audience = rules.audience, fee = rules.fee;
+  const period = (x: string) => rules.period.some((r) => r.test(x));
+  // a year is four digits with no digit either side ("_2027" counts); every year the text shows must be the registration's year
+  const onlyYear = (x: string) => { const shown: readonly string[] = x.match(/(?<![0-9])20[0-9]{2}(?![0-9])/g) ?? []; return shown.includes(year) && shown.every((y) => y === year) };
+  const title = String(doc.title || "").replace(/\s+/g, " ").trim();
+  const titleFee = rules.sources.includes("document_title") && !!title && fee.test(title) && !/(?<![0-9])20[0-9]{2}(?![0-9])/.test(title.replace(new RegExp(`(?<![0-9])${year}(?![0-9])`, "g"), ""));
+  const cells = (doc.amountCells || []).filter(Boolean);
+  const cellPeriod = rules.sources.includes("amount_cells") && cells.length > 0 && cells.every(period);
+  const cover = Number.isFinite(doc.coverRows) ? Number(doc.coverRows) : rows.length;
   for (let start = 0; start < rows.length; start++) {
     // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
     for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
       const candidate = rows.slice(start, start + width).join("\n").trim();
-      if (candidate.length > 400) break;
-      const yearsShown: readonly string[] = candidate.match(years) ?? [];
-      if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-        /\binternational\b/i.test(candidate) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
+      if (candidate.length > 400) break;  // fixed: a heading is a short line; a longer block is body text
+      if (!onlyYear(candidate) || !audience.test(candidate)) continue;
+      const feeHere = fee.test(candidate), periodHere = period(candidate);
+      const feeFromTitle = !feeHere && titleFee && start + width <= cover;
+      const periodFromCells = !periodHere && cellPeriod;
+      if ((feeHere || feeFromTitle) && (periodHere || periodFromCells)) {
+        return [candidate, feeFromTitle ? title : "", periodFromCells ? cells[0] : ""].filter(Boolean).join("\n");
+      }
     }
   }
   return null;
 }
+async function yearLineRules(c: any, providerCricos: string, feePeriod?: string): Promise<YearLineRules> {
+  const get = async (key: string) => {
+    const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
+    if (error) throw Error(`reader rule fees.${key}: ${error.message}`);
+    return data?.value;
+  };
+  const sources = await get("schedule_year_line_sources");
+  return { audience: wordsRx(await get("schedule_year_line_audience_words")), fee: wordsRx(await get("schedule_year_line_fee_words")),
+           period: periodRxs(await get("period_patterns"), feePeriod || "year"), sources: Array.isArray(sources) ? sources.map(String) : [] };
+}
+// the document's own title: a PDF's title, an HTML page's <title>, a Markdown copy's first heading
+function htmlTitle(html: string) { const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i); return m ? m[1].replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim() : "" }
+function mdTitle(md: string) { const m = md.match(/^#{1,2}\s+(.+)$/m); return m ? m[1].replace(/[*_]/g, "").trim() : "" }
 
 // PR-B B1 (CF-247, COORD-20261209-020): the English language tables a university publishes are rows of pipeline.english_table_registrations,
 // read per request (svc_english_table_registrations_v1); none is written here
@@ -109,7 +161,33 @@ async function englishTables(c: any): Promise<Record<string, EnglishTable>> {
 const CODE_CELL = /^\d{6}[0-9A-Z]$/;
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
-export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[] };
+export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; ownCode?: RegExp | null };
+// v0.9.17: the provider's own course code, as the cell form of the pattern security.fee_schedule_bind_v1 binds with (its first capture group, whole cell)
+export function firstGroup(src: string): string {
+  let cls = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === "\\") { i++; continue; }
+    if (cls) { if (ch === "]") cls = false; continue; }
+    if (ch === "[") { cls = true; if (src[i + 1] === "^") i++; if (src[i + 1] === "]") i++; continue; }
+    if (ch !== "(" || src[i + 1] === "?") continue;
+    let depth = 0, inCls = false;
+    for (let j = i; j < src.length; j++) {
+      const cj = src[j];
+      if (cj === "\\") { j++; continue; }
+      if (inCls) { if (cj === "]") inCls = false; continue; }
+      if (cj === "[") { inCls = true; if (src[j + 1] === "^") j++; if (src[j + 1] === "]") j++; continue; }
+      if (cj === "(") depth++;
+      else if (cj === ")" && --depth === 0) return src.slice(i + 1, j);
+    }
+    return src;
+  }
+  return src;
+}
+export function ownCodeCell(pattern: unknown): RegExp | null {
+  const p = String(pattern ?? "").trim();
+  return p ? compile("^(?:" + posixToJs(firstGroup(p)) + ")$") : null;
+}
 async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRules> {
   const get = async (key: string) => {
     const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
@@ -117,42 +195,56 @@ async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRu
     return data?.value;
   };
   const [cells, range, exclude] = [await get("schedule_amount_cell_patterns"), await get("schedule_amount_range"), await get("schedule_exclude_title_patterns")];
+  const { data: own, error: oe } = await c.rpc("svc_fee_schedule_course_code_pattern_v1", { p_provider_cricos: providerCricos });
+  if (oe) throw Error("own course code pattern: " + oe.message);
   const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
-  const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude) };
+  const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude), ownCode: ownCodeCell(own) };
   if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
   if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
   return r;
 }
 function parseRows(rows: string[], rules: ReadRules) {
   const FEE_CELL = { test: (c: string) => rules.cells.some((r) => r.test(c)) };
-  const out: { course_cricos: string; title: string; amount: number; raw: string }[] = [];
+  const out: { course_cricos: string; title: string; amount: number; raw: string; cell: string }[] = [];
   const rejected: string[] = [];
+  const refused = { no_amount_in_range: 0, not_a_course: 0, key_ambiguous: 0 };  // v0.9.17: each refused row is counted with its reason
+  const own = rules.ownCode;
+  const isOwn = (c: string) => !!own && own.test(c);
+  const amountOf = (c: string) => Number(c.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));
+  // v0.9.17: an amount cell (fees.schedule_amount_cell_patterns) inside the range (fees.schedule_amount_range); the period printed is kept, never converted
+  const isFee = (c: string) => FEE_CELL.test(c) && amountOf(c) >= rules.range[0] && amountOf(c) <= rules.range[1];
   const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !CODE_CELL.test(c) && !FEE_CELL.test(c);
   for (const raw of rows) {
     const cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean);
-    const idx = cells.map((c, i) => (CODE_CELL.test(c) ? i : -1)).filter((i) => i >= 0);
+    let idx = cells.map((c, i) => (CODE_CELL.test(c) ? i : -1)).filter((i) => i >= 0);
+    // v0.9.17: a row with no CRICOS cell is keyed by the provider's own course code, only when exactly one cell is one
+    if (idx.length === 0 && own) {
+      const ownAt = cells.map((c, i) => (isOwn(c) ? i : -1)).filter((i) => i >= 0);
+      if (ownAt.length > 1 && cells.some(isFee)) { rejected.push(raw); refused.key_ambiguous++; continue; }
+      if (ownAt.length === 1) idx = ownAt;
+    }
     if (idx.length === 0) continue;
     let segStart = 0;
     for (let k = 0; k < idx.length; k++) {
       const end = k + 1 < idx.length ? idx[k + 1] : cells.length;
-      const feeAt = cells.findIndex((c, i) => i > idx[k] && i < end && FEE_CELL.test(c));
-      if (feeAt < 0) { rejected.push(raw); segStart = end; continue; }
-      const amount = Number(cells[feeAt].replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));
-      if (!(amount >= rules.range[0] && amount <= rules.range[1])) { rejected.push(raw); segStart = feeAt + 1; continue; }
+      // v0.9.17: every amount cell after the key, in order; the first one that is an amount inside the range is the fee
+      const feeAt = cells.findIndex((c, i) => i > idx[k] && i < end && isFee(c));
+      if (feeAt < 0) { rejected.push(raw); refused.no_amount_in_range++; segStart = end; continue; }
+      const amount = amountOf(cells[feeAt]);
       const title = cells.slice(segStart, feeAt).find(isTitle) || "";
-      if (rules.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push(raw); segStart = feeAt + 1; continue; }
-      out.push({ course_cricos: cells[idx[k]], title, amount, raw });
+      if (rules.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push(raw); refused.not_a_course++; segStart = feeAt + 1; continue; }
+      out.push({ course_cricos: cells[idx[k]].toUpperCase(), title, amount, raw, cell: cells[feeAt] });
       segStart = feeAt + 1;
     }
   }
-  return { rows: out, rejected };
+  return { rows: out, rejected, refused };
 }
 // s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
 //   - PR-A A5 (9 Dec 2026): a fee per session, semester or trimester is kept as printed, with the registration's own fee_period (no conversion);
 //   - a row printing a range of fees ("$40,000 - $48,000") is skipped (VU 064447F): it is not one fee;
 //   - a code listed more than once with different fees is skipped entirely: research areas under one code (Wollongong 092064M) or a code
 //     printed twice with two fees (the WSU 041109C pattern) are held for a person, never guessed.
-export function scheduleRules(p: { rows: { course_cricos: string; title: string; amount: number; raw: string }[]; rejected: string[] },
+export function scheduleRules(p: { rows: { course_cricos: string; title: string; amount: number; raw: string; cell?: string }[]; rejected: string[]; refused?: Record<string, number> },
                               sc: { fee_period?: string; periods_per_year?: number }) {
   const RANGE = /\$?\s?\d{1,3}(,\d{3})+(\.\d+)?\s*(-|–|—|to)\s*\$?\s?\d{1,3}(,\d{3})+/i;
   const period = sc.fee_period || "year";  // PR-A A5: the printed period; the amount is never converted
@@ -164,7 +256,7 @@ export function scheduleRules(p: { rows: { course_cricos: string; title: string;
   rows = rows.filter((r) => !differing.includes(r.course_cricos));
   const seen = new Set<string>();
   rows = rows.filter((r) => { if (seen.has(r.course_cricos)) return false; seen.add(r.course_cricos); return true });  // one row per code
-  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing }, period };
+  return { rows, rejected: p.rejected, refused: p.refused || {}, skipped: { ranges: [...new Set(ranges)], differing_fees: differing }, period };
 }
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const t = (v: unknown) => String(v ?? "").trim();
@@ -223,12 +315,52 @@ async function pdfRows(bytes: Uint8Array, maxPages: number) {
     const rows = [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a.x - b.x).map((x) => x.s).join(" | "));
     pages.push({ page: p, rows });
   }
-  return { numPages: pdf.numPages, pages };
+  // v0.9.17: the document's own title (its metadata), for the year line's fee word when the registration's rules allow it
+  const meta: any = await pdf.getMetadata().catch(() => null);
+  return { numPages: pdf.numPages, pages, title: t(meta?.info?.Title) };
+}
+
+// v0.9.17: apply a verified list in batches; one failing batch never stops the list. The answer keeps the writer's shape (applied, receipts, reason)
+// and adds status (complete or partial) and counts: rows applied, held and refused by reason (the reader's and the writer's)
+export async function applyVerifiedInBatches(c: any, sc: Schedule, schedule: string, capture: { evidence_id: string; content_hash: string },
+                                             yearContext: string, rows: Record<string, unknown>[], readerRefused: Record<string, number> = {}) {
+  const { data: ws, error: we } = await c.rpc("svc_worker_settings_v1", {});
+  if (we) return { data: null, error: we };
+  const size = Math.floor(Number(ws?.["fees.schedule_apply_batch_rows"]));
+  if (!(size >= 1)) return { data: null, error: { message: "no apply batch size configured (setting fees.schedule_apply_batch_rows); nothing applied" } };
+  const receipts: unknown[] = [], native: unknown[] = [], publication: unknown[] = [], batches: unknown[] = [];
+  const byReason: Record<string, number> = {};
+  const add = (k: string, n: number) => { if (n > 0) byReason[k] = (byReason[k] || 0) + n };
+  let gate: string | null = null, rowReason: string | null = null;
+  for (let i = 0; i < rows.length; i += size) {
+    const part = rows.slice(i, i + size);
+    const { data, error } = await c.rpc("svc_fee_schedule_apply_verified_v1", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: schedule,
+      p_evidence_id: capture.evidence_id, p_sha256: capture.content_hash, p_year_context: yearContext, p_rows: part });
+    if (error) { batches.push({ first_row: i, rows: part.length, error: String(error.message || error).slice(0, 300) }); add("refused_batch_failed", part.length); continue; }
+    // a refusal of the whole registration (no counts: the qualification or validator gate) is the same for every batch: stop and say why
+    if (data?.reason && !data?.counts) { gate = String(data.reason); batches.push({ first_row: i, rows: part.length, reason: gate }); break; }
+    for (const [k, n] of Object.entries(data?.counts?.by_outcome || {})) if (k !== "eligible") add(k, Number(n) || 0);
+    add("refused_invalid_row", Number(data?.counts?.not_read) || 0);
+    add("skipped_by_writer", Number(data?.counts?.writer_skipped) || 0);
+    if (Array.isArray(data?.receipts)) receipts.push(...data.receipts);
+    if (data?.native_result) native.push(data.native_result);
+    if (data?.publication) publication.push(data.publication);
+    if (data?.reason) rowReason = String(data.reason);
+    batches.push({ first_row: i, rows: part.length, applied: Number(data?.applied) || 0, status: data?.status ?? null });
+  }
+  for (const [k, n] of Object.entries(readerRefused)) add("reader_" + k, Number(n) || 0);
+  const held = Object.entries(byReason).filter(([k]) => k.startsWith("held_")).reduce((a, [, n]) => a + n, 0);
+  const refused = Object.entries(byReason).filter(([k]) => !k.startsWith("held_") && k !== "skipped_fee_already_current").reduce((a, [, n]) => a + n, 0);
+  return { data: { applied: receipts.length, receipts, native_result: native, publication, batch_rows: size, batches,
+    status: gate ? "refused" : refused + held > 0 ? "partial" : "complete",
+    counts: { rows: rows.length, applied: receipts.length, held, refused, by_reason: byReason },
+    ...(receipts.length === 0 ? { reason: gate || rowReason || (Object.keys(byReason).length ? "FEE_SCHEDULE_NO_ROW_APPLIED" : "NO_BLANK_OR_OLDER_VERIFIED_FEE_ROWS") } : {}) }, error: null };
 }
 
 Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get("x-run-id"), fn: "fee-schedule-etl" }));  // s1579 (DR-1): x-run-id first, so a runtime kill (546) joins to its run
   if (req.method !== "POST") return j({ error: "POST required", workerVersion: VERSION }, 405);
   const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const refusalAt: { mode?: string; schedule?: string } = {};
   try {
     const nonce = t(req.headers.get("x-cf-run-nonce"));
     const { data: ok } = nonce ? await c.rpc("svc_pilot_consume_nonce", { p_function: "fee-schedule-etl", p_nonce: nonce }) : { data: false };
@@ -266,6 +398,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     if (mode === "dry_run" || mode === "apply" || mode === "register_source") {
       const sc = SCHEDULES[t(body.schedule)];
       if (!sc) throw Error("unknown schedule; registered: " + Object.keys(SCHEDULES).join(", "));
+      refusalAt.mode = mode; refusalAt.schedule = t(body.schedule);
       if (sc.captureOnly) throw Error("capture only: no extraction is registered for this schedule; use mode capture");
       if (mode === "apply" && sc.held) throw Error("held registration: dry run only until it is qualified and made active");
       const registerSource = mode === "register_source";
@@ -358,15 +491,19 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       const isMd = capture?.kind === "md";
       const isHtml = !isMd && sc.format === "html" && capture?.kind !== "pdf";
+      if (isHtml && !sc.header) throw Error("the HTML registration names no table header (header_regex); nothing read");  // v0.9.17: refused, never a crash
       const d: any = isMd ? (() => { const rows = markdownRows(new TextDecoder().decode(b)); return { numPages: rows.length ? 1 : 0, pages: [{ page: 1, rows }] } })()
         : isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
       if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
       const parsedAll = scheduleRules(parseRows(pageRows, await scheduleReadRules(c, sc.provider_cricos)), sc);
-      const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
-        : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
-      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc) : null;
+      const text = isHtml || isMd ? new TextDecoder().decode(b) : "";
+      const headingRows = isHtml ? htmlTextLines(text) : isMd ? text.split(/\r?\n/) : pageRows;
+      // v0.9.17: the year line from reader rules; the cover is a PDF's first page (a page or a Markdown copy is one page); the amount cells are those chosen
+      const yearDoc: YearLineDoc = { coverRows: isHtml || isMd ? headingRows.length : (d.pages[0]?.rows.length ?? 0),
+        title: isHtml ? htmlTitle(text) : isMd ? mdTitle(text) : t(d.title), amountCells: parsedAll.rows.map((r) => r.cell || "") };
+      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, await yearLineRules(c, sc.provider_cricos, sc.fee_period), yearDoc) : null;
       if (retainedOnly && !yearContext) {
         return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
           schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
@@ -382,14 +519,14 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         if (!capture) throw Error("Registration requires verified stored bytes");
         const { data: registration, error } = await c.rpc("svc_fee_schedule_source_register_v1", {
           p_schedule: t(body.schedule), p_config: reg[t(body.schedule)], p_evidence: capture.evidence_id,
-          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => row),
+          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, cell, ...row }) => row),
         });
         if (error) throw Error(error.message);
         return j({ ok: registration?.registered === true, mode, registration,
           schedule: t(body.schedule), sha256: capture.content_hash, year_context: yearContext, workerVersion: VERSION }, registration?.registered ? 200 : 409);
       }
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
-        p_rows: parsed.rows.map(({ raw, ...x }) => x) });
+        p_rows: parsed.rows.map(({ raw, cell, ...x }) => x) });
       if (error) throw Error(error.message);
       if (mode === "apply") {
         if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused");
@@ -399,22 +536,20 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
           if (up.error) throw Error("evidence upload failed: " + up.error.message);
         }
+        // v0.9.17: a verified list is applied in batches of the setting fees.schedule_apply_batch_rows, each under the statement limit and safe to repeat
+        // (a row already written is skipped by the writer); a batch that fails is recorded with its reason and the next batch goes on
         const { data: applied, error: ae } = retainedOnly && capture
-          ? await c.rpc("svc_fee_schedule_apply_verified_v1", {
-            p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: t(body.schedule),
-            p_evidence_id: capture.evidence_id, p_sha256: capture.content_hash, p_year_context: yearContext,
-            p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })),
-          })
+          ? await applyVerifiedInBatches(c, sc, t(body.schedule), capture, yearContext!, parsed.rows.map(({ raw, cell, ...x }) => ({ ...x, quote: raw })), parsedAll.refused)
           : await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
             p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,
-            p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
+            p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, cell, ...x }) => x) });
         if (ae) throw Error(ae.message);
         return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: capture ? capture.content_hash : sha, via, capture, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
           parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url,
         sha256: retainedOnly ? capture?.content_hash : sha, year_context: yearContext, bytes: b.length, numPages: d.numPages,
-        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via, capture,
+        parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length, refused: parsedAll.refused, skipped: parsedAll.skipped, rejectedSample: parsed.rejected.slice(0, 8), parked, preview, via, capture,
         // v0.9.3: what the HTML reader saw (tables on the page, tables with the schedule's header, its first rows), so a page shape it cannot read is shown, not guessed
         html: isHtml ? { tablesFound: d.tablesFound, tablesRead: d.numPages, rows: d.pages[0].rows.length, firstRows: d.pages[0].rows.slice(0, 6).map((r: string) => String(r).slice(0, 200)) } : undefined, workerVersion: VERSION });
     }
@@ -503,6 +638,8 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       documentLinks: [...new Set(links)].filter((l) => /fee|tuition|intl|international/i.test(l)).slice(0, 60),
       cricosLike: (html.match(CRICOS) || []).length, workerVersion: VERSION });
   } catch (e) {
-    return j({ ok: false, error: e instanceof Error ? e.message : String(e), workerVersion: VERSION }, 422);
+    // v0.9.17: a fault while reading one registration is that registration's refusal, with its reason; it is never a crash
+    const at = (refusalAt.mode && refusalAt.schedule) ? { mode: refusalAt.mode, schedule: refusalAt.schedule, reason: "FEE_SCHEDULE_REGISTRATION_REFUSED" } : {};
+    return j({ ok: false, ...at, error: e instanceof Error ? e.message : String(e), workerVersion: VERSION }, 422);
   }
 });
