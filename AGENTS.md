@@ -2,6 +2,33 @@
 
 Every agent working in this repository follows `CLAUDE.md` in full (G1 to G4, the consumer API freeze, housekeeping, automatic merging and the rest). This file repeats the standing mandate below so that agents that read `AGENTS.md` first see it.
 
+## RULE 0: Code or configuration (Platform Admin, 8 Dec 2026 21:52 AEDT). Overrides every other rule in this file.
+
+1. **A pull request is only for UI or generic engine work.**
+   - UI: Admin, Portal and other screens.
+   - Generic engine: dispatch, the D74 check machinery, writing, read-back, Layer 4, publishing, and the reader container's general routes.
+   - The Platform Admin approves each Pilot pull request **by name, in writing, before it is opened**. No approval, no branch, no pull request.
+2. **Data admission is never a pull request.** Everything about a university, a course or a field is a row in the database, changed live through the existing service routes and never through a migration or code. That includes:
+   - adapters (`pipeline.uni_adapter_mapping_versions`);
+   - reader rules (`pipeline.reader_rules`, set with `security.reader_rule_set_v1`: patterns, word lists, year sources, band detail, period phrases, table layouts);
+   - calendars, English policies and fee schedules;
+   - captured pages and their evidence;
+   - Layer 4 decisions.
+   **Readers, adapters and plugins are these rule sets, not code.**
+3. **GOLD1:** the engine is built. University work is configuration, done the same hour.
+   **GOLD2:** every value comes from the university's own stored document.
+   - Match a course by its CRICOS code, then by the university's own course code, then by its exact unique title. A partial title goes to Layer 4.
+   - Capture pages only from the university's own website.
+4. **If configuration cannot express a case** (no rule key exists for it), write it as one line to the Platform Admin and stop. Write no code. Open no branch or pull request. The value stays unwritten: a gap is better than a wrong value.
+5. **Never put a catalogue value into engine code or a migration.** That means no university name, URL, course code, word list, pattern, amount, date or period phrase.
+6. **What this rule overrides:**
+   - "Immediate Live Activation" applies to configuration only. A reported data fix ships as configuration, never as a pull request.
+   - "Merging is automatic" applies only to Pilot pull requests the Platform Admin has approved, and to admin-repository records.
+   - "AER v2 readers are pre-authorised" means AER v2 *mappings and rule rows* only. Reader code is not pre-authorised.
+   - "Migration pre-flight" and "live dry run" apply only to an approved engine or UI pull request.
+7. **Built for many countries (Platform Admin, 8 Dec 2026 22:11 AEDT).** No rule in engine code is specific to a country, university or course. Everything country-, university- or course-related is configuration. The engine holds only how to read (readers, adapters and plugins as general routes) and how it works with the other layers of the platform.
+8. **One admittance flow for every case (Platform Admin, 9 Dec 2026 14:05 AEDT).** Exceptions go through the same flow as everything else: the university's own page stored as evidence, the reader its settings name, the GOLD2 match, the validator, then one recorded outcome (admitted, held in Layer 4, absent on the page, not offered through a Layer 4 item, or not for international students read from the university's own international page). Registers and sheets only mirror those outcomes; no status is set by hand.
+
 ### Standing Mandate: Immediate Live Activation (No Unrequested Shadow or Future Deferrals)
 
 Platform Admin, 21 Nov 2026 10:07 AEDT. Non-negotiable; it applies to every change in both repositories.
