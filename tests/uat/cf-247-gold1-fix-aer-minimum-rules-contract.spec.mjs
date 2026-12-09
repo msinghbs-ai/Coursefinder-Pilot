@@ -1,6 +1,6 @@
 // Guards: gold1-fix item 10 (Platform Admin 9 Dec 2026 22:35 AEDT: "this is readers job fix with configuration and if in engine remove or retire it"): the AER entry minimum patterns are reader rules (aer.minimum_patterns, aer.grade_scale_patterns), not a list in reader code; a number is read whole and its printed scale is kept, so a percentage is never a GPA and "out of N" keeps N; with no rule row no minimum is read
 // supabase/functions/coverage-sweep/entry-cells.ts (entryCellMinimum, entryMinimumsUse), supabase/functions/coverage-sweep/index.ts, cloudflare/reader-burst/container/server.ts,
-// cloudflare/reader-burst/src/index.ts, supabase/migrations/20261214080500_cf247_gold1_aer_minimum_rule_keys.sql. The printed lines are WSU's stored entry PDF
+// cloudflare/reader-burst/src/index.ts, supabase/migrations/20261214100500_cf247_gold1_aer_minimum_rule_keys.sql. The printed lines are WSU's stored entry PDF
 // (flags 17668569 to 17668582); the patterns are the test fixture tests/fixtures/aer-minimum-rules.mjs (the values COORD sets), never reader code.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ const CELLS = fs.readFileSync('supabase/functions/coverage-sweep/entry-cells.ts'
 const SWEEP = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
 const WK = fs.readFileSync('cloudflare/reader-burst/src/index.ts', 'utf8')
-const M = fs.readFileSync('supabase/migrations/20261214080500_cf247_gold1_aer_minimum_rule_keys.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261214100500_cf247_gold1_aer_minimum_rule_keys.sql', 'utf8')
 
 async function cells() {
   const out = path.join(os.tmpdir(), `gold1-cells-${process.pid}.mjs`)

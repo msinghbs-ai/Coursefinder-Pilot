@@ -1,15 +1,15 @@
 // Guards: gold1-fix engine (Platform Admin approval by name 9 Dec 2026 about 22:00 AEDT, in chat: "gold1-fix engine: stop loops and silent stalls"): the D74 candidate scans stop at n and a tick that runs out of time with work left is recorded and alerted; a D74 job is judged once per set of inputs; only the university's own pages reach its D74 batch; stuck brain items reach COORD; superseded stalls close; the page re-find checks the active link and is fast; a D74 refusal from another page is not used; the calendar recorder picks the capture that prints the quotes and accepts own-page-linked documents; a held plan stage is a stall
-// supabase/migrations/20261214080000 to 20261214080400 (cf247_gold1_*). Generic engine work: these files hold no university, host, course, amount or year.
+// supabase/migrations/20261214100000 to 20261214100400 (cf247_gold1_*). Generic engine work: these files hold no university, host, course, amount or year.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
 const dir = 'supabase/migrations'
 const read = (f) => fs.readFileSync(`${dir}/${f}`, 'utf8')
-const M1 = read('20261214080000_cf247_gold1_d74_fast_candidates_judge_once.sql')
-const M2 = read('20261214080100_cf247_gold1_d74_own_site_pages.sql')
-const M3 = read('20261214080200_cf247_gold1_brain_exceptions_surface_superseded.sql')
-const M4 = read('20261214080300_cf247_gold1_page_refind_stale_refusals.sql')
-const M5 = read('20261214080400_cf247_gold1_calendar_recorder_held_class.sql')
+const M1 = read('20261214100000_cf247_gold1_d74_fast_candidates_judge_once.sql')
+const M2 = read('20261214100100_cf247_gold1_d74_own_site_pages.sql')
+const M3 = read('20261214100200_cf247_gold1_brain_exceptions_surface_superseded.sql')
+const M4 = read('20261214100300_cf247_gold1_page_refind_stale_refusals.sql')
+const M5 = read('20261214100400_cf247_gold1_calendar_recorder_held_class.sql')
 const ALL = [M1, M2, M3, M4, M5]
 
 test('every gold1-fix migration checks the live bodies it replaces first, and finds each edit point exactly once', () => {
