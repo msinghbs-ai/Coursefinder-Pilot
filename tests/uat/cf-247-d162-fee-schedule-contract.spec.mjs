@@ -7,8 +7,10 @@ test('Fee schedule worker is deterministic and bounded to registered schedules o
   const w=fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts','utf8')
   expect(w).toContain('const CODE_CELL = /^\\d{6}[0-9A-Z]$/;')
   expect(w).toContain('const feeAt = cells.findIndex((c, i) => i > idx[k] && i < end && FEE_CELL.test(c));')   // each course takes the fee after its own code
-  expect(w).toContain('if (!(amount >= 12000 && amount <= 150000))')
-  expect(w).toContain('english for academic|general english|elicos|english language')
+  // PR-B B1: the amount range and the rows that are not courses are reader rules (fees.schedule_amount_range, fees.schedule_exclude_title_patterns), not code
+  expect(w).toContain('if (!(amount >= rules.range[0] && amount <= rules.range[1]))')
+  expect(w).toContain('rules.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))')
+  expect(w).not.toMatch(/12000|150000|elicos/i)
   expect(w).toContain('svc_pilot_consume_nonce')
   expect(w).not.toMatch(/openrouter|json.*schema|formats:\s*\[[^\]]*"(json|extract|summary)"/i)   // no AI extraction
   // s1334 (SS-Programme-Control 28 Nov 2026 07:44): Firecrawl only as an acquisition route (raw HTML through the one client), never as an extractor
