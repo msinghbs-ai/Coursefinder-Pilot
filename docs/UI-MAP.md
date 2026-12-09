@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 22 pages · 59 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 248 folds · 46 drawers and dialogs · 39 old addresses.
+**Counts:** 22 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 238 folds · 46 drawers and dialogs · 6 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -480,21 +480,9 @@ Tab key `plan` · Curator and above
 
 Tab key `builder` · PIM Admin and above
 
-- **Screen:** `BuildAdapter` (BuildAdapter.jsx), `AdapterBuilderTab` (AdapterBuilderTab.jsx)
-- **Sub-tabs and view bars:**
-  - Build adapter views: Universities · Waves — BuildAdapter.jsx
+- **Screen:** `AdapterBuilderTab` (AdapterBuilderTab.jsx)
 - **Folds:**
-  - Step 0: one-click Build (fold, `builder-step0`) — mature-main.jsx
-  - Adjust by hand (details) — AdapterBuilderTab.jsx
   - Reader configurations (academic entry and scholarships) (details) — AdapterBuilderTab.jsx
-  - Adapter settings (where this university keeps each field) (details) — FirecrawlWork.jsx
-  - Advanced (Platform Admin) (details) — FirecrawlWork.jsx
-  - Page data paths (details) — FirecrawlWork.jsx
-  - Courses excluded from admission (details) — FirecrawlWork.jsx
-  - What it would admit (details) — FirecrawlWork.jsx
-  - What it read on pages confirmed by CRICOS code (details) — FirecrawlWork.jsx
-  - Visual adapter builder … · AI today US$ … of … · … of … proposals · model … (details) — FirecrawlWork.jsx
-  - Proposed settings (details) — FirecrawlWork.jsx
   - Stored sources (details) — ReaderConfigs.jsx
   - History (details) — ReaderConfigs.jsx
   - Versions (details) — ReaderConfigs.jsx
@@ -843,44 +831,11 @@ Tab key `operator-sop` · Curator and above
 
 | Old address | Opens |
 |---|---|
-| `#campuses` | Providers › Campuses |
-| `#provider-contacts` | Provider contacts |
-| `#completeness` | Coverage & completeness › Attributes |
-| `#data-quality-readiness` | Coverage & completeness › Attributes |
-| `#course-coverage` | Coverage & completeness › Courses |
-| `#live-activity` | Scheduled jobs › Task manager |
-| `#activity` | Scheduled jobs › Task manager |
 | `#compare` | Rankings & statistics › Compare |
-| `#outcomes-qilt` | Rankings & statistics › Datasets (data=qilt) |
-| `#student-flow-prisms` | Rankings & statistics › Datasets (data=prisms) |
-| `#layer-1-operations` | Layer 1 Register › operations |
 | `#layer-1-regulatory` | Layer 1 Register › operations |
-| `#regulatory-settings` | Layer 1 Register › operations |
-| `#layer-1-authority` | Layer 1 Register › operations |
-| `#sources` | Layer 1 Register (layer=all) |
-| `#pipeline-sources` | Layer 1 Register (layer=all) |
-| `#api-usage` | Settings › API usage |
-| `#storage-retention` | Platform health › Storage & retention |
-| `#data-model` | Coverage & completeness › Attributes |
-| `#onboarding` | Layer 2/3 Build & enrich › Universities |
-| `#important-dates` | Reference data (type=dates) |
-| `#important-links` | Reference data (type=links) |
-| `#layer-2-enrichment` | Layer 2/3 Build & enrich › Universities |
-| `#layer-2-operations` | Layer 2/3 Build & enrich › Operations |
-| `#scrapers` | Models & services › Services & limits |
-| `#scrapers-fetchers` | Models & services › Services & limits |
-| `#layer-3-ai-interpretation` | Layer 2/3 Build & enrich › Universities |
-| `#layer-3-ai` | Layer 2/3 Build & enrich › Universities |
-| `#layer-3-ai-validation` | Layer 2/3 Build & enrich › Universities |
 | `#layer-4-human-resolution` | Layer 4 Review |
-| `#review-queue` | Layer 4 Review |
-| `#jobs-schedules` | Scheduled jobs |
 | `#jobs` | Scheduled jobs › Jobs |
-| `#scheduled-tasks` | Layer 1 Register |
-| `#refresh-scheduling` | Layer 1 Register |
-| `#attributes` | Coverage & completeness › Attributes |
 | `#settings` | Go-live checklist |
-| `#statistics-rankings` | Rankings & statistics |
 | `#administration` | Models & services › Services & limits |
 
 Old tab addresses inside a page (for example `#coverage?tab=progress`) are redirected in `resolveTarget` in `src/nav-map.js`.
@@ -907,15 +862,16 @@ The separate `studysearch-admin` Worker registers these routes in `admin/src/lib
 | Autonomy | Onboarding | `#/onboarding` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_onboarding_v1` |
 | Autonomy | Learning | `#/learning` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_learning_v1` |
 | Autonomy | Digest | `#/digest` | Platform Admin | `admin/src/screens/Autonomy.jsx` | `admin_brain_digest_v1`, `admin_brain_overview_v1` |
-| Control plane | Universities & mappings | `#/mappings` | PIM Admin | `admin/src/screens/Mappings.jsx` | `admin_mapping_overview_v1`, `admin_mapping_modules_v1`, `admin_mapping_config_v1` |
-| Control plane | Jobs, burst & spend | `#/jobs` | PIM Admin | `admin/src/screens/Jobs.jsx` | `admin_jobs_overview_v1` |
-| Control plane | Layer 4 inbox | `#/layer4` | Curator | `admin/src/screens/Layer4.jsx` | `admin_layer4_causes_v1` |
+| Configuration | Configuration | `#/configuration` | Curator | `admin/src/screens/Configuration.jsx` | — |
+| Configuration | Universities & mappings | `#/mappings` | PIM Admin | `admin/src/screens/Mappings.jsx` | `admin_mapping_overview_v1`, `admin_mapping_modules_v1`, `admin_mapping_config_v1` |
+| Configuration | Rules | `#/rules` | Curator | `admin/src/screens/Rules.jsx` | `admin_reader_rules_v1` |
+| Configuration | Sources & editions | `#/sources` | Curator | Placeholder | `admin_sources_v1` |
+| Configuration | Routes & builds | `#/routes` | PIM Admin | Placeholder | — |
+| Configuration | Jobs, burst & spend | `#/jobs` | PIM Admin | `admin/src/screens/Jobs.jsx` | `admin_jobs_overview_v1` |
+| Configuration | Workflow & automations | `#/workflow` | Curator | `admin/src/screens/Workflow.jsx` | `admin_workflow_automations_v1` |
+| Configuration | Layer 4 inbox | `#/layer4` | Curator | `admin/src/screens/Layer4.jsx` | `admin_layer4_causes_v1` |
 | Control plane | Requests inbox | `#/requests` | Platform Admin | `admin/src/screens/Requests.jsx` | `admin_inbox_v1` |
-| Control plane | Sources & editions | `#/sources` | Curator | Placeholder | `admin_sources_v1` |
-| Control plane | Routes & builds | `#/routes` | PIM Admin | Placeholder | — |
-| Control plane | Rules | `#/rules` | PIM Admin | Placeholder | — |
 | Control plane | Maintenance & freshness | `#/freshness` | Curator | `admin/src/screens/Freshness.jsx` | `admin_currency_summary_v1` |
-| Control plane | Workflow & automations | `#/workflow` | Curator | `admin/src/screens/Workflow.jsx` | `admin_workflow_automations_v1` |
 | Control plane | Countries | `#/countries` | PIM Admin | Placeholder | — |
 | Quality | Evidence | `#/evidence` | Curator | Placeholder | `admin_evidence_v1` |
 | Quality | Human edits | `#/human-edits` | Pipeline Operator | Placeholder | `admin_layer4_inbox` |
