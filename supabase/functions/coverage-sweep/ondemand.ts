@@ -5,7 +5,7 @@
 export type Mapping = {
   patterns?: Record<string, string> & { intakes?: IntakePattern[] }
   // s1588 (SS-Pilot B2, Swinburne): html_scope selects the international fee block by its markup (".course-fees.international") before text preparation
-  page_view?: { type?: string; marker?: string; html_scope?: string }
+  page_view?: { type?: string; marker?: string; html_scope?: string; template?: string }
   // s1588: year_from_page (D13); period_by_label (SS-Pilot B3, Sydney): the fee's own label decides its period, the nearest matching label wins
   fee?: { period?: string; periods_per_year?: number; year_from_page?: boolean; period_by_label?: { re: string; period: string }[] }
   intake_locations?: { keep?: string[]; skip?: string[] }
@@ -82,6 +82,13 @@ export function pageYears(text: string, url: string | null | undefined, m: Mappi
   }
   return [...out]
 }
+// Reader fix (RULE 0.1 approval, Platform Admin 10 Dec 2026 06:00 AEDT): a printed amount's thousands may be separated by a comma, a space or a
+// no-break space ("A$43 600", "A$43\u00a0600", "34,432.50"). A space is taken as a separator only between a digit and a group of exactly three
+// digits, so two numbers written side by side are never joined into one. The database check (security.fee_amount_forms_rx_v1) accepts the same.
+export function feeAmount(s: unknown): number {
+  const t = String(s ?? "").replace(/,/g, "").replace(/(\d)[ \t\u00a0\u202f](?=\d{3}(?!\d))/g, "$1").trim()
+  return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : NaN
+}
 // s1588 (D13): a fee with no year beside it takes the page's own year, only when the mapping says so (fee.year_from_page), the page proves exactly
 // one year through year_context, it is the target year, and no other year sits in the fee block. Otherwise held: year_conflict or no_page_year.
 export function readFeePageYear(text: string, url: string | null | undefined, m: Mapping, year: number): { status: string; fee?: { amount: number; quote: string; year: number; year_basis: string; year_quote: string; index: number } } {
@@ -97,8 +104,9 @@ export function readFeePageYear(text: string, url: string | null | undefined, m:
   const block = text.slice(Math.max(0, r.index - 160), r.index + r[0].length + 40)  // fixed: the fee block around the figure
   if ([...block.matchAll(/\b(20[0-9]{2})\b/g)].some((x) => Number(x[1]) !== year)) return { status: "year_conflict" }
   if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
-  const amount = Number(String(r[1] || "").replace(/,/g, ""))
-  if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return { status: "no_match" }
+  const amount = feeAmount(r[1])
+  if (!Number.isFinite(amount)) return { status: "amount_unparsed" }  // reader fix (a): a figure the pattern found but no amount form reads is shown, not dropped
+  if (amount < 1000 || amount > 500000) return { status: "no_match" }
   return { status: "read", fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), year, year_basis: "page", year_quote: pageYear(text, url, m, year)?.quote ?? "", index: r.index } }
 }
 
@@ -221,21 +229,29 @@ export function readCricosCodes(raw: string, text: string, m: Mapping, window = 
 export function readFee(text: string, m: Mapping, year: number): { amount: number; quote: string; index: number } | null {
   const p = m.patterns?.fee
   if (!anchored(p)) return null  // C32
+  return readFeeDetail(text, m, year).fee
+}
+// reader fix (a): the same read, saying why there is no fee; amount_unparsed when the pattern found a figure that no amount form reads
+export function readFeeDetail(text: string, m: Mapping, year: number): { fee: { amount: number; quote: string; index: number } | null; status: "read" | "no_match" | "amount_unparsed" } {
+  const none = { fee: null, status: "no_match" as const }
+  const p = m.patterns?.fee
+  if (!anchored(p)) return none  // C32
   const re = rx(yearize(p!, year))
-  if (!re) return null  // s1583: bad_pattern is reported by readFields
+  if (!re) return none  // s1583: bad_pattern is reported by readFields
   const r0 = re.exec(text)
-  if (!r0) return null
+  if (!r0) return none
   let scope = text.slice(r0.index)
   const end = m.patterns?.fee_block_end
   const endRe = rx(end); if (endRe) { const cut = scope.search(endRe); if (cut > 0) scope = scope.slice(0, cut) }
   const r = re.exec(scope)  // the year's figure must lie inside the block
-  if (!r) return null
+  if (!r) return none
   // L43 (C33): a range ("A$18,150 - $21,500", "18,150 to 21,500") is never one value
   const tail = scope.slice(r.index + r[0].length, r.index + r[0].length + 24)
-  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return null
-  const amount = Number(String(r[1] || "").replace(/,/g, ""))
-  if (!Number.isFinite(amount) || amount < 1000 || amount > 500000) return null  // fixed: a tuition figure outside this range is a misread, not a fee
-  return { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), index: r0.index + r.index }
+  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return none
+  const amount = feeAmount(r[1])
+  if (!Number.isFinite(amount)) return { fee: null, status: "amount_unparsed" }
+  if (amount < 1000 || amount > 500000) return none  // fixed: a tuition figure outside this range is a misread, not a fee
+  return { fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), index: r0.index + r.index }, status: "read" }
 }
 
 // s1588: the edge engine's fee read honours the mapping's html_scope (the international block by its markup); the text it read from is returned for
@@ -260,8 +276,28 @@ export function courseYears(value: number | null | undefined, unit: string | nul
 
 // D8 fields-v1 (s1575): the rest of the fields a mapped course page carries, each from the page's own words
 
-// the international view: the mapping's marker (or "international") must sit within the fee block, not a domestic or CSP block
-export function internationalView(text: string, m: Mapping, year?: number): boolean {
+// Reader fix (RULE 0.1 approval, Platform Admin 10 Dec 2026 06:00 AEDT): a university's own course data address. A mapping may declare
+// page_view { type: "data_path", template: "/<path>/{year}/<words>/{any}/{slug}" }: the university serves the course's international data from its
+// own host at that address. {year} is four digits, {any} one path segment and {slug} the last path segment of the course's official link (the
+// database binds the slug to the link: security.d74_same_course_page_v2). The template is configuration; no address is written here.
+export function dataPathTemplateOk(template: string | undefined | null): boolean {
+  const t = String(template ?? "")
+  return t.length <= 300 && /^(\/(?:[A-Za-z0-9._~-]|\{(?:year|any|slug)\})+)+\/?$/.test(t) && t.split("{slug}").length === 2  // fixed: template length
+}
+export function dataPathMatches(url: string | null | undefined, m: Mapping): boolean {
+  const t = m.page_view?.type === "data_path" ? m.page_view.template : null
+  if (!t || !dataPathTemplateOk(t) || !url) return false
+  const path = (/^https?:\/\/[^/?#]+(\/[^?#]*)?/i.exec(String(url))?.[1] || "/").toLowerCase().replace(/\/+$/, "")
+  const body = t.toLowerCase().replace(/\/+$/, "").split(/(\{(?:year|any|slug)\})/).map((x) =>
+    x === "{year}" ? "[0-9]{4}" : x === "{any}" || x === "{slug}" ? "[^/]+" : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("")
+  return new RegExp("^" + body + "$").test(path)
+}
+
+// the international view: the mapping's marker (or "international") must sit within the fee block, not a domestic or CSP block. A page at the
+// mapping's declared data address (page_view data_path) is the international view the university serves, and when the mapping names a marker the
+// page must print it too (configuration, anywhere on the page); its year still comes from the mapping's own year_context and patterns.
+export function internationalView(text: string, m: Mapping, year?: number, url?: string | null): boolean {
+  if (m.page_view?.type === "data_path" && dataPathMatches(url, m)) return !m.page_view.marker || !!rx(m.page_view.marker)?.test(text)
   if (m.page_view?.type === "none" || m.page_view?.type === "intl_url") return /international/i.test(text)
   const mark = rx(m.page_view?.marker || "international")
   // s1583: the fee block is found with the whole (year-filled) fee pattern; cutting the pattern at its first "[" made an invalid expression
@@ -391,15 +427,16 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
   // the fee is held (not_international_view), never read from the page's first (domestic) block
   const scoped = m.page_view?.html_scope ? scopeHtml(raw, m.page_view.html_scope) : null
   const feeText = m.page_view?.html_scope ? (scoped ? prepareText(scoped) : "") : text
-  const intl = m.page_view?.html_scope ? !!scoped : internationalView(text, m, year)
+  const intl = m.page_view?.html_scope ? !!scoped : internationalView(text, m, year, url)
   const hasFee = anchored(m.patterns?.fee)
   const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
   const range = hasFee && feeRangeRefused(feeText, m, year)
-  let fee: any = hasFee && intl && !range ? (() => { const f = readFee(feeText, m, year); return f ? { ...f, year } : null })() : null
+  const feeRead = hasFee && intl && !range ? readFeeDetail(feeText, m, year) : null  // reader fix (a): amount_unparsed is reported
+  let fee: any = feeRead?.fee ? { ...feeRead.fee, year } : null
   // s1808 (COORD-20261208-428): a mapping that asks for it reads its intake patterns over the page's schema.org course data too
   const intakes = readIntakesV2(m.json_ld?.course_instances === true ? text + courseInstanceBlock(raw) : text, m, year, url)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
-  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : "no_match"
+  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : feeRead?.status === "amount_unparsed" ? "amount_unparsed" : "no_match"
   if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year
     const pf = readFeePageYear(feeText, url, m, year)
     feeStatus = pf.status === "read" && !intl ? "not_international_view" : pf.status
