@@ -20,6 +20,8 @@
 --   per-period fee; it now proves a period outside the annual family as D74 does (security.d74_fee_period_proved_v1, reader rule fees.period_patterns).
 --   And the fee list's source agreement (security.fee_schedule_source_register_v1) compares an annual admitted fee with a per-period list fee through the
 --   registration's periods_per_year (within 1, as its other comparisons), for the agreement check only: fees stay as printed.
+-- COORD addition (B): the row rule proved a fee's year with security.d74_year_source_v1 (no reader job), so mapping_year_context never proved it; it now
+--   uses security.d74_year_source_v2 with the sample's reader job, the same year proof as D74.
 -- Replaces: security.mapping_sample_row_rule_v2 (pg_get_functiondef md5 6d5b4803d79928765d3ecae8e9a212ad), security.fee_schedule_source_register_v1
 --   (481db74d9338ece5cc60d7202f63bb5b): one exact edit each.
 -- Replaces: public.svc_fee_schedule_apply_verified_v1 (pg_get_functiondef md5 627c0b6028016934d387db40680877f1), public.svc_fee_schedule_registrations_v2
@@ -162,6 +164,10 @@ $n$),
     -- fees stay as printed)
     or (security.fee_basis_family_v1(f.basis)='annual' and security.fee_basis_family_v1(reg.fee_period) is distinct from 'annual'
         and coalesce(reg.periods_per_year,0)>0 and abs(f.amount-b.amount*reg.periods_per_year)<=1)),false)) agreed$n$),
+    -- COORD addition (B): the row rule proves the year as D74 does (with the reader job, so mapping_year_context counts)
+    ('security.mapping_sample_row_rule_v2(uuid,uuid,integer,jsonb,jsonb,jsonb)',
+     $o$security.d74_year_source_v1(p_provider, p_year, v_year_sources, f.q, f.url, f.t) is null then 'target_year_unproved'$o$,
+     $n$security.d74_year_source_v2(p_provider, p_job, p_year, v_year_sources, f.q, f.url, f.t) is null then 'target_year_unproved'$n$),
     -- COORD addition: the registration read's alias no longer shadows the loop variable r (42702)
     ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)',
      $o$  select r.* into v_reg from pipeline.fee_schedule_registrations r where r.schedule_key=p_schedule and r.fee_year=p_fee_year

@@ -33,3 +33,7 @@ test('COORD addition (ii): a proven binding is checked against the preference ru
   expect(M).toContain("return case when v_proven then jsonb_build_object('course_id', p_course, 'outcome', 'already_proven'")
   expect(M.indexOf('  if v_proven and v_pref is null then')).toBeLessThan(M.indexOf("  if v_best is not null and g.status = 'bound' and g.url is not null and security.d74_same_course_page_v1(v_pid, g.url, v_best->>'url')$n$"))
 })
+
+test('COORD addition: a course_page_preference pattern may name {year}, the reporting year', () => {
+  expect(M).toContain("where c->>'url' ~ replace(v_pat, '{year}', security.d74_reporting_year_v1()::text);")
+})

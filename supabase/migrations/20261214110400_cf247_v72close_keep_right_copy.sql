@@ -20,6 +20,8 @@
 --   reader rule all.course_page_preference, so a preferred page that also proves the course never replaced a proven binding. A proven binding (not a
 --   person's) of a university with a preference value is now checked against it: when the rule chooses one page that proves the course, the binding
 --   moves to it (the re-find's own log and receipt); when it chooses none, or no page is proven, the binding stands (already_proven, as before).
+-- COORD addition: a course_page_preference pattern may name {year}, set to the reporting year (security.d74_reporting_year_v1), as year_context does, so
+--   a university can prefer its current-year handbook page without a year written into the rule.
 -- Replaces: security.course_page_refind_v1 (pg_get_functiondef md5 2125f50c2aa1ccdc561eb0349be4f87c), security.course_page_link_matches_store_v1
 --   (635c8b132aac80feb9017822dde7d3b5): exact edits, each found once.
 -- Retires: nothing.
@@ -116,6 +118,10 @@ revoke all on function security.course_page_key_v1(uuid, text) from public, anon
 comment on function security.course_page_key_v1(uuid, text) is
   'CF-247 v7.2 close item 7: the normalised address of the page an address shows (security.course_link_norm_v1), with the provider''s declared page_view query pairs set aside, so a page and its declared international view are one page.';
 
+-- the key's help names the token (no rule value changes)
+update pipeline.reader_rule_keys set help = help || ' A pattern may name {year}: it is set to the reporting year (v7.2 close).'
+ where field = 'all' and rule_key = 'course_page_preference' and position('{year}' in help) = 0;
+
 -- exact edits, each found once
 do $edit$
 declare e record; v_def text;
@@ -163,6 +169,10 @@ $n$),
                               'preference', 'no single preferred page');
   end if;
   if v_best is not null and g.status = 'bound' and g.url is not null and security.d74_same_course_page_v1(v_pid, g.url, v_best->>'url')$n$),
+    ('security.course_page_refind_v1(uuid,text,boolean,text)',
+     $o$      select count(*), (array_agg(c))[1] into v_n, v_pick from jsonb_array_elements(v_top) c where c->>'url' ~ v_pat;$o$,
+     $n$      select count(*), (array_agg(c))[1] into v_n, v_pick from jsonb_array_elements(v_top) c
+       where c->>'url' ~ replace(v_pat, '{year}', security.d74_reporting_year_v1()::text);  -- v7.2 close (COORD addition): {year} is the reporting year$n$),
     ('security.course_page_link_matches_store_v1(uuid,uuid)',
      $o$     order by e.captured_at desc nulls last, e.id limit 1)$o$,
      $n$     -- v7.2 close item 7: the newest copy of the type the readers read, holding the international view, first

@@ -47,3 +47,7 @@ test('COORD addition (iii): the qualifier proves a per-period fee as D74 does; t
   expect(M).toContain("'6d5b4803d79928765d3ecae8e9a212ad'")
   expect(M).toContain("'481db74d9338ece5cc60d7202f63bb5b'")
 })
+
+test('COORD addition (B): the qualifier row rule proves the fee year with the reader job, as D74 does', () => {
+  expect(M).toContain("security.d74_year_source_v2(p_provider, p_job, p_year, v_year_sources, f.q, f.url, f.t) is null then 'target_year_unproved'")
+})
