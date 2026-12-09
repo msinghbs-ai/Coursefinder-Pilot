@@ -10,7 +10,8 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.15";  // s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
+const VERSION = "fee-schedule-etl-v0.9.16";  // PR-B B1: hosts, English tables, amount cells, range and excluded titles are data, not code
+// v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
 // v0.9.15 (CF-247 v7.2 PR-A A5 and A9, 9 Dec 2026): a fee printed per semester, session, trimester or term is kept as printed with its period
 // (never multiplied by periods_per_year; decisions D78 and C44 superseded 8 Dec); every mode reads the registrations through
 // svc_fee_schedule_registrations_v2 (held registrations for a dry run only).
@@ -97,14 +98,33 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   return null;
 }
 
-const ENGLISH_TABLES: Record<string, { provider_cricos: string; table1: string; table3: string; label: string }> = {
-  uq_elp: { provider_cricos: "00025B", label: "The University of Queensland ELP Admission Procedure Table 1 and Table 3",
-    table1: "https://policies.uq.edu.au/download.php?associated=1&id=170", table3: "https://policies.uq.edu.au/download.php?associated=1&id=172" },
-};
+// PR-B B1 (CF-247, COORD-20261209-020): the English language tables a university publishes are rows of pipeline.english_table_registrations,
+// read per request (svc_english_table_registrations_v1); none is written here
+type EnglishTable = { provider_cricos: string; table1: string; table3: string; label: string };
+async function englishTables(c: any): Promise<Record<string, EnglishTable>> {
+  const { data, error } = await c.rpc("svc_english_table_registrations_v1", {});
+  if (error) throw Error("English table register: " + error.message);
+  return (data && typeof data === "object") ? data as Record<string, EnglishTable> : {};
+}
 const CODE_CELL = /^\d{6}[0-9A-Z]$/;
-// s1613 (Platform Admin 4 Dec 19:40 (4)): "AUD $46,800" (Deakin international course guide) is an amount too: AUD, with or without a space before $
-const FEE_CELL = /^(?:A|AU|AUD)?\s?\$\s?(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.00)?(?:\s*\/\s*(?:year|yr|annum))?$/i;
-function parseRows(rows: string[]) {
+// PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
+// fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
+export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[] };
+async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRules> {
+  const get = async (key: string) => {
+    const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
+    if (error) throw Error(`reader rule fees.${key}: ${error.message}`);
+    return data?.value;
+  };
+  const [cells, range, exclude] = [await get("schedule_amount_cell_patterns"), await get("schedule_amount_range"), await get("schedule_exclude_title_patterns")];
+  const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
+  const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude) };
+  if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
+  if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
+  return r;
+}
+function parseRows(rows: string[], rules: ReadRules) {
+  const FEE_CELL = { test: (c: string) => rules.cells.some((r) => r.test(c)) };
   const out: { course_cricos: string; title: string; amount: number; raw: string }[] = [];
   const rejected: string[] = [];
   const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !CODE_CELL.test(c) && !FEE_CELL.test(c);
@@ -118,9 +138,9 @@ function parseRows(rows: string[]) {
       const feeAt = cells.findIndex((c, i) => i > idx[k] && i < end && FEE_CELL.test(c));
       if (feeAt < 0) { rejected.push(raw); segStart = end; continue; }
       const amount = Number(cells[feeAt].replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));
-      if (!(amount >= 12000 && amount <= 150000)) { rejected.push(raw); segStart = feeAt + 1; continue; }
+      if (!(amount >= rules.range[0] && amount <= rules.range[1])) { rejected.push(raw); segStart = feeAt + 1; continue; }
       const title = cells.slice(segStart, feeAt).find(isTitle) || "";
-      if (/english for academic|general english|elicos|english language/i.test(cells.slice(segStart, feeAt).join(" "))) { rejected.push(raw); segStart = feeAt + 1; continue; }
+      if (rules.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push(raw); segStart = feeAt + 1; continue; }
       out.push({ course_cricos: cells[idx[k]], title, amount, raw });
       segStart = feeAt + 1;
     }
@@ -146,7 +166,6 @@ export function scheduleRules(p: { rows: { course_cricos: string; title: string;
   rows = rows.filter((r) => { if (seen.has(r.course_cricos)) return false; seen.add(r.course_cricos); return true });  // one row per code
   return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing }, period };
 }
-const HOSTS = ["federation.edu.au", "westernsydney.edu.au", "cdu.edu.au", "csu.edu.au", "rmit.edu.au", "swinburne.edu.au", "uow.edu.au", "uq.edu.au", "mq.edu.au", "uwa.edu.au", "une.edu.au", "tafeqld.edu.au", "deakin.edu.au", "tafensw.edu.au"];  // s1327: une, tafeqld; s1396: deakin; s1510: tafensw (capture only)
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const t = (v: unknown) => String(v ?? "").trim();
 const CRICOS = /\b\d{6}[0-9A-Z]\b/g;
@@ -165,8 +184,12 @@ function robotsDisallows(txt: string, path: string) {
   }
   return deny;
 }
-function allowed(u: URL) {
-  return u.protocol === "https:" && HOSTS.some((h) => u.hostname === h || u.hostname.endsWith("." + h));
+// PR-B B1: an address is read only on the provider's own site (its website, approved aliases and extra domains; svc_provider_url_own_v1); no host is written here
+async function ownSite(c: any, providerCricos: string, u: URL) {
+  if (u.protocol !== "https:") return false;
+  const { data, error } = await c.rpc("svc_provider_url_own_v1", { p_provider_cricos: providerCricos, p_url: u.toString() });
+  if (error) throw Error("own-site check: " + error.message);
+  return data === true;
 }
 
 async function pdfItems(bytes: Uint8Array, maxPages: number) {
@@ -222,7 +245,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const sc = SCHEDULES[t(body.schedule)];
       if (!sc) throw Error("unknown schedule; registered: " + Object.keys(SCHEDULES).join(", "));
       const su = new URL(sc.url);
-      if (!allowed(su)) throw Error("address must be https on an allow-listed host");
+      if (!(await ownSite(c, sc.provider_cricos, su))) throw Error("address must be https on the provider's own site");
       const rb = await fetch(su.origin + "/robots.txt", { headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" }, signal: AbortSignal.timeout(8000) }).then((r) => r.ok ? r.text() : "").catch(() => "");  // fixed: robots.txt read time-out
       if (robotsDisallows(rb, su.pathname + su.search)) throw Error("robots.txt disallows the schedule; nothing captured");
       const rr = await fetch(su, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.2" } });
@@ -340,7 +363,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
-      const parsedAll = scheduleRules(parseRows(pageRows), sc);
+      const parsedAll = scheduleRules(parseRows(pageRows, await scheduleReadRules(c, sc.provider_cricos)), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
       const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc) : null;
@@ -397,7 +420,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     }
     if (mode === "check_documents") {
       const docs: [string, string][] = [...Object.entries(SCHEDULES).map(([k, v]) => [k, v.url] as [string, string]),
-        ...Object.entries(ENGLISH_TABLES).flatMap(([k, v]) => [[`${k}:table1`, v.table1], [`${k}:table3`, v.table3]] as [string, string][])];
+        ...Object.entries(await englishTables(c)).flatMap(([k, v]) => [[`${k}:table1`, v.table1], [`${k}:table3`, v.table3]] as [string, string][])];
       const results: unknown[] = [];
       for (const [key, url] of docs) {
         let sha: string | null = null, http: number | null = null, note: string | null = null;
@@ -413,8 +436,10 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       return j({ ok: true, mode, documents: results.length, changed: results.filter((r: any) => r.changed).length, results, workerVersion: VERSION });
     }
     if (mode === "elp_dry_run" || mode === "elp_apply") {
-      const et = ENGLISH_TABLES[t(body.table)];
-      if (!et) throw Error("unknown English table; registered: " + Object.keys(ENGLISH_TABLES).join(", "));
+      const ets = await englishTables(c);
+      const et = ets[t(body.table)];
+      if (!et) throw Error("unknown English table; registered: " + Object.keys(ets).join(", "));
+      for (const doc of [et.table1, et.table3]) if (!(await ownSite(c, et.provider_cricos, new URL(doc)))) throw Error("an English table document is not on the provider's own site");
       const get = async (url: string) => {
         const rr = await fetch(url, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/english-table-0.7" } });
         if (!rr.ok) throw Error(`HTTP ${rr.status} for ${url}`);
@@ -449,7 +474,8 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     }
     if (mode !== "inspect") throw Error("supported modes: inspect, capture, dry_run, apply, elp_dry_run, elp_apply, check_documents");
     const u = new URL(t(body.url));
-    if (!allowed(u)) throw Error("address must be https on an allow-listed university host");
+    if (!t(body.provider_cricos)) throw Error("inspect needs provider_cricos: an address is read only on that provider's own site");
+    if (!(await ownSite(c, t(body.provider_cricos), u))) throw Error("address must be https on the provider's own site");
     const r = await fetch(u, { redirect: "follow", headers: { "user-agent": "CourseFinder-Pilot/fee-schedule-0.1" } });
     if (!r.ok) throw Error(`HTTP ${r.status}`);
     const type = t(r.headers.get("content-type")).toLowerCase();
