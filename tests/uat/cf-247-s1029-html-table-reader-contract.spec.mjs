@@ -1,6 +1,7 @@
 // Guards: Standing Authority Charter 23 Nov 2026 item 1 (AER v2 HTML_TABLE proven-structure readers pre-authorised) and Platform Admin 24 Nov 2026 05:33 AEDT ("$0 deterministic cell-to-row adapter for proven PDF_TABLE / HTML_TABLE grids"); S2-RM-Design AER v2 Batch 1 (s1029): a stored HTML entry table is read without the model only when its markup proves a worded header, a country or qualification first column and a named study level, and the read fails closed otherwise
 // s1029: entry-html-table.ts turns each proven HTML table into the PDF cell reader's lines (entry-cells.ts), so every row goes through entryMatrixParsed like the other deterministic readers.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

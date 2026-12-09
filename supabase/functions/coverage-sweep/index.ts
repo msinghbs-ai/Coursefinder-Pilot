@@ -24,7 +24,7 @@ import { ENTRY_PROMPT_VERSION, ENTRY_TABLE_BASIS, NAMED_NOTE, PDF_NOTE, entryCel
 import { OPS_DIAGNOSE_CONTRACT, opsDiagnoseAnswer, opsDiagnoseLimit, opsDiagnoseRequest, opsDiagnoseUsable } from "./ops-diagnose.ts";
 import { linkSearchGroups, linkSearchShareOn } from "./link-share.ts";
 import type { EntryBandLine, EntryCountryRef, EntryLineSet, EntryManifest } from "./entry.ts";
-import { ENTRY_CELL_READER, entryCellRead } from "./entry-cells.ts";
+import { ENTRY_CELL_READER, entryCellRead, entryMinimumsUse } from "./entry-cells.ts";  // gold1-fix item 10: minimum patterns are reader rules
 import { scholarshipIntlNegated, scholarshipValueIsMaximum } from "./sch-audience.ts";  // s1382 (S2-Build): negation-aware audience, value ceiling
 import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-grid.ts";
 import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
@@ -624,6 +624,12 @@ async function handle(req: Request): Promise<Response> {
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = String(body.mode || "");
+    // gold1-fix item 10: the entry readers' minimum and grade-scale patterns are the global reader rules aer.minimum_patterns and
+    // aer.grade_scale_patterns, read once a call (no rule row: no minimum is read, a gap); never a list written into reader code
+    if (/^(?:aer_|entry_|struct_)/.test(mode)) {
+      const rule = async (k: string) => ((await rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: null, p_field: "aer", p_key: k }).catch(() => null)) as any)?.value ?? null;
+      entryMinimumsUse(await rule("minimum_patterns"), await rule("grade_scale_patterns"));
+    }
     if (mode === "website_registry") {
       const attempt = String(body.attempt || "");
       const ticket = String(body.ticket || "");

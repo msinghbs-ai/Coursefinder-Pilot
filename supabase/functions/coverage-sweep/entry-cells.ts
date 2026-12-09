@@ -63,32 +63,94 @@ export function entryCellLabel(label: string, idx: CellCountryIndex, quals: Entr
 }
 
 // a minimum printed in a stretch of cell text: its words (exactly as printed), the number and the scale. Null when the text prints none.
-export type CellMinimum = { grade: string; value: number | null; scale: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank"; start: number; end: number };
-const MINIMUMS: { re: RegExp; scale: CellMinimum["scale"]; value: boolean }[] = [
-  { re: /\bGPA\s*(?:of\s*)?(?:at least\s*)?(\d(?:\.\d{1,2})?)(?:\s*(?:out of|\/)\s*\d(?:\.\d)?)?/i, scale: "gpa", value: true },
-  { re: /\b(\d{1,2}(?:\.\d{1,2})?)\s*GPA\b/i, scale: "gpa", value: true },
-  { re: /\bATAR\s*(?:of\s*)?(\d{2,3}(?:\.\d{1,2})?)/i, scale: "rank", value: true },
-  { re: /\b(?:(?:an?\s+)?(?:overall\s+|minimum\s+|average\s+|aggregate\s+|final\s+)*(?:grade|mark|pass|average|score|result|percentage)\s+(?:average\s+)?(?:of\s+)?)?(?:at least\s+)?(\d{1,3}(?:\.\d{1,2})?)\s?(?:%|per\s?cent\b)(?:\s+(?:average|overall|aggregate))?/i, scale: "percentage", value: true },
-  { re: /\b(?:(?:a\s+)?(?:minimum\s+|overall\s+|total\s+)*score\s+of\s+|(?:minimum\s+of\s+)?)(\d{1,2}(?:\.\d)?)\s+points?\b/i, scale: "points", value: true },
-  { re: /\b(?:a\s+)?(?:minimum\s+|overall\s+|total\s+)*score\s+of\s+(\d{1,3}(?:\.\d{1,2})?)\b/i, scale: "points", value: true },
-  { re: /\b(?:an?\s+)?(?:minimum\s+|overall\s+|average\s+|final\s+)*grade\s+(?:average\s+)?of\s+(\d{1,2}(?:\.\d{1,2})?)\b(?!\s?(?:%|per\s?cent\b))/i, scale: "aggregate", value: true },
-  { re: /\b(?:an?\s+)?(?:minimum\s+|overall\s+)*average\s+(?:grade\s+)?of\s+(\d{1,2}(?:\.\d{1,2})?)\b(?!\s?(?:%|per\s?cent\b))/i, scale: "aggregate", value: true },
-  { re: /\b(?:minimum\s+of\s+(?:a\s+)?|grade\s+(?:average\s+)?of\s+)?([A-E][+-]?)\s+(?:grade\s+)?average\b/, scale: "letter", value: false },
-];
+export type CellMinimum = { grade: string; value: number | null; scale: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank"; start: number; end: number; out_of?: number | null };
+// gold1-fix item 10 (Platform Admin 9 Dec 2026 22:35, "this is readers job fix with configuration and if in engine remove or retire it"): the minimum
+// patterns are reader rules, not reader code. aer.minimum_patterns: "<scale>=<regex>" (or "<scale>/<flags>=<regex>"; flags default "i"), the
+// first capture group being the number (none for letter). aer.grade_scale_patterns: "percentage=<regex>" or "out_of=<regex>" (first group: N),
+// read right after the number. The callers read both rules and pass them to entryMinimumsUse; with no rule rows no minimum is read (a gap).
+export type MinimumPattern = { re: RegExp; scale: CellMinimum["scale"]; value: boolean };
+export type ScalePattern = { kind: "percentage" | "out_of"; re: RegExp };
+export type MinimumRules = { minimums: MinimumPattern[]; scales: ScalePattern[]; refused: string[] };
+const SCALE_NAMES: CellMinimum["scale"][] = ["percentage", "points", "aggregate", "gpa", "letter", "rank"];
+const ruleList = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).map((x) => String(x ?? "")).filter((x) => x.trim() !== "");
+export function entryMinimumRules(minimums: unknown, scales: unknown): MinimumRules {
+  const out: MinimumRules = { minimums: [], scales: [], refused: [] };
+  for (const raw of ruleList(minimums)) {
+    const m = /^\s*([a-z]+)(?:\/([a-z]*))?=(.+)$/s.exec(raw);
+    const scale = m?.[1] as CellMinimum["scale"];
+    if (!m || !SCALE_NAMES.includes(scale)) { out.refused.push(raw); continue }
+    try { out.minimums.push({ re: new RegExp(m[3], (m[2] ?? "i").replace(/[gyd]/g, "")), scale, value: scale !== "letter" }) } catch { out.refused.push(raw) }
+  }
+  for (const raw of ruleList(scales)) {
+    const m = /^\s*(percentage|out_of)(?:\/([a-z]*))?=(.+)$/s.exec(raw);
+    if (!m) { out.refused.push(raw); continue }
+    try { out.scales.push({ kind: m[1] as ScalePattern["kind"], re: new RegExp(m[3], (m[2] ?? "i").replace(/[gyd]/g, "")) }) } catch { out.refused.push(raw) }
+  }
+  return out;
+}
+// the rules in use live on the global object (one per isolate), so every module copy of this reader (each bundled reader) reads the same rules
+const RULES_KEY = Symbol.for("studysearch.aer.minimum_rules");
+type RawRules = { minimum_patterns: unknown; grade_scale_patterns: unknown };
+const NONE: MinimumRules = { minimums: [], scales: [], refused: [] };
+let compiledFor: unknown = undefined, compiled: MinimumRules = NONE;
+function current(): MinimumRules {
+  const raw = (globalThis as any)[RULES_KEY] as RawRules | undefined;
+  if (raw !== compiledFor) { compiledFor = raw; compiled = raw ? entryMinimumRules(raw.minimum_patterns, raw.grade_scale_patterns) : NONE }
+  return compiled;
+}
+// the rules the readers use from now on: the two rule values as read (aer.minimum_patterns, aer.grade_scale_patterns). A reader call is synchronous,
+// so a caller serving several jobs sets them right before it. Returns the patterns refused (not "<kind>=<regex>", or not a regular expression).
+export function entryMinimumsUse(minimumPatterns: unknown, gradeScalePatterns: unknown): string[] {
+  (globalThis as any)[RULES_KEY] = { minimum_patterns: minimumPatterns ?? null, grade_scale_patterns: gradeScalePatterns ?? null } as RawRules;
+  return current().refused;
+}
+// a number printed whole: no digit, and no decimal point or comma followed by a digit, on either side ("60%" is never "6"; "14" never "1")
+const wholeAt = (text: string, a: number, b: number) => !/[0-9]$|[0-9][.,]$/.test(text.slice(Math.max(0, a - 2), a)) && !/^(?:[0-9]|[.,][0-9])/.test(text.slice(b, b + 2));
+// the scale printed right after the number: a percentage stays a percentage (never a GPA); "out of N" or "/N" keeps N, read whole
+function printedScale(text: string, at: number): { kind: ScalePattern["kind"]; len: number; out_of: number | null } | null {
+  const rest = text.slice(at);
+  for (const s of current().scales) {
+    const re = new RegExp(s.re.source, s.re.flags.replace(/[gy]/g, "") + "y");
+    const x = re.exec(rest); if (!x) continue;
+    if (s.kind === "percentage") return { kind: "percentage", len: x[0].length, out_of: null };
+    const n = x[1]; if (n == null) continue;
+    const i = x[0].lastIndexOf(n); if (i < 0 || !wholeAt(rest, i, i + n.length)) continue;
+    return { kind: "out_of", len: x[0].length, out_of: Number(n) };
+  }
+  return null;
+}
 export function entryCellMinimum(text: string): CellMinimum | null {
   let best: CellMinimum | null = null;
-  for (const m of MINIMUMS) {
-    const x = m.re.exec(text); if (!x) continue;
-    const n = m.value ? Number(x[1]) : null;
-    // a printed range ("4.6 to 5.0", "between 70 and 79") is kept as words with no single value: the bound that applies is the provider's to state
-    const after = text.slice(x.index + x[0].length, x.index + x[0].length + 24);
-    const range = m.value ? /^\s*(?:to|-|–|and)\s*\d+(?:\.\d+)?%?/.exec(after) : null;
-    // the direction a grade printed with it ("4.0 or less", "70% or above") is part of the minimum's words
-    const dir = !range ? /^\s+or\s+(?:less|lower|better|above|higher|more|greater)\b/i.exec(after) : null;
-    const len = x[0].length + (range?.[0].length || dir?.[0].length || 0);
-    const grade = text.slice(x.index, x.index + len).trim();
-    const cand: CellMinimum = { grade, value: range || n == null || !Number.isFinite(n) ? null : n, scale: m.scale, start: x.index, end: x.index + len };
-    if (!best || cand.start < best.start) best = cand;
+  for (const m of current().minimums) {
+    const re = new RegExp(m.re.source, m.re.flags.replace(/[gyd]/g, "") + "gd");
+    let x: RegExpExecArray | null;
+    while ((x = re.exec(text))) {
+      if (x[0].length === 0) { re.lastIndex++; continue }
+      if (best && x.index >= best.start) break;
+      let n: number | null = null, valueEnd = x.index + x[0].length, scale = m.scale, outOf: number | null = null, extra = 0;
+      if (m.value) {
+        const at = (x as any).indices?.[1] as [number, number] | undefined;
+        if (!at || x[1] == null) continue;
+        if (!wholeAt(text, at[0], at[1])) continue;  // only a whole number: the next match is tried
+        n = Number(x[1]); valueEnd = at[1];
+        const sc = printedScale(text, valueEnd);
+        if (sc) {
+          if (sc.kind === "percentage") scale = "percentage"; else outOf = sc.out_of;
+          // the scale's words are part of the minimum's words when the pattern's own match stops before them
+          extra = Math.max(0, valueEnd + sc.len - (x.index + x[0].length));
+        }
+      }
+      const matchEnd = x.index + x[0].length + extra;
+      // a printed range ("4.6 to 5.0", "between 70 and 79") is kept as words with no single value: the bound that applies is the provider's to state
+      const after = text.slice(matchEnd, matchEnd + 24);
+      const range = m.value ? /^\s*(?:to|-|–|and)\s*\d+(?:\.\d+)?%?/.exec(after) : null;
+      // the direction a grade printed with it ("4.0 or less", "70% or above") is part of the minimum's words
+      const dir = !range ? /^\s+or\s+(?:less|lower|better|above|higher|more|greater)\b/i.exec(after) : null;
+      const len = matchEnd - x.index + (range?.[0].length || dir?.[0].length || 0);
+      const grade = text.slice(x.index, x.index + len).trim();
+      best = { grade, value: range || n == null || !Number.isFinite(n) ? null : n, scale, start: x.index, end: x.index + len, ...(outOf != null ? { out_of: outOf } : {}) };
+      break;
+    }
   }
   return best;
 }
