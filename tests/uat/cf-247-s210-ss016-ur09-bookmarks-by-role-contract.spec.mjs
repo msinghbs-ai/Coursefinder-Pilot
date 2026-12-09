@@ -12,9 +12,9 @@ const OLD_TABS = [
   ['platform-health', 'readiness'], ['scheduled-jobs', 'schedules'], ['scheduled-jobs', 'priority'],
   ['layer-2-discovery', 'start'], ['layer-2-discovery', 'history'], ['layer-2-discovery', 'profiles'], ['layer-2-discovery', 'adapters'], ['layer-2-discovery', 'onboarding'],
   ['layer-4-review', 'sendback'], ['layer-4-review', 'review'], ['layer-4-review', 'aireview'], ['layer-4-review', 'websites'], ['layer-4-review', 'flags'], ['layer-4-review', 'rules'],
-  ['layer-4-review', 'blocks'], ['layer-4-review', 'attributes'], ['layer-4-review', 'publishing'], ['providers', 'onboarding'], ['layer-3-ai', 'models'], ['layer3', 'control'],
-]
-const OLD_LABELS = ['Layer 4 — Human Resolution', 'Statistics & Rankings', 'Live activity', 'Scrapers & fetchers', 'Data quality readiness']
+  ['layer-4-review', 'blocks'], ['layer-4-review', 'attributes'], ['layer-4-review', 'publishing'], ['providers', 'onboarding'],
+]  // v7.2 PR-D D4 (9 Dec 2026): ['layer-3-ai', 'models'] and ['layer3', 'control'] retired with the old addresses
+const OLD_LABELS = ['Layer 4 — Human Resolution', 'Statistics & Rankings']  // v7.2 PR-D D4 (9 Dec 2026): Live activity, Scrapers & fetchers and Data quality readiness retired
 const bookmarks = () => [
   ...Object.keys(LEGACY).map((k) => [k, '']),
   ...Object.keys(LEGACY_ADMIN_SECTIONS).map((s) => ['administration', `section=${s}`]),
@@ -33,7 +33,7 @@ function landing(route, query, rank) {
 
 test('every old address resolves to a current page and tab; none falls to the Dashboard unless it was the Dashboard', () => {
   const list = bookmarks()
-  expect(list.length).toBeGreaterThan(90)
+  expect(list.length).toBeGreaterThan(50)  // v7.2 PR-D D4 (9 Dec 2026): 33 old addresses retired from LEGACY (guarded by cf-247-prd-d4-admin-cleanup)
   for (const [route, query] of list) {
     const r = resolveTarget(route, new URLSearchParams(query))
     expect(r.unknown, `${route}?${query}`).toBeFalsy()

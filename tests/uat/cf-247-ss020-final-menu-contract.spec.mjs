@@ -19,10 +19,10 @@ test('the menu: 48 tabs on 20 pages, as the Final board (v2.16.12: Settings › 
 test('every old address of a tab SS-020 merged or moved opens its new home', () => {
   const cases = {
     'statistics-rankings?tab=qilt': 'rankings/datasets?data=qilt', 'statistics-rankings?tab=prisms': 'rankings/datasets?data=prisms',
-    'outcomes-qilt': 'rankings/datasets?data=qilt', 'student-flow-prisms': 'rankings/datasets?data=prisms',
+    'outcomes-qilt': 'dashboard/', 'student-flow-prisms': 'dashboard/',  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
     'coverage?tab=progress': 'layer2/operations', 'layer-2-discovery?tab=build': 'layer2/universities',
     'platform-health?tab=queues': 'health/queues', 'platform-health?tab=integration&view=yield': 'health/queues',
-    'models-services?tab=limits': 'services/services', 'models-services?tab=fetchers': 'services/services', 'scrapers-fetchers': 'services/services',
+    'models-services?tab=limits': 'services/services', 'models-services?tab=fetchers': 'services/services', 'scrapers-fetchers': 'dashboard/',  // scrapers-fetchers: v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   }
   for (const [from, to] of Object.entries(cases)) expect(go(from), from).toBe(to)
 })

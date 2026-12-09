@@ -67,7 +67,7 @@ test('the batch preview follows layer4_batch_decide_v1: operator role, descripti
 })
 
 test('the new Admin Layer 4 inbox reads it and decides only through the registered control', async () => {
-  expect(screens).toContain("S('Control plane', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'built', ['admin_layer4_causes_v1'], null,")
+  expect(screens).toContain("S('Configuration', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'built', ['admin_layer4_causes_v1'], null,")
   const { controlById } = await import('../../admin/src/lib/controls.js')
   const control = controlById('layer4.batch.decide')
   expect(control).toMatchObject({ screen: 'layer4', drives: { kind: 'function', name: 'public.layer4_batch_decide_v1' },

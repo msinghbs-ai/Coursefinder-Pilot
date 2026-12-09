@@ -45,5 +45,5 @@ test('universities, scheduled jobs and retiring jobs are full lists; paused jobs
 })
 
 test('the new Admin registers Workflow & automations on this read for Curator and above', () => {
-  expect(screens).toContain("S('Control plane', 'workflow', 'Workflow & automations', '/workflow', CURATOR, 'built', ['admin_workflow_automations_v1'], null,")
+  expect(screens).toContain("S('Configuration', 'workflow', 'Workflow & automations', '/workflow', CURATOR, 'built', ['admin_workflow_automations_v1'], null,")
 })
