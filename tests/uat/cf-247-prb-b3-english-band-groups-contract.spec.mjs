@@ -2,7 +2,8 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const m = fs.readFileSync('supabase/migrations/20261214020200_cf247_prb_b3_english_band_groups.sql', 'utf8')
+const all = fs.readFileSync('supabase/migrations/20261214020200_cf247_prb_b3_english_band_groups.sql', 'utf8')
+const m = all.slice(0, all.indexOf('-- PR-B B7 (in this file'))  // the B3 change; the B7 edits that follow it are guarded by cf-247-prb-b7
 
 test('both readers read their band-group rule and the shared connectors, and become STABLE', () => {
   expect(m).toContain("security.reader_rule_v1(null, 'english', 'ielts_band_group_patterns', null)")
