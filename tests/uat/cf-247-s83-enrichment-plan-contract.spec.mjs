@@ -31,13 +31,14 @@ test('manual runs spend from their own allowance; automation keeps its shares', 
   expect(m.indexOf("elsif v_od is not null then")).toBeGreaterThan(0)
 })
 
-test('screen: plan tab, row link, estimate before Run now', () => {
+test('screen: plan tab, row link, the estimate; no Run now on the screen (v7.2 PR-D D4)', () => {
   expect(nav).toContain("{ key: 'plan', label: 'Enrichment plan', min: 3 }")
   expect(row).toContain("hrefFor('layer2','plan',{provider:pid})")
   expect(ui).toContain("supabase.rpc('admin_enrich_plan'")
   expect(ui).toContain('data-plan-panel')
-  expect(ui).toContain("call('run',{provider:pid,steps:pick,reason:reason.trim()})")
-  expect(ui).toContain('More than the on-demand allowance left today')
+  // v7.2 PR-D D4 (9 Dec 2026): the plan no longer starts work from the screen (Run now retired; the engine's workflow runs the steps)
+  expect(ui).not.toContain("call('run',")
+  expect(ui).toContain('data-plan-no-run')
 })
 
 // v2.15.307 (Platform Admin 21 Oct 2026 17:30, "Pick b, and proceed with task 2 and 3"): plan tasks say they belong to a plan; plans that

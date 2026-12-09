@@ -220,16 +220,16 @@ test('Firecrawl spend checks the stopped search for the one provider', () => {
   expect(mig).toContain('security.fc_search_stopped_for_v1(p_provider_id)')
 })
 
-test('v2.15.318 Adapter builder manual mode: tab back, hand-saved settings count, admit by decision, screenshots of an open build kept', () => {
+test('v2.15.318 Adapter builder manual mode: tab back, hand-saved settings count, screenshots of an open build kept (hand settings and admit by decision retired in v7.2 PR-D D4)', () => {
   const ui = fs.readFileSync('src/AdapterBuilderTab.jsx', 'utf8')
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
   const ba = fs.readFileSync('src/BuildAdapter.jsx', 'utf8')
   const mig = fs.readFileSync('supabase/migrations-archive/20261022031000_cf247_builder_screenshots_open_build.sql', 'utf8')
   expect(nav).toContain("{ key: 'builder', label: 'Adapter builder', min: 5 },")
   expect(ui).toContain('const handSaved=Boolean(a)&&!proposalOk')
-  expect(ui).toContain('data-manual-settings')
-  expect(ui).toContain('data-manual-admit')
-  expect(ui).toContain('{read>=1?')
+  // v7.2 PR-D D4 (9 Dec 2026): writing the settings by hand and admit by decision are retired from the builder (the mapping is edited in the new Admin)
+  expect(ui).not.toContain('data-manual-settings')
+  expect(ui).not.toContain('data-manual-admit')
   expect(ui).not.toContain('window.prompt')
   expect(ba).toContain('data-open-builder')
   expect(mig).toContain("'44fe53e8d1a4e92b88c8cbee102d3402'")

@@ -3,12 +3,15 @@
 // pages (Firecrawl capture, marks, model proposal), check them against the admit rule, then save and admit. Central pages (key dates,
 // fee schedule, English) are attached here, read by the provider-facts job and (v2.15.253) approved here in step 1.3.
 // Reads: admin_adapter_builder_basics (rank 5). Writes go through the existing functions, each with its own server-side rank check.
+// v7.2 PR-D D4 (Platform Admin 9 Dec 2026 17:45; Rule 0): the steps that started adapter code from this screen are retired: capture sample
+// pages (2.2), the model's proposal (3.1), save and apply (3.2), admit (3.4, and admit by decision) and Adjust by hand (4). An adapter is
+// configuration now (pipeline.uni_adapter_mapping_versions), edited, qualified and activated in new Admin › Configuration › Universities &
+// mappings; the engine reads with it. Website, contacts, central pages, course pages and reader configurations stay here.
 import React,{useEffect,useState}from'react'
 import{Search,Globe,FileSearch}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{Button,Empty,Loading,fmtNumber,fmtDate,fmtDateTime}from'./ui-kit'
 import JobButton from'./JobButton'
-import{AdapterEditor,AdapterReview}from'./FirecrawlWork'
 import FeeSchedules from'./FeeSchedules'
 import ProviderPolicies from'./ProviderPolicies'
 import{plainError}from'./lib/errors'
@@ -190,15 +193,6 @@ function CentralApprovals({b}){
     <FeeSchedules provider={provider}/><ProviderPolicies provider={provider}/></div>
 }
 
-function Qualify({q}){
-  const f=q?.fields||{}
-  const rows=Object.keys(FIELD).filter(k=>f[k])
-  if(!rows.length)return <p className="sl-sub">Nothing measured yet: save the adapter and apply it to the stored pages first.</p>
-  return <div className="cf-table-wrap"><table className="cf-table" data-builder-qualify><thead><tr><th>Field</th><th>Pages read</th><th>Read on</th><th>Agrees with held value</th><th>Result</th></tr></thead><tbody>
-    {rows.map(k=><tr key={k}><td>{FIELD[k]}</td><td>{fmtNumber(f[k].read)}</td><td>{pct(f[k].read_share)}</td><td>{pct(f[k].agree_share)}</td><td>{f[k].pass?<span className="cf-chip tone-success">Passes</span>:<span className="cf-chip tone-neutral">{f[k].why}</span>}</td></tr>)}
-  </tbody></table><p className="sl-sub">Admit rule: read on at least half the pages, at least 3 pages, and at least 90% agreement (or checked by hand). A pass is a measure, not a switch: admitting is the separate step below.</p></div>
-}
-
 // v2.15.215 (Platform Admin, 7 Oct 2026 22:12): guided build. One button per step, each run by the Platform Admin under their own sign-in
 // through the existing functions and their own server checks: find pages (Firecrawl target), capture samples, the pinned OpenRouter model
 // proposes the settings, save in testing and apply, qualify, then admit only the fields ready to admit. Nothing runs on a schedule and a
@@ -215,19 +209,6 @@ function ModelLine({r}){
   return <div className="ab-model" data-adapter-model><small className="sl-sub mdl-line" data-model-line="adapter">Model: <strong>{m?.model||'No model'}</strong> <a className="cf-link" href="#models-services?tab=ai&card=services.ai.services&at=services.ai.services&service=adapter_builder">change in Models &amp; services</a></small></div>
 }
 // v2.15.218: pick any of the provider's stored course pages as a sample (Platform Admin), e.g. a course whose page prints the fee
-function SamplePick({r,pid,busy,onDone,onError}){
-  const[q,setQ]=useState(''),[msg,setMsg]=useState('')
-  const pages=r?.pages||[],dr=(r?.drafts||[])[0],have=new Set((dr?.samples||[]).map(s=>s.url))
-  if(!r?.can_manage||!pages.length)return null
-  const t=q.trim().toLowerCase(),hits=t.length<2?[]:pages.filter(p=>`${p.course} ${p.code||''} ${p.url}`.toLowerCase().includes(t)).slice(0,8)
-  const add=async p=>{const reason=ask(`Add ${p.course} as a sample (Firecrawl, about 1 credit)`);try{const{error}=await supabase.rpc('admin_adapter_builder',{p_action:'add_sample',p_args:{provider_id:pid,url:p.url,reason}});if(error)throw error;setMsg(`${p.course} added; it is captured in about a minute.`);setQ('');await onDone()}catch(e){onError?.(errText(e))}}
-  return <div className="ab-sample-pick" data-sample-pick>
-    {dr&&(dr.samples||[]).length>0&&<small className="sl-sub">Samples: {(dr.samples||[]).map(s=>s.course).join(' · ')}</small>}
-    <input type="search" aria-label="Add a course as a sample" placeholder={`Add a course as a sample (${pages.length} pages)`} value={q} disabled={busy} onChange={e=>setQ(e.target.value)}/>
-    {hits.length>0&&<ul className="ab-results">{hits.map(p=><li key={p.url}><button type="button" className="ab-result" disabled={busy||have.has(p.url)} onClick={()=>add(p)}><strong>{p.course}</strong> <small className="sl-sub">{p.code||''}{p.read?'':' · not read yet'}{have.has(p.url)?' · already a sample':''}</small></button></li>)}</ul>}
-    {msg&&<small className="cf-chip tone-info">{msg}</small>}
-  </div>
-}
 // v2.15.245: the v2.15.232 FindPages step is replaced by 1.1 Website (search, Fill in from website, entered by hand) and 2.1 (course list, Find with Firecrawl).
 // v2.15.232 (Feature 2): a course page entered by hand. It must be on the provider's own website; it becomes the course's official page
 // (entered by hand) and is captured as a sample.
@@ -275,15 +256,9 @@ export function builderFlow(b,st={},q=null){
   else if(read<3&&(searching||stored>read))next={step:'2.1',text:'Nothing to press: course pages are being found and read by themselves. This page refreshes on its own; step 2.2 opens at 3 read pages.',you:false}
   else if(read<3&&need)next={step:'2.1',text:`Find the missing course pages: press Find every missing page with Firecrawl (${fmtNumber(need)}), or enter a page by hand.`,you:true}
   else if(read<3)next={step:'2.1',text:'Fewer than 3 course pages could be read: enter a course page by hand in 2.1, or check the website (1.1).',you:true}
-  else if(st.capture==='busy')next={step:'2.2',text:'Nothing to press: sample pages are being captured.',you:false}
-  else if(st.capture==='todo')next={step:'2.2',text:'Press Capture samples.',you:true}
-  else if(st.propose==='busy')next={step:'3.1',text:'Nothing to press: the model is proposing the settings.',you:false}
-  else if(st.propose==='todo')next={step:'3.1',text:'Press Ask for a proposal.',you:true}
-  else if(st.save==='todo')next={step:'3.2',text:'Press Save and apply.',you:true}
-  else if(st.qualify==='todo')next={step:'3.3',text:'Applying runs by itself for a few minutes; then press Refresh the measures.',you:true}
-  else if(st.admit==='todo')next={step:'3.4',text:'Press Admit these.',you:true}
+  // v7.2 PR-D D4: from here on the engine builds the mapping; this screen points to where it is reviewed and activated
   else if(st.admit==='done')next={step:'3.4',text:'Done: the adapter is admitting. Nothing else to do.',you:false}
-  else next={step:'3.3',text:'Nothing passes the checks yet: adjust by hand (step 4) or add better samples (2.2).',you:true}
+  else next={step:'2.2',text:'Enough course pages are read. The mapping is built and qualified by the engine; review and activate it in new Admin › Configuration › Universities & mappings.',you:true}
   const steps=[['1.1','Website',b.website?'done':'you'],['1.2','Contacts',running.some(r=>r.step==='1.2')?'auto':c.phone||c.email?'done':'optional'],
     ['1.3','Central pages',running.some(r=>r.step==='1.3')?'auto':approve?'optional':central.length?'done':'optional'],
     ['2.1','Course pages',read>=3?'done':blocked?'you':running.some(r=>r.step==='2.1')?'auto':'you'],['2.2','Samples',st.capture==='done'?'done':st.capture==='busy'?'auto':st.capture==='todo'?'you':'wait'],
@@ -344,7 +319,6 @@ function GuidedBuild({b,find,onChanged,onError,onStage}){
   // Fix 5: the capture line counts captures only; a failed proposal is reported at 3.1, not here
   const caps=dr?.captures||[],okCaps=caps.filter(c=>!c.error).length,badCaps=caps.length-okCaps
   const att=(last?.attempts||[])
-  const openHand=()=>{const el=document.querySelector('[data-builder-step="4"]');if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'})}}
   const stKey=JSON.stringify(st)
   useEffect(()=>{onStage?.(st)},[stKey])
   return <>
@@ -358,8 +332,7 @@ function GuidedBuild({b,find,onChanged,onError,onStage}){
       </SubStep>
       <SubStep n="2.2" title="Capture sample pages" state={st.capture}>
         <p className="ab-text" data-capture-status>{dr?<><strong>{fmtNumber(okCaps)}</strong> of {fmtNumber(caps.length)} sample pages captured{badCaps?` · ${fmtNumber(badCaps)} could not be captured`:''}{dr.status==='capturing'?' · capturing now':''}.</>:'Firecrawl captures 6 course pages spread across course types (about 1 credit each). Add a particular course below.'}</p>
-        <SamplePick r={r} pid={pid} busy={Boolean(busy)||st.capture==='busy'} onDone={loadDraft} onError={onError}/>
-        {can&&st.capture!=='wait'&&<Button compact disabled={Boolean(busy)||st.capture==='busy'} onClick={()=>run('capture',`Capture sample pages of ${b.name} with Firecrawl? About 1 credit a page.`,async reason=>{await rpc('admin_adapter_builder',{p_action:'start',p_args:{provider_id:pid,reason}});await loadDraft()})}>{captured?'Capture again':'Capture samples'}</Button>}
+        <p className="ab-text" data-builder-retired="capture">Sample pages are captured by the engine for the university's mapping (new Admin › Configuration › Universities &amp; mappings).</p>
       </SubStep>
     </Step>
     <Step n="3" title="Adapter" hint={`The model for this adapter (${r?.model?.model||r?.budget?.model||'not set'}) proposes the settings; you run every step and admit only the fields that pass the checks. AI today US$ ${Number(r?.budget?.used_usd||0).toFixed(3)} of ${r?.budget?.limit_usd??'—'}.`}>
@@ -368,21 +341,18 @@ function GuidedBuild({b,find,onChanged,onError,onStage}){
         <ModelLine r={r}/>
         <p className={`ab-text${last?.kind==='error'?' ab-error':''}`} data-proposal-status>{last?(last.kind==='error'?<>Last proposal failed: {last.error}</>:`${last.model} · US$ ${Number(last.cost||0).toFixed(4)} · ${last.reason||''}`):'The pinned model reads the samples and suggests where each attribute is.'}</p>
         {att.length>0&&<p className="ab-muted" data-proposal-attempts>{att.map((a,i)=>`${i?'then ':''}limit ${fmtNumber(a.max_tokens)} tokens: ${a.finish==='length'?'cut off':a.finish||'no answer'}${a.completion_tokens!=null?`, ${fmtNumber(a.completion_tokens)} answer tokens`:''}`).join('; ')} · US$ {Number(att.reduce((t,a)=>t+Number(a.cost||0),0)).toFixed(4)} in all. A cut-off answer is asked again once, automatically, with a larger limit.</p>}
-        {can&&st.propose!=='wait'&&<Button compact disabled={Boolean(busy)||st.propose==='busy'} onClick={()=>run('propose',`Ask the pinned model to propose settings for ${b.name} from the captured samples (uses the AI allowance)?`,async reason=>{await rpc('admin_adapter_builder',{p_action:'propose',p_args:{provider_id:pid,draft_id:dr.id,marks:dr.marks||[],comments:dr.comments||'Propose settings that read international intakes (months), IELTS overall, the international annual fee and delivery from these course pages.',reason}});await loadDraft()})}>{proposalOk?'Propose again':'Ask for a proposal'}</Button>}
-              <p className="ab-text" data-manual-settings>Or write the settings yourself: <Button compact onClick={openHand}>Write the settings by hand (step 4)</Button> — mark the blocks on the captured pages, preview on the stored pages, then save and apply there. Steps 3.2 and 3.3 then count as done.</p>
+        <p className="ab-text" data-builder-retired="propose">The mapping is proposed and qualified by the engine; you review and activate it in new Admin › Configuration › Universities &amp; mappings.</p>
       </SubStep>
       <SubStep n="3.2" title="Save in testing and apply" state={st.save}><p className="ab-text">Saves the proposed settings switched on but not admitting, then reads the stored pages with them.</p>
-        {can&&st.save!=='wait'&&<Button compact disabled={Boolean(busy)} onClick={()=>run('save',`Save the proposed settings for ${b.name} (switched on, testing, nothing admitted) and apply them to its stored pages?`,async reason=>{const cur=(await rpc('admin_uni_adapter_read',{p_provider_id:pid}))?.adapter||{};const p=last.adapter||{};const adapter={...cur,...(p.json_source!=null?{json_source:p.json_source}:{}),json_paths:{...(cur.json_paths||{}),...(p.json_paths||{})},patterns:{...(cur.patterns||{}),...(p.patterns||{})},pick:{...(cur.pick||{}),...(p.pick||{})},enabled:true};delete adapter.updated_at;delete adapter.reason;await rpc('admin_uni_adapter_write',{p_action:'save',p_args:{provider_id:pid,adapter,reason}});await rpc('admin_uni_adapter_write',{p_action:'apply',p_args:{provider_id:pid,reason}});onChanged?.()})}>{savedAfter?'Save and apply again':'Save and apply'}</Button>}
+        <p className="ab-text" data-builder-retired="save">Saved as a draft mapping version and applied by the engine, not from this screen.</p>
       </SubStep>
       <SubStep n="3.3" title="Qualify" state={st.qualify}><p className="ab-text">Applying takes a few minutes on large sites. Refresh to measure each field against the values already held.</p>
         {st.qualify!=='wait'&&<Button compact disabled={Boolean(busy)} onClick={()=>onChanged?.()}>Refresh the measures</Button>}
         {b.qualify&&<ul className="tn-list" data-guided-qualify>{Object.keys(FIELD).filter(k=>b.qualify.fields?.[k]).map(k=><li key={k}><strong>{FIELD[k]}</strong> <span className="ab-muted">{ready.includes(k)?'ready to admit':`held: ${held[k]}`}{admitted.includes(k)?' · admitting':''}</span></li>)}</ul>}
       </SubStep>
       <SubStep n="3.4" title="Admit the ready fields" state={st.admit}><p className="ab-text">{toAdmit.length?`Ready: ${toAdmit.map(f=>FIELD[f]).join(', ')}.`:admitted.length?`Admitting: ${admitted.map(f=>FIELD[f]||f).join(', ')}.`:'Nothing is ready to admit yet.'}</p>
-        {can&&toAdmit.length>0&&<Button compact variant="primary" disabled={Boolean(busy)} onClick={()=>run('admit',`Admit ${toAdmit.map(f=>FIELD[f]).join(', ')} for ${b.name}? Values read from its pages are written to the catalogue; values entered by hand are never changed.`,async reason=>{await rpc('admin_uni_adapter_control',{p_action:'admit',p_args:{provider_id:pid,admit:true,fields:[...new Set([...admitted,...toAdmit])].sort(),reason}});onChanged?.()})}>Admit these</Button>}
+        <p className="ab-text" data-builder-retired="admit">Fields are admitted through the activated mapping (Platform Admin, new Admin › Configuration › Universities &amp; mappings).</p>
       
-        {/* v2.15.318 (manual mode): a person may admit a field that has not passed the check; it is logged as their decision */}
-        {can&&a&&Object.keys(FIELD).filter(k=>!admitted.includes(k)&&!toAdmit.includes(k)).length>0&&<p className="ab-text" data-manual-admit>Admit by your decision (not passed the check{b.qualify?'':', not measured yet'}): {Object.keys(FIELD).filter(k=>!admitted.includes(k)&&!toAdmit.includes(k)).map(k=><Button key={k} compact disabled={Boolean(busy)} onClick={()=>run('admit_'+k,`Admit ${FIELD[k]} for ${b.name} although it has not passed the check${held[k]?` (${held[k]})`:''}? Values read from its pages are written to the catalogue; values entered by hand are never changed. You can stop it again from Validate and admit.`,async reason=>{await rpc('admin_uni_adapter_control',{p_action:'admit',p_args:{provider_id:pid,admit:true,fields:[...new Set([...admitted,k])].sort(),reason:`${reason} (admitted by a person without passing the check)`}});onChanged?.()})}>Admit {FIELD[k]}</Button>)}</p>}
       </SubStep>
     </Step>
   </>
@@ -415,12 +385,7 @@ export default function AdapterBuilderTab({rank,onError,initialProvider=''}){
     {pid&&!b&&<Loading label="Reading the provider…"/>}
     {b&&<>
       <GuidedBuild b={b} find={<CourseList b={b} onChanged={()=>load()} onError={onError}/>} onChanged={()=>{setKey(k=>k+1);load()}} onError={onError} onStage={setStage}/>
-      <details className="ab-step ab-hand" data-builder-step="4"><summary className="sl-h4"><span className="ab-num">4</span> Adjust by hand</summary>
-        {read>=1?<><p className="ab-text">Mark which text block or page-data value holds each attribute and ask for a proposal, or write the patterns yourself; preview them on the stored pages, then save and apply. {read<3?'Only '+read+' read page(s) so far: the preview has little to measure on; add pages in 2.1.':''}</p>
-          <AdapterEditor key={key} providerId={b.provider_id} hideReview onError={onError}/>
-          <Button compact onClick={()=>{setKey(k=>k+1);load()}}>Refresh the measures</Button></>:<p className="ab-text">Needs at least one read course page (step 2.1: Add page on a course, or a course list page).</p>}
-        {b.adapter&&<><h4 className="sl-h4">Validate and admit</h4><Qualify q={b.qualify}/><AdapterReview providerId={b.provider_id} can={Boolean(b.can_manage)} onError={onError}/></>}
-      </details>
+      {/* v7.2 PR-D D4: step 4 (Adjust by hand: save and apply, validate and admit) retired; the mapping is edited in new Admin › Configuration › Universities & mappings */}
       {/* s1310 (SS-Programme-Control 27 Nov 2026 13:39): how this university's academic entry pages and scholarship listings are read, as versioned data */}
       <details className="ab-step ab-hand" data-builder-step="5"><summary className="sl-h4"><span className="ab-num">5</span> Reader configurations (academic entry and scholarships)</summary>
         <ReaderConfigs providerId={b.provider_id} name={b.name} onError={onError}/>

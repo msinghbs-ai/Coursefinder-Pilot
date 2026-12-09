@@ -139,7 +139,7 @@ test.describe('mocked browser', () => {
     expect(errors).toEqual([])
   })
 
-  test('Course requirements, sources and resolution inspection; re-read bounded and never past a terminal hold', async ({ page }) => {
+  test('Course requirements, sources and resolution inspection; no re-read from the screen (v7.2 PR-D D4)', async ({ page }) => {
     const calls = await mockAer(page)
     await page.goto('/#entry-requirements?tab=course')
     await expect(page.locator('[data-aer-view="course"]')).toContainText('Bachelor of Engineering (Honours)')
@@ -149,11 +149,10 @@ test.describe('mocked browser', () => {
     await page.goto('/#entry-requirements?tab=sources')
     await expect(page.locator('[data-aer-hold="held"]')).toContainText('Held')
     await expect(page.locator('[data-aer-view="sources"]')).toContainText('Held as unreadable')
-    await page.locator('[data-po-action="aer-reread"]').first().click()
-    await page.getByLabel('Reason: Read again').fill('read again after the reader change')
-    await page.locator('[data-po-confirm="aer-reread"]').click()
-    await expect.poll(() => calls.filter(c => c.action === 'reread').at(-1)?.args).toMatchObject({ source_id: 's1', reason: 'read again after the reader change' })
-    await expect(page.locator('[data-po-action="aer-reread"]')).toHaveCount(1)  // one source, one button; the held PDF has none
+    // v7.2 PR-D D4 (9 Dec 2026): the matrix source re-read is retired from the screen; the engine reads a source again when the page changes
+    await expect(page.locator('[data-po-action="aer-reread"]')).toHaveCount(0)
+    await expect(page.locator('[data-aer-reread-engine]').first()).toContainText('The engine reads it again')
+    expect(calls.filter(c => c.action === 'reread')).toHaveLength(0)
     await page.goto('/#entry-requirements?tab=resolve')
     await page.locator('[data-aer-resolve-course]').fill('0100714')
     await page.getByRole('button', { name: /Bachelor of Engineering \(Honours\)/ }).click()

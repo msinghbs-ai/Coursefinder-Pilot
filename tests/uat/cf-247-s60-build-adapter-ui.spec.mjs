@@ -37,7 +37,8 @@ test('Build adapter is step 0 of the Adapter builder and a Universities row acti
 
 test('browser: universities with stage and readiness; a university page admits Ready fields only, with a reason', async ({ page }) => {
   await setup(page)
-  await page.goto('/#layer-2-discovery?tab=builder') // SS-020 step 4: step 0 of the Adapter builder
+  await page.goto('/#layer-2-discovery?tab=universities') // v7.2 PR-D D4: step 0 left the Adapter builder; the list is in the Universities fold
+  await page.locator('[data-fold="uni-build-waves"] > summary').click()
   const list = page.locator('[data-build-list]')
   await expect(list.locator('[data-build-row="u-rb"]')).toContainText('Tested')
   await expect(list.locator('[data-build-row="u-rb"]')).toContainText('4 · 2 · 2')
@@ -58,7 +59,8 @@ test('browser: universities with stage and readiness; a university page admits R
 
 test('browser: build picked universities into a wave; the Waves view lists waves', async ({ page }) => {
   await setup(page)
-  await page.goto('/#layer-2-discovery?tab=builder') // SS-020 step 4: step 0 of the Adapter builder
+  await page.goto('/#layer-2-discovery?tab=universities') // v7.2 PR-D D4: step 0 left the Adapter builder; the list is in the Universities fold
+  await page.locator('[data-fold="uni-build-waves"] > summary').click()
   await page.getByRole('checkbox', { name: 'Pick Kestrel College' }).check()
   await page.locator('[data-build-picked]').click()
   await expect.poll(() => page.buildCalls.find(c => c.p_action === 'build')?.p_args).toEqual({ provider_ids: ['u-kc'], reason: 'Admit from the browser test', wave: 'Wave 18' })

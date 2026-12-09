@@ -55,10 +55,10 @@ test('Fix 4: a cut-off proposal is asked again once with a larger limit, and eve
   expect(read('src/AdapterBuilderTab.jsx')).toContain('data-proposal-attempts')
 })
 
-test('Builder: numbered 1.1 to 3.4 and 4, course list, Fill in from website, capture status on its own', () => {
+test('Builder: numbered 1.1 to 3.4 (step 4 retired in v7.2 PR-D D4), course list, Fill in from website, capture status on its own', () => {
   const b = read('src/AdapterBuilderTab.jsx')
   for (const n of ['"1.1"', '"1.2"', '"1.3"', '"2.1"', '"2.2"', '"3.1"', '"3.2"', '"3.3"', '"3.4"']) expect(b).toContain(`n=${n}`)
-  expect(b).toContain('data-builder-step="4"')
+  expect(b).not.toContain('data-builder-step="4"')  // v7.2 PR-D D4 (9 Dec 2026): Adjust by hand retired
   expect(b).toContain('kind="provider_fill"')
   expect(b).toContain('kind="course_page_find"')
   expect(b).toContain('data-course-list')

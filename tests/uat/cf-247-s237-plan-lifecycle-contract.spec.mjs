@@ -47,14 +47,14 @@ test('re-planning: evidence and retryable steps beside grown gaps, one hourly ca
   for (const c of ['ok F1-F3 fair order', 'ok A1 as shipped', 'ok A2-A3 evidence', 'ok A4 retry', 'ok A5 input fingerprint', 'ok A6 evidence and retry re-plans share', 'ok A7 the Run now hold', 'ok A8 a cause']) expect(fixtures).toContain(c)
 })
 
-test('Run now and automatic plans: one plan per university; Run now takes over an automatic plan and carries its running tasks; the screen offers it', () => {
+test('Run now and automatic plans: one plan per university; Run now takes over an automatic plan and carries its running tasks; the screen no longer offers it (v7.2 PR-D D4)', () => {
   expect(m).toContain("when s->>'status' = 'running' then s || jsonb_build_object('status', 'handed_over', 'note', 'task carried into the Run now plan', 'finished_at', now())")
   expect(m).toContain("where not exists (select 1 from jsonb_array_elements(v_carry) k where k->>'step' = x->>'step'));  -- already running: carried, not started again")
   expect(m).toContain("raise exception 'a plan is already running for this university%'")
   for (const c of ['ok B1-B4 Run now on an open automatic plan', 'ok B5 an open Run now plan is never taken over']) expect(fixtures).toContain(c)
   const ep = read('src/EnrichPlan.jsx')
-  expect(ep).toContain("const takeover=!!open&&open.mode==='auto'")
-  expect(ep).toContain("{takeover?'Run now (takes over the automatic plan)':'Run now'}")
+  // v7.2 PR-D D4 (9 Dec 2026): Run now is retired from the plan screen; the takeover stays a server rule, and a carried task still reads as such
+  expect(ep).not.toContain("'Run now (takes over the automatic plan)'")
   expect(ep).toContain("handed_over:['Carried into Run now','info']")
 })
 
