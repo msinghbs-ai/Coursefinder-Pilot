@@ -172,7 +172,7 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (x.country.from === "column" && !String(x.country.header || "").trim()) return "a country column needs its header";
     return null;
   }
-  return "shape is label_by_level, band_ladder, heading_panels, pdf_rows or heading_section";
+  return "shape is label_by_level, band_ladder, heading_panels or pdf_rows";  // heading_section is a course-page shape (reader rule aer.heading_sections), checked above
 }
 
 // s1774 pdf_rows: the proven text of a ruled PDF table (pdf.ts pdfTables: "| A | B |" header, "| --- |", data lines "| [section | ]A: x | B: y |",
