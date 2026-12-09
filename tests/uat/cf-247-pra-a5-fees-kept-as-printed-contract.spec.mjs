@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261214011200_cf247_pra_a5_fees_kept_as_printed.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
 const ETL = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 const fn = (name) => M.slice(M.indexOf(`create or replace function ${name}`), M.indexOf('$function$;', M.indexOf(`create or replace function ${name}`)))
 

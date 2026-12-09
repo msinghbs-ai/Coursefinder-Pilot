@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 const A9 = fs.readFileSync('supabase/migrations/20261214011000_cf247_pra_a9_fee_list_cohort.sql', 'utf8')
-const A5 = fs.readFileSync('supabase/migrations/20261214011200_cf247_pra_a5_fees_kept_as_printed.sql', 'utf8')
+const A5 = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
 const ETL = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 const cohort = A9.slice(A9.indexOf('create or replace function security.brain_fee_schedule_cohort_v1'))
 

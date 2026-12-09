@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const migration = fs.readFileSync('supabase/migrations/20261214011300_cf247_pra_a11_d74_skip_unchanged_rows.sql', 'utf8')
+const migration = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
 const batches = ['d74_fee_batch_v1', 'd74_english_batch_v1', 'd74_english_test_batch_v1', 'd74_intake_batch_v1']
 
 test('all four batches skip an unchanged row, and keep judging a pending official-link re-check first', () => {

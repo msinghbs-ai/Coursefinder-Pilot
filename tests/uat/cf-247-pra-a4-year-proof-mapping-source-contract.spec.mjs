@@ -2,8 +2,8 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_year_proof_mapping_source.sql', 'utf8')
-const A5 = fs.readFileSync('supabase/migrations/20261214011200_cf247_pra_a5_fees_kept_as_printed.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
+const A5 = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
 const fn = (name) => M.slice(M.indexOf(`create or replace function ${name}`), M.indexOf('$function$;', M.indexOf(`create or replace function ${name}`)))
 
 test('mapping_year_context is offered on the fees year source key, chosen per university by a rule row', () => {
