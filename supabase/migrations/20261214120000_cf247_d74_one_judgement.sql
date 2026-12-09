@@ -48,15 +48,15 @@ comment on index catalogue.course_registrations_cricos_code_norm_idx is
 
 -- G2: the batch sizes are settings with a sensible range, changed on Settings with a reason
 update pipeline.platform_toolset_settings s
-   set min_value = '1', max_value = x.max_value,
+   set min_value = 1, max_value = x.max_value,
        value = coalesce(x.value, s.value),
        reason = 'CF-247 D74 one judgement per job (Platform Admin approval 10 Dec 2026 10:42): ' || x.why,
        updated_by = 'S2-Build (Pilot PR A migration)', updated_at = now()
   from (values
-    ('d74.field_rows_per_batch', '2000', to_jsonb(1000), 'range 1..2000; 1000 rows so a fees or English job is proved and disposed in one batch (judged once, not once per 40 rows)'),
-    ('d74.field_readbacks_per_batch', '500', null::jsonb, 'range 1..500 so read-back can keep pace with larger batches; value unchanged'),
-    ('d74.intake_rows_per_batch', '2000', null::jsonb, 'range 1..2000 so intake batches can be sized on Settings; value unchanged'),
-    ('d74.intake_readbacks_per_batch', '500', null::jsonb, 'range 1..500 so intake read-back can be sized on Settings; value unchanged')
+    ('d74.field_rows_per_batch', 2000::numeric, to_jsonb(1000), 'range 1..2000; 1000 rows so a fees or English job is proved and disposed in one batch (judged once, not once per 40 rows)'),
+    ('d74.field_readbacks_per_batch', 500::numeric, null::jsonb, 'range 1..500 so read-back can keep pace with larger batches; value unchanged'),
+    ('d74.intake_rows_per_batch', 2000::numeric, null::jsonb, 'range 1..2000 so intake batches can be sized on Settings; value unchanged'),
+    ('d74.intake_readbacks_per_batch', 500::numeric, null::jsonb, 'range 1..500 so intake read-back can be sized on Settings; value unchanged')
   ) x(key, max_value, value, why)
  where s.toolset_key = 'pipeline' and s.key = x.key;
 
@@ -64,7 +64,7 @@ do $do$
 begin
   if (select count(*) from pipeline.platform_toolset_settings
        where toolset_key = 'pipeline' and key in ('d74.field_rows_per_batch','d74.field_readbacks_per_batch','d74.intake_rows_per_batch','d74.intake_readbacks_per_batch')
-         and min_value = '1' and max_value in ('2000','500')) <> 4 then
+         and min_value = 1 and max_value in (2000, 500)) <> 4 then
     raise exception 'D74 one judgement: the four batch-size settings did not take their ranges';
   end if;
   if (select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'd74.field_rows_per_batch') <> to_jsonb(1000) then
