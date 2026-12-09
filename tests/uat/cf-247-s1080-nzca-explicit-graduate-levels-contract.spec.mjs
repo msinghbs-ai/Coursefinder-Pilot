@@ -3,6 +3,7 @@
 // Source-shaped structural fixture, not stored-copy admission evidence; S2-AER qualification remains required. Preserve strict
 // country/level/grade attribution, AU reader behavior, review and publication gates.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import path from 'node:path'
 import os from 'node:os'
 import { execFileSync } from 'node:child_process'

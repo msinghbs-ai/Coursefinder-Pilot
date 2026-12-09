@@ -3,13 +3,15 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const M = fs.readFileSync('supabase/migrations/20261213231100_cf247_s1775_aer_pdf_rows.sql', 'utf8')
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
 
 test('VU and Federation shaped tables give one quoted row per mapped level', () => {
   const dir = fs.mkdtempSync('/tmp/s1775-')
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 const refs = [["IN","IND","India"],["NP","NPL","Nepal"],["AL","ALB","Albania"]].map(([a2,a3,name]) => ({ a2, a3, name, official: null }));
 const vu = ["| Highest qualification | VU course | Level of completion | Result |", "| --- | --- | --- | --- |", "§ NEPAL",
   "| NEPAL | Highest qualification: Higher Secondary Certificate | VU course: Bachelor courses | Level of completion: Completed with an overall average of | Result: 65% |",

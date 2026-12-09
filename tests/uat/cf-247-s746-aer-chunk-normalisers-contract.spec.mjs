@@ -1,6 +1,7 @@
 // Guards: S746 AER chunk normalisers (Platform Admin 19 Nov 2026 05:42 AEDT items 2 and 3, session S2-BOOST-AER; Decision 276): each row chunk and each cell names the qualification its label or column header prints, an international one from the platform's qualification list (IB Diploma, GCE A Levels) and a national one from the alias list passed in (ATAR, Gaokao, CBSE, ISC, STPM, UEC, HKDSE); the minimum each cell prints is parsed with the platform's cell parser; variant twins (Pass and Honours, Standard and Extended) stay separate rows; nothing is inferred that the page does not print.
 // CF-247 S746. Module supabase/functions/coverage-sweep/entry-chunks.ts (chunkNationalQualification, cells[].qualification, cells[].minimum).
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import { entryChunksOfText, chunkNationalQualification } from '../../supabase/functions/coverage-sweep/entry-chunks.ts'
 
