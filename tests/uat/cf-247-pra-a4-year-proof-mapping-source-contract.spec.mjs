@@ -2,7 +2,8 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
+const ALL = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
+const M = ALL.slice(ALL.indexOf('-- ===== A4 '), ALL.indexOf('-- ===== A5 '))  // the A4 section of the combined migration
 const A5 = fs.readFileSync('supabase/migrations/20261214011100_cf247_pra_a4_a5_a11_fees_year_basis_skip.sql', 'utf8')
 const fn = (name) => M.slice(M.indexOf(`create or replace function ${name}`), M.indexOf('$function$;', M.indexOf(`create or replace function ${name}`)))
 
