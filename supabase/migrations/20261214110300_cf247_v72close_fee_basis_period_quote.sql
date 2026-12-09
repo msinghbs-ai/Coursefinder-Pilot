@@ -20,7 +20,7 @@
 -- Retires: nothing.
 -- Guards: md5 pre-check, the edit point found exactly once, read back. G1: no job. G2: no operational value. G3: no consumer object. No spend. No
 --   catalogue value. Nothing is dropped or deleted. The D74 build key changes with this body, so D74 judges each provider's reader jobs once again.
-set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
+set local lock_timeout = '30s';  -- fixed: lock wait for the function replaces (the D74 functions are in constant use; 5 s timed out once in the gate)
 
 do $edit$
 declare
