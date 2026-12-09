@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { parseUqTable1, parseUqTable3Minimum } from "./elp.ts";
 import { htmlRows } from "./html-rows.ts";
+import { scheduleHeaderPrinted } from "./header.ts";  // v7.2 close item 3
 import { markdownRows } from "./md-rows.ts";
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
@@ -72,22 +73,6 @@ function htmlTextLines(html: string): string[] {
   return html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|li|tr|h[1-6]|div|td|th)>/gi, "\n")
     .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'")
     .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line.length > 2);
-}
-
-// v7.2 close item 3 (Platform Admin approval by name 10 Dec 2026 07:52 AEDT): a list whose registration declares its amount column header
-// (amount_header_quote) proves that header from the stored document itself: the declared header, spaces aside, is printed on one line or on two or
-// three adjacent lines (a PDF may wrap a header). Returns the declared header when it is printed, else null; the database then reads the list's
-// bare amounts only when the header names the currency (reader rule fees.schedule_currency_header_patterns).
-export function scheduleHeaderPrinted(lines: string[], header: string | undefined | null): string | null {
-  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
-  const want = flat(String(header || ""));
-  if (want.length < 4) return null;  // fixed: the registration's own lower bound on a header
-  for (let i = 0; i < lines.length; i++) {
-    for (let w = 1; w <= 3 && i + w <= lines.length; w++) {
-      if (flat(lines.slice(i, i + w).join(" ")).includes(want)) return String(header);
-    }
-  }
-  return null;
 }
 
 export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">): string | null {

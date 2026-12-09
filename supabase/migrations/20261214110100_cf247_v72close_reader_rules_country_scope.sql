@@ -62,8 +62,7 @@ create table pipeline.reader_rules_country (
 create unique index reader_rules_country_one_active on pipeline.reader_rules_country (country_code, field, rule_key) where state = 'active';
 alter table pipeline.reader_rules_country enable row level security;
 revoke all on table pipeline.reader_rules_country from public, anon, authenticated;
-comment on table pipeline.reader_rules_country is
-  'CF-247 v7.2 close item 5 (Platform Admin approval 10 Dec 2026 07:52 AEDT): reader rule values for every university of one country (ISO alpha-2), read after a provider''s own value and before the global value (security.reader_rule_v1). One active row per country, field and key; a change retires the old row (kept). Written only by security.reader_rule_apply_v2 (scope country).';
+comment on table pipeline.reader_rules_country is 'CF-247 v7.2 close item 5 (Platform Admin approval 10 Dec 2026 07:52 AEDT): reader rule values for every university of one country (ISO alpha-2), read after a provider''s own value and before the global value (security.reader_rule_v1). One active row per country, field and key; a change retires the old row (kept). Written only by security.reader_rule_apply_v2 (scope country).';
 
 -- the provider's country value of a rule, or null
 create or replace function security.reader_rule_country_v1(p_provider uuid, p_field text, p_key text) returns jsonb

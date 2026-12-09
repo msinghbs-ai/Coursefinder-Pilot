@@ -38,7 +38,7 @@ values
    'enum_list', '["day_month", "month_day", "day_month_year_slash", "day_hyphen_month", "day_month_year_dot", "year_month_day"]'::jsonb, 1, 'forms',
    'security.calendar_decision_record_v1 (security.calendar_date_forms_v1, security.calendar_date_rx_v1, security.calendar_date_parts_v1)', true, 73, 'v7.2 close item 1'),
   ('intakes', 'calendar_year_heading_patterns', 'Calendar year heading lines',
-   'Regular expressions (case ignored), each naming {year}. A whole line of the stored calendar text that matches one, with {year} the edition, proves the year of a quote that prints none (for example a heading line "Academic Year {year}"). No value: no line is read this way.',
+   'Regular expressions (case ignored), each naming {year}. A whole line of the stored calendar text that matches one, with {year} the edition, proves the year of a quote that prints none (a heading line that names the year). No value: no line is read this way.',
    'regex_list', null, 0, 'patterns', 'security.calendar_decision_record_v1 (security.calendar_year_heading_v1)', true, 74, 'v7.2 close item 1')
 on conflict (field, rule_key) do nothing;
 

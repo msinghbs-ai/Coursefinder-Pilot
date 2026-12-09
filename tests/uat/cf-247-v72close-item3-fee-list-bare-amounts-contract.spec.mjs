@@ -1,0 +1,36 @@
+// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 3: a registered fee list whose amount column header names the currency (fee_schedule_registrations.amount_header_quote with bare_amounts) reads bare amounts only when the reader found that header printed on the same stored document and it names the currency by the reader rule fees.schedule_currency_header_patterns (no foreign code); every other D-4 proof stays.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+const M = fs.readFileSync('supabase/migrations/20261214110200_cf247_v72close_fee_list_bare_amounts.sql', 'utf8')
+const ETL = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
+
+test('the apply keeps "$" as before and reads a bare amount only under the declared, printed, currency-naming header', () => {
+  expect(M).toContain("if md5(pg_get_functiondef('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)'::regprocedure)) <> '627c0b6028016934d387db40680877f1' then")
+  expect(M).toContain("    ('[$][[:space:]]*'||security.fee_amount_forms_rx_v1(x.printed_amount,fee_source.provider_id))\n    -- v7.2 close item 3")
+  expect(M).toContain("    or (v_hdr_ok and replace(x.quote,',','') ~ ('(^|[^0-9.])'||security.fee_amount_forms_rx_v1(x.printed_amount,fee_source.provider_id))))")
+  expect(M).toContain("having count(distinct x->>'amount_header') = 1 and count(x->>'amount_header') = count(*))), false);")
+  expect(M).toContain("and regexp_replace(btrim(p_printed), '\\s+', ' ', 'g') = regexp_replace(btrim(p_declared), '\\s+', ' ', 'g')")
+  expect(M).toContain("security.reader_rule_v1(p_provider, 'fees', 'schedule_currency_header_patterns', null)")
+  expect(M).toContain("and not coalesce(p_declared ~* security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'fees', 'foreign_currency_codes', null), 'literal_words'), false)")
+  // the D-4 checks before the amount are untouched (the CRICOS in the quote, the year context, the qualified source)
+  expect(M).toContain("  where x.quote ~ ('\\m'||x.course_cricos||'\\M') and (replace(x.quote,',','') ~")
+  expect(M).toContain("'amount_header',case when v_hdr_ok then reg.amount_header_quote end")
+  // the header is set by a logged, reversible route; no registration is changed by the migration
+  expect(M).toContain('create or replace function security.fee_schedule_registration_amount_header_set_v1(p_schedule text, p_header text, p_reason text)')
+  expect(M.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/^\s*update pipeline\.fee_schedule_registrations/im)
+  expect(M).toContain("'bareAmounts', case when r.bare_amounts then true end, 'amountHeader', r.amount_header_quote,")
+})
+
+test('the reader proves the header from the stored document itself (one line, or a header wrapped over up to three lines)', async () => {
+  const { scheduleHeaderPrinted: f } = await import(pathToFileURL('supabase/functions/fee-schedule-etl/header.ts').href)
+  expect(f(['A list', 'Year fee (CUR)/1.0 unit', '012345A | A course | 12,345'], 'Year fee (CUR)/1.0 unit')).toBe('Year fee (CUR)/1.0 unit')
+  expect(f(['Year fee', '(CUR)/1.0 unit'], 'Year fee (CUR)/1.0 unit')).toBe('Year fee (CUR)/1.0 unit')
+  expect(f(['Year fee (OTHER)'], 'Year fee (CUR)/1.0 unit')).toBeNull()
+  expect(f(['x'], '')).toBeNull()
+  expect(ETL).toContain('import { scheduleHeaderPrinted } from "./header.ts";')
+  expect(ETL).toContain('const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;')
+  expect(ETL).toContain('p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) })),')
+  expect(ETL).toContain('const VERSION = "fee-schedule-etl-v0.9.17";')
+})
