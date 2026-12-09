@@ -43,6 +43,15 @@ test('item 1: the candidate scans read the jobs once, list universities in prior
   expect(M1).toContain("coalesce(security.d74_active_mapping_v1(uni.pid, 'intakes')->'calendar'->>'default_intakes', '') = 'true'")  // once per university
 })
 
+test('item 1 (Rule 0 item 7): the countries D74 judges are the list setting d74.countries; no country code is written in the scans', () => {
+  expect(M1).toContain("values ('pipeline','d74.countries',")
+  expect(M1).toContain("'list',(select coalesce(jsonb_agg(c.iso_alpha2 order by c.iso_alpha2),'[]'::jsonb) from ref.countries c")
+  expect(M1).toContain("raise exception 'gold1-fix: setting d74.countries is empty; D74 would judge no university'")
+  expect(M1.match(/v_countries text\[\] := array\(select jsonb_array_elements_text\(coalesce\(security\.toolset_setting\('pipeline', 'd74\.countries'\), '\[\]'::jsonb\)\)\);/g)).toHaveLength(2)
+  expect(M1.match(/iso_alpha2 = any \(v_countries\)/g)).toHaveLength(2)
+  for (const m of ALL) expect(m.replace(/^\s*--.*$/gm, '')).not.toMatch(/iso_alpha2\s*(?:=|in)\s*\(?'[A-Z]{2}'/)
+})
+
 test('item 1: a tick that finds work but batches nothing because its time ran out is recorded, alerted and not a plain result', () => {
   for (const tick of ['d74-verified-intakes', 'd74-verified-fees-english']) expect(M1).toContain(`perform security.d74_tick_stall_v1('${tick}'`)
   expect(M1.match(/if clock_timestamp\(\)>=cutoff then timed_out:=true; exit; end if;/g)).toHaveLength(2)

@@ -18,6 +18,8 @@
 --   picked again while its input key is the same; any change to the inputs (mapping state or qualified versions, calendar decisions, reader rule rows,
 --   the D74 build, D74 settings) gives a new key and the job is judged again. A pending official-link re-check is still judged first, as before.
 --
+-- Rule 0 item 7: the country scope the old scans wrote into code is the new list setting d74.countries, seeded from the countries D74 has batched
+--   (the same scope as before); no country code is written here.
 -- Guards: each live body is md5-checked first (prosrc md5 read 9 Dec 2026 22:30 AEDT). G1: no new job. G2: no new operational value (the look-back,
 -- job and batch sizes stay the existing settings; the 15 s cut-off stays a fixed safety margin). G3: no consumer object. No spend. Nothing is dropped
 -- or deleted.
@@ -42,6 +44,23 @@ begin
   end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.d74_fields_tick_v1()'::regprocedure) <> '5acc1d029eda06d0672cee67172fbc36' then
     raise exception 'gold1-fix: security.d74_fields_tick_v1 is not the expected live body';
+  end if;
+end
+$do$;
+
+-- Rule 0 item 7: the countries D74 judges are a setting, not a code written into the candidate scans (the value keeps today's scope)
+insert into pipeline.platform_toolset_settings(toolset_key,key,label,help,kind,value,min_value,max_value,unit,section,used_by,sort,reason)
+values ('pipeline','d74.countries','Verified admission (D74): countries',
+        'Countries whose universities the D74 intake, fee and English ticks judge reader jobs for. Changed here with a reason; no country is written into code.',
+        'list',(select coalesce(jsonb_agg(c.iso_alpha2 order by c.iso_alpha2),'[]'::jsonb) from ref.countries c
+                 where c.id in (select p.country_id from catalogue.providers p join pipeline.d74_field_batches b on b.provider_id=p.id)),
+        null,null,'countries','D74','security.d74_intake_candidates_v1, security.d74_field_candidates_v1',3599,'CF-247 gold1-fix item 1 (Rule 0 item 7)')
+on conflict (toolset_key,key) do nothing;
+
+do $do$
+begin
+  if jsonb_array_length(coalesce(security.toolset_setting('pipeline', 'd74.countries'), '[]'::jsonb)) = 0 then
+    raise exception 'gold1-fix: setting d74.countries is empty; D74 would judge no university';
   end if;
 end
 $do$;
@@ -164,6 +183,7 @@ declare
   v_pids uuid[];
   v_jobs uuid[];
   v_fins timestamptz[];
+  v_countries text[] := array(select jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'd74.countries'), '[]'::jsonb)));  -- Rule 0 item 7
   uni record;
 begin
   if v_limit = 0 then return; end if;
@@ -185,7 +205,7 @@ begin
                order by b.created_at desc limit 1) last_batch_at
         from (select distinct x.pid from unnest(v_pids) x(pid)) r
         join catalogue.providers p on p.id = r.pid and p.lifecycle_status = 'active'
-        join ref.countries c on c.id = p.country_id and c.iso_alpha2 = 'AU'
+        join ref.countries c on c.id = p.country_id and c.iso_alpha2 = any (v_countries)
         join ref.provider_types t on t.id = p.provider_type_id and t.code in ('university', 'university_college')
         left join pipeline.d74_intake_priority priority on priority.provider_id = p.id
        where not exists (select from pipeline.d74_field_batches b where b.provider_id = p.id and b.field = 'intakes'
@@ -234,6 +254,7 @@ declare
   v_pids uuid[];
   v_jobs uuid[];
   v_fins timestamptz[];
+  v_countries text[] := array(select jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'd74.countries'), '[]'::jsonb)));  -- Rule 0 item 7
   pair record;
 begin
   if v_limit = 0 then return; end if;
@@ -255,7 +276,7 @@ begin
                order by b.created_at desc limit 1) last_batch_at
         from (select distinct x.pid from unnest(v_pids) x(pid)) r
         join catalogue.providers p on p.id = r.pid and p.lifecycle_status = 'active'
-        join ref.countries country on country.id = p.country_id and country.iso_alpha2 = 'AU'
+        join ref.countries country on country.id = p.country_id and country.iso_alpha2 = any (v_countries)
         join ref.provider_types typ on typ.id = p.provider_type_id and typ.code in ('university', 'university_college')
         left join pipeline.d74_intake_priority priority on priority.provider_id = p.id
         cross join (values ('fees', 'fee'), ('english', 'ielts')) f(fld, okey)
