@@ -33,12 +33,14 @@ test.describe('mocked browser', () => {
     await expect(page.locator('[data-find-auto]')).toContainText('Queued for search')
   })
 
-  test('search finished with 3 read pages: the next step is Capture samples, with Go to step', async ({ page }) => {
+  // v7.2 PR-D D4 (Platform Admin 9 Dec 2026): Capture samples is retired from this screen; at 3 read pages the next step points to the
+  // engine's mapping, reviewed and activated in new Admin › Configuration › Universities & mappings
+  test('search finished with 3 read pages: the next step points to the mapping in Universities & mappings, with Go to step', async ({ page }) => {
     await open(page, sfs({ pages: { stored: 3, read: 3 }, central: [], course_list: [1, 2, 3, 4].map(i => ({ course_id: 'c' + i, title: 'Course ' + i, state: i < 4 ? 'read' : 'not_found' })) }))
     const next = page.locator('[data-builder-next]')
     await expect(next).toHaveAttribute('data-builder-next', '2.2')
     await expect(next).toContainText('Next for you')
-    await expect(next).toContainText('Press Capture samples')
+    await expect(next).toContainText('Enough course pages are read. The mapping is built and qualified by the engine; review and activate it in new Admin › Configuration › Universities & mappings.')
     await expect(next.getByRole('button', { name: 'Go to step 2.2' })).toBeVisible()
     await expect(page.locator('[data-builder-running]')).toHaveCount(0)
   })
