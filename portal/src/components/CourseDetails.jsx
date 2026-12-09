@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react'
 import { usePortal } from '../lib/portal.jsx'
 import { useCourseDetail } from '../lib/courseDetail.js'
 import { rpc } from '../lib/api.js'
-import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote, careerNote, sourceText } from '../lib/courseDetailFormat.js'
+import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLine, outcomeValue, intakeText, orderIntakes, deliveryText, durationText, matrixLine, groupByScope, primaryFeeAmount, primaryFeeNote, careerNote, sourceText, feeIsPerPeriod, feeYearText, outcomesFor } from '../lib/courseDetailFormat.js'
 import { dateText, stateShort, money, cityText, awardValue, NOT_RECORDED, NOT_PUBLISHED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
 import { Caution } from './CourseNotes.jsx'
 import { useCourseNotes } from '../lib/courseNotes.js'
-import { useCourseScholarships, scholarshipStatus, scholarshipsNote } from '../lib/courseScholarships.js'
+import { useCourseScholarships, scholarshipStatus, scholarshipsNote, scholarshipYear } from '../lib/courseScholarships.js'
 import { Pill, Select, MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
 
 // Course details (Courses, Saved courses, Entry Requirements). Since s1222 it opens in the right-hand drawer (DetailDrawer.jsx), and
@@ -42,6 +42,16 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
   const outcomes = body.career_outcomes || []
   const primary = body.primary_fee || (body.annual_tuition ? { per_year: body.annual_tuition.amount, currency: body.annual_tuition.currency } : null)
   const marketName = markets.find(m => m.code === market)?.name
+  // PR-D D1: the provider's latest international or general tuition line printed for a period other than a year, when no yearly fee is held
+  const printed = primaryFeeAmount(primary) ? null : fees.filter(f => f.fee_type === 'provider_current_tuition' && f.audience !== 'domestic' && feeIsPerPeriod(f))
+    .map(f => ({ ...f, year: f.year }))[0] || null  // the read sends the latest year first
+  // PR-D D6: the outcome recorded for a field with no value, with its source document
+  const out = body.field_outcomes || []
+  const feeOutcomes = primaryFeeAmount(primary) || printed ? [] : outcomesFor(out, 'fees')
+  // a field the course does hold a value for never shows an outcome (the outcome row may lag the value by a run)
+  const held = { Description: Boolean(body.description), Duration: Number(body.duration_value) > 0, Delivery: Boolean(body.delivery_mode), Campus: campuses.length > 0,
+    'Entry requirements': (body.entry_requirements || []).length > 0 || (body.entry_matrix || []).length > 0, Level: Boolean(body.level?.name), 'Field of study': Boolean(body.field) }
+  const otherOutcomes = [...outcomesFor(out, 'overview'), ...outcomesFor(out, 'campus'), ...outcomesFor(out, 'entry'), ...outcomesFor(out, 'other')].filter(o => !held[o.field])
   return (
     <div className="d-grid">
       <Section title="Overview">
@@ -64,10 +74,14 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
         {body.open_to_international === false && <p className="muted small">This course is not open to international students.</p>}
       </Section>
 
-      <Section title="Fees" note="One annual tuition fee: the provider's fee for the current year where it is held. Different lines are not added together.">
+      <Section title="Fees" note="One tuition fee: the provider's fee for the latest year it is held, as the provider prints it. Different lines are not added together.">
         {primaryFeeAmount(primary) ? (
-          <ul className="d-list"><li><span className="d-k">Tuition per year (provider){primary.year ? ` · ${primary.year}` : ''}</span><strong className="d-v">{primaryFeeAmount(primary)}</strong><span className="muted small">{primaryFeeNote(primary)}</span></li></ul>
-        ) : <None what="Annual tuition fee: Not recorded" />}
+          <ul className="d-list"><li><span className="d-k">Tuition per year (provider) · {feeYearText(primary)}</span><strong className="d-v">{primaryFeeAmount(primary)}</strong><span className="muted small">{primaryFeeNote(primary)}</span></li></ul>
+        ) : printed ? (
+          /* PR-D D1: no yearly fee, but the provider prints its tuition for another period: shown as printed, never converted */
+          <ul className="d-list" data-fee-printed><li><span className="d-k">Tuition (provider) · {feeYearText(printed)}</span><strong className="d-v">{feeAmount(printed)}</strong><span className="muted small">{primaryFeeNote(printed)}</span></li></ul>
+        ) : feeOutcomes.length ? null : <None what="Annual tuition fee: Not recorded" />}
+        <Outcomes rows={feeOutcomes} />
         <Caution lines={notes?.fee} />
         {fees.length > 0 && (
           <details className="d-more"><summary>Other recorded fee lines ({fees.length})</summary><FeeList rows={fees} regulator={body.regulator} /></details>
@@ -75,7 +89,7 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
       </Section>
 
       <Section title="Intakes and deadlines">
-        {intakes.length === 0 ? <None what="No upcoming intake recorded" /> : <ul className="d-list">{intakes.map((i, n) => (
+        {intakes.length === 0 ? (outcomesFor(out, 'intakes').length ? <Outcomes rows={outcomesFor(out, 'intakes')} /> : <None what="No upcoming intake recorded" />) : <ul className="d-list">{intakes.map((i, n) => (
           <li key={n}><strong>{i.shown}</strong>
             <span className="muted">{i.start_date ? `starts ${dateText(i.start_date, 'day')}` : 'start date not recorded'} · {i.application_deadline ? `apply by ${dateText(i.application_deadline, 'day')}` : 'deadline not recorded'}{i.campus ? ` · ${i.campus}` : ''}</span></li>
         ))}</ul>}
@@ -85,7 +99,7 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
       <EntrySection body={body} market={market} markets={markets} priority={priority} setMarket={setMarket} marketName={marketName} />
 
       <Section title="English language requirements">
-        {english.length === 0 ? <None /> : <ul className="d-list">{english.map((e, n) => <li key={n}><strong>{e.test}</strong>{e.overall && <Pill tone="teal">{e.overall}</Pill>}{e.parts && <div className="muted small">{e.parts}</div>}{e.source && <div className="muted small">{e.source}</div>}</li>)}</ul>}
+        {english.length === 0 ? (outcomesFor(out, 'english').length ? <Outcomes rows={outcomesFor(out, 'english')} /> : <None />) : <ul className="d-list">{english.map((e, n) => <li key={n}><strong>{e.test}</strong>{e.overall && <Pill tone="teal">{e.overall}</Pill>}{e.parts && <div className="muted small">{e.parts}</div>}{e.source && <div className="muted small">{e.source}</div>}</li>)}</ul>}
       </Section>
 
       <ScholarshipsSection courseId={courseId || body.course_id} />
@@ -93,6 +107,13 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
       <Section title="Career outcomes" note={careerNote(outcomes, body.provider?.name)}>
         {outcomes.length === 0 ? <None /> : <OutcomeList rows={outcomes} />}
       </Section>
+
+      {/* PR-D D6: outcomes recorded for the course's other fields with no value (duration, delivery, campus ...) */}
+      {otherOutcomes.length > 0 && (
+        <Section title="Not held, and why" note="What the university's own pages say about details this course does not have.">
+          <Outcomes rows={otherOutcomes} named />
+        </Section>
+      )}
 
       <Section title="Official source">
         <div className="actions">
@@ -177,6 +198,16 @@ function MatrixItem({ m }) {
   )
 }
 
+// PR-D D6: recorded outcomes ("2027 fee not yet published", "Not stated on the university's page" ...), each with its source document
+function Outcomes({ rows, named = false }) {
+  if (!rows?.length) return null
+  return <ul className="d-list d-outcomes">{rows.map((o, n) => (
+    <li key={n} data-outcome={o.code}>{named && <span className="d-k">{o.field}</span>}<span>{o.text}</span>
+      {o.url ? <> <ExtLink className="textlink small" href={o.url}>Source document</ExtLink></> : null}
+      {o.recorded && <span className="muted small"> · recorded {dateText(o.recorded, 'day')}</span>}</li>
+  ))}</ul>
+}
+
 function FeeList({ rows, regulator }) {
   return <ul className="d-list">{rows.map((f, n) => (
     <li key={n}><span className="d-k">{feeLabel(f, regulator)}{f.year ? ` · ${f.year}` : ''}{feeAudience(f) ? ` · ${feeAudience(f)}` : ''}{f.campus ? ` · ${f.campus}` : ''}</span><strong className="d-v">{feeAmount(f)}</strong>
@@ -205,8 +236,9 @@ function ScholarshipsSection({ courseId }) {
       {items.length > 0 && <ul className="d-list schol-list">{items.map(x => {
         const [tone, word] = scholarshipStatus(x.status)
         const closes = dateText(x.application_close_date, x.application_close_precision)
+        const yr = scholarshipYear(x)  // PR-D D2: an earlier year's scholarship carries its year
         return (
-          <li key={x.id}><strong>{x.name}</strong> <Pill tone={tone}>{word}</Pill>
+          <li key={x.id}><strong>{x.name}</strong> <Pill tone={tone}>{word}</Pill>{yr && <> <span title={yr.title} data-schol-year={yr.earlier ? 'earlier' : 'current'}><Pill tone={yr.tone}>{yr.text}</Pill></span></>}
             <div className="muted small">{[`Value: ${awardValue(x)}`, `Eligible intake: ${x.study_start_label || NOT_RECORDED}`, `Applications close: ${closes || NOT_PUBLISHED}`].join(' · ')}</div>
             {x.source_url ? <ExtLink className="textlink small" href={x.source_url}>Provider scholarship page</ExtLink> : <span className="muted small">Provider page not recorded</span>}
           </li>

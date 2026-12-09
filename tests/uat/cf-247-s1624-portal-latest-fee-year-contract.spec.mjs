@@ -21,6 +21,7 @@ test('the latest fee year wins, annual and indicative-annual alike; exact before
 })
 
 test('the card names the year it shows', () => {
-  expect(F).toContain("f.year ? `${f.year} fee` : ''")
+  // v7.2 PR-D D3 (9 Dec 2026): a fee with no year now says so ("year not stated") instead of leaving the year out
+  expect(F).toContain("f.year ? `${f.year} fee` : FEE_YEAR_NOT_STATED")
 })
 
