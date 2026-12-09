@@ -1,12 +1,12 @@
 // Guards: CF-247 RULE 0.1 approval (Platform Admin, in writing, 10 Dec 2026 06:00 AEDT: "Reader: space-separated fee amounts and a university's own course data address") and the reader fix it approves: (a) a fee amount whose thousands are separated by a space, a no-break space or a comma is read and proven, and a figure no amount form reads is reported as amount_unparsed (never dropped as no_match); (b) a university's own course data address, declared in its mapping as page_view data_path, binds to the course's official link and is the international view. RULE 0.5 and 0.7: no catalogue value in the code or the migrations.
-// CF-247 reader fix. supabase/functions/coverage-sweep/ondemand.ts, supabase/migrations/20261214080000_cf247_reader_fix_space_separated_amounts.sql,
-// supabase/migrations/20261214080100_cf247_reader_fix_course_data_address.sql
+// CF-247 reader fix. supabase/functions/coverage-sweep/ondemand.ts, supabase/migrations/20261214090000_cf247_reader_fix_space_separated_amounts.sql,
+// supabase/migrations/20261214090100_cf247_reader_fix_course_data_address.sql
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const A = fs.readFileSync('supabase/migrations/20261214080000_cf247_reader_fix_space_separated_amounts.sql', 'utf8')
-const B = fs.readFileSync('supabase/migrations/20261214080100_cf247_reader_fix_course_data_address.sql', 'utf8')
+const A = fs.readFileSync('supabase/migrations/20261214090000_cf247_reader_fix_space_separated_amounts.sql', 'utf8')
+const B = fs.readFileSync('supabase/migrations/20261214090100_cf247_reader_fix_course_data_address.sql', 'utf8')
 const OD = fs.readFileSync('supabase/functions/coverage-sweep/ondemand.ts', 'utf8')
 const APPROVAL = 'approved by name, in writing, by the Platform Admin on 10 Dec 2026 06:00 AEDT: "Reader: space-separated fee amounts and a'
 const od = () => import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
@@ -53,11 +53,10 @@ test('(a) the database amount forms accept the same separators; only the whole-p
   expect(A).toContain("and not 'A$1 2345' ~ ('A[$]' || rx) and not 'A$12 3450' ~ ('A[$]' || rx)")
 })
 
-test('(b) the mapping declares the data address; v2 binds it on the link\'s own host from the link\'s slug, v1 retires', () => {
+test('(b) the mapping declares the data address; v2 binds it on the link\'s own host from the link\'s slug; v1 hands over, its callers untouched', () => {
   expect(B).toContain(APPROVAL)
-  expect(B).toMatch(/^-- Retires: security\.d74_same_course_page_v1 \(marked retiring in pipeline\.component_register, replaced by security\.d74_same_course_page_v2\)\.$/m)
-  for (const [sig, md] of [['security.d74_same_course_page_v1(uuid,text,text)', '88bce0244521bd1c40498de039127594'], ['security.d74_course_pages_v1(uuid,uuid)', '29ebb20026bd33c1cc84de318f8c6050'],
-    ['security.course_page_refind_v1(uuid,text,boolean,text)', '895126ad22ab105cbb88707d6445b140'], ['security.uni_adapter_mapping_check_v1(jsonb)', '4db28e5899fbd98a4fe0857827a63db3']]) {
+  expect(B).toMatch(/^-- Retires: nothing \(v1 stays the name its callers use until they name v2\)\.$/m)
+  for (const [sig, md] of [['security.d74_same_course_page_v1(uuid,text,text)', '88bce0244521bd1c40498de039127594'], ['security.uni_adapter_mapping_check_v1(jsonb)', '4db28e5899fbd98a4fe0857827a63db3']]) {
     expect(B).toContain(`if md5(pg_get_functiondef('${sig}'::regprocedure)) <> '${md}' then`)
   }
   expect(B).toContain("v.mapping#>>'{page_view,type}' in ('query', 'data_path')")
@@ -66,14 +65,14 @@ test('(b) the mapping declares the data address; v2 binds it on the link\'s own 
   expect(B).toContain("and (select host from canon where which = 'link') = (select host from canon where which = 'source')")
   expect(B).toContain("and (select upath from canon where which = 'source') ~ security.page_view_data_path_rx_v1(views.tpl, slug.s)))")
   expect(B).toContain("'\\{year\\}', '[0-9]{4}'), '\\{any\\}', '[^/]+'),")
-  // both callers move to v2; the mapping check accepts the type and refuses a data_path without a valid template
-  expect(B).toContain('$n$security.d74_same_course_page_v2(p_provider,l.url,e.source_url)$n$')
-  expect(B).toContain("$n$security.d74_same_course_page_v2(v_pid, g.url, v_best->>'url')$n$")
+  // v2 is proved equal to v1 on live pairs with no data_path before v1 hands over; the callers (and a parallel PR's edits to them) are not touched
+  expect(B.indexOf('where security.d74_same_course_page_v1(s.p, s.link, s.src) is distinct from security.d74_same_course_page_v2(s.p, s.link, s.src)'))
+    .toBeLessThan(B.indexOf('create or replace function security.d74_same_course_page_v1('))
+  expect(B).toContain('  select security.d74_same_course_page_v2(p_provider, p_link, p_source)\n$function$;')
+  expect(B).not.toMatch(/pg_get_functiondef\('security\.(d74_course_pages_v1|course_page_refind_v1)/)
+  // the mapping check accepts the type and refuses a data_path without a valid template
   expect(B).toContain("'local_storage', 'click', 'not_found', 'data_path') then v_err := v_err || 'page_view.type'::text; end if;")
   expect(B).toContain("if p->'page_view'->>'type' = 'data_path' and security.page_view_data_path_rx_v1(p->'page_view'->>'template', 'slug') is null then")
-  expect(B).toContain("'retiring', 'security.d74_same_course_page_v2(uuid,text,text)',")
-  // the read-back: v2 gives v1's answer wherever no data_path is declared
-  expect(B).toContain("where security.d74_same_course_page_v1(s.p, s.link, s.src) is distinct from security.d74_same_course_page_v2(s.p, s.link, s.src)")
 })
 
 test('(b) the fields reader takes the declared data address as the international view, with the mapping\'s marker when it names one', async () => {

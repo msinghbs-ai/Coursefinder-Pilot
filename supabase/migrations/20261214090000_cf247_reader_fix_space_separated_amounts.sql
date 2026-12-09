@@ -76,5 +76,5 @@ end $post$;
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, introduced_in, note) values
   ('function', 'security.fee_amount_forms_rx_v1(numeric,uuid)', 'L4 admit', 'Admission',
    'Printed forms of a fee amount (reader rule fees.amount_forms); thousands separated by a comma, space or no-break space', 'active',
-   '20261214020100', 'Reader fix (a) 20261214080000: space and no-break space separators (Platform Admin approval 10 Dec 2026 06:00 AEDT)')
+   '20261214020100', 'Reader fix (a) 20261214090000: space and no-break space separators (Platform Admin approval 10 Dec 2026 06:00 AEDT)')
 on conflict (kind, name) do update set purpose = excluded.purpose, note = excluded.note, updated_at = now();

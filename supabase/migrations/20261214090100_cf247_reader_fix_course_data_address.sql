@@ -13,28 +13,25 @@
 --   - security.d74_same_course_page_v2(provider, link, source): v1's test unchanged (the same page, or its declared query view; the path is never
 --     loosened), or: the source is on the provider's own host and the link's host, and its path matches a data_path template of the provider's
 --     active, qualified or module-active mapping versions (the same versions v1 reads for page_view query), built from the link's slug.
---   - security.d74_course_pages_v1 and security.course_page_refind_v1 call v2 (one exact replacement each). v1 has no caller left and is marked
---     retiring (replaced by v2); it is dropped later by a paste file.
+--   - security.d74_same_course_page_v1 keeps its name and signature and now returns v2's answer, so every caller (security.d74_course_pages_v1,
+--     security.course_page_refind_v1, and any caller another approved change adds) takes the data address without being edited here. This keeps
+--     the change independent of the parallel approved pull request that edits those callers (COORD, 10 Dec 2026 06:20: stay compatible with an
+--     own-site filter in d74_course_pages_v1). v2 is the logic; once the callers name v2, v1 is marked retiring.
 --   - security.uni_adapter_mapping_check_v1 accepts page_view type data_path and refuses a data_path without a valid template.
 --   - The fields reader (ondemand.ts internationalView) takes a page at the declared data address as the international view (with the mapping's
 --     marker when it names one); its year still comes from year_context and the patterns.
--- Replaces: security.d74_course_pages_v1 (pg_get_functiondef md5 29ebb20026bd33c1cc84de318f8c6050), security.course_page_refind_v1
---   (895126ad22ab105cbb88707d6445b140), security.uni_adapter_mapping_check_v1 (4db28e5899fbd98a4fe0857827a63db3): exact replacements;
---   security.d74_same_course_page_v1 (88bce0244521bd1c40498de039127594) by security.d74_same_course_page_v2.
--- Retires: security.d74_same_course_page_v1 (marked retiring in pipeline.component_register, replaced by security.d74_same_course_page_v2).
--- Guards: each live body is md5-checked first and each edit point must be found exactly once; behaviour is read back. G1: no job. G2: no
+-- Replaces: security.d74_same_course_page_v1 (pg_get_functiondef md5 88bce0244521bd1c40498de039127594): its body moves to
+--   security.d74_same_course_page_v2 and v1 returns v2's answer; security.uni_adapter_mapping_check_v1 (4db28e5899fbd98a4fe0857827a63db3): one
+--   exact replacement.
+-- Retires: nothing (v1 stays the name its callers use until they name v2).
+-- Guards: each live body is md5-checked first and each edit point must be found exactly once; v2 is proved equal to v1 on live pairs before v1
+--   hands over, and behaviour is read back. Neither caller of v1 is edited. G1: no job. G2: no
 --   operational value. G3: no consumer object. No spend. No catalogue value. Nothing is dropped or deleted.
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
 
 do $pre$ begin
   if md5(pg_get_functiondef('security.d74_same_course_page_v1(uuid,text,text)'::regprocedure)) <> '88bce0244521bd1c40498de039127594' then
     raise exception 'reader fix (b) pre-check: security.d74_same_course_page_v1 is not the expected live body';
-  end if;
-  if md5(pg_get_functiondef('security.d74_course_pages_v1(uuid,uuid)'::regprocedure)) <> '29ebb20026bd33c1cc84de318f8c6050' then
-    raise exception 'reader fix (b) pre-check: security.d74_course_pages_v1 is not the expected live body';
-  end if;
-  if md5(pg_get_functiondef('security.course_page_refind_v1(uuid,text,boolean,text)'::regprocedure)) <> '895126ad22ab105cbb88707d6445b140' then
-    raise exception 'reader fix (b) pre-check: security.course_page_refind_v1 is not the expected live body';
   end if;
   if md5(pg_get_functiondef('security.uni_adapter_mapping_check_v1(jsonb)'::regprocedure)) <> '4db28e5899fbd98a4fe0857827a63db3' then
     raise exception 'reader fix (b) pre-check: security.uni_adapter_mapping_check_v1 is not the expected live body';
@@ -116,18 +113,12 @@ revoke all on function security.d74_same_course_page_v2(uuid, text, text) from p
 comment on function security.d74_same_course_page_v2(uuid, text, text) is
   'CF-247 reader fix (b), Platform Admin approval 10 Dec 2026 06:00 AEDT: v1 (the same official course page, or its declared query view; reader rule all.path_year_segment), or the course data address the provider''s active, qualified or module-active mapping declares (page_view data_path) on the link''s own host, built from the link''s last path segment.';
 
--- callers move to v2 and the mapping check accepts data_path (exact replacements, each found once)
+-- the mapping check accepts data_path (one exact replacement, found once)
 do $edit$
 declare
   e record; v_def text;
 begin
   for e in select * from (values
-    ('security.d74_course_pages_v1(uuid,uuid)',
-      $o$security.d74_same_course_page_v1(p_provider,l.url,e.source_url)$o$,
-      $n$security.d74_same_course_page_v2(p_provider,l.url,e.source_url)$n$),
-    ('security.course_page_refind_v1(uuid,text,boolean,text)',
-      $o$security.d74_same_course_page_v1(v_pid, g.url, v_best->>'url')$o$,
-      $n$security.d74_same_course_page_v2(v_pid, g.url, v_best->>'url')$n$),
     ('security.uni_adapter_mapping_check_v1(jsonb)',
       $o$  if coalesce(p->'page_view'->>'type', '') not in ('none', 'intl_url', 'query', 'cookie', 'local_storage', 'click', 'not_found') then v_err := v_err || 'page_view.type'::text; end if;
 $o$,
@@ -195,24 +186,38 @@ begin
   where security.d74_same_course_page_v1(s.p, s.link, s.src) is distinct from security.d74_same_course_page_v2(s.p, s.link, s.src)
      or coalesce(security.d74_same_course_page_v2(s.p, s.link, s.link), false) is distinct from true;
   if n > 0 then raise exception 'reader fix (b) post-check: v2 differs from v1 on % live pair(s) with no data_path declared', n; end if;
-  if position('d74_same_course_page_v1' in (select prosrc from pg_proc where oid = 'security.d74_course_pages_v1(uuid,uuid)'::regprocedure)) > 0
-     or position('d74_same_course_page_v1' in (select prosrc from pg_proc where oid = 'security.course_page_refind_v1(uuid,text,boolean,text)'::regprocedure)) > 0 then
-    raise exception 'reader fix (b) post-check: a caller still reads v1';
-  end if;
 end $post$;
+
+-- v1 hands over to v2 (same name, signature, owner and grants; its callers are not edited)
+create or replace function security.d74_same_course_page_v1(p_provider uuid, p_link text, p_source text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  -- reader fix (b), Platform Admin approval 10 Dec 2026 06:00 AEDT: the test is security.d74_same_course_page_v2 (s1754 and s1814 unchanged there,
+  -- plus the course data address a mapping declares as page_view data_path)
+  select security.d74_same_course_page_v2(p_provider, p_link, p_source)
+$function$;
+comment on function security.d74_same_course_page_v1(uuid, text, text) is
+  'CF-247 s1754, s1814; reader fix (b) 10 Dec 2026: returns security.d74_same_course_page_v2 (the logic). Kept as the name its callers use until they name v2.';
+
+do $post2$ begin
+  if position('security.d74_same_course_page_v2(p_provider, p_link, p_source)' in (select prosrc from pg_proc where oid = 'security.d74_same_course_page_v1(uuid,text,text)'::regprocedure)) = 0 then
+    raise exception 'reader fix (b) post-check: v1 does not hand over to v2';
+  end if;
+end $post2$;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, introduced_in, note) values
   ('function', 'security.d74_same_course_page_v2(uuid,text,text)', 'L4 admit', 'Admission',
    'D74 binding: the same official course page, its declared query view, or the course data address the mapping declares (page_view data_path)',
-   'active', '20261214080100', 'Reader fix (b), Platform Admin approval 10 Dec 2026 06:00 AEDT'),
+   'active', '20261214090100', 'Reader fix (b), Platform Admin approval 10 Dec 2026 06:00 AEDT'),
   ('function', 'security.page_view_data_path_rx_v1(text,text)', 'L4 admit', 'Admission',
-   'The path pattern of a mapping page_view data_path template for one course slug', 'active', '20261214080100',
+   'The path pattern of a mapping page_view data_path template for one course slug', 'active', '20261214090100',
    'Reader fix (b), Platform Admin approval 10 Dec 2026 06:00 AEDT')
 on conflict (kind, name) do update set purpose = excluded.purpose, status = excluded.status, note = excluded.note, updated_at = now();
-insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaced_by, introduced_in, retire_after, note)
+insert into pipeline.component_register (kind, name, layer, area, purpose, status, introduced_in, note)
 values ('function', 'security.d74_same_course_page_v1(uuid,text,text)', 'L4 admit', 'Admission',
-        'D74 binding: the same official course page or its declared query view', 'retiring', 'security.d74_same_course_page_v2(uuid,text,text)',
-        '20261214080100 (marked retiring)', current_date + 14,
-        'Reader fix (b): no caller after d74_course_pages_v1 and course_page_refind_v1 moved to v2; dropped later by a paste file')
-on conflict (kind, name) do update set status = 'retiring', replaced_by = excluded.replaced_by, retire_after = excluded.retire_after,
-  note = excluded.note, updated_at = now();
+        'D74 binding entry point; returns security.d74_same_course_page_v2', 'active', 's1754',
+        'Reader fix (b) 20261214090100: body moved to v2; v1 is retired once its callers name v2')
+on conflict (kind, name) do update set purpose = excluded.purpose, note = excluded.note, updated_at = now();
