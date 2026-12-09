@@ -4,7 +4,7 @@ import { basket } from '../lib/basket.js'
 import { durationText, durationInYears, money, dateText, initials, placeText, NOT_RECORDED } from '../lib/format.js'
 import { PageHead, StudyInBar, LoadState, Pill, ViewToggle, RegBadge, ProviderLine } from '../components/ui.jsx'
 import { usePortal } from '../lib/portal.jsx'
-import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, lowestAnnualFee, nextIntakeShown } from '../lib/courseDetailFormat.js'
+import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, lowestAnnualFee, nextIntakeShown, FEE_YEAR_NOT_STATED } from '../lib/courseDetailFormat.js'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
@@ -28,7 +28,7 @@ function feeCells(c) {
   const years = durationInYears(c.duration_value, c.duration_unit)
   const total = years ? money(Math.round(Number(f.per_year) * years), f.currency) : null
   return {
-    year: [per, f.year ? `per year · ${f.year} fee` : 'per year'],
+    year: [per, f.year ? `per year · ${f.year} fee` : `per year · ${FEE_YEAR_NOT_STATED}`],  // PR-D D3: a fee with no year says so
     total: total ? [`about ${total}`, `${durationText(c.duration_value, c.duration_unit)} at ${per}`] : [NOT_RECORDED, 'Duration not recorded'],
   }
 }

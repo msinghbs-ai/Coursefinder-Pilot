@@ -83,7 +83,7 @@ test.describe('mocked browser', () => {
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_usage', r => r.fulfill({ json: read }))
     let rotated = null
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_key_rotate', r => { rotated = r.request().postDataJSON(); return r.fulfill({ json: { key_name: rotated.p_key_name, key: 'cfz3_TESTKEY', key_hint: 'ffff0000', previous_valid_until: null, platform: 'zoho' } }) })
-    await page.goto('/#api-usage')
+    await page.goto('/#environment?tab=api')  // v7.2 PR-D D4: the old #api-usage address is retired
     // s977 (Platform Admin addendum 22 Nov 2026 22:57): one compact table; the versions on the older credential stores fold under "Legacy … keys"
     await page.locator('.cf-api-legacy > summary').click()
     await expect(page.locator('.cf-api-legacy > summary')).toContainText('Legacy v1 keys (1)')

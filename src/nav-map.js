@@ -207,58 +207,27 @@ export const SECTION_OF = Object.fromEntries(SECTIONS.flatMap(s => s.pages.map(k
 export function slugify(v) { return String(v).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }
 
 // Old addresses (and the old menu labels, which were turned into addresses the same way) → new page and tab.
-// Every old menu entry, hidden route, alias and Administration section is listed, so old links keep working.
+// v7.2 PR-D D4 (Platform Admin 9 Dec 2026 17:45): the old redirected addresses are retired. Only those the platform still uses are kept:
+// an old menu label the screens still navigate by (Compare, Jobs, Layer 4 — Human Resolution), the Administration sections the Layer 1
+// register still opens (#administration?section=…), and the two Layer 1 addresses its settings switch uses (#settings, #layer-1-regulatory).
+// Any other old address opens the Dashboard. The retired keys are listed in RETIRED_ADDRESSES (guarded by the PR-D D4 spec).
 export const LEGACY = {
-  'campuses': { page: 'providers', tab: 'campuses' },
-  'provider-contacts': { page: 'contacts' },
-  'completeness': { page: 'coverage', tab: 'attributes' },
-  'data-quality-readiness': { page: 'coverage', tab: 'attributes' },
-  'course-coverage': { page: 'coverage', tab: 'courses' },
-  // v2.15.266: Live activity retired → Progress › Running now
-  // v2.15.301: Progress › Running now retired → Scheduled jobs › Task manager (the same board)
-  'live-activity': { page: 'jobs', tab: 'tasks' },
-  'activity': { page: 'jobs', tab: 'tasks' },
   'compare': { page: 'rankings', tab: 'compare' },
-  'outcomes-qilt': { page: 'rankings', tab: 'datasets', set: { data: 'qilt' } },
-  'student-flow-prisms': { page: 'rankings', tab: 'datasets', set: { data: 'prisms' } },
-  'layer-1-operations': { page: 'layer1', tab: 'operations' },
   'layer-1-regulatory': { page: 'layer1', tab: 'operations' },
-  // v2.15.123: Regulatory settings merged into Layer 1 (Manual batch runs); v2.15.246: that tab is retired, so it opens Sources.
-  'regulatory-settings': { page: 'layer1', tab: 'operations' },
-  'layer-1-authority': { page: 'layer1', tab: 'operations' },
-  // v2.15.301: the separate Sources page is Layer 1's All layers filter
-  'sources': { page: 'layer1', set: { layer: 'all' } },
-  'pipeline-sources': { page: 'layer1', set: { layer: 'all' } },
-  // v2.15.301: API usage, Storage & retention and Data model left the menu
-  'api-usage': { page: 'environment', tab: 'api' },
-  'storage-retention': { page: 'health', tab: 'storage' },
-  'data-model': { page: 'coverage', tab: 'attributes' },
-  'onboarding': { page: 'layer2', tab: 'universities' },
-  'important-dates': { page: 'reference', set: { type: 'dates' } },
-  'important-links': { page: 'reference', set: { type: 'links' } },
-  'layer-2-enrichment': { page: 'layer2', tab: 'universities' },
-  'layer-2-operations': { page: 'layer2', tab: 'operations' },
-  // v2.15.300: Scrapers & fetchers is Models & services › Fetchers
-  'scrapers': { page: 'services', tab: 'services' },
-  'scrapers-fetchers': { page: 'services', tab: 'services' },
-  // v2.15.252: Layer 3 retired; every old Layer 3 address opens Layer 2 › Adapters (see resolveTarget).
-  'layer-3-ai-interpretation': { page: 'layer2', tab: 'universities', legacyL3: true },
-  'layer-3-ai': { page: 'layer2', tab: 'universities', legacyL3: true },
-  'layer-3-ai-validation': { page: 'layer2', tab: 'universities', legacyL3: true },
   'layer-4-human-resolution': { page: 'layer4' },
-  'review-queue': { page: 'layer4' },
-  'jobs-schedules': { page: 'jobs' },
   'jobs': { page: 'jobs', tab: 'jobs' },
-  // v2.15.124: Schedules folded into Automations (refresh schedules and one-off runs) and Jobs (history). SS-020 follow-up (Decision 269
-  // amendment, 4 Nov 2026): that section retired; the register schedules are edited on Layer 1 › Sources, where these addresses now lead.
-  'scheduled-tasks': { page: 'layer1' },
-  'refresh-scheduling': { page: 'layer1' },
-  'attributes': { page: 'coverage', tab: 'attributes' },
   // The old '#settings' address opened Administration > Platform (readiness), not the regulatory page; v2.15.301 Capacity is on the Go-live checklist.
   'settings': { page: 'migration' },
-  'statistics-rankings': { page: 'rankings' },
   'administration': { page: 'services', tab: 'services' },
 }
+
+// v7.2 PR-D D4: old addresses retired from LEGACY (each opened a screen that moved between v2.15.107 and v2.16.0; none is used by a screen,
+// a guide or a navigation call any more). Kept as a list only so the guard can check that none comes back as a redirect.
+export const RETIRED_ADDRESSES = ['campuses', 'provider-contacts', 'completeness', 'data-quality-readiness', 'course-coverage', 'live-activity', 'activity',
+  'outcomes-qilt', 'student-flow-prisms', 'layer-1-operations', 'regulatory-settings', 'layer-1-authority', 'sources', 'pipeline-sources', 'api-usage',
+  'storage-retention', 'data-model', 'onboarding', 'important-dates', 'important-links', 'layer-2-enrichment', 'layer-2-operations', 'scrapers',
+  'scrapers-fetchers', 'layer-3-ai-interpretation', 'layer-3-ai', 'layer-3-ai-validation', 'review-queue', 'jobs-schedules', 'scheduled-tasks',
+  'refresh-scheduling', 'attributes', 'statistics-rankings', 'layer3']
 
 // Old Administration sections (#administration?section=...) → new page and tab.
 export const LEGACY_ADMIN_SECTIONS = {
@@ -333,7 +302,6 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   const raw = String(target || '')
   let hit = null
   if (PAGES[raw]) hit = { page: raw }
-  else if (raw === 'layer3') hit = { page: 'layer2', tab: 'adapters', legacyL3: true }
   else {
     const s = slugify(raw)
     if (s === 'administration' && p.get('section')) { hit = LEGACY_ADMIN_SECTIONS[p.get('section')] || LEGACY.administration; p.delete('section') }
@@ -391,8 +359,7 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   // v2.15.246: Source settings and Manual batch runs are part of Layer 1 › Sources.
   // v2.15.122: the Layer 3 Models list is Platform settings › Models & services (still true after Layer 3 retired).
   // v2.15.252 (Platform Admin, 12 Oct 2026): every other Layer 3 address (Control, Work queue, ...) opens Layer 2 › Adapters.
-  if (hit.legacyL3 && tab === 'models') return { page: 'services', tab: '', params: p }
-  if (hit.legacyL3) return { page: 'layer2', tab: 'universities', params: p }
+  // v7.2 PR-D D4: the old Layer 3 addresses (and their Models redirect) are retired with the other old addresses
   // v2.15.252: the Layer 4 AI send-back tab retired with Layer 3; the old address opens the Review queue.
   if (hit.page === 'layer4' && tab === 'sendback') return inboxOf('course_link', p)
   // v2.15.300 (Platform Admin, 20 Oct 2026): the old Layer 4 tabs open the Inbox on their kind

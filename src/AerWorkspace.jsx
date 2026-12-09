@@ -470,7 +470,8 @@ export function SourcesView({rank,onError,routeParams}){
   const rows=d?.rows||[]
   // F-AER.04 D3: classes, version, last verified and next retry of the listed sources (public.admin_aer_source 'meta')
   const meta=useSourceMeta(rows.map(s=>s.id))
-  const reread=async(s,reason)=>{try{const x=await aer('reread',{source_id:s.id,reason});setMsg(m=>({...m,[s.id]:x?.refetch?'Asked. The page is fetched again as HTML (the markdown copy stays as evidence); its read follows and its rows go to Layer 4.':'Asked. The read waits for the next run of the entry reader; its rows go to Layer 4.'}));setRefresh(n=>n+1)}catch(e){setMsg(m=>({...m,[s.id]:plainError(e)}));throw e}}
+  // v7.2 PR-D D4 (Platform Admin 9 Dec 2026 17:45): the matrix source re-read (Read again) is retired from this screen; the engine reads a source
+  // again through the university's mapping when its stored copy changes (new Admin › Configuration › Universities & mappings).
   const all=[
     {key:'provider_name',label:'Provider',width:200,sortKey:'provider',render:s=><span className="m-cell-title"><strong>{s.provider_name}</strong>{!s.in_scope&&<small>outside reading scope</small>}</span>},
     {key:'url',label:'Source',width:260,render:s=><span className="m-cell-title"><a className="cf-link aer-wrap" href={s.url} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()}>{short(s.url.replace(/^https?:\/\/(www\.)?/,''),70)}</a><small>{s.type}{s.title?` · ${short(s.title,40)}`:''}</small></span>},
@@ -485,9 +486,7 @@ export function SourcesView({rank,onError,routeParams}){
     {key:'cost',label:'Cost',width:110,sortKey:'cost',render:s=>s.run?.cost_usd!=null?`US$${Number(s.run.cost_usd).toFixed(4)}`:'—'},
     {key:'layer4',label:'Layer 4',width:130,render:s=>s.run?.review_item_id?<a className="cf-link" href={hrefFor('layer4','inbox',{provider:s.provider_id})} onClick={e=>e.stopPropagation()}>{s.run.review_status}</a>:'—'},
     {key:'last_success',label:'Last read · next refresh',width:180,sortKey:'read_at',render:s=><small>{s.last_success?fmtDate(s.last_success):'never'}{s.next_refresh?` · ${fmtDate(s.next_refresh)}`:''}</small>},
-    {key:'action',label:'Read again',width:230,render:s=>d?.can_reread&&s.in_scope&&!['reading'].includes(s.hold_state)&&!(s.run?.error||'').startsWith('held_unparsed')&&s.run?
-      <span onClick={e=>e.stopPropagation()}><ReasonAction label="Read again" testid="aer-reread" onDo={r=>reread(s,r)}/>{msg[s.id]&&<small role="status"> {msg[s.id]}</small>}</span>
-      :<small>{(s.run?.error||'').startsWith('held_unparsed')?'Held as unreadable':msg[s.id]||(d&&!d.can_reread&&s.in_scope?<span data-aer-reread-owner>The Platform Admin reads it again</span>:'—')}</small>},
+    {key:'action',label:'Read again',width:230,render:s=><small>{(s.run?.error||'').startsWith('held_unparsed')?'Held as unreadable':s.in_scope?<span data-aer-reread-engine>The engine reads it again when the page changes</span>:'—'}</small>},
   ]
   const[cols,hidden,setHidden]=useColumns('sources',all)
   return <div className="m-page-stack aer-page" data-aer-view="sources">

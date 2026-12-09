@@ -223,3 +223,7 @@ details > summary { cursor:pointer; min-height:44px; display:flex; align-items:c
 /* Mapping configuration (s1781): a checkbox with its words on one line, at phone-size height */
 label.inline { display:flex; gap:.5rem; align-items:center; min-height:44px }
 fieldset.card { border:1px solid var(--line, #ddd); margin:0 }
+/* v7.2 PR-D D5: Configuration home and Rules */
+.rule-value { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:.78rem; background:var(--code-bg); border-radius:6px; padding:.1rem .3rem; word-break:break-word }
+ul.config-homes { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:.8rem }
+ul.config-homes h3 { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; margin:0 0 .3rem }

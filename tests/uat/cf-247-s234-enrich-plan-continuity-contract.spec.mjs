@@ -72,7 +72,8 @@ test('retry, export and estimates reuse the existing RPCs and settings; the scre
   const ef = read('src/EnrichFields.jsx'), ep = read('src/EnrichPlan.jsx'), sa = read('src/ScholarshipActions.jsx')
   expect(ef).toContain("call('retry',{job_id:j.id,reason:reason.trim()})"); expect(ef).toContain("call('export',{job_id:j.id,after})"); expect(ef).toContain('data-enrich-estimate')
   expect(ef).toContain('{canRetry&&finished&&failed>0&&<Button')
-  expect(ep).toContain("call('retry',{run_id:id,reason:reason.trim()})"); expect(ep).toContain("call('export',{provider:provider||'',offset})"); expect(ep).toContain('{p.can_run&&!open&&')
+  // v7.2 PR-D D4 (9 Dec 2026): Retry failed steps no longer starts work from the plan screen; export stays
+  expect(ep).not.toContain("call('retry',"); expect(ep).toContain("call('export',{provider:provider||'',offset})")
   expect(sa).toContain("supabase.rpc('admin_enrich_plan',{p_action:'unit_costs',p_args:{}})")
   for (const c of ['ok D1 preview estimate', 'ok D2', 'ok F1 export', 'ok G1 plan retry', 'ok G2', 'ok G3 plan export', 'ok G4-G5']) expect(fixtures).toContain(c)
 })

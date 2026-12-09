@@ -6,7 +6,7 @@ import { usePortal } from '../lib/portal.jsx'
 import { useSaved } from '../lib/saved.js'
 import { basket } from '../lib/basket.js'
 import { placeText, initials, money, durationInYears } from '../lib/format.js'
-import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, orderIntakes } from '../lib/courseDetailFormat.js'
+import { lengthOrBlank, primaryFeeAmount, orderIntakes, cardFeeYear, cardFeeNote, feeYearText, feeIsPerPeriod, FEE_YEAR_NOT_STATED } from '../lib/courseDetailFormat.js'
 import { PageHead, StudyInBar, Pill, ViewToggle, RegBadge, IntlBadge, ProviderLine, DescSnippet } from '../components/ui.jsx'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
@@ -146,9 +146,11 @@ function FeeLine({ c, fee }) {
   const mode = settings?.fee_display === 'total' || settings?.fee_display === 'both' ? settings.fee_display : 'per_year'
   const years = durationInYears(c.duration_value, c.duration_unit)
   const amount = Number(c.fee?.amount)
-  const total = mode !== 'per_year' && years && amount > 0 && (c.fee?.basis || 'annual') === 'annual' ? money(Math.round(amount * years), c.fee?.currency) : ''
-  if (mode === 'total' && total) return <p className="fee-line"><strong>{total}</strong> <span className="muted small">in total ({fee} a year)</span></p>
-  return <p className="fee-line"><strong>{fee}</strong> <span className="muted small">{primaryFeeNote(c.fee)}</span>{mode === 'both' && total ? <span className="muted small"> · about {total} in total</span> : null}</p>
+  // PR-D D1: a fee printed for another period is never multiplied into a total
+  const total = mode !== 'per_year' && years && amount > 0 && (c.fee?.basis || 'annual') === 'annual' && !feeIsPerPeriod(c.fee) ? money(Math.round(amount * years), c.fee?.currency) : ''
+  if (mode === 'total' && total) return <p className="fee-line"><strong>{total}</strong> <span className="muted small">in total ({fee} a year · {feeYearText(c.fee)})</span></p>
+  // PR-D D3: the fee's year sits beside the amount ("A$34,272 · 2027"); a fee with no year says "year not stated"
+  return <p className="fee-line"><strong>{fee}</strong> <span className="fee-year" data-fee-year={feeYearText(c.fee) === FEE_YEAR_NOT_STATED ? 'none' : feeYearText(c.fee)}>{cardFeeYear(c.fee)}</span> <span className="muted small">{cardFeeNote(c.fee)}</span>{mode === 'both' && total ? <span className="muted small"> · about {total} in total</span> : null}</p>
 }
 
 function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFor, want }) {
@@ -158,7 +160,7 @@ function Results({ items, view, near, onOpen, openId, saveFor, matchFor, focusFo
       <div className="list" role="list">
         <ListHead />
         {items.map(c => { const f = facts(c, want); return (
-          <CourseRow key={c.course_id} c={c} level={c.level} place={f.place} length={f.length} fee={f.fee ? `${f.fee}${c.fee?.year ? ` (${c.fee.year})` : ''}` : ''}
+          <CourseRow key={c.course_id} c={c} level={c.level} place={f.place} length={f.length} fee={f.fee ? `${f.fee} · ${feeYearText(c.fee)}${feeIsPerPeriod(c.fee) ? ` (${cardFeeNote(c.fee).split(' · ')[0]})` : ''}` : ''}
             match={<><MatchPill m={matchFor?.(c, near)} /><EntryBadge e={matchFor?.(c, near)?.entry} /></>} rowProps={focusFor?.(c)} notes={notesFor(c.course_id)}
             lead={<>{near && c.miss_text ? <Pill tone="amber">{c.miss_text}</Pill> : null}<IntlBadge c={c} /></>}>
             <DetailsButton open={openId === c.course_id} id={`drawer-${c.course_id}`} onClick={() => onOpen(c)} />
@@ -308,7 +310,7 @@ export default function Courses({ params, access }) {
           <p className="muted small"><strong>{instant.total.toLocaleString('en-AU')}</strong> keyword {instant.total === 1 ? 'match' : 'matches'} in {instant.ms} ms, shown while the full search ranks them</p>
           <ul className="instant-list">{instant.items.map(c => (
             <li key={c.course_id}><button type="button" className="link-inline" onClick={() => setOpenCourse({ course_id: c.course_id, title: c.title, provider_name: c.provider_name })} {...aheadProps(c.course_id)}>
-              <strong>{c.title}</strong></button> <span className="muted small">{c.provider_name}{c.fee ? ` · ${money(c.fee, c.currency)} a year` : ''}</span></li>
+              <strong>{c.title}</strong></button> <span className="muted small">{c.provider_name}{c.fee ? ` · ${money(c.fee, c.currency)} a year${c.fee_year !== undefined ? ` · ${c.fee_year || FEE_YEAR_NOT_STATED}` : ''}` : ''}</span></li>
           ))}</ul>
         </section>
       )}

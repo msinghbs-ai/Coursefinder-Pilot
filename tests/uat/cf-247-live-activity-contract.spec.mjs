@@ -5,11 +5,11 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { mockAdmin } from './support/admin-mock.mjs'
 
-test('Live activity retired: no page, no menu entry; old addresses redirect to Task manager (v2.15.301: Progress › Running now retired too)', async () => {
+test('Live activity retired: no page, no menu entry; its old address retired too (v7.2 PR-D D4)', async () => {
   expect(fs.existsSync('src/LiveActivity.jsx')).toBe(false)
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
   expect(nav).not.toMatch(/^\s+activity: \{ label: 'Live activity'/m)
-  expect(nav).toContain("'live-activity': { page: 'jobs', tab: 'tasks' },")
+  expect(nav).not.toContain("'live-activity': { page: 'jobs', tab: 'tasks' },")  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(nav).toContain("if (hit.view && !p.get('view')) p.set('view', hit.view)")
   // the read it used is still what Running now builds on
   const m = fs.readFileSync('supabase/migrations-archive/20261013012500_cf247_progress_tab.sql', 'utf8')
@@ -18,7 +18,7 @@ test('Live activity retired: no page, no menu entry; old addresses redirect to T
 
 test('browser: Running now shows job states by stage, the busy filter and job rows that expand to universities', async ({ page }) => {
   await mockAdmin(page)
-  await page.goto('/#live-activity')
+  await page.goto('/#scheduled-jobs?tab=tasks')  // v7.2 PR-D D4: the old #live-activity address is retired
   await expect(page).toHaveURL(/#scheduled-jobs\?tab=tasks/) // v2.15.301: the board is Task manager › Background jobs
   const r = page.locator('[data-progress-running]')
   await expect(r.locator('[data-progress-job="coverage-read"]')).toContainText('Running')

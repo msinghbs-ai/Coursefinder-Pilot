@@ -88,6 +88,7 @@ select { font:inherit; padding:.7rem .8rem; border:1px solid var(--line); border
 .empty { background:var(--card); border:1px dashed var(--line); border-radius:14px; padding:1.4rem; display:grid; gap:.5rem; justify-items:start }
 .link-inline, .textlink { background:none; border:0; color:var(--indigo); font:inherit; text-decoration:underline; cursor:pointer; padding:0 }
 .schol { display:grid; gap:.8rem } .schol-head { display:flex; justify-content:space-between; gap:1rem; align-items:flex-start }
+.schol-pills { display:flex; gap:.4rem; flex-wrap:wrap; justify-content:flex-end }
 .cells { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.6rem }
 .cell { background:#f7f8fc; border-radius:10px; padding:.6rem .8rem; display:grid; gap:.2rem }
 .cell-k { font-size:.72rem; letter-spacing:.05em; text-transform:uppercase; color:var(--muted) } .cell-v { font-weight:600 }
@@ -234,6 +235,7 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 .title-row { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .6rem } .title-row h2, .title-row h3 { margin:0 }
 .reg-badge { display:inline-flex; align-items:center; font-size:.72rem; font-weight:700; letter-spacing:.03em; padding:.15rem .5rem; border-radius:6px; background:#fff; color:var(--indigo); border:1px solid #b8bde0; white-space:nowrap }
 .fee-line { margin:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .5rem } .fee-line strong { font-size:1.05rem }
+.fee-line .fee-year { font-weight:600 } .fee-line .fee-year[data-fee-year="none"] { font-weight:400; color:var(--muted) }
 .view-toggle { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff }
 .vt-btn { font:inherit; font-weight:600; min-height:44px; min-width:72px; padding:.4rem .9rem; border:0; background:#fff; color:var(--ink); cursor:pointer }
 .vt-btn + .vt-btn { border-left:1px solid var(--line) } .vt-btn[aria-pressed='true'] { background:var(--indigo); color:#fff }

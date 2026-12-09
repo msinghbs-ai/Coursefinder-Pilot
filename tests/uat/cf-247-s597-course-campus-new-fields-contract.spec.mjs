@@ -101,7 +101,7 @@ test.describe('mocked browser', () => {
     const rows = [{ id: 'cp1', name: 'City campus', provider_name: 'RMIT University', country_code: 'AU', city: 'Melbourne', course_count: 12, status: 'active', is_primary: true, primary_basis: 'register_head_office', postcode: '3000', locality_name: 'Melbourne', locality_status: 'draft' },
       { id: 'cp2', name: 'Brunswick campus', provider_name: 'RMIT University', country_code: 'AU', city: 'Brunswick', course_count: 3, status: 'active', is_primary: false, primary_basis: null, postcode: null, locality_name: null, locality_status: null }]
     const calls = await reads(page, 'campuses_page', () => ({ items: rows, total: rows.length, limit: 50, offset: 0 }))
-    await page.goto('/#campuses')
+    await page.goto('/#providers?tab=campuses')  // v7.2 PR-D D4: the old #campuses address is retired
     await expect(page.locator('[data-campus-primary="1"]')).toHaveText('Primary'); await expect(page.locator('[data-campus-primary="0"]')).toHaveCount(1)
     await expect(page.locator('[data-campus-locality="draft"]')).toContainText('Melbourne'); await expect(page.locator('[data-campus-locality="draft"]')).toContainText('Draft')
     await expect(page.locator('[data-campus-locality="none"]')).toHaveText('No postcode')

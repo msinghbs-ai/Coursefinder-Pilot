@@ -4,7 +4,7 @@ import { rpc } from './api.js'
 // s1845 (COORD-20261208-464, D-FB-SCHOL): "Scholarships at this university" in Course details. The server read portal_course_scholarships_v1 picks
 // the provider's published scholarships mapped to the course (its level, field and course scopes) and open to an intake year the course has; the
 // list size is the database's setting. Read when the details open; nothing is sent but the course id.
-export { SCHOLARSHIP_STATUS, scholarshipStatus, scholarshipsNote } from './courseScholarshipsFormat.js'
+export { SCHOLARSHIP_STATUS, scholarshipStatus, scholarshipsNote, scholarshipYear } from './courseScholarshipsFormat.js'
 
 export function useCourseScholarships(courseId, enabled = true) {
   const [s, setS] = useState({ loading: Boolean(courseId && enabled), data: null, error: '' })

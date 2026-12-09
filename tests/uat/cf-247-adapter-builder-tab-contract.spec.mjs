@@ -11,8 +11,9 @@ test('Layer 2 Adapter builder tab is wired to its read function and the existing
   const ui = fs.readFileSync('src/AdapterBuilderTab.jsx', 'utf8')
   expect(ui).toContain("supabase.rpc('admin_adapter_builder_basics'")
   expect(ui).toContain("supabase.rpc('admin_provider_central_page'")
-  expect(ui).toContain('<AdapterEditor key={key} providerId={b.provider_id} hideReview onError={onError}/>')
-  expect(ui).toContain('<AdapterReview providerId={b.provider_id}')
+  // v7.2 PR-D D4 (9 Dec 2026): Adjust by hand (save and apply, validate and admit) is retired from the builder
+  expect(ui).not.toContain('<AdapterEditor ')
+  expect(ui).not.toContain('<AdapterReview ')
   const sql = fs.readFileSync('supabase/migrations-archive/20261007001600_cf247_adapter_builder_tab.sql', 'utf8')
   expect(sql).toContain('coalesce(v_rank, 0) < 5')
   expect(sql).toContain('da0b0eae7ad2566bc09efa0a90356102')
@@ -20,7 +21,7 @@ test('Layer 2 Adapter builder tab is wired to its read function and the existing
 })
 
 test.describe('mocked browser', () => {
-  test('Adapter builder: pick a provider, see basics, central pages and the admit rule', async ({ page }) => {
+  test('Adapter builder: pick a provider, see basics, central pages and the measures', async ({ page }) => {
     const { mockAdmin } = await import('./support/admin-mock.mjs')
     await mockAdmin(page)
     const basics = { provider_id: 'p-uwa', name: 'The University of Western Australia', website: 'https://www.uwa.edu.au', country: 'AU', courses: 330,
@@ -39,7 +40,7 @@ test.describe('mocked browser', () => {
     await page.getByRole('button', { name: /The University of Western Australia/ }).click()
     await expect(page.locator('[data-builder-step="2.1"]')).toContainText('285 read of 324 stored') // v2.15.245 numbering
     await expect(page.locator('[data-builder-step="1.3"]')).toContainText('International fee schedule')
-    await expect(page.locator('[data-builder-qualify]')).toContainText('Passes')
+    await expect(page.locator('[data-guided-qualify]')).toContainText('Intakes')  // v7.2 PR-D D4: the measures stay; the hand admit table is retired
     if (process.env.BUILDER_SHOT) await page.screenshot({ path: process.env.BUILDER_SHOT, fullPage: true })
   })
 })

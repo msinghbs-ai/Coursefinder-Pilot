@@ -50,7 +50,7 @@ test.describe('mocked browser', () => {
 
   test('Progress › Running now (was Live activity): worker errors say what to do', async ({ page }) => {
     await mockAdmin(page)
-    await page.goto('/#live-activity')
+    await page.goto('/#scheduled-jobs?tab=tasks')  // v7.2 PR-D D4: the old #live-activity address is retired
     await expect(page.locator('[data-error-todo]').first()).toContainText('What to do:')
   })
 })

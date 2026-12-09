@@ -23,7 +23,7 @@ test.describe('A23 quota-aware Layer 2 background execution @deployed',()=>{
   await loginAsUatUser(page)
   await page.goto(new URL('/#administration?section=layer2-sources',process.env.UAT_BASE_URL).toString())
   await expect(page.locator('[data-adapters-workspace]')).toBeVisible({timeout:30_000})
-  await page.goto(new URL('/#scrapers',process.env.UAT_BASE_URL).toString())
+  await page.goto(new URL('/#models-services',process.env.UAT_BASE_URL).toString()) // v7.2 PR-D D4: the old #scrapers address is retired
   // Clean-up batch 2 (9 Oct 2026): Source profiles were retired; the provider registry stays.
   // v2.16.12: the registry is inside each service's Details fold on Services & limits (s1015)
   await expect(page.locator('[data-services-limits]')).toBeVisible({timeout:30_000})

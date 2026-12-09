@@ -30,7 +30,7 @@ test('plain-English reading of worker errors', () => {
 
 test('browser: Progress › Running now lists worker error replies (Live activity retired in v2.15.266)', async ({ page }) => {
   await mockAdmin(page)
-  await page.goto('/#live-activity')
+  await page.goto('/#scheduled-jobs?tab=tasks')  // v7.2 PR-D D4: the old #live-activity address is retired
   const la = page.locator('[data-progress-running]')
   const errs = la.locator('[data-worker-errors]')
   await expect(errs).toContainText('Workers sending back errors')

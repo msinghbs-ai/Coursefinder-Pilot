@@ -6,6 +6,7 @@
 // admission writer on them. It fetches nothing, writes nothing and holds no credential.
 import { getDocumentProxy, getResolvedPDFJS } from "npm:unpdf@0.12.1";
 import { pdfPages, pdfTables, PDF_METHOD } from "./reader/pdf.ts";
+import type { PdfTableOptions } from "./reader/pdf.ts";  // v7.2 PR-A A3
 import { clipRunningFooter, entryTablePageScope } from "./reader/entry-pdf-scope.ts";
 import { plainText, readFields } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte
 import { CALENDAR_V1, readCalendar } from "./reader/ondemand-calendar.ts";  // s1575: calendar-v1
@@ -48,9 +49,10 @@ async function gunzipCapped(b: Uint8Array): Promise<Uint8Array> {
 }
 
 // the s1253 scope retry, exactly as coverage-sweep index.ts storedText (s1774: moved here unchanged from /process, so entry-tables-v1 reads a PDF the same way)
-function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>) {
-  let pages = pages0, t = pdfTables(pages);
-  if (t.status !== "ok") { const sc = entryTablePageScope(pages); if (sc && (sc.first > pages[0].p || sc.last < pages[pages.length - 1].p)) { let sp = pages.filter((q) => q.p >= sc.first && q.p <= sc.last), st = pdfTables(sp); if (st.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; st = pdfTables(sp) } } if (st.status === "ok") { pages = sp; t = { ...st, reason: `scoped to pages ${sc.first}-${sc.last}` } } } }
+// v7.2 PR-A A3: opts (a pdf_rows mapping's header_columns) reach every pdfTables call; with none, the read is exactly as before
+function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>, opts: PdfTableOptions = {}) {
+  let pages = pages0, t = pdfTables(pages, opts);
+  if (t.status !== "ok") { const sc = entryTablePageScope(pages); if (sc && (sc.first > pages[0].p || sc.last < pages[pages.length - 1].p)) { let sp = pages.filter((q) => q.p >= sc.first && q.p <= sc.last), st = pdfTables(sp, opts); if (st.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; st = pdfTables(sp, opts) } } if (st.status === "ok") { pages = sp; t = { ...st, reason: `scoped to pages ${sc.first}-${sc.last}` } } } }
   return { pages, t };
 }
 
@@ -142,17 +144,18 @@ Deno.serve({ port: 8080 }, async (req) => {
       if (isPdf) {
         const aliases0 = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts0 = j.opts && typeof j.opts === "object" ? j.opts : {};
         const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
-        const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400));  // fixed: the Worker's MAX_PAGES bound
+        const hc = Array.isArray(j.mapping?.header_columns) ? j.mapping.header_columns.map(String) : [];  // PR-A A3: the mapping's column names by position
+        const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400), { columns: hc });  // fixed: the Worker's MAX_PAGES bound
         const outline = t.tables.slice(0, 60).map((tb, i) => ({ index: i, page: tb.page, rows: tb.rows, head: [tb.header.join(" | ").slice(0, 200)] }));  // fixed: outline bounds
         if (t.status !== "ok") return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
-        if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
         const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],
                          edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: AER_TABLE_MAP_READER, page_basis: PDF_METHOD,
                          completeness: aerTableMapCompleteness(m), ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };
-        return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: AER_TABLE_MAP_READER, reason: m.reason, result, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), result, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
       }
       const html = new TextDecoder().decode(raw);
       const aliases = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts = j.opts && typeof j.opts === "object" ? j.opts : {};

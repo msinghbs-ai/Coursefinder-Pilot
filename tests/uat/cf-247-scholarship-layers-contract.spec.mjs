@@ -61,7 +61,7 @@ test('browser: Layer 2 Scholarships — outcomes by country, settings change and
 // v2.15.253: Layer 4 › Scholarship publishing (which showed the Layer 4 scholarship jobs) retired; its address opens Scholarships › Coverage.
 test('browser: Layer 3 has no scholarship AI screen; the old publishing address opens Scholarships › Coverage', async ({ page }) => {
   await mockAdmin(page)
-  await page.goto('/#layer-3-ai?tab=scholarships')
+  await page.goto('/#layer-2-discovery?tab=scholarships')  // v7.2 PR-D D4: the old #layer-3-ai address is retired
   await expect(page.locator('[data-sl-ai-state]')).toHaveCount(0)
   await page.goto('/#layer-4-review?tab=publishing')
   await expect(page).toHaveURL(/#scholarships\?tab=coverage$/)

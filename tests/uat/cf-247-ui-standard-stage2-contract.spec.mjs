@@ -9,7 +9,7 @@ const read = p => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 test('Sources: one slim description strip (no repeated title); boxed filter selects fit their box', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 })
   await mockAdmin(page)
-  await page.goto('/#pipeline-sources')
+  await page.goto('/#layer-1-register?layer=all')  // v7.2 PR-D D4: the old #pipeline-sources address is retired
   await expect(page.locator('.ops-workspace-head.slim')).toBeVisible()
   await expect(page.locator('.ops-workspace-head h2')).toHaveCount(0)
   const box = page.locator('.ops-select').first()

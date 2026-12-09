@@ -48,7 +48,7 @@ test('every call is logged and summed daily; limits are settings', () => {
     expect(mig).toContain(`('pipeline', '${k}', `)
   expect(mig).toContain("'zoho.sync_countries', 'Countries in the Zoho change stream and CSV'")
   expect(nav).toContain("{ key: 'api', label: 'API usage', min: 4 },") // v2.15.301: Settings › API usage
-  expect(nav).toContain("'api-usage': { page: 'environment', tab: 'api' },")
+  expect(nav).not.toContain("'api-usage': { page: 'environment', tab: 'api' },")  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(settingsUi).toContain("const yn=s.kind==='boolean',ls=s.kind==='list',tx=s.kind==='text',n=Number(v)")
 })
 
@@ -76,7 +76,7 @@ test.describe('mocked browser', () => {
              { key_name: 'zoho_crm_sync_v2', platform: 'zoho', api_version: 'v2', consumer: 'Zoho CRM sync', enabled: true, rate_per_minute: 120, last_used_at: null }],
       daily: [{ day: '2026-10-16', platform: 'zoho', api_version: 'v2', key_name: 'zoho_creator_v2', action: 'search', calls: 40, ok: 38, client_errors: 1, rate_limited: 0, server_errors: 1, avg_ms: 420, p95_ms: 900, max_ms: 1200, items: 380, bytes: 900000, last_at: '2026-10-16T01:00:00Z' }],
       recent_errors: [{ at: '2026-10-16T00:59:00Z', key_name: 'zoho_creator_v2', action: 'search', status: 400, error_code: 'INVALID_INPUT', request_id: 'abc' }], last_hour: [] } }))
-    await page.goto('/#api-usage')
+    await page.goto('/#environment?tab=api')  // v7.2 PR-D D4: the old #api-usage address is retired
     await expect(page.getByRole('heading', { name: 'API usage' }).first()).toBeVisible()
     await expect(page.locator('.cf-api-keys')).toContainText('zoho_crm_sync_v2')
     await expect(page.locator('.cf-api-keys')).toContainText('Never')

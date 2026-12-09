@@ -60,7 +60,7 @@ test.describe('mocked browser', () => {
     let refreshed = 0
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_usage', r => r.fulfill({ json: read(true) }))
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_usage_refresh', r => { refreshed++; return r.fulfill({ json: { at: '2026-10-16T03:20:00Z', trigger: 'on_demand' } }) })
-    await page.goto('/#api-usage')
+    await page.goto('/#environment?tab=api')  // v7.2 PR-D D4: the old #api-usage address is retired
     await expect(page.locator('.cf-api-asof')).toContainText('Statistics as of')
     // s977 (Platform Admin addendum 22 Nov 2026 22:57): one compact table, each key once, with its error rate (4xx / 5xx) for 7 days
     await expect(page.locator('tr.cf-api-row[data-platform="zoho"]')).toContainText('4.0%')
@@ -81,7 +81,7 @@ test.describe('mocked browser', () => {
     let rotate = null
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_usage', r => r.fulfill({ json: read(true) }))
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_key_rotate', r => { rotate = r.request().postDataJSON(); return r.fulfill({ json: { key_name: 'zoho_crm_sync_v2', key: 'TESTONLY-new-key-value', key_hint: 'abcd1234', previous_valid_until: '2026-10-17T03:00:00Z', platform: 'zoho' } }) })
-    await page.goto('/#api-usage')
+    await page.goto('/#environment?tab=api')  // v7.2 PR-D D4: the old #api-usage address is retired
     await page.locator('tr.cf-api-row[data-version-key="zoho_crm_sync_v2"]').getByRole('button', { name: 'Rotate' }).click()
     await expect(page.getByRole('dialog', { name: 'Rotate zoho_crm_sync_v2' })).toBeVisible()
     await page.getByLabel('Hours the old key keeps working').fill('12')
@@ -99,7 +99,7 @@ test.describe('mocked browser', () => {
     const { mockAdmin } = await import('./support/admin-mock.mjs')
     await mockAdmin(page, { rank: 6 })
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_api_usage', r => r.fulfill({ json: read(false) }))
-    await page.goto('/#api-usage')
+    await page.goto('/#environment?tab=api')  // v7.2 PR-D D4: the old #api-usage address is retired
     await expect(page.locator('.cf-api-summary')).toContainText('zoho_crm_sync_v2')
     await expect(page.getByRole('button', { name: 'Rotate' })).toHaveCount(0)
     await expect(page.getByText('Rotating and switching keys is for the Platform Admin.')).toBeVisible()

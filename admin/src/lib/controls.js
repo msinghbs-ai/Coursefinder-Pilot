@@ -75,6 +75,11 @@ export const CONTROLS = [
   { id: 'mapping.config.save', screen: 'mappings', label: 'Save as a new draft',
     drives: { kind: 'function', name: 'security.uni_adapter_mapping_save_v1' }, via: { rpc: 'admin_mapping_config_save_v1' },
     formalisedBy: 's1781', minRank: PIM_ADMIN_RANK },
+  // Configuration › Rules (v7.2 PR-D D5, Platform Admin 9 Dec 2026 17:45; Rule 0 item 2): one reader rule, for every university or for one,
+  // set with a reason through the signed entry point; security.reader_rule_set_v1 keeps its own checks and audit row.
+  { id: 'rules.set', screen: 'rules', label: 'Save rule',
+    drives: { kind: 'function', name: 'security.reader_rule_set_v1' }, via: { rpc: 'admin_reader_rule_set_v1' },
+    formalisedBy: 's1801', minRank: PLATFORM_ADMIN_RANK },  // s1801 made security.reader_rule_set_v1 the formal route; PR-D D5 gives it a screen
   // Control plane › Layer 4 inbox (s1780, U-4): one governed batch decision per cause, each item decided on its own with the same reason.
   { id: 'layer4.batch.decide', screen: 'layer4', label: 'Decide in one batch',
     drives: { kind: 'function', name: 'public.layer4_batch_decide_v1' }, via: { rpc: 'layer4_batch_decide_v1' },

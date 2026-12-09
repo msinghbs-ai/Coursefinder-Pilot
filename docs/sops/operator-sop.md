@@ -1,4 +1,4 @@
-<!-- sop-export: id=operator-sop; version=2.38; reviewed-release=2.17.0; source-commit=3f92d95bbe93+local; content-sha256=d6d8dcc4fef9d747361da0f614cbe17b189f6000b1da6eb8ea0cd4322a266723 -->
+<!-- sop-export: id=operator-sop; version=2.38; reviewed-release=2.17.0; source-commit=05d1d770f006; content-sha256=fc99b6b5ea90d7c9de7e953d1bde957ed239970882a8f643e65c6f1c591bffa2 -->
 # StudySearch – Operator SOP
 
 **Version:** 2.38 (reviewed for platform release v2.17.0)  
@@ -82,7 +82,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 
 - **Pipeline Operator:** 10-minute field check. Layer 2/3 › Enrich fields › Stalled fields: Fill now on each Not moving row whose cause is "Pages not read for it yet"; note the universities listed for "Pages read do not state it" for the PIM Admin (Builder) and the Platform Admin (Release holds and fill). _(Layer 2/3 Build & enrich › Enrich fields)_
 - **Pipeline Operator:** 10-minute field check. Every field by country: a country far behind on a field; Fill the gaps (Layer 2/3 › Enrich fields): a run in the last 6 hours and values filled in 7 days; Cross-check differences: keep held or take page value; Platform health: no stalled-field warning older than a week. _(Coverage & completeness › Attributes)_
-- **Pipeline Operator:** Layer 2/3 › Enrichment plan: for a university that needs attention, Open plan, read each step's estimate, tick the steps worth their cost and Run now with a reason; it uses the on-demand allowance shown at the top. Follow the run on the plan. Plans that need a person lists finished plans with a step that did not get through, and what to do. _(Layer 2/3 Build & enrich › Enrichment plan)_
+- **Pipeline Operator:** Layer 2/3 › Enrichment plan: for a university that needs attention, Open plan and read each step's estimate; to run it now, use Run now on the new Admin's Autonomy › University funnel (v7.2: no Run now on the plan). Follow the run on the plan. Plans that need a person lists finished plans with a step that did not get through, and what to do. _(Layer 2/3 Build & enrich › Enrichment plan)_
 - **Curator:** Rankings & statistics: ranked universities not linked in a country we hold; link from the suggestions or mark "Not this one". _(Rankings & statistics)_
 - **PIM Admin:** Layer 2/3 › Universities › Builder: for universities needing a person, test the adapter on sample pages and mark values, so the Platform Admin can admit. _(Layer 2/3 Build & enrich › Adapter builder)_
 - **Pipeline Operator:** Layer 1 Register (Registers): the latest register runs completed. _(Layer 1 Register)_

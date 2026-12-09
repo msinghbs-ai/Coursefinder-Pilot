@@ -13,8 +13,7 @@ test('Regulatory settings merged into Layer 1; its Pilot reset and the readiness
   expect(PAGES.environment.label).toBe('Settings') // v2.15.160: the pipeline settings page, keys below
   // v2.15.246 (bugs 11/10-3): Manual batch runs retired; each source has Run now in Layer 1 › Sources, recorded as one job.
   expect(PAGES.layer1.tabs).toBeUndefined() // v2.15.301: one Sources page
-  const r = resolveTarget('regulatory-settings')
-  expect([r.page, r.tab]).toEqual(['layer1', ''])
+  expect(resolveTarget('regulatory-settings').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'batch' }))).toMatchObject({ page: 'layer1', tab: '' })
   const main = read('src/mature-main.jsx')
   expect(main).not.toContain('mode="batch"')
@@ -41,11 +40,11 @@ test('Readiness is flat: Capacity, gates and UAT on Go-live (v2.15.301); Layer 4
 test('v2.15.124: Readiness by area is part of Attributes; the cross-layer Sources list is under Operations', () => {
   expect(PAGES.coverage.tabs.map(t => t.key)).toEqual(['courses', 'attributes']) /* SS-020 step 4: Progress is on Layer 2/3 › Operations */ // v2.15.301: Flags is Layer 2/3 › Flags // v2.15.300: Counsellor reports in the Inbox /* v2.15.282: Flags; v2.15.292: Counsellor reports */ // v2.15.266: Progress; v2.15.200 Decision 254: Universities retired into Layer 2 › Adapters
   expect(resolveTarget('coverage', new URLSearchParams({ tab: 'domains' })).tab).toBe('attributes')
-  expect(resolveTarget('data-quality-readiness').tab).toBe('attributes')
+  expect(resolveTarget('data-quality-readiness').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(PAGES.layer1.tabs).toBeUndefined() // v2.15.301: one Sources page with a layer filter (registers first); v2.15.246: one Sources list
   expect(SECTIONS.find(s => s.label === 'Operations').pages).toEqual(['health', 'jobs', 'evidence']) // v2.15.301: Sources is Layer 1, API usage is a Settings tab
   expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'sources' })).page).toBe('layer1')
-  expect(resolveTarget('pipeline-sources').params.get('layer')).toBe('all')
+  expect(resolveTarget('pipeline-sources').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(read('src/data-quality-entry.jsx')).not.toContain('No single completeness score')
 })
 
@@ -53,6 +52,6 @@ test('v2.15.124: Schedules folded into Automations; the copied job list is gone 
   expect(PAGES.jobs.tabs.map(t => t.key)).toEqual(['automations', 'jobs', 'tasks']) // v2.15.197: Task manager; v2.15.300: Priority queue retired
   // SS-020 follow-up (Decision 269 amendment, 4 Nov 2026): the refresh schedules left Automations; their old addresses open Layer 1 › Sources
   expect(resolveTarget('scheduled-jobs', new URLSearchParams({ tab: 'schedules' })).page).toBe('layer1')
-  expect(resolveTarget('scheduled-tasks').page).toBe('layer1')
+  expect(resolveTarget('scheduled-tasks').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(fs.existsSync('src/ScheduledJobsWorkspace.jsx')).toBe(false)
 })
