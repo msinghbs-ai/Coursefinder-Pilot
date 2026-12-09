@@ -38,7 +38,7 @@ async function mount(page) {
   await mockAdmin(page, { rank: 6 })
   await page.route(BASE + 'admin_api_usage', (r) => r.fulfill({ json: usage }))
   await page.route(BASE + 'admin_api_key_rotate', (r) => r.fulfill({ json: { key_name: 'zoho_crm_sync_v2', key: NEW_KEY, key_hint: 'abcd1234', previous_valid_until: '2026-11-10T03:00:00Z', platform: 'zoho' } }))
-  await page.goto('/#api-usage')
+  await page.goto('/#environment?tab=api')  // v7.2 PR-D D4: the old #api-usage address is retired
   await expect(page.locator('tr.cf-api-row[data-platform="zoho"]')).toBeVisible()
   await expect(page.locator('tr.cf-api-row[data-version-key="zoho_crm_sync_v2"]')).toBeVisible()
 }

@@ -30,7 +30,7 @@ test('screens: Layer 2 is Adapters, Adapter builder and Scholarships, Coverage h
   expect(PAGES.coverage.tabs.map(t => t.key)).toEqual(['courses', 'attributes']) /* SS-020 step 4: Progress on Operations; v2.15.301: Flags moved to Layer 2/3; v2.15.282: Flags; v2.15.300: Counsellor reports retired into the Inbox */ // v2.15.266: Progress
   for (const old of ['start', 'history', 'profiles', 'adapters', 'onboarding']) expect(resolveTarget('layer-2-discovery', new URLSearchParams({ tab: old }))).toMatchObject({ page: 'layer2', tab: 'universities' })
   expect(resolveTarget('coverage', new URLSearchParams({ tab: 'universities' }))).toMatchObject({ page: 'layer2', tab: 'universities' })
-  expect(resolveTarget('layer-2-operations')).toMatchObject({ page: 'layer2', tab: 'operations' })
+  expect(resolveTarget('layer-2-operations').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   const main = read('src/mature-main.jsx')
   expect(main).not.toContain('UniversitiesCoverage')
   expect(main).not.toContain('Layer2Workspace')
@@ -152,7 +152,7 @@ test.describe('mocked browser', () => {
       await page.goto(url)
       await expect(page.locator('[data-adapters-workspace]')).toBeVisible()
     }
-    await page.goto('/#scrapers')
+    await page.goto('/#models-services')  // v7.2 PR-D D4: the old #scrapers address is retired
     await openServiceDetails(page) // v2.16.12: service details sit in a fold below the summary
     await expect(page.locator('.l2p-provider-list').first()).toBeVisible() // SS-020 step 3: a list per service card
     await expect(page.locator('[data-card="scrapers.source-profiles"]')).toHaveCount(0)

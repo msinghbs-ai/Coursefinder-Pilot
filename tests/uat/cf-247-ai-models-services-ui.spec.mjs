@@ -645,7 +645,7 @@ test.describe('Models & services › AI, source and address map', () => {
     const fc = resolveTarget('models-services', new URLSearchParams({ card: 'services.toolset.firecrawl', at: 'firecrawl:Daily budget' }))
     expect([fc.page, fc.tab, fc.params.get('card')]).toEqual(['services', '', 'services.toolset.firecrawl'])
     // older addresses that led to the old AI screens
-    expect(resolveTarget('layer-3-ai', new URLSearchParams({ tab: 'models' })).page).toBe('services')
+    expect(resolveTarget('layer-3-ai', new URLSearchParams({ tab: 'models' })).unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
     const sx = resolveTarget('scholarships', new URLSearchParams({ tab: 'extraction' }))
     expect([sx.page, sx.tab, sx.params.get('service')]).toEqual(['services', 'ai', 'scholarship_extraction'])
     expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage']) // no tab was added: the menu keeps its count

@@ -18,7 +18,7 @@ test('retention: Platform Admin only, preview changes nothing, purge needs reaso
   expect(ix).toContain('c.storage.from(bk).remove(next.filter((x) => String(x.bucket || "adapter-captures") === bk).map((x) => x.name))')
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
   expect(nav).toContain("{ key: 'storage', label: 'Storage & retention', min: 6 },") // v2.15.301: a Platform health tab, Platform Admin only
-  expect(nav).toContain("'storage-retention': { page: 'health', tab: 'storage' },")
+  expect(nav).not.toContain("'storage-retention': { page: 'health', tab: 'storage' },")  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
 })
 
 test.describe('mocked browser', () => {
@@ -32,7 +32,7 @@ test.describe('mocked browser', () => {
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_retention', async r => { const b = r.request().postDataJSON() || {}; calls.push(b); return r.fulfill({ json: b.p_action === 'read' ? data : { ok: true } }) })
     const answers = ['Reduce database size', 'job_log']
     page.on('dialog', d => d.accept(answers.shift()))
-    await page.goto('/#storage-retention')
+    await page.goto('/#platform-health?tab=storage')  // v7.2 PR-D D4: the old #storage-retention address is retired
     await expect(page.locator('[data-retention-row="job_log"]')).toContainText('38,644 rows')
     await page.locator('[data-retention-row="job_log"]').getByRole('button', { name: 'Preview' }).click()
     await expect(page.locator('[data-retention-preview="job_log"]')).toContainText('a preview changes nothing')
@@ -46,7 +46,7 @@ test.describe('mocked browser', () => {
   test('PIM Admin cannot open Storage & retention', async ({ page }) => {
     const { mockAdmin } = await import('./support/admin-mock.mjs')
     await mockAdmin(page, { rank: 5 })
-    await page.goto('/#storage-retention')
+    await page.goto('/#platform-health?tab=storage')  // v7.2 PR-D D4: the old #storage-retention address is retired
     await expect(page.locator('[data-retention]')).toHaveCount(0)
   })
 })

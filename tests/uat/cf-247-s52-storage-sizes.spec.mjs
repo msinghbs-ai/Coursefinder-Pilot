@@ -27,7 +27,7 @@ test.describe('mocked browser', () => {
       tables: [{ name: 'pipeline.coverage_provider_urls', bytes: 348000000, table_bytes: 203000000, index_bytes: 145000000, toast_bytes: 0, rows: 279012, bytes_1d_ago: null, bytes_7d_ago: null }],
       daily: [{ day: '2026-10-16', database_bytes: 4612238483, bucket_bytes: 28100000000, bucket_files: 200761 }] } }))
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_storage_sizes_measure', r => { measured++; return r.fulfill({ json: { day: '2026-10-16', tables: 640 } }) })
-    await page.goto('/#storage-retention')
+    await page.goto('/#platform-health?tab=storage')  // v7.2 PR-D D4: the old #storage-retention address is retired
     const s = page.locator('[data-storage-sizes]')
     await expect(s).toContainText('4.3 GB')
     await expect(s.locator('[data-storage-buckets]')).toContainText('evidence')

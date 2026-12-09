@@ -9,7 +9,7 @@ import { mockAdmin } from './support/admin-mock.mjs'
 
 const read = p => fs.readFileSync(p, 'utf8')
 
-test('menu map: five plain sections, every page reachable, old addresses and names redirect', () => {
+test('menu map: five plain sections, every page reachable, old addresses still used redirect and the rest are retired (v7.2 PR-D D4)', () => {
   // CF-247 s804 (Platform Admin 20 Nov 2026 05:52): Data & Governance (Human Edits & Periodic Audit) follows Data pipeline
   expect(SECTIONS.map(s => s.label)).toEqual(['', 'Catalogue', 'Data pipeline', 'Data & Governance', 'Operations', 'Platform settings', 'Administration', 'Guides'])
   expect(SECTIONS.find(s => s.label === 'Catalogue').pages).toContain('contacts')
@@ -18,10 +18,11 @@ test('menu map: five plain sections, every page reachable, old addresses and nam
   expect(new Set(inMenu).size).toBe(inMenu.length)
   expect(Object.keys(PAGES).sort()).toEqual([...inMenu].sort())
   // Every old menu entry, hidden route and alias.
-  const old = { 'dashboard': 'dashboard', 'providers': 'providers', 'courses': 'courses', 'campuses': 'providers', 'scholarships': 'scholarships', 'provider-contacts': 'contacts', 'layer-1-operations': 'layer1', 'layer-2-enrichment': 'layer2', 'layer-3-ai-interpretation': 'layer2', 'layer-4-human-resolution': 'layer4', 'jobs-schedules': 'jobs', 'evidence': 'evidence', 'completeness': 'coverage', 'data-quality-readiness': 'coverage', 'course-coverage': 'coverage', 'statistics-rankings': 'rankings', 'compare': 'rankings', 'administration': 'services', 'outcomes-qilt': 'rankings', 'student-flow-prisms': 'rankings', 'sources': 'layer1', 'attributes': 'coverage', 'settings': 'migration', 'onboarding': 'layer2', 'jobs': 'jobs', 'scheduled-tasks': 'layer1', 'important-links': 'reference', 'important-dates': 'reference', 'review-queue': 'layer4', 'refresh-scheduling': 'layer1', 'layer-1-regulatory': 'layer1', 'layer-1-authority': 'layer1', 'layer-2-operations': 'layer2', 'layer-3-ai': 'layer2', 'layer-4-review': 'layer4', 'users-roles': 'users' }
+  // v7.2 PR-D D4 (9 Dec 2026): the old addresses no screen uses any more are retired and open the Dashboard
+  const old = { 'dashboard': 'dashboard', 'providers': 'providers', 'courses': 'courses', 'campuses': 'dashboard', 'scholarships': 'scholarships', 'provider-contacts': 'contacts', 'layer-1-operations': 'dashboard', 'layer-2-enrichment': 'dashboard', 'layer-3-ai-interpretation': 'dashboard', 'layer-4-human-resolution': 'layer4', 'jobs-schedules': 'dashboard', 'evidence': 'evidence', 'completeness': 'dashboard', 'data-quality-readiness': 'dashboard', 'course-coverage': 'dashboard', 'statistics-rankings': 'rankings', 'compare': 'rankings', 'administration': 'services', 'outcomes-qilt': 'dashboard', 'student-flow-prisms': 'dashboard', 'sources': 'dashboard', 'attributes': 'dashboard', 'settings': 'migration', 'onboarding': 'dashboard', 'jobs': 'jobs', 'scheduled-tasks': 'dashboard', 'important-links': 'dashboard', 'important-dates': 'dashboard', 'review-queue': 'dashboard', 'refresh-scheduling': 'dashboard', 'layer-1-regulatory': 'layer1', 'layer-1-authority': 'dashboard', 'layer-2-operations': 'dashboard', 'layer-3-ai': 'dashboard', 'layer-4-review': 'layer4', 'users-roles': 'users' }
   for (const [slug, page] of Object.entries(old)) expect(resolveTarget(slug).page, slug).toBe(page)
   // Old menu labels passed to navigate().
-  for (const [label, page] of [['Layer 4 — Human Resolution', 'layer4'], ['Statistics & Rankings', 'rankings'], ['Outcomes (QILT)', 'rankings'], ['Provider Contacts', 'contacts'], ['Jobs', 'jobs'], ['Compare', 'rankings'], ['Evidence', 'evidence']]) expect(resolveTarget(label).page, label).toBe(page)
+  for (const [label, page] of [['Layer 4 — Human Resolution', 'layer4'], ['Statistics & Rankings', 'rankings'], ['Outcomes (QILT)', 'dashboard'], ['Provider Contacts', 'contacts'], ['Jobs', 'jobs'], ['Compare', 'rankings'], ['Evidence', 'evidence']]) expect(resolveTarget(label).page, label).toBe(page)
   for (const [section, page] of Object.entries({ 'sources-imports': 'rankings', 'layer1-sources': 'layer1', 'layer2-providers': 'services', 'provider-assets': 'providers', 'layer2-sources': 'layer2', 'onboarding': 'layer2', 'pim': 'coverage', 'users-roles': 'users', 'environment-migration': 'environment', 'platform': 'migration', 'statistics-datasets': 'rankings' })) {
     const r = resolveTarget('administration', new URLSearchParams({ section, system: 'the_wur' }))
     expect(r.page, section).toBe(page)
@@ -29,12 +30,13 @@ test('menu map: five plain sections, every page reachable, old addresses and nam
     expect(r.params.get('system')).toBe('the_wur')
   }
   expect(Object.keys(LEGACY_ADMIN_SECTIONS).length).toBeGreaterThanOrEqual(11)
-  expect(Object.keys(LEGACY).length).toBeGreaterThanOrEqual(25)
-  expect(resolveTarget('layer-3-ai', new URLSearchParams({ tab: 'models' })).page).toBe('services')
+  // v7.2 PR-D D4 (9 Dec 2026): the old address is retireds: LEGACY keeps only the addresses the screens still use
+  expect(Object.keys(LEGACY).length).toBeGreaterThanOrEqual(6)
+  expect(resolveTarget('layer-3-ai', new URLSearchParams({ tab: 'models' })).unknown).toBe(true)
   // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 retired; its old addresses open Layer 2 › Adapters.
   expect(PAGES.layer3).toBeUndefined()
   // v2.15.300: Layer 2/3 › Universities replaces Adapters; Operations is the first tab
-  for (const tab of ['routing', 'work', 'scholarships', '']) expect(resolveTarget('layer-3-ai', new URLSearchParams(tab ? { tab } : {}))).toMatchObject({ page: 'layer2', tab: 'universities' })
+  for (const tab of ['routing', 'work', 'scholarships', '']) expect(resolveTarget('layer-3-ai', new URLSearchParams(tab ? { tab } : {})).page).toBe('dashboard')  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(hrefFor('layer2', 'operations')).toBe('#layer-2-discovery')
 })
 
@@ -84,10 +86,9 @@ test('new reads: guarded, read-only, granted to signed-in users only', () => {
 })
 
 test.describe('mocked browser', () => {
-  test('Coverage & completeness renders inside the app shell and the old address redirects', async ({ page }) => {
+  test('Coverage & completeness renders inside the app shell', async ({ page }) => {  // v7.2 PR-D D4: the old #data-quality-readiness address is retired
     await mockAdmin(page)
-    await page.goto('/#data-quality-readiness')
-    await expect(page).toHaveURL(/#coverage\?tab=attributes$/)
+    await page.goto('/#coverage?tab=attributes')
     await expect(page.locator('[data-ui-admin-nav]')).toBeVisible()
     await expect(page.locator('.dq-shell')).toHaveCount(0)
     await expect(page.locator('.m-topbar h1')).toHaveText('Coverage & completeness')
@@ -121,14 +122,7 @@ test.describe('mocked browser', () => {
     await expect(page.getByRole('heading', { name: 'Health checks not available yet' })).toBeVisible()
   })
 
-  // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 Control retired; the old address opens Layer 2 › Adapters.
-  test('old Layer 3 address opens Layer 2/3 › Universities', async ({ page }) => {
-    await mockAdmin(page)
-    await page.goto('/#layer-3-ai')
-    await expect(page.locator('.m-topbar h1')).toHaveText('Layer 2/3 Build & enrich')
-    await expect(page.getByRole('tab', { name: 'Universities' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByRole('tab', { name: 'Control' })).toHaveCount(0)
-  })
+  // v2.15.252: Layer 3 Control retired. v7.2 PR-D D4 (9 Dec 2026): its old address is retired too, so the browser check of the redirect is retired (docs/test-retirement-log.md).
 
   // v2.15.253 (Platform Admin, 12 Oct 2026): Layer 4 › Flagged values retired; its old address opens the Review queue (cf-247-s18-onboarding-contract).
   test('scholarship detail opens on the record with no government comparison; course detail on its values', async ({ page }) => {

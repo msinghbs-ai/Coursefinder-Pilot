@@ -65,7 +65,7 @@ test('item 1: Automations no longer shows Refresh schedules; its runtime health 
   expect(shell).not.toContain('RefreshWorkspace')
   expect(entry).not.toContain('export const Refresh')
   expect(entry).not.toContain('ScheduledJobsWorkspace')
-  for (const slug of ['scheduled-tasks', 'refresh-scheduling']) { expect(LEGACY[slug]).toEqual({ page: 'layer1' }); expect(resolveTarget(slug).page).toBe('layer1') }
+  for (const slug of ['scheduled-tasks', 'refresh-scheduling']) { expect(LEGACY[slug]).toBeUndefined(); expect(resolveTarget(slug).unknown).toBe(true) }  // v7.2 PR-D D4 (9 Dec 2026): the old addresses are retired
   expect(resolveTarget('scheduled-jobs', new URLSearchParams({ tab: 'schedules' })).page).toBe('layer1')
   expect(PAGES.jobs.min ?? Math.min(...PAGES.jobs.tabs.map((t) => t.min))).toBe(4) // Pipeline Operator opens the new home; from v2.16.26 a Curator also opens Layer 1 (to prepare drafts), where the schedule control stays rank 4
   expect(PAGES.layer1.min).toBe(3)
@@ -84,10 +84,10 @@ test('items 2 and 4: Link refresh stays on Coverage › Courses; no "conditional
 })
 
 test.describe('mocked browser', () => {
-  test('an old refresh schedules address opens Layer 1 › Sources, and Automations has no Refresh schedules section', async ({ page }) => {
+  test('the old refresh schedules address is retired (v7.2 PR-D D4), and Automations has no Refresh schedules section', async ({ page }) => {
     await mockAdmin(page)
     await page.goto('/#refresh-scheduling')
-    await expect(page).toHaveURL(/#layer-1-register/)
+    await expect(page).toHaveURL(/#dashboard$/)
     await page.goto('/#scheduled-jobs?tab=automations')
     await expect(page.getByRole('heading', { name: 'Refresh schedules and one-off runs' })).toHaveCount(0)
   })

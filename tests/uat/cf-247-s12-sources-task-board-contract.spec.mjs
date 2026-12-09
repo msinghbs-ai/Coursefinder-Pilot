@@ -29,7 +29,7 @@ test('navigation: Layer 1 is one Sources page (v2.15.301); old Runs, Source sett
   expect(PAGES.layer1.tabs).toBeUndefined()
   expect(PAGES.layer1.min).toBe(3) // v2.16.26 (Platform Admin 17 Nov 2026 20:45): Curator and above open Layer 1
   for (const tab of ['settings', 'batch', 'operations']) expect(resolveTarget('layer-1-register', new URLSearchParams({ tab }))).toMatchObject({ page: 'layer1', tab: '' })
-  expect(resolveTarget('regulatory-settings')).toMatchObject({ page: 'layer1', tab: '' })
+  expect(resolveTarget('regulatory-settings').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'scholarships' }))).toMatchObject({ page: 'layer2', tab: 'scholarships' })
   expect(read('src/mature-main.jsx')).toContain("{layer==='all'?<SourcesWorkspace/>:<Layer1Sources/>}")
 })
