@@ -48,6 +48,7 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
   // PR-D D6: the outcome recorded for a field with no value, with its source document
   const out = body.field_outcomes || []
   const feeOutcomes = primaryFeeAmount(primary) || printed ? [] : outcomesFor(out, 'fees')
+  const courseOutcomes = outcomesFor(out, 'course').filter(o => !(o.code === 'online_only_own_page' && body.open_to_international === false))
   // a field the course does hold a value for never shows an outcome (the outcome row may lag the value by a run)
   const held = { Description: Boolean(body.description), Duration: Number(body.duration_value) > 0, Delivery: Boolean(body.delivery_mode), Campus: campuses.length > 0,
     'Entry requirements': (body.entry_requirements || []).length > 0 || (body.entry_matrix || []).length > 0, Level: Boolean(body.level?.name), 'Field of study': Boolean(body.field) }
@@ -55,6 +56,8 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
   return (
     <div className="d-grid">
       <Section title="Overview">
+        {/* PR-D D6: a course-level closure outcome (not offered, or not for international students) is said first, with its source */}
+        {courseOutcomes.length > 0 && <div className="notice" role="note" data-course-outcome><Outcomes rows={courseOutcomes} /></div>}
         {body.description ? <p className="d-text">{body.description}</p> : <None />}
         <dl className="d-facts">
           <div><dt>Level</dt><dd>{body.level?.name || NOT_RECORDED}</dd></div>

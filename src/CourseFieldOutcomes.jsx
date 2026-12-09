@@ -12,6 +12,7 @@ const WORDS={
   not_published_for_year:o=>`${o.year?`${o.year} fee`:'Fee for the year'} not yet published`,
   not_offered:()=>'Not offered (under review)',
   not_for_international:()=>'Not for international students',
+  online_only_own_page:()=>'Not for international students (under review)',
   not_on_this_page:()=>"Not stated on the university's page",
   explicitly_not_stated:()=>"Not stated on the university's page",
 }
@@ -31,7 +32,7 @@ export default function CourseFieldOutcomes({courseId}){
     <p className="m-help">The outcome recorded for each field of this course that has no value. Settled outcomes are shown on the Portal; the rest are still being worked on by the engine.</p>
     <div className="m-record-list">{rows.map(o=><div className="m-record cf-record" key={o.field} data-outcome={o.outcome} data-settled={o.settled?'yes':'no'}>
       <span className="cf-record-label">{fieldWords(o.field)}</span>
-      <span className="cf-record-value"><strong>{outcomeWords(o)}</strong>{o.settled?'':' · being worked on'}{o.reason?` · ${o.reason}`:''}</span>
+      <span className="cf-record-value"><strong>{outcomeWords(o)}</strong>{o.settled?'':o.under_review?' · waiting in Layer 4':' · being worked on'}{o.reason?` · ${o.reason}`:''}</span>
       <span className="cf-record-value">{[o.recorded_at?`Recorded ${fmtDate(o.recorded_at)}`:null,o.next_eligible_at&&!o.settled?`looked at again from ${fmtDate(o.next_eligible_at)}`:null].filter(Boolean).join(' · ')}
         {o.source_url&&<> · <a className="cf-link" href={o.source_url} target="_blank" rel="noopener noreferrer">Source document</a></>}</span>
     </div>)}</div>

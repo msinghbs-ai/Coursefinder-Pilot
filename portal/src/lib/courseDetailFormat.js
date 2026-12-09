@@ -206,10 +206,11 @@ const OUTCOME_WORDS = {
   not_published_for_year: o => `${o.year ? `${o.year} fee` : 'Fee for the year'} not yet published`,
   not_offered: () => 'Not offered (under review)',
   not_for_international: () => 'Not for international students',
+  online_only_own_page: () => 'Not for international students (under review)',  // PR-A A10: online only on its own page, waiting in Layer 4
   not_on_this_page: () => "Not stated on the university's page",
   explicitly_not_stated: () => "Not stated on the university's page",
 }
-export const FIELD_GROUPS = { fees: ['fee', 'fees', 'tuition', 'tuition_fee'], intakes: ['intakes', 'intake', 'deadline'], english: ['english'], entry: ['entry_requirements', 'entry'], overview: ['description', 'duration', 'delivery', 'level', 'field_of_study'], campus: ['campus', 'international'] }
+export const FIELD_GROUPS = { course: ['official_url', 'international'], fees: ['fee', 'fees', 'tuition', 'tuition_fee'], intakes: ['intakes', 'intake', 'deadline'], english: ['english'], entry: ['entry_requirements', 'entry'], overview: ['description', 'duration', 'delivery', 'level', 'field_of_study'], campus: ['campus'] }
 export function outcomeText(o) {
   if (!o) return ''
   const w = OUTCOME_WORDS[o.outcome]
