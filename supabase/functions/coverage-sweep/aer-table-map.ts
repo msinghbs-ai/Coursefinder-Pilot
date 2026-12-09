@@ -24,6 +24,15 @@
 //   s1836 (COORD-20261208-450 item 6; S1-English-Entry review): two opt-in mapping keys, off unless a mapping sets them. split_labelled_sentences: a
 //                   cell is also split where a sentence ends and the next opens "Label:", each part printing its own minimum (CDU). skip_text_contains:
 //                   a label, cell, piece or panel line holding one of the phrases is dropped as label_not_qualification, never a row (CSU link labels).
+//   PR-A A1 (v7.2, Platform Admin 9 Dec 2026 15:05 and 17:45, approved by name): shape heading_section reads a course page's own entry sentences, the
+//                   lines printed under a heading the university's settings name ("Admission criteria", "Academic entry requirements") down to a stop
+//                   heading ("English language requirements"). Every heading, stop word, connector and kind phrase is a rule row of that university
+//                   (reader rule entry_heading_sections); this code holds none. Each line whose words hold a mapped kind phrase is one course row,
+//                   quoted verbatim from the page text; any other line is named and dropped. Proposals only: rows go to Layer 4, never admitted here.
+//   PR-A A3 (v7.2, approved by name 9 Dec 2026 17:45): a pdf_rows mapping may name its table's columns by position (header_columns). pdf.ts then reads
+//                   a ruled table that prints no header row of its own with those names (pdfTables option columns), and leaves out, by name, any other
+//                   header-less table of the document instead of holding the whole document. A printed header is matched to a mapped header with
+//                   its spacing ignored ("C ountry" is "Country"). The names are the university's mapping rows; this code holds none.
 import type { EntryCountryRef, EntryQualification } from "./entry.ts";
 import { entryQualificationCode } from "./entry.ts";
 import { htmlTableGrid } from "./entry-html-table.ts";
@@ -32,7 +41,9 @@ import { entryCellCountryIndex, entryCellLabel, entryCellMinimum, entryCellQuali
 export const AER_TABLE_MAP_READER = "aer-table-map-v1";
 
 export type AerTableMapping = {
-  reader?: string; shape: "label_by_level" | "band_ladder" | "heading_panels" | "pdf_rows";
+  reader?: string; shape: "label_by_level" | "band_ladder" | "heading_panels" | "pdf_rows" | "heading_section";
+  section?: AerHeadingSection;                                           // PR-A A1: heading_section (all words are the university's rule rows)
+  header_columns?: string[];                                             // PR-A A3: pdf_rows, the column names by position of a table printed with no header row
   level_header?: string; qualification_header?: string; minimum_header?: string;  // pdf_rows: the level column (its value names the level), qualification and result
   sections?: { heading_contains: string; study_level: string }[];        // heading_panels: each section heading (words it prints) and its study level
   panel_heading?: string;                                                // heading_panels: the words after the country in a panel heading ("Entry Requirements")
@@ -50,6 +61,17 @@ export type AerTableMapping = {
   skip_text_contains?: string[];                                         // s1836: a row label, cell, piece or panel line holding any of these words is not a qualification
                                                                          // (CSU "View comprehensive entry requirements table"); dropped as label_not_qualification
 };
+export const AER_SECTION_KINDS = ["minimum_grade", "subject_prerequisite", "portfolio_interview", "prior_qualification", "work_experience", "general_note"] as const;
+export type AerHeadingSection = {
+  start: string[];               // a line that is one of these (case, spacing and a trailing colon ignored) opens a block
+  start_prefix?: string[];       // or a line that begins with one of these; it also names the applicant pathway of the lines under it
+  stop: string[];                // a line that is, or begins with, one of these closes the block
+  kinds: { kind: typeof AER_SECTION_KINDS[number]; contains: string[] }[];  // the first kind with a phrase inside the line gives the row's kind
+  connectors?: { or?: string[]; and?: string[] };  // lines that only join alternatives ("OR") or add a condition ("PLUS"); recorded on the next row
+  max_lines?: number;            // lines read under one heading (at most SECTION_MAX_LINES)
+};
+const SECTION_MAX_LINES = 40;    // fixed: a bound on one block (a block is a few sentences, not a page)
+const SECTION_MAX_QUOTE = 300;   // fixed: the quote limit every course entry row has (course-entry.ts)
 export type AerTableMapRead = { reader: string; answer: { rows: any[] }; text: string; dropped: { reason: string; country: string; quote: string }[];
   table: number | null; reason: string | null; stats: Record<string, number> };
 
@@ -128,13 +150,29 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!String(x.panel_heading || "").trim()) return "heading_panels needs panel_heading";
     return null;
   }
+  if (x.shape === "heading_section") {
+    const sc = x.section, phrases = (a: unknown, min: number) => Array.isArray(a) && a.length >= min && a.length <= 20
+      && a.every((w) => typeof w === "string" && w.trim().length >= 2 && w.length <= 120);  // fixed: mapping shape bounds
+    if (!sc || typeof sc !== "object") return "heading_section needs section";
+    if (!phrases(sc.start, 1)) return "section.start is a list of 1 to 20 headings (2 to 120 characters)";
+    if (sc.start_prefix != null && !phrases(sc.start_prefix, 1)) return "section.start_prefix is a list of 1 to 20 phrases";
+    if (!phrases(sc.stop, 1)) return "section.stop is a list of 1 to 20 headings";
+    if (!Array.isArray(sc.kinds) || !sc.kinds.length || sc.kinds.length > 10
+        || sc.kinds.some((k) => !k || !(AER_SECTION_KINDS as readonly string[]).includes(String(k.kind)) || !phrases(k.contains, 1))) return "section.kinds are 1 to 10 of {kind, contains}";
+    if (sc.connectors != null && ((sc.connectors.or != null && !phrases(sc.connectors.or, 1)) || (sc.connectors.and != null && !phrases(sc.connectors.and, 1)))) return "section.connectors.or and .and are phrase lists";
+    if (sc.max_lines != null && !(Number.isInteger(sc.max_lines) && sc.max_lines >= 1 && sc.max_lines <= SECTION_MAX_LINES)) return `section.max_lines is 1 to ${SECTION_MAX_LINES}`;
+    if (x.audience != null && !["international", "domestic", "all"].includes(String(x.audience))) return "audience is international, domestic or all";
+    return null;
+  }
   if (x.shape === "pdf_rows") {
+    if (x.header_columns != null && !(Array.isArray(x.header_columns) && x.header_columns.length >= 2 && x.header_columns.length <= 20
+        && x.header_columns.every((w) => typeof w === "string" && w.trim().length >= 1 && w.length <= 120))) return "header_columns is a list of 2 to 20 column names";  // fixed: mapping shape bounds
     if (!Array.isArray(x.levels) || !x.levels.length || x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "pdf_rows needs levels (header_contains, study_level)";
     if (!x.country || !["section", "column"].includes(String(x.country.from))) return "pdf_rows needs country.from section or column";
     if (x.country.from === "column" && !String(x.country.header || "").trim()) return "a country column needs its header";
     return null;
   }
-  return "shape is label_by_level, band_ladder, heading_panels or pdf_rows";
+  return "shape is label_by_level, band_ladder, heading_panels or pdf_rows";  // heading_section is a course-page shape (reader rule aer.heading_sections), checked above
 }
 
 // s1774 pdf_rows: the proven text of a ruled PDF table (pdf.ts pdfTables: "| A | B |" header, "| --- |", data lines "| [section | ]A: x | B: y |",
@@ -146,7 +184,8 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
   if (problem) { out.reason = `mapping refused: ${problem}`; return out }
   const idx = entryCellCountryIndex(refs, aliases), aud = m.audience || "international", L = String(text || "").split("\n");
   const proven = new Set([...L.map((l) => l.trim()), ...(forms || []).map((f) => String(f).trim())]), used: string[] = [];
-  const has = (h: string, want: unknown) => low(h).includes(low(want).trim());
+  // PR-A A3: a printed header matches with its spacing set aside ("C ountry" is "Country"); the words compared are the mapping's
+  const has = (h: string, want: unknown) => { const w = low(want).replace(/\s+/g, ""); return low(h).replace(/\s+/g, "").includes(w) };
   let header: string[] = [], section = "", lines = 0;
   const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
   const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "", qcode: string | null = null) => {
@@ -413,4 +452,58 @@ export function aerTableMapCompleteness(r: AerTableMapRead): { status: "complete
   const expected = r.answer.rows.length + r.dropped.length;
   return { status: lost.length || !r.answer.rows.length ? "incomplete" : "complete", basis: AER_TABLE_MAP_READER, expected, matched: r.answer.rows.length,
            reason: lost.length ? `${lost.length} mapped cell(s) gave no row: ${[...new Set(lost.map((d) => d.reason))].join(", ")}` : (r.answer.rows.length ? null : r.reason) };
+}
+
+// PR-A A1: heading_section. text is the course page's own text (page-text-v1: one printed line per line). Pure: no network, no AI, no word of its own.
+// A block opens at a line that is one of section.start, or begins with one of section.start_prefix (that line names the applicant pathway of the lines
+// under it), and closes at a line that is, or begins with, one of section.stop. Under an open block each line is: a connector (section.connectors: it
+// joins the next row to the one before, "or" or "and"); a skipped line (skip_text_contains); a row, when the line holds a phrase of one of section.kinds
+// (the first kind listed that matches gives the row's kind); or a named drop (no_kind_phrase). A row's quote is the line itself, or, for a line
+// longer than the quote limit, its longest opening run of whole sentences within the limit (so the quote is always the page's own words). A block
+// longer than max_lines is cut and the cut is named over_row_limit, which holds the read for a person. Each row is a proposal for Layer 4.
+export const AER_SECTION_READER = "aer-section-v1";
+const sectionKey = (s: string) => low(s).replace(/\s+/g, " ").replace(/\s*:\s*$/, "").trim();
+function sectionQuote(line: string): string {
+  if (line.length <= SECTION_MAX_QUOTE) return line;
+  const head = line.slice(0, SECTION_MAX_QUOTE), cut = Math.max(head.lastIndexOf(". "), head.lastIndexOf("; "));
+  return cut >= 20 ? head.slice(0, cut + 1) : head;  // fixed: a sentence of at least 20 characters, else the first 300 characters
+}
+export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTableMapRead {
+  const out: AerTableMapRead = { reader: AER_TABLE_MAP_READER, answer: { rows: [] }, text: "", dropped: [], table: null, reason: null, stats: {} };
+  const problem = m && m.shape === "heading_section" ? aerTableMappingProblem(m) : "shape is not heading_section";
+  if (problem) { out.reason = `mapping refused: ${problem}`; return out }
+  const sc = m.section!, max = sc.max_lines ?? SECTION_MAX_LINES, aud = m.audience || "all";
+  const starts = new Set(sc.start.map(sectionKey)), prefixes = (sc.start_prefix || []).map(sectionKey), stops = sc.stop.map(sectionKey);
+  const ors = new Set((sc.connectors?.or || []).map(sectionKey)), ands = new Set((sc.connectors?.and || []).map(sectionKey));
+  const lines = String(text || "").split(/\n+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const seen = new Set<string>(), used: string[] = [];
+  let open = false, n = 0, pathway: string | null = null, joiner: "or" | "and" | null = null, blocks = 0;
+  for (const line of lines) {
+    const k = sectionKey(line);
+    const prefix = prefixes.find((p) => k.startsWith(p));
+    if (starts.has(k) || prefix) {
+      if (!open) { open = true; n = 0; blocks++; joiner = null; pathway = null }
+      if (prefix) { pathway = line.replace(/\s*:\s*$/, "").slice(0, 200); used.push(line) }
+      continue;
+    }
+    if (!open) continue;
+    if (stops.some((w) => k === w || k.startsWith(w))) { open = false; pathway = null; joiner = null; continue }
+    if (++n > max) { open = false; out.dropped.push({ reason: "over_row_limit", country: "", quote: sectionQuote(line) }); continue }
+    if (ors.has(k)) { joiner = "or"; used.push(line); continue }
+    if (ands.has(k)) { joiner = "and"; used.push(line); continue }
+    if (skipText(m, line)) { out.dropped.push({ reason: "skip_text_contains", country: "", quote: sectionQuote(line) }); continue }
+    const hit = sc.kinds.find((x) => x.contains.some((w) => low(line).includes(low(w).trim())));
+    if (!hit) { out.dropped.push({ reason: "no_kind_phrase", country: "", quote: sectionQuote(line) }); continue }
+    const quote = sectionQuote(line);
+    if (seen.has(quote)) continue;
+    seen.add(quote); used.push(line);
+    out.answer.rows.push({ kind: hit.kind, audience: aud, description: quote, min_entry_score: null, min_entry_score_basis: null, benchmark_band: null,
+      min_grade: null, confidence: 1, quote, pathway, joined_by: joiner, reader: AER_SECTION_READER });
+    joiner = null;
+  }
+  out.text = used.join("\n");
+  out.stats = { blocks, rows: out.answer.rows.length, dropped: out.dropped.length, lines: lines.length };
+  if (!blocks) out.reason = "no mapped heading on the page";
+  else if (!out.answer.rows.length) out.reason = "no line under the mapped headings holds a kind phrase";
+  return out;
 }
