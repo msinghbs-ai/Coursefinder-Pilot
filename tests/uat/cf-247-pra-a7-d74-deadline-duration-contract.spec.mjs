@@ -14,7 +14,7 @@ test('writer domains: deadline and duration are D74 executors; delivery and camp
   expect(migration).toContain("array['security.d74_deadline_batch_v1(uuid,uuid,integer,integer)']")
   expect(migration).toContain("array['security.d74_duration_batch_v1(uuid,uuid,integer,integer)']")
   expect(migration).toContain("array['security.enrich_apply_v1(bigint)', 'security.struct_det_promote_v1()']")
-  expect(migration).toContain("'svc_layer1_apply_location_records(text,uuid,uuid,text,jsonb)'")
+  expect(migration).toContain("'public.svc_layer1_apply_location_records(text,uuid,uuid,text,jsonb)'")
 })
 
 test('closing date proofs: the D74 proof rules, the reporting-year intake that starts first after it, never a filled row changed', () => {
