@@ -15,12 +15,15 @@ import Freshness from './Freshness.jsx'
 import Workflow from './Workflow.jsx'
 import { Home, Roadblocks, UniversityFunnel, Playbooks, Exceptions, Onboarding, Learning, Digest } from './Autonomy.jsx'
 import { Layer4Causes } from './Layer4.jsx'
+import Rules from './Rules.jsx'
+import Configuration from './Configuration.jsx'
 
 const BUILT = {
   home: Home, roadblocks: Roadblocks, 'university-funnel': UniversityFunnel, playbooks: Playbooks, exceptions: Exceptions,
   onboarding: Onboarding, learning: Learning, digest: Digest,
   layer4: Layer4Causes, mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users,
   'sign-in': SignInEmail, branches: Branches, requests: Requests, maintenance: Freshness, workflow: Workflow,
+  configuration: Configuration, rules: Rules,  // v7.2 PR-D D5
 }
 
 export default function Shell({ session, access, loading, error, route, onSignOut }) {

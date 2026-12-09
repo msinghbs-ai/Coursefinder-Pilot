@@ -12,7 +12,8 @@ const VIEWER = 1   // fixed: role rule; the Admin itself opens from Curator, so 
 
 const S = (section, id, label, path, minRank, state, reads, contract, from, summary) => ({ section, id, label, title: label, path, minRank, state, reads, contract, from, summary })
 
-export const SECTIONS = ['', 'Catalogue', 'Autonomy', 'Control plane', 'Quality', 'Consumers & AI', 'Portal', 'Access', 'Governance', 'Help']
+// v7.2 PR-D D5 (Platform Admin 9 Dec 2026 17:45): 'Configuration' is the one home for configuration (Rule 0 item 2), beside the Control plane.
+export const SECTIONS = ['', 'Catalogue', 'Autonomy', 'Configuration', 'Control plane', 'Quality', 'Consumers & AI', 'Portal', 'Access', 'Governance', 'Help']
 
 export const SCREENS = [
   S('', 'home', 'Home', '/', CURATOR, 'built', ['admin_brain_overview_v1', 'admin_brain_streams_v1', 'admin_served_and_cost_v1'], null, 'Dashboard', 'What the engine handles and what needs a person, what was admitted but is not served, and the cost per admitted row.'),
@@ -34,15 +35,17 @@ export const SCREENS = [
   S('Autonomy', 'learning', 'Learning', '/learning', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_learning_v1'], null, '— (new, D70)', 'Repeated fixes and weekly suggestions to improve playbooks.'),
   S('Autonomy', 'digest', 'Digest', '/digest', PLATFORM_ADMIN_RANK, 'built', ['admin_brain_digest_v1', 'admin_brain_overview_v1'], null, '— (new, D70)', 'What the engine opened, solved and spent each hour.'),
 
-  S('Control plane', 'mappings', 'Universities & mappings', '/mappings', PIM_ADMIN_RANK, 'built', ['admin_mapping_overview_v1', 'admin_mapping_modules_v1', 'admin_mapping_config_v1'], 'C2', 'Layer 2/3 Build & enrich (part)', 'Per university and field: draft, qualified and active mapping versions, with evidence. Edit each section of the mapping (calendar, fee bands, patterns, page view) as a new draft. Activate and Roll back for the Platform Admin.'),
-  S('Control plane', 'jobs', 'Jobs, burst & spend', '/jobs', PIM_ADMIN_RANK, 'built', ['admin_jobs_overview_v1'], 'C3', 'Scheduled jobs, Platform health (part)', 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use; on-demand runs and their results.'),
-  S('Control plane', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'built', ['admin_layer4_causes_v1'], null, 'Layer 4 Review', 'Every waiting item grouped by cause, with age alerts, the evidence of the oldest items and a batch decision for each cause.'),
+  S('Configuration', 'configuration', 'Configuration', '/configuration', CURATOR, 'built', [], null, '— (new, PR-D D5)', 'One home for configuration: every university, course and field setting is a row changed here, never code. Each screen below, with whether it is live.'),
+  S('Configuration', 'mappings', 'Universities & mappings', '/mappings', PIM_ADMIN_RANK, 'built', ['admin_mapping_overview_v1', 'admin_mapping_modules_v1', 'admin_mapping_config_v1'], 'C2', 'Layer 2/3 Build & enrich (part)', 'Per university and field: draft, qualified and active mapping versions, with evidence. Edit each section of the mapping (calendar, fee bands, patterns, page view) as a new draft. Activate and Roll back for the Platform Admin.'),
+  S('Configuration', 'rules', 'Rules', '/rules', CURATOR, 'built', ['admin_reader_rules_v1'], null, 'Settings › Toolsets & limits › Reader rules', 'Reader rules: the words, patterns, years and periods each reader accepts, for every university and for one. The Platform Admin changes a rule with a reason; it applies at the next read.'),
+  S('Configuration', 'sources', 'Sources & editions', '/sources', CURATOR, 'contract', ['admin_sources_v1'], 'C7', 'Layer 1 Register', 'Every source the pipeline reads, and its yearly editions.'),
+  S('Configuration', 'routes', 'Routes & builds', '/routes', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Reader routes, their builds, golden sets and the build each job is pinned to.'),
+  S('Configuration', 'jobs', 'Jobs, burst & spend', '/jobs', PIM_ADMIN_RANK, 'built', ['admin_jobs_overview_v1'], 'C3', 'Scheduled jobs, Platform health (part)', 'Container jobs per chat (labels), progress, pauses and cost; Firecrawl use; on-demand runs and their results.'),
+  S('Configuration', 'workflow', 'Workflow & automations', '/workflow', CURATOR, 'built', ['admin_workflow_automations_v1'], null, 'Scheduled jobs (Automations)', 'The university workflow steps and where each runs, each university\'s last on-demand run and result, and the old Supabase jobs being retired (D82).'),
+  S('Configuration', 'layer4', 'Layer 4 inbox', '/layer4', CURATOR, 'built', ['admin_layer4_causes_v1'], null, 'Layer 4 Review', 'Every waiting item grouped by cause, with age alerts, the evidence of the oldest items and a batch decision for each cause.'),
+
   S('Control plane', 'requests', 'Requests inbox', '/requests', PLATFORM_ADMIN_RANK, 'built', ['admin_inbox_v1'], 'C15', '— (new, Platform Admin 4 Dec 13:12)', 'Data gaps reported by Portal and Admin users. Resolve each by an edit or an on-demand job; the reporter is told.'),
-  S('Control plane', 'sources', 'Sources & editions', '/sources', CURATOR, 'contract', ['admin_sources_v1'], 'C7', 'Layer 1 Register', 'Every source the pipeline reads, and its yearly editions.'),
-  S('Control plane', 'routes', 'Routes & builds', '/routes', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Reader routes, their builds, golden sets and the build each job is pinned to.'),
-  S('Control plane', 'rules', 'Rules', '/rules', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Triage and admission rules, their versions and what each one closed.'),
   S('Control plane', 'maintenance', 'Maintenance & freshness', '/freshness', CURATOR, 'built', ['admin_currency_summary_v1'], 'C16', 'Coverage & completeness', 'Whether each university\'s course links, international fees and intakes are current: open notes by code, the trend since yesterday and the engine step each note has queued. Run now on a university\'s notes previews and starts an on-demand run.'),
-  S('Control plane', 'workflow', 'Workflow & automations', '/workflow', CURATOR, 'built', ['admin_workflow_automations_v1'], null, 'Scheduled jobs (Automations)', 'The university workflow steps and where each runs, each university\'s last on-demand run and result, and the old Supabase jobs being retired (D82).'),
   S('Control plane', 'countries', 'Countries', '/countries', PIM_ADMIN_RANK, 'planned', [], null, '—', 'Country packs: identity, fee basis, calendar, sources, owners and budget.'),
 
   S('Quality', 'evidence', 'Evidence', '/evidence', CURATOR, 'contract', ['admin_evidence_v1'], 'C7', 'Evidence', 'Saved source pages and files, and what they changed.'),
