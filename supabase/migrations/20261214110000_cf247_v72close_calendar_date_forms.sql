@@ -14,6 +14,10 @@
 --     {year} the edition, proves the year (year_basis "year_heading", the line kept as year_quote). Tried after the quote and a markdown heading, before
 --     the page title. No rule row: no line is read this way.
 --   - security.reader_rule_check_v1 refuses a year heading pattern that does not name {year}.
+-- COORD addition (v), same path (10 Dec 2026): the reader rule intakes.year_sources may name mapping_year_context (one of the university mapping's own
+--   year_context entries, with {year} the target year, matches the stored page), as fees.year_sources already may: the key accepts it and
+--   security.d74_intake_proofs_v1 passes its reader job to security.d74_year_source_v2 (which needs the job for it). The global value is unchanged.
+-- Replaces: security.d74_intake_proofs_v1 (pg_get_functiondef md5 203e6f7cfe893e0898a6d0c994c8d016): one exact edit.
 -- Replaces: security.calendar_decision_record_v1 (pg_get_functiondef md5 4aef317e3557822fcdc9f3fb57429c7a): four exact edits (its date pattern line, the
 --   reading of the picked date, the year sources, two declarations); security.reader_rule_check_v1 (c56a98b2149dd89dcd79f2933176b5c0): one exact edit.
 -- Retires: nothing.
@@ -24,6 +28,9 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
 do $pre$ begin
   if md5(pg_get_functiondef('security.calendar_decision_record_v1(uuid,integer,text,jsonb,text,text)'::regprocedure)) <> '4aef317e3557822fcdc9f3fb57429c7a' then
     raise exception 'v7.2 close item 1 pre-check: security.calendar_decision_record_v1 is not the expected live body';
+  end if;
+  if md5(pg_get_functiondef('security.d74_intake_proofs_v1(uuid,uuid,integer)'::regprocedure)) <> '203e6f7cfe893e0898a6d0c994c8d016' then
+    raise exception 'v7.2 close item 1 pre-check: security.d74_intake_proofs_v1 is not the expected live body';
   end if;
   if md5(pg_get_functiondef('security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure)) <> 'c56a98b2149dd89dcd79f2933176b5c0' then
     raise exception 'v7.2 close item 1 pre-check: security.reader_rule_check_v1 is not the expected live body';
@@ -184,6 +191,26 @@ $n$)
      or position('v_pick := regexp_match' in pg_get_functiondef(v_sig::regprocedure)) > 0 then
     raise exception 'v7.2 close item 1: edits not applied to %', v_sig;
   end if;
+end $edit$;
+
+-- COORD addition (v): intakes.year_sources may name mapping_year_context (the key's choices; no rule value changes)
+update pipeline.reader_rule_keys
+   set allowed = allowed || '["mapping_year_context"]'::jsonb,
+       used_by = 'security.d74_intake_proofs_v1, security.d74_year_source_v2, security.d74_mapping_year_context_v1',
+       help = help || ' mapping_year_context (v7.2 close): one of the university mapping''s own year_context entries, with {year} set to the target year, matches the stored page.'
+ where field = 'intakes' and rule_key = 'year_sources' and not (allowed ? 'mapping_year_context');
+do $edit$
+declare
+  v_sig constant text := 'security.d74_intake_proofs_v1(uuid,uuid,integer)';
+  v_def text := pg_get_functiondef(v_sig::regprocedure);
+  v_old constant text := $o$security.d74_year_source_v1(p_provider,p_year,cfg.year_sources-'quote',r.fact->>'quote',r.source_url,r.printed)$o$;
+  v_new constant text := $n$security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources-'quote',r.fact->>'quote',r.source_url,r.printed)$n$;
+begin
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception 'v7.2 close (COORD addition v): the edit point of % is not found exactly once', v_sig;
+  end if;
+  execute replace(v_def, v_old, v_new);
+  if position(v_new in pg_get_functiondef(v_sig::regprocedure)) = 0 then raise exception 'v7.2 close (COORD addition v): edit not applied to %', v_sig; end if;
 end $edit$;
 
 -- the rule check: a year heading pattern names {year}

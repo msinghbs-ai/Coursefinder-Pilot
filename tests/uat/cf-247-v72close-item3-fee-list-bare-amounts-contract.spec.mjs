@@ -1,4 +1,4 @@
-// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 3: a registered fee list whose amount column header names the currency (fee_schedule_registrations.amount_header_quote with bare_amounts) reads bare amounts only when the reader found that header printed on the same stored document and it names the currency by the reader rule fees.schedule_currency_header_patterns (no foreign code); every other D-4 proof stays; and (COORD addition) public.svc_fee_schedule_apply, which it calls, no longer fails 42702 at its registration read.
+// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 3: a registered fee list whose amount column header names the currency (fee_schedule_registrations.amount_header_quote with bare_amounts) reads bare amounts only when the reader found that header printed on the same stored document and it names the currency by the reader rule fees.schedule_currency_header_patterns (no foreign code); every other D-4 proof stays; and (COORD addition) public.svc_fee_schedule_apply, which it calls, no longer fails 42702 at its registration read; (COORD addition iii) the fees qualifier row rule proves a per-period fee by fees.period_patterns as D74 does, and the source agreement compares an annual admitted fee with a per-period list fee through periods_per_year (fees stay as printed).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -39,4 +39,11 @@ test('the reader proves the header from the stored document itself (one line, or
   expect(ETL).toContain('const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;')
   expect(ETL).toContain('p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) })),')
   expect(ETL).toContain('const VERSION = "fee-schedule-etl-v0.9.17";')
+})
+
+test('COORD addition (iii): the qualifier proves a per-period fee as D74 does; the agreement compares annual and per-period fees through periods_per_year', () => {
+  expect(M).toContain("or (security.fee_basis_family_v1(f.per_raw) is distinct from 'annual' and not coalesce(security.d74_fee_period_proved_v1(p_provider, f.per_raw, f.q, null), false))")
+  expect(M).toContain("and coalesce(reg.periods_per_year,0)>0 and abs(f.amount-b.amount*reg.periods_per_year)<=1)),false)) agreed")
+  expect(M).toContain("'6d5b4803d79928765d3ecae8e9a212ad'")
+  expect(M).toContain("'481db74d9338ece5cc60d7202f63bb5b'")
 })

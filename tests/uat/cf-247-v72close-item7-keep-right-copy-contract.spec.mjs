@@ -1,4 +1,4 @@
-// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 7: where the engine picks "the newest copy" of a course page (course_page_refind_v1, course_page_link_matches_store_v1, gap_decide_v1), it picks the newest copy of the type the readers read (settings pages.course_copy_types and pages.course_copy_mimes) holding the declared international view, and a page and its declared view are one page.
+// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 7: where the engine picks "the newest copy" of a course page (course_page_refind_v1, course_page_link_matches_store_v1, gap_decide_v1), it picks the newest copy of the type the readers read (settings pages.course_copy_types and pages.course_copy_mimes) holding the declared international view, and a page and its declared view are one page; and (COORD addition ii) a proven binding (not a person's) is checked against the university's course_page_preference rule before it stands, moving only to the one page the rule chooses.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
@@ -23,4 +23,13 @@ test('the picks use it: the re-find (one per page), the link check and the gap d
     expect(M).toContain(`if md5(pg_get_functiondef('${sig}'::regprocedure)) <> '${md}' then`)
   }
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
+})
+
+test('COORD addition (ii): a proven binding is checked against the preference rule; it moves only to the page the rule chooses, else it stands', () => {
+  expect(M).toContain("  v_proven boolean := false;  -- v7.2 close (COORD addition ii)")
+  expect(M).toContain("  if v_proven and (coalesce(g.identity_basis, '') = 'manual' or coalesce(g.basis, '') = 'manual'")
+  expect(M).toContain("or jsonb_array_length(security.reader_rule_v1(v_pid, 'all', 'course_page_preference', null)) = 0) then")
+  expect(M).toContain("  if v_proven and v_pref is null then")
+  expect(M).toContain("return case when v_proven then jsonb_build_object('course_id', p_course, 'outcome', 'already_proven'")
+  expect(M.indexOf('  if v_proven and v_pref is null then')).toBeLessThan(M.indexOf("  if v_best is not null and g.status = 'bound' and g.url is not null and security.d74_same_course_page_v1(v_pid, g.url, v_best->>'url')$n$"))
 })

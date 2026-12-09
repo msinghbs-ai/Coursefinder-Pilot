@@ -16,6 +16,10 @@
 --   - security.course_page_refind_v1: one candidate per page (not per address), the best ranked copy first, then the newest.
 --   - security.course_page_link_matches_store_v1: the newest copy of the reader's type (ranked first), not the newest of any type.
 --   - security.gap_decide_v1 (in 20261214110500, with its other edits): the stored copy it reads or queues is ranked the same way.
+-- COORD addition (ii), same path, inside the approved scope (10 Dec 2026): the page re-find returned already_proven before it read the university's own
+--   reader rule all.course_page_preference, so a preferred page that also proves the course never replaced a proven binding. A proven binding (not a
+--   person's) of a university with a preference value is now checked against it: when the rule chooses one page that proves the course, the binding
+--   moves to it (the re-find's own log and receipt); when it chooses none, or no page is proven, the binding stands (already_proven, as before).
 -- Replaces: security.course_page_refind_v1 (pg_get_functiondef md5 2125f50c2aa1ccdc561eb0349be4f87c), security.course_page_link_matches_store_v1
 --   (635c8b132aac80feb9017822dde7d3b5): exact edits, each found once.
 -- Retires: nothing.
@@ -127,6 +131,38 @@ begin
      $n$    -- v7.2 close item 7: one per page (a page and its declared international view are one), the best ranked copy, then the newest
     from (select distinct on (c->>'page_key') c from jsonb_array_elements(v_cands) c where c->>'proof' = v_cands->0->>'proof'
            order by c->>'page_key', (c->>'copy_rank')::int, c->>'captured_at' desc) z;$n$),
+    -- COORD addition (ii): a proven binding is checked against the university's preference rule before it stands
+    ('security.course_page_refind_v1(uuid,text,boolean,text)',
+     $o$  v_hosts text[]; v_dom jsonb; v_code_pats text[];  -- gold1-fix item 6: read once per call
+$o$,
+     $n$  v_hosts text[]; v_dom jsonb; v_code_pats text[];  -- gold1-fix item 6: read once per call
+  v_proven boolean := false;  -- v7.2 close (COORD addition ii): the binding is proven (as the early exit reads it)
+$n$),
+    ('security.course_page_refind_v1(uuid,text,boolean,text)',
+     $o$  if g.status = 'bound' and (coalesce(g.identity_basis, '') in ('cricos_code', 'adapter_code', 'nzqa_code', 'manual') or coalesce(g.basis, '') = 'manual')
+     -- gold1-fix item 6: a proven binding exits early only when the active official link is the page the readers store (a person's binding stands)
+     and (coalesce(g.identity_basis, '') = 'manual' or coalesce(g.basis, '') = 'manual' or security.course_page_link_matches_store_v1(v_pid, p_course)) then
+$o$,
+     $n$  v_proven := coalesce(g.status = 'bound' and (coalesce(g.identity_basis, '') in ('cricos_code', 'adapter_code', 'nzqa_code', 'manual') or coalesce(g.basis, '') = 'manual')
+     -- gold1-fix item 6: a proven binding exits early only when the active official link is the page the readers store (a person's binding stands)
+     and (coalesce(g.identity_basis, '') = 'manual' or coalesce(g.basis, '') = 'manual' or security.course_page_link_matches_store_v1(v_pid, p_course)), false);
+  -- v7.2 close (COORD addition ii): ... and, unless a person bound it, only when the university has no course_page_preference value to check it against
+  if v_proven and (coalesce(g.identity_basis, '') = 'manual' or coalesce(g.basis, '') = 'manual'
+                   or jsonb_typeof(security.reader_rule_v1(v_pid, 'all', 'course_page_preference', null)) is distinct from 'array'
+                   or jsonb_array_length(security.reader_rule_v1(v_pid, 'all', 'course_page_preference', null)) = 0) then
+$n$),
+    ('security.course_page_refind_v1(uuid,text,boolean,text)',
+     $o$    return jsonb_build_object('course_id', p_course, 'outcome', 'no_proven_page', 'old_url', g.url); end if;$o$,
+     $n$    return case when v_proven then jsonb_build_object('course_id', p_course, 'outcome', 'already_proven', 'url', g.url, 'identity_basis', g.identity_basis, 'basis', g.basis)
+                else jsonb_build_object('course_id', p_course, 'outcome', 'no_proven_page', 'old_url', g.url) end; end if;  -- v7.2 close (COORD addition ii)$n$),
+    ('security.course_page_refind_v1(uuid,text,boolean,text)',
+     $o$  if v_best is not null and g.status = 'bound' and g.url is not null and security.d74_same_course_page_v1(v_pid, g.url, v_best->>'url')$o$,
+     $n$  -- v7.2 close (COORD addition ii): a proven binding moves only to the one page the university's preference rule chooses; otherwise it stands
+  if v_proven and v_pref is null then
+    return jsonb_build_object('course_id', p_course, 'outcome', 'already_proven', 'url', g.url, 'identity_basis', g.identity_basis, 'basis', g.basis,
+                              'preference', 'no single preferred page');
+  end if;
+  if v_best is not null and g.status = 'bound' and g.url is not null and security.d74_same_course_page_v1(v_pid, g.url, v_best->>'url')$n$),
     ('security.course_page_link_matches_store_v1(uuid,uuid)',
      $o$     order by e.captured_at desc nulls last, e.id limit 1)$o$,
      $n$     -- v7.2 close item 7: the newest copy of the type the readers read, holding the international view, first

@@ -1,4 +1,4 @@
-// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 1: the calendar recorder (security.calendar_decision_record_v1) reads the printed date forms a university's reader rule intakes.calendar_date_forms names (today's three forms when none is set) and proves the year from a whole heading line by intakes.calendar_year_heading_patterns; RULE 0.5 and 0.7: no university, address, year or phrase in the migration.
+// Guards: CF-247 RULE 0.1 approval "v7.2 close: reader gaps and self-recovery" (Platform Admin, by name, in writing, 10 Dec 2026 07:52 AEDT), item 1: the calendar recorder (security.calendar_decision_record_v1) reads the printed date forms a university's reader rule intakes.calendar_date_forms names (today's three forms when none is set) and proves the year from a whole heading line by intakes.calendar_year_heading_patterns; and (COORD addition v) intakes.year_sources may name mapping_year_context, read with the reader job (security.d74_year_source_v2); RULE 0.5 and 0.7: no university, address, year or phrase in the migration.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
@@ -42,4 +42,11 @@ test('RULE 0.5 and 0.7: no university, address, year or phrase is written; no ru
   expect(code).not.toMatch(/la trobe|latrobe|academic year/i)
   expect(code).not.toMatch(/insert into pipeline\.reader_rules\b|reader_rule_set_v\d\(/)
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
+})
+
+test('COORD addition (v): intakes.year_sources accepts mapping_year_context and the intake proof passes its reader job', () => {
+  expect(M).toContain("   set allowed = allowed || '[\"mapping_year_context\"]'::jsonb,")
+  expect(M).toContain("where field = 'intakes' and rule_key = 'year_sources' and not (allowed ? 'mapping_year_context');")
+  expect(M).toContain("security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources-'quote',r.fact->>'quote',r.source_url,r.printed)")
+  expect(M).toContain("'203e6f7cfe893e0898a6d0c994c8d016'")
 })

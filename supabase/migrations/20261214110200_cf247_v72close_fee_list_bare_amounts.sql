@@ -16,6 +16,12 @@
 -- COORD addition (same writer path, inside the approved scope, 10 Dec 2026): public.svc_fee_schedule_apply, which the verified apply calls, failed with
 --   42702 "column reference r.* is ambiguous": its loop variable `r record` and the table alias `r` of its registration read clash, so no verified fee-list
 --   write ever succeeded (seen live on a 2027 on-campus list: source qualified, 5 new fees refused). The registration read's alias is renamed; nothing else.
+-- COORD addition (iii), same path (10 Dec 2026): the fees qualifier row rule (security.mapping_sample_row_rule_v2) required fees.basis_patterns even for a
+--   per-period fee; it now proves a period outside the annual family as D74 does (security.d74_fee_period_proved_v1, reader rule fees.period_patterns).
+--   And the fee list's source agreement (security.fee_schedule_source_register_v1) compares an annual admitted fee with a per-period list fee through the
+--   registration's periods_per_year (within 1, as its other comparisons), for the agreement check only: fees stay as printed.
+-- Replaces: security.mapping_sample_row_rule_v2 (pg_get_functiondef md5 6d5b4803d79928765d3ecae8e9a212ad), security.fee_schedule_source_register_v1
+--   (481db74d9338ece5cc60d7202f63bb5b): one exact edit each.
 -- Replaces: public.svc_fee_schedule_apply_verified_v1 (pg_get_functiondef md5 627c0b6028016934d387db40680877f1), public.svc_fee_schedule_registrations_v2
 --   (d56fa23f9d9f0c4809383b05ee1ffbb0), public.svc_fee_schedule_apply (8f8efc0ebc943498ec054629f69cd49f): exact edits, each found once.
 -- Retires: nothing.
@@ -29,6 +35,12 @@ do $pre$ begin
   end if;
   if md5(pg_get_functiondef('public.svc_fee_schedule_registrations_v2(boolean)'::regprocedure)) <> 'd56fa23f9d9f0c4809383b05ee1ffbb0' then
     raise exception 'v7.2 close item 3 pre-check: public.svc_fee_schedule_registrations_v2 is not the expected live body';
+  end if;
+  if md5(pg_get_functiondef('security.mapping_sample_row_rule_v2(uuid,uuid,integer,jsonb,jsonb,jsonb)'::regprocedure)) <> '6d5b4803d79928765d3ecae8e9a212ad' then
+    raise exception 'v7.2 close item 3 pre-check: security.mapping_sample_row_rule_v2 is not the expected live body';
+  end if;
+  if md5(pg_get_functiondef('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)'::regprocedure)) <> '481db74d9338ece5cc60d7202f63bb5b' then
+    raise exception 'v7.2 close item 3 pre-check: security.fee_schedule_source_register_v1 is not the expected live body';
   end if;
   if md5(pg_get_functiondef('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)'::regprocedure)) <> '8f8efc0ebc943498ec054629f69cd49f' then
     raise exception 'v7.2 close item 3 pre-check: public.svc_fee_schedule_apply is not the expected live body';
@@ -133,6 +145,23 @@ $n$),
     ('public.svc_fee_schedule_registrations_v2(boolean)',
      $o$'bareAmounts', case when r.bare_amounts then true end,$o$,
      $n$'bareAmounts', case when r.bare_amounts then true end, 'amountHeader', r.amount_header_quote,$n$),
+    -- COORD addition (iii): a per-period fee in the qualifier's sample is proved by fees.period_patterns, as D74 proves it
+    ('security.mapping_sample_row_rule_v2(uuid,uuid,integer,jsonb,jsonb,jsonb)',
+     $o$        when not (f.per_raw = any (v_periods)) or not coalesce(f.q ~* v_basis_rx, false)
+$o$,
+     $n$        when not (f.per_raw = any (v_periods))
+          or (security.fee_basis_family_v1(f.per_raw) is not distinct from 'annual' and not coalesce(f.q ~* v_basis_rx, false))
+          -- v7.2 close (COORD addition iii): a period outside the annual family is proved by its own wording (fees.period_patterns), as D74 does
+          or (security.fee_basis_family_v1(f.per_raw) is distinct from 'annual' and not coalesce(security.d74_fee_period_proved_v1(p_provider, f.per_raw, f.q, null), false))
+$n$),
+    -- COORD addition (iii): the source agreement compares an annual admitted fee with a per-period list fee through periods_per_year
+    ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)',
+     $o$       (f.amount=b.amount or abs(f.amount-b.amount*y.years)<=1))),false)) agreed$o$,
+     $n$       (f.amount=b.amount or abs(f.amount-b.amount*y.years)<=1))
+    -- v7.2 close (COORD addition iii): an annual admitted fee and a per-period list fee agree through the registration's periods_per_year (the check only;
+    -- fees stay as printed)
+    or (security.fee_basis_family_v1(f.basis)='annual' and security.fee_basis_family_v1(reg.fee_period) is distinct from 'annual'
+        and coalesce(reg.periods_per_year,0)>0 and abs(f.amount-b.amount*reg.periods_per_year)<=1)),false)) agreed$n$),
     -- COORD addition: the registration read's alias no longer shadows the loop variable r (42702)
     ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)',
      $o$  select r.* into v_reg from pipeline.fee_schedule_registrations r where r.schedule_key=p_schedule and r.fee_year=p_fee_year
