@@ -9,13 +9,15 @@ const { markdownRows } = await import(pathToFileURL('supabase/functions/fee-sche
 
 // the ETL's own parser and amount pattern, taken from the source so the test reads what ships
 function parser() {
-  const fee = E.match(/^const FEE_CELL = (\/.*\/i);$/m)
+  // PR-B B1: the amount cell form is the reader rule fees.schedule_amount_cell_patterns; this is today's value (COORD sets it as the global row)
+  const fee = ['', '/^(?:A|AU|AUD)?\\s?\\$\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})(?:\\.00)?(?:\\s*\\/\\s*(?:year|yr|annum))?$/i']
   const code = E.match(/^const CODE_CELL = (\/.*\/);$/m)
-  const m = E.match(/function parseRows\(rows: string\[\]\) \{[\s\S]*?\n\}\n/)
+  const m = E.match(/function parseRows\(rows: string\[\], rules: ReadRules\) \{[\s\S]*?\n\}\n/)
   expect(fee && code && m).toBeTruthy()
-  const body = m[0].replace(/^function parseRows\(rows: string\[\]\) \{/, '').replace(/\n\}\n$/, '')
+  const body = m[0].replace(/^function parseRows\(rows: string\[\], rules: ReadRules\) \{/, '').replace(/\n\}\n$/, '')
     .replace(/const out: [^=]+= \[\];/, 'const out = [];').replace(/const rejected: string\[\] = \[\];/, 'const rejected = [];').replace(/\(c: string\)/g, '(c)')
-  return new Function('rows', `const CODE_CELL = ${code[1]}; const FEE_CELL = ${fee[1]};` + body)
+  const rules = `{ cells: [${fee[1]}], range: [12000, 150000], exclude: [/english for academic|general english|elicos|english language/i] }`
+  return new Function('rows', `const CODE_CELL = ${code[1]}; const rules = ${rules};` + body)
 }
 
 test('Deakin guide rows: "AUD $46,800" is the amount; the trailing IELTS column is not', () => {

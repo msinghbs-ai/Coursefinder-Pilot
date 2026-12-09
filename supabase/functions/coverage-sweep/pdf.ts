@@ -208,8 +208,14 @@ function gridRows(pg: PdfPage, g: Grid, items: PdfItem[], H: number): Row[] {
   return rows;
 }
 
-export function pdfTables(pages: PdfPage[]): PdfResult {
-  const out: string[] = []; const tables: PdfTable[] = [], forms: string[] = [];
+// v7.2 PR-A A3 (Platform Admin, approved by name 9 Dec 2026 17:45): opts.columns, the column names by position a university's pdf_rows mapping gives
+// (header_columns; empty by default, when nothing changes). With it, a ruled table whose first row prints those names (spacing set aside) has them as
+// its header; a table of that width whose first row is not a header is read with them, every row a data row; and any other table whose first row is
+// not a header is left out whole and named in the reason, instead of holding the whole document. Rows are proven exactly as before.
+export type PdfTableOptions = { columns?: string[] };
+export function pdfTables(pages: PdfPage[], opts: PdfTableOptions = {}): PdfResult {
+  const out: string[] = []; const tables: PdfTable[] = [], forms: string[] = [], leftOut: string[] = [];
+  const cols = Array.isArray(opts.columns) ? opts.columns.map((c) => clean(String(c))).filter(Boolean) : [];
   const res = (status: PdfResult["status"], reason: string, text = "", tables: PdfTable[] = []): PdfResult => ({ status, reason, text, tables, method: PDF_METHOD, forms: status === "ok" ? forms : [] });
   let header: string[] = [], section = "";
   try {
@@ -249,8 +255,16 @@ export function pdfTables(pages: PdfPage[]): PdfResult {
         let first = 0;
         const top = rows[0] || [];
         const repeat = header.length === top.length && flat(top.join(" ")) === flat(header.join(" "));
-        if (!header.length || (header.length !== top.length && !repeat)) {
-          if (top.filter(Boolean).length < 2) throw Error(`page ${pg.p}: a table whose first row is not a header (${top.filter(Boolean).length} cell)`);
+        const mapped = cols.length > 0 && top.length === cols.length && flat(top.join(" ")) === flat(cols.join(" "));  // PR-A A3: the mapped header, as printed
+        if (cols.length && top.length === cols.length && !repeat) {
+          // PR-A A3: a table of the mapped width: its printed header row (if it prints the mapped names) is read as the header; otherwise every row is data
+          if (flat(header.join(" ")) !== flat(cols.join(" "))) { header = cols; section = ""; lines.push("| " + header.join(" | ") + " |", "| " + header.map(() => "---").join(" | ") + " |") }
+          first = mapped ? 1 : 0;
+        } else if (!header.length || (header.length !== top.length && !repeat)) {
+          if (top.filter(Boolean).length < 2) {
+            if (!cols.length) throw Error(`page ${pg.p}: a table whose first row is not a header (${top.filter(Boolean).length} cell)`);
+            leftOut.push(`page ${pg.p}: a table of ${top.length} columns whose first row is not a header was left out`); continue;  // PR-A A3: named, never partly read
+          }
           header = top; first = 1; section = "";
           lines.push("| " + header.map((h, i) => h || `Column ${i + 1}`).join(" | ") + " |", "| " + header.map(() => "---").join(" | ") + " |");
         } else if (repeat) first = 1;
@@ -280,8 +294,8 @@ export function pdfTables(pages: PdfPage[]): PdfResult {
       for (const p of parts.sort((a, b) => b.y - a.y)) out.push(...p.text);
     }
   } catch (e) { return res("unparsed", (e instanceof Error ? e.message : String(e)).slice(0, 300)) }
-  if (!tables.length) return res("no_table", "no ruled table", out.join("\n"));
-  return res("ok", "", out.join("\n"), tables);
+  if (!tables.length) return res("no_table", ["no ruled table", ...leftOut].join("; ").slice(0, 300), out.join("\n"));
+  return res("ok", leftOut.join("; ").slice(0, 300), out.join("\n"), tables);
 }
 
 // for the fixture tests: the tables a page's rules describe
