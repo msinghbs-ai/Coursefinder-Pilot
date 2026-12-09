@@ -392,16 +392,16 @@ revoke all on function security.d74_extra_fields_tick_v1() from public, anon, au
 insert into pipeline.d74_writer_domains(field, owning_route, scope, executors, introduced_in) values
   ('deadline', 'D74 application closing dates',
    'Official international course evidence: the printed closing date of the first reporting-year intake that starts after it (catalogue.course_intakes.application_deadline)',
-   array['security.d74_deadline_batch_v1(uuid,uuid,integer,integer)'], 'PR-A A7'),
+   array['security.d74_deadline_batch_v1(uuid,uuid,integer,integer)']::regprocedure[], 'PR-A A7'),
   ('duration', 'D74 course duration',
    'Official course evidence: one duration read by the university''s own duration patterns and unit words (catalogue.courses duration_value, duration_unit)',
-   array['security.d74_duration_batch_v1(uuid,uuid,integer,integer)'], 'PR-A A7'),
+   array['security.d74_duration_batch_v1(uuid,uuid,integer,integer)']::regprocedure[], 'PR-A A7'),
   ('delivery', 'Existing delivery writers (confirmed, PR-A A7)',
    'Delivery mode from the governed enrichment apply and the deterministic structure promotion; D74 adds no writer',
-   array['security.enrich_apply_v1(bigint)', 'security.struct_det_promote_v1()'], 'PR-A A7'),
+   array['security.enrich_apply_v1(bigint)', 'security.struct_det_promote_v1()']::regprocedure[], 'PR-A A7'),
   ('campus', 'Existing campus writers (confirmed, PR-A A7)',
    'Course campuses from the register locations, the sole-campus projection and the governed enrichment apply; D74 adds no writer',
-   array['svc_layer1_apply_location_records(text,uuid,uuid,text,jsonb)', 'security.course_campus_sole_projection_v1(boolean)', 'security.enrich_apply_v1(bigint)'], 'PR-A A7')
+   array['public.svc_layer1_apply_location_records(text,uuid,uuid,text,jsonb)', 'security.course_campus_sole_projection_v1(boolean)', 'security.enrich_apply_v1(bigint)']::regprocedure[], 'PR-A A7')
 on conflict (field) do nothing;
 
 insert into pipeline.rollup_targets(target_code,legacy_job,call_sql,call_md5,schedule,rollup_group,priority,enabled,mode,expected_ms,max_age,note)
