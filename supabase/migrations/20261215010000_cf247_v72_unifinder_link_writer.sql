@@ -86,79 +86,6 @@ values ('official_link', 'Official course links', 'draft', '["official_course_ur
         null, 'text_supported', 'page-text-v1')
 on conflict (module) do nothing;
 
--- 1. the page checks
-CREATE OR REPLACE FUNCTION security.d74_link_page_refusal_v1(p_provider uuid, p_url text, p_title text, p_text text, p_codes integer, p_year integer)
- RETURNS text
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare
-  v_url text := split_part(coalesce(p_url, ''), '#', 1);
-  v_path text := coalesce(substring(split_part(coalesce(p_url, ''), '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), '/');
-  v_query text := nullif(split_part(split_part(coalesce(p_url, ''), '#', 1), '?', 2), '');
-  v_head text := left(concat_ws(E'\n', p_title, p_text), security.pipeline_num_v1('d74.link_not_found_chars', 1500)::integer);
-  v_pref jsonb := security.reader_rule_v1(p_provider, 'all', 'course_page_preference', '[]'::jsonb);
-  v_pref_hit boolean := false;
-  x text; y text;
-begin
-  if security.provider_page_host_v1(p_provider, v_url) <> 'own' then return 'LINK_NOT_OWN_HOST'; end if;
-  if security.d74_domestic_course_url_v2(p_provider, v_url) then return 'DOMESTIC_VIEW_SELECTED'; end if;
-  for x in select jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_not_found_patterns', null)) = 'array'
-                                                  then security.reader_rule_v1(p_provider, 'all', 'link_not_found_patterns', null) else '[]'::jsonb end) loop
-    begin
-      if btrim(x) <> '' and v_head ~* x then return 'LINK_NOT_FOUND_PAGE'; end if;
-    exception when invalid_regular_expression then null;  -- fixed: a pattern that does not compile matches nothing (the rule route checks patterns)
-    end;
-  end loop;
-  for x in select jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_refuse_url_patterns', null)) = 'array'
-                                                  then security.reader_rule_v1(p_provider, 'all', 'link_refuse_url_patterns', null) else '[]'::jsonb end) loop
-    begin
-      if btrim(x) <> '' and v_url ~* x then return 'LINK_SEARCH_PAGE'; end if;
-    exception when invalid_regular_expression then null;  -- fixed: a pattern that does not compile matches nothing
-    end;
-  end loop;
-  if jsonb_typeof(v_pref) = 'array' then
-    for x in select jsonb_array_elements_text(v_pref) loop
-      begin
-        if btrim(x) <> '' and v_url ~* replace(x, '{year}', p_year::text) then v_pref_hit := true; exit; end if;
-      exception when invalid_regular_expression then null;  -- fixed: a pattern that does not compile matches nothing
-      end;
-    end loop;
-  end if;
-  if v_query is not null and not v_pref_hit
-     and security.course_link_international_view_v1(split_part(v_url, '?', 1)) is distinct from v_url
-     and not exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_query_allowed_patterns', null)) = 'array'
-                                                                  then security.reader_rule_v1(p_provider, 'all', 'link_query_allowed_patterns', null) else '[]'::jsonb end) q
-                      where btrim(q) <> '' and security.regex_ok_v1(q) and v_url ~* q)
-     and not exists (select 1 from pipeline.uni_adapter_mapping_versions v
-                      where v.provider_id = p_provider and v.mapping #>> '{page_view,type}' = 'query'
-                        and nullif(btrim(ltrim(v.mapping #>> '{page_view,query}', '?')), '') is not null
-                        and lower(v_query) = lower(btrim(ltrim(v.mapping #>> '{page_view,query}', '?')))
-                        and (v.state in ('active', 'qualified')
-                             or exists (select 1 from pipeline.mapping_module_state s where s.provider_id = v.provider_id and s.active_version = v.version))) then
-    return 'LINK_QUERY_PAGE';
-  end if;
-  -- an old-year page: a year path segment (fixed: a year path segment is four digits), or a year a university's own rule reads from the address
-  for y in select m[1] from regexp_matches(v_path, '(?:^|/)((?:19|20)[0-9]{2})(?=/|$)', 'g') m loop  -- fixed: a year path segment is four digits
-    if y::integer < p_year then return 'LINK_OLD_YEAR'; end if;
-  end loop;
-  for x in select jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_year_url_patterns', null)) = 'array'
-                                                  then security.reader_rule_v1(p_provider, 'all', 'link_year_url_patterns', null) else '[]'::jsonb end) loop
-    begin
-      y := substring(v_url from x);
-      if y ~ '^[0-9]{4}$' and y::integer < p_year then return 'LINK_OLD_YEAR'; end if;
-    exception when invalid_regular_expression then null;  -- fixed: a pattern that does not compile reads no year
-    end;
-  end loop;
-  if nullif(btrim(coalesce(p_title, '')), '') is null then return 'LINK_NOT_COURSE_PAGE'; end if;
-  if coalesce(p_codes, 0) > security.pipeline_num_v1('d74.link_max_codes_on_page', 3)::integer then return 'LINK_NOT_COURSE_PAGE'; end if;
-  if jsonb_typeof(v_pref) = 'array' and jsonb_array_length(v_pref) > 0 and not v_pref_hit then return 'LINK_NOT_PAGE_OF_RECORD'; end if;
-  return null;
-end $function$;
-comment on function security.d74_link_page_refusal_v1(uuid, text, text, text, integer, integer) is
-  'v7.2 UniFinder writers: the page checks of the official link writer; null when the page may be a course''s official page, else the refusal reason. Wording is reader rules (all.link_*), never code.';
-
 CREATE OR REPLACE FUNCTION security.regex_ok_v1(p text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -172,6 +99,85 @@ exception when invalid_regular_expression then
   return false;
 end $function$;
 comment on function security.regex_ok_v1(text) is 'v7.2 UniFinder writers: true when a regular expression compiles.';
+
+-- 1. the page checks, with the university's rules read once (security.d74_link_rules_v1)
+CREATE OR REPLACE FUNCTION security.d74_link_rules_v1(p_provider uuid, p_year integer)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select jsonb_build_object(
+    'not_found', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_not_found_patterns', null)) = 'array'
+                    then security.reader_rule_v1(p_provider, 'all', 'link_not_found_patterns', null) else '[]'::jsonb end) x where btrim(x) <> '' and security.regex_ok_v1(x)),
+    'refuse', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_refuse_url_patterns', null)) = 'array'
+                    then security.reader_rule_v1(p_provider, 'all', 'link_refuse_url_patterns', null) else '[]'::jsonb end) x where btrim(x) <> '' and security.regex_ok_v1(x)),
+    'year', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_year_url_patterns', null)) = 'array'
+                    then security.reader_rule_v1(p_provider, 'all', 'link_year_url_patterns', null) else '[]'::jsonb end) x where btrim(x) <> '' and security.regex_ok_v1(x)),
+    'query', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'link_query_allowed_patterns', null)) = 'array'
+                    then security.reader_rule_v1(p_provider, 'all', 'link_query_allowed_patterns', null) else '[]'::jsonb end) x where btrim(x) <> '' and security.regex_ok_v1(x)),
+    'pref', (select coalesce(jsonb_agg(replace(x, '{year}', p_year::text)), '[]'::jsonb) from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'course_page_preference', null)) = 'array'
+                    then security.reader_rule_v1(p_provider, 'all', 'course_page_preference', null) else '[]'::jsonb end) x where btrim(x) <> '' and security.regex_ok_v1(replace(x, '{year}', p_year::text))),
+    'domestic', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'domestic_view_patterns', null)) = 'array'
+                    then security.reader_rule_v1(p_provider, 'all', 'domestic_view_patterns', null) else '[]'::jsonb end) x where btrim(x) <> '' and security.regex_ok_v1(x)),
+    'views', (select coalesce(jsonb_agg(distinct lower(btrim(ltrim(v.mapping #>> '{page_view,query}', '?')))), '[]'::jsonb)
+                from pipeline.uni_adapter_mapping_versions v
+               where v.provider_id = p_provider and v.mapping #>> '{page_view,type}' = 'query'
+                 and nullif(btrim(ltrim(v.mapping #>> '{page_view,query}', '?')), '') is not null
+                 and (v.state in ('active', 'qualified')
+                      or exists (select 1 from pipeline.mapping_module_state s where s.provider_id = v.provider_id and s.active_version = v.version))),
+    'hosts', to_jsonb(security.provider_hosts_v1(p_provider)),
+    'max_codes', security.pipeline_num_v1('d74.link_max_codes_on_page', 3),
+    'head_chars', security.pipeline_num_v1('d74.link_not_found_chars', 1500))
+$function$;
+comment on function security.d74_link_rules_v1(uuid, integer) is
+  'v7.2 UniFinder writers: one university''s link page rules (all.link_* reader rules, page of record, domestic views, declared query views, own hosts and the d74.link_* limits), read once a run.';
+
+CREATE OR REPLACE FUNCTION security.d74_link_page_refusal_v1(p_provider uuid, p_rules jsonb, p_url text, p_title text, p_text text, p_codes integer, p_year integer)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_url text := split_part(coalesce(p_url, ''), '#', 1);
+  v_host text := regexp_replace(lower(coalesce(substring(coalesce(p_url, '') from '^https?://([^/?#:]+)'), '')), '^www\.', '');
+  v_path text := coalesce(substring(split_part(coalesce(p_url, ''), '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), '/');
+  v_query text := nullif(split_part(split_part(coalesce(p_url, ''), '#', 1), '?', 2), '');
+  v_head text := left(concat_ws(E'\n', p_title, p_text), coalesce((p_rules->>'head_chars')::integer, 0));
+  v_pref_hit boolean;
+  x text; y text;
+begin
+  if v_host = '' or not exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'hosts', '[]'::jsonb)) h where h <> '' and (v_host = h or v_host like '%.' || h)) then
+    return 'LINK_NOT_OWN_HOST';
+  end if;
+  if exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'domestic', '[]'::jsonb)) d where v_url ~* d) then return 'DOMESTIC_VIEW_SELECTED'; end if;
+  if exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'not_found', '[]'::jsonb)) d where v_head ~* d) then return 'LINK_NOT_FOUND_PAGE'; end if;
+  if exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'refuse', '[]'::jsonb)) d where v_url ~* d) then return 'LINK_SEARCH_PAGE'; end if;
+  v_pref_hit := exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'pref', '[]'::jsonb)) d where v_url ~* d);
+  -- a query string only as a declared view: the university's own rule, its mapping page_view query, course_link.international_views or the page of record
+  if v_query is not null and not v_pref_hit
+     and not exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'query', '[]'::jsonb)) d where v_url ~* d)
+     and not exists (select 1 from jsonb_array_elements_text(coalesce(p_rules->'views', '[]'::jsonb)) d where lower(v_query) = d)
+     and security.course_link_international_view_v1(split_part(v_url, '?', 1)) is distinct from v_url then
+    return 'LINK_QUERY_PAGE';
+  end if;
+  -- an old-year page: a year path segment, or a year a university's own rule reads from the address
+  for y in select m[1] from regexp_matches(v_path, '(?:^|/)((?:19|20)[0-9]{2})(?=/|$)', 'g') m loop  -- fixed: a year path segment is four digits
+    if y::integer < p_year then return 'LINK_OLD_YEAR'; end if;
+  end loop;
+  for x in select jsonb_array_elements_text(coalesce(p_rules->'year', '[]'::jsonb)) loop
+    y := substring(v_url from x);
+    if y ~ '^[0-9]{4}$' and y::integer < p_year then return 'LINK_OLD_YEAR'; end if;
+  end loop;
+  if nullif(btrim(coalesce(p_title, '')), '') is null then return 'LINK_NOT_COURSE_PAGE'; end if;
+  if coalesce(p_codes, 0) > coalesce((p_rules->>'max_codes')::integer, 0) then return 'LINK_NOT_COURSE_PAGE'; end if;
+  if jsonb_array_length(coalesce(p_rules->'pref', '[]'::jsonb)) > 0 and not v_pref_hit then return 'LINK_NOT_PAGE_OF_RECORD'; end if;
+  return null;
+end $function$;
+comment on function security.d74_link_page_refusal_v1(uuid, jsonb, text, text, text, integer, integer) is
+  'v7.2 UniFinder writers: the page checks of the official link writer; null when the page may be a course''s official page, else the refusal reason. Wording is reader rules (all.link_*), never code.';
+
 
 -- the course page address made from a data copy's address (all.feed_page_template), on the university's own host; null when there is none
 CREATE OR REPLACE FUNCTION security.d74_link_feed_address_v1(p_provider uuid, p_url text)
@@ -210,9 +216,16 @@ AS $function$
       from courses co cross join lateral (select unnest(co.codes) code, co.id) x group by x.code),
   title_owner as materialized (
     select co.t, case when count(*) = 1 then min(co.id::text)::uuid end course_id from courses co where length(co.t) >= 8 group by co.t),
-  bases as materialized (select security.official_link_bases_v1(p_provider) b, security.mapping_course_code_pattern_v1(p_provider) code_re),
+  bases as materialized (select security.official_link_bases_v1(p_provider) b, security.mapping_course_code_pattern_v1(p_provider) code_re,
+                               security.d74_link_rules_v1(p_provider, p_year) rules),
+  prov_codes as materialized (  -- the university's own stored copies (not captured for one course): each CRICOS code each prints
+    select r.evidence_id, upper(x->>'code') code
+      from pipeline.evidence_artifacts e
+      join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(r.output->'codes') = 'array' then r.output->'codes' else '[]'::jsonb end) x
+     where e.entity_id = p_provider and e.storage_path is not null and coalesce(x->>'kind', 'cricos') = 'cricos'),
   -- the work: (course, stored copy, kind)
-  work as (
+  work_all as (
     select 'read_page'::text kind, d.course_id, d.evidence_id
       from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
      where b.provider_id = p_provider and b.field <> 'official_link' and d.reason = 'OFFICIAL_COURSE_BINDING_MISSING' and d.course_id is not null
@@ -225,17 +238,25 @@ AS $function$
     select 'no_link', co.id, e.id from courses co join pipeline.evidence_artifacts e on e.entity_id = co.id and e.storage_path is not null
      where not co.has_link
     union
-    select 'no_link', co.id, r.evidence_id
-      from courses co
-      join pipeline.evidence_artifacts e on e.entity_id = p_provider and e.storage_path is not null
-      join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
-     where not co.has_link and cardinality(co.codes) > 0 and jsonb_typeof(r.output->'codes') = 'array'
-       and exists (select 1 from jsonb_array_elements(r.output->'codes') x where upper(x->>'code') = any (co.codes))
+    select 'no_link', co.id, pc.evidence_id
+      from courses co cross join lateral unnest(co.codes) cc(code) join prov_codes pc on pc.code = cc.code
+     where not co.has_link
     union
     select 'course_url', co.id, coalesce(l.evidence_id, (select e.id from pipeline.evidence_artifacts e where e.source_url = l.url and e.storage_path is not null
                                                           order by e.captured_at desc nulls last limit 1))
       from courses co join catalogue.course_links l on l.course_id = co.id and l.link_type = 'official_course' and l.status = 'active'
      where nullif(btrim(coalesce(co.course_url, '')), '') is null),
+  -- not judged and refused within the retry window on the same bytes
+  work as (
+    select w.* from work_all w join pipeline.evidence_artifacts e on e.id = w.evidence_id
+     where not exists (select 1 from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
+                        where d.course_id = w.course_id and d.evidence_id = w.evidence_id and b.provider_id = p_provider and b.field = 'official_link'
+                          and d.sha256 is not distinct from e.content_hash and d.reason not in ('ADMITTED', 'ROW_VERIFIED')
+                          and b.created_at >= now() - make_interval(hours => security.pipeline_num_v1('d74.link_retry_hours', 24)::integer))),
+  -- the courses of this run, before any page is read: refused D74 pages first, then courses with no link, then an empty course_url
+  pick as materialized (
+    select z.course_id from (select w.course_id, min(array_position(array['read_page', 'no_link', 'course_url'], w.kind)) k from work w group by w.course_id) z
+     order by z.k, z.course_id limit greatest(0, coalesce(p_limit, 0))),
   -- each stored copy with its latest page_text_v1 reading on the same bytes
   pages as materialized (
     select w.kind, w.course_id, w.evidence_id, e.source_url, e.content_hash, e.captured_at, rd.job_id, rd.output o,
@@ -249,15 +270,11 @@ AS $function$
            coalesce(nullif(btrim(rd.output->>'title'), ''),
                     (select x->>'text' from jsonb_array_elements(case when jsonb_typeof(rd.output->'headings') = 'array' then rd.output->'headings' else '[]'::jsonb end) x
                       where nullif(btrim(x->>'text'), '') is not null order by coalesce((x->>'level')::int, 1) limit 1)) title
-      from (select distinct w.kind, w.course_id, w.evidence_id from work w where w.evidence_id is not null) w
+      from (select distinct w.kind, w.course_id, w.evidence_id from work w where w.course_id in (select pick.course_id from pick)) w
       join pipeline.evidence_artifacts e on e.id = w.evidence_id
       left join lateral (select r.job_id, r.output, r.evidence_sha256 from pipeline.reader_job_results r
                           where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
-                          order by r.recorded_at desc limit 1) rd on true
-     where not exists (select 1 from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
-                        where b.provider_id = p_provider and b.field = 'official_link' and d.course_id = w.course_id and d.evidence_id = w.evidence_id
-                          and d.sha256 is not distinct from e.content_hash and d.reason not in ('ADMITTED', 'ROW_VERIFIED')
-                          and b.created_at >= now() - make_interval(hours => security.pipeline_num_v1('d74.link_retry_hours', 24)::integer))),
+                          order by r.recorded_at desc limit 1) rd on true),
   -- the address the link would carry: the page's own address, or for a data copy (no title) the university's feed_page_template
   addr as (
     select p.*, case
@@ -292,7 +309,7 @@ AS $function$
         when j.storage_path is null or j.content_hash is null then 'RETAINED_HASH_MISMATCH'
         when j.o is null then 'PAGE_TEXT_NOT_READ'
         when j.link_url is null then 'LINK_DATA_COPY_NO_TEMPLATE'
-        else coalesce(security.d74_link_page_refusal_v1(p_provider, j.link_url, coalesce(j.title, j.o->>'title', 'data copy'), j.o->>'text', cardinality(j.pcodes), p_year),
+        else coalesce(security.d74_link_page_refusal_v1(p_provider, (select rules from bases), j.link_url, coalesce(j.title, j.o->>'title', 'data copy'), j.o->>'text', cardinality(j.pcodes), p_year),
           case
             when j.basis is null then 'IDENTITY_UNPROVED'
             when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = j.course_id and m.field in ('official_url', 'course_url')) then 'MANUAL_LOCK'
@@ -474,17 +491,26 @@ begin
     v_checked := v_checked || jsonb_build_array(security.d74_validate_pending_v1(w.id, security.pipeline_num_v1('d74.link_readbacks_per_batch', 60)::integer));
   end loop;
   for w in
-    with p as (
-      select pr.id,
-             (select count(distinct d.course_id) from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
-               where b.provider_id = pr.id and b.field <> 'official_link' and d.reason = 'OFFICIAL_COURSE_BINDING_MISSING'
-                 and b.created_at >= now() - make_interval(days => security.pipeline_num_v1('d74.link_refusal_lookback_days', 7)::integer)) refused,
-             (select max(b.created_at) from pipeline.d74_field_batches b where b.provider_id = pr.id and b.field = 'official_link' and b.reporting_year = v_year) last_run
+    with refused as (
+      select b.provider_id, count(distinct d.course_id) n
+        from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
+       where d.reason = 'OFFICIAL_COURSE_BINDING_MISSING' and b.field <> 'official_link'
+         and b.created_at >= now() - make_interval(days => security.pipeline_num_v1('d74.link_refusal_lookback_days', 7)::integer)
+       group by b.provider_id),
+    last_run as (
+      select b.provider_id, max(b.created_at) at from pipeline.d74_field_batches b where b.field = 'official_link' and b.reporting_year = v_year group by b.provider_id),
+    gaps as (
+      select c.provider_id from catalogue.courses c
+       where c.lifecycle_status = 'active'
+         and (nullif(btrim(coalesce(c.course_url, '')), '') is null
+              or not exists (select 1 from catalogue.course_links l where l.course_id = c.id and l.link_type = 'official_course' and l.status = 'active'))
+       group by c.provider_id),
+    p as (
+      select pr.id, coalesce(rf.n, 0) refused, lr.at last_run
         from catalogue.providers pr join ref.countries k on k.id = pr.country_id and k.iso_alpha2 = any (v_countries)
-       where pr.lifecycle_status = 'active' and security.engine_pick_ok_v1(pr.id)
-         and exists (select 1 from catalogue.courses c where c.provider_id = pr.id and c.lifecycle_status = 'active'
-                       and (nullif(btrim(coalesce(c.course_url, '')), '') is null
-                            or not exists (select 1 from catalogue.course_links l where l.course_id = c.id and l.link_type = 'official_course' and l.status = 'active'))))
+        left join refused rf on rf.provider_id = pr.id
+        left join last_run lr on lr.provider_id = pr.id
+       where pr.lifecycle_status = 'active' and (pr.id in (select g.provider_id from gaps g) or rf.n > 0) and security.engine_pick_ok_v1(pr.id))
     select p.id from p
      order by (p.last_run is null or p.last_run < now() - make_interval(hours => security.pipeline_num_v1('d74.link_retry_hours', 24)::integer)) desc,
               (p.refused > 0) desc, p.last_run nulls first, p.refused desc, p.id
