@@ -173,6 +173,25 @@ exception when invalid_regular_expression then
 end $function$;
 comment on function security.regex_ok_v1(text) is 'v7.2 UniFinder writers: true when a regular expression compiles.';
 
+-- the course page address made from a data copy's address (all.feed_page_template), on the university's own host; null when there is none
+CREATE OR REPLACE FUNCTION security.d74_link_feed_address_v1(p_provider uuid, p_url text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v_rule jsonb := security.reader_rule_v1(p_provider, 'all', 'feed_page_template', null); v_url text;
+begin
+  if jsonb_typeof(v_rule) <> 'array' or jsonb_array_length(v_rule) <> 2 then return null; end if;
+  begin
+    v_url := regexp_replace(regexp_replace(btrim(p_url), '[?#].*$', ''), v_rule->>0, v_rule->>1);
+  exception when invalid_regular_expression then return null;
+  end;
+  if v_url = regexp_replace(btrim(p_url), '[?#].*$', '') or security.provider_page_host_v1(p_provider, v_url) <> 'own' then return null; end if;
+  return v_url;
+end $function$;
+comment on function security.d74_link_feed_address_v1(uuid, text) is 'v7.2 UniFinder writers: a data copy''s course page address by the university''s all.feed_page_template rule (as security.feed_link_admit_v1).';
+
 -- 2. the proofs: every candidate row with its GOLD2 basis and its reason (ROW_VERIFIED, LAYER4_PARTIAL_TITLE or a refusal)
 CREATE OR REPLACE FUNCTION security.d74_link_proofs_v1(p_provider uuid, p_year integer, p_limit integer)
  RETURNS TABLE(kind text, evidence_id uuid, job_id uuid, course_id uuid, url text, basis text, quote text, sha256 text, reason text)
@@ -305,25 +324,6 @@ AS $function$
 $function$;
 comment on function security.d74_link_proofs_v1(uuid, integer, integer) is
   'v7.2 UniFinder writers: the official link writer''s candidate rows for one university (refused D74 pages first, then courses with no link, then empty course_url) with their GOLD2 basis and reason; reads stored copies and page_text_v1 readings only.';
-
--- the course page address made from a data copy's address (all.feed_page_template), on the university's own host; null when there is none
-CREATE OR REPLACE FUNCTION security.d74_link_feed_address_v1(p_provider uuid, p_url text)
- RETURNS text
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-declare v_rule jsonb := security.reader_rule_v1(p_provider, 'all', 'feed_page_template', null); v_url text;
-begin
-  if jsonb_typeof(v_rule) <> 'array' or jsonb_array_length(v_rule) <> 2 then return null; end if;
-  begin
-    v_url := regexp_replace(regexp_replace(btrim(p_url), '[?#].*$', ''), v_rule->>0, v_rule->>1);
-  exception when invalid_regular_expression then return null;
-  end;
-  if v_url = regexp_replace(btrim(p_url), '[?#].*$', '') or security.provider_page_host_v1(p_provider, v_url) <> 'own' then return null; end if;
-  return v_url;
-end $function$;
-comment on function security.d74_link_feed_address_v1(uuid, text) is 'v7.2 UniFinder writers: a data copy''s course page address by the university''s all.feed_page_template rule (as security.feed_link_admit_v1).';
 
 -- 3. the one writer
 CREATE OR REPLACE FUNCTION security.d74_link_batch_v1(p_provider uuid, p_year integer, p_limit integer)
