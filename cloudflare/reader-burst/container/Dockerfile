@@ -11,6 +11,8 @@ COPY supabase/functions/coverage-sweep/entry.ts supabase/functions/coverage-swee
 COPY supabase/functions/coverage-sweep/page-meta.ts supabase/functions/coverage-sweep/ondemand-description.ts ./reader/
 # s1628: page-text-v1, byte for byte
 COPY supabase/functions/coverage-sweep/page-text.ts ./reader/
+# PR J (Platform Admin approval by name 10 Dec 2026 15:33): the page-local D74 checks, byte for byte
+COPY supabase/functions/coverage-sweep/d74-proof.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 RUN deno cache --allow-import server.ts && chown -R deno:deno /app
 USER deno

@@ -1,0 +1,333 @@
+// PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT, RULE 0): "Prove in container, promote in DB".
+// The page-local D74 checks for fees and English, run at read time in the reader container against the stored copy it was given.
+//   - Every rule comes from the job's proof snapshot (security.d74_proof_snapshot_v1, built from pipeline.reader_rules and the d74 settings when the job
+//     is submitted). This file holds no university, address, pattern, word list, amount or year: only how each D74 check reads its rule.
+//   - Each check mirrors one D74 SQL check (security.d74_fee_proofs_v2 / security.d74_english_proofs_v2 and the functions they call). The answer is a
+//     map of check outcomes, not a verdict: the database orders them with its live checks in D74's own order (security.d74_*_proofs_from_candidates_v1).
+//   - The rules are PostgreSQL regular expressions. pgRegex translates one exactly or answers null; a rule it cannot translate makes the row
+//     PROOF_NOT_PORTABLE, and D74 judges that row itself. A rule is never approximated.
+//   - The equivalence report (security.d74_proof_equivalence_report_v1) compares every outcome with D74 before the promoter may use them.
+// Copied byte for byte into the reader container image with the other readers (cloudflare/reader-burst/container/Dockerfile).
+
+export const D74_PROOF_VERSION = "d74-proof-v1"
+
+export type ProofSnapshot = {
+  v?: number; year?: number; rules_sha?: string; page_heading_chars?: number; calendar_editions?: number[]; year_context?: unknown[]
+  domestic_view_patterns?: string[]; registrations?: Record<string, string[]>
+  fees?: { allowed_periods?: string[]; basis_rx?: string | null; aud_rx?: string | null; foreign_rx?: string | null; year_sources?: string[]
+           year_disclaimer_patterns?: string[]; amount_forms?: string[]; period_patterns?: string[] }
+  english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
+              exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
+  ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null }
+}
+
+class NotPortable extends Error {}
+
+// ---- PostgreSQL ARE to JavaScript ------------------------------------------------------------------------------------------------------------
+// PostgreSQL (non newline-sensitive, the default for ~ and regexp_match): "." and [^...] match a newline, ^ and $ are the string's ends. So the
+// JavaScript expression takes the "s" flag and never "m". Word edges: \m start, \M end, \y either, \Y neither. POSIX classes inside brackets.
+const POSIX: Record<string, string> = { alpha: "A-Za-z", digit: "0-9", alnum: "A-Za-z0-9", upper: "A-Z", lower: "a-z", space: " \\t\\n\\r\\f\\v",
+  punct: "!-\\/:-@\\[-`{-~", xdigit: "0-9A-Fa-f", word: "A-Za-z0-9_", blank: " \\t" }
+const cache = new Map<string, RegExp | null>()
+export function pgRegex(src: string | null | undefined, insensitive: boolean, global = false): RegExp | null {
+  if (src == null) return null
+  const key = `${insensitive ? "i" : "c"}${global ? "g" : ""}:${src}`
+  if (cache.has(key)) { const r = cache.get(key)!; if (r) r.lastIndex = 0; return r }
+  let out = "", i = 0, inClass = false, flags = insensitive ? "i" : ""
+  try {
+    let s = src
+    const emb = /^\(\?([a-z]+)\)/.exec(s)
+    if (emb) {  // embedded options: only i (case ignored) and c (case kept) translate exactly
+      for (const f of emb[1]) { if (f === "i") flags = "i"; else if (f === "c") flags = ""; else throw new NotPortable(f) }
+      s = s.slice(emb[0].length)
+    }
+    if (s.startsWith("***")) throw new NotPortable("director")
+    while (i < s.length) {
+      const ch = s[i]
+      if (ch === "\\") {
+        const n = s[i + 1]
+        if (n === undefined) throw new NotPortable("trailing backslash")
+        if (!inClass && n === "m") { out += "\\b(?=\\w)"; i += 2; continue }
+        if (!inClass && n === "M") { out += "\\b(?<=\\w)"; i += 2; continue }
+        if (!inClass && n === "y") { out += "\\b"; i += 2; continue }
+        if (!inClass && n === "Y") { out += "\\B"; i += 2; continue }
+        if (!inClass && n === "A") { out += "^"; i += 2; continue }
+        if (!inClass && n === "Z") { out += "$"; i += 2; continue }
+        if ("dDwWsS".includes(n)) { out += n === "s" ? (inClass ? " \\t\\n\\r\\f\\v" : "[ \\t\\n\\r\\f\\v]") : n === "S" ? (inClass ? (() => { throw new NotPortable("\\S in class") })() : "[^ \\t\\n\\r\\f\\v]") : "\\" + n; i += 2; continue }
+        if (/[0-9]/.test(n) && !inClass) { out += "\\" + n; i += 2; continue }  // a back reference
+        if (n === "b") { out += inClass ? "\\b" : "\\x08"; i += 2; continue }  // \b is a backspace in PostgreSQL, never a word edge
+        if ("fnrtv".includes(n)) { out += "\\" + n; i += 2; continue }
+        if (/[A-Za-z]/.test(n)) throw new NotPortable("escape \\" + n)
+        out += "\\" + n; i += 2; continue  // an escaped punctuation character is itself
+      }
+      if (inClass) {
+        if (ch === "[" && s[i + 1] === ":") {
+          const end = s.indexOf(":]", i + 2)
+          const name = end > 0 ? s.slice(i + 2, end) : ""
+          if (!POSIX[name]) throw new NotPortable("class " + name)
+          out += POSIX[name]; i = end + 2; continue
+        }
+        if (ch === "[" && (s[i + 1] === "." || s[i + 1] === "=")) throw new NotPortable("collating element")
+        if (ch === "]") { inClass = false; out += "]"; i++; continue }
+        out += ch === "/" ? "\\/" : ch; i++; continue
+      }
+      if (ch === "[") {
+        inClass = true; out += "["; i++
+        if (s[i] === "^") { out += "^"; i++ }
+        if (s[i] === "]") { out += "\\]"; i++ }  // a leading "]" is a literal in PostgreSQL
+        continue
+      }
+      if (ch === "(" && s[i + 1] === "?") {
+        const k = s[i + 2]
+        if (k === ":" || k === "=" || k === "!") { out += "(?" + k; i += 3; continue }
+        if (k === "<" && (s[i + 3] === "=" || s[i + 3] === "!")) { out += "(?<" + s[i + 3]; i += 4; continue }
+        throw new NotPortable("group (?" + k)
+      }
+      out += ch; i++
+    }
+    if (inClass) throw new NotPortable("open class")
+    const r = new RegExp(out, flags + "s" + (global ? "g" : ""))
+    cache.set(key, r); return r
+  } catch {
+    cache.set(key, null); return null
+  }
+}
+function rx(src: string | null | undefined, insensitive: boolean): RegExp {
+  const r = pgRegex(src, insensitive); if (!r) throw new NotPortable(String(src)); return r
+}
+const test = (src: string | null | undefined, text: string, insensitive: boolean) => src == null ? null : rx(src, insensitive).test(text)
+function match(text: string, src: string, insensitive: boolean): string[] | null {
+  const m = rx(src, insensitive).exec(text); return m ? [...m] : null
+}
+function matchAll(text: string, src: string, insensitive: boolean): string[][] {
+  const r = pgRegex(src, insensitive, true); if (!r) throw new NotPortable(src)
+  r.lastIndex = 0; const all: string[][] = []
+  for (let m = r.exec(text); m; m = r.exec(text)) { all.push([...m]); if (m[0] === "") r.lastIndex++ }
+  return all
+}
+const esc = (x: string) => x.replace(/[.^$*+?()[\]{}|\\]/g, "\\$&")
+
+// ---- shared checks ---------------------------------------------------------------------------------------------------------------------------
+// security.gdam_printed_v1(page, words): the words, commas removed and spaces folded, are printed in the page (case ignored)
+const fold = (x: string) => x.replace(/,/g, "").replace(/[ \t\n\r\f\v]+/g, " ").toLowerCase()
+export function printedOn(page: string | null | undefined, words: string | null | undefined): boolean {
+  const w = String(words ?? "").trim()
+  return w !== "" && fold(String(page ?? "")).includes(fold(w))
+}
+// security.d74_domestic_course_url_v2: a domestic view by the provider's (else the global) domestic page address patterns
+export function domesticView(url: string | null | undefined, s: ProofSnapshot): boolean {
+  const u = String(url ?? "").split("#")[0]
+  return (s.domestic_view_patterns || []).some((x) => x.trim() !== "" && !!test(x, u, true))
+}
+// security.d74_mapping_year_context_v1 over the snapshot's entries
+function yearContext(s: ProofSnapshot, year: number, url: string, printed: string): boolean {
+  for (const x of (Array.isArray(s.year_context) ? s.year_context : []) as any[]) {
+    if (!x || typeof x !== "object" || !String(x.re ?? "").includes("{year}")) continue
+    const pattern = String(x.re).split("{year}").join(String(year))
+    const target = x.source === "url" ? url : x.source === "text" || x.source === "page_label" ? printed : null
+    if (target == null) continue
+    if (x.source === "page_label" && (String(x.quote ?? "").trim() === "" || !printed.includes(String(x.quote).split("{year}").join(String(year))))) continue
+    const r = pgRegex(pattern, /i/.test(String(x.flags ?? "")))
+    if (r === null) { if (compiles(pattern)) throw new NotPortable(pattern); continue }  // a pattern PostgreSQL cannot compile proves nothing there either
+    if (r.test(target)) return true
+  }
+  return false
+}
+function compiles(p: string): boolean { try { new RegExp(p); return true } catch { return false } }
+// security.d74_year_source_v2: the first listed source that proves the year
+// withJob false: security.d74_year_source_v1 (no reader job), where mapping_year_context proves nothing (English)
+export function yearSource(s: ProofSnapshot, sources: string[] | undefined, year: number, quote: string | null, url: string | null, printed: string | null, withJob = true): string | null {
+  const y = String(year), around = new RegExp(`(^|[^0-9])${y}([^0-9]|$)`, "s")
+  for (const src of Array.isArray(sources) ? sources : []) {
+    const ok = src === "quote" ? quote != null && around.test(quote)
+      : src === "url_path" ? url != null && new RegExp(`/${y}([/?#]|$)`, "s").test(url)
+      : src === "page_heading" ? printed != null && around.test(printed.slice(0, Math.max(1, Number(s.page_heading_chars) || 300)))
+      : src === "calendar_edition" ? (s.calendar_editions || []).includes(year)
+      : src === "mapping_year_context" ? withJob && url != null && printed != null && yearContext(s, year, url, printed)
+      : false
+    if (ok) return src
+  }
+  return null
+}
+
+// ---- fees: security.d74_fee_proofs_v2, page-local checks ------------------------------------------------------------------------------------
+// security.fee_amount_forms_rx_v1: the printed forms of the amount (reader rule fees.amount_forms)
+const trimScale = (a: string) => a.includes(".") ? a.replace(/0+$/, "").replace(/\.$/, "") : a
+export function amountFormsRx(amount: string, forms: string[] | undefined): string | null {
+  const SEP = "\u0001"
+  const trimG = trimScale(amount).replace(/(?<![.][0-9]{0,20})([0-9])(?=(?:[0-9]{3})+(?![0-9]))/g, "$1" + SEP)
+  const whole = amount.split(".")[0].replace(/^0+(?=[0-9])/, "")
+  const wholeG = whole.replace(/([0-9])(?=(?:[0-9]{3})+(?![0-9]))/g, "$1" + SEP)
+  const cents = amount.includes(".") ? (amount.split(".")[1] + "00").slice(0, 2) : "00"
+  const parts = (Array.isArray(forms) ? forms : []).filter((f) => f.includes("{trim}") || f.includes("{whole}"))
+    .map((f) => esc(f.split("{trim}").join(trimG).split("{whole}").join(wholeG).split("{cents2}").join(cents)).split(SEP).join("[   ]?"))
+  return parts.length ? `(?:${parts.join("|")})(?![0-9.])` : null
+}
+const ANNUAL = ["annual", "year", "per_year", "indicative_annual", "first_year", "current indicative annual international tuition"]
+const TOTAL = ["total", "course", "total_indicative"]
+export function basisFamily(b: string | null | undefined): string | null {
+  const x = String(b ?? "").trim().toLowerCase()
+  return ANNUAL.includes(x) ? "annual" : TOTAL.includes(x) ? "total" : x === "" ? null : x
+}
+// security.d74_fee_period_proved_v1: an entry "period=pattern" of fees.period_patterns matches the quote or the period quote
+function periodProved(s: ProofSnapshot, period: string, quote: string | null, periodQuote: string | null): boolean {
+  const v = period.trim().toLowerCase(), text = `${quote ?? ""} ${periodQuote ?? ""}`
+  if (v === "") return false
+  for (const x of s.fees?.period_patterns || []) {
+    const at = x.indexOf("=")
+    if (at < 1 || x.slice(0, at).trim().toLowerCase() !== v || x.slice(at + 1).trim() === "") continue
+    const p = `\\m(${x.slice(at + 1)})\\M`, r = pgRegex(p, true)
+    if (r === null) { if (compiles(x.slice(at + 1))) throw new NotPortable(p); continue }
+    if (r.test(text)) return true
+  }
+  return false
+}
+
+export type FeeChecks = { field: "fees"; portable: boolean; why?: string; amount: string | null; quote: string | null; period: string; year_source: string | null
+  checks: { domestic_view: boolean; international_view: boolean; target_year: boolean; year_disclaimer: boolean; quote_on_page: boolean; aud_value: boolean
+            period_allowed: boolean; basis_proved: boolean }; quote_start: number | null }
+export function feeChecks(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot): FeeChecks | null {
+  const fee = fields?.fee
+  if (!fee || typeof fee !== "object" || Array.isArray(fee)) return null
+  const quote: string | null = fee.quote == null ? null : String(fee.quote)
+  const amtText = fee.amount == null ? "" : String(fee.amount)
+  const amount = /^[0-9]{1,9}([.][0-9]{1,2})?$/.test(amtText) ? amtText : null
+  const period = String(fee.period ?? fields?.fee_period ?? "")
+  const pq: string | null = fee.period_quote == null ? null : String(fee.period_quote)
+  const f = s.fees || {}
+  const base = { field: "fees" as const, amount, quote, period, quote_start: printed && quote ? fold(printed).indexOf(fold(quote)) : null }
+  try {
+    const ys = yearSource(s, f.year_sources, year, quote, url, printed)
+    const disclaimer = (f.year_disclaimer_patterns || []).some((dx) => !!test(dx.split("{year}").join(String(year)), printed ?? "", true))
+    const qNoComma = (quote ?? "").replace(/,/g, "")
+    const forms = amount ? amountFormsRx(amount, f.amount_forms) : null
+    const foreign = f.foreign_rx != null && quote != null && !!test(f.foreign_rx, quote, true)
+    const aud = amount != null && Number(amount) > 0 && !foreign && f.aud_rx != null && forms != null && quote != null && !!test(f.aud_rx + forms, qNoComma, true)
+    const fam = basisFamily(period)
+    const basis = fam === "annual"
+      ? (quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq))
+      : periodProved(s, period, quote, pq)
+    return { ...base, portable: true, year_source: ys,
+      checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
+                target_year: String(fee.year ?? "") === String(year) && ys !== null, year_disclaimer: disclaimer,
+                quote_on_page: printed != null && printedOn(printed, quote), aud_value: aud,
+                period_allowed: (f.allowed_periods || []).includes(period), basis_proved: basis } }
+  } catch (e) {
+    return { ...base, portable: false, why: String((e as Error).message).slice(0, 200), year_source: null,
+      checks: { domestic_view: false, international_view: false, target_year: false, year_disclaimer: false, quote_on_page: false, aud_value: false, period_allowed: false, basis_proved: false } }
+  }
+}
+
+// ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
+const B = "([4-9](?:[.][05])?)(?![.0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+const num = (x: string) => Number(x)
+export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
+  const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
+  const rest = String(text ?? ""); let at = 0, partial: Record<string, unknown> | null = null
+  for (;;) {
+    const j = rest.indexOf("IELTS", at)
+    if (j < 0) break
+    at = j + 1
+    let win = rest.substr(j, 400)
+    if (skip != null && test("^IELTS[- ]?" + skip, win, true)) continue
+    const lines = win.split("\n"); win = lines[0]
+    if (test("^IELTS\\s+(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[0], true)) {
+      let i = 1
+      while (i <= lines.length - 2 && test("^\\s*(?:IELTS\\s+)?(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[i], true)) {
+        win += "\n" + lines[i]; i++
+      }
+    }
+    let m = endRx == null ? null : match(win.slice(5), endRx, false)
+    if (m) { const k = win.slice(5).indexOf(m[1]); win = win.slice(0, 5 + k) }
+    if (win.includes(";")) win = win.slice(0, win.indexOf(";"))
+    m = match(win, "^(.*?[.])\\s+[A-Z]", false)
+    if (m) win = m[1]
+    win = win.replace(/^[ ]+|[ ]+$/g, "")
+    let uniform: number | null = null
+    const vals: Record<string, number> = {}
+    m = match(win, "overall(?:\\s+band)?(?:\\s+(?:minimum|min[.]?))?(?:\\s+(?:band\\s+)?score)?(?:\\s+(?:of|is))?\\s*:?\\s*" + B, true)
+    if (!m) m = match(win, B + "\\s*(?:[(]\\s*)?overall", true)
+    if (!m) m = match(win, "^IELTS(?:\\s*[(]?(?:Academic)[)]?)?\\s*:?\\s*(?:of\\s*)?" + B + "\\s*(?:[(,;]|$|\\s+with|\\s+and|\\s+overall)", true)
+    if (!m) continue
+    const overall = num(m[1])
+    m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B, true)
+    if (!m) m = match(win, B + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?!\\s+of)", true)
+    if (m) uniform = num(m[1])
+    if (conn != null) for (const gp of groups) {
+      for (const mm of matchAll(win, gp.split("{n}").join(B) + "(" + CNC + "(?:" + conn + CNC + ")+)", true)) {
+        for (const c of matchAll(mm[2], COMP, true)) vals[c[1].toLowerCase()] = num(mm[1])
+      }
+    }
+    for (const mm of matchAll(win, B + "\\s+in\\s+the\\s+" + COMP + "\\s+(?:component|band|section|sub-?test|skill)", true)) vals[mm[2].toLowerCase()] = num(mm[1])
+    for (const mm of matchAll(win, "\\m" + COMP + "\\s*(?:band|score|section)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B, true)) {
+      if (!(mm[1].toLowerCase() in vals)) vals[mm[1].toLowerCase()] = num(mm[2])
+    }
+    if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
+    if (Object.keys(vals).length === 4) {
+      const lowest = Math.min(...Object.values(vals))
+      if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: win, ...vals }
+    } else if (partial === null && test("\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M", win, true)) {
+      partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: win, named: vals }
+    }
+  }
+  return partial
+}
+const numberRx = (n: number) => { const t = String(n); return t.replace(".", "[.]") + (Number.isInteger(n) ? "([.]0)?" : "") }
+
+export type EnglishChecks = { field: "english"; portable: boolean; why?: string; source: string | null; quote: string | null; overall: number | null; minimum_band: number | null
+  components: Record<string, number> | null; year_source: string | null
+  checks: { domestic_view: boolean; international_view: boolean; year_not_required: boolean; reporting_year: boolean; source_allowed: boolean; block_incomplete: boolean
+            quote_len: boolean; quote_on_page: boolean; excluded: boolean; band_range: boolean; overall_proved: boolean; minimum_proved: boolean; bands_differ: boolean }; quote_start: number | null }
+export function englishChecks(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot): EnglishChecks | null {
+  const e = s.english || {}
+  const empty = { domestic_view: false, international_view: false, year_not_required: false, reporting_year: false, source_allowed: false, block_incomplete: false,
+    quote_len: false, quote_on_page: false, excluded: false, band_range: false, overall_proved: false, minimum_proved: false, bands_differ: false }
+  try {
+    const block = ieltsNamedBlock(printed, s) as any
+    const ie = fields?.ielts
+    const readerOk = ie && typeof ie === "object" && !Array.isArray(ie) && /^[0-9]([.][05])?$/.test(String(ie.overall ?? "")) && /^[0-9]([.][05])?$/.test(String(ie.lowest_band ?? ""))
+    const source = block?.complete === true ? "block" : readerOk ? "reader" : (block != null || (ie && typeof ie === "object" && !Array.isArray(ie))) ? "incomplete" : null
+    if (source === null) return null
+    const quote: string | null = source === "block" ? String(block.quote) : source === "reader" ? (ie.quote == null ? null : String(ie.quote)) : (block?.quote ?? ie?.quote ?? null)
+    const overall = source === "block" ? Number(block.overall) : source === "reader" ? Number(ie.overall) : null
+    const minimum = source === "block" ? Number(block.lowest) : source === "reader" ? Number(ie.lowest_band) : null
+    const components = source === "block" ? { listening: block.listening, reading: block.reading, writing: block.writing, speaking: block.speaking }
+      : source === "reader" ? { listening: minimum!, reading: minimum!, writing: minimum!, speaking: minimum! } : null
+    const notRequired = (e.year_sources || []).includes("not_required")
+    const ys = notRequired ? null : yearSource(s, e.year_sources, year, quote, url, printed, false)
+    const q = quote ?? "", ql = e.quote_len, or = e.overall_range
+    const inRange = !!or && overall != null && minimum != null && overall >= Number(or[0]) && overall <= Number(or[1]) && minimum >= Number(or[0]) && minimum <= overall
+    const overallOk = source === "reader"
+      ? quote != null && overall != null && e.tests_rx != null && !!test(e.tests_rx, q, true) && !(e.non_academic_rx != null && !!test(e.non_academic_rx, q, true))
+        && e.overall_rx != null && !!test(e.overall_rx.split("{n}").join(numberRx(overall)), q, true)
+      : true
+    const minimumOk = source === "reader" ? quote != null && minimum != null && e.minimum_rx != null && !!test(e.minimum_rx.split("{n}").join(numberRx(minimum)), q, true) : true
+    return { field: "english", portable: true, source, quote, overall, minimum_band: minimum, components, year_source: ys,
+      quote_start: printed && quote ? fold(printed).indexOf(fold(quote)) : null,
+      checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true, year_not_required: notRequired,
+                reporting_year: notRequired || ys !== null, source_allowed: (e.sources || []).includes("course_page") && ["lowest_only", "per_band"].includes(String(e.band_detail ?? "")),
+                block_incomplete: source === "incomplete", quote_len: !!ql && q.length >= Number(ql[0]) && q.length <= Number(ql[1]),
+                quote_on_page: printed != null && printedOn(printed, quote), excluded: quote != null && e.exclude_rx != null && !!test(e.exclude_rx, quote, true),
+                band_range: inRange, overall_proved: overallOk, minimum_proved: minimumOk,
+                bands_differ: e.band_detail === "lowest_only" && components != null && new Set(Object.values(components).map(Number)).size > 1 } }
+  } catch (err) {
+    return { field: "english", portable: false, why: String((err as Error).message).slice(0, 200), source: null, quote: null, overall: null, minimum_band: null,
+      components: null, year_source: null, quote_start: null, checks: empty }
+  }
+}
+
+// ---- identity: the printed CRICOS code against the snapshot's register (security.d74_course_pages_v1 printed_code) ------------------------------
+export function printedIdentity(fields: any, s: ProofSnapshot): { basis: "cricos_code"; code: string; course_ids: string[] } | null {
+  const code = String(fields?.cricos ?? "").trim().toUpperCase()
+  if (!code) return null
+  return { basis: "cricos_code", code, course_ids: (s.registrations?.[code] || []).slice().sort() }
+}
+
+// one entry point: the proof block of a fields_v1 result
+export function d74Proof(fields: any, printed: string | null, url: string | null, s: ProofSnapshot | null | undefined) {
+  if (!s || typeof s !== "object" || !Number(s.year)) return null
+  const year = Number(s.year)
+  return { version: D74_PROOF_VERSION, rules_sha: s.rules_sha ?? null, year,
+    identity: printedIdentity(fields, s),
+    rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s)].filter((x) => x !== null) }
+}
