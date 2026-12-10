@@ -13,9 +13,9 @@
 --    rules are unchanged. A rule not yet set proves nothing (held, never a wrong value).
 -- 3. pipeline.reader_jobs.reader_jobs_route_check gains the route by the Platform Admin's paste file (admin docs/paste/
 --    PASTE-20261210-scholarship-award-route.sql): an applied migration never drops a constraint. Until then a submission is held by that check.
--- Guards: each live body is md5-checked first (read 10 Dec 2026 11:40 AEDT). G1: no new job (results are recorded by a trigger). G3: no consumer
+-- Guards: each live body is md5-checked first (read 10 Dec 2026 11:58 AEDT, after PR D s1881). G1: no new job (results are recorded by a trigger). G3: no consumer
 -- object. No spend here (the gateway's daily cap and per-call reservation apply). Nothing is dropped or deleted.
--- live md5 before: public.svc_ondemand_submit_v1 d7691fa14baa323a71dd1c641ffac273; security.reader_job_open_v2 37091dd60dfcf40132a76cf25d5fd1e8;
+-- live md5 before: public.svc_ondemand_submit_v1 d4ee47ea789137fe063fc423fce383ce; security.reader_job_open_v2 37091dd60dfcf40132a76cf25d5fd1e8;
 --   pipeline.reader_route_domains_v1 e23b9b62bda2caf7ee71456d4eb20bcb.
 -- Replaces: public.svc_ondemand_submit_v1, security.reader_job_open_v2, pipeline.reader_route_domains_v1 (each accepts the new route; in place, each
 --   change found once)
@@ -257,10 +257,10 @@ do $do$
 declare
   v_def text; v_n int;
   edits jsonb := jsonb_build_array(
-    jsonb_build_object('fn', 'public.svc_ondemand_submit_v1(uuid,text,uuid[],text,jsonb,integer,text,text,uuid[])', 'md5', 'd7691fa14baa323a71dd1c641ffac273', 'pairs', jsonb_build_array(
+    jsonb_build_object('fn', 'public.svc_ondemand_submit_v1(uuid,text,uuid[],text,jsonb,integer,text,text,uuid[])', 'md5', 'd4ee47ea789137fe063fc423fce383ce', 'pairs', jsonb_build_array(
       jsonb_build_array('''description_summary_v1'', ''page_text_v1'') then raise exception', '''description_summary_v1'', ''page_text_v1'', ''scholarship_award_v1'') then raise exception'),
       jsonb_build_array('  v_ver := coalesce(nullif(btrim(p_reader_version), ''''), replace(p_route, ''_'', ''-''))',
-        '  -- CF-247 PR B: the award lane (model and prompt from the governed route and the registry); each chunk carries only its own pages'' text
+        '  -- CF-247 PR B: the award lane (model from the governed route, prompt the active governed scholarship prompt); each chunk carries only its own pages'' text
   if p_route = ''scholarship_award_v1'' then
     if security.scholarship_award_lane_v1() ? ''refused'' then
       raise exception ''INVALID_INPUT: %'', security.scholarship_award_lane_v1()->>''refused'' using errcode = ''22023'';

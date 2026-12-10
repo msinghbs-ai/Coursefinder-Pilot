@@ -1,4 +1,4 @@
-// Guards: CF-247 PR B "Scholarship award read on the reader container" (approved by name by the Platform Admin 10 Dec 2026 10:42 AEDT, COORD-20261210-1045-BUILD): the gateway's award lane takes its model and prompt only from the signed job settings and serves them only as its own pinned model with a prompt matching its SHA-256, denies provider data collection and fences page text; the reader route reads stored page text only; the database builds the lane from the governed route and the registry, checks answers with reader rules (no word list in code) and records them through the governed scholarship path; nothing is dropped.
+// Guards: CF-247 PR B "Scholarship award read on the reader container" (approved by name by the Platform Admin 10 Dec 2026 10:42 AEDT, COORD-20261210-1045-BUILD): the gateway's award lane takes its model and prompt only from the signed job settings and serves them only as its own pinned model with a prompt matching its SHA-256, denies provider data collection and fences page text; the reader route reads stored page text only; the database builds the lane from the governed route and the governed prompt, checks answers with reader rules (no word list in code) and records them through the governed scholarship path; nothing is dropped.
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { pathToFileURL } from 'node:url'
@@ -54,8 +54,8 @@ test('the reader route sends the stored page text from the settings and keeps th
   expect(fs.readFileSync('cloudflare/model-gateway/src/index.ts', 'utf8')).toContain('u.pathname === "/v1/scholarship-award") return readScholarshipAward(')
 })
 
-const m = fs.readFileSync('supabase/migrations/20261214126000_cf247_scholarship_award_read.sql', 'utf8')
-test('the database builds the lane from the governed route and the registry, checks with reader rules and records through the governed path', () => {
+const m = fs.readFileSync('supabase/migrations/20261214131000_cf247_scholarship_award_read.sql', 'utf8')
+test('the database builds the lane from the governed route and the governed prompt, checks with reader rules and records through the governed path', () => {
   expect(m).toContain("security.ai_route_v1('scholarship_extraction')")
   expect(m).toContain("from pipeline.scholarship_ai_prompts p where p.active order by p.version desc limit 1")
   expect(m).toContain("'prompt_sha256', encode(sha256(convert_to(v_active.text, 'UTF8')), 'hex')")
@@ -67,7 +67,7 @@ test('the database builds the lane from the governed route and the registry, che
     expect(m).toContain(`'${k}'`)
   expect(m).toContain('public.svc_scholarship_ai_record(v_queue, v_answer, v_checks, v_verdict')
   expect(m).toContain("after insert on pipeline.reader_job_results")
-  for (const f of ['d7691fa14baa323a71dd1c641ffac273', '37091dd60dfcf40132a76cf25d5fd1e8', 'e23b9b62bda2caf7ee71456d4eb20bcb']) expect(m).toContain(`'${f}'`)
+  for (const f of ['d4ee47ea789137fe063fc423fce383ce', '37091dd60dfcf40132a76cf25d5fd1e8', 'e23b9b62bda2caf7ee71456d4eb20bcb']) expect(m).toContain(`'${f}'`)
   expect(m).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|constraint|trigger)\b|\btruncate\b/i)
   // no word list in the new checks: every word test is a reader rule
   const checks = m.slice(m.indexOf('create or replace function security.scholarship_award_checks_v1'), m.indexOf('create or replace function security.scholarship_award_on_v1'))
