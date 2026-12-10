@@ -9,7 +9,7 @@
 //   - The equivalence report (security.d74_proof_equivalence_report_v1) compares every outcome with D74 before the promoter may use them.
 // Copied byte for byte into the reader container image with the other readers (cloudflare/reader-burst/container/Dockerfile).
 
-export const D74_PROOF_VERSION = "d74-proof-v1"
+export const D74_PROOF_VERSION = "d74-proof-v2"  // PR J part 2: intakes, closing dates, durations
 
 export type ProofSnapshot = {
   v?: number; year?: number; rules_sha?: string; page_heading_chars?: number; calendar_editions?: number[]; year_context?: unknown[]
@@ -19,6 +19,9 @@ export type ProofSnapshot = {
   english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
   ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null }
+  // PR J part 2: intakes (and closing dates), durations
+  intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
+  duration?: { patterns?: string[]; unit_words?: string[] }
 }
 
 class NotPortable extends Error {}
@@ -316,6 +319,111 @@ export function englishChecks(fields: any, printed: string | null, url: string |
   }
 }
 
+// ---- PR J part 2: intakes, closing dates and durations ---------------------------------------------------------------------------------------
+// PostgreSQL to_char for a date, for the formats the reader rule intakes.date_formats may hold: YYYY, MM, DD, Month, Mon, MON, Day, Dy, each optionally
+// after FM (fill mode: no padding); other characters print as themselves. A format with any other letter pattern is not translated (NotPortable).
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+export function toChar(isoDate: string, fmt: string): string {
+  const m = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(isoDate)
+  if (!m) throw new NotPortable("date " + isoDate)
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]), dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay()
+  let out = "", i = 0
+  while (i < fmt.length) {
+    let fm = false
+    if (fmt.startsWith("FM", i)) { fm = true; i += 2 }
+    const rest = fmt.slice(i)
+    const tok = ["YYYY", "Month", "MONTH", "month", "Mon", "MON", "mon", "Day", "DAY", "day", "Dy", "DY", "dy", "MM", "DD"].find((t) => rest.startsWith(t))
+    if (tok) {
+      const pad = (x: string, n: number) => fm ? x : x.padEnd(n, " ")
+      const num = (v: number, n: number) => fm ? String(v) : String(v).padStart(n, "0")
+      out += tok === "YYYY" ? String(y).padStart(4, "0") : tok === "MM" ? num(mo, 2) : tok === "DD" ? num(d, 2)
+        : tok === "Month" ? pad(MONTHS[mo - 1], 9) : tok === "MONTH" ? pad(MONTHS[mo - 1].toUpperCase(), 9) : tok === "month" ? pad(MONTHS[mo - 1].toLowerCase(), 9)
+        : tok === "Mon" ? MONTHS[mo - 1].slice(0, 3) : tok === "MON" ? MONTHS[mo - 1].slice(0, 3).toUpperCase() : tok === "mon" ? MONTHS[mo - 1].slice(0, 3).toLowerCase()
+        : tok === "Day" ? pad(DAYS[dow], 9) : tok === "DAY" ? pad(DAYS[dow].toUpperCase(), 9) : tok === "day" ? pad(DAYS[dow].toLowerCase(), 9)
+        : tok === "Dy" ? DAYS[dow].slice(0, 3) : tok === "DY" ? DAYS[dow].slice(0, 3).toUpperCase() : DAYS[dow].slice(0, 3).toLowerCase()
+      i += tok.length; continue
+    }
+    if (/[A-Za-z]/.test(fmt[i] ?? "")) throw new NotPortable("to_char " + fmt)
+    if (fmt[i] === '"' || fmt[i] === "\\") throw new NotPortable("to_char quoting " + fmt)
+    if (fm) throw new NotPortable("FM before " + fmt.slice(i))
+    out += fmt[i]; i++
+  }
+  return out
+}
+const validDate = (x: unknown) => { const t = String(x ?? ""); if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(t)) return null; const dt = new Date(t + "T00:00:00Z"); return isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== t ? null : t }
+// a start or closing date printed in the quote in one of the formats; withYearSource: a start printed without its year passes when another listed source proves the year
+function dateInQuote(s: ProofSnapshot, date: string, quote: string | null, year: number, url: string | null, printed: string | null, withYearSource: boolean): boolean {
+  const fmts = Array.isArray(s.intakes?.date_formats) ? s.intakes!.date_formats! : []
+  if (fmts.some((f) => printedOn(quote, toChar(date, f)))) return true
+  if (!withYearSource) return false
+  const sources = (s.intakes?.year_sources || []).filter((x) => x !== "quote")
+  if (yearSource(s, sources, year, quote, url, printed) === null) return false
+  return fmts.some((f) => printedOn(quote, toChar(date, f.replace(/[ \t\n\r\f\v,]*YYYY/g, "").replace(/^ +| +$/g, ""))))
+}
+// security.d74_calendar_intakes_v1: the page's intakes when one is of the year; else the mapping's calendar defaults; else the page's intakes
+function calendarIntakes(cal: any, year: number, fields: any): any[] {
+  const intakes = Array.isArray(fields?.intakes) ? fields.intakes : null
+  if (intakes && intakes.some((i: any) => String(i?.year ?? "") === String(year))) return intakes
+  if (cal && String(cal.default_intakes ?? "") === "true" && cal.periods && typeof cal.periods === "object" && !Array.isArray(cal.periods)) {
+    return Object.entries(cal.periods as Record<string, unknown>).map(([k, v]) => ({ k, v: validDate(v) })).filter((x) => x.v && Number(x.v.slice(0, 4)) === year)
+      .sort((a, b) => a.v! < b.v! ? -1 : a.v! > b.v! ? 1 : a.k < b.k ? -1 : a.k > b.k ? 1 : 0)
+      .map((x) => ({ kind: "calendar_default", period: x.k, date: x.v, year, campus: "", quote: cal.quotes?.[x.k] ?? null,
+                     evidence_id: cal.evidence?.[x.k]?.id ?? cal.evidence_id ?? null, year_basis: "calendar" }))
+  }
+  return intakes || []
+}
+export function intakeChecks(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot) {
+  try {
+    const facts = calendarIntakes(s.intakes?.calendar ?? null, year, fields)
+    if (!facts.length) return null
+    const rows = facts.map((f: any, k: number) => {
+      const date = validDate(f?.date), quote = f?.quote == null ? null : String(f.quote)
+      return { ordinal: k + 1, fact: f, checks: {
+        read_date: date !== null,
+        target_year: date !== null && Number(date.slice(0, 4)) === year && String(f?.year ?? "") === String(year),
+        quote_on_page: printed != null && printedOn(printed, quote),
+        date_in_quote: date !== null && dateInQuote(s, date, quote, year, url, printed, true) } }
+    })
+    return { field: "intakes" as const, portable: true, rows, checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true } }
+  } catch (e) {
+    return { field: "intakes" as const, portable: false, why: String((e as Error).message).slice(0, 200), rows: [], checks: {} }
+  }
+}
+export function deadlineChecks(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot) {
+  const cd = fields?.closing_date
+  if (!cd || typeof cd !== "object" || Array.isArray(cd)) return null
+  try {
+    const date = validDate(cd.date), quote = cd.quote == null ? null : String(cd.quote)
+    return { field: "deadline" as const, portable: true, date, quote, checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
+      read_date: date !== null, quote_on_page: printed != null && printedOn(printed, quote), date_in_quote: date !== null && dateInQuote(s, date, quote, year, url, printed, false) } }
+  } catch (e) {
+    return { field: "deadline" as const, portable: false, why: String((e as Error).message).slice(0, 200), date: null, quote: null, checks: {} }
+  }
+}
+// security.d74_duration_proofs_v1: every match of the university's duration patterns in the stored text; one value and unit, or ambiguous
+export function durationChecks(printed: string | null, url: string | null, s: ProofSnapshot) {
+  const pats = Array.isArray(s.duration?.patterns) ? s.duration!.patterns! : []
+  if (!pats.length || printed == null) return null
+  try {
+    const hits: { quote: string; val: number | null; valText: string | null; unit: string | null }[] = []
+    for (const pat of pats) for (const g of matchAll(printed, "(" + pat + ")", true)) {
+      const numTxt = g[2] ?? null, words = String(g[3] ?? "").replace(/[ \t\n\r\f\v]+/g, " ").trim().toLowerCase()
+      const val = numTxt != null && /^[0-9]{1,3}([.][0-9]{1,2})?$/.test(numTxt) ? Number(numTxt) : null
+      const w = (s.duration?.unit_words || []).find((x) => x.split("=")[0].replace(/[ \t\n\r\f\v]+/g, " ").trim().toLowerCase() === words)
+      hits.push({ quote: g[1], val, valText: val === null ? null : String(val), unit: w ? (w.split("=")[1] ?? "").trim() : null })
+    }
+    if (!hits.length) return null
+    const n = new Set(hits.map((h) => JSON.stringify([h.valText, h.unit]))).size
+    const vals = hits.map((h) => h.val).filter((v): v is number => v !== null), units = hits.map((h) => h.unit).filter((u): u is string => u !== null).sort()
+    const quote = hits.map((h) => h.quote).sort()[0]
+    return { field: "duration" as const, portable: true, n, value: vals.length ? Math.min(...vals) : null, unit: units[0] ?? null, quote,
+      checks: { domestic_view: domesticView(url, s), quote_on_page: printedOn(printed, quote) } }
+  } catch (e) {
+    return { field: "duration" as const, portable: false, why: String((e as Error).message).slice(0, 200), n: 0, value: null, unit: null, quote: null, checks: {} }
+  }
+}
+
 // ---- identity: the printed CRICOS code against the snapshot's register (security.d74_course_pages_v1 printed_code) ------------------------------
 export function printedIdentity(fields: any, s: ProofSnapshot): { basis: "cricos_code"; code: string; course_ids: string[] } | null {
   const code = String(fields?.cricos ?? "").trim().toUpperCase()
@@ -329,5 +437,8 @@ export function d74Proof(fields: any, printed: string | null, url: string | null
   const year = Number(s.year)
   return { version: D74_PROOF_VERSION, rules_sha: s.rules_sha ?? null, year,
     identity: printedIdentity(fields, s),
-    rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s)].filter((x) => x !== null) }
+    rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s),
+           // PR J part 2: only when the snapshot carries the part 2 rules
+           ...(s.intakes ? [intakeChecks(fields, printed, url, year, s), deadlineChecks(fields, printed, url, year, s)] : []),
+           ...(s.duration ? [durationChecks(printed, url, s)] : [])].filter((x) => x !== null) }
 }
