@@ -255,7 +255,10 @@ export class ReaderContainer extends DurableObject<Env> {
       const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
       r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
         // s1577 (DR-1): a job may carry one mapping per university (settings.mappings, keyed by the item's provider_id)
-        body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
+        body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null,
+          // PR J: the job's D74 proof snapshot for the item's university (settings.proof, keyed by provider), and the page-text options it is proved on
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.proof?.[it.provider_id] ? { proof: m.settings.proof[it.provider_id], page_text: m.settings?.proof_page_text || {} } : {}),
+          capture: b64 }) });
       }
     }
     const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));

@@ -15,6 +15,8 @@ import { readPageMeta } from "./reader/page-meta.ts";
 import { readDescription } from "./reader/ondemand-description.ts";
 // s1628 (COORD-20261205-067 (2a)): page-text-v1, copied byte for byte
 import { readPageText } from "./reader/page-text.ts";
+// PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
+import { d74Proof } from "./reader/d74-proof.ts";
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./reader/entry-html-table.ts";
@@ -71,7 +73,11 @@ Deno.serve({ port: 8080 }, async (req) => {
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const page = new TextDecoder().decode(raw), text = plainText(page), year = Number(j.fee_year);
-      return out(200, { ok: true, request_id: rid, ...readFields(text, j.mapping || {}, year, j.url || null, page) });  // s1576: markup for the cricos meta tag
+      const fields = { ...readFields(text, j.mapping || {}, year, j.url || null, page) }  // s1576: markup for the cricos meta tag
+      // PR J: with a proof snapshot, the D74 page checks run on the page_text_v1 text of this same copy (the text D74 proves against); the fields above
+      // are unchanged, so every current reader of fields_v1 reads the same result
+      const proof = j.proof && typeof j.proof === "object" ? d74Proof(fields, readPageText(page, j.url || null, j.page_text || {}).text, j.url || null, j.proof) : undefined
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
