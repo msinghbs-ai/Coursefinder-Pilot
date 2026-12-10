@@ -40,6 +40,13 @@ values
   'number', to_jsonb(500), 10, 5000, 'readings', 'Links', 'security.feed_link_admit_v1', 3711, 'CF-247 PR G (Platform Admin approval 10 Dec 2026 15:28)')
 on conflict (toolset_key, key) do nothing;
 
+-- the re-evaluation receipts use the existing recovery action ledger
+insert into pipeline.recovery_rules(rule_key, symptom, detect, action_kind, action, max_attempts, is_on, reason)
+values ('gap_reevaluate', 'gap_cause_changed', jsonb_build_object('kind', 'exception', 'source', 'brain_gap_progress'), 're_step',
+        jsonb_build_object('handler', 'security.gap_reevaluate_v1', 'called_by', 'security.brain_tick_v1'), 1, true,
+        'CF-247 PR G (a): solved gaps closed and given-up brain items requeued when their cause changed (Platform Admin approval 10 Dec 2026 15:28)')
+on conflict (rule_key) do nothing;
+
 insert into pipeline.reader_rule_keys(field, rule_key, label, help, value_kind, min_items, unit, used_by, shown, sort, change_ref)
 values ('all', 'feed_page_template', 'Links: course page made from a data copy''s address',
   'Two items, [pattern, replacement]: a course''s official page address made from the address of the university''s own data copy that proves the course (query string removed first). The result must stay on the university''s own host.',
