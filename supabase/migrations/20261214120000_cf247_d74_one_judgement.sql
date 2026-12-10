@@ -51,7 +51,7 @@ update pipeline.platform_toolset_settings s
    set min_value = 1, max_value = x.max_value,
        value = coalesce(x.value, s.value),
        reason = 'CF-247 D74 one judgement per job (Platform Admin approval 10 Dec 2026 10:42): ' || x.why,
-       updated_by = 'S2-Build (Pilot PR A migration)', updated_at = now()
+       updated_at = now()
   from (values
     ('d74.field_rows_per_batch', 2000::numeric, to_jsonb(1000), 'range 1..2000; 1000 rows so a fees or English job is proved and disposed in one batch (judged once, not once per 40 rows)'),
     ('d74.field_readbacks_per_batch', 500::numeric, null::jsonb, 'range 1..500 so read-back can keep pace with larger batches; value unchanged'),
