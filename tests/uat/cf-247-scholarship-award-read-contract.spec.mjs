@@ -63,6 +63,7 @@ test('the database builds the lane from the governed route and the governed prom
   // the university's own award rules come from its mapping (scholarships.rules), never from code
   expect(m).toContain("security.d74_active_mapping_v1(p_provider, 'scholarships') #> '{scholarships,rules}'")
   expect(m).toContain("'value_mapping_rule'")
+  expect(m).toContain("p_status := 'failed'; p_error := 'AWARD_ANSWER_INCOMPLETE';")  // a partial answer is never applied
   for (const k of ['scholarship_international_patterns', 'scholarship_domestic_patterns', 'scholarship_audience_negation_patterns', 'scholarship_full_tuition_patterns', 'scholarship_maximum_patterns'])
     expect(m).toContain(`'${k}'`)
   expect(m).toContain('public.svc_scholarship_ai_record(v_queue, v_answer, v_checks, v_verdict')

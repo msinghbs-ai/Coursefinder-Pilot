@@ -215,6 +215,12 @@ begin
   values (v_lane->>'model_code', (v_lane->>'prompt_number')::int, 'reread', (v_item->>'scholarship_id')::uuid, (v_item->>'provider_id')::uuid, e.source_url,
           'leased', 1, e.storage_path, 1)
   returning id into v_queue;
+  -- the answer contract (the version 3 answer's required top-level keys, as the gateway's strict schema asks): an answer missing one is a failed read,
+  -- never applied, so a partial answer can never change an admitted award
+  if p_status = 'ok' and jsonb_typeof(v_answer) = 'object' and not (v_answer ?& array['is_scholarship', 'single_scholarship', 'name', 'name_quote', 'audience',
+      'audience_quote', 'offered', 'offered_quote', 'value', 'levels', 'levels_quote', 'courses', 'open_date', 'close_date', 'dates_quote']) then
+    p_status := 'failed'; p_error := 'AWARD_ANSWER_INCOMPLETE';
+  end if;
   if p_status <> 'ok' or jsonb_typeof(v_answer) <> 'object' then
     return public.svc_scholarship_ai_record(v_queue, null, null, null, coalesce((p_output->>'cost')::numeric, 0), null, null, null,
       left('scholarship_award_v1: ' || coalesce(p_error, 'no answer'), 400), e.storage_path, e.content_hash, e.source_url, null, false);
