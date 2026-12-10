@@ -81,8 +81,9 @@ test('D74 mirror: the named IELTS block reads the score before the name only wit
   expect(p.ieltsNamedBlock('an overall band score of 6.5 in IELTS Academic, with no band below 6.0', on))
     .toEqual({ complete: true, overall: 6.5, lowest: 6, quote: '6.5 in IELTS Academic, with no band below 6.0', ...all4(6) })
   expect(p.ieltsNamedBlock('6.5 IELTS, 6.0 in each band', on)).toMatchObject({ complete: true, overall: 6.5, lowest: 6 })
+  // D74 fixes (Platform Admin approval 11 Dec 2026 07:10, full-stop band score): a band score that ends a sentence is read (SQL answers the same, rolled-back rehearsal 11 Dec)
   expect(p.ieltsNamedBlock('Applicants need a minimum of 6.0 IELTS (Academic) with no band below 5.5.', on))
-    .toEqual({ complete: false, reason: 'IELTS_BLOCK_INCOMPLETE', overall: 6, quote: '6.0 IELTS (Academic) with no band below 5.5.', named: {} })
+    .toEqual({ complete: true, overall: 6, lowest: 5.5, quote: '6.0 IELTS (Academic) with no band below 5.5.', ...all4(5.5) })
   for (const t of ['ATAR 7.0 IELTS with no band below 6.0', 'In 2026 IELTS with no band below 6.0', 'Listening 6.0 IELTS with no band below 6.0',
     'TOEFL iBT: 6.5 IELTS with no band below 6.0', 'IELTS 6.5 or TOEFL 79 with no band below 6.0', 'Line one 6.5\nIELTS with no band below 6.0'])
     expect(p.ieltsNamedBlock(t, on), t).toBeNull()
