@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 22 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 238 folds · 46 drawers and dialogs · 6 old addresses.
+**Counts:** 22 pages · 60 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 242 folds · 46 drawers and dialogs · 6 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -664,7 +664,7 @@ Page key `evidence` · opens for Curator and above · no tabs
 
 ### Settings — `#environment`
 
-Page key `environment` · opens for Pipeline Operator and above · 5 tabs
+Page key `environment` · opens for Pipeline Operator and above · 6 tabs
 
 #### Settings › Settings — `#environment`
 
@@ -677,6 +677,17 @@ Tab key `settings` · Platform Admin and above
   - Advanced System Keys (details) — PipelineSettings.jsx
   - `sec.section` (card, `'settings.register.${slug(sec.section)}'`) — SettingsRegister.jsx
   - `TABLE[t.table]?.[0]||t.table` (card, `'settings.policy.${t.table}'`) — SettingsRegister.jsx
+
+#### Settings › Engine control — `#environment?tab=engine`
+
+Tab key `engine` · Platform Admin and above
+
+- **Screen:** `EngineControl` (EngineControl.jsx)
+- **Folds:**
+  - Engine control (card, `engine.mode`) — EngineControl.jsx
+  - Scheduler targets (card, `engine.targets`) — EngineControl.jsx
+  - Universities (card, `engine.universities`) — EngineControl.jsx
+  - Recent engine changes (card, `engine.recent`) — EngineControl.jsx
 
 #### Settings › Integrations — `#environment?tab=integrations`
 

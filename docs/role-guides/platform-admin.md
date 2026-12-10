@@ -37,7 +37,7 @@ Own the platform: approve and publish, activate sources, set limits and settings
 - **Platform health**: Health checks, Queues & yield, Integration queue, Storage & retention, Country & category completeness
 - **Scheduled jobs**: Automations, Jobs, Task manager
 - **Evidence**
-- **Settings**: Settings, Integrations, API usage, Backup & restore, Portal UI & Branding
+- **Settings**: Settings, Engine control, Integrations, API usage, Backup & restore, Portal UI & Branding
 - **Models & services**: Services & limits, AI
 - **Go-live checklist**
 - **Users & roles**: Users & roles, Links & Email Templates
