@@ -319,21 +319,40 @@ export function feeRangeRefused(text: string, m: Mapping, year: number): boolean
 // the four bands), and a band list (Listening 6.0, Reading 6.0, ...). Each band named on the page is kept; the lowest band is the smallest named one,
 // or the page's "no band below" figure. Values outside 4 to 9, or a band above the overall, are refused.
 const BAND = "([4-9](?:\\.[05])?)"
+// Universal English reader (APPROVED BY NAME, Platform Admin 10 Dec 2026 23:08 AEDT, "Update universal reader"): a score printed BEFORE the test's
+// name, for every country and university ("6.5 IELTS", "6.5 IELTS overall", "a minimum of 6.0 IELTS (Academic) with no band below 5.5", "6.5 overall in
+// IELTS"). The score is read only when the words after the name state no overall of their own, and only from the same line. A score that belongs to
+// something printed just before it (another test, a qualification such as an ATAR or GPA, a band, a year or another count) is not the test's score.
+// The same forms are reader rules english.score_lead_patterns and english.score_lead_owner_patterns on the D74 side (security.ielts_named_block_v2).
+const LEAD_REACH = 120  // fixed: the words before a test's name that are looked at (one line)
+const LEAD_TAIL = "\\s+(?:(?:overall\\s+)?(?:band\\s+)?(?:score\\s+)?(?:or\\s+(?:above|higher|better|more)\\s+)?(?:in|on)\\s+(?:the\\s+)?)?$"
+const LEAD_OWNER = new RegExp("(?:\\b(?:IELTS|TOEFL|iBT|PTE|Pearson|Cambridge|CAE|CPE|C1|C2|OET|Duolingo|DET|CELPIP|LanguageCert|TOEIC|ATAR|GPA|WAM|NCEA|GCSE|IB|A-?levels?)\\b"
+  + "(?:[^0-9A-Za-z]|\\b(?:Academic|UKVI|iBT|overall|total|band|score|scores|minimum|of|is|at|least|required|requirement|equivalent|Advanced|Proficiency|English|Test)\\b)*"
+  + "|\\b(?:bands?|sections?|components?|skills?|sub-?scores?|sub-?tests?|listening|reading|writing|speaking|below|under|than|years?|levels?|grades?|units?|semesters?|weeks?|months?|credits?|points?|stages?|modules?|pages?|steps?|terms?)\\b[^0-9A-Za-z]*)$", "i")
+export function scoreBefore(text: string, at: number, num: string): { value: string; lead: string } | null {
+  let pre = text.slice(Math.max(0, at - LEAD_REACH), at)
+  const nl = pre.lastIndexOf("\n")
+  if (nl >= 0) pre = pre.slice(nl + 1)
+  const m = new RegExp(`(?<![0-9.])${num}(?![0-9]|\\.[0-9])${LEAD_TAIL}`, "i").exec(pre)
+  if (!m || LEAD_OWNER.test(pre.slice(0, m.index))) return null
+  return { value: m[1], lead: m[0] }
+}
 export function readIelts(text: string): { overall: number; lowest_band: number | null; bands?: Record<string, number>; quote: string } | null {
   for (const at of text.matchAll(/IELTS(?![- ]?(?:Life Skills|UKVI General))/gi)) {
     const raw0 = text.slice(at.index!, at.index! + 240).split("\n").slice(0, 3).join(" ")  // fixed: the words that follow the label
     const cut = raw0.slice(5).search(/\b(TOEFL|PTE|Pearson|Cambridge|Duolingo|OET|CAE|C1 Advanced)\b/i)  // the next test's scores are not IELTS bands
     const win = cut >= 0 ? raw0.slice(0, cut + 5) : raw0
     if (/\bIELTS\s+(?:test|centre|preparation|course)s?\b/i.test(win.slice(0, 30))) continue
-    let overall: number | null = null, lowest: number | null = null
+    let overall: number | null = null, lowest: number | null = null, lead: { value: string; lead: string } | null = null
     const bands: Record<string, number> = {}
     const row = new RegExp(`^IELTS(?:\\s*\\(?(?:Academic|Indicator)\\)?)?(?:\\s+UKVI)?\\s*:?\\s*${BAND}\\s+${BAND}\\s+${BAND}\\s+${BAND}\\s+${BAND}\\b`, "i").exec(win)
     if (row) {
       overall = Number(row[1]); const b = [2, 3, 4, 5].map((k) => Number(row[k])); lowest = Math.min(...b)
     } else {
       const o = new RegExp(`overall(?:\\s+band)?(?:\\s+score)?(?:\\s+of)?\\s*:?\\s*${BAND}\\b|\\b${BAND}\\s*(?:\\(?\\s*)?overall|minimum(?:\\s+overall)?(?:\\s+score)?(?:\\s+of)?\\s*${BAND}\\s+overall|IELTS(?:\\s*\\(?Academic\\)?)?\\s*:?\\s*${BAND}\\s*(?:\\(|,|;|$|\\s+with|\\s+and)`, "i").exec(win)
-      if (!o) continue
-      overall = Number(o[1] ?? o[2] ?? o[3] ?? o[4])
+      lead = o ? null : scoreBefore(text, at.index!, BAND)  // universal English reader: the score printed before the name
+      if (!o && !lead) continue
+      overall = Number(o ? o[1] ?? o[2] ?? o[3] ?? o[4] : lead!.value)
       for (const b of win.matchAll(new RegExp(`\\b(listening|reading|writing|speaking)\\s*:?\\s*(?:of\\s*)?${BAND}\\b`, "gi"))) bands[b[1].toLowerCase()] = Number(b[2])
       const nb = new RegExp(`(?:no (?:band|individual band|sub-?score|component)[^0-9]{0,30}(?:less|lower|below)(?: than)?|with no band below|(?:minimum|at least) ${BAND} in (?:each|all|every) (?:band|component|sub-?test)|each (?:band|component|sub-?test)[^0-9]{0,20}|in each (?:band|component)[^0-9]{0,10}|minimum band scores? of)\\s*${BAND}?`, "i").exec(win)
       const vals = Object.values(bands)
@@ -341,7 +360,7 @@ export function readIelts(text: string): { overall: number; lowest_band: number 
       if (lowest !== null && !Number.isFinite(lowest)) lowest = null
     }
     if (!(overall! >= 4 && overall! <= 9) || (lowest !== null && lowest > overall!)) continue
-    return { overall: overall!, lowest_band: lowest, ...(Object.keys(bands).length ? { bands } : {}), quote: win.replace(/\s+/g, " ").slice(0, 200) }
+    return { overall: overall!, lowest_band: lowest, ...(Object.keys(bands).length ? { bands } : {}), quote: ((lead?.lead ?? "") + win).replace(/\s+/g, " ").slice(0, 200) }
   }
   return null
 }
