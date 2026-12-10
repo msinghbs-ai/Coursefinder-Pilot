@@ -6,6 +6,8 @@
 //   - provider: data_collection "deny", zdr true, require_parameters true (ISM-2103, s811); temperature 0;
 //   - a daily spend cap (DAILY_CAP_USD, US$5): the day's cost is kept in a Durable Object; a call that would start over the cap is refused.
 // Errors carry fixed codes only.
+// CF-247 PR B (approved by name 10 Dec 2026 10:42): a second lane, /v1/scholarship-award (scholarship-award.ts), serves the same pinned MODEL with
+// the governed scholarship prompt the signed job settings carry, accepted only when its SHA-256 matches; deny, zdr and the reservation as above.
 import { COURSE_FIELDS, COURSE_PROMPT_VERSION } from "./course-fields.ts"
 import { pilotPlan, readProviderQuotes, readCourseFields } from "./engine-pilot.ts"
 import { readScholarshipAward } from "./scholarship-award.ts"  // PR B: the scholarship award lane (model and prompt from the signed job settings)

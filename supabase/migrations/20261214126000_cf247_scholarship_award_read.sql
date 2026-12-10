@@ -3,8 +3,8 @@
 -- Design: admin docs/platform/globaled-pim/v7.2/SCHOLARSHIP-AWARD-READ-CONTAINER.md.
 --
 -- 1. Route scholarship_award_v1: the job settings carry the award lane, built from data only: the model is the governed route's first model
---    (security.ai_route_v1('scholarship_extraction')), the prompt is the registry row pipeline.prompt_templates of that service whose system_sha256
---    equals the active scholarship prompt (checked here), and the sizes are G2 settings. Each dispatched chunk carries only its own items' stored page
+--    (security.ai_route_v1('scholarship_extraction')), the prompt is the active governed scholarship prompt (pipeline.scholarship_ai_prompts; the
+--    shadow registry is left as it is, s553) with its SHA-256, and the sizes are G2 settings. Each dispatched chunk carries only its own items' stored page
 --    text (the latest page_text_v1 reading on the evidence's own sha). The reader-burst Worker sends each item to the model gateway lane
 --    /v1/scholarship-award, which accepts the model and prompt only as the gateway's own pinned model and a prompt matching its SHA-256.
 -- 2. Each answer is checked here against the stored text and the reader rules (all.scholarship_* patterns; no word in code) and recorded through
@@ -63,24 +63,19 @@ declare
   v_model text := v_route->'models'->0->>'model_identifier';
   v_code text := v_route->'models'->0->>'code';
   v_active record;
-  v_reg record;
 begin
+  -- the governed scholarship prompt (pipeline.scholarship_ai_prompts, the active version; a new wording is a new version there), never code
   select p.version, p.text into v_active from pipeline.scholarship_ai_prompts p where p.active order by p.version desc limit 1;
   if v_model is null or v_code is null then return jsonb_build_object('refused', 'AWARD_MODEL_NOT_ROUTED'); end if;
-  if v_active.text is null then return jsonb_build_object('refused', 'AWARD_PROMPT_NOT_ACTIVE'); end if;
-  select t.version, t.system_text, t.system_sha256 into v_reg from pipeline.prompt_templates t
-   where t.service_code = 'scholarship_extraction' and t.status <> 'retired'
-     and t.system_sha256 = encode(sha256(convert_to(v_active.text, 'UTF8')), 'hex')
-     and t.system_sha256 = encode(sha256(convert_to(t.system_text, 'UTF8')), 'hex')
-   order by t.created_at desc limit 1;
-  if v_reg.system_text is null then return jsonb_build_object('refused', 'AWARD_PROMPT_NOT_REGISTERED'); end if;
-  return jsonb_build_object('model', v_model, 'model_code', v_code, 'prompt', v_reg.system_text, 'prompt_sha256', v_reg.system_sha256,
-    'prompt_version', 'scholarship_extraction:' || v_reg.version, 'prompt_number', v_active.version,
+  if nullif(btrim(v_active.text), '') is null then return jsonb_build_object('refused', 'AWARD_PROMPT_NOT_ACTIVE'); end if;
+  return jsonb_build_object('model', v_model, 'model_code', v_code, 'prompt', v_active.text,
+    'prompt_sha256', encode(sha256(convert_to(v_active.text, 'UTF8')), 'hex'),
+    'prompt_version', 'scholarship_ai_prompts:' || v_active.version, 'prompt_number', v_active.version,
     'max_tokens', security.pipeline_num_v1('scholarship.award_max_tokens', 3000)::int,
     'cap_usd', security.pipeline_num_v1('scholarship.award_cap_usd', 0.02));
 end $fn$;
 comment on function security.scholarship_award_lane_v1() is
-  'CF-247 PR B: the scholarship award lane of a reader job (route scholarship_award_v1): the governed route''s first model and the registry prompt matching the active scholarship prompt, with the G2 sizes.';
+  'CF-247 PR B: the scholarship award lane of a reader job (route scholarship_award_v1): the governed route''s first model and the active governed scholarship prompt (pipeline.scholarship_ai_prompts) with its SHA-256, and the G2 sizes.';
 revoke all on function security.scholarship_award_lane_v1() from public;
 
 -- one item's stored inputs: the scholarship's own stored page text (the latest page_text_v1 reading on the evidence's own sha) and its context

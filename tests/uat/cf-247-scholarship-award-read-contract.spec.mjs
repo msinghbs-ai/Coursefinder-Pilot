@@ -57,7 +57,9 @@ test('the reader route sends the stored page text from the settings and keeps th
 const m = fs.readFileSync('supabase/migrations/20261214126000_cf247_scholarship_award_read.sql', 'utf8')
 test('the database builds the lane from the governed route and the registry, checks with reader rules and records through the governed path', () => {
   expect(m).toContain("security.ai_route_v1('scholarship_extraction')")
-  expect(m).toContain("t.system_sha256 = encode(sha256(convert_to(v_active.text, 'UTF8')), 'hex')")
+  expect(m).toContain("from pipeline.scholarship_ai_prompts p where p.active order by p.version desc limit 1")
+  expect(m).toContain("'prompt_sha256', encode(sha256(convert_to(v_active.text, 'UTF8')), 'hex')")
+  expect(m).not.toMatch(/prompt_templates/)  // s553: the registry stays shadow only
   for (const k of ['scholarship_international_patterns', 'scholarship_domestic_patterns', 'scholarship_audience_negation_patterns', 'scholarship_full_tuition_patterns', 'scholarship_maximum_patterns'])
     expect(m).toContain(`'${k}'`)
   expect(m).toContain('public.svc_scholarship_ai_record(v_queue, v_answer, v_checks, v_verdict')

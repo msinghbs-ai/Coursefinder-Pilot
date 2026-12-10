@@ -51,7 +51,10 @@ test('the reader Worker: isolated, signature checked before any container starts
   const BOUND = 'this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/chat"'
   expect(src.split(BOUND).length - 1).toBe(1)
   expect(cfg.services).toEqual([{ binding: 'MODEL_GATEWAY', service: 'studysearch-model-gateway' }])
-  expect(src.replace(BOUND, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
+  // CF-247 PR B (approved by name 10 Dec 2026 10:42): the scholarship award lane is the second call over the same service binding
+  const AWARD = 'this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/scholarship-award"'
+  expect(src.split(AWARD).length - 1).toBe(1)
+  expect(src.replace(BOUND, '').replace(AWARD, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
 })
 
 test('the container reuses the existing reader modules byte for byte, is offline and writes nothing', () => {
