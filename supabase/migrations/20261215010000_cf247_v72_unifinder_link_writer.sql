@@ -272,8 +272,8 @@ AS $function$
            case
              when cardinality(co.codes) > 0 and a.pcodes && co.codes
                   and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id)
-                  and 'cricos_code' = any ((select b from bases)) then 'cricos_code'
-             when (select code_re from bases) is not null and 'adapter_code' = any ((select b from bases))
+                  and 'cricos_code' = any ((select b from bases)::text[]) then 'cricos_code'
+             when (select code_re from bases) is not null and 'adapter_code' = any ((select b from bases)::text[])
                   and (select array_agg(ci.course_id) from catalogue.course_identifiers ci join courses c2 on c2.id = ci.course_id
                         where ci.provider_id = p_provider and ci.scheme = 'provider_course_code'
                           and ci.identifier = upper(substring(coalesce(substring(split_part(a.link_url, '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), '') from (select code_re from bases))))
@@ -281,7 +281,7 @@ AS $function$
                   and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id) then 'adapter_code'
              when length(co.t) >= 8 and (select o.course_id from title_owner o where o.t = co.t) = a.course_id and co.t = any (a.ptitles)
                   and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id)
-                  and 'exact_title' = any ((select b from bases)) then 'exact_title'
+                  and 'exact_title' = any ((select b from bases)::text[]) then 'exact_title'
              when a.kind = 'no_link' and length(co.t) >= 12 and (select o.course_id from title_owner o where o.t = co.t) = a.course_id
                   and exists (select 1 from unnest(a.ptitles) tt where tt <> co.t and position(co.t in tt) > 0)
                   and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id) then 'partial_title'
