@@ -12,6 +12,7 @@ import { DurableObject } from "cloudflare:workers";
 import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
 import { startKeepAlive } from "./keepalive.ts";
 import { AWARD_TIMEOUT_MS, readAward } from "./award.ts";  // PR B: route scholarship_award_v1 (stored page text, model gateway)
+import { UNIFINDER_TIMEOUT_MS, authorItem } from "./unifinder.ts";  // PR I: route unifinder_v1 (stored page texts, model gateway)
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
   READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
@@ -211,6 +212,12 @@ export class ReaderContainer extends DurableObject<Env> {
           signal: AbortSignal.timeout(MODEL_TIMEOUT_MS) })  // s1640: a stalled model answer is abandoned
         .catch((e) => new Response(JSON.stringify({ error: (e as Error)?.name === "TimeoutError" ? "TIMEOUT" : "UNREACHABLE" }), { status: 504 })), page);
       return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason.slice(0, 120) }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
+    }
+    if (m.route === "unifinder_v1") {  // PR I: no page read and no container; the stored texts, model and prompt come in the signed settings
+      if (!this.env.MODEL_GATEWAY) return { evidence_id: it.evidence_id, status: "failed", error: "MODEL_GATEWAY_NOT_BOUND", wall_ms: 0, ...this.ident(it) };
+      const r = await authorItem(m.settings?.unifinder, m.settings?.unifinder_by_evidence?.[it.evidence_id], (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/unifinder-author",
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(UNIFINDER_TIMEOUT_MS) }));
+      return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
     }
     if (m.route === "scholarship_award_v1") {  // PR B: no page read and no container; the stored text, model and prompt come in the signed settings
       if (!this.env.MODEL_GATEWAY) return { evidence_id: it.evidence_id, status: "failed", error: "MODEL_GATEWAY_NOT_BOUND", wall_ms: 0, ...this.ident(it) };
