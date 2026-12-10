@@ -39,20 +39,20 @@ values
 on conflict (toolset_key, key) do nothing;
 
 -- RULE 0.5 and 0.7: the words that prove who an award is for and a full-tuition value are reader rules (keys only; COORD sets the values)
-insert into pipeline.reader_rule_keys(field, rule_key, label, help, value_kind, used_by, shown, sort, change_ref)
+insert into pipeline.reader_rule_keys(field, rule_key, label, help, value_kind, min_items, unit, used_by, shown, sort, change_ref)
 values
  ('all', 'scholarship_international_patterns', 'Scholarship: words that name international students',
   'A scholarship answer proves "international" or "both" only when its audience quote is printed on the page and matches one of these.',
-  'regex_list', 'security.scholarship_award_checks_v1', true, 610, 'CF-247 PR B'),
+  'regex_list', 0, 'patterns', 'security.scholarship_award_checks_v1', true, 610, 'CF-247 PR B'),
  ('all', 'scholarship_domestic_patterns', 'Scholarship: words that name domestic students',
   'A scholarship answer proves "domestic" only when its audience quote is printed on the page and matches one of these.',
-  'regex_list', 'security.scholarship_award_checks_v1', true, 611, 'CF-247 PR B'),
+  'regex_list', 0, 'patterns', 'security.scholarship_award_checks_v1', true, 611, 'CF-247 PR B'),
  ('all', 'scholarship_audience_negation_patterns', 'Scholarship: wording that excludes international students',
   'An audience quote that matches one of these never proves "international" or "both".',
-  'regex_list', 'security.scholarship_award_checks_v1', true, 612, 'CF-247 PR B'),
+  'regex_list', 0, 'patterns', 'security.scholarship_award_checks_v1', true, 612, 'CF-247 PR B'),
  ('all', 'scholarship_full_tuition_patterns', 'Scholarship: wording of a full-tuition value',
   'A "full_tuition" value is proven only when its quote is printed on the page and matches one of these.',
-  'regex_list', 'security.scholarship_award_checks_v1', true, 613, 'CF-247 PR B')
+  'regex_list', 0, 'patterns', 'security.scholarship_award_checks_v1', true, 613, 'CF-247 PR B')
 on conflict (field, rule_key) do nothing;
 
 -- the award lane: model and prompt from data, sizes from settings; refused with a fixed reason when the registry and the active prompt disagree
