@@ -17,34 +17,96 @@
 --      the existing path does (baseline sample_only). A passing result qualifies a mapping version only: nothing is admitted here; every value still
 --      goes through D74 and the write validator. Universities with reviewed cases keep the existing comparison, unchanged.
 -- Guards: each live body is md5-checked first (read 10 Dec 2026 15:40 AEDT); each edit point is found exactly once; read-back below.
--- G1: no new job. G2: existing settings (mapping.qualify_sample_pages, mapping.qualify_min_ok_rows). G3: no consumer object. No spend. Nothing dropped.
+-- Sample rules (Platform Admin 10 Dec 2026 15:29, COORD-20261210-1535-SAMPLES) are in security.entry_sample_pages_v1: recorded exceptions and pages
+-- that failed before on unchanged bytes are never sampled, the sample is stratified by study level, and its make-up is recorded in the result.
+-- G1: no new job. G2: mapping.qualify_sample_pages, mapping.qualify_min_ok_rows and a new mapping.sample_provider_level_share. G3: no consumer
+-- object. No spend. Nothing dropped.
 -- live md5 before: security.engine_module_qualify_v1 06fcbcba231aeda4021f5760c2d43cac; public.svc_module_compare_submit_v1 65ac9275839f4866b0658c51009c4a3a.
 -- Replaces: security.engine_module_qualify_v1, public.svc_module_compare_submit_v1 (entry with no reviewed cases takes the sample_only route; in place)
 -- Retires: nothing
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
 
--- the pages an entry sample_only qualification reads: the university's own stored entry pages (pipeline.entry_matrix_sources, stored HTML),
--- the pages the version itself names first (entry.provider_matrix.sources, entry.fixture(s), entry.mappings_by_evidence), then a stable hash order
+-- G2: the share of a sample kept for provider-level entry pages (pages bound to no single course)
+insert into pipeline.platform_toolset_settings(toolset_key, key, label, help, kind, value, min_value, max_value, unit, section, used_by, sort, reason)
+values ('pipeline', 'mapping.sample_provider_level_share', 'Qualification sample: share for provider-level pages',
+  'When an entry qualification is judged on a sample of stored pages, this share of the sample goes to provider-level pages (bound to no single course); the rest is split across study levels in proportion to the university''s courses.',
+  'number', to_jsonb(0.5), 0, 1, 'share', 'Mappings', 'security.entry_sample_pages_v1', 3705, 'CF-247 PR F (Platform Admin approval 10 Dec 2026 15:28; sample rules 15:29)')
+on conflict (toolset_key, key) do nothing;
+
+-- the pages an entry sample_only qualification reads (Platform Admin sample rules, 10 Dec 2026 15:29, COORD-20261210-1535-SAMPLES):
+-- the university's own stored entry pages (pipeline.entry_matrix_sources, stored HTML), except
+--   (1) a page whose course is a recorded exception or gap for entry: not offered, a raised Layer 4 item for entry, or an absent-on-page outcome;
+--   (2) a page that failed entry on the same mapping version before (no proven row) whose stored copy has not changed since;
+-- (3) stratified: mapping.sample_provider_level_share of the sample for provider-level pages, the rest across study levels in proportion to the
+--     university's active courses; pages the version names first, then a stable hash; any slot left is filled in the same order;
+-- (4) the make-up (pages, level mix, exclusions) is returned and recorded in the qualification result.
 create or replace function security.entry_sample_pages_v1(p_provider uuid, p_version integer)
 returns jsonb language sql stable security definer set search_path = '' as $fn$
   with v as (select v.mapping from pipeline.uni_adapter_mapping_versions v where v.provider_id = p_provider and v.version = p_version),
+  n as (select greatest(security.pipeline_num_v1('mapping.qualify_sample_pages', 20)::int, 1) size,
+               least(greatest(security.pipeline_num_v1('mapping.sample_provider_level_share', 0.5), 0), 1) share),
   named as (
     select x #>> '{}' id from v cross join lateral jsonb_path_query(v.mapping, '$.entry.provider_matrix.sources[*].id') x
     union select x #>> '{}' from v cross join lateral jsonb_path_query(v.mapping, '$.entry.fixture.id') x
     union select x #>> '{}' from v cross join lateral jsonb_path_query(v.mapping, '$.entry.fixtures[*].id') x
     union select k from v cross join lateral jsonb_object_keys(case when jsonb_typeof(v.mapping#>'{entry,mappings_by_evidence}') = 'object'
                                                                   then v.mapping#>'{entry,mappings_by_evidence}' else '{}'::jsonb end) k),
-  cand as (
-    select distinct s.evidence_id, s.evidence_id::text in (select id from named) is_named
+  src as (  -- each stored own-site entry page, with its one bound course if it has one
+    select distinct on (s.evidence_id) s.evidence_id, e.content_hash,
+           coalesce((select c.id from catalogue.courses c where c.id = e.entity_id and c.provider_id = p_provider),
+                    (select min(cp.course_id::text)::uuid from pipeline.coverage_course_pages cp where cp.evidence_id = e.id and cp.status = 'bound'
+                      having count(distinct cp.course_id) = 1)) course_id
       from pipeline.entry_matrix_sources s join pipeline.evidence_artifacts e on e.id = s.evidence_id
-     where s.provider_id = p_provider and e.storage_path is not null and e.mime_type = 'text/html'),
-  pick as (select cand.evidence_id from cand order by cand.is_named desc, md5(cand.evidence_id::text)
-            limit greatest(security.pipeline_num_v1('mapping.qualify_sample_pages', 20)::int, 1))
-  select jsonb_build_object('available', (select count(*) from cand), 'named', (select count(*) from cand where is_named),
-                            'pages', coalesce((select jsonb_agg(pick.evidence_id order by pick.evidence_id) from pick), '[]'::jsonb))
+     where s.provider_id = p_provider and e.storage_path is not null and e.mime_type = 'text/html'
+     order by s.evidence_id),
+  tagged as (
+    select src.*, l.code level_code, src.evidence_id::text in (select id from named) is_named,
+           case
+             when src.course_id is not null and (not exists (select from catalogue.courses c where c.id = src.course_id and c.lifecycle_status = 'active')
+                  or exists (select from pipeline.enrichment_flags f where f.entity = 'course' and f.entity_key = src.course_id::text and f.state = 'raised'
+                               and f.reason_code = 'not_offered')) then 'not_offered'
+             when src.course_id is not null and exists (select from pipeline.enrichment_flags f where f.entity = 'course' and f.entity_key = src.course_id::text
+                  and f.state = 'raised' and f.field in ('entry', 'entry_requirements')) then 'layer4_item'
+             when src.course_id is not null and exists (select from pipeline.course_field_absence a where a.course_id = src.course_id
+                  and a.field = 'entry_requirements' and a.resolved_at is null
+                  and a.absence_class in ('not_on_this_page', 'explicitly_not_stated', 'not_published_for_year')) then 'absent_on_page'
+             when exists (select from pipeline.module_comparison_results r
+                           cross join lateral jsonb_array_elements(case when jsonb_typeof(r.result->'page_results') = 'array' then r.result->'page_results' else '[]'::jsonb end) pr
+                           where r.provider_id = p_provider and r.module = 'entry' and r.version = p_version and r.result->>'baseline' = 'sample_only'
+                             and pr->>'evidence_id' = src.evidence_id::text and pr->>'sha' = src.content_hash and (pr->>'ok')::int = 0) then 'failed_before'
+           end excluded
+      from src left join catalogue.courses c on c.id = src.course_id left join ref.study_levels l on l.id = c.study_level_id),
+  ok as (select t.*, coalesce(t.level_code, case when t.course_id is null then 'provider_level' else 'level_unknown' end) stratum from tagged t where t.excluded is null),
+  weights as (  -- the university's active courses per study level, for the levels the candidate pages have
+    select ok.stratum, case when ok.stratum = 'provider_level' then null
+                            else (select count(*) from catalogue.courses c join ref.study_levels l on l.id = c.study_level_id
+                                   where c.provider_id = p_provider and c.lifecycle_status = 'active' and l.code = ok.stratum) end w
+      from ok group by ok.stratum),
+  quota as (
+    select w.stratum,
+           case when w.stratum = 'provider_level' then ceil((select size from n) * (select share from n))::int
+                else greatest(1, floor(((select size from n) - case when exists (select from weights where stratum = 'provider_level')
+                                                                  then ceil((select size from n) * (select share from n))::int else 0 end)
+                                       * coalesce(w.w, 0)::numeric / nullif((select sum(coalesce(w2.w, 0)) from weights w2 where w2.stratum <> 'provider_level'), 0)))::int end q
+      from weights w),
+  ranked as (select ok.*, row_number() over (partition by ok.stratum order by ok.is_named desc, md5(ok.evidence_id::text)) rn,
+                    row_number() over (order by ok.is_named desc, md5(ok.evidence_id::text)) gn from ok),
+  first_pick as (select r.* from ranked r join quota q on q.stratum = r.stratum where r.rn <= coalesce(q.q, 0)),
+  pick as (
+    select x.* from (
+      select fp.evidence_id, fp.stratum, 0 tier, fp.gn from first_pick fp
+      union all
+      select r.evidence_id, r.stratum, 1, r.gn from ranked r where r.evidence_id not in (select evidence_id from first_pick)) x
+     order by x.tier, x.gn limit (select size from n))
+  select jsonb_build_object(
+           'available', (select count(*) from ok), 'named', (select count(*) from ok where is_named),
+           'pages', coalesce((select jsonb_agg(pick.evidence_id order by pick.evidence_id) from pick), '[]'::jsonb),
+           'level_mix', coalesce((select jsonb_object_agg(z.stratum, z.k) from (select stratum, count(*) k from pick group by stratum) z), '{}'::jsonb),
+           'excluded', coalesce((select jsonb_object_agg(z.excluded, z.k) from (select excluded, count(*) k from tagged where excluded is not null group by excluded) z), '{}'::jsonb),
+           'size', (select size from n), 'provider_level_share', (select share from n))
 $fn$;
 comment on function security.entry_sample_pages_v1(uuid, integer) is
-  'CF-247 PR F (E-1): the stored own-site entry pages an entry sample_only qualification reads (pages the version names first, then a stable hash order), at most mapping.qualify_sample_pages.';
+  'CF-247 PR F (E-1; sample rules 10 Dec 15:29): the stored own-site entry pages an entry sample_only qualification reads: recorded exceptions and pages that failed before on unchanged bytes left out, stratified by study level (mapping.sample_provider_level_share for provider-level pages), with the make-up returned.';
 revoke all on function security.entry_sample_pages_v1(uuid, integer) from public;
 
 -- the sample_only judgement of one entry qualification job
@@ -123,6 +185,10 @@ begin
   select jsonb_build_object(
            'module', 'entry', 'baseline', 'sample_only', 'version_tested', p_version, 'job', p_job, 'reader_build', v_build, 'route', v_route,
            'sample_pages', (select count(*) from pg), 'pages_available', v_available,
+           'sample_make_up', security.entry_sample_pages_v1(p_provider, p_version) - 'pages',
+           'page_results', (select coalesce(jsonb_agg(jsonb_build_object('evidence_id', pg.evidence_id, 'sha', pg.sha,
+                              'rows', (select count(*) from allv where allv.evidence_id = pg.evidence_id),
+                              'ok', (select count(*) from allv where allv.evidence_id = pg.evidence_id and allv.verdict = 'ok')) order by pg.evidence_id), '[]'::jsonb) from pg),
            'pages_needed', least(v_need, coalesce(v_available, v_need)),
            'rows', (select count(*) from allv), 'ok', (select count(*) from allv where verdict = 'ok'),
            'pages_with_ok', (select count(distinct evidence_id) from allv where verdict = 'ok'),

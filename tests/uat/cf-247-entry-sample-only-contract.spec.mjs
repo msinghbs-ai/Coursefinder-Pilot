@@ -22,7 +22,7 @@ test('submit: entry with no reviewed cases samples the university\'s own stored 
   expect(m).toContain("label:=case when sample ? ''sample_only'' then ''e4s-'' else ''e4-'' end")
   expect(m).toContain("from pipeline.entry_matrix_sources s join pipeline.evidence_artifacts e on e.id = s.evidence_id")
   expect(m).toContain("where s.provider_id = p_provider and e.storage_path is not null and e.mime_type = 'text/html'")
-  expect(m).toContain("limit greatest(security.pipeline_num_v1('mapping.qualify_sample_pages', 20)::int, 1)")
+  expect(m).toContain("greatest(security.pipeline_num_v1('mapping.qualify_sample_pages', 20)::int, 1) size")
 })
 
 test('judgement: printed values, GOLD2 identity, no contradiction, enough pages; qualifies only', () => {
@@ -40,4 +40,19 @@ test('judgement: printed values, GOLD2 identity, no contradiction, enough pages;
   const judge = m.slice(m.indexOf('create or replace function security.engine_entry_sample_qualify_v1'), m.indexOf('comment on function security.engine_entry_sample_qualify_v1'))
   expect(judge).not.toMatch(/insert into|update catalogue|svc_entry_matrix_record|pilot_write/i)
   expect(judge).toContain('stable security definer')
+})
+
+test('sample rules (Platform Admin 15:29): exceptions and failed pages left out, stratified by level, make-up recorded', () => {
+  const f = m.slice(m.indexOf('create or replace function security.entry_sample_pages_v1'), m.indexOf('comment on function security.entry_sample_pages_v1'))
+  expect(f).toContain("f.reason_code = 'not_offered')) then 'not_offered'")
+  expect(f).toContain("f.state = 'raised' and f.field in ('entry', 'entry_requirements')) then 'layer4_item'")
+  expect(f).toContain("a.absence_class in ('not_on_this_page', 'explicitly_not_stated', 'not_published_for_year')) then 'absent_on_page'")
+  expect(f).toContain("pr->>'sha' = src.content_hash and (pr->>'ok')::int = 0) then 'failed_before'")
+  expect(f).toContain("row_number() over (partition by ok.stratum order by ok.is_named desc, md5(ok.evidence_id::text)) rn")
+  expect(f).toContain("security.pipeline_num_v1('mapping.sample_provider_level_share', 0.5)")
+  expect(f).toContain("'level_mix'")
+  expect(f).toContain("'excluded'")
+  expect(m).toContain("'sample_make_up', security.entry_sample_pages_v1(p_provider, p_version) - 'pages'")
+  expect(m).toContain("'page_results'")
+  expect(m).toContain("'mapping.sample_provider_level_share', 'Qualification sample: share for provider-level pages'")
 })
