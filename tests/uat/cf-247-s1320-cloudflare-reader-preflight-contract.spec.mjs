@@ -54,7 +54,10 @@ test('the reader Worker: isolated, signature checked before any container starts
   // CF-247 PR B (approved by name 10 Dec 2026 10:42): the scholarship award lane is the second call over the same service binding
   const AWARD = 'this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/scholarship-award"'
   expect(src.split(AWARD).length - 1).toBe(1)
-  expect(src.replace(BOUND, '').replace(AWARD, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
+  // CF-247 PR I (approved by name 10 Dec 2026 15:27): the UniFinder authoring lane is the third call over the same service binding
+  const UNIFINDER = 'this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/unifinder-author"'
+  expect(src.split(UNIFINDER).length - 1).toBe(1)
+  expect(src.replace(BOUND, '').replace(AWARD, '').replace(UNIFINDER, '')).not.toMatch(/SUPABASE_[A-Z]|service_role|OPENROUTER|fetch\(\s*["'`]https:/)
 })
 
 test('the container reuses the existing reader modules byte for byte, is offline and writes nothing', () => {
