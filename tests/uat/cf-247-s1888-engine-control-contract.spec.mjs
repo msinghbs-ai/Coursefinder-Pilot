@@ -28,6 +28,9 @@ test('approved by name; housekeeping lines; every edited body md5-checked; nothi
   expect(s).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|\bapi\.[a-z_]+\(|manual_locks/)
   expect(s).not.toMatch(/https?:\/\//)
   expect(s).toContain("comment on table pipeline.engine_provider_controls is '")
+  // the scheduler holds rollup_targets during a run: the table lock is taken in short tries before the column change
+  expect(s.indexOf('lock table pipeline.rollup_targets in access exclusive mode;')).toBeLessThan(s.indexOf('alter table pipeline.rollup_targets add column'))
+  expect(s).toContain("exception when lock_not_available then")
 })
 
 test('G2: the engine mode and every limit are settings with a label, range, unit and used_by; the mode starts Normal', () => {

@@ -50,6 +50,25 @@ begin
   if exists (select from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1888 pre-check: target engine-kick already exists'; end if;
 end $pre$;
 
+-- the scheduler holds pipeline.rollup_targets while each target runs: take the table lock first, in short tries, so the column change never
+-- waits behind a long run (rehearsal 48547144799 timed out waiting); the lock is held only for the rest of this transaction (seconds)
+do $lk$
+declare v_try int := 0;
+begin
+  loop
+    begin
+      perform set_config('lock_timeout', '3s', true);  -- fixed: one try's wait
+      lock table pipeline.rollup_targets in access exclusive mode;
+      exit;
+    exception when lock_not_available then
+      v_try := v_try + 1;
+      if v_try >= 12 then raise exception 's1888: pipeline.rollup_targets stayed busy (a scheduler run held it); run the migration again'; end if;  -- fixed: about 40 seconds in all
+      perform pg_sleep(0.5);  -- fixed: a gap for the scheduler between targets
+    end;
+  end loop;
+end $lk$;
+set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
+
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$
 declare v_def text := replace(pg_get_functiondef(p_sig), chr(13), ''); v_c int; i int;
