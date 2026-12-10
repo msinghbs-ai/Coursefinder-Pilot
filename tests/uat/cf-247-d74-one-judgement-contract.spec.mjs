@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const m = fs.readFileSync('supabase/migrations/20261214120000_cf247_d74_one_judgement.sql', 'utf8')
+const m = fs.readFileSync('supabase/migrations/20261214125000_cf247_d74_one_judgement.sql', 'utf8')
 
 test('the page view is md5-checked and the shared hosts become a scalar subquery, found exactly once', () => {
   expect(m).toContain("'474c0fd528c639525be997fecda53b1d'")
