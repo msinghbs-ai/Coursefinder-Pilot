@@ -37,8 +37,9 @@ test('the reader proves the header from the stored document itself (one line, or
   expect(f(['x'], '')).toBeNull()
   expect(ETL).toContain('import { scheduleHeaderPrinted } from "./header.ts";')
   expect(ETL).toContain('const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;')
-  expect(ETL).toContain('p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) })),')
-  expect(ETL).toContain('const VERSION = "fee-schedule-etl-v0.9.17";')
+  // s1880 (PR C): the verified rows are built once and sent in chunks; each row still carries the header
+  expect(ETL).toContain('? parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) }))')
+  expect(Number(ETL.match(/const VERSION = "fee-schedule-etl-v0\.9\.(\d+)";/)?.[1])).toBeGreaterThanOrEqual(17)
 })
 
 test('COORD addition (iii): the qualifier proves a per-period fee as D74 does; the agreement compares annual and per-period fees through periods_per_year', () => {

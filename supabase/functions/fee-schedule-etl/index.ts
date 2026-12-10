@@ -5,13 +5,15 @@ import { parseUqTable1, parseUqTable3Minimum } from "./elp.ts";
 import { htmlRows } from "./html-rows.ts";
 import { scheduleHeaderPrinted } from "./header.ts";  // v7.2 close item 3
 import { markdownRows } from "./md-rows.ts";
+import { applyChunks, stopsTheList, sumNative, sumVerified } from "./apply-chunks.ts";  // CF-247 s1880 (PR C)
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.17";  // v7.2 close item 3: a declared amount column header printed on the stored document goes with each row
+const VERSION = "fee-schedule-etl-v0.9.18";  // CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+// was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
 // v0.9.15 (CF-247 v7.2 PR-A A5 and A9, 9 Dec 2026): a fee printed per semester, session, trimester or term is kept as printed with its period
@@ -402,17 +404,33 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
           if (up.error) throw Error("evidence upload failed: " + up.error.message);
         }
-        const { data: applied, error: ae } = retainedOnly && capture
-          ? await c.rpc("svc_fee_schedule_apply_verified_v1", {
-            p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: t(body.schedule),
-            p_evidence_id: capture.evidence_id, p_sha256: capture.content_hash, p_year_context: yearContext,
-            // v7.2 close item 3: each row carries the amount column header printed on this same stored document, when the registration declares one
-            p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) })),
-          })
-          : await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
-            p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,
-            p_schedule: t(body.schedule), p_rows: parsed.rows.map(({ raw, ...x }) => x) });
-        if (ae) throw Error(ae.message);
+        // CF-247 s1880 (PR C): the list is applied in chunks of reading.fee_schedule_apply_rows rows (a pipeline setting, never a number here), each
+        // its own call to the same function under the 8 s statement limit, cut only between course codes; the chunks' answers are added up
+        const { data: ws, error: wsErr } = await c.rpc("svc_worker_settings_v1", {});
+        if (wsErr) throw Error(wsErr.message);
+        const chunkRows = Math.floor(Number((ws || {})["reading.fee_schedule_apply_rows"]));
+        if (!Number.isFinite(chunkRows) || chunkRows < 1) throw Error("pipeline setting reading.fee_schedule_apply_rows is missing");
+        const verified = !!(retainedOnly && capture);
+        const rowsOut = verified
+          // v7.2 close item 3: each row carries the amount column header printed on this same stored document, when the registration declares one
+          ? parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) }))
+          : parsed.rows.map(({ raw, ...x }) => x);
+        const chunks = applyChunks(rowsOut, chunkRows);
+        const parts: any[] = [];
+        for (let i = 0; i < chunks.length; i++) {
+          const { data: part, error: ae } = verified
+            ? await c.rpc("svc_fee_schedule_apply_verified_v1", {
+              p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: t(body.schedule),
+              p_evidence_id: capture!.evidence_id, p_sha256: capture!.content_hash, p_year_context: yearContext, p_rows: chunks[i] })
+            : await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
+              p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,
+              p_schedule: t(body.schedule), p_rows: chunks[i] });
+          // the chunks before this one are written; the request can be sent again and skips them
+          if (ae) throw Error(`chunk ${i + 1} of ${chunks.length}: ${ae.message} (${i} chunk(s) written; send the request again to resume)`);
+          parts.push(part);
+          if (verified && stopsTheList(part)) break;  // a refusal that holds for the whole list stops the request, as a single call did
+        }
+        const applied = verified ? sumVerified(parts, chunkRows) : sumNative(parts, chunkRows);
         return j({ ok: true, mode, schedule: t(body.schedule), url: sc.url, sha256: capture ? capture.content_hash : sha, via, capture, parsedRows: parsed.rows.length, rejectedRows: parsed.rejected.length,
           parked, preview: { actions: preview?.actions, bound: preview?.bound }, applied, workerVersion: VERSION });
       }
