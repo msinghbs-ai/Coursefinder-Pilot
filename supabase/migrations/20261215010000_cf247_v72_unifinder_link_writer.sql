@@ -80,7 +80,7 @@ on conflict do nothing;
 
 -- the field the D74 batches and dispositions carry
 insert into pipeline.module_registry(module, label, state, fields, reason, qualify, admit_target, canary_field, compare_kind, reader_route)
-values ('official_link', 'Official course links', 'draft', array['official_course_url', 'course_url'],
+values ('official_link', 'Official course links', 'draft', '["official_course_url", "course_url"]'::jsonb,
         'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15): a D74 batch field (pipeline.d74_field_batches); no mapping module, so draft',
         '{}'::jsonb, jsonb_build_object('tables', jsonb_build_array('catalogue.course_links', 'catalogue.courses'), 'columns', jsonb_build_array('course_url'), 'receipt', 'pilot_write_v1'),
         null, 'text_supported', 'page-text-v1')
