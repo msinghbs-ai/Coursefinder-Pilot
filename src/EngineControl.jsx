@@ -1,4 +1,4 @@
-// Settings › Engine control (CF-247 s1887; APPROVED BY NAME, Platform Admin 10 Dec 2026 22:47 AEDT, "Engine control screen"). Platform Admin only.
+// Settings › Engine control (CF-247 s1888; APPROVED BY NAME, Platform Admin 10 Dec 2026 22:47 AEDT, "Engine control screen"). Platform Admin only.
 // One row per scheduler target (pipeline.rollup_targets) with its group, priority, schedule, pause state, last run and status, runs, deferrals and
 // failures in the last 24 hours, and the rows written where the platform records them (pipeline.d74_write_runs). Controls on each target: Run now
 // (the next scheduler minute runs it once, through the same call path as a scheduled run), Pause / Resume, Priority up / down (never across the

@@ -1,4 +1,4 @@
--- CF-247 s1887 "Engine control" screen (Settings › Engine control).
+-- CF-247 s1888 "Engine control" screen (Settings › Engine control).
 -- Approval (RULE 0.1): APPROVED BY NAME, in writing, by the Platform Admin, 10 Dec 2026 22:47 AEDT ("Engine control screen"); at 23:08 AEDT the
 --   Platform Admin asked S1 to spin an agent to build it. Generic engine and UI work only (RULE 0.1): no university, course, URL, word list or amount.
 -- Design note: admin docs/platform/2026-12-10-s1-engine-control-screen.md.
@@ -20,7 +20,7 @@
 --    Each needs a reason and is logged in pipeline.admin_control_events (area engine; detail by, before, after, reason, reverse).
 --    Screen calls: public.admin_engine_control_v1() (read) and public.admin_engine_control_write_v1(action, args), Platform Admin only
 --    (security.current_role_rank() >= 6, as the other admin writes).
--- Live head before this migration: 20261214232000 (read 10 Dec 2026 23:15 AEDT). Active cron jobs: 21, unchanged (engine-kick is a rollup target,
+-- Live head read 10 Dec 2026 23:15 AEDT: 20261214232000; S2-Dev-B's IELTS fix (Pilot #2187) takes 20261214233000 and s1887, so this is 20261214234000 and s1888. Active cron jobs: 21, unchanged (engine-kick is a rollup target,
 --   started by the existing rollup-scheduler job).
 -- Replaces: security.rollup_tick_v1 (pg_get_functiondef md5 c18816cf35d6790cd82373ad0fe3036e), security.d74_intake_candidates_v1
 --   (2fe66bdb7170ebec5215e799d34f74fe), security.d74_field_candidates_v1 (174e84c2661113047023f83850267007), security.d74_extra_candidates_v1
@@ -29,7 +29,7 @@
 -- Retires: nothing.
 -- Guards: md5 pre-checks, edit points found exactly once. G1: one rollup target catalogued, no cron row. G2: every number a setting (fixed
 --   technical values marked). G3: no consumer object. Manual locks untouched. No catalogue value. Nothing dropped or deleted. Spend: none.
--- Spec: tests/uat/cf-247-s1887-engine-control-contract.spec.mjs.
+-- Spec: tests/uat/cf-247-s1888-engine-control-contract.spec.mjs.
 
 -- pre-checks: every body this migration edits is the one read live
 do $pre$
@@ -44,10 +44,10 @@ begin
     ('security.gap_reevaluate_v1(integer)', 'b2c68c083d704f514d3391cdedd317d7')) v(sig, m)
   loop
     if md5(replace(pg_get_functiondef(x.sig::regprocedure), chr(13), '')) <> x.m then
-      raise exception 's1887 pre-check: % is not the expected live body (md5 %)', x.sig, md5(pg_get_functiondef(x.sig::regprocedure));
+      raise exception 's1888 pre-check: % is not the expected live body (md5 %)', x.sig, md5(pg_get_functiondef(x.sig::regprocedure));
     end if;
   end loop;
-  if exists (select from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1887 pre-check: target engine-kick already exists'; end if;
+  if exists (select from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1888 pre-check: target engine-kick already exists'; end if;
 end $pre$;
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
@@ -68,35 +68,35 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
 values
   ('pipeline', 'engine.mode', 'Engine mode',
    '0 Normal: the scheduler''s usual order (protected priorities, then starved targets, then priority). 1 Catch-up: the targets listed in Engine mode: Catch-up targets (the gap controller and the D74 writers) start first in every tick. 2 Yearly refresh: the targets listed in Engine mode: Yearly refresh targets start first, and a course page whose fields are filled for the reporting year is read again when its last good read is older than the moment Yearly refresh was switched on. Changed on Settings › Engine control or here, with a reason.',
-   'number', '0'::jsonb, 0, 2, 'mode (0 normal, 1 catch-up, 2 yearly refresh)', 3901, 'CF-247 s1887 Engine control (Platform Admin approval by name 10 Dec 2026 22:47)', 'Engine control',
+   'number', '0'::jsonb, 0, 2, 'mode (0 normal, 1 catch-up, 2 yearly refresh)', 3901, 'CF-247 s1888 Engine control (Platform Admin approval by name 10 Dec 2026 22:47)', 'Engine control',
    'security.rollup_tick_v1 (rollup-scheduler), security.read_needed_v1 (public.svc_ondemand_submit_v1), public.admin_engine_control_v1', now()),
   ('pipeline', 'engine.catch_up_targets', 'Engine mode: Catch-up targets',
    'Scheduler targets (rollup target codes) that start first in every tick while the engine mode is Catch-up, in their priority order.',
    'list', '["gap-controller","d74-verified-intakes","d74-verified-fees-english","d74-verified-deadline-duration","d74-fee-schedules","d74-proof-chunks"]'::jsonb,
-   null, null, 'targets', 3902, 'CF-247 s1887 Engine control: the gap controller and the D74 targets', 'Engine control', 'security.rollup_tick_v1 (rollup-scheduler)', now()),
+   null, null, 'targets', 3902, 'CF-247 s1888 Engine control: the gap controller and the D74 targets', 'Engine control', 'security.rollup_tick_v1 (rollup-scheduler)', now()),
   ('pipeline', 'engine.yearly_refresh_targets', 'Engine mode: Yearly refresh targets',
    'Scheduler targets (rollup target codes) that start first in every tick while the engine mode is Yearly refresh, in their priority order.',
    'list', '["link-refresh-daily","gap-controller","course-field-reader"]'::jsonb,
-   null, null, 'targets', 3903, 'CF-247 s1887 Engine control', 'Engine control', 'security.rollup_tick_v1 (rollup-scheduler)', now()),
+   null, null, 'targets', 3903, 'CF-247 s1888 Engine control', 'Engine control', 'security.rollup_tick_v1 (rollup-scheduler)', now()),
   ('pipeline', 'engine.kicks_per_tick', 'Engine control: university kicks a run',
    'How many queued university kicks one run of the engine-kick target carries out (each is a gap re-check and the three D74 ticks for that university). 0 holds the queue.',
-   'number', '1'::jsonb, 0, 10, 'universities', 3904, 'CF-247 s1887 Engine control', 'Engine control', 'security.engine_kick_tick_v1 (rollup target engine-kick)', now()),
+   'number', '1'::jsonb, 0, 10, 'universities', 3904, 'CF-247 s1888 Engine control', 'Engine control', 'security.engine_kick_tick_v1 (rollup target engine-kick)', now()),
   ('pipeline', 'engine.kick_gap_limit', 'Engine control: gaps re-checked a kick',
    'The most solved or given-up gaps of the university one kick re-checks (security.gap_reevaluate_v2).',
-   'number', '50'::jsonb, 1, 1000, 'gaps', 3905, 'CF-247 s1887 Engine control', 'Engine control', 'security.engine_kick_tick_v1 (rollup target engine-kick)', now()),
+   'number', '50'::jsonb, 1, 1000, 'gaps', 3905, 'CF-247 s1888 Engine control', 'Engine control', 'security.engine_kick_tick_v1 (rollup target engine-kick)', now()),
   ('pipeline', 'engine.restart_stuck_after_seconds', 'Engine control: a run is stuck after',
    'Restart stops a target''s run only when the run has held its target for longer than this (the database stops a statement at 120 seconds, so a longer hold is stuck). Its unfinished work is rolled back; nothing else is changed.',
-   'number', '150'::jsonb, 60, 3600, 'seconds', 3906, 'CF-247 s1887 Engine control', 'Engine control', 'security.engine_control_v1 (Restart)', now()),
+   'number', '150'::jsonb, 60, 3600, 'seconds', 3906, 'CF-247 s1888 Engine control', 'Engine control', 'security.engine_control_v1 (Restart)', now()),
   ('pipeline', 'engine.priority_lowest', 'Engine control: lowest priority a target can be moved to',
    'Priority down stops here. Priority up stops at the first unprotected priority (one after Rollup order: protected priorities); a protected target stays protected.',
-   'number', '100'::jsonb, 10, 1000, 'priority', 3907, 'CF-247 s1887 Engine control', 'Engine control', 'security.engine_control_v1 (Priority up / down)', now())
+   'number', '100'::jsonb, 10, 1000, 'priority', 3907, 'CF-247 s1888 Engine control', 'Engine control', 'security.engine_control_v1 (Priority up / down)', now())
 on conflict (toolset_key, key) do nothing;
 
 -- 2. scheduler targets: paused and Run now
 alter table pipeline.rollup_targets add column if not exists paused boolean not null default false;
 alter table pipeline.rollup_targets add column if not exists run_requested_at timestamptz;
-comment on column pipeline.rollup_targets.paused is 'CF-247 s1887 Engine control: true holds the target off its schedule (Pause); Resume clears it. enabled stays the owner''s on/off switch.';
-comment on column pipeline.rollup_targets.run_requested_at is 'CF-247 s1887 Engine control: Run now. The next scheduler tick runs the target once (security.rollup_run_target_v1) and clears this.';
+comment on column pipeline.rollup_targets.paused is 'CF-247 s1888 Engine control: true holds the target off its schedule (Pause); Resume clears it. enabled stays the owner''s on/off switch.';
+comment on column pipeline.rollup_targets.run_requested_at is 'CF-247 s1888 Engine control: Run now. The next scheduler tick runs the target once (security.rollup_run_target_v1) and clears this.';
 
 -- 3. universities: pause in the D74 pickers, kick
 create table if not exists pipeline.engine_provider_controls (
@@ -110,7 +110,7 @@ create table if not exists pipeline.engine_provider_controls (
   updated_at timestamptz not null default now(),
   updated_by uuid
 );
-comment on table pipeline.engine_provider_controls is 'CF-247 s1887 Engine control: one row a university the Platform Admin paused or kicked. paused holds it in the D74 pickers (security.engine_pick_ok_v1); kick_requested_at queues one run of rollup target engine-kick (gap re-check and the D74 ticks for that university). Changed only through security.engine_control_v1, each change logged in pipeline.admin_control_events (area engine). Never read by the consumer API.';
+comment on table pipeline.engine_provider_controls is 'CF-247 s1888 Engine control: one row a university the Platform Admin paused or kicked. paused holds it in the D74 pickers (security.engine_pick_ok_v1); kick_requested_at queues one run of rollup target engine-kick (gap re-check and the D74 ticks for that university). Changed only through security.engine_control_v1, each change logged in pipeline.admin_control_events (area engine). Never read by the consumer API.';
 alter table pipeline.engine_provider_controls enable row level security;
 revoke all on table pipeline.engine_provider_controls from public, anon, authenticated;
 
@@ -119,7 +119,7 @@ returns text[] language sql stable security definer set search_path to '' as $f$
   select coalesce(array(select jsonb_array_elements_text(s.value) from pipeline.platform_toolset_settings s
                          where s.toolset_key = 'pipeline' and s.key = p_key and jsonb_typeof(s.value) = 'array'), '{}'::text[])
 $f$;
-comment on function security.engine_list_setting_v1(text) is 'CF-247 s1887: a list setting of toolset pipeline as text[] (empty when absent).';
+comment on function security.engine_list_setting_v1(text) is 'CF-247 s1888: a list setting of toolset pipeline as text[] (empty when absent).';
 
 create or replace function security.engine_pick_ok_v1(p_provider uuid)
 returns boolean language sql stable security definer set search_path to '' as $f$
@@ -127,14 +127,14 @@ returns boolean language sql stable security definer set search_path to '' as $f
      and (nullif(current_setting('cf.engine_focus_provider', true), '') is null
           or current_setting('cf.engine_focus_provider', true) = p_provider::text)
 $f$;
-comment on function security.engine_pick_ok_v1(uuid) is 'CF-247 s1887: whether the D74 pickers may take this university now: not paused on Engine control, and (during a kick) the kicked university.';
+comment on function security.engine_pick_ok_v1(uuid) is 'CF-247 s1888: whether the D74 pickers may take this university now: not paused on Engine control, and (during a kick) the kicked university.';
 
 create or replace function security.engine_yearly_refresh_since_v1()
 returns timestamptz language sql stable security definer set search_path to '' as $f$
   select s.updated_at from pipeline.platform_toolset_settings s
    where s.toolset_key = 'pipeline' and s.key = 'engine.mode' and security.pipeline_num_v1('engine.mode', 0) = 2
 $f$;
-comment on function security.engine_yearly_refresh_since_v1() is 'CF-247 s1887: when the engine mode was switched to Yearly refresh (null in any other mode).';
+comment on function security.engine_yearly_refresh_since_v1() is 'CF-247 s1888: when the engine mode was switched to Yearly refresh (null in any other mode).';
 
 revoke all on function security.engine_list_setting_v1(text), security.engine_pick_ok_v1(uuid), security.engine_yearly_refresh_since_v1() from public, anon, authenticated;
 
@@ -149,32 +149,32 @@ select pg_temp.cf_edit_def('security.rollup_tick_v1()'::regprocedure, 'c18816cf3
     $o$      update pipeline.rollup_targets set last_due_at = v_r.due_at, updated_at = now() where target_code = v_r.target_code;$o$],
   array[
     $n$        v_r record; v_el numeric; v_n int := 0;
-        v_first text[];  -- s1887 Engine control: the engine mode's targets$n$,
+        v_first text[];  -- s1888 Engine control: the engine mode's targets$n$,
     $n$  v_protect := security.pipeline_num_v1('rollup.protected_priority_max', 5)::int;
-  v_first := case security.pipeline_num_v1('engine.mode', 0)::int  -- s1887: 0 normal, 1 catch-up, 2 yearly refresh
+  v_first := case security.pipeline_num_v1('engine.mode', 0)::int  -- s1888: 0 normal, 1 catch-up, 2 yearly refresh
                when 1 then security.engine_list_setting_v1('engine.catch_up_targets')
                when 2 then security.engine_list_setting_v1('engine.yearly_refresh_targets') else '{}'::text[] end;$n$,
-    $n$    select t.target_code, t.mode, coalesce(d.due_at, t.last_due_at, v_tick) due_at, d.n,  -- s1887: a Run now of a target that is not due keeps its schedule$n$,
-    $n$     where t.enabled and ((d.due_at is not null and not t.paused) or (t.run_requested_at is not null and t.mode = 'live'))  -- s1887: Pause holds the schedule; Run now runs once$n$,
+    $n$    select t.target_code, t.mode, coalesce(d.due_at, t.last_due_at, v_tick) due_at, d.n,  -- s1888: a Run now of a target that is not due keeps its schedule$n$,
+    $n$     where t.enabled and ((d.due_at is not null and not t.paused) or (t.run_requested_at is not null and t.mode = 'live'))  -- s1888: Pause holds the schedule; Run now runs once$n$,
     $n$     order by case when t.run_requested_at is not null then 0 when t.target_code = any (v_first) then 1 when t.priority <= v_protect then 2
-                   when d.first_due < v_tick - make_interval(mins => v_starve) then 3 else 4 end,  -- s1290: protected, then starved; s1887: Run now, then the engine mode's targets$n$,
-    $n$      update pipeline.rollup_targets set last_due_at = v_r.due_at, run_requested_at = null, updated_at = now() where target_code = v_r.target_code;  -- s1887: a Run now is taken once$n$]);
+                   when d.first_due < v_tick - make_interval(mins => v_starve) then 3 else 4 end,  -- s1290: protected, then starved; s1888: Run now, then the engine mode's targets$n$,
+    $n$      update pipeline.rollup_targets set last_due_at = v_r.due_at, run_requested_at = null, updated_at = now() where target_code = v_r.target_code;  -- s1888: a Run now is taken once$n$]);
 
 -- 5. a paused university waits in the D74 pickers; a kick focuses them on one university (exact edits)
 select pg_temp.cf_edit_def('security.d74_intake_candidates_v1(integer,integer)'::regprocedure, '2fe66bdb7170ebec5215e799d34f74fe',
   array[$o$where security.d74_write_stop_v1(p.id, 'intakes', p_year) is null) u$o$],
-  array[$n$where security.d74_write_stop_v1(p.id, 'intakes', p_year) is null and security.engine_pick_ok_v1(p.id)) u  /* s1887 Engine control: paused or not the kicked university */$n$]);
+  array[$n$where security.d74_write_stop_v1(p.id, 'intakes', p_year) is null and security.engine_pick_ok_v1(p.id)) u  /* s1888 Engine control: paused or not the kicked university */$n$]);
 select pg_temp.cf_edit_def('security.d74_field_candidates_v1(integer,integer)'::regprocedure, '174e84c2661113047023f83850267007',
   array[$o$where security.d74_write_stop_v1(p.id, f.fld, p_year) is null) x$o$],
-  array[$n$where security.d74_write_stop_v1(p.id, f.fld, p_year) is null and security.engine_pick_ok_v1(p.id)) x  /* s1887 Engine control */$n$]);
+  array[$n$where security.d74_write_stop_v1(p.id, f.fld, p_year) is null and security.engine_pick_ok_v1(p.id)) x  /* s1888 Engine control */$n$]);
 select pg_temp.cf_edit_def('security.d74_extra_candidates_v1(integer,integer)'::regprocedure, '42724cbf607e8e0a4e6c6b7a174c608c',
   array[$o$and security.d74_write_stop_v1(p.id, f.field, p_year) is null$o$],
-  array[$n$and security.d74_write_stop_v1(p.id, f.field, p_year) is null and security.engine_pick_ok_v1(p.id)  /* s1887 Engine control */$n$]);
+  array[$n$and security.d74_write_stop_v1(p.id, f.field, p_year) is null and security.engine_pick_ok_v1(p.id)  /* s1888 Engine control */$n$]);
 
 -- 6. Yearly refresh: a filled page last read before the switch is read again (exact edit)
 select pg_temp.cf_edit_def('security.read_needed_v1(uuid,text)'::regprocedure, '144c8d4d8c47b07c4c15670bb38ef41d',
   array[$o$  if last_ok < now() - make_interval(days => security.pipeline_num_v1('read.skip_filled_recheck_days', 30)::int) then$o$],
-  array[$n$  if last_ok < security.engine_yearly_refresh_since_v1() then  -- s1887 Engine control: Yearly refresh re-reads a filled page last read before the switch
+  array[$n$  if last_ok < security.engine_yearly_refresh_since_v1() then  -- s1888 Engine control: Yearly refresh re-reads a filled page last read before the switch
     return jsonb_build_object('decision', 'reread_due', 'why', 'yearly_refresh', 'filled', filled, 'course_id', c.id, 'last_read', last_ok);
   end if;
   if last_ok < now() - make_interval(days => security.pipeline_num_v1('read.skip_filled_recheck_days', 30)::int) then$n$]);
@@ -189,10 +189,10 @@ select pg_temp.cf_edit_def('security.gap_reevaluate_v1(integer)'::regprocedure, 
         $n$where r.state = 'open' and p.state = 'exception' and (p_provider is null or r.provider_id = p_provider)$n$]);
 create or replace function security.gap_reevaluate_v1(p_limit integer)
 returns jsonb language sql security definer set search_path to '' as $f$
-  select security.gap_reevaluate_v2(p_limit, null)  -- s1887: one body; v2 with no university is v1
+  select security.gap_reevaluate_v2(p_limit, null)  -- s1888: one body; v2 with no university is v1
 $f$;
 revoke all on function security.gap_reevaluate_v2(integer, uuid) from public, anon, authenticated;
-comment on function security.gap_reevaluate_v2(integer, uuid) is 'CF-247 s1887: security.gap_reevaluate_v1 for one university (null: all). Closes solved open gaps and requeues given-up ones whose cause changed, with receipts.';
+comment on function security.gap_reevaluate_v2(integer, uuid) is 'CF-247 s1888: security.gap_reevaluate_v1 for one university (null: all). Closes solved open gaps and requeues given-up ones whose cause changed, with receipts.';
 
 -- 8. the kick: rollup target engine-kick
 create or replace function security.engine_kick_tick_v1()
@@ -240,7 +240,7 @@ begin
   return jsonb_build_object('kicks', v_out);
 end $f$;
 revoke all on function security.engine_kick_tick_v1() from public, anon, authenticated;
-comment on function security.engine_kick_tick_v1() is 'CF-247 s1887: rollup target engine-kick. Carries out the oldest queued university kicks (engine.kicks_per_tick): security.gap_reevaluate_v2 for the university, then security.d74_intakes_tick_v1, d74_fields_tick_v1 and d74_extra_fields_tick_v1 with the D74 pickers focused on it. Logged in pipeline.admin_control_events (engine, provider_kick_run).';
+comment on function security.engine_kick_tick_v1() is 'CF-247 s1888: rollup target engine-kick. Carries out the oldest queued university kicks (engine.kicks_per_tick): security.gap_reevaluate_v2 for the university, then security.d74_intakes_tick_v1, d74_fields_tick_v1 and d74_extra_fields_tick_v1 with the D74 pickers focused on it. Logged in pipeline.admin_control_events (engine, provider_kick_run).';
 
 -- 9. the controls
 create or replace function security.engine_control_v1(p_action text, p_args jsonb, p_actor uuid)
@@ -349,7 +349,7 @@ begin
   return jsonb_build_object('action', p_action, 'target', coalesce(v_code, v_prov::text), 'before', v_before, 'after', v_after) || v_out;
 end $f$;
 revoke all on function security.engine_control_v1(text, jsonb, uuid) from public, anon, authenticated;
-comment on function security.engine_control_v1(text, jsonb, uuid) is 'CF-247 s1887 Engine control: run_now, pause, resume, priority_up, priority_down, restart (scheduler targets); provider_pause, provider_resume, provider_kick (universities). Each needs a reason (args.reason) and is logged in pipeline.admin_control_events (area engine).';
+comment on function security.engine_control_v1(text, jsonb, uuid) is 'CF-247 s1888 Engine control: run_now, pause, resume, priority_up, priority_down, restart (scheduler targets); provider_pause, provider_resume, provider_kick (universities). Each needs a reason (args.reason) and is logged in pipeline.admin_control_events (area engine).';
 
 -- 10. screen calls (Platform Admin only)
 create or replace function public.admin_engine_control_write_v1(p_action text, p_args jsonb)
@@ -363,7 +363,7 @@ begin
 end $f$;
 revoke all on function public.admin_engine_control_write_v1(text, jsonb) from public, anon;
 grant execute on function public.admin_engine_control_write_v1(text, jsonb) to authenticated;
-comment on function public.admin_engine_control_write_v1(text, jsonb) is 'CF-247 s1887: Settings › Engine control writes (Platform Admin only), through security.engine_control_v1.';
+comment on function public.admin_engine_control_write_v1(text, jsonb) is 'CF-247 s1888: Settings › Engine control writes (Platform Admin only), through security.engine_control_v1.';
 
 create or replace function public.admin_engine_control_v1()
 returns jsonb language plpgsql stable security definer set search_path to '' as $f$
@@ -441,12 +441,12 @@ begin
 end $f$;
 revoke all on function public.admin_engine_control_v1() from public, anon;
 grant execute on function public.admin_engine_control_v1() to authenticated;
-comment on function public.admin_engine_control_v1() is 'CF-247 s1887: Settings › Engine control read (Platform Admin only): the engine mode, every scheduler target with its last run, 24-hour runs, deferrals, failures and the rows written where the platform records them (pipeline.d74_write_runs), the D74 universities with pause and kick state, and the recent engine changes. Everything read live.';
+comment on function public.admin_engine_control_v1() is 'CF-247 s1888: Settings › Engine control read (Platform Admin only): the engine mode, every scheduler target with its last run, 24-hour runs, deferrals, failures and the rows written where the platform records them (pipeline.d74_write_runs), the D74 universities with pause and kick state, and the recent engine changes. Everything read live.';
 
 -- 11. the kick target (G1): catalogued, no cron row (the rollup-scheduler job starts it)
 insert into pipeline.rollup_targets(target_code, legacy_job, call_sql, call_md5, schedule, rollup_group, priority, enabled, mode, expected_ms, max_age, note)
 values ('engine-kick', null, 'select security.engine_kick_tick_v1()', md5('select security.engine_kick_tick_v1()'), '* * * * *', 'A', 2, true, 'live', 50000,
-        interval '15 minutes', 's1887 Engine control: carries out queued university kicks (gap re-check and the D74 ticks for one university); returns at once when none is queued.')
+        interval '15 minutes', 's1888 Engine control: carries out queued university kicks (gap re-check and the D74 ticks for one university); returns at once when none is queued.')
 on conflict do nothing;
 insert into pipeline.automation_catalogue(jobname, area, sort, label, description, control_rank, batch_editable, layer23_stage)
 values ('engine-kick', 'Platform upkeep', 33, 'Engine control: university kick',
@@ -454,15 +454,15 @@ values ('engine-kick', 'Platform upkeep', 33, 'Engine control: university kick',
 on conflict do nothing;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
-  ('table', 'pipeline.engine_provider_controls', 'Platform', 'Engine control', 'University pause (D74 pickers) and kick queue', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('function', 'security.engine_control_v1', 'Platform', 'Engine control', 'Run now, pause, resume, priority, restart; university pause and kick', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('function', 'security.engine_kick_tick_v1', 'Platform', 'Engine control', 'University kick step (rollup target engine-kick)', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('function', 'security.engine_pick_ok_v1', 'Platform', 'Engine control', 'D74 picker filter: paused or not the kicked university', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('function', 'security.gap_reevaluate_v2', 'Platform', 'Engine control', 'Gap re-check for one university (v1 delegates to it)', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('function', 'public.admin_engine_control_v1', 'Admin', 'Engine control', 'Engine control screen read', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('function', 'public.admin_engine_control_write_v1', 'Admin', 'Engine control', 'Engine control screen writes', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('job', 'engine-kick', 'Platform', 'Engine control', 'Rollup target: university kicks, every minute (idle when none is queued)', 'active', '{}'::text[], 's1887', 'Engine control screen'),
-  ('screen', 'Engine control', 'Admin', 'Engine control', 'Settings › Engine control', 'active', '{}'::text[], 's1887', 'Engine control screen')
+  ('table', 'pipeline.engine_provider_controls', 'Platform', 'Engine control', 'University pause (D74 pickers) and kick queue', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('function', 'security.engine_control_v1', 'Platform', 'Engine control', 'Run now, pause, resume, priority, restart; university pause and kick', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('function', 'security.engine_kick_tick_v1', 'Platform', 'Engine control', 'University kick step (rollup target engine-kick)', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('function', 'security.engine_pick_ok_v1', 'Platform', 'Engine control', 'D74 picker filter: paused or not the kicked university', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('function', 'security.gap_reevaluate_v2', 'Platform', 'Engine control', 'Gap re-check for one university (v1 delegates to it)', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('function', 'public.admin_engine_control_v1', 'Admin', 'Engine control', 'Engine control screen read', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('function', 'public.admin_engine_control_write_v1', 'Admin', 'Engine control', 'Engine control screen writes', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('job', 'engine-kick', 'Platform', 'Engine control', 'Rollup target: university kicks, every minute (idle when none is queued)', 'active', '{}'::text[], 's1888', 'Engine control screen'),
+  ('screen', 'Engine control', 'Admin', 'Engine control', 'Settings › Engine control', 'active', '{}'::text[], 's1888', 'Engine control screen')
 on conflict do nothing;
 
 -- read-back
@@ -471,20 +471,20 @@ declare d text;
 begin
   d := pg_get_functiondef('security.rollup_tick_v1()'::regprocedure);
   if position('run_requested_at = null' in d) = 0 or position('not t.paused' in d) = 0 or position('engine.catch_up_targets' in d) = 0 then
-    raise exception 's1887 read-back: rollup_tick_v1 not edited'; end if;
+    raise exception 's1888 read-back: rollup_tick_v1 not edited'; end if;
   if position('engine_pick_ok_v1(p.id)' in pg_get_functiondef('security.d74_intake_candidates_v1(integer,integer)'::regprocedure)) = 0
      or position('engine_pick_ok_v1(p.id)' in pg_get_functiondef('security.d74_field_candidates_v1(integer,integer)'::regprocedure)) = 0
      or position('engine_pick_ok_v1(p.id)' in pg_get_functiondef('security.d74_extra_candidates_v1(integer,integer)'::regprocedure)) = 0 then
-    raise exception 's1887 read-back: a D74 picker not edited'; end if;
-  if position('yearly_refresh' in pg_get_functiondef('security.read_needed_v1(uuid,text)'::regprocedure)) = 0 then raise exception 's1887 read-back: read_needed_v1 not edited'; end if;
-  if position('gap_reevaluate_v2(p_limit, null)' in pg_get_functiondef('security.gap_reevaluate_v1(integer)'::regprocedure)) = 0 then raise exception 's1887 read-back: gap_reevaluate_v1 not delegating'; end if;
-  if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key like 'engine.%') < 7 then raise exception 's1887 read-back: settings missing'; end if;
-  if security.pipeline_num_v1('engine.mode', -1) <> 0 then raise exception 's1887 read-back: engine.mode is not Normal'; end if;
-  if not exists (select from pipeline.rollup_targets where target_code = 'engine-kick' and call_md5 = md5(call_sql) and enabled and not paused) then raise exception 's1887 read-back: engine-kick target'; end if;
-  if not exists (select from pipeline.automation_catalogue where jobname = 'engine-kick') then raise exception 's1887 read-back: engine-kick not catalogued'; end if;
-  if exists (select from pipeline.rollup_targets where paused or run_requested_at is not null) then raise exception 's1887 read-back: a target starts paused or asked'; end if;
+    raise exception 's1888 read-back: a D74 picker not edited'; end if;
+  if position('yearly_refresh' in pg_get_functiondef('security.read_needed_v1(uuid,text)'::regprocedure)) = 0 then raise exception 's1888 read-back: read_needed_v1 not edited'; end if;
+  if position('gap_reevaluate_v2(p_limit, null)' in pg_get_functiondef('security.gap_reevaluate_v1(integer)'::regprocedure)) = 0 then raise exception 's1888 read-back: gap_reevaluate_v1 not delegating'; end if;
+  if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key like 'engine.%') < 7 then raise exception 's1888 read-back: settings missing'; end if;
+  if security.pipeline_num_v1('engine.mode', -1) <> 0 then raise exception 's1888 read-back: engine.mode is not Normal'; end if;
+  if not exists (select from pipeline.rollup_targets where target_code = 'engine-kick' and call_md5 = md5(call_sql) and enabled and not paused) then raise exception 's1888 read-back: engine-kick target'; end if;
+  if not exists (select from pipeline.automation_catalogue where jobname = 'engine-kick') then raise exception 's1888 read-back: engine-kick not catalogued'; end if;
+  if exists (select from pipeline.rollup_targets where paused or run_requested_at is not null) then raise exception 's1888 read-back: a target starts paused or asked'; end if;
   -- no university is held by this migration: every D74 picker answers as before
-  if exists (select from pipeline.engine_provider_controls) then raise exception 's1887 read-back: a university control row exists'; end if;
+  if exists (select from pipeline.engine_provider_controls) then raise exception 's1888 read-back: a university control row exists'; end if;
 end $rb$;
 
 -- post-check: the screen read and every control, as a signed-in Platform Admin, always undone (nothing kept)
@@ -494,64 +494,64 @@ begin
   begin
     select ur.user_id into v_admin from security.user_roles ur join security.roles ro on ro.code = ur.role_code
      where ro.status = 'active' and ro.rank >= 6 and (ur.expires_at is null or ur.expires_at > now()) order by ro.rank desc limit 1;
-    if v_admin is null then raise exception 's1887 post-check: no active Platform Admin to sign in as'; end if;
+    if v_admin is null then raise exception 's1888 post-check: no active Platform Admin to sign in as'; end if;
     perform set_config('request.jwt.claims', jsonb_build_object('sub', v_admin::text, 'role', 'authenticated')::text, true);
     select max(id) into v_before from pipeline.admin_control_events;
     r := public.admin_engine_control_v1();
-    if jsonb_array_length(r->'targets') <> (select count(*) from pipeline.rollup_targets) then raise exception 's1887 post-check: the read misses targets'; end if;
-    if (r->'mode'->>'value')::int <> 0 or jsonb_array_length(r->'modes') <> 3 then raise exception 's1887 post-check: mode read'; end if;
+    if jsonb_array_length(r->'targets') <> (select count(*) from pipeline.rollup_targets) then raise exception 's1888 post-check: the read misses targets'; end if;
+    if (r->'mode'->>'value')::int <> 0 or jsonb_array_length(r->'modes') <> 3 then raise exception 's1888 post-check: mode read'; end if;
     v_o := format('read: %s targets, %s universities, mode %s, scheduler_on %s', jsonb_array_length(r->'targets'), jsonb_array_length(r->'providers'),
                   r->'mode'->>'value', r->>'scheduler_on');
     -- a reason is required
     begin
       perform public.admin_engine_control_write_v1('pause', jsonb_build_object('target', 'engine-kick', 'reason', 'short'));
-      raise exception 's1887 post-check: a short reason was accepted';
+      raise exception 's1888 post-check: a short reason was accepted';
     exception when raise_exception then
       if sqlerrm not like 'INVALID_INPUT:%' then raise; end if;
     end;
-    perform public.admin_engine_control_write_v1('pause', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
-    if not (select paused from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1887 post-check: pause'; end if;
-    perform public.admin_engine_control_write_v1('resume', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
-    perform public.admin_engine_control_write_v1('run_now', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
-    if (select run_requested_at from pipeline.rollup_targets where target_code = 'engine-kick') is null then raise exception 's1887 post-check: run now'; end if;
-    perform public.admin_engine_control_write_v1('priority_down', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
-    perform public.admin_engine_control_write_v1('priority_up', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
-    if (select priority from pipeline.rollup_targets where target_code = 'engine-kick') <> 2 then raise exception 's1887 post-check: priority'; end if;
+    perform public.admin_engine_control_write_v1('pause', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
+    if not (select paused from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1888 post-check: pause'; end if;
+    perform public.admin_engine_control_write_v1('resume', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
+    perform public.admin_engine_control_write_v1('run_now', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
+    if (select run_requested_at from pipeline.rollup_targets where target_code = 'engine-kick') is null then raise exception 's1888 post-check: run now'; end if;
+    perform public.admin_engine_control_write_v1('priority_down', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
+    perform public.admin_engine_control_write_v1('priority_up', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
+    if (select priority from pipeline.rollup_targets where target_code = 'engine-kick') <> 2 then raise exception 's1888 post-check: priority'; end if;
     -- a protected target never leaves the protected band
     v_err := null;
     for v_n in 1 .. security.pipeline_num_v1('rollup.protected_priority_max', 5)::int loop
       begin
-        perform public.admin_engine_control_write_v1('priority_down', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
+        perform public.admin_engine_control_write_v1('priority_down', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
       exception when raise_exception then v_err := sqlerrm; exit;
       end;
     end loop;
     if v_err is null or (select priority from pipeline.rollup_targets where target_code = 'engine-kick') <> security.pipeline_num_v1('rollup.protected_priority_max', 5)::int then
-      raise exception 's1887 post-check: the protected band was crossed'; end if;
-    r := public.admin_engine_control_write_v1('restart', jsonb_build_object('target', 'engine-kick', 'reason', 's1887 post-check (rolled back)'));
-    if r->>'finding' <> 'not_running' then raise exception 's1887 post-check: restart found %', r->>'finding'; end if;
+      raise exception 's1888 post-check: the protected band was crossed'; end if;
+    r := public.admin_engine_control_write_v1('restart', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
+    if r->>'finding' <> 'not_running' then raise exception 's1888 post-check: restart found %', r->>'finding'; end if;
     -- a university: pause holds it in the pickers, resume frees it, kick queues it
     select (x->>'provider_id')::uuid into v_prov from jsonb_array_elements(public.admin_engine_control_v1()->'providers') x where (x->>'in_d74')::boolean limit 1;
     if v_prov is not null then
-      perform public.admin_engine_control_write_v1('provider_pause', jsonb_build_object('provider_id', v_prov, 'reason', 's1887 post-check (rolled back)'));
-      if security.engine_pick_ok_v1(v_prov) then raise exception 's1887 post-check: a paused university is still picked'; end if;
+      perform public.admin_engine_control_write_v1('provider_pause', jsonb_build_object('provider_id', v_prov, 'reason', 's1888 post-check (rolled back)'));
+      if security.engine_pick_ok_v1(v_prov) then raise exception 's1888 post-check: a paused university is still picked'; end if;
       begin
-        perform public.admin_engine_control_write_v1('provider_kick', jsonb_build_object('provider_id', v_prov, 'reason', 's1887 post-check (rolled back)'));
-        raise exception 's1887 post-check: a paused university was kicked';
+        perform public.admin_engine_control_write_v1('provider_kick', jsonb_build_object('provider_id', v_prov, 'reason', 's1888 post-check (rolled back)'));
+        raise exception 's1888 post-check: a paused university was kicked';
       exception when raise_exception then if sqlerrm not like 'INVALID_INPUT:%' then raise; end if;
       end;
-      perform public.admin_engine_control_write_v1('provider_resume', jsonb_build_object('provider_id', v_prov, 'reason', 's1887 post-check (rolled back)'));
-      if not security.engine_pick_ok_v1(v_prov) then raise exception 's1887 post-check: a resumed university is not picked'; end if;
-      perform public.admin_engine_control_write_v1('provider_kick', jsonb_build_object('provider_id', v_prov, 'reason', 's1887 post-check (rolled back)'));
-      if (select kick_requested_at from pipeline.engine_provider_controls where provider_id = v_prov) is null then raise exception 's1887 post-check: kick not queued'; end if;
+      perform public.admin_engine_control_write_v1('provider_resume', jsonb_build_object('provider_id', v_prov, 'reason', 's1888 post-check (rolled back)'));
+      if not security.engine_pick_ok_v1(v_prov) then raise exception 's1888 post-check: a resumed university is not picked'; end if;
+      perform public.admin_engine_control_write_v1('provider_kick', jsonb_build_object('provider_id', v_prov, 'reason', 's1888 post-check (rolled back)'));
+      if (select kick_requested_at from pipeline.engine_provider_controls where provider_id = v_prov) is null then raise exception 's1888 post-check: kick not queued'; end if;
       perform set_config('cf.engine_focus_provider', gen_random_uuid()::text, true);
-      if security.engine_pick_ok_v1(v_prov) then raise exception 's1887 post-check: focus does not hold other universities'; end if;
+      if security.engine_pick_ok_v1(v_prov) then raise exception 's1888 post-check: focus does not hold other universities'; end if;
       perform set_config('cf.engine_focus_provider', '', true);
     end if;
     select count(*) into v_n from pipeline.admin_control_events where id > v_before and area = 'engine' and detail ? 'reason' and detail ? 'before' and detail ? 'after' and detail ? 'reverse';
     v_o := v_o || format(' | controls ok: %s engine events logged; university tried: %s', v_n, coalesce(v_prov::text, 'none'));
-    raise exception 'cf-s1887-undo';
+    raise exception 'cf-s1888-undo';
   exception when raise_exception then
-    if sqlerrm <> 'cf-s1887-undo' then raise; end if;
+    if sqlerrm <> 'cf-s1888-undo' then raise; end if;
   end;
   perform set_config('request.jwt.claims', '', true);
   perform set_config('cf.diag', v_o, true);

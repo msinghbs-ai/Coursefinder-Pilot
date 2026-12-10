@@ -1,11 +1,11 @@
-// Guards: Engine control (Platform Admin approval 10 Dec 2026 22:47): CF-247 s1887, Settings › Engine control. One row per scheduler target read live; Run now, Pause / Resume, Priority up / down (never across the protected band), Restart (a stuck run only); the whole-engine mode as a setting; university Kick and Pause in the D74 pickers; Platform Admin only; every change with a reason, logged.
-// CF-247 s1887. supabase/migrations/20261214233000_cf247_s1887_engine_control.sql, src/EngineControl.jsx
+// Guards: Engine control (Platform Admin approval 10 Dec 2026 22:47): CF-247 s1888, Settings › Engine control. One row per scheduler target read live; Run now, Pause / Resume, Priority up / down (never across the protected band), Restart (a stuck run only); the whole-engine mode as a setting; university Kick and Pause in the D74 pickers; Platform Admin only; every change with a reason, logged.
+// CF-247 s1888. supabase/migrations/20261214234000_cf247_s1888_engine_control.sql, src/EngineControl.jsx
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { PAGES, TAB_FIND } from '../../src/nav-map.js'
 import { SCREENS } from '../../src/guide/platformGuide.js'
 
-const MIG = 'supabase/migrations/20261214233000_cf247_s1887_engine_control.sql'
+const MIG = 'supabase/migrations/20261214234000_cf247_s1888_engine_control.sql'
 const UI = 'src/EngineControl.jsx'
 const sql = () => fs.readFileSync(MIG, 'utf8')
 const fn = (s, name) => { const i = s.indexOf(`create or replace function ${name}(`); expect(i, name).toBeGreaterThan(-1); return s.slice(i, s.indexOf('$f$;', i)) }
@@ -36,7 +36,7 @@ test('G2: the engine mode and every limit are settings with a label, range, unit
     expect(s).toContain(`('pipeline', '${k}', '`)
   expect(s).toMatch(/'number', '0'::jsonb, 0, 2, 'mode \(0 normal, 1 catch-up, 2 yearly refresh\)', 3901/)
   expect(s).toContain('"gap-controller","d74-verified-intakes","d74-verified-fees-english"')
-  expect(s).toContain("if security.pipeline_num_v1('engine.mode', -1) <> 0 then raise exception 's1887 read-back: engine.mode is not Normal'")
+  expect(s).toContain("if security.pipeline_num_v1('engine.mode', -1) <> 0 then raise exception 's1888 read-back: engine.mode is not Normal'")
   const body = fn(s, 'security.engine_kick_tick_v1')
   expect(body).toContain("security.pipeline_num_v1('engine.kicks_per_tick', 1)")
   expect(body).toContain("security.pipeline_num_v1('engine.kick_gap_limit', 50)")
@@ -73,7 +73,7 @@ test('controls: a reason, Platform Admin only, the protected band kept, Restart 
   for (const f of ['public.admin_engine_control_write_v1', 'public.admin_engine_control_v1']) expect(fn(s, f)).toContain('coalesce(security.current_role_rank(), 0) < 6')
   expect(s).toContain('revoke all on function security.engine_control_v1(text, jsonb, uuid) from public, anon, authenticated;')
   expect(s).toContain('grant execute on function public.admin_engine_control_write_v1(text, jsonb) to authenticated;')
-  expect(s).toContain("raise exception 'cf-s1887-undo';")
+  expect(s).toContain("raise exception 'cf-s1888-undo';")
 })
 
 test('universities: Pause holds one in the three D74 pickers; Kick re-checks its gaps and runs the D74 ticks focused on it', () => {
@@ -87,7 +87,7 @@ test('universities: Pause holds one in the three D74 pickers; Kick re-checks its
   expect(k).toContain('security.gap_reevaluate_v2(')
   for (const t of ['security.d74_intakes_tick_v1()', 'security.d74_fields_tick_v1()', 'security.d74_extra_fields_tick_v1()']) expect(k).toContain(t)
   expect(k).toContain("perform set_config('cf.engine_focus_provider', '', true);")
-  expect(s).toContain("select security.gap_reevaluate_v2(p_limit, null)  -- s1887: one body; v2 with no university is v1")
+  expect(s).toContain("select security.gap_reevaluate_v2(p_limit, null)  -- s1888: one body; v2 with no university is v1")
   expect(s).toContain("('engine-kick', 'Platform upkeep', 33, 'Engine control: university kick'")
 })
 

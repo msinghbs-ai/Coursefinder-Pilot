@@ -135,7 +135,7 @@ const SourcesWorkspace=lazyPage(()=>import('./pipeline-ops-entry'),'SourcesWorks
 const Toolsets=lazyPage(()=>import('./Toolsets'))
 const SettingsBackup=lazyPage(()=>import('./SettingsBackup'))
 const PortalBrandingSettings=lazyPage(()=>import('./PortalBrandingSettings')) // CF-247 s1529
-const EngineControl=lazyPage(()=>import('./EngineControl')) // CF-247 s1887
+const EngineControl=lazyPage(()=>import('./EngineControl')) // CF-247 s1888
 const RetentionScreen=lazyPage(()=>import('./RetentionScreen'))
 
 // Decision 217: the attributes view and the fee schedules below it share the Coverage country and university filter

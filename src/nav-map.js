@@ -144,7 +144,7 @@ export const PAGES = {
   // v2.15.301: two tabs. Settings (Platform Admin) and API usage (Pipeline Operator and above, as before the move).
   environment: { label: 'Settings', slug: 'environment', icon: 'plug', subtitle: 'Every pipeline setting in one place, by step: throughput, reading, page identity and budgets; keys for outside services (never shown) on Integrations; calls to the consumer APIs.', tabs: [
     { key: 'settings', label: 'Settings', min: 6 },
-    // CF-247 s1887 (Platform Admin approval by name 10 Dec 2026 22:47, "Engine control screen"): run, hold and reorder the scheduler targets,
+    // CF-247 s1888 (Platform Admin approval by name 10 Dec 2026 22:47, "Engine control screen"): run, hold and reorder the scheduler targets,
     // the whole-engine mode, and kick or hold a university in the D74 pickers (Platform Admin)
     { key: 'engine', label: 'Engine control', min: 6 },
     // v2.16.12 (Platform Admin 16 Nov 2026 08:22): keys for outside services, platform resources and the services overview are their own tab
