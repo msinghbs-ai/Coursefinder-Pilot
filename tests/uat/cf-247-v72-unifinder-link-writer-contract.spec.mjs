@@ -42,10 +42,14 @@ test('the page checks refuse search, not-found, query, old-year, domestic, other
   // a year path segment is read structurally and compared with the reporting year
   expect(b).toContain(`regexp_matches(v_path, '(?:^|/)((?:19|20)[0-9]{2})(?=/|$)', 'g')`)
   expect(b).toContain('if y::integer < p_year then return \'LINK_OLD_YEAR\'; end if;')
-  // a query string is accepted only as a declared view
-  expect(b).toContain("'link_query_allowed_patterns'")
-  expect(b).toContain("v.mapping #>> '{page_view,type}' = 'query'")
+  // a query string is accepted only as a declared view; the university's rules are read once a run
+  expect(b).toContain("p_rules->'query'")
+  expect(b).toContain("p_rules->'views'")
   expect(b).toContain('security.course_link_international_view_v1(')
+  const r = body('security.d74_link_rules_v1')
+  for (const k of ['link_not_found_patterns', 'link_refuse_url_patterns', 'link_year_url_patterns', 'link_query_allowed_patterns', 'course_page_preference', 'domestic_view_patterns'])
+    expect(r).toContain(`'all', '${k}'`)
+  expect(r).toContain("v.mapping #>> '{page_view,type}' = 'query'")
 })
 
 test('GOLD2 identity: CRICOS first, the course code from the address path only, exact unique title; a partial title goes to Layer 4', () => {
@@ -59,7 +63,12 @@ test('GOLD2 identity: CRICOS first, the course code from the address path only, 
   expect((b.match(/o\.course_id is distinct from a\.course_id/g) || []).length).toBeGreaterThanOrEqual(4)
   expect(b).toContain("when j.basis = 'partial_title' then 'LAYER4_PARTIAL_TITLE'")
   for (const k of ["'read_page'", "'no_link'", "'course_url'", "'OFFICIAL_COURSE_BINDING_MISSING'"]) expect(b).toContain(k)
-  expect(b).toContain('d74_link_page_refusal_v1(p_provider, j.link_url')
+  expect(b).toContain('d74_link_page_refusal_v1(p_provider, (select rules from bases), j.link_url')
+  // a page found only through a D74 refusal, or only on a university-level copy, needs the university's page of record rule (an apply page or a major prints the CRICOS too)
+  expect(b).toContain("then 'LINK_NEEDS_PAGE_OF_RECORD'")
+  // the limit is applied to courses before any page is judged; refusals are not judged again on the same bytes within the retry window
+  expect(b).toContain("pick as materialized (")
+  expect(b).toContain("security.pipeline_num_v1('d74.link_retry_hours', 24)")
 })
 
 test('one writer: links and an empty course_url with receipts and dispositions; nothing taken back', () => {
