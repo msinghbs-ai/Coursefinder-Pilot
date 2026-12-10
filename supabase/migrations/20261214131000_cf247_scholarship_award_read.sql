@@ -168,7 +168,7 @@ begin
     'rules_set', jsonb_build_object('international', v_intl is not null, 'domestic', v_dom is not null, 'negation', v_neg is not null,
                                     'full_tuition', v_full is not null, 'maximum', v_max is not null,
                                     'mapping_rules', (select count(*) from jsonb_array_elements(case when jsonb_typeof(v_map) = 'array' then v_map else '[]'::jsonb end) r
-                                                       where nullif(r->>'amount_regex', '') is not null))));
+                                                       where nullif(r->>'amount_regex', '') is not null)));
 exception when invalid_regular_expression then
   return jsonb_build_object('contract', 'scholarship-award-v1', 'name', false, 'audience', false, 'offered', false, 'value', false, 'value_is_maximum', false,
                             'levels', false, 'courses_found', '[]'::jsonb, 'dates', false, 'value_mapping_rule', false, 'rule_error', 'invalid_regular_expression');
