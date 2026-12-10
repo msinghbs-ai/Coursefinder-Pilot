@@ -18,7 +18,8 @@ export type ProofSnapshot = {
            year_disclaimer_patterns?: string[]; amount_forms?: string[]; period_patterns?: string[] }
   english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
-  ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null }
+  ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null
+                  lead?: string | null; owner_rx?: string | null }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
   duration?: { patterns?: string[]; unit_words?: string[] }
@@ -226,6 +227,7 @@ const B = "([4-9](?:[.][05])?)(?![.0-9])", COMP = "(listening|reading|writing|sp
 const num = (x: string) => Number(x)
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
+  const lead = g.lead ?? null, owner = g.owner_rx ?? null  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
   const rest = String(text ?? ""); let at = 0, partial: Record<string, unknown> | null = null
   for (;;) {
     const j = rest.indexOf("IELTS", at)
@@ -251,6 +253,19 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     m = match(win, "overall(?:\\s+band)?(?:\\s+(?:minimum|min[.]?))?(?:\\s+(?:band\\s+)?score)?(?:\\s+(?:of|is))?\\s*:?\\s*" + B, true)
     if (!m) m = match(win, B + "\\s*(?:[(]\\s*)?overall", true)
     if (!m) m = match(win, "^IELTS(?:\\s*[(]?(?:Academic)[)]?)?\\s*:?\\s*(?:of\\s*)?" + B + "\\s*(?:[(,;]|$|\\s+with|\\s+and|\\s+overall)", true)
+    // universal English reader (APPROVED BY NAME, Platform Admin 10 Dec 2026 23:08 AEDT): no overall after the name, so the score printed just before it on
+    // its line, in a form english.score_lead_patterns names, unless what precedes that score owns it (english.score_lead_owner_patterns)
+    let leadTxt: string | null = null
+    if (!m && lead != null && owner != null) {
+      let pre = rest.slice(Math.max(0, j - 120), j)  // fixed: the words before the label (one line)
+      const nl = pre.lastIndexOf("\n")
+      if (nl >= 0) pre = pre.slice(nl + 1)
+      const lm = match(pre, lead.split("{n}").join("(?<![0-9.])" + B) + "$", true)
+      if (lm && !test(owner + "$", pre.slice(0, pre.length - lm[1].length), true)) {
+        leadTxt = lm[1]
+        m = [lm[0], lm.slice(2).find((x) => x != null) as string]
+      }
+    }
     if (!m) continue
     const overall = num(m[1])
     m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B, true)
@@ -268,9 +283,9 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))
-      if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: win, ...vals }
+      if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: (leadTxt ?? "") + win, ...vals }
     } else if (partial === null && test("\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M", win, true)) {
-      partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: win, named: vals }
+      partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: (leadTxt ?? "") + win, named: vals }
     }
   }
   return partial
