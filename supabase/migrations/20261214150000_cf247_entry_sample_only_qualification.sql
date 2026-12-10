@@ -160,9 +160,7 @@ declare
   end if;
   if ids is null then return jsonb_build_object(''refused'',''No reviewed baseline receipts''); end if;'),
       jsonb_build_array('  label:=''e4-''||p_module||''-''||job;',
-        '  label:=case when sample ? ''sample_only'' then ''e4s-'' else ''e4-'' end||p_module||''-''||job;  -- CF-247 PR F: a sample_only job is named so'),
-      jsonb_build_array('  if jsonb_array_length(sample) is distinct from cardinality(ids) then',
-        '  if jsonb_array_length(sample) is distinct from cardinality(ids) then  -- CF-247 PR F: the sample_only marker is replaced by the item list above')
+        '  label:=case when sample ? ''sample_only'' then ''e4s-'' else ''e4-'' end||p_module||''-''||job;  -- CF-247 PR F: a sample_only job is named so')
     )),
     jsonb_build_object('fn', 'security.engine_module_qualify_v1(uuid,integer,uuid,text,text)', 'md5', '06fcbcba231aeda4021f5760c2d43cac', 'pairs', jsonb_build_array(
       jsonb_build_array(
