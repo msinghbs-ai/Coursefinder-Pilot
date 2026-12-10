@@ -1,11 +1,11 @@
 // Guards: Engine control (Platform Admin approval 10 Dec 2026 22:47): CF-247 s1888, Settings › Engine control. One row per scheduler target read live; Run now, Pause / Resume, Priority up / down (never across the protected band), Restart (a stuck run only); the whole-engine mode as a setting; university Kick and Pause in the D74 pickers; Platform Admin only; every change with a reason, logged.
-// CF-247 s1888. supabase/migrations/20261214234000_cf247_s1888_engine_control.sql, src/EngineControl.jsx
+// CF-247 s1888. supabase/migrations/20261215000000_cf247_s1888_engine_control.sql, src/EngineControl.jsx
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { PAGES, TAB_FIND } from '../../src/nav-map.js'
 import { SCREENS } from '../../src/guide/platformGuide.js'
 
-const MIG = 'supabase/migrations/20261214234000_cf247_s1888_engine_control.sql'
+const MIG = 'supabase/migrations/20261215000000_cf247_s1888_engine_control.sql'
 const UI = 'src/EngineControl.jsx'
 const sql = () => fs.readFileSync(MIG, 'utf8')
 const fn = (s, name) => { const i = s.indexOf(`create or replace function ${name}(`); expect(i, name).toBeGreaterThan(-1); return s.slice(i, s.indexOf('$f$;', i)) }

@@ -22,7 +22,7 @@
 --    Each needs a reason and is logged in pipeline.admin_control_events (area engine; detail by, before, after, reason, reverse).
 --    Screen calls: public.admin_engine_control_v1() (read) and public.admin_engine_control_write_v1(action, args), Platform Admin only
 --    (security.current_role_rank() >= 6, as the other admin writes).
--- Live head read 10 Dec 2026 23:15 AEDT: 20261214232000; S2-Dev-B's IELTS fix (Pilot #2187) takes 20261214233000 and s1887, so this is 20261214234000 and s1888. Active cron jobs: 21, unchanged (engine-kick is a rollup target,
+-- Live head read 11 Dec 2026 00:30 AEDT: 20261214235000 (S2-Dev-B's IELTS fix #2187 took 20261214233000 and s1887; the universal English reader #2189 took 20261214235000), so this is 20261215000000 and s1888; the six edited bodies were checked live again (md5 unchanged). Active cron jobs: 21, unchanged (engine-kick is a rollup target,
 --   started by the existing rollup-scheduler job).
 -- Replaces: security.rollup_tick_v1 (pg_get_functiondef md5 c18816cf35d6790cd82373ad0fe3036e), security.d74_intake_candidates_v1
 --   (2fe66bdb7170ebec5215e799d34f74fe), security.d74_field_candidates_v1 (174e84c2661113047023f83850267007), security.d74_extra_candidates_v1
