@@ -8,6 +8,7 @@
 // Errors carry fixed codes only.
 import { COURSE_FIELDS, COURSE_PROMPT_VERSION } from "./course-fields.ts"
 import { pilotPlan, readProviderQuotes, readCourseFields } from "./engine-pilot.ts"
+import { readScholarshipAward } from "./scholarship-award.ts"  // PR B: the scholarship award lane (model and prompt from the signed job settings)
 
 export interface Env {
   OPENROUTER_API_KEY: string
@@ -86,6 +87,7 @@ export default {
     }
     if (req.method === "GET" && u.pathname === "/v1/provider-quote-health") return Response.json({ version: "provider-small-quotes-v1" });
     if (req.method === "POST" && u.pathname === "/v1/provider-quotes") return readProviderQuotes(await req.json().catch(() => null), env, ledger)
+    if (req.method === "POST" && u.pathname === "/v1/scholarship-award") return readScholarshipAward(await req.json().catch(() => null), env, ledger)
     if (req.method === "GET" && u.pathname === "/v1/spend") return ledger.fetch("https://ledger/get")
     if (req.method !== "POST" || u.pathname !== "/v1/chat") return j({ error: "NOT_FOUND" }, 404)
     if (!env.OPENROUTER_API_KEY) return j({ error: "NOT_CONFIGURED" }, 503)
