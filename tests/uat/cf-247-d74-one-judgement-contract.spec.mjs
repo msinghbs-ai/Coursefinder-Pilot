@@ -19,7 +19,7 @@ test('the printed-CRICOS lookup expression has a partial index; nothing else cha
 
 test('batch sizes are settings with a sensible range; fees and English batches take a whole job', () => {
   for (const k of ['d74.field_rows_per_batch', 'd74.field_readbacks_per_batch', 'd74.intake_rows_per_batch', 'd74.intake_readbacks_per_batch']) expect(m).toContain(`('${k}', `)
-  expect(m).toContain("('d74.field_rows_per_batch', 2000::numeric, to_jsonb(1000),")
+  expect(m).toContain("('d74.field_rows_per_batch', 2000::numeric, to_jsonb(400),")
   expect(m).toContain("('d74.field_readbacks_per_batch', 500::numeric, null::jsonb,")
   expect(m).toContain("('d74.intake_rows_per_batch', 2000::numeric, null::jsonb,")
   expect(m).toContain('the four batch-size settings did not take their ranges')

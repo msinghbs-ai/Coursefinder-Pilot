@@ -10,8 +10,8 @@
 --    page). Same rows, columns and values.
 -- 2. A partial expression index on catalogue.course_registrations (upper(btrim(registration_code))) for the CRICOS scheme, the exact expression the
 --    printed-code lookups use. Index only: no table, column or consumer shape changes (G3).
--- 3. Batch sizes are settings with a sensible range (G2): d74.field_rows_per_batch 1..2000 (value 1000, so a job is proved and disposed in one batch,
---    judged once), d74.field_readbacks_per_batch 1..500, and the intake twins the same ranges with their values unchanged.
+-- 3. Batch sizes are settings with a sensible range (G2): d74.field_rows_per_batch 1..2000 (value 400, so a job of up to 400 pages is proved and
+--    disposed in one batch, judged once; larger jobs take a few batches, not one per 40 rows), d74.field_readbacks_per_batch 1..500, and the intake twins the same ranges with their values unchanged.
 -- Admission rules are unchanged: the same proofs, writers, fences, receipts and read-back.
 -- Guards: the live body is md5-checked first (read 10 Dec 2026 10:55 AEDT). G1: no new job. G3: no consumer object. No spend. Nothing is dropped
 -- or deleted.
@@ -53,7 +53,7 @@ update pipeline.platform_toolset_settings s
        reason = 'CF-247 D74 one judgement per job (Platform Admin approval 10 Dec 2026 10:42): ' || x.why,
        updated_at = now()
   from (values
-    ('d74.field_rows_per_batch', 2000::numeric, to_jsonb(1000), 'range 1..2000; 1000 rows so a fees or English job is proved and disposed in one batch (judged once, not once per 40 rows)'),
+    ('d74.field_rows_per_batch', 2000::numeric, to_jsonb(400), 'range 1..2000; 400 rows (COORD 10 Dec 09:55) so a fees or English job of up to 400 pages is proved and disposed in one batch, judged once, not once per 40 rows; kept below the range so one batch does not hold rollup group A'),
     ('d74.field_readbacks_per_batch', 500::numeric, null::jsonb, 'range 1..500 so read-back can keep pace with larger batches; value unchanged'),
     ('d74.intake_rows_per_batch', 2000::numeric, null::jsonb, 'range 1..2000 so intake batches can be sized on Settings; value unchanged'),
     ('d74.intake_readbacks_per_batch', 500::numeric, null::jsonb, 'range 1..500 so intake read-back can be sized on Settings; value unchanged')
@@ -67,8 +67,8 @@ begin
          and min_value = 1 and max_value in (2000, 500)) <> 4 then
     raise exception 'D74 one judgement: the four batch-size settings did not take their ranges';
   end if;
-  if (select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'd74.field_rows_per_batch') <> to_jsonb(1000) then
-    raise exception 'D74 one judgement: d74.field_rows_per_batch is not 1000';
+  if (select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'd74.field_rows_per_batch') <> to_jsonb(400) then
+    raise exception 'D74 one judgement: d74.field_rows_per_batch is not 400';
   end if;
 end
 $do$;
@@ -76,6 +76,6 @@ $do$;
 insert into pipeline.admin_control_events(area, action, target, detail)
 values ('settings', 'd74_batch_size_ranges', 'pipeline.platform_toolset_settings',
         jsonb_build_object('change', 'CF-247 D74 one judgement per job', 'approved', 'Platform Admin by name, 10 Dec 2026 10:42 AEDT',
-                           'settings', jsonb_build_object('d74.field_rows_per_batch', '1..2000, value 1000', 'd74.field_readbacks_per_batch', '1..500',
+                           'settings', jsonb_build_object('d74.field_rows_per_batch', '1..2000, value 400', 'd74.field_readbacks_per_batch', '1..500',
                                                           'd74.intake_rows_per_batch', '1..2000', 'd74.intake_readbacks_per_batch', '1..500'),
                            'reverse', 'set the previous ranges (1..40) and value (40) on Settings with a reason'));
