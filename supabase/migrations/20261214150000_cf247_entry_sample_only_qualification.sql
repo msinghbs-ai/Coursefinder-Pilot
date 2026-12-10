@@ -29,9 +29,9 @@ create or replace function security.entry_sample_pages_v1(p_provider uuid, p_ver
 returns jsonb language sql stable security definer set search_path = '' as $fn$
   with v as (select v.mapping from pipeline.uni_adapter_mapping_versions v where v.provider_id = p_provider and v.version = p_version),
   named as (
-    select x #>> '{}' id from v cross join lateral jsonb_path_query(v.mapping, 'strict $.entry.provider_matrix.sources[*].id') x
-    union select x #>> '{}' from v cross join lateral jsonb_path_query(v.mapping, 'strict $.entry.fixture.id') x
-    union select x #>> '{}' from v cross join lateral jsonb_path_query(v.mapping, 'strict $.entry.fixtures[*].id') x
+    select x #>> '{}' id from v cross join lateral jsonb_path_query(v.mapping, '$.entry.provider_matrix.sources[*].id') x
+    union select x #>> '{}' from v cross join lateral jsonb_path_query(v.mapping, '$.entry.fixture.id') x
+    union select x #>> '{}' from v cross join lateral jsonb_path_query(v.mapping, '$.entry.fixtures[*].id') x
     union select k from v cross join lateral jsonb_object_keys(case when jsonb_typeof(v.mapping#>'{entry,mappings_by_evidence}') = 'object'
                                                                   then v.mapping#>'{entry,mappings_by_evidence}' else '{}'::jsonb end) k),
   cand as (
