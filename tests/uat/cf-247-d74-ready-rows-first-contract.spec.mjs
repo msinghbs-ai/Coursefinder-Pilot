@@ -29,3 +29,14 @@ test('intakes cutoff is a setting; validator sizes never void the qualification'
   expect(m).toContain('if v_was and v_new is distinct from v_old then\n    perform security.pilot_write_validator_qualify_v1(null);')
   expect(m).toContain("raise exception 'PR O: the validator did not qualify under its new md5';")
 })
+
+test('fix: ready rows survive a re-key (newest stored proof of each page, any inputs key)', () => {
+  const f = fs.readFileSync('supabase/migrations/20261214231000_cf247_d74_ready_rows_any_key.sql', 'utf8')
+  expect(f).toContain("Under PR O's approval by name (Platform Admin, 10 Dec 2026 21:13 AEDT")
+  expect(f).toContain("<> '33d3c7b6751af22b8bf75dd691bcc288' then")
+  expect(f).toContain('select distinct on (c.evidence_id) c.evidence_id, c.proof_rows from pipeline.d74_proof_checkpoints c')
+  expect(f).toContain('order by c.evidence_id, c.proved_at desc)')
+  expect(f).not.toMatch(/inputs_key = p_key/)
+  expect(f).toMatch(/^-- Retires: nothing$/m)
+  expect(f).not.toMatch(/\b(drop|delete|truncate)\s+(table|function|from|index)\b/i)
+})
