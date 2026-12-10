@@ -40,3 +40,13 @@ test('fix: ready rows survive a re-key (newest stored proof of each page, any in
   expect(f).toMatch(/^-- Retires: nothing$/m)
   expect(f).not.toMatch(/\b(drop|delete|truncate)\s+(table|function|from|index)\b/i)
 })
+
+test('rotation: universities rotate by their last attempt (batch or judgement)', () => {
+  const f = fs.readFileSync('supabase/migrations/20261214232000_cf247_d74_rotation_by_attempt.sql', 'utf8')
+  expect(f).toContain('APPROVED BY NAME: Platform Admin, 10 Dec 2026 22:22 AEDT')
+  for (const md5 of ['28c3dd2321ec2145f320f601e321d272', 'ce47fdc5deb26c773b79e42c7e56d50f']) expect(f).toContain(`'md5', '${md5}'`)
+  expect(f).toContain("(select max(j.last_judged_at) from pipeline.d74_job_judgements j where j.provider_id = p.id and j.field = f.fld and j.reporting_year = p_year)) last_batch_at")
+  expect(f).toContain("(select max(j.last_judged_at) from pipeline.d74_job_judgements j where j.provider_id = p.id and j.field = 'intakes' and j.reporting_year = p_year)) last_batch_at")
+  expect(f).toMatch(/^-- Retires: nothing$/m)
+  expect(f).not.toMatch(/\b(drop|delete|truncate)\s+(table|function|from|index)\b/i)
+})
