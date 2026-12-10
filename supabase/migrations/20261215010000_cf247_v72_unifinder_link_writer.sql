@@ -242,9 +242,20 @@ AS $function$
       from courses co cross join lateral unnest(co.codes) cc(code) join prov_codes pc on pc.code = cc.code
      where not co.has_link
     union
-    select 'course_url', co.id, coalesce(l.evidence_id, (select e.id from pipeline.evidence_artifacts e where e.source_url = l.url and e.storage_path is not null
-                                                          order by e.captured_at desc nulls last limit 1)), 'link'
+    -- an empty course_url: the active link's own stored copy, its newest stored copy with a page_text_v1 reading, or the bound page at the same address
+    select 'course_url', co.id, x.evidence_id, 'link'
       from courses co join catalogue.course_links l on l.course_id = co.id and l.link_type = 'official_course' and l.status = 'active'
+      cross join lateral (
+        select l.evidence_id where l.evidence_id is not null
+        union
+        (select e.id from pipeline.evidence_artifacts e
+          where lower(e.source_url) = lower(l.url) and e.source_url = l.url and e.storage_path is not null
+            and exists (select 1 from pipeline.reader_job_results r where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok'
+                          and r.evidence_sha256 is not distinct from e.content_hash)
+          order by e.captured_at desc nulls last limit 1)
+        union
+        select g.evidence_id from pipeline.coverage_course_pages g
+         where g.course_id = co.id and g.evidence_id is not null and coalesce(nullif(g.candidates->>'final_url', ''), g.url) = l.url) x(evidence_id)
      where nullif(btrim(coalesce(co.course_url, '')), '') is null),
   -- not judged and refused within the retry window on the same bytes
   work as (
