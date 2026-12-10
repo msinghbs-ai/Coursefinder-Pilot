@@ -28,9 +28,9 @@ test('approved by name; housekeeping lines; every edited body md5-checked; nothi
   expect(s).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|\bapi\.[a-z_]+\(|manual_locks/)
   expect(s).not.toMatch(/https?:\/\//)
   expect(s).toContain("comment on table pipeline.engine_provider_controls is '")
-  // the scheduler holds rollup_targets during a run: the table lock is taken in short tries before the column change
-  expect(s.indexOf('lock table pipeline.rollup_targets in access exclusive mode;')).toBeLessThan(s.indexOf('alter table pipeline.rollup_targets add column'))
-  expect(s).toContain("exception when lock_not_available then")
+  // the scheduler holds rollup_targets during every run: no column change there (it could not get its lock); Pause and Run now are a side table
+  expect(s).not.toMatch(/alter table pipeline\.rollup_targets|lock table pipeline\.rollup_targets/)
+  expect(s).toContain("comment on table pipeline.rollup_target_controls is '")
 })
 
 test('G2: the engine mode and every limit are settings with a label, range, unit and used_by; the mode starts Normal', () => {
@@ -48,13 +48,14 @@ test('G2: the engine mode and every limit are settings with a label, range, unit
 
 test('the scheduler honours Pause, Run now (once, through the same run path) and the engine mode', () => {
   const s = sql()
-  expect(s).toContain("where t.enabled and ((d.due_at is not null and not t.paused) or (t.run_requested_at is not null and t.mode = 'live'))")
-  expect(s).toContain('order by case when t.run_requested_at is not null then 0 when t.target_code = any (v_first) then 1 when t.priority <= v_protect then 2')
+  expect(s).toContain("where t.enabled and ((d.due_at is not null and not coalesce(tc.paused, false)) or (tc.run_requested_at is not null and t.mode = 'live'))")
+  expect(s).toContain('order by case when tc.run_requested_at is not null then 0 when t.target_code = any (v_first) then 1 when t.priority <= v_protect then 2')
   expect(s).toContain("when 1 then security.engine_list_setting_v1('engine.catch_up_targets')")
   expect(s).toContain("when 2 then security.engine_list_setting_v1('engine.yearly_refresh_targets')")
-  expect(s).toContain('set last_due_at = v_r.due_at, run_requested_at = null, updated_at = now()')
+  expect(s).toContain('set last_due_at = v_r.due_at, updated_at = now() where target_code = v_r.target_code;')
   expect(s).toContain('coalesce(d.due_at, t.last_due_at, v_tick) due_at')
-  expect(s).toContain("alter table pipeline.rollup_targets add column if not exists paused boolean not null default false;")
+  expect(s).toContain('left join pipeline.rollup_target_controls tc on tc.target_code = t.target_code  -- s1888 Engine control: Pause and Run now')
+  expect(s).toContain('update pipeline.rollup_target_controls set run_requested_at = null where target_code = v_r.target_code and run_requested_at is not null;')
   // Yearly refresh: a filled page last read before the switch is read again
   expect(s).toContain("if last_ok < security.engine_yearly_refresh_since_v1() then")
   expect(fn(s, 'security.engine_yearly_refresh_since_v1')).toContain("security.pipeline_num_v1('engine.mode', 0) = 2")

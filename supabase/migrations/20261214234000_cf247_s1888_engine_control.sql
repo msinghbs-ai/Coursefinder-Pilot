@@ -3,9 +3,11 @@
 --   Platform Admin asked S1 to spin an agent to build it. Generic engine and UI work only (RULE 0.1): no university, course, URL, word list or amount.
 -- Design note: admin docs/platform/2026-12-10-s1-engine-control-screen.md.
 -- What it adds:
--- 1. Scheduler targets (pipeline.rollup_targets): two columns. paused (a paused target is not started on its schedule; everything else about it is
---    kept) and run_requested_at (Run now: the next scheduler minute runs the target once through security.rollup_run_target_v1, the same call_sql
---    path, md5 check and run record as a scheduled run; its schedule is kept). security.rollup_tick_v1 honours both, and the engine mode below.
+-- 1. Scheduler targets: pipeline.rollup_target_controls (one row a target the Platform Admin acted on): paused (a paused target is not started
+--    on its schedule; everything else about it is kept) and run_requested_at (Run now: the next scheduler minute runs the target once through
+--    security.rollup_run_target_v1, the same call_sql path, md5 check and run record as a scheduled run; its schedule is kept). A side table and
+--    not new columns: the scheduler holds pipeline.rollup_targets during each run, so a column change could not get its lock (rehearsals
+--    48547144799 and 48547750892). security.rollup_tick_v1 joins it and honours both, and the engine mode below.
 -- 2. Engine mode (G2): setting engine.mode, 0 Normal, 1 Catch-up, 2 Yearly refresh, read with security.pipeline_num_v1. Catch-up runs the targets
 --    in engine.catch_up_targets first (the gap controller and the D74 targets); Yearly refresh runs engine.yearly_refresh_targets first, and
 --    security.read_needed_v1 re-reads a filled course page whose last good read is older than the moment Yearly refresh was switched on (its
@@ -50,23 +52,6 @@ begin
   if exists (select from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1888 pre-check: target engine-kick already exists'; end if;
 end $pre$;
 
--- the scheduler holds pipeline.rollup_targets while each target runs: take the table lock first, in short tries, so the column change never
--- waits behind a long run (rehearsal 48547144799 timed out waiting); the lock is held only for the rest of this transaction (seconds)
-do $lk$
-declare v_try int := 0;
-begin
-  loop
-    begin
-      perform set_config('lock_timeout', '3s', true);  -- fixed: one try's wait
-      lock table pipeline.rollup_targets in access exclusive mode;
-      exit;
-    exception when lock_not_available then
-      v_try := v_try + 1;
-      if v_try >= 12 then raise exception 's1888: pipeline.rollup_targets stayed busy (a scheduler run held it); run the migration again'; end if;  -- fixed: about 40 seconds in all
-      perform pg_sleep(0.5);  -- fixed: a gap for the scheduler between targets
-    end;
-  end loop;
-end $lk$;
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
@@ -112,10 +97,16 @@ values
 on conflict (toolset_key, key) do nothing;
 
 -- 2. scheduler targets: paused and Run now
-alter table pipeline.rollup_targets add column if not exists paused boolean not null default false;
-alter table pipeline.rollup_targets add column if not exists run_requested_at timestamptz;
-comment on column pipeline.rollup_targets.paused is 'CF-247 s1888 Engine control: true holds the target off its schedule (Pause); Resume clears it. enabled stays the owner''s on/off switch.';
-comment on column pipeline.rollup_targets.run_requested_at is 'CF-247 s1888 Engine control: Run now. The next scheduler tick runs the target once (security.rollup_run_target_v1) and clears this.';
+create table if not exists pipeline.rollup_target_controls (
+  target_code text primary key,
+  paused boolean not null default false,
+  run_requested_at timestamptz,
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
+comment on table pipeline.rollup_target_controls is 'CF-247 s1888 Engine control: one row a scheduler target (pipeline.rollup_targets.target_code) the Platform Admin acted on. paused holds the target off its schedule (Pause; enabled stays the owner''s on/off switch); run_requested_at is Run now: the next scheduler tick runs the target once (security.rollup_run_target_v1) and clears it. Changed only through security.engine_control_v1 and the tick. Never read by the consumer API.';
+alter table pipeline.rollup_target_controls enable row level security;
+revoke all on table pipeline.rollup_target_controls from public, anon, authenticated;
 
 -- 3. universities: pause in the D74 pickers, kick
 create table if not exists pipeline.engine_provider_controls (
@@ -163,6 +154,8 @@ select pg_temp.cf_edit_def('security.rollup_tick_v1()'::regprocedure, 'c18816cf3
     $o$        v_r record; v_el numeric; v_n int := 0;$o$,
     $o$  v_protect := security.pipeline_num_v1('rollup.protected_priority_max', 5)::int;$o$,
     $o$    select t.target_code, t.mode, d.due_at, d.n,$o$,
+    $o$      from pipeline.rollup_targets t
+      cross join lateral ($o$,
     $o$     where t.enabled and d.due_at is not null$o$,
     $o$     order by case when t.priority <= v_protect then 0 when d.first_due < v_tick - make_interval(mins => v_starve) then 1 else 2 end,  -- s1290: protected, then starved$o$,
     $o$      update pipeline.rollup_targets set last_due_at = v_r.due_at, updated_at = now() where target_code = v_r.target_code;$o$],
@@ -174,10 +167,14 @@ select pg_temp.cf_edit_def('security.rollup_tick_v1()'::regprocedure, 'c18816cf3
                when 1 then security.engine_list_setting_v1('engine.catch_up_targets')
                when 2 then security.engine_list_setting_v1('engine.yearly_refresh_targets') else '{}'::text[] end;$n$,
     $n$    select t.target_code, t.mode, coalesce(d.due_at, t.last_due_at, v_tick) due_at, d.n,  -- s1888: a Run now of a target that is not due keeps its schedule$n$,
-    $n$     where t.enabled and ((d.due_at is not null and not t.paused) or (t.run_requested_at is not null and t.mode = 'live'))  -- s1888: Pause holds the schedule; Run now runs once$n$,
-    $n$     order by case when t.run_requested_at is not null then 0 when t.target_code = any (v_first) then 1 when t.priority <= v_protect then 2
+    $n$      from pipeline.rollup_targets t
+      left join pipeline.rollup_target_controls tc on tc.target_code = t.target_code  -- s1888 Engine control: Pause and Run now
+      cross join lateral ($n$,
+    $n$     where t.enabled and ((d.due_at is not null and not coalesce(tc.paused, false)) or (tc.run_requested_at is not null and t.mode = 'live'))  -- s1888: Pause holds the schedule; Run now runs once$n$,
+    $n$     order by case when tc.run_requested_at is not null then 0 when t.target_code = any (v_first) then 1 when t.priority <= v_protect then 2
                    when d.first_due < v_tick - make_interval(mins => v_starve) then 3 else 4 end,  -- s1290: protected, then starved; s1888: Run now, then the engine mode's targets$n$,
-    $n$      update pipeline.rollup_targets set last_due_at = v_r.due_at, run_requested_at = null, updated_at = now() where target_code = v_r.target_code;  -- s1888: a Run now is taken once$n$]);
+    $n$      update pipeline.rollup_targets set last_due_at = v_r.due_at, updated_at = now() where target_code = v_r.target_code;
+      update pipeline.rollup_target_controls set run_requested_at = null where target_code = v_r.target_code and run_requested_at is not null;  -- s1888: a Run now is taken once$n$]);
 
 -- 5. a paused university waits in the D74 pickers; a kick focuses them on one university (exact edits)
 select pg_temp.cf_edit_def('security.d74_intake_candidates_v1(integer,integer)'::regprocedure, '2fe66bdb7170ebec5215e799d34f74fe',
@@ -268,6 +265,7 @@ declare
   v_reason text := btrim(coalesce(p_args->>'reason', ''));
   v_code text := nullif(btrim(coalesce(p_args->>'target', '')), '');
   v_t pipeline.rollup_targets;
+  v_tc pipeline.rollup_target_controls;
   v_c pipeline.engine_provider_controls;
   v_prov uuid;
   v_before jsonb; v_after jsonb; v_reverse text; v_out jsonb := '{}'::jsonb; v_event text;
@@ -281,8 +279,10 @@ begin
   if p_action in ('run_now', 'pause', 'resume', 'priority_up', 'priority_down', 'restart') then
     select * into v_t from pipeline.rollup_targets where target_code = v_code;
     if v_t.target_code is null then raise exception 'INVALID_INPUT: choose a scheduler target'; end if;
-    v_before := jsonb_build_object('enabled', v_t.enabled, 'paused', v_t.paused, 'priority', v_t.priority, 'run_requested_at', v_t.run_requested_at);
-    if p_action <> 'restart' then
+    insert into pipeline.rollup_target_controls(target_code, updated_by) values (v_code, p_actor) on conflict (target_code) do nothing;
+    select * into v_tc from pipeline.rollup_target_controls where target_code = v_code for update;
+    v_before := jsonb_build_object('enabled', v_t.enabled, 'paused', v_tc.paused, 'priority', v_t.priority, 'run_requested_at', v_tc.run_requested_at);
+    if p_action in ('priority_up', 'priority_down') then
       begin
         perform 1 from pipeline.rollup_targets where target_code = v_code for update nowait;
       exception when lock_not_available then
@@ -307,12 +307,12 @@ begin
   when 'run_now' then
     if not v_t.enabled then raise exception 'INVALID_INPUT: % is switched off by its owner; Run now is for a target that is on', v_code; end if;
     if v_t.mode <> 'live' then raise exception 'INVALID_INPUT: % only records what is due (shadow); it cannot run', v_code; end if;
-    update pipeline.rollup_targets set run_requested_at = coalesce(run_requested_at, now()), updated_at = now() where target_code = v_code;
+    update pipeline.rollup_target_controls set run_requested_at = coalesce(run_requested_at, now()), updated_at = now(), updated_by = p_actor where target_code = v_code;
     v_reverse := 'clear run_requested_at before the next scheduler minute';
     v_out := jsonb_build_object('queued', true, 'scheduler_on', security.pipeline_num_v1('rollup.scheduler_on', 0) >= 1);
   when 'pause', 'resume' then
-    if v_t.paused = (p_action = 'pause') then raise exception 'INVALID_INPUT: % is already %', v_code, case when v_t.paused then 'paused' else 'running on its schedule' end; end if;
-    update pipeline.rollup_targets set paused = (p_action = 'pause'), updated_at = now() where target_code = v_code;
+    if v_tc.paused = (p_action = 'pause') then raise exception 'INVALID_INPUT: % is already %', v_code, case when v_tc.paused then 'paused' else 'running on its schedule' end; end if;
+    update pipeline.rollup_target_controls set paused = (p_action = 'pause'), updated_at = now(), updated_by = p_actor where target_code = v_code;
     v_reverse := case when p_action = 'pause' then 'Resume (paused = false)' else 'Pause (paused = true)' end;
   when 'priority_up', 'priority_down' then
     v_lo := case when v_t.priority <= v_protect then 0 else v_protect + 1 end;  -- fixed: 0 is the first priority
@@ -348,15 +348,17 @@ begin
     if v_c.paused then raise exception 'INVALID_INPUT: the university is paused; resume it before a kick'; end if;
     update pipeline.engine_provider_controls set kick_requested_at = coalesce(kick_requested_at, now()), kick_requested_by = p_actor, updated_at = now(), updated_by = p_actor
      where provider_id = v_prov;
-    select * into v_t from pipeline.rollup_targets where target_code = 'engine-kick';
-    v_out := jsonb_build_object('queued', true, 'runs_with', 'engine-kick', 'target_on', coalesce(v_t.enabled and not v_t.paused, false),
+    v_out := jsonb_build_object('queued', true, 'runs_with', 'engine-kick',
+                                'target_on', coalesce((select t.enabled and not coalesce(tc.paused, false) from pipeline.rollup_targets t
+                                                        left join pipeline.rollup_target_controls tc on tc.target_code = t.target_code
+                                                       where t.target_code = 'engine-kick'), false),
                                 'scheduler_on', security.pipeline_num_v1('rollup.scheduler_on', 0) >= 1);
     v_reverse := 'clear kick_requested_at before the engine-kick target runs';
   end case;
 
   if v_prov is null then
-    select jsonb_build_object('enabled', t.enabled, 'paused', t.paused, 'priority', t.priority, 'run_requested_at', t.run_requested_at) into v_after
-      from pipeline.rollup_targets t where t.target_code = v_code;
+    select jsonb_build_object('enabled', t.enabled, 'paused', coalesce(tc.paused, false), 'priority', t.priority, 'run_requested_at', tc.run_requested_at) into v_after
+      from pipeline.rollup_targets t left join pipeline.rollup_target_controls tc on tc.target_code = t.target_code where t.target_code = v_code;
   else
     select jsonb_build_object('paused', c.paused, 'kick_requested_at', c.kick_requested_at) into v_after
       from pipeline.engine_provider_controls c where c.provider_id = v_prov;
@@ -417,7 +419,7 @@ begin
     'targets', coalesce((
       select jsonb_agg(jsonb_build_object(
                'target_code', t.target_code, 'group', t.rollup_group, 'priority', t.priority, 'schedule', t.schedule, 'enabled', t.enabled,
-               'mode', t.mode, 'paused', t.paused, 'run_requested_at', t.run_requested_at, 'protected', t.priority <= v_protect,
+               'mode', t.mode, 'paused', coalesce(tc.paused, false), 'run_requested_at', tc.run_requested_at, 'protected', t.priority <= v_protect,
                'first_in_mode', t.target_code = any (v_first), 'note', t.note, 'max_age', t.max_age, 'expected_ms', t.expected_ms,
                'last_due_at', t.last_due_at, 'last_started_at', t.last_started_at, 'last_finished_at', t.last_finished_at,
                'last_status', t.last_status, 'last_error', left(t.last_error, 300), 'last_ms', t.last_ms,
@@ -426,6 +428,7 @@ begin
                'rows_written_24h', w.rows_written)
              order by t.priority, t.target_code)
         from pipeline.rollup_targets t
+        left join pipeline.rollup_target_controls tc on tc.target_code = t.target_code
         left join (select r.target_code, count(*) filter (where r.status in ('succeeded', 'failed', 'shadow_due', 'refused')) runs,
                           count(*) filter (where r.status = 'deferred') deferred, count(*) filter (where r.status = 'failed') failed
                      from pipeline.rollup_runs r where r.tick_at >= v_since group by r.target_code) agg on agg.target_code = t.target_code
@@ -473,6 +476,7 @@ values ('engine-kick', 'Platform upkeep', 33, 'Engine control: university kick',
 on conflict do nothing;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
+  ('table', 'pipeline.rollup_target_controls', 'Platform', 'Engine control', 'Scheduler target pause and Run now', 'active', '{}'::text[], 's1888', 'Engine control screen'),
   ('table', 'pipeline.engine_provider_controls', 'Platform', 'Engine control', 'University pause (D74 pickers) and kick queue', 'active', '{}'::text[], 's1888', 'Engine control screen'),
   ('function', 'security.engine_control_v1', 'Platform', 'Engine control', 'Run now, pause, resume, priority, restart; university pause and kick', 'active', '{}'::text[], 's1888', 'Engine control screen'),
   ('function', 'security.engine_kick_tick_v1', 'Platform', 'Engine control', 'University kick step (rollup target engine-kick)', 'active', '{}'::text[], 's1888', 'Engine control screen'),
@@ -489,7 +493,7 @@ do $rb$
 declare d text;
 begin
   d := pg_get_functiondef('security.rollup_tick_v1()'::regprocedure);
-  if position('run_requested_at = null' in d) = 0 or position('not t.paused' in d) = 0 or position('engine.catch_up_targets' in d) = 0 then
+  if position('run_requested_at = null' in d) = 0 or position('not coalesce(tc.paused, false)' in d) = 0 or position('left join pipeline.rollup_target_controls tc' in d) = 0 or position('engine.catch_up_targets' in d) = 0 then
     raise exception 's1888 read-back: rollup_tick_v1 not edited'; end if;
   if position('engine_pick_ok_v1(p.id)' in pg_get_functiondef('security.d74_intake_candidates_v1(integer,integer)'::regprocedure)) = 0
      or position('engine_pick_ok_v1(p.id)' in pg_get_functiondef('security.d74_field_candidates_v1(integer,integer)'::regprocedure)) = 0
@@ -499,9 +503,9 @@ begin
   if position('gap_reevaluate_v2(p_limit, null)' in pg_get_functiondef('security.gap_reevaluate_v1(integer)'::regprocedure)) = 0 then raise exception 's1888 read-back: gap_reevaluate_v1 not delegating'; end if;
   if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key like 'engine.%') < 7 then raise exception 's1888 read-back: settings missing'; end if;
   if security.pipeline_num_v1('engine.mode', -1) <> 0 then raise exception 's1888 read-back: engine.mode is not Normal'; end if;
-  if not exists (select from pipeline.rollup_targets where target_code = 'engine-kick' and call_md5 = md5(call_sql) and enabled and not paused) then raise exception 's1888 read-back: engine-kick target'; end if;
+  if not exists (select from pipeline.rollup_targets where target_code = 'engine-kick' and call_md5 = md5(call_sql) and enabled) then raise exception 's1888 read-back: engine-kick target'; end if;
   if not exists (select from pipeline.automation_catalogue where jobname = 'engine-kick') then raise exception 's1888 read-back: engine-kick not catalogued'; end if;
-  if exists (select from pipeline.rollup_targets where paused or run_requested_at is not null) then raise exception 's1888 read-back: a target starts paused or asked'; end if;
+  if exists (select from pipeline.rollup_target_controls) then raise exception 's1888 read-back: a target starts paused or asked'; end if;
   -- no university is held by this migration: every D74 picker answers as before
   if exists (select from pipeline.engine_provider_controls) then raise exception 's1888 read-back: a university control row exists'; end if;
 end $rb$;
@@ -529,10 +533,10 @@ begin
       if sqlerrm not like 'INVALID_INPUT:%' then raise; end if;
     end;
     perform public.admin_engine_control_write_v1('pause', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
-    if not (select paused from pipeline.rollup_targets where target_code = 'engine-kick') then raise exception 's1888 post-check: pause'; end if;
+    if not (select paused from pipeline.rollup_target_controls where target_code = 'engine-kick') then raise exception 's1888 post-check: pause'; end if;
     perform public.admin_engine_control_write_v1('resume', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
     perform public.admin_engine_control_write_v1('run_now', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
-    if (select run_requested_at from pipeline.rollup_targets where target_code = 'engine-kick') is null then raise exception 's1888 post-check: run now'; end if;
+    if (select run_requested_at from pipeline.rollup_target_controls where target_code = 'engine-kick') is null then raise exception 's1888 post-check: run now'; end if;
     perform public.admin_engine_control_write_v1('priority_down', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
     perform public.admin_engine_control_write_v1('priority_up', jsonb_build_object('target', 'engine-kick', 'reason', 's1888 post-check (rolled back)'));
     if (select priority from pipeline.rollup_targets where target_code = 'engine-kick') <> 2 then raise exception 's1888 post-check: priority'; end if;
