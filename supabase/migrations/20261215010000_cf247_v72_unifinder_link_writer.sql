@@ -42,10 +42,10 @@ values
  ('pipeline', 'd74.link_enabled', 'Official link writer: on', '1 runs the D74 official link writer (links and course_url from proven own pages); 0 stops it.',
   'number', to_jsonb(1), 0, 1, 'on/off', 'Official link', 'security.d74_links_tick_v1', 602, 'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15)'),
  ('pipeline', 'd74.link_rows_per_batch', 'Official link writer: rows a university a run', 'Each run judges at most this many candidate rows for one university.',
-  'number', to_jsonb(150), 10, 2000, 'rows', 'Official link', 'security.d74_link_batch_v1', 603, 'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15)'),
+  'number', to_jsonb(100), 10, 2000, 'rows', 'Official link', 'security.d74_link_batch_v1', 603, 'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15)'),
  ('pipeline', 'd74.link_providers_per_tick', 'Official link writer: universities a run', 'Each run works for at most this many universities, those with refused D74 pages first.',
   'number', to_jsonb(6), 1, 100, 'universities', 'Official link', 'security.d74_links_tick_v1', 604, 'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15)'),
- ('pipeline', 'd74.link_tick_seconds', 'Official link writer: time a run', 'A run starts no new university after this many seconds.',
+ ('pipeline', 'd74.link_tick_seconds', 'Official link writer: time a run', 'A run starts no new university, and a university''s batch writes no new row, after this many seconds.',
   'number', to_jsonb(25), 5, 120, 'seconds', 'Official link', 'security.d74_links_tick_v1', 605, 'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15)'),
  ('pipeline', 'd74.link_readback_batches', 'Official link writer: batches read back a run', 'Each run reads back at most this many written batches first.',
   'number', to_jsonb(4), 0, 50, 'batches', 'Official link', 'security.d74_links_tick_v1', 606, 'v7.2 UniFinder writers (Platform Admin approval 11 Dec 2026 07:15)'),
@@ -226,24 +226,24 @@ AS $function$
      where e.entity_id = p_provider and e.storage_path is not null and coalesce(x->>'kind', 'cricos') = 'cricos'),
   -- the work: (course, stored copy, kind)
   work_all as (
-    select 'read_page'::text kind, d.course_id, d.evidence_id
+    select 'read_page'::text kind, d.course_id, d.evidence_id, 'refused'::text src
       from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
      where b.provider_id = p_provider and b.field <> 'official_link' and d.reason = 'OFFICIAL_COURSE_BINDING_MISSING' and d.course_id is not null
        and b.created_at >= now() - make_interval(days => security.pipeline_num_v1('d74.link_refusal_lookback_days', 7)::integer)
        and d.course_id in (select id from courses)
     union
-    select 'no_link', co.id, g.evidence_id from courses co join pipeline.coverage_course_pages g on g.course_id = co.id and g.evidence_id is not null
+    select 'no_link', co.id, g.evidence_id, 'binding' from courses co join pipeline.coverage_course_pages g on g.course_id = co.id and g.evidence_id is not null
      where not co.has_link
     union
-    select 'no_link', co.id, e.id from courses co join pipeline.evidence_artifacts e on e.entity_id = co.id and e.storage_path is not null
+    select 'no_link', co.id, e.id, 'entity' from courses co join pipeline.evidence_artifacts e on e.entity_id = co.id and e.storage_path is not null
      where not co.has_link
     union
-    select 'no_link', co.id, pc.evidence_id
+    select 'no_link', co.id, pc.evidence_id, 'provider'
       from courses co cross join lateral unnest(co.codes) cc(code) join prov_codes pc on pc.code = cc.code
      where not co.has_link
     union
     select 'course_url', co.id, coalesce(l.evidence_id, (select e.id from pipeline.evidence_artifacts e where e.source_url = l.url and e.storage_path is not null
-                                                          order by e.captured_at desc nulls last limit 1))
+                                                          order by e.captured_at desc nulls last limit 1)), 'link'
       from courses co join catalogue.course_links l on l.course_id = co.id and l.link_type = 'official_course' and l.status = 'active'
      where nullif(btrim(coalesce(co.course_url, '')), '') is null),
   -- not judged and refused within the retry window on the same bytes
@@ -259,7 +259,7 @@ AS $function$
      order by z.k, z.course_id limit greatest(0, coalesce(p_limit, 0))),
   -- each stored copy with its latest page_text_v1 reading on the same bytes
   pages as materialized (
-    select w.kind, w.course_id, w.evidence_id, e.source_url, e.content_hash, e.captured_at, rd.job_id, rd.output o,
+    select w.kind, w.src, w.course_id, w.evidence_id, e.source_url, e.content_hash, e.captured_at, rd.job_id, rd.output o,
            rd.evidence_sha256, e.storage_path,
            array(select distinct upper(x->>'code') from jsonb_array_elements(case when jsonb_typeof(rd.output->'codes') = 'array' then rd.output->'codes' else '[]'::jsonb end) x
                   where coalesce(x->>'kind', 'cricos') = 'cricos' and nullif(btrim(x->>'code'), '') is not null) pcodes,
@@ -270,7 +270,7 @@ AS $function$
            coalesce(nullif(btrim(rd.output->>'title'), ''),
                     (select x->>'text' from jsonb_array_elements(case when jsonb_typeof(rd.output->'headings') = 'array' then rd.output->'headings' else '[]'::jsonb end) x
                       where nullif(btrim(x->>'text'), '') is not null order by coalesce((x->>'level')::int, 1) limit 1)) title
-      from (select distinct w.kind, w.course_id, w.evidence_id from work w where w.course_id in (select pick.course_id from pick)) w
+      from (select distinct w.kind, w.src, w.course_id, w.evidence_id from work w where w.course_id in (select pick.course_id from pick)) w
       join pipeline.evidence_artifacts e on e.id = w.evidence_id
       left join lateral (select r.job_id, r.output, r.evidence_sha256 from pipeline.reader_job_results r
                           where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
@@ -284,7 +284,7 @@ AS $function$
         else security.d74_link_feed_address_v1(p_provider, p.source_url) end link_url
       from pages p),
   judged as (
-    select a.*, co.codes ccodes, co.t ct, co.course_url,
+    select a.*, co.codes ccodes, co.t ct, co.course_url, co.has_link,
            -- GOLD2: the course's CRICOS printed and owned by this course alone, the university's code in the address path, the exact unique title
            case
              when cardinality(co.codes) > 0 and a.pcodes && co.codes
@@ -312,6 +312,10 @@ AS $function$
         else coalesce(security.d74_link_page_refusal_v1(p_provider, (select rules from bases), j.link_url, coalesce(j.title, j.o->>'title', 'data copy'), j.o->>'text', cardinality(j.pcodes), p_year),
           case
             when j.basis is null then 'IDENTITY_UNPROVED'
+            -- a page found only through a D74 refusal of a course that has its link, or only on a university-level copy, may be any page printing the
+            -- CRICOS (an apply page, a major): it is the course's page only by the university's page of record rule (data copies: its feed template)
+            when ((j.src = 'refused' and j.has_link) or (j.src = 'provider' and j.title is not null))
+                 and jsonb_array_length(coalesce((select rules from bases)->'pref', '[]'::jsonb)) = 0 then 'LINK_NEEDS_PAGE_OF_RECORD'
             when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = j.course_id and m.field in ('official_url', 'course_url')) then 'MANUAL_LOCK'
             when security.page_refused_v1(j.course_id, j.link_url) then 'PAGE_REJECTED'
             when exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = j.course_id
@@ -353,6 +357,8 @@ declare
   item record; v_batches jsonb := '{}'::jsonb; v_batch uuid; v_source uuid; v_link uuid; v_receipt bigint; v_url_receipt bigint;
   v_disp text; v_before text; v_ev record; v_admitted uuid[] := '{}'; v_counts jsonb := '{}'::jsonb; v_l4 integer := 0; n integer;
   v_decision text := 'v7.2 UniFinder writers: official link writer (Platform Admin approval 11 Dec 2026 07:15)';
+  v_deadline timestamptz := coalesce(nullif(current_setting('cf.d74_link_deadline', true), '')::timestamptz,  -- the run's own deadline when a run calls it
+                                     clock_timestamp() + make_interval(secs => security.pipeline_num_v1('d74.link_tick_seconds', 25)));
 begin
   if not pg_try_advisory_xact_lock(hashtext('d74-official-link:' || p_provider)) then return jsonb_build_object('state', 'busy'); end if;
   if security.d74_write_stop_v1(p_provider, 'official_link', p_year) is not null then
@@ -360,6 +366,7 @@ begin
   end if;
   v_source := security.coverage_sweep_source(p_provider);
   for item in select * from security.d74_link_proofs_v1(p_provider, p_year, p_limit) loop
+    exit when clock_timestamp() >= v_deadline;  -- rows not reached are picked by the next run (no disposition)
     -- one batch for each reading job, as every D74 field (job_id is the page_text_v1 job of the stored copy's reading)
     if item.job_id is null then
       v_counts := jsonb_set(v_counts, array[item.reason], to_jsonb(coalesce((v_counts->>item.reason)::int, 0) + 1));
@@ -490,6 +497,7 @@ begin
     exit when clock_timestamp() >= v_cutoff;
     v_checked := v_checked || jsonb_build_array(security.d74_validate_pending_v1(w.id, security.pipeline_num_v1('d74.link_readbacks_per_batch', 60)::integer));
   end loop;
+  perform set_config('cf.d74_link_deadline', v_cutoff::text, true);
   for w in
     with refused as (
       select b.provider_id, count(distinct d.course_id) n
@@ -517,7 +525,7 @@ begin
      limit security.pipeline_num_v1('d74.link_providers_per_tick', 6)::integer
   loop
     exit when clock_timestamp() >= v_cutoff;
-    r := security.d74_link_batch_v1(w.id, v_year, security.pipeline_num_v1('d74.link_rows_per_batch', 150)::integer);
+    r := security.d74_link_batch_v1(w.id, v_year, security.pipeline_num_v1('d74.link_rows_per_batch', 100)::integer);
     v_runs := v_runs || jsonb_build_array(r);
   end loop;
   perform security.d74_write_run_record_v1('d74-official-links', v_started, v_runs);
