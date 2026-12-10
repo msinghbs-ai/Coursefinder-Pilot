@@ -60,6 +60,9 @@ test('the database builds the lane from the governed route and the registry, che
   expect(m).toContain("from pipeline.scholarship_ai_prompts p where p.active order by p.version desc limit 1")
   expect(m).toContain("'prompt_sha256', encode(sha256(convert_to(v_active.text, 'UTF8')), 'hex')")
   expect(m).not.toMatch(/prompt_templates/)  // s553: the registry stays shadow only
+  // the university's own award rules come from its mapping (scholarships.rules), never from code
+  expect(m).toContain("security.d74_active_mapping_v1(p_provider, 'scholarships') #> '{scholarships,rules}'")
+  expect(m).toContain("'value_mapping_rule'")
   for (const k of ['scholarship_international_patterns', 'scholarship_domestic_patterns', 'scholarship_audience_negation_patterns', 'scholarship_full_tuition_patterns', 'scholarship_maximum_patterns'])
     expect(m).toContain(`'${k}'`)
   expect(m).toContain('public.svc_scholarship_ai_record(v_queue, v_answer, v_checks, v_verdict')

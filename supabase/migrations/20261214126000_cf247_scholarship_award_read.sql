@@ -7,7 +7,8 @@
 --    shadow registry is left as it is, s553) with its SHA-256, and the sizes are G2 settings. Each dispatched chunk carries only its own items' stored page
 --    text (the latest page_text_v1 reading on the evidence's own sha). The reader-burst Worker sends each item to the model gateway lane
 --    /v1/scholarship-award, which accepts the model and prompt only as the gateway's own pinned model and a prompt matching its SHA-256.
--- 2. Each answer is checked here against the stored text and the reader rules (all.scholarship_* patterns; no word in code) and recorded through
+-- 2. Each answer is checked here against the stored text, the reader rules (all.scholarship_* patterns; no word in code) and the university's
+--    own award rules (its active scholarships mapping, scholarships.rules: amount_regex, component_label_regex, currency), and recorded through
 --    the governed path: one pipeline.scholarship_ai_queue row and public.svc_scholarship_ai_record. The chain, confirmation, Layer 4 and admission
 --    rules are unchanged. A rule not yet set proves nothing (held, never a wrong value).
 -- 3. pipeline.reader_jobs.reader_jobs_route_check gains the route by the Platform Admin's paste file (admin docs/paste/
@@ -122,6 +123,8 @@ declare
   v_neg text := security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'all', 'scholarship_audience_negation_patterns', null), 'alternation');
   v_full text := security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'all', 'scholarship_full_tuition_patterns', null), 'alternation');
   v_max text := security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'all', 'scholarship_maximum_patterns', null), 'alternation');
+  -- the university's own award rules: the structured entries of its active scholarships mapping (scholarships.rules; the observer's keys, PR-C C9)
+  v_map jsonb := security.d74_active_mapping_v1(p_provider, 'scholarships') #> '{scholarships,rules}';
   v jsonb := coalesce(p_answer->'value', '{}'::jsonb);
   v_kind text := coalesce(v->>'kind', 'not_stated');
   v_aud text := coalesce(p_answer->>'audience', 'not_stated');
@@ -156,11 +159,19 @@ begin
     'levels', jsonb_typeof(p_answer->'levels') = 'array' and jsonb_array_length(p_answer->'levels') > 0 and security.scholarship_award_on_v1(p_answer->>'levels_quote', v_flat),
     'courses_found', v_courses,
     'dates', (coalesce(p_answer->>'open_date', '') <> '' or coalesce(p_answer->>'close_date', '') <> '') and security.scholarship_award_on_v1(p_answer->>'dates_quote', v_flat),
+    'value_mapping_rule', v_kind = 'fixed_amount' and v_value_ok and exists (
+        select from jsonb_array_elements(case when jsonb_typeof(v_map) = 'array' then v_map else '[]'::jsonb end) r
+         where nullif(r->>'amount_regex', '') is not null and nullif(r->>'currency', '') is not null
+           and (nullif(r->>'component_label_regex', '') is null or vq ~* (r->>'component_label_regex'))
+           and replace((regexp_match(vq, r->>'amount_regex', 'i'))[1], ',', '') ~ '^[0-9]+(\.[0-9]+)?$'
+           and replace((regexp_match(vq, r->>'amount_regex', 'i'))[1], ',', '')::numeric = (v->>'amount')::numeric),
     'rules_set', jsonb_build_object('international', v_intl is not null, 'domestic', v_dom is not null, 'negation', v_neg is not null,
-                                    'full_tuition', v_full is not null, 'maximum', v_max is not null));
+                                    'full_tuition', v_full is not null, 'maximum', v_max is not null,
+                                    'mapping_rules', (select count(*) from jsonb_array_elements(case when jsonb_typeof(v_map) = 'array' then v_map else '[]'::jsonb end) r
+                                                       where nullif(r->>'amount_regex', '') is not null))));
 exception when invalid_regular_expression then
   return jsonb_build_object('contract', 'scholarship-award-v1', 'name', false, 'audience', false, 'offered', false, 'value', false, 'value_is_maximum', false,
-                            'levels', false, 'courses_found', '[]'::jsonb, 'dates', false, 'rule_error', 'invalid_regular_expression');
+                            'levels', false, 'courses_found', '[]'::jsonb, 'dates', false, 'value_mapping_rule', false, 'rule_error', 'invalid_regular_expression');
 end $fn$;
 comment on function security.scholarship_award_checks_v1(jsonb, text, uuid) is
   'CF-247 PR B: the checks of one scholarship award answer against its stored page text; every word test is a reader rule (all.scholarship_*), and a rule not set proves nothing.';
