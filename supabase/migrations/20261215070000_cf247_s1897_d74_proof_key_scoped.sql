@@ -215,7 +215,9 @@ select d.provider_id, d.field, d.reporting_year, security.d74_proof_field_key_v1
 update pipeline.d74_proof_claims k set inputs_key = nk.new_key
   from s1897_claims s
   join s1897_new_field_keys nk on (nk.provider_id, nk.field, nk.reporting_year) = (s.provider_id, s.field, s.reporting_year)
- where k.id = s.id and k.state = 'claimed';
+ where k.id = s.id and k.state = 'claimed'
+   -- a claim the prover holds at this moment is left alone (no lock wait); it is superseded and claimed again under the new key
+   and k.id in (select c.id from pipeline.d74_proof_claims c where c.id in (select x.id from s1897_claims x) and c.state = 'claimed' for update skip locked);
 
 -- 5. self-test, rolled back here (P0001 S1897_SELFTEST_ROLLBACK undoes every change inside the block)
 do $t$
