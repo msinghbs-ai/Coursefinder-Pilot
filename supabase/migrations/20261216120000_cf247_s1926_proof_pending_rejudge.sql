@@ -20,10 +20,10 @@
 insert into pipeline.platform_toolset_settings(toolset_key, key, label, help, kind, value, min_value, max_value, unit, section, used_by, sort, reason)
 values ('pipeline', 'proof_pending.jobs_per_run', 'Pending proofs: job-fields judged again a run',
         'How many job-fields left at PROOF_CHECKPOINT_PENDING are judged again in one run (proof complete first, then oldest first).',
-        'number', to_jsonb(10), 1, 200, 'job-fields', 'D74', 'security.proof_pending_rejudge_tick_v1', 3960, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)'),
+        'number', to_jsonb(4), 1, 200, 'job-fields', 'D74', 'security.proof_pending_rejudge_tick_v1', 3960, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)'),
        ('pipeline', 'proof_pending.run_seconds', 'Pending proofs: seconds a run',
         'A run of the pending-proof judge starts no new job-field after this many seconds.',
-        'number', to_jsonb(30), 5, 110, 'seconds', 'D74', 'security.proof_pending_rejudge_tick_v1', 3961, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)')
+        'number', to_jsonb(20), 5, 110, 'seconds', 'D74', 'security.proof_pending_rejudge_tick_v1', 3961, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)')
 on conflict do nothing;
 
 create or replace function security.proof_pending_rejudge_tick_v1()
@@ -36,7 +36,7 @@ as $function$
 declare
   v_year integer := security.d74_reporting_year_v1();
   v_started timestamptz := clock_timestamp();
-  v_cutoff timestamptz := clock_timestamp() + make_interval(secs => security.pipeline_num_v1('proof_pending.run_seconds', 30)::integer);
+  v_cutoff timestamptz := clock_timestamp() + make_interval(secs => security.pipeline_num_v1('proof_pending.run_seconds', 20)::integer);
   v_build text;
   v_hash text;
   w record;
@@ -51,13 +51,16 @@ begin
   end if;
   v_build := security.d74_build_key_v1();
   for w in
-    select j.provider_id, j.job_id, j.field, j.last_judged_at, security.d74_proof_ready_v1(j.provider_id, j.job_id, j.field, j.reporting_year) ready
-      from pipeline.d74_job_judgements j
-     where j.reporting_year = v_year and j.outcome = 'busy' and j.reason = 'PROOF_CHECKPOINT_PENDING'
-       and j.field in ('fees', 'english', 'intakes')
-       and security.engine_pick_ok_v1(j.provider_id)
-     order by 5 desc, j.last_judged_at, j.provider_id, j.job_id
-     limit greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 10)::integer)
+    select o.*, security.d74_proof_ready_v1(o.provider_id, o.job_id, o.field, v_year) ready
+      from (select j.provider_id, j.job_id, j.field, j.last_judged_at
+              from pipeline.d74_job_judgements j
+             where j.reporting_year = v_year and j.outcome = 'busy' and j.reason = 'PROOF_CHECKPOINT_PENDING'
+               and j.field in ('fees', 'english', 'intakes')
+               and security.engine_pick_ok_v1(j.provider_id)
+             order by j.last_judged_at, j.provider_id, j.job_id
+             limit 4 * greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)) o  -- fixed: the oldest four runs' worth are looked at
+     order by 5 desc, o.last_judged_at, o.provider_id, o.job_id
+     limit greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)
   loop
     exit when clock_timestamp() >= v_cutoff;
     v_res := security.d74_job_batches_v1(w.provider_id, w.job_id, w.field, v_year,
