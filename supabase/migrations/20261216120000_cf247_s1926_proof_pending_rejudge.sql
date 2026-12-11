@@ -57,8 +57,12 @@ begin
              where j.reporting_year = v_year and j.outcome = 'busy' and j.reason = 'PROOF_CHECKPOINT_PENDING'
                and j.field in ('fees', 'english', 'intakes')
                and security.engine_pick_ok_v1(j.provider_id)
-             order by j.last_judged_at, j.provider_id, j.job_id
-             limit 4 * greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)) o  -- fixed: the oldest four runs' worth are looked at
+             -- a claim finished after the last judgement (its proof has most likely completed) first, then the oldest
+             order by exists (select 1 from pipeline.d74_proof_claims k
+                                where (k.job_id, k.field, k.reporting_year) = (j.job_id, j.field, j.reporting_year)
+                                  and k.state = 'done' and k.finished_at > j.last_judged_at) desc,
+                      j.last_judged_at, j.provider_id, j.job_id
+             limit 4 * greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)) o  -- fixed: four runs' worth are looked at
      order by 5 desc, o.last_judged_at, o.provider_id, o.job_id
      limit greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)
   loop
