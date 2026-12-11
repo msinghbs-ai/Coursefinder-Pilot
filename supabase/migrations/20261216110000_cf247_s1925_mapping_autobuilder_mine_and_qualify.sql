@@ -27,6 +27,9 @@
 --    security.workflow_requalify_stage_v1 no longer holds a draft that has no url_pattern (its pages come from the course links).
 -- Replaces: hand-written fee and intake patterns as the only way a university gets them; qualification samples ordered by address
 -- Retires: nothing
+-- Beside the D68 mapping build (COORD-314: security.mapping_build_*, daily, its own cohort): that build opens a gap per university and derives url
+-- pattern, discovery, calendar and fee schedule blocks; this autobuilder only adds fee and intake patterns a university's latest version lacks, from
+-- every stored page of its courses, so the two never write the same block of the same version.
 -- G1: rollup target mapping-autobuild, catalogued. G2: settings below. G3: no consumer object. Nothing dropped or deleted.
 
 do $$
@@ -44,13 +47,10 @@ end $$;
 
 -- settings (G2)
 insert into pipeline.platform_toolset_settings(toolset_key, key, label, help, kind, value, min_value, max_value, unit, section, used_by, sort, reason)
-values ('pipeline', 'mapping.pattern_min_hits', 'Mapping autobuilder: pages a mined pattern must hit',
-        'A fee or intake pattern mined from a university''s stored pages is kept only when it matches at least this many different course pages.',
-        'number', to_jsonb(3), 2, 50, 'pages', 'Mapping autobuilder', 'security.mapping_autobuild_mine_v1', 3950, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
-       ('pipeline', 'mapping.pattern_max_alternatives', 'Mapping autobuilder: wordings kept in one pattern',
+values ('pipeline', 'mapping.pattern_max_alternatives', 'Mapping autobuilder: wordings kept in one pattern',
         'The most fee label wordings joined in one fee pattern, and the most intake patterns, the autobuilder keeps for a university (most hits first).',
         'number', to_jsonb(3), 1, 10, 'wordings', 'Mapping autobuilder', 'security.mapping_autobuild_mine_v1', 3951, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
-       ('pipeline', 'mapping.autobuild_batch', 'Mapping autobuilder: universities a tick',
+       ('pipeline', 'mapping.autobuild_mine_batch', 'Mapping autobuilder: universities a tick',
         'How many universities the mapping autobuilder mines in one tick.',
         'number', to_jsonb(2), 1, 50, 'universities', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3952, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
        ('pipeline', 'mapping.autobuild_pages_max', 'Mapping autobuilder: pages read a university',
@@ -63,6 +63,9 @@ values ('pipeline', 'mapping.pattern_min_hits', 'Mapping autobuilder: pages a mi
         'How many stored captures with no page text the autobuilder asks to be read ($0, page_text_v1) for one university in a tick.',
         'number', to_jsonb(50), 0, 2000, 'pages', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3955, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)')
 on conflict do nothing;
+-- mapping.pattern_min_hits already exists (the D68 mapping build's own miner, security.mapping_build_derive_v1); the autobuilder reads the same setting
+update pipeline.platform_toolset_settings set used_by = used_by || ', security.mapping_autobuild_mine_v1 (CF-247 s1925)'
+ where toolset_key = 'pipeline' and key = 'mapping.pattern_min_hits' and position('mapping_autobuild_mine_v1' in coalesce(used_by, '')) = 0;
 
 -- reader rule keys (the values are configuration, set live; none is written here)
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
@@ -156,7 +159,7 @@ as $function$
 -- CF-247 s1925: mine fee and intake patterns from the university's stored pages (see the migration header). Reads only; saves nothing.
 declare
   v_year integer := security.d74_reporting_year_v1();
-  v_min integer := greatest(2, security.pipeline_num_v1('mapping.pattern_min_hits', 3)::integer);
+  v_min integer := greatest(2, security.pipeline_num_v1('mapping.pattern_min_hits', 2)::integer);
   v_alt integer := greatest(1, security.pipeline_num_v1('mapping.pattern_max_alternatives', 3)::integer);
   v_fee_label text := security.mapping_autobuild_alt_v1(security.reader_rule_v1(p_provider, 'fees', 'autobuild_label_patterns', '[]'::jsonb));
   v_fee_excl text := security.mapping_autobuild_alt_v1(security.reader_rule_v1(p_provider, 'fees', 'autobuild_exclude_patterns', '[]'::jsonb));
@@ -319,7 +322,7 @@ begin
                         where a.provider_id = l.provider_id and a.base_version >= l.version
                           and a.at > now() - make_interval(hours => security.pipeline_num_v1('mapping.autobuild_retry_hours', 6)::integer))
      order by (select count(*) from catalogue.courses c where c.provider_id = l.provider_id and c.lifecycle_status = 'active') desc, l.provider_id
-     limit greatest(1, security.pipeline_num_v1('mapping.autobuild_batch', 2)::integer)
+     limit greatest(1, security.pipeline_num_v1('mapping.autobuild_mine_batch', 2)::integer)
   loop
     begin
       -- stored captures of the university's courses that have no page text yet are read ($0, the existing route)

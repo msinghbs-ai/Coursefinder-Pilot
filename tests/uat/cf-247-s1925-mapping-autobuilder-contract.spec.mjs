@@ -7,7 +7,7 @@ const s = fs.readFileSync('supabase/migrations/20261216110000_cf247_s1925_mappin
 
 test('mining reads only the university own pages and keeps only patterns that hit enough pages', () => {
   expect(s).toContain('security.uniscout_own_code_kind_v1(caps.course_id, caps.t) is not null')
-  expect(s).toContain("security.pipeline_num_v1('mapping.pattern_min_hits', 3)")
+  expect(s).toContain("security.pipeline_num_v1('mapping.pattern_min_hits', 2)")
   expect(s).toContain("security.reader_rule_v1(p_provider, 'fees', 'autobuild_label_patterns', '[]'::jsonb)")
   expect(s).toContain("security.reader_rule_v1(p_provider, 'intakes', 'autobuild_label_patterns', '[]'::jsonb)")
   expect(s).toContain("security.reader_rule_v1(p_provider, 'fees', 'aud_markers', '[]'::jsonb)")
@@ -29,7 +29,7 @@ test('drafts only, blocks already there never touched, step 8 on the freshest pa
 })
 
 test('settings, catalogue, header lines, no catalogue value, nothing dropped', () => {
-  for (const k of ['mapping.pattern_min_hits', 'mapping.pattern_max_alternatives', 'mapping.autobuild_batch', 'mapping.autobuild_pages_max', 'mapping.autobuild_retry_hours', 'mapping.autobuild_text_asks'])
+  for (const k of ['mapping.pattern_min_hits', 'mapping.pattern_max_alternatives', 'mapping.autobuild_mine_batch', 'mapping.autobuild_pages_max', 'mapping.autobuild_retry_hours', 'mapping.autobuild_text_asks'])
     expect(s).toContain(`'${k}'`)
   expect(s).toContain("insert into pipeline.automation_catalogue")
   expect(s).toMatch(/^-- Replaces: /m)
