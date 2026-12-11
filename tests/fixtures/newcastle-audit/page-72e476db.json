@@ -1,0 +1,28 @@
+{
+ "about": "Newcastle audit fixture (CF-247 s1932, parts K and L, Platform Admin approval by name 12 Dec 2026 09:22). An excerpt (characters 3,400 to 5,300) of the page text of the university's own stored course page, evidence 72e476db-7482-49e9-b280-081f5bd2b528 (page_text_v1), and the fee pattern of its qualified mapping v45 (no marker in the pattern). The first fee match is the summary box printed before the International marker; the international fee follows the marker. The page prints IELTS as labelled scores.",
+ "provider_id": "1822b40a-8b13-44dc-8c37-106ae31bb447",
+ "evidence_id": "72e476db-7482-49e9-b280-081f5bd2b528",
+ "mapping_version": 45,
+ "year": 2027,
+ "mapping": {
+  "page_view": {
+   "type": "click",
+   "marker": "Full-time International student",
+   "window_chars": 6000
+  },
+  "fee": {
+   "period": "year"
+  },
+  "patterns": {
+   "fee": "Indicative fee\\s*[0-9]?\\s*\\n\\s*AUD\\s*([0-9][0-9,]{3,})(?=(?:(?!Indicative fee)[\\s\\S]){0,400}?Next start date\\s*\\n\\s*[0-9]{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* {year})"
+  }
+ },
+ "text": " within four months of graduating.\nGraduate Outcomes Survey 2023-2025, Undergraduate Engineering.\nBachelor of Chemical Engineering (Honours)\nUAC Code\n482600 — Newcastle ,\nProgram Code\n40339\nSelection rank\n77.00\nDuration (FT) (PT)\n4 years\nup to 10 years\nNext start date\n22 Feb 2027 22 Feb 2027\nCRICOS Code\n111298J ,\nProgram Code\n40339\nIndicative fee 1\nAUD 48,700\nDuration (FT) (PT)\n4 years\nup to 10 years\nNext start date\n22 Feb 2027\n×\nSelect your study options\nStudent type\nDomestic\nInternational\nDegree duration\nFull-time\nPart-time\nStudy location\nCallaghan\nNewcastle\nAdmission info\nSelection rank\n77.00\nDuration (FT) (PT)\n4 years\nup to 10 years\nNext start date\n22 Feb 2027 22 Feb 2027\nView all start dates Start dates (Newcastle)\nSemester 1 — 22 Feb 2027\nSemester 2 — 16 Aug 2027\nSemester 1 — 22 Feb 2027\nSemester 2 — 16 Aug 2027\nNote: Semester 1 commences on 22 February 2027. Find out more.\nUAC Code\n482600 — Newcastle\nProgram Code\n40339\nScholarships\nExplore scholarships\nFees\nLearn more about course fees\nThis criteria is based on a Full-time International student attending Newcastle campus. Please select your criteria to personalise your study options and your circumstances.\nApply now\nApply Direct\nApply via UAC\nIndicative fee 1\nAUD 48,700\nDuration (FT) (PT)\n4 years\nup to 10 years\nNext start date\n22 Feb 2027\nView all start dates Start dates (Newcastle)\nSemester 1 — 22 Feb 2027\nSemester 2 — 16 Aug 2027\nEnglish proficiency requirements\nIELTS overall minimum - 6\nIELTS section minimum - 6\nCRICOS Code\n111298J\nProgram Code\n40339\nScholarships\nExplore scholarships\nFees\nLearn more about course fees\nThis criteria is based on a Full-time International student attending Newcastle campus. Please select your criteria to personalise your study options and your circumstances.\n1 Indicative annual fees are based on a full year full time load (80 units). Learn more.\nApply online\nView program handboo",
+ "expected": {
+  "fee_amount": 48700,
+  "fee_status": "read",
+  "international_view": true,
+  "ielts_overall": 6,
+  "ielts_lowest_band": 6
+ }
+}
