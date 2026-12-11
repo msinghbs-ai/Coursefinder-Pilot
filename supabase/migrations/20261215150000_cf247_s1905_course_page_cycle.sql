@@ -24,7 +24,8 @@
 -- New settings: course_cycle.enabled (switch), course_cycle.refind_after_capture_minutes (when a re-point is tried again after a fresh capture).
 -- Replaces: nothing (lanes and the hourly scheduled task moved these pages by hand)
 -- Retires: nothing
--- G1: a rollup target, catalogued in pipeline.automation_catalogue. G2: every size and time is a setting. G3: no consumer object. No AI. Nothing
+-- G1: a rollup target, catalogued in pipeline.automation_catalogue. Its rollup group is B: the second scheduler lane (CF-247 s1906, the parallel
+-- proof and judgement item approved at 23:06) runs group B beside the busy serial lane A; until that lane is live, the existing tick runs it. G2: every size and time is a setting. G3: no consumer object. No AI. Nothing
 -- dropped or deleted. Functions are not named d74_*, so the D74 build and judgement keys are unchanged.
 
 insert into pipeline.platform_toolset_settings(toolset_key, key, label, help, kind, value, min_value, max_value, unit, section, used_by, sort, reason)
@@ -356,7 +357,7 @@ update pipeline.course_page_cycle_state t set capture_at = fc.at_, capture_outco
 
 -- the scheduler: one target in the existing rollup scheduler, catalogued
 insert into pipeline.rollup_targets (target_code, legacy_job, call_sql, call_md5, schedule, rollup_group, priority, enabled, mode, expected_ms, max_age, note)
-values ('course-page-cycle', null, 'select security.course_page_cycle_tick_v1()', md5('select security.course_page_cycle_tick_v1()'), '2-59/3 * * * *', 'A', 6, true, 'live',
+values ('course-page-cycle', null, 'select security.course_page_cycle_tick_v1()', md5('select security.course_page_cycle_tick_v1()'), '2-59/3 * * * *', 'B', 6, true, 'live',
         45000, interval '1 hour',
         'CF-247 s1905 (Platform Admin approval 11 Dec 2026 22:56): the course page cycle: re-point, UniScout, capture (7-day cycle, fetch credit gate) and read every linked course page with no chat step.')
 on conflict (target_code) do nothing;
