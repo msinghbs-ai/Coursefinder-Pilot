@@ -9,7 +9,7 @@
 -- 1. The description writer (flow: stored own-site copy, GOLD2-proven link, read, D74 proof, one writer, validator).
 --    Today the stored description_summary_v1 readings never reach admission. security.d74_description_proofs_v1 takes, for each active course with
 --    no description, the latest own-site copy of its proven official link address that has a description_summary_v1 reading on its bytes, and
---    proves it with the checks converted from the retiring course-description-machine (its helpers, not the job): every sentence's quote is printed
+--    proves it with the checks converted from the retiring course-description-machine (its helpers, not the job): every span the reading cites is printed (with every sentence's on-page result and claims citing only those spans)
 --    on the same copy's page_text_v1 reading; the wording policy (security.cdesc_machine_text_check_v1); the length and sentence limits
 --    (security.description_text_check_v1); no manual lock, no pending Layer 4 item, no other course of the university with the same text.
 --    security.d74_description_batch_v1 is the one writer: a proved reading (ROW_VERIFIED) is admitted under the standing machine-admission policy
@@ -72,7 +72,7 @@ on conflict (module) do nothing;
 
 -- 1a. the proofs: each course with no description, its proven link's latest own-site copy with a stored description reading, and the reason
 CREATE OR REPLACE FUNCTION security.d74_description_proofs_v1(p_provider uuid, p_limit integer)
- RETURNS TABLE(course_id uuid, evidence_id uuid, job_id uuid, url text, sha256 text, description text, sentences jsonb, reason text, detail text)
+ RETURNS TABLE(course_id uuid, evidence_id uuid, job_id uuid, url text, sha256 text, description text, sentences jsonb, reason text, detail text, spans jsonb)
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
@@ -121,20 +121,27 @@ AS $function$
            when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = k.course_id and m.field in ('description', 'all')) then 'MANUAL_LOCK'
            when exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = k.course_id
                           and i.field_code = 'course_description_first_read' and i.status = 'pending') then 'LAYER4_PENDING'
-           -- every sentence's quote is printed on the same stored copy's page text
-           when exists (select 1 from jsonb_array_elements(k.sents) s
-                         where not coalesce(security.gdam_printed_v1(k.pt->>'text', s->>'quote'), false)) then
+           -- every sentence carries the reader's on-page result; every span the reading cites is printed on the same stored copy's page text; every
+           -- claim cites only those spans (a sentence's quote is a window joined from its spans, so the spans are what is checked)
+           when jsonb_typeof(k.output->'cited_spans') is distinct from 'array' or jsonb_array_length(k.output->'cited_spans') = 0
+             or exists (select 1 from jsonb_array_elements(k.sents) s where (s->>'on_page')::boolean is distinct from true)
+             or exists (select 1 from jsonb_array_elements(k.output->'cited_spans') x
+                         where not coalesce(security.gdam_printed_v1(k.pt->>'text', x->>'exact_text'), false))
+             or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(k.output->'claims') = 'array' then k.output->'claims' else '[]'::jsonb end) c
+                          cross join lateral jsonb_array_elements_text(case when jsonb_typeof(c->'evidence_ids') = 'array' then c->'evidence_ids' else '[]'::jsonb end) eid
+                         where not exists (select 1 from jsonb_array_elements(k.output->'cited_spans') x where x->>'id' = eid)) then
              case when coalesce((k.pt->>'text_truncated')::boolean, false) then 'PAGE_TEXT_TRUNCATED' else 'QUOTE_NOT_ON_PAGE' end
            when k.policy is not null then 'DESCRIPTION_POLICY'
            when not coalesce((k.shape->>'ok')::boolean, false) then 'DESCRIPTION_SHAPE'
            when exists (select 1 from catalogue.courses o where o.provider_id = p_provider and o.id <> k.course_id and o.lifecycle_status = 'active'
                           and lower(btrim(o.description)) = lower(k.txt)) then 'DUPLICATE_TEXT'
            else 'ROW_VERIFIED' end,
-         coalesce(k.policy, case when not coalesce((k.shape->>'ok')::boolean, true) then k.shape->>'problems' end)
+         coalesce(k.policy, case when not coalesce((k.shape->>'ok')::boolean, true) then k.shape->>'problems' end),
+         case when jsonb_typeof(k.output->'cited_spans') = 'array' then k.output->'cited_spans' else '[]'::jsonb end
     from checked k
 $function$;
 comment on function security.d74_description_proofs_v1(uuid, integer) is
-  'v7.2 UniFinder writers part 3: the description writer''s candidates for one university (active courses with no description; the latest own-site copy of the proven official link with a stored description_summary_v1 reading) with their D74 reason. Checks converted from course-description-machine (quotes on the same copy''s page text, wording policy, shape, lock, pending item, duplicate). Reads stored copies and readings only.';
+  'v7.2 UniFinder writers part 3: the description writer''s candidates for one university (active courses with no description; the latest own-site copy of the proven official link with a stored description_summary_v1 reading) with their D74 reason. Checks converted from course-description-machine (every cited span printed on the same copy''s page text, on-page results, claims citing only those spans, wording policy, shape, lock, pending item, duplicate). Reads stored copies and readings only.';
 
 -- 1b. the one writer
 CREATE OR REPLACE FUNCTION security.d74_description_batch_v1(p_provider uuid, p_year integer, p_limit integer)
@@ -199,7 +206,7 @@ begin
                 jsonb_build_object('contract', 'pilot_write_v1', 'by', 'D74', 'method', 'row_verified', 'table', 'catalogue.courses', 'field', 'description',
                   'write', 'update', 'row_id', item.course_id, 'course_id', item.course_id, 'provider_id', p_provider, 'batch', v_batch, 'reader_job_id', item.job_id,
                   'review_item_id', v_item, 'decision_id', v_dec, 'before', jsonb_build_object('description', null), 'after', jsonb_build_object('description', item.description),
-                  'quotes', (select jsonb_agg(s->'quote') from jsonb_array_elements(item.sentences) s),
+                  'quotes', (select jsonb_agg(x->'exact_text') from jsonb_array_elements(item.spans) x),
                   'evidence', jsonb_build_object('id', v_ev.id, 'sha256', item.sha256, 'url', v_ev.source_url, 'storage_path', v_ev.storage_path, 'captured_at', v_ev.captured_at),
                   'decision', v_ref, 'reversible', true, 'reverse', jsonb_build_object('description', null)))
         returning id into strict v_receipt;
