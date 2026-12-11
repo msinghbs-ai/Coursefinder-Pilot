@@ -172,7 +172,7 @@ begin
     x := r.x;
     if jsonb_array_length(x->'reasons') > 0 then
       v_out := v_out || jsonb_build_array(x || jsonb_build_object('outcome', case when exists (select 1 from jsonb_array_elements_text(x->'reasons') k where k = 'BULK_DUPLICATE_ROW') then 'refused' else 'held' end));
-    elsif x->'existing' is not null then
+    elsif jsonb_typeof(x->'existing') = 'array' and jsonb_array_length(x->'existing') > 0 then
       if x->>'field' = 'fees' and exists (select 1 from jsonb_array_elements(x->'existing') f where (f->>'amount')::numeric = (x->'v'->>'amount')::numeric) then
         v_out := v_out || jsonb_build_array(x || jsonb_build_object('outcome', 'same'));
       elsif x->>'field' = 'english' and exists (select 1 from jsonb_array_elements(x->'existing') f
