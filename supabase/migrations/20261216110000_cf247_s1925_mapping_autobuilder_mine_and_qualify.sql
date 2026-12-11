@@ -52,16 +52,16 @@ values ('pipeline', 'mapping.pattern_min_hits', 'Mapping autobuilder: pages a mi
         'number', to_jsonb(3), 1, 10, 'wordings', 'Mapping autobuilder', 'security.mapping_autobuild_mine_v1', 3951, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
        ('pipeline', 'mapping.autobuild_batch', 'Mapping autobuilder: universities a tick',
         'How many universities the mapping autobuilder mines in one tick.',
-        'number', to_jsonb(5), 1, 50, 'universities', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3952, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
+        'number', to_jsonb(2), 1, 50, 'universities', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3952, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
        ('pipeline', 'mapping.autobuild_pages_max', 'Mapping autobuilder: pages read a university',
         'The most stored course pages (latest of each course) the autobuilder reads for one university.',
-        'number', to_jsonb(200), 10, 2000, 'pages', 'Mapping autobuilder', 'security.mapping_autobuild_pages_v1', 3953, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
+        'number', to_jsonb(100), 10, 2000, 'pages', 'Mapping autobuilder', 'security.mapping_autobuild_pages_v1', 3953, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
        ('pipeline', 'mapping.autobuild_retry_hours', 'Mapping autobuilder: hours before a university is mined again',
         'A university is mined again after this many hours, or at once when it has a newer mapping version.',
         'number', to_jsonb(6), 1, 168, 'hours', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3954, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)'),
        ('pipeline', 'mapping.autobuild_text_asks', 'Mapping autobuilder: page texts asked for a university a tick',
         'How many stored captures with no page text the autobuilder asks to be read ($0, page_text_v1) for one university in a tick.',
-        'number', to_jsonb(100), 0, 2000, 'pages', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3955, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)')
+        'number', to_jsonb(50), 0, 2000, 'pages', 'Mapping autobuilder', 'security.mapping_autobuild_tick_v1', 3955, 'CF-247 s1925 (Platform Admin approval 12 Dec 2026 06:55)')
 on conflict do nothing;
 
 -- reader rule keys (the values are configuration, set live; none is written here)
@@ -143,7 +143,7 @@ as $function$
      and security.uniscout_own_code_kind_v1(caps.course_id, caps.t) is not null
      and caps.t ~* coalesce(nullif(p_marker, ''), security.toolset_setting('pipeline', 'uniscout.default_marker') #>> '{}')
    order by caps.captured_at desc nulls last
-   limit greatest(1, security.pipeline_num_v1('mapping.autobuild_pages_max', 200)::integer)
+   limit greatest(1, security.pipeline_num_v1('mapping.autobuild_pages_max', 100)::integer)
 $function$;
 revoke all on function security.mapping_autobuild_pages_v1(uuid, text) from public, anon, authenticated;
 
@@ -311,7 +311,7 @@ begin
                         where a.provider_id = l.provider_id and a.base_version >= l.version
                           and a.at > now() - make_interval(hours => security.pipeline_num_v1('mapping.autobuild_retry_hours', 6)::integer))
      order by (select count(*) from catalogue.courses c where c.provider_id = l.provider_id and c.lifecycle_status = 'active') desc, l.provider_id
-     limit greatest(1, security.pipeline_num_v1('mapping.autobuild_batch', 5)::integer)
+     limit greatest(1, security.pipeline_num_v1('mapping.autobuild_batch', 2)::integer)
   loop
     begin
       -- stored captures of the university's courses that have no page text yet are read ($0, the existing route)
@@ -323,7 +323,7 @@ begin
            order by c.id, e.captured_at desc nulls last) x
          where not exists (select 1 from pipeline.reader_job_results t where t.evidence_id = x.id and t.route = 'page_text_v1' and t.status = 'ok')
          order by x.captured_at desc nulls last
-         limit greatest(0, security.pipeline_num_v1('mapping.autobuild_text_asks', 100)::integer)) y;
+         limit greatest(0, security.pipeline_num_v1('mapping.autobuild_text_asks', 50)::integer)) y;
       v_asked := coalesce(cardinality(v_ev), 0);
       if v_asked > 0 then
         perform security.page_text_ensure_v1(r.provider_id, v_ev, 'CF-247 s1925 mapping autobuilder: page text for mining', v_asked);
