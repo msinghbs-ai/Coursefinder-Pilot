@@ -7,8 +7,7 @@ const s = fs.readFileSync('supabase/migrations/20261216120000_cf247_s1926_proof_
 
 test('pending job-fields judged again through the D74 steps, ready first then oldest', () => {
   expect(s).toContain("j.outcome = 'busy' and j.reason = 'PROOF_CHECKPOINT_PENDING'")
-  expect(s).toContain('security.d74_proof_ready_v1(o.provider_id, o.job_id, o.field, v_year) ready')
-  expect(s).toContain('order by 5 desc, o.last_judged_at')
+  expect(s).toContain("k.state = 'done' and k.finished_at > j.last_judged_at) desc,")
   expect(s).toContain('security.d74_job_batches_v1(w.provider_id, w.job_id, w.field, v_year,')
   expect(s).toContain('security.d74_job_judged_v1(w.provider_id, w.job_id, w.field, v_year, v_res, security.d74_job_inputs_key_v1(')
   expect(s).toContain("'VALIDATOR_QUALIFICATION_REQUIRED'")

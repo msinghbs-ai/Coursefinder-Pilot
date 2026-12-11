@@ -8,7 +8,7 @@
 -- d74_intake_candidates_v1) takes, per university and field, the newest unsettled job and puts universities with a recent attempt at the back, so a
 -- pending job waits behind every newer job of its university; and the batch call is what re-claims on the current key.
 -- Change: security.proof_pending_rejudge_tick_v1() (rollup target proof-pending-rejudge, lane B): the pending job-fields of the reporting year, those
--- whose proof is now complete first, then oldest judged first; each through the same steps as the D74 ticks (security.d74_job_batches_v1, the
+-- with a proof claim finished since their last judgement first, then oldest judged first; each through the same steps as the D74 ticks (security.d74_job_batches_v1, the
 -- completion record, security.d74_job_judged_v1 with the job's inputs key; the validator's qualification and the engine's pause checked first). A job
 -- whose proof is complete is judged; one that is not re-claims on its current key in the same call (security.d74_proof_claim_v1, unchanged).
 -- Its name does not start with d74_, so the D74 build key (security.d74_build_key_v1, every security.d74_% function) does not move and no job is judged
@@ -20,7 +20,7 @@
 insert into pipeline.platform_toolset_settings(toolset_key, key, label, help, kind, value, min_value, max_value, unit, section, used_by, sort, reason)
 values ('pipeline', 'proof_pending.jobs_per_run', 'Pending proofs: job-fields judged again a run',
         'How many job-fields left at PROOF_CHECKPOINT_PENDING are judged again in one run (proof complete first, then oldest first).',
-        'number', to_jsonb(4), 1, 200, 'job-fields', 'D74', 'security.proof_pending_rejudge_tick_v1', 3960, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)'),
+        'number', to_jsonb(6), 1, 200, 'job-fields', 'D74', 'security.proof_pending_rejudge_tick_v1', 3960, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)'),
        ('pipeline', 'proof_pending.run_seconds', 'Pending proofs: seconds a run',
         'A run of the pending-proof judge starts no new job-field after this many seconds.',
         'number', to_jsonb(20), 5, 110, 'seconds', 'D74', 'security.proof_pending_rejudge_tick_v1', 3961, 'CF-247 s1926 (COORD-S1 12 Dec 07:05)')
@@ -32,7 +32,7 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
--- CF-247 s1926: judge again the job-fields left at PROOF_CHECKPOINT_PENDING (proof complete first, then oldest first), through the D74 ticks' own steps
+-- CF-247 s1926: judge again the job-fields left at PROOF_CHECKPOINT_PENDING (a claim finished since, then oldest first), through the D74 ticks' own steps
 declare
   v_year integer := security.d74_reporting_year_v1();
   v_started timestamptz := clock_timestamp();
@@ -51,20 +51,18 @@ begin
   end if;
   v_build := security.d74_build_key_v1();
   for w in
-    select o.*, security.d74_proof_ready_v1(o.provider_id, o.job_id, o.field, v_year) ready
-      from (select j.provider_id, j.job_id, j.field, j.last_judged_at
-              from pipeline.d74_job_judgements j
-             where j.reporting_year = v_year and j.outcome = 'busy' and j.reason = 'PROOF_CHECKPOINT_PENDING'
-               and j.field in ('fees', 'english', 'intakes')
-               and security.engine_pick_ok_v1(j.provider_id)
-             -- a claim finished after the last judgement (its proof has most likely completed) first, then the oldest
-             order by exists (select 1 from pipeline.d74_proof_claims k
-                                where (k.job_id, k.field, k.reporting_year) = (j.job_id, j.field, j.reporting_year)
-                                  and k.state = 'done' and k.finished_at > j.last_judged_at) desc,
-                      j.last_judged_at, j.provider_id, j.job_id
-             limit 4 * greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)) o  -- fixed: four runs' worth are looked at
-     order by 5 desc, o.last_judged_at, o.provider_id, o.job_id
-     limit greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 4)::integer)
+    -- (whether the proof is complete is decided by the batch call itself: the proof key check is too costly to run on every pending row here)
+    select j.provider_id, j.job_id, j.field, j.last_judged_at
+      from pipeline.d74_job_judgements j
+     where j.reporting_year = v_year and j.outcome = 'busy' and j.reason = 'PROOF_CHECKPOINT_PENDING'
+       and j.field in ('fees', 'english', 'intakes')
+       and security.engine_pick_ok_v1(j.provider_id)
+     -- a claim finished after the last judgement (its proof has most likely completed) first, then the oldest
+     order by exists (select 1 from pipeline.d74_proof_claims k
+                        where (k.job_id, k.field, k.reporting_year) = (j.job_id, j.field, j.reporting_year)
+                          and k.state = 'done' and k.finished_at > j.last_judged_at) desc,
+              j.last_judged_at, j.provider_id, j.job_id
+     limit greatest(1, security.pipeline_num_v1('proof_pending.jobs_per_run', 6)::integer)
   loop
     exit when clock_timestamp() >= v_cutoff;
     v_res := security.d74_job_batches_v1(w.provider_id, w.job_id, w.field, v_year,
@@ -76,8 +74,8 @@ begin
       insert into pipeline.d74_intake_job_completion(provider_id, job_id, reporting_year) values (w.provider_id, w.job_id, v_year) on conflict do nothing;
     end if;
     perform security.d74_job_judged_v1(w.provider_id, w.job_id, w.field, v_year, v_res, security.d74_job_inputs_key_v1(w.provider_id, w.field, v_year, v_build));
-    if w.ready then v_ready := v_ready + 1; end if;
-    v_out := v_out || jsonb_build_array(v_res || jsonb_build_object('provider_id', w.provider_id, 'job_id', w.job_id, 'field', w.field, 'was_ready', w.ready));
+    if coalesce(v_res->>'reason', '') <> 'PROOF_CHECKPOINT_PENDING' then v_ready := v_ready + 1; end if;
+    v_out := v_out || jsonb_build_array(v_res || jsonb_build_object('provider_id', w.provider_id, 'job_id', w.job_id, 'field', w.field, 'judged_now', coalesce(v_res->>'reason', '') <> 'PROOF_CHECKPOINT_PENDING'));
   end loop;
   perform security.d74_write_run_record_v1('proof-pending-rejudge', v_started, v_out);
   return jsonb_build_object('judged', jsonb_array_length(v_out), 'ready', v_ready, 'admissions', v_out);
