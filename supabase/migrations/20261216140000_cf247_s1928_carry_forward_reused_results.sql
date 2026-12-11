@@ -23,6 +23,9 @@ begin
   end if;
 end $$;
 
+-- the reused-result lookup goes by stored page and route
+create index if not exists reader_job_items_evidence_route_idx on pipeline.reader_job_items (evidence_id, route);
+
 create or replace function security.mapping_requalify_wanted_v1(p_provider uuid, p_version integer)
 returns boolean
 language sql
