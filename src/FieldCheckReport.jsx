@@ -4,7 +4,7 @@
 import React,{useEffect,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{fmtDateTime,fmtNumber}from'./lib/format'
-const COLS=[['checked','Checked'],['new','New'],['changed','Changed'],['same','Same'],['absent','Absent on page'],['held','Held'],['no_page','No page']]
+const COLS=[['checked','Checked'],['new','New'],['changed','Changed'],['same','Same'],['absent','Absent on page'],['held','Held'],['no_page','No page'],['open_requests','Open requests'],['contract_breaches','Contract breaches']]
 const WINDOWS=[['','Default window'],['6','6 hours'],['24','24 hours'],['168','7 days']]
 const when=t=>fmtDateTime(t)
 export default function FieldCheckReport({onError}){
@@ -16,7 +16,7 @@ export default function FieldCheckReport({onError}){
     return()=>{live=false}},[hours,field])
   const t=d?.totals||{},rows=d?.universities||[]
   return <div className="m-page-stack" data-field-check-report>
-    <p className="sd-desc">Every check of a course field (D74, the validator, Layer 4 and the reader) updates one row per course, field and year. <strong>Same</strong> is a value re-confirmed by its page; <strong>Absent on page</strong> means the university's page prints no value for the year (the reader records the years it prints instead); <strong>Held</strong> carries its reason; <strong>No page</strong> means the course has no bound official page.</p>
+    <p className="sd-desc">Every check of a course field (D74, the validator, Layer 4 and the reader) updates one row per course, field and year. <strong>Same</strong> is a value re-confirmed by its page; <strong>Absent on page</strong> means the university's page prints no value for the year (the reader records the years it prints instead); <strong>Held</strong> carries its reason; <strong>No page</strong> means the course has no bound official page. <strong>Open requests</strong> are what the university's UniFinder lane still has to bring (held, no page or a broken field contract); a request closes when a later check finds the value or shows it absent on the page.</p>
     <div className="pg-views" role="toolbar" aria-label="Field checks window">
       {WINDOWS.map(([k,l])=><button key={k||'default'} type="button" className={`pg-view${hours===k?' is-on':''}`} aria-pressed={hours===k} data-field-check-window={k||'default'} onClick={()=>setHours(k)}>{l}</button>)}
       <select aria-label="Field" value={field} data-field-check-field onChange={e=>setField(e.target.value)}><option value="">All fields</option>{(d?.fields||[]).map(f=><option key={f} value={f}>{f.replaceAll('_',' ')}</option>)}</select>
