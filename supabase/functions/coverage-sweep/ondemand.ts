@@ -232,14 +232,15 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   return readFeeDetail(text, m, year).fee
 }
 // reader fix (a): the same read, saying why there is no fee; amount_unparsed when the pattern found a figure that no amount form reads
-export function readFeeDetail(text: string, m: Mapping, year: number): { fee: { amount: number; quote: string; index: number } | null; status: "read" | "no_match" | "amount_unparsed" } {
+export function readFeeDetail(text: string, m: Mapping, year: number, from = 0): { fee: { amount: number; quote: string; index: number } | null; status: "read" | "no_match" | "amount_unparsed" } {
   const none = { fee: null, status: "no_match" as const }
   const p = m.patterns?.fee
   if (!anchored(p)) return none  // C32
   const re = rx(yearize(p!, year))
   if (!re) return none  // s1583: bad_pattern is reported by readFields
-  const r0 = re.exec(text)
-  if (!r0) return none
+  const r00 = re.exec(text.slice(from))  // CF-247 s1932 (part K): the read may start at a later match of the pattern
+  if (!r00) return none
+  const r0 = { index: from + r00.index }
   let scope = text.slice(r0.index)
   const end = m.patterns?.fee_block_end
   const endRe = rx(end); if (endRe) { const cut = scope.search(endRe); if (cut > 0) scope = scope.slice(0, cut) }
@@ -315,6 +316,40 @@ export function internationalView(text: string, m: Mapping, year?: number, url?:
   return !!mark && mark.test(around) && !/\b(domestic|commonwealth supported|CSP)\b[^.]{0,40}\bfee\b/i.test(around.slice(0, 120))
 }
 
+// CF-247 s1932 (part K, Platform Admin approval by name 12 Dec 2026 09:22): the fee is read inside the international section, not only at the first
+// match of the fee pattern. A match is international when the view marker is printed beside it (200 characters before to 400 after, as before), or when
+// the nearest view label printed before it is the marker (not a domestic label) and lies within the mapping's view window (page_view.window_chars).
+// Every match of the pattern is tried in page order; the first international one is read. Nothing here names a university or a value.
+const DOMESTIC_LABEL = /\b(domestic|commonwealth supported|CSP)\b/gi  // the same words the view check refuses beside a fee (unchanged)
+export function internationalAt(text: string, m: Mapping, index: number): boolean {
+  const mark = rx(m.page_view?.marker || "international", "gi")
+  if (!mark) return false
+  const near = text.slice(Math.max(0, index - 200), index + 400)
+  if (new RegExp(mark.source, "i").test(near) && !/\b(domestic|commonwealth supported|CSP)\b[^.]{0,40}\bfee\b/i.test(near.slice(0, 120))) return true
+  const before = text.slice(Math.max(0, index - viewWindow(m)), index)
+  let lastMark = -1, lastDom = -1
+  for (const x of before.matchAll(mark)) lastMark = x.index! + x[0].length
+  for (const x of before.matchAll(DOMESTIC_LABEL)) lastDom = x.index!
+  return lastMark >= 0 && lastMark > lastDom
+}
+// the fee matches in page order, the first one inside the international section, and whether any match was seen at all
+export function readFeeInternational(text: string, m: Mapping, year: number): { fee: { amount: number; quote: string; index: number } | null; status: "read" | "no_match" | "amount_unparsed" | "fee_range" | "not_international_view"; tried: number } {
+  const re = anchored(m.patterns?.fee) ? rx(yearize(m.patterns!.fee!, year), "gi") : null
+  if (!re) return { fee: null, status: "no_match", tried: 0 }
+  let tried = 0, intlSeen = false, seen: "no_match" | "amount_unparsed" = "no_match"
+  for (const x of text.matchAll(re)) {
+    if (++tried > 50) break  // fixed: a fire guard on one page's matches
+    if (!x[0].length || !internationalAt(text, m, x.index!)) continue
+    intlSeen = true
+    const tail = text.slice(x.index! + x[0].length, x.index! + x[0].length + 24)
+    if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return { fee: null, status: "fee_range", tried }  // L43 (C33): a range is never one value, and no later figure stands in for it
+    const r = readFeeDetail(text, m, year, x.index!)
+    if (r.fee) return { fee: r.fee, status: "read", tried }
+    if (r.status === "amount_unparsed") seen = "amount_unparsed"
+  }
+  return { fee: null, status: tried === 0 ? "no_match" : !intlSeen ? "not_international_view" : seen, tried }
+}
+
 export function feeRangeRefused(text: string, m: Mapping, year: number): boolean {
   const p = m.patterns?.fee
   if (!anchored(p)) return false
@@ -358,12 +393,14 @@ export function readIelts(text: string): { overall: number; lowest_band: number 
     if (row) {
       overall = Number(row[1]); const b = [2, 3, 4, 5].map((k) => Number(row[k])); lowest = Math.min(...b)
     } else {
-      const o = new RegExp(`overall(?:\\s+band)?(?:\\s+score)?(?:\\s+of)?\\s*:?\\s*${BAND}\\b|\\b${BAND}\\s*(?:\\(?\\s*)?overall|minimum(?:\\s+overall)?(?:\\s+score)?(?:\\s+of)?\\s*${BAND}\\s+overall|IELTS(?:\\s*\\(?Academic\\)?)?\\s*:?\\s*${BAND}\\s*(?:\\(|,|;|$|\\s+with|\\s+and)`, "i").exec(win)
+      // CF-247 s1932 (part L, Platform Admin approval by name 12 Dec 2026 09:22): a labelled score is read whatever label words sit between "overall"
+      // and the score, and whatever mark separates them ("IELTS overall minimum - 6", "Overall band score required: 6.5", "overall = 7")
+      const o = new RegExp(`overall(?:\\s+(?:band|score|scores|minimum|min\\.?|requirement|required|of))*\\s*[:=\\-–—]?\\s*${BAND}\\b|\\b${BAND}\\s*(?:\\(?\\s*)?overall|minimum(?:\\s+overall)?(?:\\s+score)?(?:\\s+of)?\\s*${BAND}\\s+overall|IELTS(?:\\s*\\(?Academic\\)?)?\\s*:?\\s*${BAND}\\s*(?:\\(|,|;|$|\\s+with|\\s+and)`, "i").exec(win)
       lead = o ? null : scoreBefore(text, at.index!, BAND)  // universal English reader: the score printed before the name
       if (!o && !lead) continue
       overall = Number(o ? o[1] ?? o[2] ?? o[3] ?? o[4] : lead!.value)
       for (const b of win.matchAll(new RegExp(`\\b(listening|reading|writing|speaking)\\s*:?\\s*(?:of\\s*)?${BAND}\\b`, "gi"))) bands[b[1].toLowerCase()] = Number(b[2])
-      const nb = new RegExp(`(?:no (?:band|individual band|sub-?score|component)[^0-9]{0,30}(?:less|lower|below)(?: than)?|with no band below|(?:minimum|at least) ${BAND} in (?:each|all|every) (?:band|component|sub-?test)|each (?:band|component|sub-?test)[^0-9]{0,20}|in each (?:band|component)[^0-9]{0,10}|minimum band scores? of)\\s*${BAND}?`, "i").exec(win)
+      const nb = new RegExp(`(?:no (?:band|individual band|sub-?score|component)[^0-9]{0,30}(?:less|lower|below)(?: than)?|with no band below|(?:minimum|at least) ${BAND} in (?:each|all|every) (?:band|component|sub-?test)|(?:section|band|component|sub-?test|skill)s?\\s+(?:minimum|min\\.?)\\s*[:=\\-–—]?|each (?:band|component|sub-?test)[^0-9]{0,20}|in each (?:band|component)[^0-9]{0,10}|minimum band scores? of)\\s*${BAND}?`, "i").exec(win)
       const vals = Object.values(bands)
       lowest = nb ? Number(nb[1] ?? nb[2]) : vals.length === 4 ? Math.min(...vals) : null
       if (lowest !== null && !Number.isFinite(lowest)) lowest = null
@@ -467,22 +504,42 @@ export function yearPresence(feeText: string, text: string, year: number, intl: 
   }
 }
 
+// CF-247 s1932 (part L, Platform Admin approval by name 12 Dec 2026 09:22): an explicit reason for every field the reading leaves empty, so no null is
+// silent (the fee and intake reasons are the statuses above; the others say what the page did or did not print)
+export function nullReasons(text: string, m: Mapping & { url_pattern?: string }, url: string | null | undefined, feeStatus: string, fee: unknown,
+                            intakeStatus: string, intakeRows: number, raw = "", year = 0): Record<string, string> {
+  const r: Record<string, string> = {}
+  if (!fee) r.fee = feeStatus
+  if (!intakeRows) r.intakes = intakeStatus
+  if (!readIelts(text)) r.ielts = /IELTS/i.test(text) ? "ielts_label_no_score" : "no_ielts_label"
+  if (!readCricosCodes(raw, text, m).length) r.cricos = "no_cricos_printed"
+  if (!readDelivery(text).length) r.delivery = "no_delivery_words"
+  if (!year || !readClosingDate(text, year)) r.closing_date = "no_closing_date_printed"
+  if (!officialLink(url, m)) r.official_link = url ? "outside_url_pattern" : "no_url"
+  return r
+}
+
 // one entry point for the fields-v1 route (edge engine and container run the same code)
 export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
   // s1588 (SS-Pilot B2): a mapping that names the international fee block by its markup reads the fee from that block only; without the block
   // the fee is held (not_international_view), never read from the page's first (domestic) block
   const scoped = m.page_view?.html_scope ? scopeHtml(raw, m.page_view.html_scope) : null
   const feeText = m.page_view?.html_scope ? (scoped ? prepareText(scoped) : "") : text
-  const intl = m.page_view?.html_scope ? !!scoped : internationalView(text, m, year, url)
   const hasFee = anchored(m.patterns?.fee)
   const badFee = hasFee && !rx(yearize(m.patterns!.fee!, year))
-  const range = hasFee && feeRangeRefused(feeText, m, year)
-  const feeRead = hasFee && intl && !range ? readFeeDetail(feeText, m, year) : null  // reader fix (a): amount_unparsed is reported
+  // CF-247 s1932 (part K): without an html_scope the fee is the first match of the pattern inside the international section (readFeeInternational);
+  // the page counts as the international view when that fee was found there, or (no fee read) when the view check finds the marker as before
+  const sect = hasFee && !badFee && !m.page_view?.html_scope && !["data_path", "none", "intl_url"].includes(String(m.page_view?.type || "")) ? readFeeInternational(feeText, m, year) : null
+  const intl = m.page_view?.html_scope ? !!scoped : sect?.fee ? true : internationalView(text, m, year, url)
+  const range = hasFee && (sect ? sect.status === "fee_range" : feeRangeRefused(feeText, m, year))
+  const feeRead = sect ? (sect.fee ? { fee: sect.fee, status: "read" as const } : sect.status === "amount_unparsed" ? { fee: null, status: "amount_unparsed" as const } : null)
+                       : hasFee && intl && !range ? readFeeDetail(feeText, m, year) : null  // reader fix (a): amount_unparsed is reported
   let fee: any = feeRead?.fee ? { ...feeRead.fee, year } : null
   // s1808 (COORD-20261208-428): a mapping that asks for it reads its intake patterns over the page's schema.org course data too
   const intakes = readIntakesV2(m.json_ld?.course_instances === true ? text + courseInstanceBlock(raw) : text, m, year, url)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
-  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : !intl ? "not_international_view" : fee ? "read" : feeRead?.status === "amount_unparsed" ? "amount_unparsed" : "no_match"
+  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : fee ? "read" : sect ? (sect.status === "read" ? "no_match" : sect.status)
+                  : !intl ? "not_international_view" : feeRead?.status === "amount_unparsed" ? "amount_unparsed" : "no_match"
   if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year
     const pf = readFeePageYear(feeText, url, m, year)
     feeStatus = pf.status === "read" && !intl ? "not_international_view" : pf.status
@@ -513,5 +570,6 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
     closing_date: readClosingDate(text, year),
     official_link: officialLink(url, m),
     year_presence: yearPresence(feeText, text, year, intl, feeStatus, intakes.status, intakes.month_only_seen),  // s1902: absent on page, per field
+    null_reasons: nullReasons(text, m, url, feeStatus, fee, intakes.status, intakes.rows.length, raw, year),  // CF-247 s1932 (part L): why each empty field is empty
   }
 }
