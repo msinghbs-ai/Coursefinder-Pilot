@@ -280,8 +280,9 @@ async function storePage(c: any, cap: Capture, job: string, crawl: string, provi
   const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
   const upMd = cap.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(cap.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
   if (up.error || upMd.error) return await fail("STORAGE_REFUSED");  // C31: a refused storage write is not recorded
-  const { data: rec } = await c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url, p_storage_path: path, p_sha256: sha });
-  if (!rec?.ok) return await fail(String(rec?.code || "NOT_RECORDED"));
+  const { data: rec, error: recError } = await c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url, p_storage_path: path, p_sha256: sha });
+  // v7.2 UniFinder run engine: a page the database did not record keeps the database's own answer, so the run knows why
+  if (!rec?.ok) return await fail(String(rec?.code || (recError ? `NOT_RECORDED: ${String(recError.code || "")} ${String(recError.message || "")}`.trim() : "NOT_RECORDED")).slice(0, 200));
   await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: true, p_credits: cap.credits, p_refused: 0 });
   return { ok: true, read_via: cap.via, credits: cap.credits, sha256: sha, storage_path: path, evidence_id: rec?.evidence_id ?? null };
 }
