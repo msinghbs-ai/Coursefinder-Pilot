@@ -229,7 +229,7 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
   const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
   // s1678: the cookie the platform checked (name=value pairs); a malformed one is refused before anything is read
   const cookie = typeof b.cookie === "string" ? b.cookie : "";
-  if (cookie && !/^[A-Za-z0-9_]+=[^;\s]*(; [A-Za-z0-9_]+=[^;\s]*)*$/.test(cookie)) {
+  if (cookie && !/^[A-Za-z0-9_-]+=[^;\s]*(; [A-Za-z0-9_-]+=[^;\s]*)*$/.test(cookie)) {  // CF-247 s1916: standard cookie names (letters, digits, _ and -), as the platform check (s1914)
     await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
   }
   // v7.2 close item 8: declared steps (checked again); a capture that names steps it may not send, or steps with a cookie or a document read, is refused
