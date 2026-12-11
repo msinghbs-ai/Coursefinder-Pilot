@@ -1,9 +1,9 @@
-// Guards: v7.2 UniFinder writers, Platform Admin approval 11 Dec 2026 07:15 (part 1, the official link writer): course links are a D74 job and admission through one writer; GOLD2 order (CRICOS, the university's own course code from the address path, exact unique title; a partial title goes to Layer 4); never a search, query, old-year, not-found or non-course page; course_url filled only when empty and never taken back; the old link writers switched off in the same change
-// CF-247 v7.2 UniFinder writers. supabase/migrations/20261215020000_cf247_v72_unifinder_link_writer.sql
+// Guards: v7.2 writers, Platform Admin approval 11 Dec 2026 07:15 and 10:46 (part 1, the official link writer): course links are a D74 job and admission through one writer; GOLD2 order (CRICOS, the university's own course code from the address path, exact unique title; a partial title goes to Layer 4); never a search, query, old-year, not-found or non-course page; course_url filled only when empty and never taken back; the old link writers switched off and their logic converted in the same change; E5 latest own-site copy with page text, E8 page text first, E9 the read stage reads what it can
+// CF-247 v7.2 UniFinder writers. supabase/migrations/20261215040000_cf247_v72_unifinder_link_writer.sql
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const MIG = 'supabase/migrations/20261215020000_cf247_v72_unifinder_link_writer.sql'
+const MIG = 'supabase/migrations/20261215040000_cf247_v72_unifinder_link_writer.sql'
 const sql = () => fs.readFileSync(MIG, 'utf8')
 const body = (name) => {
   const s = sql()
@@ -15,6 +15,7 @@ const body = (name) => {
 test('approval, housekeeping lines and no catalogue value in the migration', () => {
   const s = sql()
   expect(s).toContain('APPROVED BY NAME: Platform Admin, 11 Dec 2026 about 07:15 AEDT (RULE 0.1): "One PR: links, entry, descriptions"')
+  expect(s).toContain('RESTART APPROVED: Platform Admin, 11 Dec 2026 10:46 AEDT, in the main chat: "Make sure its aligned with v7.2 flow no old jobs, need converted if')
   expect(s).toMatch(/^-- Replaces: security\.official_link_admit_v1/m)
   expect(s).toMatch(/^-- Retires: official-link-admit/m)
   expect(s).not.toMatch(/https?:\/\/[a-z0-9]/i)                   // no address
@@ -95,4 +96,42 @@ test('the old link writers are switched off and marked retiring in the same chan
   expect(s).toContain("where target_code = 'official-link-admit' and enabled;")
   expect(s).toContain("where name in ('security.official_link_admit_v1', 'security.feed_link_admit_v1', 'security.course_url_fill_v1', 'official-link-admit', 'course-url-fill')")
   expect(s).toContain("raise exception 'v7.2 link writer: the course_url fill is on'")
+})
+
+test('no legacy job is called or revived; converted legacy parts are marked with replaced_by', () => {
+  const s = sql()
+  for (const f of ['course_link_search_tick_v1', 'coverage_bind_tick_v1', 'course_relink_tick_v1', 'link_refresh_with_rollover_v1', 'course_url_fill_v1()',
+    'entry_matrix_fire_v1', 'aer_machine_run_v1', 'course_description_machine_run_v1', 'enrich_plan_tick_v1', 'official_link_admit_v1()', 'feed_link_admit_v1()'])
+    expect(s).not.toContain(`perform security.${f}`)
+  expect(s).not.toMatch(/update cron\.job|cron\.schedule\(|cron\.unschedule\(/i)
+  expect(s).toContain("where name in ('coverage-bind', 'course-link-search', 'course-link-search-worker', 'course-relink') and status = 'retiring';")
+})
+
+test('E5: candidates are proven on the latest own-site copy with page text, and links with no page text are bound again', () => {
+  const b = body('security.d74_link_proofs_v1')
+  expect(b).toContain('work_res as materialized (')
+  expect(b).toContain("select 'rebind', co.id, coalesce(l.evidence_id,")
+  expect(b).toContain('order by e2.captured_at desc nulls last, e2.id limit 1) b on true')
+  expect(b).toContain('order by z.t desc, z.k, z.course_id')
+  const w = body('security.d74_link_batch_v1')
+  expect(w).toContain("'official_course_link_rebind'")
+  expect(w).toContain('update catalogue.course_links l set evidence_id = item.evidence_id')
+  expect(w).toContain('update pipeline.coverage_course_pages g set evidence_id = item.evidence_id')
+})
+
+test('E8: page text first, in the writer and before the workflow read', () => {
+  const p = body('security.page_text_ensure_v1')
+  expect(p).toContain("public.svc_ondemand_submit_v1(p_provider, 'page_text_v1', v_send")
+  expect(p).toContain("security.pipeline_num_v1('reader.page_text_ensure_wait_minutes', 30)")
+  expect(body('security.d74_link_batch_v1')).toContain('security.page_text_ensure_v1(p_provider, v_no_text')
+  const s = sql()
+  expect(s).toContain("if md5(pg_get_functiondef('security.workflow_stage_v1(uuid,text,jsonb)'::regprocedure)) <> '3bd4cc6cc504c75b6211ce7808cbeade' then")
+  expect(s).toContain("'page text for fresh captures'")
+  for (const k of ['d74.link_page_text_per_run', 'reader.page_text_ensure_max', 'reader.page_text_ensure_wait_minutes']) expect(s).toContain(`('pipeline', '${k}', `)
+})
+
+test('E9: the read stage reads what it can when no field module can run', () => {
+  const s = sql()
+  expect(s).toContain("'state', jsonb_build_object('cycle', null, 'read', 'page_text_only', 'skipped', a->'skipped')")
+  expect(s).toContain("if v_cycle is null and r.stage_state->>'read' = 'page_text_only' then")
 })
