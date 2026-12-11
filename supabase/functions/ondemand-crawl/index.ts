@@ -49,7 +49,8 @@ import { readProviderDocument, retainedDocumentBytes } from "./provider-document
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.12.0";  // v7.2 close (Platform Admin 10 Dec 2026 07:52): a direct read keeps JSON and plain text; declared Firecrawl steps
+const VERSION = "ondemand-crawl-v1.13.0";  // CF-247 s1930 (part A, Platform Admin 12 Dec 2026 07:38 and 07:59): a page capture asks Firecrawl for what its capture lane's format profile says (lanes capture_<via>, or the lane the database names); a screenshot the profile asks for is fetched at once and kept beside the stored page, never a value source
+// was v1.12.0:  // v7.2 close (Platform Admin 10 Dec 2026 07:52): a direct read keeps JSON and plain text; declared Firecrawl steps
 // was v1.11.0 (s1819, COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
 // was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
 // was v1.8.0 (s1738): direct checks of admitted course pages
@@ -69,7 +70,8 @@ const UA = "CourseFinder-Pilot/ondemand-page-1.1";
 const ACCEPT = "text/html, application/json;q=0.9, text/plain;q=0.8";  // v7.2 close item 4: a page, a course data address, or plain text
 
 type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
-type Capture = { pdf?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
+type Capture = { pdf?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string;
+                 screenshot?: string | null; fc?: Record<string, unknown> | null };  // CF-247 s1930: the screenshot link Firecrawl returned (24 hours) and the request it answered
 
 const ownHost = (target: string, hosts: string[]): boolean => {
   let host = ""; try { host = new URL(target).hostname.toLowerCase() } catch { return false }
@@ -124,7 +126,7 @@ async function robotsGate(url: string): Promise<"" | "ROBOTS_DISALLOWED" | "ROBO
   return "";
 }
 
-async function readPage(c: any, url: string, read: string, provider: string, cookie = "", hosts: string[] = [], actions: Record<string, unknown>[] | null = null): Promise<Capture> {
+async function readPage(c: any, url: string, read: string, provider: string, cookie = "", hosts: string[] = [], actions: Record<string, unknown>[] | null = null, lane = ""): Promise<Capture> {
   if (cookie) return await readWithCookie(url, cookie, hosts);  // s1678
   const u = new URL(url);
   const stop = await robotsGate(url);  // s1819
@@ -148,7 +150,9 @@ async function readPage(c: any, url: string, read: string, provider: string, coo
       via = "firecrawl";
       const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
       if (!fc?.secret) { errors.push("NO_KEY"); continue }
-      const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
+      // CF-247 s1930: the capture lane's format profile (Toolsets & limits › Firecrawl › Format profiles); a lane with none sends the request below as before
+      const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) },
+                            profiles: lane ? captureLaneProfiles(await fcProfilesFrom(c).catch(() => null), lane) : null });
       const r: any = await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] }, ...(actions ? { actions } : {}) },
         { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });  // v7.2 close item 8: the declared steps
       credits += Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
@@ -157,11 +161,23 @@ async function readPage(c: any, url: string, read: string, provider: string, coo
       const mark = html ? challengeMarker(html) : null;
       const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
       if (why) { errors.push(why); continue }
-      return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
+      return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url), screenshot: r?.screenshot ?? null,
+               fc: r?.profile ? { profile: r.profile.key, profile_version: r.profile.version, formats: r.profile.formats, max_age_ms: r.profile.max_age_ms, fresh: r.profile.fresh,
+                                  page_status: r.page_status ?? null, credits_used: r.rec?.credits_used ?? null, scrape_id: r.rec?.scrape_id ?? null, lane } : null };
     }  // stored_capture: a fresh capture names no stored copy
   }
   // s1647, s1819: every route's reason, in the order tried
   return { html: "", markdown: "", via, credits, finalUrl: url, error: (errors.join("; ") || "NO_READ_ROUTE").slice(0, 200) };
+}
+
+// CF-247 s1930: the profiles a page capture uses: its capture lane's profile (and a university override for that lane) as the profile of the
+// logged use case ondemand_page_capture, so the call log and spend keep their use case; a capture lane with no profile sends its own request
+export function captureLaneProfiles(all: FcProfiles | null, lane: string): FcProfiles | null {
+  if (!all || !/^[a-z][a-z0-9_]{0,40}$/.test(lane)) return null;
+  const prof = all.lanes?.[lane];
+  const overrides = (all.overrides || []).filter((o) => o.lane === lane).map((o) => ({ ...o, lane: "ondemand_page_capture" }));
+  if (!prof && !overrides.length) return null;
+  return { ...all, lanes: prof ? { ondemand_page_capture: prof } : {}, overrides };
 }
 
 // s1802: the format profiles as every lane reads them (Toolsets & limits › Firecrawl › Format profiles); a set that does not pass the check is not used
@@ -248,7 +264,7 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     } catch (error) {
       cap = { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: (error instanceof Error ? error.message : "READ_FAILED").slice(0, 150) };
     }
-  } else try { cap = await readPage(c, url, read, provider, cookie, hosts, actions) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  } else try { cap = await readPage(c, url, read, provider, cookie, hosts, actions, typeof b.lane === "string" ? b.lane : "") } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
   const job = `page:${crawl}:${cap.via}`;
   // nothing read and nothing charged: the start fails and settles at 0
   if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }
@@ -284,7 +300,32 @@ async function storePage(c: any, cap: Capture, job: string, crawl: string, provi
   // v7.2 UniFinder run engine: a page the database did not record keeps the database's own answer, so the run knows why
   if (!rec?.ok) return await fail(String(rec?.code || (recError ? `NOT_RECORDED: ${String(recError.code || "")} ${String(recError.message || "")}`.trim() : "NOT_RECORDED")).slice(0, 200));
   await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: true, p_credits: cap.credits, p_refused: 0 });
-  return { ok: true, read_via: cap.via, credits: cap.credits, sha256: sha, storage_path: path, evidence_id: rec?.evidence_id ?? null };
+  const files = cap.fc ? await keepFormats(c, cap, path).catch(() => null) : null;  // CF-247 s1930: after the page is recorded; a failure here never fails the capture
+  return { ok: true, read_via: cap.via, credits: cap.credits, sha256: sha, storage_path: path, evidence_id: rec?.evidence_id ?? null, ...(files ? { files } : {}) };
+}
+
+// CF-247 s1930 (part A): Firecrawl keeps a screenshot for 24 hours, so it is fetched now and kept beside the stored page as received (size cap: setting
+// screenshot_max_mb); the evidence row records the files and the request (svc_evidence_formats_attach_v1, as coverage-sweep does). Evidence only:
+// no reader takes a value from it.
+async function keepFormats(c: any, cap: Capture, path: string): Promise<Record<string, string>> {
+  const base = path.replace(/\.html\.gz$|\.gz$/, ""), files: Record<string, string> = { stored: path };
+  if (cap.markdown) files.markdown = path.replace(/\.html\.gz$/, ".md.gz");
+  if (cap.screenshot) {
+    const { data: ws } = await c.rpc("svc_worker_settings_v1", {});
+    const maxBytes = (Number(ws?.screenshot_max_mb) > 0 ? Number(ws.screenshot_max_mb) : 15) * 1048576;
+    try {
+      const r = await fetch(cap.screenshot, { signal: AbortSignal.timeout(30000) });  // fixed: API time-out
+      const ct = (r.headers.get("content-type") || "image/png").split(";")[0];
+      const bytes = r.ok && /^image\//.test(ct) ? new Uint8Array(await r.arrayBuffer()) : null;
+      if (bytes && bytes.length <= maxBytes) {
+        const p = `${base}.screenshot.${ct === "image/jpeg" ? "jpg" : ct === "image/webp" ? "webp" : "png"}`;
+        const up = await c.storage.from("evidence").upload(p, bytes, { contentType: ct, upsert: true });
+        if (!up.error) files.screenshot = p; else files.screenshot_skipped = "not stored";
+      } else files.screenshot_skipped = bytes ? `larger than ${Math.round(maxBytes / 1048576)} MB` : "not fetched";
+    } catch { files.screenshot_skipped = "not fetched" }
+  }
+  await c.rpc("svc_evidence_formats_attach_v1", { p_rows: [{ storage_path: path, files, firecrawl: cap.fc }] });
+  return files;
 }
 
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
