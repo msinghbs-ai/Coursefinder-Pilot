@@ -265,6 +265,9 @@ export class ReaderContainer extends DurableObject<Env> {
         body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null,
           // PR J: the job's D74 proof snapshot for the item's university (settings.proof, keyed by provider), and the page-text options it is proved on
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.proof?.[it.provider_id] ? { proof: m.settings.proof[it.provider_id], page_text: m.settings?.proof_page_text || {} } : {}),
+          // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): every fields_v1 item also returns its prepared page text, made with the same options as
+          // page_text_v1 (settings.proof_page_text), so qualification and D74 proof check quotes against the text of this same read
+          ...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),
           capture: b64 }) });
       }
     }
