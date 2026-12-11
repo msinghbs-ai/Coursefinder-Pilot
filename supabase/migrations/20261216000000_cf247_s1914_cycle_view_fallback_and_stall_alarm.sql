@@ -91,8 +91,8 @@ declare v_def text; v_n integer;
   u4 text := E'         and o.view_open\n'
           || E'         -- CF-247 s1914: a course with no buildable view waits only until its university''s mapping changes\n'
           || E'         and not (t.capture_outcome = ''no_buildable_view''\n'
-          || E'                  and t.updated_at >= coalesce((select max(greatest(x.created_at, x.qualified_at)) from pipeline.uni_adapter_mapping_versions x where x.provider_id = t.provider_id), ''-infinity'')\n'
-          || E'                  and t.updated_at >= coalesce((select max(s.updated_at) from pipeline.mapping_module_state s where s.provider_id = t.provider_id), ''-infinity''))\n';
+          || E'                  and t.updated_at >= coalesce((select max(greatest(mv.created_at, mv.qualified_at)) from pipeline.uni_adapter_mapping_versions mv where mv.provider_id = t.provider_id), ''-infinity'')\n'
+          || E'                  and t.updated_at >= coalesce((select max(mms.updated_at) from pipeline.mapping_module_state mms where mms.provider_id = t.provider_id), ''-infinity''))\n';
   t5 text := E'''view_fails_on_host'', v_viewfail,';
   u5 text := E'''view_fails_on_host'', v_viewfail, ''due'', v_due,';
   t6 text := E'  v_hold_prov uuid[] := ''{}'';';
