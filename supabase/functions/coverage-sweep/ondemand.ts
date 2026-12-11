@@ -5,7 +5,7 @@
 export type Mapping = {
   patterns?: Record<string, string> & { intakes?: IntakePattern[] }
   // s1588 (SS-Pilot B2, Swinburne): html_scope selects the international fee block by its markup (".course-fees.international") before text preparation
-  page_view?: { type?: string; marker?: string; html_scope?: string; template?: string }
+  page_view?: { type?: string; marker?: string; html_scope?: string; template?: string; window_chars?: number }
   // s1588: year_from_page (D13); period_by_label (SS-Pilot B3, Sydney): the fee's own label decides its period, the nearest matching label wins
   fee?: { period?: string; periods_per_year?: number; year_from_page?: boolean; period_by_label?: { re: string; period: string }[] }
   intake_locations?: { keep?: string[]; skip?: string[] }
@@ -296,13 +296,22 @@ export function dataPathMatches(url: string | null | undefined, m: Mapping): boo
 // the international view: the mapping's marker (or "international") must sit within the fee block, not a domestic or CSP block. A page at the
 // mapping's declared data address (page_view data_path) is the international view the university serves, and when the mapping names a marker the
 // page must print it too (configuration, anywhere on the page); its year still comes from the mapping's own year_context and patterns.
+// CF-247 s1903 (engine role, view window; Platform Admin approvals 11 Dec 2026 19:28 and 20:18): with no fee match, the view's marker is looked for in
+// the first page_view.window_chars characters of the page, a mapping setting (configuration per university, 1,000 to 16,000, checked by
+// security.uni_adapter_mapping_check_v1). A mapping that does not set it keeps the 4,000 characters read before, so no reading changes at release.
+// It is never the whole page, and the fee pattern does not switch the check off.
+export const VIEW_WINDOW_DEFAULT = 4000  // fixed: the reading every mapping without page_view.window_chars was qualified on
+export function viewWindow(m: Mapping): number {
+  const w = m.page_view?.window_chars
+  return typeof w === "number" && Number.isInteger(w) && w >= 1000 && w <= 16000 ? w : VIEW_WINDOW_DEFAULT  // fixed: the mapping check's own range
+}
 export function internationalView(text: string, m: Mapping, year?: number, url?: string | null): boolean {
   if (m.page_view?.type === "data_path" && dataPathMatches(url, m)) return !m.page_view.marker || !!rx(m.page_view.marker)?.test(text)
   if (m.page_view?.type === "none" || m.page_view?.type === "intl_url") return /international/i.test(text)
   const mark = rx(m.page_view?.marker || "international")
   // s1583: the fee block is found with the whole (year-filled) fee pattern; cutting the pattern at its first "[" made an invalid expression
   const fee = m.patterns?.fee && year ? rx(yearize(m.patterns.fee, year))?.exec(text) ?? null : null
-  const around = fee ? text.slice(Math.max(0, fee.index - 200), fee.index + 400) : text.slice(0, 4000)
+  const around = fee ? text.slice(Math.max(0, fee.index - 200), fee.index + 400) : text.slice(0, viewWindow(m))
   return !!mark && mark.test(around) && !/\b(domestic|commonwealth supported|CSP)\b[^.]{0,40}\bfee\b/i.test(around.slice(0, 120))
 }
 
