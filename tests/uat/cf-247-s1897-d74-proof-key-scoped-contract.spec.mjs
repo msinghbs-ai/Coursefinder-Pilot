@@ -56,7 +56,8 @@ test('no re-proof wave from the release, and the self-test is rolled back inside
   expect(s.indexOf('create temp table s1897_carry')).toBeLessThan(s.indexOf('create or replace function security.d74_proof_key_parts_v1'))
   expect(s).toContain('and ck.inputs_key = ok.old_key')
   expect(s).toContain('on conflict (job_id, kind, reporting_year, evidence_id, evidence_sha256, inputs_key) do nothing;')
-  expect(s).toContain("update pipeline.d74_proof_claims k set inputs_key = security.d74_proof_field_key_v1(s.provider_id, s.field, s.reporting_year)")
+  expect(s).toContain("update pipeline.d74_proof_claims k set inputs_key = nk.new_key")
+  expect(s).toContain('create temp table s1897_build on commit drop as select security.d74_build_key_v1() build;')  // read once, not per row
   // the self-test: a non-proof D74 function keeps the proof keys; a provider fee rule changes only that provider's fee proof key
   expect(s).toContain("execute 'create function security.d74_s1897_selftest_v1() returns integer language sql as ''select 1''';")
   expect(s).toContain("if f1b <> f1 or e1b <> e1 or f2b <> f2 then raise exception 's1897 self-test: a non-proof D74 function changed a proof key'")

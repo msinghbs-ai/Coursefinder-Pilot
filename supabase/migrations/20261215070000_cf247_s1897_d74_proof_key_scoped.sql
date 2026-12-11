@@ -39,18 +39,23 @@
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replaces
 
 -- 3a. stored proofs and open claims valid under the old key now, before any function changes (the old key includes every d74_* function)
+-- the old key's build part (every d74_* function) is the same for every provider: read once, passed in
+create temp table s1897_build on commit drop as select security.d74_build_key_v1() build;
 create temp table s1897_carry on commit drop as
-with jp as (select distinct k.job_id, k.provider_id from pipeline.d74_proof_claims k),
-ck as (select c.*, jp.provider_id from pipeline.d74_proof_checkpoints c join jp on jp.job_id = c.job_id
+with jp as materialized (select distinct k.job_id, k.provider_id from pipeline.d74_proof_claims k),
+ck as materialized (select c.*, jp.provider_id from pipeline.d74_proof_checkpoints c join jp on jp.job_id = c.job_id
         where c.proved_at >= now() - make_interval(mins => security.pipeline_num_v1('d74.proof_checkpoint_max_age_minutes', 120)::int)),
-ok as (select d.provider_id, d.field, d.reporting_year, security.d74_job_inputs_key_v1(d.provider_id, d.field, d.reporting_year, null) old_key
+ok as materialized (select d.provider_id, d.field, d.reporting_year, security.d74_job_inputs_key_v1(d.provider_id, d.field, d.reporting_year, (select x.build from s1897_build x)) old_key
          from (select distinct provider_id, field, reporting_year from ck) d)
 select ck.job_id, ck.provider_id, ck.field, ck.kind, ck.reporting_year, ck.evidence_id, ck.evidence_sha256, ck.proof_rows, ck.proved_at
   from ck join ok on (ok.provider_id, ok.field, ok.reporting_year) = (ck.provider_id, ck.field, ck.reporting_year) and ck.inputs_key = ok.old_key;
 
 create temp table s1897_claims on commit drop as
+with o as materialized (select d.provider_id, d.field, d.reporting_year, security.d74_job_inputs_key_v1(d.provider_id, d.field, d.reporting_year, (select x.build from s1897_build x)) old_key
+             from (select distinct provider_id, field, reporting_year from pipeline.d74_proof_claims where state = 'claimed') d)
 select k.id, k.provider_id, k.field, k.reporting_year from pipeline.d74_proof_claims k
- where k.state = 'claimed' and k.inputs_key = security.d74_job_inputs_key_v1(k.provider_id, k.field, k.reporting_year, null);
+  join o on (o.provider_id, o.field, o.reporting_year) = (k.provider_id, k.field, k.reporting_year) and k.inputs_key = o.old_key
+ where k.state = 'claimed';
 
 -- 1. the proof key
 create or replace function security.d74_proof_key_parts_v1(p_provider uuid, p_kind text, p_year integer)
@@ -194,16 +199,23 @@ end
 $do$;
 
 -- 3b. carry the valid stored proofs and open claims to the new key (no re-proof wave from this release)
+-- each new key once per provider, kind and year (a temp table, so the planner never computes it per row)
+create temp table s1897_new_keys on commit drop as
+select d.provider_id, d.kind, d.reporting_year, security.d74_proof_key_v1(d.provider_id, d.kind, d.reporting_year) new_key
+  from (select distinct provider_id, kind, reporting_year from s1897_carry) d;
 insert into pipeline.d74_proof_checkpoints(job_id, field, kind, reporting_year, evidence_id, evidence_sha256, inputs_key, proof_rows, proved_at)
 select c.job_id, c.field, c.kind, c.reporting_year, c.evidence_id, c.evidence_sha256, nk.new_key, c.proof_rows, c.proved_at
   from s1897_carry c
-  join (select d.provider_id, d.kind, d.reporting_year, security.d74_proof_key_v1(d.provider_id, d.kind, d.reporting_year) new_key
-          from (select distinct provider_id, kind, reporting_year from s1897_carry) d) nk
-    on (nk.provider_id, nk.kind, nk.reporting_year) = (c.provider_id, c.kind, c.reporting_year)
+  join s1897_new_keys nk on (nk.provider_id, nk.kind, nk.reporting_year) = (c.provider_id, c.kind, c.reporting_year)
 on conflict (job_id, kind, reporting_year, evidence_id, evidence_sha256, inputs_key) do nothing;
 
-update pipeline.d74_proof_claims k set inputs_key = security.d74_proof_field_key_v1(s.provider_id, s.field, s.reporting_year)
-  from s1897_claims s where k.id = s.id and k.state = 'claimed';
+create temp table s1897_new_field_keys on commit drop as
+select d.provider_id, d.field, d.reporting_year, security.d74_proof_field_key_v1(d.provider_id, d.field, d.reporting_year) new_key
+  from (select distinct provider_id, field, reporting_year from s1897_claims) d;
+update pipeline.d74_proof_claims k set inputs_key = nk.new_key
+  from s1897_claims s
+  join s1897_new_field_keys nk on (nk.provider_id, nk.field, nk.reporting_year) = (s.provider_id, s.field, s.reporting_year)
+ where k.id = s.id and k.state = 'claimed';
 
 -- 5. self-test, rolled back here (P0001 S1897_SELFTEST_ROLLBACK undoes every change inside the block)
 do $t$
