@@ -440,6 +440,24 @@ export function readIntakeRows(text: string, m: Mapping, year: number): { period
   return readIntakesV2(text, m, year).rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, quote: x.quote }))
 }
 
+// CF-247 s1902 (field check ledger, Platform Admin 11 Dec 2026 20:18): the reader records, per field, that the page prints no target-year value, so
+// "absent on page" is provable from the reader's own record. A field is absent only when the page is read as the international view, nothing was
+// read for the field (no match, or no pattern for it), and the target year is printed nowhere in the text that field is read from (intakes: and no
+// month-only start wording, which a calendar may date). The years the page does print are recorded beside it ("prints 2026 only").
+export function printedYears(t: string): number[] {
+  return [...new Set([...String(t || "").matchAll(/\b(20[0-9]{2})\b/g)].map((x) => Number(x[1])))].sort((a, b) => a - b).slice(0, 12)  // fixed: a short list
+}
+export function yearPresence(feeText: string, text: string, year: number, intl: boolean, feeStatus: string, intakeStatus: string, monthOnly: boolean) {
+  const fy = printedYears(feeText), iy = feeText === text ? fy : printedYears(text)
+  return {
+    target_year: year,
+    fee_years: fy,
+    intake_years: iy,
+    fees_absent: intl && ["no_match", "no_fee_pattern", "no_page_year"].includes(feeStatus) && !fy.includes(year),
+    intakes_absent: intl && ["no_match", "no_intake_pattern"].includes(intakeStatus) && !monthOnly && !iy.includes(year),
+  }
+}
+
 // one entry point for the fields-v1 route (edge engine and container run the same code)
 export function readFields(text: string, m: Mapping & { url_pattern?: string }, year: number, url?: string | null, raw = "") {
   // s1588 (SS-Pilot B2): a mapping that names the international fee block by its markup reads the fee from that block only; without the block
@@ -485,5 +503,6 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
     delivery: readDelivery(text),
     closing_date: readClosingDate(text, year),
     official_link: officialLink(url, m),
+    year_presence: yearPresence(feeText, text, year, intl, feeStatus, intakes.status, intakes.month_only_seen),  // s1902: absent on page, per field
   }
 }
