@@ -90,6 +90,7 @@ begin
   end if;
   v_a := strpos(v_def, v_start); v_b := strpos(v_def, v_end);
   v_new := $blk$  -- CF-247 s1929 (part H): page text first; each capture is vetted on it; a whole-page failure is held, captured again once and never read
+  perform set_config('cf.capture_vet_error', '0', true);
   if security.pipeline_num_v1('capture_vet.enabled', 1) >= 1 then
     declare vt record; v_vet jsonb; v_held jsonb := '[]'::jsonb; v_secs jsonb := '[]'::jsonb; v_wait integer := security.pipeline_num_v1('capture_vet.text_wait_minutes', 60)::integer;
             v_retries integer := security.pipeline_num_v1('capture_vet.retries', 1)::integer;
@@ -140,6 +141,8 @@ begin
                  'detail', jsonb_build_object('vet', 'SECTION_MISSING:' || f)))
           from jsonb_array_elements(v_secs) h cross join jsonb_array_elements_text(h->'f') f), '[]'::jsonb), '[]'::jsonb));
     exception when others then
+      -- a vet that cannot run never stops the reads: this tick reads as before and the error is reported
+      perform set_config('cf.capture_vet_error', '1', true);
       v_errs := v_errs || jsonb_build_array(jsonb_build_object('step', 'capture_vet', 'why', left(sqlerrm, 200)));
     end;
   end if;
@@ -149,9 +152,9 @@ $blk$;
   v_def := substr(v_def, 1, v_a - 1) || v_new || substr(v_def, v_a + length(v_start));
   -- the read itself takes only vetted captures (or every capture when the vet is off); captures with no page text yet get it asked
   v_def := replace(v_def, E'     where t.evidence_id is not null and t.read_at is null\n     group by t.provider_id, o.rk order by o.rk\n',
-                          E'     where t.evidence_id is not null and t.read_at is null\n       and (security.pipeline_num_v1(''capture_vet.enabled'', 1) < 1 or t.vet_reason = ''ok''\n            or not exists (select 1 from pipeline.reader_job_results r where r.evidence_id = t.evidence_id and r.route = ''page_text_v1''))  -- CF-247 s1929\n     group by t.provider_id, o.rk order by o.rk\n');
+                          E'     where t.evidence_id is not null and t.read_at is null\n       and (security.pipeline_num_v1(''capture_vet.enabled'', 1) < 1 or t.vet_reason = ''ok'' or current_setting(''cf.capture_vet_error'', true) = ''1''\n            or not exists (select 1 from pipeline.reader_job_results r where r.evidence_id = t.evidence_id and r.route = ''page_text_v1''))  -- CF-247 s1929\n     group by t.provider_id, o.rk order by o.rk\n');
   v_def := replace(v_def, E'    begin\n      v_res := public.svc_ondemand_submit_v1(s.provider_id, ''fields_v1'', v_ids, null, null, v_year,',
-                          E'    -- CF-247 s1929: a capture still waiting for its page text is not read yet\n    v_ids := array(select e from unnest(v_ids) e where security.pipeline_num_v1(''capture_vet.enabled'', 1) < 1\n                     or exists (select 1 from pipeline.course_page_cycle_state t2 where t2.evidence_id = e and t2.vet_reason = ''ok''));\n    continue when cardinality(v_ids) = 0;\n    begin\n      v_res := public.svc_ondemand_submit_v1(s.provider_id, ''fields_v1'', v_ids, null, null, v_year,');
+                          E'    -- CF-247 s1929: a capture still waiting for its page text is not read yet\n    v_ids := array(select e from unnest(v_ids) e where security.pipeline_num_v1(''capture_vet.enabled'', 1) < 1 or current_setting(''cf.capture_vet_error'', true) = ''1''\n                     or exists (select 1 from pipeline.course_page_cycle_state t2 where t2.evidence_id = e and t2.vet_reason = ''ok''));\n    continue when cardinality(v_ids) = 0;\n    begin\n      v_res := public.svc_ondemand_submit_v1(s.provider_id, ''fields_v1'', v_ids, null, null, v_year,');
   execute v_def;
   if (select count(*) from regexp_matches((select prosrc from pg_proc where oid = 'security.course_page_cycle_tick_v1()'::regprocedure), 'CF-247 s1929', 'g')) <> 3 then
     raise exception 's1929: the read step change did not take in full';
