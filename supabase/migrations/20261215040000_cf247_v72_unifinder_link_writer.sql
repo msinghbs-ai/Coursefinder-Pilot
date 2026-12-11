@@ -324,9 +324,9 @@ AS $function$
                           and d.sha256 is not distinct from e.content_hash and d.reason not in ('ADMITTED', 'ROW_VERIFIED')
                           and b.created_at >= now() - make_interval(hours => security.pipeline_num_v1('d74.link_retry_hours', 24)::integer))),
   -- the courses of this run, before any page is read: those with a readable copy first (E8: the rest wait for their page text), then refused
-  -- D74 pages, courses with no link, an empty course_url, and links bound again
+  -- D74 pages, links bound again (E5: every field reader takes the link's copy), courses with no link, and an empty course_url
   pick as materialized (
-    select z.course_id from (select w.course_id, bool_or(w.has_text) t, min(array_position(array['read_page', 'no_link', 'course_url', 'rebind'], w.kind)) k
+    select z.course_id from (select w.course_id, bool_or(w.has_text) t, min(array_position(array['read_page', 'rebind', 'no_link', 'course_url'], w.kind)) k
                                from work w group by w.course_id) z
      order by z.t desc, z.k, z.course_id limit greatest(0, coalesce(p_limit, 0))),
   -- each stored copy with its latest page_text_v1 reading on the same bytes
@@ -415,7 +415,7 @@ AS $function$
                                                    r.captured_at desc nulls last, r.evidence_id) rn
             from reasons r) r
    where r.rn = 1
-   order by array_position(array['read_page', 'no_link', 'course_url', 'rebind'], r.kind), (r.reason = 'ROW_VERIFIED') desc, r.course_id
+   order by array_position(array['read_page', 'rebind', 'no_link', 'course_url'], r.kind), (r.reason = 'ROW_VERIFIED') desc, r.course_id
    limit greatest(0, coalesce(p_limit, 0))
 $function$;
 comment on function security.d74_link_proofs_v1(uuid, integer, integer) is
