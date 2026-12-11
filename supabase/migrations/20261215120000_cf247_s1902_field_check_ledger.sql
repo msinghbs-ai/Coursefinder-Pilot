@@ -109,10 +109,10 @@ language plpgsql
 security definer
 set search_path = pg_catalog, public
 as $$
-declare v_n integer := 0; v_t integer := 0;
+declare v_n integer := 0;
 begin
   if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then return 0; end if;
-  with r as (
+  with r as materialized (
     select x.course_id, x.field, x.reporting_year, x.provider_id, x.evidence_id, x.outcome, x.held_reason, x.value_after, x.changed_by,
            x.source_kind, x.source_id, coalesce(x.detail, '{}'::jsonb) detail, coalesce(x.checked_at, now()) checked_at,
            case x.outcome when 'new' then 1 when 'same' then 2 when 'held' then 3 when 'absent_on_page' then 4 when 'no_page' then 5 else 6 end rk
@@ -130,14 +130,8 @@ begin
            max(r.checked_at) checked_at,
            (array_agg(r.evidence_id order by r.checked_at desc) filter (where r.rk = b.rk and r.evidence_id is not null))[1] evidence_id,
            (array_agg(r.outcome) filter (where r.rk = b.rk))[1] outcome,
-           array(select distinct h.held_reason from r h
-                  where (h.course_id, h.field, h.reporting_year) = (r.course_id, r.field, r.reporting_year) and h.held_reason is not null
-                  order by 1) reasons,
-           case when count(*) filter (where r.rk = b.rk and r.rk <= 2 and r.value_after is not null) = 1
-                then (array_agg(r.value_after) filter (where r.rk = b.rk and r.rk <= 2 and r.value_after is not null))[1]
-                else (select jsonb_agg(v order by v::text) from (select distinct v.value_after v from r v
-                        where (v.course_id, v.field, v.reporting_year) = (r.course_id, r.field, r.reporting_year)
-                          and v.rk = b.rk and v.rk <= 2 and v.value_after is not null) q) end value_after,
+           array_agg(distinct r.held_reason order by r.held_reason) filter (where r.held_reason is not null) reasons,
+           array_agg(distinct r.value_after order by r.value_after) filter (where r.rk = b.rk and r.rk <= 2 and r.value_after is not null) vals,
            (array_agg(r.changed_by order by r.checked_at desc) filter (where r.rk = b.rk))[1] changed_by,
            (array_agg(r.source_kind order by r.checked_at desc) filter (where r.rk = b.rk))[1] source_kind,
            (array_agg(r.source_id order by r.checked_at desc) filter (where r.rk = b.rk))[1] source_id,
@@ -149,7 +143,8 @@ begin
   insert into pipeline.field_check_ledger as l (course_id, field, reporting_year, provider_id, first_checked_at, last_checked_at, checks, evidence_id,
                                                 outcome, held_reasons, value_before, value_after, changed_by, source_kind, source_id, detail)
   select g.course_id, g.field, g.reporting_year, g.provider_id, g.checked_at, g.checked_at, 1, g.evidence_id,
-         g.outcome, case when g.outcome = 'held' and cardinality(g.reasons) > 0 then g.reasons end, null, g.value_after, g.changed_by,
+         g.outcome, case when g.outcome = 'held' and cardinality(g.reasons) > 0 then g.reasons end, null,
+         case when cardinality(g.vals) = 1 then g.vals[1] when cardinality(g.vals) > 1 then to_jsonb(g.vals) end, g.changed_by,
          g.source_kind, g.source_id, g.detail || jsonb_build_object('rows', g.n_rows)
     from g
    order by g.course_id, g.field, g.reporting_year  -- one lock order, so two writers never deadlock on the same rows
