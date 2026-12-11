@@ -77,11 +77,23 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READER_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ steps.acct.outputs.id }}
           WRANGLER_SEND_METRICS: "false"
+          READER_DEPLOY_RETRIES: ${{ vars.READER_DEPLOY_RETRIES || '1' }}
         run: |
           set -eu
           docker info --format 'Docker {{.ServerVersion}}' | tee -a "$GITHUB_STEP_SUMMARY"
           # s1586: the reader build (this commit) is given to the Worker; every job result carries it as part of its identity
-          npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc --var "READER_BUILD:${GITHUB_SHA:0:12}" 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25
+          # CF-247 s1927 (part F, lesson L3): when Cloudflare says the container settings were not fully applied, the same deploy is run again, up to
+          # READER_DEPLOY_RETRIES times (repository variable, default 1); still not applied after that fails the run
+          tries=$(( ${READER_DEPLOY_RETRIES:-1} + 1 )); n=0
+          while :; do
+            n=$((n + 1))
+            npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc --var "READER_BUILD:${GITHUB_SHA:0:12}" 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25
+            if grep -qi "not fully applied" /tmp/deploy.log; then
+              if [ "$n" -lt "$tries" ]; then echo "::warning::container settings not fully applied; deploying again ($n of $tries)"; continue; fi
+              echo "::error::container settings still not fully applied after $n deploys"; exit 1
+            fi
+            break
+          done
           url=$(grep -oE 'https://studysearch-reader-burst\.[a-z0-9-]+\.workers\.dev' /tmp/deploy.log | head -1)
           [ -n "$url" ] || { echo "::error::no workers.dev address in the deploy output"; exit 1; }
           ver=$(grep -oiE 'Current Version ID: [0-9a-f-]+' /tmp/deploy.log | head -1 || true)
