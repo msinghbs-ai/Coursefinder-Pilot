@@ -35,5 +35,5 @@ test('settings, catalogue, header lines, no catalogue value, nothing dropped', (
   expect(s).toMatch(/^-- Replaces: /m)
   expect(s).toMatch(/^-- Retires: /m)
   expect(s).not.toMatch(/\b(delete\s+from|drop\s+(table|column|function|trigger|index)|truncate\s+pipeline)/i)
-  expect(s).not.toMatch(/tuition|scholarship|commonwealth/i)
+  expect(s).not.toMatch(/tuition|commonwealth|\bHECS\b/i)
 })
