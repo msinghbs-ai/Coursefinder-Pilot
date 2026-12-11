@@ -6,7 +6,7 @@ import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";
-import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts";
+import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts"; import { callCost } from "./answer.ts"; import { checkLayer3Proposal, layer3RulesRequest, LAYER3_RULES_PROMPT_VERSION, type Layer3Proposal } from "./layer3-rules.ts";  // CF-247 s1931
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { detRead, detUncovered, AER_DET_VERSION, AER_DET_SCOPED_VERSION } from "./aer-det-reader.ts"; import { elrRead, ELR_DET_VERSION } from "./elr-det-reader.ts"; import { centralRead, ELR_CENTRAL_VERSION } from "./elr-central-reader.ts"; import { bandMentions, ELR_BAND_VERSION } from "./elr-band-reader.ts"; import { fidRead, FID_DET_VERSION } from "./fid-det-reader.ts";  // s840: ELR reader on this line so the worker's line references stay (s851: fid-det-reader added on the same line)
 import { clean, currencyFor, domainFitsName, english, fee, h1Of, htmlToText, identity, intakeEvidence, intakes, keepUrl, pageDataItems, robotsAllows, siteNameMatch, staleCalendarUrl, titleOf } from "./extract.ts";
@@ -4864,6 +4864,36 @@ async function handle(req: Request): Promise<Response> {
       // v0.53.1 (W30): the ledger counts what a capture did (items: sample pages, failed: pages Firecrawl returned none for); it read 0 of 0 before
       const capFailed = caps.filter((x) => x.error).length;
       return j({ ok: true, mode, items: caps.length, failed: capFailed, captured: caps.length - capFailed, worker: WORKER });
+    }
+    // CF-247 s1931 (design change part C, Platform Admin approval by name 12 Dec 2026 07:38 and 07:59): Layer 3 proposes a missing reading rule for one
+    // university (pipeline.layer3_rule_proposals), on route adapter_builder's pinned model, data collection denied; the reader's own functions judge
+    // the proposal on the samples (layer3-rules.ts) and the database saves only what they keep, as a draft mapping.
+    if (mode === "rule_propose") {
+      const pr: any = await rpc("svc_layer3_rule_proposal_get_v1", { p_id: String(body.proposal_id || "") });
+      if (!pr?.id) return j({ error: "unknown proposal", worker: WORKER }, 404);
+      const model = String(pr.model || ""), profile = String(pr.model_profile || "");
+      const record = (result: Record<string, unknown>, cost: number) => rpc("svc_layer3_rule_proposal_record_v1", { p_id: pr.id, p_result: { ...result, prompt: LAYER3_RULES_PROMPT_VERSION, worker: WORKER }, p_cost: cost, p_model: model });
+      let key = Deno.env.get("OPENROUTER_API_KEY") || "";
+      if (!key) {
+        const prof = await rpc("layer3_routing_profile_service", { p_code: profile });
+        if (prof?.model_identifier === model) { const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof.id }); key = typeof data === "string" ? data : "" }
+      }
+      if (!model || !key) { await record({ error: !model ? "no pinned model" : "OpenRouter credential unavailable" }, 0); return j({ ok: false, error: "no model or credential", worker: WORKER }, 503) }
+      const maxTokens = answerLimit(ws, "adapter_proposal");
+      let ans: any = null, cost = 0, err: string | null = null;
+      try {
+        const r = await cascadeFetch(fetch, { service: "adapter_builder" }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+          body: JSON.stringify(layer3RulesRequest(model, pr as Layer3Proposal, maxTokens)), signal: AbortSignal.timeout(90000) });  // fixed: API time-out
+        const out = await r.json().catch(() => null);
+        cost = callCost(out);
+        if (out?.model && !String(out.model).startsWith(model)) err = `answered by ${out.model}, not the pinned model`;
+        else if (!r.ok) err = out?.error?.message || `HTTP ${r.status}`;
+        else { const ra = readAnswer(out, "adapter_proposal", maxTokens, "layer3 rules"); if (ra.ok) ans = ra.a; else err = ra.error }
+      } catch (e) { err = e instanceof Error ? e.message : String(e) }
+      if (!ans) { await record({ error: String(err || "no answer").slice(0, 300) }, cost); return j({ ok: false, mode, error: err, worker: WORKER }) }
+      const checked = checkLayer3Proposal(ans, pr as Layer3Proposal);
+      const saved = await record({ answer: { fee: ans.fee, period: ans.period, period_quote: ans.period_quote, intakes: ans.intakes, reason: String(ans.reason || "").slice(0, 400) }, ...checked }, cost);
+      return j({ ok: true, mode, items: 1, kept: Object.keys(checked.blocks), dropped: checked.dropped.length, saved, cost, worker: WORKER });
     }
     if (mode === "adapter_propose") {
       const dr = await rpc("svc_adapter_draft_get", { p_draft_id: String(body.draft_id || "") });
