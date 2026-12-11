@@ -109,7 +109,7 @@ as $$
 declare v_n integer := 0;
 begin
   if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then return 0; end if;
-  with r as materialized (
+  with r0 as materialized (
     select x.course_id, x.field, x.reporting_year, x.provider_id, x.evidence_id, x.outcome, x.held_reason, x.value_after, x.changed_by,
            x.source_kind, x.source_id, coalesce(x.detail, '{}'::jsonb) detail, coalesce(x.checked_at, now()) checked_at,
            case x.outcome when 'new' then 1 when 'same' then 2 when 'held' then 3 when 'absent_on_page' then 4 when 'no_page' then 5 else 6 end rk
@@ -119,23 +119,23 @@ begin
      where x.course_id is not null and x.field is not null and x.reporting_year is not null
        and x.outcome in ('new', 'same', 'held', 'absent_on_page', 'no_page')
        and x.changed_by in ('engine', 'validator', 'layer4') and x.source_kind is not null
-  ), best as (
-    select course_id, field, reporting_year, min(rk) rk from r group by 1, 2, 3
+  ), b as (  -- the best outcome of each course, field and year, beside each row (one pass; no join, whatever the row estimate)
+    select r0.*, min(r0.rk) over (partition by r0.course_id, r0.field, r0.reporting_year) best_rk from r0
   ), g as (
-    select r.course_id, r.field, r.reporting_year,
-           (array_agg(r.provider_id order by r.checked_at desc) filter (where r.provider_id is not null))[1] provider_id,
-           max(r.checked_at) checked_at,
-           (array_agg(r.evidence_id order by r.checked_at desc) filter (where r.rk = b.rk and r.evidence_id is not null))[1] evidence_id,
-           (array_agg(r.outcome) filter (where r.rk = b.rk))[1] outcome,
-           array_agg(distinct r.held_reason order by r.held_reason) filter (where r.held_reason is not null) reasons,
-           array_agg(distinct r.value_after order by r.value_after) filter (where r.rk = b.rk and r.rk <= 2 and r.value_after is not null) vals,
-           (array_agg(r.changed_by order by r.checked_at desc) filter (where r.rk = b.rk))[1] changed_by,
-           (array_agg(r.source_kind order by r.checked_at desc) filter (where r.rk = b.rk))[1] source_kind,
-           (array_agg(r.source_id order by r.checked_at desc) filter (where r.rk = b.rk))[1] source_id,
-           (array_agg(r.detail order by r.checked_at desc) filter (where r.rk = b.rk))[1] detail,
+    select b.course_id, b.field, b.reporting_year,
+           (array_agg(b.provider_id order by b.checked_at desc) filter (where b.provider_id is not null))[1] provider_id,
+           max(b.checked_at) checked_at,
+           (array_agg(b.evidence_id order by b.checked_at desc) filter (where b.rk = b.best_rk and b.evidence_id is not null))[1] evidence_id,
+           (array_agg(b.outcome) filter (where b.rk = b.best_rk))[1] outcome,
+           array_agg(distinct b.held_reason order by b.held_reason) filter (where b.held_reason is not null) reasons,
+           array_agg(distinct b.value_after order by b.value_after) filter (where b.rk = b.best_rk and b.rk <= 2 and b.value_after is not null) vals,
+           (array_agg(b.changed_by order by b.checked_at desc) filter (where b.rk = b.best_rk))[1] changed_by,
+           (array_agg(b.source_kind order by b.checked_at desc) filter (where b.rk = b.best_rk))[1] source_kind,
+           (array_agg(b.source_id order by b.checked_at desc) filter (where b.rk = b.best_rk))[1] source_id,
+           (array_agg(b.detail order by b.checked_at desc) filter (where b.rk = b.best_rk))[1] detail,
            count(*) n_rows
-      from r join best b using (course_id, field, reporting_year)
-     group by r.course_id, r.field, r.reporting_year, b.rk
+      from b
+     group by b.course_id, b.field, b.reporting_year
   )
   insert into pipeline.field_check_ledger as l (course_id, field, reporting_year, provider_id, first_checked_at, last_checked_at, checks, evidence_id,
                                                 outcome, held_reasons, value_before, value_after, changed_by, source_kind, source_id, detail)
