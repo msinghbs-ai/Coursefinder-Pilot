@@ -108,11 +108,12 @@ begin
 
   -- one set-based pass: every reason a row cannot be saved
   with r0 as (
-    select x.ord, x.candidate_id, x.course_id, x.field, coalesce(x.year, v_year) yr, x.value, x.evidence_id, x.quote,
+    select e.ord, x.candidate_id, x.course_id, x.field, coalesce(x.year, v_year) yr, x.value, x.evidence_id, x.quote,
            coalesce(x.checks, '{}'::jsonb) checks, x.identity, c.provider_id, c.lifecycle_status, c.open_to_international, c.course_code,
            c.duration_unit, c.duration_value, e.content_hash, e.source_url
-      from jsonb_to_recordset(p_rows) with ordinality x(candidate_id bigint, course_id uuid, field text, year integer, value jsonb, evidence_id uuid,
-                                                       quote text, checks jsonb, identity jsonb, ord bigint)
+      from jsonb_array_elements(p_rows) with ordinality e(j, ord)
+      cross join lateral jsonb_to_record(e.j) x(candidate_id bigint, course_id uuid, field text, year integer, value jsonb, evidence_id uuid,
+                                                quote text, checks jsonb, identity jsonb)
       left join catalogue.courses c on c.id = x.course_id
       left join pipeline.evidence_artifacts e on e.id = x.evidence_id
   ), mapped as (
