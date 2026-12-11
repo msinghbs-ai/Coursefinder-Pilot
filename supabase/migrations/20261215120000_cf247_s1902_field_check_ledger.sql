@@ -36,8 +36,7 @@ create table if not exists pipeline.field_check_fields (
   year_column text,                     -- the target row's year column, when the field is per year
   unique (source, match_table, match_field)
 );
-comment on table pipeline.field_check_fields is
-  'CF-247 s1902: lines up the engine''s field names (D74 batch fields) with validator target tables and Layer 4 field codes, for the field check ledger. Global rows only, never per university.';
+comment on table pipeline.field_check_fields is 'CF-247 s1902: lines up the engine''s field names (D74 batch fields) with validator target tables and Layer 4 field codes, for the field check ledger. Global rows only, never per university.';
 
 insert into pipeline.field_check_fields(source, match_table, match_field, field, course_column, year_column) values
   ('validator', 'catalogue.course_fees', null, 'fees', 'course_id', 'fee_year'),
@@ -71,8 +70,7 @@ create table if not exists pipeline.field_check_ledger (
   detail jsonb not null default '{}'::jsonb,
   primary key (course_id, field, reporting_year)
 );
-comment on table pipeline.field_check_ledger is
-  'CF-247 s1902 (Platform Admin approval 11 Dec 2026): one row per course, field and reporting year, written on every check by D74, the validator, Layer 4 and the reader: last checked, evidence, outcome (new, changed, same, absent_on_page, held, no_page), held reasons, value before and after, who changed it. Beside the data; never read by the consumer API.';
+comment on table pipeline.field_check_ledger is 'CF-247 s1902 (Platform Admin approval 11 Dec 2026): one row per course, field and reporting year, written on every check by D74, the validator, Layer 4 and the reader: last checked, evidence, outcome (new, changed, same, absent_on_page, held, no_page), held reasons, value before and after, who changed it. Beside the data; never read by the consumer API.';
 create index if not exists field_check_ledger_provider_checked_idx on pipeline.field_check_ledger (provider_id, last_checked_at desc);
 create index if not exists field_check_ledger_checked_idx on pipeline.field_check_ledger (last_checked_at desc);
 
@@ -83,8 +81,7 @@ create table if not exists pipeline.field_check_ledger_errors (
   sqlstate text,
   message text
 );
-comment on table pipeline.field_check_ledger_errors is
-  'CF-247 s1902: a failure of a field check ledger writer (the check itself is never stopped by the ledger). Read by security.field_check_report_v1 as writer_errors.';
+comment on table pipeline.field_check_ledger_errors is 'CF-247 s1902: a failure of a field check ledger writer (the check itself is never stopped by the ledger). Read by security.field_check_report_v1 as writer_errors.';
 
 alter table pipeline.field_check_fields enable row level security;
 alter table pipeline.field_check_ledger enable row level security;
