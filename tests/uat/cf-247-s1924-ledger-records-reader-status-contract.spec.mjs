@@ -14,6 +14,7 @@ test('courses found four ways, qualified jobs only, reader status held, values n
   expect(s).toContain("l.outcome not in ('new', 'changed', 'same')")
   expect(s).toContain('security.field_check_touch_v1(v_touch)')
   expect(s).toContain("security.pipeline_num_v1('field_check.report_window_hours', 24)")
+  expect(s).toContain('exception when lock_not_available then')
 })
 
 test('live bodies md5-checked, header lines, nothing dropped or deleted', () => {

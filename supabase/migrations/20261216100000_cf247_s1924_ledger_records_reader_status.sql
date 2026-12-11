@@ -149,11 +149,14 @@ select v.reason_like, v.ask, v.sort
     ('READER\_%', 'look at the reader status (see the reason)', 900)) v(reason_like, ask, sort)
  where not exists (select 1 from pipeline.field_gap_asks a where a.reason_like = v.reason_like);
 
--- the readings of the report window, once, oldest first, in chunks
+-- the readings of the report window, once, oldest first, in chunks; a chunk whose ledger rows a live writer holds is tried again,
+-- then left (those courses are recorded by their next reading), so the release never waits on a live lock
 do $$
 declare v_from timestamptz := now() - make_interval(hours => security.pipeline_num_v1('field_check.report_window_hours', 24)::integer);
         v_chunk jsonb; v_last timestamptz := '-infinity'; v_res jsonb; v_applied integer := 0; v_touched integer := 0; v_n integer;
+        v_try integer; v_left integer := 0; v_lock text := current_setting('lock_timeout');
 begin
+  perform set_config('lock_timeout', '3s', true);  -- fixed: a one-off backfill never waits long on a live writer's row lock
   loop
     select jsonb_agg(jsonb_build_object(
              'evidence_id', r.evidence_id, 'job_id', r.job_id, 'recorded_at', r.recorded_at, 'reader_build', r.reader_build,
@@ -165,9 +168,22 @@ begin
              where r.route = 'fields_v1' and r.status = 'ok' and r.recorded_at >= v_from and r.recorded_at > v_last
              order by r.recorded_at limit 2000) r;  -- fixed: chunk size of a one-off backfill
     exit when coalesce(v_n, 0) = 0;
-    v_res := security.field_check_reader_record_v1(v_chunk);
-    v_applied := v_applied + (v_res->>'applied')::integer;
-    v_touched := v_touched + (v_res->>'touched')::integer;
+    v_res := null;
+    for v_try in 1..3 loop  -- fixed: tries of a one-off backfill chunk
+      begin
+        v_res := security.field_check_reader_record_v1(v_chunk);
+        exit;
+      exception when lock_not_available then
+        perform pg_sleep(1);
+      end;
+    end loop;
+    if v_res is null then
+      v_left := v_left + v_n;
+    else
+      v_applied := v_applied + (v_res->>'applied')::integer;
+      v_touched := v_touched + (v_res->>'touched')::integer;
+    end if;
   end loop;
-  raise notice 's1924 backfill: applied %, touched %', v_applied, v_touched;
+  perform set_config('lock_timeout', v_lock, true);
+  raise notice 's1924 backfill: applied %, touched %, readings left to their next reading %', v_applied, v_touched, v_left;
 end $$;
