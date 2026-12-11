@@ -3,9 +3,10 @@
 // public.admin_field_check_report_v1 (Curator and above). The window defaults to the setting field_check.report_window_hours; fields come from the ledger.
 import React,{useEffect,useState}from'react'
 import{supabase}from'./lib/supabase'
+import{fmtDateTime,fmtNumber}from'./lib/format'
 const COLS=[['checked','Checked'],['new','New'],['changed','Changed'],['same','Same'],['absent','Absent on page'],['held','Held'],['no_page','No page']]
 const WINDOWS=[['','Default window'],['6','6 hours'],['24','24 hours'],['168','7 days']]
-const when=t=>t?new Date(t).toLocaleString('en-AU',{timeZone:'Australia/Melbourne',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'-'
+const when=t=>fmtDateTime(t)
 export default function FieldCheckReport({onError}){
   const[hours,setHours]=useState(''),[field,setField]=useState(''),[d,setD]=useState(null),[busy,setBusy]=useState(false)
   useEffect(()=>{let live=true;setBusy(true)
@@ -20,10 +21,10 @@ export default function FieldCheckReport({onError}){
       {WINDOWS.map(([k,l])=><button key={k||'default'} type="button" className={`pg-view${hours===k?' is-on':''}`} aria-pressed={hours===k} data-field-check-window={k||'default'} onClick={()=>setHours(k)}>{l}</button>)}
       <select aria-label="Field" value={field} data-field-check-field onChange={e=>setField(e.target.value)}><option value="">All fields</option>{(d?.fields||[]).map(f=><option key={f} value={f}>{f.replaceAll('_',' ')}</option>)}</select>
     </div>
-    {d&&<p className="sd-desc" data-field-check-since>Since {when(d.since)}: {Number(t.checked||0).toLocaleString('en-AU')} course fields checked at {Number(t.universities||0)} universities{Number(d.writer_errors||0)>0?` · ${d.writer_errors} ledger write errors (see pipeline.field_check_ledger_errors)`:''}.</p>}
+    {d&&<p className="sd-desc" data-field-check-since>Since {when(d.since)}: {fmtNumber(Number(t.checked||0))} course fields checked at {Number(t.universities||0)} universities{Number(d.writer_errors||0)>0?` · ${d.writer_errors} ledger write errors (see pipeline.field_check_ledger_errors)`:''}.</p>}
     {busy&&!d?<p className="sd-desc">Loading field checks…</p>:<div className="cf-table-wrap"><table className="cf-table" data-field-check-table>
       <thead><tr><th>University</th><th>Courses</th>{COLS.map(([k,l])=><th key={k}>{l}</th>)}<th>Last checked</th></tr></thead>
-      <tbody>{rows.length?rows.map(r=><tr key={r.provider_id||r.university} data-field-check-row={r.provider_id||''}><td>{r.university}</td><td>{r.courses}</td>{COLS.map(([k])=><td key={k}>{Number(r[k]||0).toLocaleString('en-AU')}</td>)}<td>{when(r.last_checked)}</td></tr>)
+      <tbody>{rows.length?rows.map(r=><tr key={r.provider_id||r.university} data-field-check-row={r.provider_id||''}><td>{r.university}</td><td>{r.courses}</td>{COLS.map(([k])=><td key={k}>{fmtNumber(Number(r[k]||0))}</td>)}<td>{when(r.last_checked)}</td></tr>)
         :<tr><td colSpan={COLS.length+3}>No course field was checked in this window.</td></tr>}</tbody>
     </table></div>}
   </div>
