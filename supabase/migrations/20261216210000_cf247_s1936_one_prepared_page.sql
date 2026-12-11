@@ -36,3 +36,21 @@ revoke all on function security.reader_prepared_page_tg_v1() from public, anon, 
 
 create or replace trigger reader_prepared_page before insert or update of output on pipeline.reader_job_results
   for each row when (new.route = 'fields_v1') execute function security.reader_prepared_page_tg_v1();
+
+-- self-test, rolled back inside its own block (nothing is left behind): a fields_v1 row with a prepared page keeps only its hash, and the page becomes
+-- the copy's page_text_v1 text
+do $$
+declare v_job uuid := (select j.id from pipeline.reader_jobs j order by j.created_at desc limit 1); v_ev uuid := gen_random_uuid(); v_ok boolean;
+begin
+  if v_job is null then return; end if;
+  begin
+    insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, recorded_at, evidence_sha256)
+    values (v_ev, 'fields_v1', 's1936-self-test', v_job, 'ok', jsonb_build_object('prepared_page', jsonb_build_object('text', 's1936 self-test page')), now(), repeat('0', 64));
+    select not (r.output ? 'prepared_page') and r.output ? 'prepared_page_sha256'
+           and exists (select 1 from pipeline.reader_job_results t where t.evidence_id = v_ev and t.route = 'page_text_v1' and t.output->>'text' = 's1936 self-test page')
+      into v_ok from pipeline.reader_job_results r where r.evidence_id = v_ev and r.route = 'fields_v1';
+    raise exception using message = 's1936-self-test:' || coalesce(v_ok::text, 'null');
+  exception when raise_exception then
+    if sqlerrm <> 's1936-self-test:true' then raise exception 's1936: self-test failed (%)', sqlerrm; end if;
+  end;
+end $$;
