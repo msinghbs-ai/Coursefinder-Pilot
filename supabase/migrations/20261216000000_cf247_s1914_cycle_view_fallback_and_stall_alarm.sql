@@ -40,7 +40,8 @@ as $function$
     when p_view->>'type' = 'query' then nullif(btrim(ltrim(btrim(coalesce(p_view->>'query', '')), '?')), '') is not null
     when p_view->>'type' = 'intl_url' then nullif(btrim(coalesce(p_view->>'suffix', '')), '') is not null and btrim(p_view->>'suffix') !~ '^#'
     when p_view->>'type' = 'data_path' then nullif(btrim(coalesce(p_view->>'template', '')), '') is not null
-    when p_view->>'type' = 'cookie' then coalesce(p_view->>'name', '') ~ '^[A-Za-z0-9_-]{1,100}$' and coalesce(p_view->>'value', '') ~ '^[^;[:space:]]{1,300}$'  -- fixed: cookie name and value limits
+    when p_view->>'type' = 'cookie' then coalesce(p_view->>'name', '') ~ '^[A-Za-z0-9_-]+$' and coalesce(p_view->>'value', '') ~ '^[^;[:space:]]+$'
+                                         and length(p_view->>'name') <= 100 and length(p_view->>'value') <= 300  -- fixed: cookie name and value limits
     else false end
 $function$;
 revoke all on function security.page_view_buildable_v1(jsonb) from public, anon, authenticated;
