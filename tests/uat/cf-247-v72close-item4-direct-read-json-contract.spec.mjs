@@ -18,5 +18,5 @@ test('both direct reads (with and without a cookie) use it, ask for JSON and tex
   expect(IDX.match(/accept: ACCEPT/g)).toHaveLength(2)
   expect(IDX).toContain('const mark = html ? challengeMarker(html) : null;  // s1647')
   expect(IDX).toContain('const stop = await robotsGate(url);  // s1819')
-  expect(IDX).toContain('const VERSION = "ondemand-crawl-v1.12.0";')
+  expect(IDX).toMatch(/const VERSION = "ondemand-crawl-v1\.(1[2-9]|[2-9][0-9])\.[0-9]+";/)  // s1930: v1.13.0 keeps the v1.12.0 direct read
 })
