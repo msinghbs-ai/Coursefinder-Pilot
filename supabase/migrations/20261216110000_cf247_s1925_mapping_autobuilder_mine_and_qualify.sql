@@ -72,7 +72,7 @@ insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind,
 values ('fees', 'autobuild_label_patterns', 'Autobuilder: words that make a line a fee line',
         'Regular expression fragments (case ignored). The mapping autobuilder mines a fee pattern only from a line that prints one of these beside the target year and an amount.',
         'regex_list', null, 0, 'patterns', 'security.mapping_autobuild_mine_v1', true, 90, 'CF-247 s1925'),
-       ('fees', 'autobuild_exclude_patterns', 'Autobuilder: words that make a line not an international tuition fee',
+       ('fees', 'autobuild_exclude_patterns', 'Autobuilder: words that make a line not an international course fee',
         'Regular expression fragments (case ignored). A fee line that prints one of these (a domestic, government-supported or scholarship amount) is never mined.',
         'regex_list', null, 0, 'patterns', 'security.mapping_autobuild_mine_v1', true, 91, 'CF-247 s1925'),
        ('intakes', 'autobuild_label_patterns', 'Autobuilder: words that make a date a start date',
@@ -209,7 +209,7 @@ begin
              end lead
         from cand c
        where (c.mid ~* v_fee_label or c.pre ~* v_fee_label)
-         and replace(replace(c.amt, ',', ''), ' ', '')::numeric between 1000 and 500000  -- fixed: the reader's own tuition range (ondemand.ts readFeeDetail)
+         and replace(replace(c.amt, ',', ''), ' ', '')::numeric between 1000 and 500000  -- fixed: the reader's own amount range (ondemand.ts readFeeDetail)
          and c.mid !~ '20[0-9]{2}' and c.mid !~ '[$][[:space:]]*[0-9]'
     ), lab2 as (
       select l.*, l.lead || l.mid words from lab l
