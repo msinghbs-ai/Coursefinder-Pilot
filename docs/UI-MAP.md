@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 22 pages · 60 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 242 folds · 46 drawers and dialogs · 6 old addresses.
+**Counts:** 22 pages · 60 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 243 folds · 46 drawers and dialogs · 6 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -422,11 +422,13 @@ Tab key `operations` · Curator and above
 
 Tab key `universities` · Curator and above
 
-- **Screen:** `BuildAdapter` (BuildAdapter.jsx), `AdaptersWorkspace` (AdaptersWorkspace.jsx)
+- **Screen:** `BuildAdapter` (BuildAdapter.jsx), `FieldCheckReport` (FieldCheckReport.jsx), `AdaptersWorkspace` (AdaptersWorkspace.jsx)
 - **Sub-tabs and view bars:**
   - Build adapter views: Universities · Waves — BuildAdapter.jsx
+  - Field checks window: Default window · 6 hours · 24 hours · 7 days — FieldCheckReport.jsx
 - **Folds:**
   - Build adapter: every university and the waves (fold, `uni-build-waves`) — mature-main.jsx
+  - Field checks: what each university's last checks found (fold, `uni-field-checks`) — mature-main.jsx
   - How an adapter goes from built to admitting (card, `adapters.how`) — AdaptersWorkspace.jsx
   - Firecrawl runs (card, `adapters.firecrawl-runs`) — AdaptersWorkspace.jsx
   - Firecrawl targets and credits spent (card, `adapters.firecrawl-targets`) — AdaptersWorkspace.jsx
