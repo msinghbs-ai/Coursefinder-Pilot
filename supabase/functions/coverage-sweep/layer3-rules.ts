@@ -67,7 +67,7 @@ export function checkLayer3Proposal(ans: any, p: Layer3Proposal) {
     else if (pat.length > 300 || !rx(pat.replaceAll("{year}", String(p.year)))) dropped.push("fee: the pattern cannot be read or is too long");
     else if (!["year", "first_year", "total"].includes(period) || !pq) dropped.push("fee: no period stated by the page");
     else {
-      const m: Mapping = { ...p.mapping, patterns: { ...(p.mapping.patterns || {}), fee: pat } as Mapping["patterns"] };
+      const m: Mapping = { ...p.mapping, patterns: { ...(p.mapping.patterns || {}), fee: pat } as unknown as Mapping["patterns"] };
       let n = 0, periodSeen = 0, lost = 0; const quotes: string[] = [];
       for (const s of held) {
         const r = readFeeDetail(s.text, m, p.year);
@@ -92,7 +92,7 @@ export function checkLayer3Proposal(ans: any, p: Layer3Proposal) {
     for (const x of Array.isArray(ans?.intakes) ? ans.intakes.slice(0, 5) : []) {
       const re = String(x?.re || "").trim(), kind = x?.kind === "dated" ? "dated" : x?.kind === "row" ? "row" : null;
       if (!kind || !re.includes("{year}") || re.length > 300 || !rx(re.replaceAll("{year}", String(p.year)))) { dropped.push(`intake: ${kind || "?"} pattern refused`); continue }
-      const m: Mapping = { ...p.mapping, patterns: { ...(p.mapping.patterns || {}), intakes: [{ kind, re }] } as Mapping["patterns"] };
+      const m: Mapping = { ...p.mapping, patterns: { ...(p.mapping.patterns || {}), intakes: [{ kind, re }] } as unknown as Mapping["patterns"] };
       let n = 0;
       for (const s of held) { const r = readIntakesV2(s.text, m, p.year); if (r.status === "read" && r.rows.some((w) => w.year === p.year)) n++ }
       if (n < p.min_hits) { dropped.push(`intake: ${kind} pattern read on ${n} sample pages, fewer than ${p.min_hits}`); continue }
