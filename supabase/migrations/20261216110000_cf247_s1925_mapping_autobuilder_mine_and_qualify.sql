@@ -175,6 +175,14 @@ begin
   truncate s1925_pages;
   insert into s1925_pages select * from security.mapping_autobuild_pages_v1(p_provider, p_marker);
   select count(*) into v_pages from s1925_pages;
+  -- the lines that print the target year, each with the line before it (the miner reads these short windows, never a whole page at once)
+  create temporary table if not exists s1925_windows (course_id uuid, w text) on commit drop;
+  truncate s1925_windows;
+  insert into s1925_windows
+  select x.course_id, coalesce(x.prev || E'\n', '') || x.line
+    from (select p.course_id, l.line, lag(l.line) over (partition by p.course_id order by l.n) prev
+            from s1925_pages p cross join lateral regexp_split_to_table(p.t, E'\n') with ordinality l(line, n)) x
+   where strpos(x.line, v_year::text) > 0;
   if v_pages < v_min then
     return jsonb_build_object('pages', v_pages, 'fees', jsonb_build_object('reason', 'TOO_FEW_PAGES'), 'intakes', jsonb_build_object('reason', 'TOO_FEW_PAGES'));
   end if;
@@ -185,8 +193,8 @@ begin
   else
     with cand as (
       select p.course_id, m[1] pre, m[2] mid, m[3] cur, m[4] amt
-        from s1925_pages p
-       cross join lateral regexp_matches(p.t, '([^\n]{0,80}\n?[^\n]{0,80}?)\m' || v_year || '\M([^\n]{0,80}?)(' || v_aud || ')' || v_amount || '(?![0-9])', 'gi') m
+        from s1925_windows p
+       cross join lateral regexp_matches(p.w, '([^\n]{0,80}\n?[^\n]{0,80}?)\m' || v_year || '\M([^\n]{0,80}?)(' || v_aud || ')' || v_amount || '(?![0-9])', 'gi') m
     ), lab as (
       select c.*,
              -- the label's whole line when the label is before the year; nothing when it is between the year and the amount
@@ -243,8 +251,8 @@ begin
   else
     with cand as (
       select p.course_id, m[1] pre, case when m[2] is not null then 'dmy' else 'mdy' end form
-        from s1925_pages p
-       cross join lateral regexp_matches(p.t,
+        from s1925_windows p
+       cross join lateral regexp_matches(regexp_replace(p.w, '^.*\n', ''),
               '([^\n]{0,60}?)(?:\m([0-9]{1,2})(?:st|nd|rd|th)?[[:space:]]+(?:' || v_months || ')[[:space:]]+' || v_year || '\M'
               || '|\m(?:' || v_months || ')[[:space:]]+([0-9]{1,2})(?:st|nd|rd|th)?,?[[:space:]]+' || v_year || '\M)', 'gi') m
     ), lab as (
