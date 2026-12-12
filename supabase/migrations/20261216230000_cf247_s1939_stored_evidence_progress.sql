@@ -294,6 +294,7 @@ declare
   v_w_unseen numeric := greatest(security.pipeline_num_v1('gap.share_unseen_pct', 50), 1);
   v_w_retry numeric := greatest(security.pipeline_num_v1('gap.share_retry_pct', 20), 1);
   v_w_recheck numeric;
+  v_recheck interval := make_interval(hours => security.pipeline_num_v1('gap.recheck_hours', 24)::integer);  -- read once, not per row
   v_backoff numeric := security.pipeline_num_v1('gap.read_backoff_minutes', 60);
   v_reads_left integer := security.pipeline_num_v1('gap.reads_per_run', 200)::integer;
   v_l4_left integer := security.pipeline_num_v1('gap.layer4_per_run', 40)::integer;
@@ -343,8 +344,7 @@ begin
         from pairs x
         join catalogue.courses co on co.id = x.course_id
         left join pipeline.gap_controller_state st on (st.course_id, st.attribute, st.reporting_year) = (x.course_id, x.attribute, v_year)
-       where st.course_id is null or st.fingerprint = 'retry'
-          or st.checked_at < now() - make_interval(hours => security.pipeline_num_v1('gap.recheck_hours', 24)::integer)
+       where st.course_id is null or st.fingerprint = 'retry' or st.checked_at < now() - v_recheck
     ), ranked as materialized (
       select c.*, row_number() over (partition by c.cls, c.provider_id order by c.w desc, c.cn desc, c.tp, c.course_id, c.attribute) prov_rank
         from cand c
