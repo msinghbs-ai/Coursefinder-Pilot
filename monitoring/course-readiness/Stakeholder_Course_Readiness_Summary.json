@@ -1,0 +1,2582 @@
+{
+ "date": "2026-12-12",
+ "total": 36521,
+ "by_country": {
+  "AU": 25749,
+  "CA": 4228,
+  "NZ": 6544
+ },
+ "Executive_Summary": [
+  [
+   "Course field readiness, 2026-12-12 (AEDT), 36,521 active courses: AU 25,749, CA 4,228, NZ 6,544"
+  ],
+  [
+   "field",
+   "admitted",
+   "admitted_pct",
+   "trying",
+   "trying_pct",
+   "possible_needs_source",
+   "possible_needs_source_pct",
+   "not_possible",
+   "not_possible_pct",
+   "empty_not_started",
+   "empty_not_started_pct"
+  ],
+  [
+   "official_url",
+   24072,
+   65.9,
+   1706,
+   4.7,
+   10240,
+   28,
+   503,
+   1.4,
+   0,
+   0
+  ],
+  [
+   "description",
+   16413,
+   44.9,
+   8544,
+   23.4,
+   8421,
+   23.1,
+   3143,
+   8.6,
+   0,
+   0
+  ],
+  [
+   "study_load",
+   29516,
+   80.8,
+   1329,
+   3.6,
+   899,
+   2.5,
+   4777,
+   13.1,
+   0,
+   0
+  ],
+  [
+   "tuition_fee",
+   27822,
+   76.2,
+   1414,
+   3.9,
+   4603,
+   12.6,
+   2682,
+   7.3,
+   0,
+   0
+  ],
+  [
+   "fee_basis",
+   27822,
+   76.2,
+   1414,
+   3.9,
+   4603,
+   12.6,
+   2682,
+   7.3,
+   0,
+   0
+  ],
+  [
+   "intake_dates",
+   6685,
+   18.3,
+   8957,
+   24.5,
+   10243,
+   28,
+   10636,
+   29.1,
+   0,
+   0
+  ],
+  [
+   "application_deadlines",
+   332,
+   0.9,
+   17409,
+   47.7,
+   10261,
+   28.1,
+   8519,
+   23.3,
+   0,
+   0
+  ],
+  [
+   "duration",
+   30154,
+   82.6,
+   2293,
+   6.3,
+   1155,
+   3.2,
+   2919,
+   8,
+   0,
+   0
+  ],
+  [
+   "campus_locality",
+   22509,
+   61.6,
+   76,
+   0.2,
+   3160,
+   8.7,
+   4,
+   0,
+   10772,
+   29.5
+  ],
+  [
+   "aer_academic",
+   12847,
+   35.2,
+   1631,
+   4.5,
+   8391,
+   23,
+   9765,
+   26.7,
+   3887,
+   10.6
+  ],
+  [
+   "english_requirements",
+   22211,
+   60.8,
+   4978,
+   13.6,
+   7537,
+   20.6,
+   1795,
+   4.9,
+   0,
+   0
+  ],
+  [
+   "scholarships",
+   14287,
+   39.1,
+   784,
+   2.1,
+   17076,
+   46.8,
+   4374,
+   12,
+   0,
+   0
+  ],
+  [
+   "destination_city_stats",
+   22509,
+   61.6,
+   67,
+   0.2,
+   3171,
+   8.7,
+   2,
+   0,
+   10772,
+   29.5
+  ],
+  [
+   "career_outcomes",
+   25749,
+   70.5,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   10772,
+   29.5
+  ]
+ ],
+ "By_Provider_Action_List": [
+  [
+   "rank",
+   "provider_name",
+   "country_code",
+   "active_courses",
+   "cells_possible_needs_source",
+   "cells_trying",
+   "top_fields_needing_a_source",
+   "provider_id"
+  ],
+  [
+   1,
+   "NZIST Work-Based Learning (Competenz, Connexis, Careerforce, ServiceIQ, Primary ITO, EarnLearn)",
+   "NZ",
+   229,
+   2260,
+   9,
+   "scholarships (229); official_url (228); description (228)",
+   "1b8f2f2f-d3d2-455e-a9fd-5a65744352ec"
+  ],
+  [
+   2,
+   "Adelaide University",
+   "AU",
+   499,
+   1813,
+   234,
+   "campus_locality (472); destination_city_stats (472); official_url (212)",
+   "de2201a1-69ee-40ff-b6aa-0e54e535e6c0"
+  ],
+  [
+   3,
+   "UNSW Sydney",
+   "AU",
+   670,
+   1694,
+   864,
+   "campus_locality (591); destination_city_stats (591); intake_dates (78)",
+   "22657140-1cb0-4fa7-91df-90518ea8b35b"
+  ],
+  [
+   4,
+   "Macquarie University",
+   "AU",
+   381,
+   1357,
+   354,
+   "campus_locality (379); destination_city_stats (379); official_url (125)",
+   "188103a5-1aba-4f99-bd3e-0416659086d3"
+  ],
+  [
+   5,
+   "University of British Columbia (UBC)",
+   "CA",
+   575,
+   1312,
+   728,
+   "official_url (214); tuition_fee (214); fee_basis (214)",
+   "175462f3-59ea-4370-9c80-e7a06b100137"
+  ],
+  [
+   6,
+   "Monash University",
+   "AU",
+   584,
+   1269,
+   544,
+   "campus_locality (386); destination_city_stats (386); aer_academic (106)",
+   "543b87b8-f0dd-4bc7-80d6-76252cfaabec"
+  ],
+  [
+   7,
+   "Carleton University",
+   "CA",
+   131,
+   1179,
+   0,
+   "official_url (131); description (131); study_load (131)",
+   "881a0ebc-9e8c-4e7e-8172-6c1e6f149e67"
+  ],
+  [
+   8,
+   "Western University",
+   "CA",
+   122,
+   1098,
+   0,
+   "official_url (122); description (122); study_load (122)",
+   "ebd96fd9-b4b8-474c-8729-6fb01c3c0b57"
+  ],
+  [
+   9,
+   "The University of Newcastle (UoN), The University of Newcastle Language Centre, Sydney",
+   "AU",
+   457,
+   1094,
+   246,
+   "application_deadlines (249); official_url (247); intake_dates (247)",
+   "1822b40a-8b13-44dc-8c37-106ae31bb447"
+  ],
+  [
+   10,
+   "Queen’s University",
+   "CA",
+   117,
+   1053,
+   0,
+   "official_url (117); description (117); study_load (117)",
+   "40abe289-b458-47dd-a035-96d339bd1248"
+  ],
+  [
+   11,
+   "University of Waikato",
+   "NZ",
+   279,
+   1044,
+   199,
+   "official_url (165); tuition_fee (165); fee_basis (165)",
+   "00e5f26c-446e-453c-a3fb-bc5239a4feec"
+  ],
+  [
+   12,
+   "University of Calgary",
+   "CA",
+   179,
+   945,
+   190,
+   "official_url (142); tuition_fee (142); fee_basis (142)",
+   "ad7bb2f7-ed12-4181-b5c4-d071db14bfda"
+  ],
+  [
+   13,
+   "University of Auckland",
+   "NZ",
+   458,
+   902,
+   586,
+   "official_url (113); intake_dates (113); application_deadlines (113)",
+   "e096aba7-e1eb-4903-9a63-2bfb71e9a8b8"
+  ],
+  [
+   14,
+   "Lincoln University",
+   "NZ",
+   202,
+   869,
+   172,
+   "application_deadlines (105); official_url (104); tuition_fee (104)",
+   "248374d1-0629-41cd-a6f4-0804c422a4ff"
+  ],
+  [
+   15,
+   "The University of Queensland",
+   "AU",
+   387,
+   848,
+   376,
+   "campus_locality (371); destination_city_stats (371); official_url (20)",
+   "e55396d2-869a-46ef-9d17-841c7eab1313"
+  ],
+  [
+   16,
+   "Ara Institute of Canterbury",
+   "NZ",
+   179,
+   835,
+   183,
+   "scholarships (179); official_url (88); intake_dates (88)",
+   "87576ec2-c4b0-4a00-ab94-64422c77d545"
+  ],
+  [
+   17,
+   "Massey University",
+   "NZ",
+   265,
+   774,
+   326,
+   "official_url (99); tuition_fee (99); fee_basis (99)",
+   "229dc07d-c573-44a3-b5dc-cc423cc2c300"
+  ],
+  [
+   18,
+   "The University of Sydney",
+   "AU",
+   649,
+   768,
+   741,
+   "official_url (173); intake_dates (173); application_deadlines (173)",
+   "68022bdf-43e8-44b3-ac14-e9eed9f71e83"
+  ],
+  [
+   19,
+   "Te Wānanga o Aotearoa",
+   "NZ",
+   86,
+   744,
+   50,
+   "scholarships (86); official_url (82); tuition_fee (82)",
+   "ea0f4e14-e790-4c62-886f-3ec5bc040b4a"
+  ],
+  [
+   20,
+   "University of Alberta",
+   "CA",
+   379,
+   743,
+   818,
+   "tuition_fee (144); fee_basis (144); intake_dates (144)",
+   "db436563-4650-4820-bd76-0695afcc953d"
+  ],
+  [
+   21,
+   "Eastern Institute of Technology",
+   "NZ",
+   190,
+   702,
+   371,
+   "official_url (91); tuition_fee (91); fee_basis (91)",
+   "ea5a3fa6-31f4-4553-9cfd-6bff49c36a6b"
+  ],
+  [
+   22,
+   "Victoria University of Wellington",
+   "NZ",
+   273,
+   681,
+   404,
+   "official_url (99); tuition_fee (99); fee_basis (99)",
+   "34616965-b2b7-42a7-8da7-50ffbf120958"
+  ],
+  [
+   23,
+   "Manukau Institute of Technology and Unitec - MIT",
+   "NZ",
+   144,
+   668,
+   120,
+   "scholarships (144); official_url (68); tuition_fee (68)",
+   "becd7287-5ede-4a62-800e-b2cd15d62c33"
+  ],
+  [
+   24,
+   "New Zealand Institute of Skills and Technology (NZIST)",
+   "NZ",
+   72,
+   663,
+   53,
+   "scholarships (72); official_url (66); description (66)",
+   "27349414-019b-4c0b-a38d-db92aaaf5e68"
+  ],
+  [
+   25,
+   "NorthTec",
+   "NZ",
+   123,
+   645,
+   153,
+   "scholarships (123); application_deadlines (67); official_url (66)",
+   "d72e0120-a3a2-4909-8ddf-bcad1ec60150"
+  ],
+  [
+   26,
+   "Toi Ohomai Institute of Technology",
+   "NZ",
+   157,
+   644,
+   116,
+   "scholarships (157); official_url (63); intake_dates (63)",
+   "38f8ea71-2269-407c-aab6-68a5f09fc01a"
+  ],
+  [
+   27,
+   "Swinburne University of Technology",
+   "AU",
+   410,
+   639,
+   208,
+   "official_url (169); intake_dates (169); application_deadlines (169)",
+   "349da14b-66b1-4c57-9dfd-6f9c36412432"
+  ],
+  [
+   28,
+   "Skills Group Training Limited",
+   "NZ",
+   63,
+   630,
+   0,
+   "official_url (63); description (63); tuition_fee (63)",
+   "014118a6-54ea-4f36-ba05-a363b73b7979"
+  ],
+  [
+   29,
+   "Nelson Marlborough Institute of Technology (NMIT)",
+   "NZ",
+   149,
+   628,
+   300,
+   "official_url (79); tuition_fee (79); fee_basis (79)",
+   "dbf22c45-062e-4c5d-92a9-aaabd8c452f7"
+  ],
+  [
+   30,
+   "New Zealand Management Academies Limited",
+   "NZ",
+   78,
+   617,
+   82,
+   "scholarships (78); tuition_fee (67); fee_basis (67)",
+   "5e1a25b3-94d3-4e9a-8cc1-98dacd3bfd62"
+  ],
+  [
+   31,
+   "Universal College of Learning (UCOL)",
+   "NZ",
+   115,
+   598,
+   195,
+   "scholarships (115); official_url (62); tuition_fee (62)",
+   "adeb0bbb-5b07-4130-aaeb-ad404bf40ff7"
+  ],
+  [
+   32,
+   "Otago Polytechnic",
+   "NZ",
+   183,
+   594,
+   216,
+   "official_url (77); tuition_fee (77); fee_basis (77)",
+   "cd27693c-6c80-42f4-8b76-1ed2d94e0b45"
+  ],
+  [
+   33,
+   "Griffith University",
+   "AU",
+   298,
+   589,
+   231,
+   "campus_locality (220); destination_city_stats (220); official_url (31)",
+   "36086f5e-9fe0-4878-aa40-1897a7d8cb24"
+  ],
+  [
+   34,
+   "Federation University Australia",
+   "AU",
+   195,
+   584,
+   273,
+   "campus_locality (184); destination_city_stats (184); official_url (44)",
+   "9cc8ef21-52ec-4c18-849a-598ba1072459"
+  ],
+  [
+   35,
+   "Whitireia and WelTec",
+   "NZ",
+   115,
+   573,
+   119,
+   "scholarships (115); tuition_fee (59); fee_basis (59)",
+   "40f9891f-c8da-45cc-aced-154e63d41cff"
+  ],
+  [
+   36,
+   "University of Wollongong",
+   "AU",
+   256,
+   510,
+   361,
+   "campus_locality (255); destination_city_stats (255)",
+   "62e61a02-9fcb-4c5e-bb11-1c43bed6eee6"
+  ],
+  [
+   37,
+   "Western Institute of Technology at Taranaki (WITT)",
+   "NZ",
+   89,
+   501,
+   36,
+   "scholarships (89); official_url (47); tuition_fee (47)",
+   "fd76fddc-fc8e-496d-bf89-c466d8efeb17"
+  ],
+  [
+   38,
+   "Waikato Institute of Technology",
+   "NZ",
+   145,
+   494,
+   343,
+   "tuition_fee (68); fee_basis (68); intake_dates (68)",
+   "742eef0a-1341-46ef-a4ab-4d105c47be9b"
+  ],
+  [
+   39,
+   "University of Technology Sydney (UTS)",
+   "AU",
+   530,
+   490,
+   298,
+   "official_url (110); intake_dates (110); application_deadlines (110)",
+   "9d22a19e-c3f7-4012-b738-17bc0b481e7f"
+  ],
+  [
+   40,
+   "University of Canterbury",
+   "NZ",
+   291,
+   457,
+   343,
+   "official_url (60); aer_academic (60); english_requirements (60)",
+   "db910e88-67d1-4d2b-a65c-cea290aa0692"
+  ],
+  [
+   41,
+   "Victoria University",
+   "AU",
+   279,
+   449,
+   468,
+   "official_url (97); intake_dates (97); application_deadlines (97)",
+   "bac82321-ded7-4e10-a71d-b18f3ae4d1c7"
+  ],
+  [
+   42,
+   "Southern Institute of Technology",
+   "NZ",
+   209,
+   439,
+   346,
+   "tuition_fee (57); fee_basis (57); intake_dates (57)",
+   "e2dd4b2b-1379-46c5-abe1-e8f24e685913"
+  ],
+  [
+   43,
+   "University of Manitoba",
+   "CA",
+   88,
+   411,
+   176,
+   "tuition_fee (62); fee_basis (62); intake_dates (62)",
+   "cffa9cab-0a3b-458b-8383-483ce622c9c3"
+  ],
+  [
+   44,
+   "University of Otago",
+   "NZ",
+   252,
+   395,
+   319,
+   "official_url (56); tuition_fee (56); fee_basis (56)",
+   "ab12c7f8-e368-453d-9dfe-4ab8bd744829"
+  ],
+  [
+   45,
+   "RMIT University (RMIT)",
+   "AU",
+   507,
+   376,
+   385,
+   "official_url (89); application_deadlines (89); intake_dates (85)",
+   "8e1adb6c-e069-43db-9584-bd054255e702"
+  ],
+  [
+   46,
+   "Auckland University of Technology",
+   "NZ",
+   257,
+   368,
+   285,
+   "application_deadlines (54); official_url (53); tuition_fee (53)",
+   "39301fa8-bff2-4389-bbcd-32d8415fae04"
+  ],
+  [
+   47,
+   "Simon Fraser University (SFU)",
+   "CA",
+   208,
+   353,
+   305,
+   "official_url (53); tuition_fee (53); fee_basis (53)",
+   "d47b6006-396a-4785-b2ae-15186c3e7709"
+  ],
+  [
+   48,
+   "Queensland University of Technology",
+   "AU",
+   294,
+   334,
+   137,
+   "intake_dates (75); aer_academic (75); official_url (74)",
+   "2c4f515c-c146-4e90-ba8a-294130aa1f40"
+  ],
+  [
+   49,
+   "Yoobee Colleges Limited",
+   "NZ",
+   52,
+   332,
+   66,
+   "scholarships (52); official_url (35); tuition_fee (35)",
+   "e503631d-05b4-44dd-b438-77c9dfc0c1e5"
+  ],
+  [
+   50,
+   "Collarts",
+   "AU",
+   139,
+   327,
+   221,
+   "scholarships (139); official_url (35); description (35)",
+   "53eaf404-8f22-46ff-a208-b0e82da4284e"
+  ],
+  [
+   51,
+   "Te Rūnanga-o-Tūranganui-a-Kiwa",
+   "NZ",
+   32,
+   302,
+   0,
+   "official_url (32); description (32); tuition_fee (32)",
+   "2a97c91d-9340-49fa-a437-6c76ea01edd9"
+  ],
+  [
+   52,
+   "Skills Update Limited",
+   "NZ",
+   33,
+   299,
+   0,
+   "official_url (33); tuition_fee (33); fee_basis (33)",
+   "3f48840c-8038-42a0-805e-8f7974301b23"
+  ],
+  [
+   53,
+   "Skills Active Te Mahi Ako Limited",
+   "NZ",
+   41,
+   283,
+   23,
+   "scholarships (41); official_url (30); description (30)",
+   "0ede4eef-4117-4362-8a64-131efcb31c38"
+  ],
+  [
+   54,
+   "Le Cordon Bleu Australia Pty Limited",
+   "AU",
+   69,
+   282,
+   54,
+   "official_url (47); description (47); intake_dates (47)",
+   "2968fe36-b879-4b53-8318-664ed56d291a"
+  ],
+  [
+   55,
+   "Tai Poutini Polytechnic",
+   "NZ",
+   42,
+   280,
+   50,
+   "scholarships (42); official_url (29); description (29)",
+   "faa04942-5af1-418c-8214-c5aa2523c39d"
+  ],
+  [
+   56,
+   "Conestoga College",
+   "CA",
+   270,
+   277,
+   1068,
+   "scholarships (270); official_url (1); description (1)",
+   "7b35d38d-08da-4aec-9110-c60e29dc0b45"
+  ],
+  [
+   57,
+   "University of New England",
+   "AU",
+   130,
+   275,
+   148,
+   "campus_locality (128); destination_city_stats (128); official_url (4)",
+   "fa0e0d13-838a-42ff-b6a3-9cea84bd80b2"
+  ],
+  [
+   58,
+   "The Open Polytechnic of New Zealand",
+   "NZ",
+   93,
+   271,
+   82,
+   "scholarships (93); tuition_fee (23); fee_basis (23)",
+   "f6b3e3a9-cc45-4770-8fb6-0d068f50732f"
+  ],
+  [
+   59,
+   "University of Northern British Columbia",
+   "CA",
+   76,
+   269,
+   83,
+   "scholarships (76); official_url (29); tuition_fee (29)",
+   "0d47cf4f-7389-4d92-b7a7-8a2eba6ea1e6"
+  ],
+  [
+   60,
+   "University of Tasmania (UTas)",
+   "AU",
+   221,
+   238,
+   318,
+   "official_url (48); intake_dates (48); application_deadlines (48)",
+   "719403bc-6957-4d21-af69-2b3b102df578"
+  ],
+  [
+   61,
+   "Melbourne College of Hair and Beauty; Melbourne College of Training & Assessment",
+   "AU",
+   32,
+   224,
+   0,
+   "official_url (32); description (32); intake_dates (32)",
+   "566d1775-00c8-49da-8029-8d8a1291fe48"
+  ],
+  [
+   62,
+   "MITO Limited",
+   "NZ",
+   31,
+   207,
+   19,
+   "scholarships (31); official_url (22); description (22)",
+   "49852ffc-1db7-47ec-83aa-f8ff5ba1408b"
+  ],
+  [
+   63,
+   "Ama Training Group Limited",
+   "NZ",
+   20,
+   205,
+   15,
+   "official_url (20); description (20); study_load (20)",
+   "72a15f12-f3ee-40d7-8edf-af648ee10e14"
+  ],
+  [
+   64,
+   "Future Skills Academy Limited",
+   "NZ",
+   36,
+   204,
+   39,
+   "scholarships (36); official_url (21); description (21)",
+   "a1a229cc-1915-475c-9d0a-727eeb45a20b"
+  ],
+  [
+   65,
+   "Signet Institute of Australia",
+   "AU",
+   29,
+   203,
+   0,
+   "official_url (29); description (29); intake_dates (29)",
+   "fe18f1f7-a15a-4328-a5db-fd67af56ca6c"
+  ],
+  [
+   66,
+   "The University of Melbourne (UniMelb)",
+   "AU",
+   442,
+   199,
+   467,
+   "application_deadlines (34); aer_academic (34); english_requirements (34)",
+   "de6d32b0-f91b-4dd0-a3da-a542f1aba5f2"
+  ],
+  [
+   67,
+   "Humber College",
+   "CA",
+   40,
+   196,
+   63,
+   "scholarships (40); official_url (26); tuition_fee (26)",
+   "570ddbbd-f07e-4060-b52d-c5322dcdaa00"
+  ],
+  [
+   68,
+   "Sheridan College",
+   "CA",
+   105,
+   194,
+   154,
+   "official_url (28); tuition_fee (28); fee_basis (28)",
+   "cc24d184-d9e1-4d8a-b6e5-812b3578d7ac"
+  ],
+  [
+   69,
+   "Flinders University",
+   "AU",
+   483,
+   193,
+   528,
+   "official_url (41); intake_dates (41); application_deadlines (41)",
+   "0a42da16-8df1-4439-a929-4dfdd04b6d83"
+  ],
+  [
+   70,
+   "Thompson Rivers University",
+   "CA",
+   76,
+   192,
+   142,
+   "official_url (26); intake_dates (26); application_deadlines (26)",
+   "7b493f26-269e-4d7e-94ae-ede842d96335"
+  ],
+  [
+   71,
+   "Connexis Inc.",
+   "NZ",
+   20,
+   191,
+   7,
+   "scholarships (20); official_url (19); description (19)",
+   "0b99ef17-5251-4f65-b2ed-7b6909711df3"
+  ],
+  [
+   72,
+   "New Zealand School of Education Limited",
+   "NZ",
+   44,
+   188,
+   94,
+   "scholarships (44); tuition_fee (18); fee_basis (18)",
+   "fe2e938f-4e46-427f-ac1b-73a650b1a14d"
+  ],
+  [
+   73,
+   "People Potential Limited",
+   "NZ",
+   32,
+   187,
+   32,
+   "scholarships (32); official_url (19); description (19)",
+   "4f260fab-9cfa-4b92-855c-e72a757f359a"
+  ],
+  [
+   74,
+   "Academy of Interactive Technology",
+   "AU",
+   41,
+   186,
+   8,
+   "official_url (31); description (31); intake_dates (31)",
+   "8e7e04ea-33dc-4c8d-8cb6-2325448d7b57"
+  ],
+  [
+   75,
+   "Manukau Institute of Technology and Unitec - Unitec",
+   "NZ",
+   81,
+   184,
+   72,
+   "official_url (28); intake_dates (28); application_deadlines (28)",
+   "66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3"
+  ],
+  [
+   76,
+   "Te Whare Wānanga o Awanuiārangi",
+   "NZ",
+   52,
+   180,
+   27,
+   "scholarships (52); official_url (16); tuition_fee (16)",
+   "5c067273-5f41-4da0-a16c-b2eac17f4306"
+  ],
+  [
+   77,
+   "AAPoly, AMI Education",
+   "AU",
+   36,
+   180,
+   37,
+   "scholarships (36); official_url (24); description (24)",
+   "f0c0f1dc-e628-4bb7-9943-727f32b26d50"
+  ],
+  [
+   78,
+   "Holmes Institute",
+   "AU",
+   25,
+   177,
+   0,
+   "official_url (25); description (25); intake_dates (25)",
+   "131ef262-b6e4-40a3-b8bf-7e4d6098eba8"
+  ],
+  [
+   79,
+   "Southern Cross Education Institute, North Melbourne Grammar College",
+   "AU",
+   25,
+   175,
+   0,
+   "official_url (25); description (25); intake_dates (25)",
+   "5d21e4d4-73b4-4ad6-b100-199264540e72"
+  ],
+  [
+   80,
+   "Murdoch University",
+   "AU",
+   267,
+   173,
+   241,
+   "official_url (31); intake_dates (31); application_deadlines (31)",
+   "fbe38fea-5f2c-4946-9097-1de27ea0940f"
+  ],
+  [
+   81,
+   "ILSC - Australia; ILSC - Brisbane; ILSC - Sydney; ILSC Perth; ILSC Adelaide; ILSC Melbourne; Greystone College",
+   "AU",
+   24,
+   168,
+   0,
+   "official_url (24); description (24); intake_dates (24)",
+   "5d0e3147-4dcb-4152-8f21-6a2a5ce51bc6"
+  ],
+  [
+   82,
+   "Supreme Business College Pty Ltd",
+   "AU",
+   28,
+   166,
+   25,
+   "scholarships (28); official_url (23); description (23)",
+   "71362bf9-2a99-4eb1-a76f-b5382dab9130"
+  ],
+  [
+   83,
+   "The Centre of Excellence",
+   "AU",
+   24,
+   161,
+   0,
+   "official_url (24); intake_dates (24); application_deadlines (24)",
+   "f7281274-2d50-49d2-98db-a68d3467a86b"
+  ],
+  [
+   84,
+   "Australian College of Technology",
+   "AU",
+   25,
+   157,
+   12,
+   "scholarships (25); official_url (22); description (22)",
+   "e6396c9e-c655-47b5-b2a1-820f48910206"
+  ],
+  [
+   85,
+   "Te Wānanga o Raukawa",
+   "NZ",
+   63,
+   154,
+   77,
+   "scholarships (63); study_load (11); official_url (10)",
+   "f145b8e9-36dd-4f96-b1f5-bb453ced3a45"
+  ],
+  [
+   86,
+   "Canberra Institute of Technology",
+   "AU",
+   38,
+   152,
+   13,
+   "scholarships (38); official_url (19); description (19)",
+   "d02a8a1b-f4be-4d98-a857-242e66a0f354"
+  ],
+  [
+   87,
+   "Deakin University (Deakin)",
+   "AU",
+   252,
+   148,
+   114,
+   "official_url (30); intake_dates (30); application_deadlines (30)",
+   "c5c5d225-3d4c-4e41-8275-78eddd261073"
+  ],
+  [
+   88,
+   "The King’s University",
+   "CA",
+   28,
+   148,
+   37,
+   "scholarships (28); official_url (20); description (20)",
+   "370a325f-6c1e-4624-8a4d-57b111f4501a"
+  ],
+  [
+   89,
+   "Novus Education",
+   "AU",
+   21,
+   148,
+   0,
+   "official_url (21); description (21); intake_dates (21)",
+   "5229b225-675a-4f2f-8178-51b025d9db34"
+  ],
+  [
+   90,
+   "British Columbia Institute of Technology",
+   "CA",
+   30,
+   146,
+   68,
+   "official_url (21); tuition_fee (21); fee_basis (21)",
+   "60b274ad-14cf-4343-9e1a-9779fd5466b1"
+  ],
+  [
+   91,
+   "Brisbane College of Australia ; Brisbane College of English",
+   "AU",
+   26,
+   146,
+   36,
+   "scholarships (26); official_url (20); description (20)",
+   "8cc6fece-de98-424d-8033-0fdd92cdee00"
+  ],
+  [
+   92,
+   "New Zealand Institute of Education 2007 Limited",
+   "NZ",
+   17,
+   145,
+   17,
+   "scholarships (17); official_url (16); tuition_fee (16)",
+   "dce6f5a7-c912-4a07-b9c6-7cf230a0e13b"
+  ],
+  [
+   93,
+   "Greenwich English College, Greenwich Management College",
+   "AU",
+   42,
+   144,
+   81,
+   "scholarships (42); official_url (17); description (17)",
+   "21e1cb6d-9c85-431f-b354-43b7370e5f40"
+  ],
+  [
+   94,
+   "Holmes Institute",
+   "AU",
+   20,
+   142,
+   0,
+   "official_url (20); description (20); intake_dates (20)",
+   "d3f9ed02-2cca-4370-8070-7e52f381d1ba"
+  ],
+  [
+   95,
+   "TAFE Queensland",
+   "AU",
+   97,
+   140,
+   134,
+   "scholarships (97); description (8); intake_dates (8)",
+   "bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5"
+  ],
+  [
+   96,
+   "Cornerstone Education Limited",
+   "NZ",
+   14,
+   140,
+   0,
+   "official_url (14); description (14); tuition_fee (14)",
+   "9da966f4-4e14-4626-99f5-64de5bd57baf"
+  ],
+  [
+   97,
+   "University of Canberra",
+   "AU",
+   182,
+   136,
+   224,
+   "official_url (27); intake_dates (27); application_deadlines (27)",
+   "0e1532b8-de30-4761-87fe-460684608633"
+  ],
+  [
+   98,
+   "Burman University",
+   "CA",
+   27,
+   135,
+   81,
+   "official_url (27); description (27); study_load (27)",
+   "9e46baf2-694b-4d79-889e-b956d144c930"
+  ],
+  [
+   99,
+   "Holmes Institute",
+   "AU",
+   19,
+   133,
+   0,
+   "official_url (19); description (19); intake_dates (19)",
+   "ef420a23-6e62-47d3-9ab0-fdc35ebe97a0"
+  ],
+  [
+   100,
+   "Alphacrucis College",
+   "AU",
+   87,
+   132,
+   46,
+   "scholarships (87); official_url (8); description (8)",
+   "cb666a5e-3874-45b9-9e77-588cd9f750ab"
+  ]
+ ],
+ "Dev_Display_Rules": [
+  [
+   "state",
+   "meaning",
+   "api_v3_empty_reason_code",
+   "frontend_display_rule"
+  ],
+  [
+   "ADMITTED (the value)",
+   "Read from the official source and admitted (Layer 1, a page read or a Layer 4 decision)",
+   "(none; the field has a value)",
+   "Show the value"
+  ],
+  [
+   "TRYING",
+   "A page is found and a read, re-read, Layer 3 or Layer 4 step is queued or running",
+   "pending_extraction",
+   "Hide the field, or show \"Being checked\"; never show a guess"
+  ],
+  [
+   "POSSIBLE_NEEDS_SOURCE",
+   "No course or provider page found yet, the site only, a blocked site or no reader for the field",
+   "source_unavailable",
+   "Hide the field; show \"Check with the provider\" with the provider's website link"
+  ],
+  [
+   "NOT_POSSIBLE",
+   "Read against the official source and not published there (for example a month-only intake, or not stated on the page)",
+   "not_published_by_provider (online_only_no_campus for campus fields)",
+   "Show \"Not published by the provider\" (or \"Online only\" for campus fields); do not ask again"
+  ],
+  [
+   "EMPTY_NOT_STARTED",
+   "The country's scope is not switched on yet (Canada entry requirements; destination data where the country has no approved edition)",
+   "not_listed_on_register",
+   "Hide the field and its section for that country; no message"
+  ]
+ ],
+ "sheet_tabs": {
+  "Executive_Summary": [
+   [
+    "Course field readiness, 2026-12-12 (AEDT), 36,521 active courses: AU 25,749, CA 4,228, NZ 6,544"
+   ],
+   [
+    "Active courses",
+    36521,
+    "Source: workflow course-field-readiness, branch course-readiness-snapshot, export of 2026-12-12 (AEDT)"
+   ],
+   [],
+   [
+    "Field",
+    "Admitted",
+    "Admitted %",
+    "Trying",
+    "Trying %",
+    "Possible, needs a source",
+    "Possible, needs a source %",
+    "Not possible",
+    "Not possible %",
+    "Empty, not started",
+    "Empty, not started %",
+    "Row check (equals B2)"
+   ],
+   [
+    "official_url",
+    24072,
+    "=IF($B$2=0,0,B5/$B$2)",
+    1706,
+    "=IF($B$2=0,0,D5/$B$2)",
+    10240,
+    "=IF($B$2=0,0,F5/$B$2)",
+    503,
+    "=IF($B$2=0,0,H5/$B$2)",
+    0,
+    "=IF($B$2=0,0,J5/$B$2)",
+    "=B5+D5+F5+H5+J5"
+   ],
+   [
+    "description",
+    16413,
+    "=IF($B$2=0,0,B6/$B$2)",
+    8544,
+    "=IF($B$2=0,0,D6/$B$2)",
+    8421,
+    "=IF($B$2=0,0,F6/$B$2)",
+    3143,
+    "=IF($B$2=0,0,H6/$B$2)",
+    0,
+    "=IF($B$2=0,0,J6/$B$2)",
+    "=B6+D6+F6+H6+J6"
+   ],
+   [
+    "study_load",
+    29516,
+    "=IF($B$2=0,0,B7/$B$2)",
+    1329,
+    "=IF($B$2=0,0,D7/$B$2)",
+    899,
+    "=IF($B$2=0,0,F7/$B$2)",
+    4777,
+    "=IF($B$2=0,0,H7/$B$2)",
+    0,
+    "=IF($B$2=0,0,J7/$B$2)",
+    "=B7+D7+F7+H7+J7"
+   ],
+   [
+    "tuition_fee",
+    27822,
+    "=IF($B$2=0,0,B8/$B$2)",
+    1414,
+    "=IF($B$2=0,0,D8/$B$2)",
+    4603,
+    "=IF($B$2=0,0,F8/$B$2)",
+    2682,
+    "=IF($B$2=0,0,H8/$B$2)",
+    0,
+    "=IF($B$2=0,0,J8/$B$2)",
+    "=B8+D8+F8+H8+J8"
+   ],
+   [
+    "fee_basis",
+    27822,
+    "=IF($B$2=0,0,B9/$B$2)",
+    1414,
+    "=IF($B$2=0,0,D9/$B$2)",
+    4603,
+    "=IF($B$2=0,0,F9/$B$2)",
+    2682,
+    "=IF($B$2=0,0,H9/$B$2)",
+    0,
+    "=IF($B$2=0,0,J9/$B$2)",
+    "=B9+D9+F9+H9+J9"
+   ],
+   [
+    "intake_dates",
+    6685,
+    "=IF($B$2=0,0,B10/$B$2)",
+    8957,
+    "=IF($B$2=0,0,D10/$B$2)",
+    10243,
+    "=IF($B$2=0,0,F10/$B$2)",
+    10636,
+    "=IF($B$2=0,0,H10/$B$2)",
+    0,
+    "=IF($B$2=0,0,J10/$B$2)",
+    "=B10+D10+F10+H10+J10"
+   ],
+   [
+    "application_deadlines",
+    332,
+    "=IF($B$2=0,0,B11/$B$2)",
+    17409,
+    "=IF($B$2=0,0,D11/$B$2)",
+    10261,
+    "=IF($B$2=0,0,F11/$B$2)",
+    8519,
+    "=IF($B$2=0,0,H11/$B$2)",
+    0,
+    "=IF($B$2=0,0,J11/$B$2)",
+    "=B11+D11+F11+H11+J11"
+   ],
+   [
+    "duration",
+    30154,
+    "=IF($B$2=0,0,B12/$B$2)",
+    2293,
+    "=IF($B$2=0,0,D12/$B$2)",
+    1155,
+    "=IF($B$2=0,0,F12/$B$2)",
+    2919,
+    "=IF($B$2=0,0,H12/$B$2)",
+    0,
+    "=IF($B$2=0,0,J12/$B$2)",
+    "=B12+D12+F12+H12+J12"
+   ],
+   [
+    "campus_locality",
+    22509,
+    "=IF($B$2=0,0,B13/$B$2)",
+    76,
+    "=IF($B$2=0,0,D13/$B$2)",
+    3160,
+    "=IF($B$2=0,0,F13/$B$2)",
+    4,
+    "=IF($B$2=0,0,H13/$B$2)",
+    10772,
+    "=IF($B$2=0,0,J13/$B$2)",
+    "=B13+D13+F13+H13+J13"
+   ],
+   [
+    "aer_academic",
+    12847,
+    "=IF($B$2=0,0,B14/$B$2)",
+    1631,
+    "=IF($B$2=0,0,D14/$B$2)",
+    8391,
+    "=IF($B$2=0,0,F14/$B$2)",
+    9765,
+    "=IF($B$2=0,0,H14/$B$2)",
+    3887,
+    "=IF($B$2=0,0,J14/$B$2)",
+    "=B14+D14+F14+H14+J14"
+   ],
+   [
+    "english_requirements",
+    22211,
+    "=IF($B$2=0,0,B15/$B$2)",
+    4978,
+    "=IF($B$2=0,0,D15/$B$2)",
+    7537,
+    "=IF($B$2=0,0,F15/$B$2)",
+    1795,
+    "=IF($B$2=0,0,H15/$B$2)",
+    0,
+    "=IF($B$2=0,0,J15/$B$2)",
+    "=B15+D15+F15+H15+J15"
+   ],
+   [
+    "scholarships",
+    14287,
+    "=IF($B$2=0,0,B16/$B$2)",
+    784,
+    "=IF($B$2=0,0,D16/$B$2)",
+    17076,
+    "=IF($B$2=0,0,F16/$B$2)",
+    4374,
+    "=IF($B$2=0,0,H16/$B$2)",
+    0,
+    "=IF($B$2=0,0,J16/$B$2)",
+    "=B16+D16+F16+H16+J16"
+   ],
+   [
+    "destination_city_stats",
+    22509,
+    "=IF($B$2=0,0,B17/$B$2)",
+    67,
+    "=IF($B$2=0,0,D17/$B$2)",
+    3171,
+    "=IF($B$2=0,0,F17/$B$2)",
+    2,
+    "=IF($B$2=0,0,H17/$B$2)",
+    10772,
+    "=IF($B$2=0,0,J17/$B$2)",
+    "=B17+D17+F17+H17+J17"
+   ],
+   [
+    "career_outcomes",
+    25749,
+    "=IF($B$2=0,0,B18/$B$2)",
+    0,
+    "=IF($B$2=0,0,D18/$B$2)",
+    0,
+    "=IF($B$2=0,0,F18/$B$2)",
+    0,
+    "=IF($B$2=0,0,H18/$B$2)",
+    10772,
+    "=IF($B$2=0,0,J18/$B$2)",
+    "=B18+D18+F18+H18+J18"
+   ]
+  ],
+  "By_Provider_Action_List": [
+   [
+    "rank",
+    "provider_name",
+    "country_code",
+    "active_courses",
+    "cells_possible_needs_source",
+    "cells_trying",
+    "top_fields_needing_a_source",
+    "provider_id"
+   ],
+   [
+    1,
+    "NZIST Work-Based Learning (Competenz, Connexis, Careerforce, ServiceIQ, Primary ITO, EarnLearn)",
+    "NZ",
+    229,
+    2260,
+    9,
+    "scholarships (229); official_url (228); description (228)",
+    "1b8f2f2f-d3d2-455e-a9fd-5a65744352ec"
+   ],
+   [
+    2,
+    "Adelaide University",
+    "AU",
+    499,
+    1813,
+    234,
+    "campus_locality (472); destination_city_stats (472); official_url (212)",
+    "de2201a1-69ee-40ff-b6aa-0e54e535e6c0"
+   ],
+   [
+    3,
+    "UNSW Sydney",
+    "AU",
+    670,
+    1694,
+    864,
+    "campus_locality (591); destination_city_stats (591); intake_dates (78)",
+    "22657140-1cb0-4fa7-91df-90518ea8b35b"
+   ],
+   [
+    4,
+    "Macquarie University",
+    "AU",
+    381,
+    1357,
+    354,
+    "campus_locality (379); destination_city_stats (379); official_url (125)",
+    "188103a5-1aba-4f99-bd3e-0416659086d3"
+   ],
+   [
+    5,
+    "University of British Columbia (UBC)",
+    "CA",
+    575,
+    1312,
+    728,
+    "official_url (214); tuition_fee (214); fee_basis (214)",
+    "175462f3-59ea-4370-9c80-e7a06b100137"
+   ],
+   [
+    6,
+    "Monash University",
+    "AU",
+    584,
+    1269,
+    544,
+    "campus_locality (386); destination_city_stats (386); aer_academic (106)",
+    "543b87b8-f0dd-4bc7-80d6-76252cfaabec"
+   ],
+   [
+    7,
+    "Carleton University",
+    "CA",
+    131,
+    1179,
+    0,
+    "official_url (131); description (131); study_load (131)",
+    "881a0ebc-9e8c-4e7e-8172-6c1e6f149e67"
+   ],
+   [
+    8,
+    "Western University",
+    "CA",
+    122,
+    1098,
+    0,
+    "official_url (122); description (122); study_load (122)",
+    "ebd96fd9-b4b8-474c-8729-6fb01c3c0b57"
+   ],
+   [
+    9,
+    "The University of Newcastle (UoN), The University of Newcastle Language Centre, Sydney",
+    "AU",
+    457,
+    1094,
+    246,
+    "application_deadlines (249); official_url (247); intake_dates (247)",
+    "1822b40a-8b13-44dc-8c37-106ae31bb447"
+   ],
+   [
+    10,
+    "Queen’s University",
+    "CA",
+    117,
+    1053,
+    0,
+    "official_url (117); description (117); study_load (117)",
+    "40abe289-b458-47dd-a035-96d339bd1248"
+   ],
+   [
+    11,
+    "University of Waikato",
+    "NZ",
+    279,
+    1044,
+    199,
+    "official_url (165); tuition_fee (165); fee_basis (165)",
+    "00e5f26c-446e-453c-a3fb-bc5239a4feec"
+   ],
+   [
+    12,
+    "University of Calgary",
+    "CA",
+    179,
+    945,
+    190,
+    "official_url (142); tuition_fee (142); fee_basis (142)",
+    "ad7bb2f7-ed12-4181-b5c4-d071db14bfda"
+   ],
+   [
+    13,
+    "University of Auckland",
+    "NZ",
+    458,
+    902,
+    586,
+    "official_url (113); intake_dates (113); application_deadlines (113)",
+    "e096aba7-e1eb-4903-9a63-2bfb71e9a8b8"
+   ],
+   [
+    14,
+    "Lincoln University",
+    "NZ",
+    202,
+    869,
+    172,
+    "application_deadlines (105); official_url (104); tuition_fee (104)",
+    "248374d1-0629-41cd-a6f4-0804c422a4ff"
+   ],
+   [
+    15,
+    "The University of Queensland",
+    "AU",
+    387,
+    848,
+    376,
+    "campus_locality (371); destination_city_stats (371); official_url (20)",
+    "e55396d2-869a-46ef-9d17-841c7eab1313"
+   ],
+   [
+    16,
+    "Ara Institute of Canterbury",
+    "NZ",
+    179,
+    835,
+    183,
+    "scholarships (179); official_url (88); intake_dates (88)",
+    "87576ec2-c4b0-4a00-ab94-64422c77d545"
+   ],
+   [
+    17,
+    "Massey University",
+    "NZ",
+    265,
+    774,
+    326,
+    "official_url (99); tuition_fee (99); fee_basis (99)",
+    "229dc07d-c573-44a3-b5dc-cc423cc2c300"
+   ],
+   [
+    18,
+    "The University of Sydney",
+    "AU",
+    649,
+    768,
+    741,
+    "official_url (173); intake_dates (173); application_deadlines (173)",
+    "68022bdf-43e8-44b3-ac14-e9eed9f71e83"
+   ],
+   [
+    19,
+    "Te Wānanga o Aotearoa",
+    "NZ",
+    86,
+    744,
+    50,
+    "scholarships (86); official_url (82); tuition_fee (82)",
+    "ea0f4e14-e790-4c62-886f-3ec5bc040b4a"
+   ],
+   [
+    20,
+    "University of Alberta",
+    "CA",
+    379,
+    743,
+    818,
+    "tuition_fee (144); fee_basis (144); intake_dates (144)",
+    "db436563-4650-4820-bd76-0695afcc953d"
+   ],
+   [
+    21,
+    "Eastern Institute of Technology",
+    "NZ",
+    190,
+    702,
+    371,
+    "official_url (91); tuition_fee (91); fee_basis (91)",
+    "ea5a3fa6-31f4-4553-9cfd-6bff49c36a6b"
+   ],
+   [
+    22,
+    "Victoria University of Wellington",
+    "NZ",
+    273,
+    681,
+    404,
+    "official_url (99); tuition_fee (99); fee_basis (99)",
+    "34616965-b2b7-42a7-8da7-50ffbf120958"
+   ],
+   [
+    23,
+    "Manukau Institute of Technology and Unitec - MIT",
+    "NZ",
+    144,
+    668,
+    120,
+    "scholarships (144); official_url (68); tuition_fee (68)",
+    "becd7287-5ede-4a62-800e-b2cd15d62c33"
+   ],
+   [
+    24,
+    "New Zealand Institute of Skills and Technology (NZIST)",
+    "NZ",
+    72,
+    663,
+    53,
+    "scholarships (72); official_url (66); description (66)",
+    "27349414-019b-4c0b-a38d-db92aaaf5e68"
+   ],
+   [
+    25,
+    "NorthTec",
+    "NZ",
+    123,
+    645,
+    153,
+    "scholarships (123); application_deadlines (67); official_url (66)",
+    "d72e0120-a3a2-4909-8ddf-bcad1ec60150"
+   ],
+   [
+    26,
+    "Toi Ohomai Institute of Technology",
+    "NZ",
+    157,
+    644,
+    116,
+    "scholarships (157); official_url (63); intake_dates (63)",
+    "38f8ea71-2269-407c-aab6-68a5f09fc01a"
+   ],
+   [
+    27,
+    "Swinburne University of Technology",
+    "AU",
+    410,
+    639,
+    208,
+    "official_url (169); intake_dates (169); application_deadlines (169)",
+    "349da14b-66b1-4c57-9dfd-6f9c36412432"
+   ],
+   [
+    28,
+    "Skills Group Training Limited",
+    "NZ",
+    63,
+    630,
+    0,
+    "official_url (63); description (63); tuition_fee (63)",
+    "014118a6-54ea-4f36-ba05-a363b73b7979"
+   ],
+   [
+    29,
+    "Nelson Marlborough Institute of Technology (NMIT)",
+    "NZ",
+    149,
+    628,
+    300,
+    "official_url (79); tuition_fee (79); fee_basis (79)",
+    "dbf22c45-062e-4c5d-92a9-aaabd8c452f7"
+   ],
+   [
+    30,
+    "New Zealand Management Academies Limited",
+    "NZ",
+    78,
+    617,
+    82,
+    "scholarships (78); tuition_fee (67); fee_basis (67)",
+    "5e1a25b3-94d3-4e9a-8cc1-98dacd3bfd62"
+   ],
+   [
+    31,
+    "Universal College of Learning (UCOL)",
+    "NZ",
+    115,
+    598,
+    195,
+    "scholarships (115); official_url (62); tuition_fee (62)",
+    "adeb0bbb-5b07-4130-aaeb-ad404bf40ff7"
+   ],
+   [
+    32,
+    "Otago Polytechnic",
+    "NZ",
+    183,
+    594,
+    216,
+    "official_url (77); tuition_fee (77); fee_basis (77)",
+    "cd27693c-6c80-42f4-8b76-1ed2d94e0b45"
+   ],
+   [
+    33,
+    "Griffith University",
+    "AU",
+    298,
+    589,
+    231,
+    "campus_locality (220); destination_city_stats (220); official_url (31)",
+    "36086f5e-9fe0-4878-aa40-1897a7d8cb24"
+   ],
+   [
+    34,
+    "Federation University Australia",
+    "AU",
+    195,
+    584,
+    273,
+    "campus_locality (184); destination_city_stats (184); official_url (44)",
+    "9cc8ef21-52ec-4c18-849a-598ba1072459"
+   ],
+   [
+    35,
+    "Whitireia and WelTec",
+    "NZ",
+    115,
+    573,
+    119,
+    "scholarships (115); tuition_fee (59); fee_basis (59)",
+    "40f9891f-c8da-45cc-aced-154e63d41cff"
+   ],
+   [
+    36,
+    "University of Wollongong",
+    "AU",
+    256,
+    510,
+    361,
+    "campus_locality (255); destination_city_stats (255)",
+    "62e61a02-9fcb-4c5e-bb11-1c43bed6eee6"
+   ],
+   [
+    37,
+    "Western Institute of Technology at Taranaki (WITT)",
+    "NZ",
+    89,
+    501,
+    36,
+    "scholarships (89); official_url (47); tuition_fee (47)",
+    "fd76fddc-fc8e-496d-bf89-c466d8efeb17"
+   ],
+   [
+    38,
+    "Waikato Institute of Technology",
+    "NZ",
+    145,
+    494,
+    343,
+    "tuition_fee (68); fee_basis (68); intake_dates (68)",
+    "742eef0a-1341-46ef-a4ab-4d105c47be9b"
+   ],
+   [
+    39,
+    "University of Technology Sydney (UTS)",
+    "AU",
+    530,
+    490,
+    298,
+    "official_url (110); intake_dates (110); application_deadlines (110)",
+    "9d22a19e-c3f7-4012-b738-17bc0b481e7f"
+   ],
+   [
+    40,
+    "University of Canterbury",
+    "NZ",
+    291,
+    457,
+    343,
+    "official_url (60); aer_academic (60); english_requirements (60)",
+    "db910e88-67d1-4d2b-a65c-cea290aa0692"
+   ],
+   [
+    41,
+    "Victoria University",
+    "AU",
+    279,
+    449,
+    468,
+    "official_url (97); intake_dates (97); application_deadlines (97)",
+    "bac82321-ded7-4e10-a71d-b18f3ae4d1c7"
+   ],
+   [
+    42,
+    "Southern Institute of Technology",
+    "NZ",
+    209,
+    439,
+    346,
+    "tuition_fee (57); fee_basis (57); intake_dates (57)",
+    "e2dd4b2b-1379-46c5-abe1-e8f24e685913"
+   ],
+   [
+    43,
+    "University of Manitoba",
+    "CA",
+    88,
+    411,
+    176,
+    "tuition_fee (62); fee_basis (62); intake_dates (62)",
+    "cffa9cab-0a3b-458b-8383-483ce622c9c3"
+   ],
+   [
+    44,
+    "University of Otago",
+    "NZ",
+    252,
+    395,
+    319,
+    "official_url (56); tuition_fee (56); fee_basis (56)",
+    "ab12c7f8-e368-453d-9dfe-4ab8bd744829"
+   ],
+   [
+    45,
+    "RMIT University (RMIT)",
+    "AU",
+    507,
+    376,
+    385,
+    "official_url (89); application_deadlines (89); intake_dates (85)",
+    "8e1adb6c-e069-43db-9584-bd054255e702"
+   ],
+   [
+    46,
+    "Auckland University of Technology",
+    "NZ",
+    257,
+    368,
+    285,
+    "application_deadlines (54); official_url (53); tuition_fee (53)",
+    "39301fa8-bff2-4389-bbcd-32d8415fae04"
+   ],
+   [
+    47,
+    "Simon Fraser University (SFU)",
+    "CA",
+    208,
+    353,
+    305,
+    "official_url (53); tuition_fee (53); fee_basis (53)",
+    "d47b6006-396a-4785-b2ae-15186c3e7709"
+   ],
+   [
+    48,
+    "Queensland University of Technology",
+    "AU",
+    294,
+    334,
+    137,
+    "intake_dates (75); aer_academic (75); official_url (74)",
+    "2c4f515c-c146-4e90-ba8a-294130aa1f40"
+   ],
+   [
+    49,
+    "Yoobee Colleges Limited",
+    "NZ",
+    52,
+    332,
+    66,
+    "scholarships (52); official_url (35); tuition_fee (35)",
+    "e503631d-05b4-44dd-b438-77c9dfc0c1e5"
+   ],
+   [
+    50,
+    "Collarts",
+    "AU",
+    139,
+    327,
+    221,
+    "scholarships (139); official_url (35); description (35)",
+    "53eaf404-8f22-46ff-a208-b0e82da4284e"
+   ],
+   [
+    51,
+    "Te Rūnanga-o-Tūranganui-a-Kiwa",
+    "NZ",
+    32,
+    302,
+    0,
+    "official_url (32); description (32); tuition_fee (32)",
+    "2a97c91d-9340-49fa-a437-6c76ea01edd9"
+   ],
+   [
+    52,
+    "Skills Update Limited",
+    "NZ",
+    33,
+    299,
+    0,
+    "official_url (33); tuition_fee (33); fee_basis (33)",
+    "3f48840c-8038-42a0-805e-8f7974301b23"
+   ],
+   [
+    53,
+    "Skills Active Te Mahi Ako Limited",
+    "NZ",
+    41,
+    283,
+    23,
+    "scholarships (41); official_url (30); description (30)",
+    "0ede4eef-4117-4362-8a64-131efcb31c38"
+   ],
+   [
+    54,
+    "Le Cordon Bleu Australia Pty Limited",
+    "AU",
+    69,
+    282,
+    54,
+    "official_url (47); description (47); intake_dates (47)",
+    "2968fe36-b879-4b53-8318-664ed56d291a"
+   ],
+   [
+    55,
+    "Tai Poutini Polytechnic",
+    "NZ",
+    42,
+    280,
+    50,
+    "scholarships (42); official_url (29); description (29)",
+    "faa04942-5af1-418c-8214-c5aa2523c39d"
+   ],
+   [
+    56,
+    "Conestoga College",
+    "CA",
+    270,
+    277,
+    1068,
+    "scholarships (270); official_url (1); description (1)",
+    "7b35d38d-08da-4aec-9110-c60e29dc0b45"
+   ],
+   [
+    57,
+    "University of New England",
+    "AU",
+    130,
+    275,
+    148,
+    "campus_locality (128); destination_city_stats (128); official_url (4)",
+    "fa0e0d13-838a-42ff-b6a3-9cea84bd80b2"
+   ],
+   [
+    58,
+    "The Open Polytechnic of New Zealand",
+    "NZ",
+    93,
+    271,
+    82,
+    "scholarships (93); tuition_fee (23); fee_basis (23)",
+    "f6b3e3a9-cc45-4770-8fb6-0d068f50732f"
+   ],
+   [
+    59,
+    "University of Northern British Columbia",
+    "CA",
+    76,
+    269,
+    83,
+    "scholarships (76); official_url (29); tuition_fee (29)",
+    "0d47cf4f-7389-4d92-b7a7-8a2eba6ea1e6"
+   ],
+   [
+    60,
+    "University of Tasmania (UTas)",
+    "AU",
+    221,
+    238,
+    318,
+    "official_url (48); intake_dates (48); application_deadlines (48)",
+    "719403bc-6957-4d21-af69-2b3b102df578"
+   ],
+   [
+    61,
+    "Melbourne College of Hair and Beauty; Melbourne College of Training & Assessment",
+    "AU",
+    32,
+    224,
+    0,
+    "official_url (32); description (32); intake_dates (32)",
+    "566d1775-00c8-49da-8029-8d8a1291fe48"
+   ],
+   [
+    62,
+    "MITO Limited",
+    "NZ",
+    31,
+    207,
+    19,
+    "scholarships (31); official_url (22); description (22)",
+    "49852ffc-1db7-47ec-83aa-f8ff5ba1408b"
+   ],
+   [
+    63,
+    "Ama Training Group Limited",
+    "NZ",
+    20,
+    205,
+    15,
+    "official_url (20); description (20); study_load (20)",
+    "72a15f12-f3ee-40d7-8edf-af648ee10e14"
+   ],
+   [
+    64,
+    "Future Skills Academy Limited",
+    "NZ",
+    36,
+    204,
+    39,
+    "scholarships (36); official_url (21); description (21)",
+    "a1a229cc-1915-475c-9d0a-727eeb45a20b"
+   ],
+   [
+    65,
+    "Signet Institute of Australia",
+    "AU",
+    29,
+    203,
+    0,
+    "official_url (29); description (29); intake_dates (29)",
+    "fe18f1f7-a15a-4328-a5db-fd67af56ca6c"
+   ],
+   [
+    66,
+    "The University of Melbourne (UniMelb)",
+    "AU",
+    442,
+    199,
+    467,
+    "application_deadlines (34); aer_academic (34); english_requirements (34)",
+    "de6d32b0-f91b-4dd0-a3da-a542f1aba5f2"
+   ],
+   [
+    67,
+    "Humber College",
+    "CA",
+    40,
+    196,
+    63,
+    "scholarships (40); official_url (26); tuition_fee (26)",
+    "570ddbbd-f07e-4060-b52d-c5322dcdaa00"
+   ],
+   [
+    68,
+    "Sheridan College",
+    "CA",
+    105,
+    194,
+    154,
+    "official_url (28); tuition_fee (28); fee_basis (28)",
+    "cc24d184-d9e1-4d8a-b6e5-812b3578d7ac"
+   ],
+   [
+    69,
+    "Flinders University",
+    "AU",
+    483,
+    193,
+    528,
+    "official_url (41); intake_dates (41); application_deadlines (41)",
+    "0a42da16-8df1-4439-a929-4dfdd04b6d83"
+   ],
+   [
+    70,
+    "Thompson Rivers University",
+    "CA",
+    76,
+    192,
+    142,
+    "official_url (26); intake_dates (26); application_deadlines (26)",
+    "7b493f26-269e-4d7e-94ae-ede842d96335"
+   ],
+   [
+    71,
+    "Connexis Inc.",
+    "NZ",
+    20,
+    191,
+    7,
+    "scholarships (20); official_url (19); description (19)",
+    "0b99ef17-5251-4f65-b2ed-7b6909711df3"
+   ],
+   [
+    72,
+    "New Zealand School of Education Limited",
+    "NZ",
+    44,
+    188,
+    94,
+    "scholarships (44); tuition_fee (18); fee_basis (18)",
+    "fe2e938f-4e46-427f-ac1b-73a650b1a14d"
+   ],
+   [
+    73,
+    "People Potential Limited",
+    "NZ",
+    32,
+    187,
+    32,
+    "scholarships (32); official_url (19); description (19)",
+    "4f260fab-9cfa-4b92-855c-e72a757f359a"
+   ],
+   [
+    74,
+    "Academy of Interactive Technology",
+    "AU",
+    41,
+    186,
+    8,
+    "official_url (31); description (31); intake_dates (31)",
+    "8e7e04ea-33dc-4c8d-8cb6-2325448d7b57"
+   ],
+   [
+    75,
+    "Manukau Institute of Technology and Unitec - Unitec",
+    "NZ",
+    81,
+    184,
+    72,
+    "official_url (28); intake_dates (28); application_deadlines (28)",
+    "66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3"
+   ],
+   [
+    76,
+    "Te Whare Wānanga o Awanuiārangi",
+    "NZ",
+    52,
+    180,
+    27,
+    "scholarships (52); official_url (16); tuition_fee (16)",
+    "5c067273-5f41-4da0-a16c-b2eac17f4306"
+   ],
+   [
+    77,
+    "AAPoly, AMI Education",
+    "AU",
+    36,
+    180,
+    37,
+    "scholarships (36); official_url (24); description (24)",
+    "f0c0f1dc-e628-4bb7-9943-727f32b26d50"
+   ],
+   [
+    78,
+    "Holmes Institute",
+    "AU",
+    25,
+    177,
+    0,
+    "official_url (25); description (25); intake_dates (25)",
+    "131ef262-b6e4-40a3-b8bf-7e4d6098eba8"
+   ],
+   [
+    79,
+    "Southern Cross Education Institute, North Melbourne Grammar College",
+    "AU",
+    25,
+    175,
+    0,
+    "official_url (25); description (25); intake_dates (25)",
+    "5d21e4d4-73b4-4ad6-b100-199264540e72"
+   ],
+   [
+    80,
+    "Murdoch University",
+    "AU",
+    267,
+    173,
+    241,
+    "official_url (31); intake_dates (31); application_deadlines (31)",
+    "fbe38fea-5f2c-4946-9097-1de27ea0940f"
+   ],
+   [
+    81,
+    "ILSC - Australia; ILSC - Brisbane; ILSC - Sydney; ILSC Perth; ILSC Adelaide; ILSC Melbourne; Greystone College",
+    "AU",
+    24,
+    168,
+    0,
+    "official_url (24); description (24); intake_dates (24)",
+    "5d0e3147-4dcb-4152-8f21-6a2a5ce51bc6"
+   ],
+   [
+    82,
+    "Supreme Business College Pty Ltd",
+    "AU",
+    28,
+    166,
+    25,
+    "scholarships (28); official_url (23); description (23)",
+    "71362bf9-2a99-4eb1-a76f-b5382dab9130"
+   ],
+   [
+    83,
+    "The Centre of Excellence",
+    "AU",
+    24,
+    161,
+    0,
+    "official_url (24); intake_dates (24); application_deadlines (24)",
+    "f7281274-2d50-49d2-98db-a68d3467a86b"
+   ],
+   [
+    84,
+    "Australian College of Technology",
+    "AU",
+    25,
+    157,
+    12,
+    "scholarships (25); official_url (22); description (22)",
+    "e6396c9e-c655-47b5-b2a1-820f48910206"
+   ],
+   [
+    85,
+    "Te Wānanga o Raukawa",
+    "NZ",
+    63,
+    154,
+    77,
+    "scholarships (63); study_load (11); official_url (10)",
+    "f145b8e9-36dd-4f96-b1f5-bb453ced3a45"
+   ],
+   [
+    86,
+    "Canberra Institute of Technology",
+    "AU",
+    38,
+    152,
+    13,
+    "scholarships (38); official_url (19); description (19)",
+    "d02a8a1b-f4be-4d98-a857-242e66a0f354"
+   ],
+   [
+    87,
+    "Deakin University (Deakin)",
+    "AU",
+    252,
+    148,
+    114,
+    "official_url (30); intake_dates (30); application_deadlines (30)",
+    "c5c5d225-3d4c-4e41-8275-78eddd261073"
+   ],
+   [
+    88,
+    "The King’s University",
+    "CA",
+    28,
+    148,
+    37,
+    "scholarships (28); official_url (20); description (20)",
+    "370a325f-6c1e-4624-8a4d-57b111f4501a"
+   ],
+   [
+    89,
+    "Novus Education",
+    "AU",
+    21,
+    148,
+    0,
+    "official_url (21); description (21); intake_dates (21)",
+    "5229b225-675a-4f2f-8178-51b025d9db34"
+   ],
+   [
+    90,
+    "British Columbia Institute of Technology",
+    "CA",
+    30,
+    146,
+    68,
+    "official_url (21); tuition_fee (21); fee_basis (21)",
+    "60b274ad-14cf-4343-9e1a-9779fd5466b1"
+   ],
+   [
+    91,
+    "Brisbane College of Australia ; Brisbane College of English",
+    "AU",
+    26,
+    146,
+    36,
+    "scholarships (26); official_url (20); description (20)",
+    "8cc6fece-de98-424d-8033-0fdd92cdee00"
+   ],
+   [
+    92,
+    "New Zealand Institute of Education 2007 Limited",
+    "NZ",
+    17,
+    145,
+    17,
+    "scholarships (17); official_url (16); tuition_fee (16)",
+    "dce6f5a7-c912-4a07-b9c6-7cf230a0e13b"
+   ],
+   [
+    93,
+    "Greenwich English College, Greenwich Management College",
+    "AU",
+    42,
+    144,
+    81,
+    "scholarships (42); official_url (17); description (17)",
+    "21e1cb6d-9c85-431f-b354-43b7370e5f40"
+   ],
+   [
+    94,
+    "Holmes Institute",
+    "AU",
+    20,
+    142,
+    0,
+    "official_url (20); description (20); intake_dates (20)",
+    "d3f9ed02-2cca-4370-8070-7e52f381d1ba"
+   ],
+   [
+    95,
+    "TAFE Queensland",
+    "AU",
+    97,
+    140,
+    134,
+    "scholarships (97); description (8); intake_dates (8)",
+    "bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5"
+   ],
+   [
+    96,
+    "Cornerstone Education Limited",
+    "NZ",
+    14,
+    140,
+    0,
+    "official_url (14); description (14); tuition_fee (14)",
+    "9da966f4-4e14-4626-99f5-64de5bd57baf"
+   ],
+   [
+    97,
+    "University of Canberra",
+    "AU",
+    182,
+    136,
+    224,
+    "official_url (27); intake_dates (27); application_deadlines (27)",
+    "0e1532b8-de30-4761-87fe-460684608633"
+   ],
+   [
+    98,
+    "Burman University",
+    "CA",
+    27,
+    135,
+    81,
+    "official_url (27); description (27); study_load (27)",
+    "9e46baf2-694b-4d79-889e-b956d144c930"
+   ],
+   [
+    99,
+    "Holmes Institute",
+    "AU",
+    19,
+    133,
+    0,
+    "official_url (19); description (19); intake_dates (19)",
+    "ef420a23-6e62-47d3-9ab0-fdc35ebe97a0"
+   ],
+   [
+    100,
+    "Alphacrucis College",
+    "AU",
+    87,
+    132,
+    46,
+    "scholarships (87); official_url (8); description (8)",
+    "cb666a5e-3874-45b9-9e77-588cd9f750ab"
+   ]
+  ],
+  "Dev_Display_Rules": [
+   [
+    "state",
+    "meaning",
+    "api_v3_empty_reason_code",
+    "frontend_display_rule"
+   ],
+   [
+    "ADMITTED (the value)",
+    "Read from the official source and admitted (Layer 1, a page read or a Layer 4 decision)",
+    "(none; the field has a value)",
+    "Show the value"
+   ],
+   [
+    "TRYING",
+    "A page is found and a read, re-read, Layer 3 or Layer 4 step is queued or running",
+    "pending_extraction",
+    "Hide the field, or show \"Being checked\"; never show a guess"
+   ],
+   [
+    "POSSIBLE_NEEDS_SOURCE",
+    "No course or provider page found yet, the site only, a blocked site or no reader for the field",
+    "source_unavailable",
+    "Hide the field; show \"Check with the provider\" with the provider's website link"
+   ],
+   [
+    "NOT_POSSIBLE",
+    "Read against the official source and not published there (for example a month-only intake, or not stated on the page)",
+    "not_published_by_provider (online_only_no_campus for campus fields)",
+    "Show \"Not published by the provider\" (or \"Online only\" for campus fields); do not ask again"
+   ],
+   [
+    "EMPTY_NOT_STARTED",
+    "The country's scope is not switched on yet (Canada entry requirements; destination data where the country has no approved edition)",
+    "not_listed_on_register",
+    "Hide the field and its section for that country; no message"
+   ]
+  ]
+ },
+ "country_files": [
+  {
+   "name": "Course_Field_Readiness_AU_Part1_2026-12-12.csv",
+   "country": "AU",
+   "rows": 6168,
+   "bytes": 2849693
+  },
+  {
+   "name": "Course_Field_Readiness_AU_Part2_2026-12-12.csv",
+   "country": "AU",
+   "rows": 6277,
+   "bytes": 2849562
+  },
+  {
+   "name": "Course_Field_Readiness_AU_Part3_2026-12-12.csv",
+   "country": "AU",
+   "rows": 6261,
+   "bytes": 2849643
+  },
+  {
+   "name": "Course_Field_Readiness_AU_Part4_2026-12-12.csv",
+   "country": "AU",
+   "rows": 6092,
+   "bytes": 2849973
+  },
+  {
+   "name": "Course_Field_Readiness_AU_Part5_2026-12-12.csv",
+   "country": "AU",
+   "rows": 951,
+   "bytes": 435521
+  },
+  {
+   "name": "Course_Field_Readiness_CA_2026-12-12.csv",
+   "country": "CA",
+   "rows": 4228,
+   "bytes": 1835921
+  },
+  {
+   "name": "Course_Field_Readiness_NZ_Part1_2026-12-12.csv",
+   "country": "NZ",
+   "rows": 6267,
+   "bytes": 2849986
+  },
+  {
+   "name": "Course_Field_Readiness_NZ_Part2_2026-12-12.csv",
+   "country": "NZ",
+   "rows": 277,
+   "bytes": 126413
+  }
+ ]
+}

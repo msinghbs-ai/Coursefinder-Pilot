@@ -1,0 +1,198 @@
+country_code,institution,course_id,course_title,field,closed_because,first_seen,closed_on,provider_id
+AU,University of Wollongong,00b6c446-e5bb-4490-ba4b-7ba387baa376,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,The University of Melbourne (UniMelb),00ffcfe8-a5c9-488c-818b-69aa695ff90b,Master of Commerce (Actuarial Science),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),03757608-3ecd-4fec-8822-ce10a3ebcf83,Graduate Diploma in Economics,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),06a5a8b3-5906-4a23-abf2-6ca74653f7ce,Graduate Diploma in Health and Medical Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Torrens University Australia; Torrens University Language Centre; Chifley Business School at Torrens University Australi,0a5e232e-1e12-4c35-a51b-6b3c9c99ac1e,Diploma of Photography and Photo Imaging,intake_dates,Admitted,2026-11-30,2026-12-12,fec52f92-a8a3-4de8-a862-06f355e4e2f7
+AU,The University of Melbourne (UniMelb),0b80eaec-a070-4a09-9aa6-2a544446132a,Master of Energy and Resources Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),0c03ff3f-57e0-4d55-a6d8-48dab30d6bb4,Master of Finance (Enhanced),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),0d312d58-eeef-4138-b4a8-306db76a25f5,Master of International Tax,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,0ece6747-2cc3-4fb1-877e-c350a61da1a1,Master of Accounting and Finance,intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),0f5ae54a-b86e-4cfa-9ad9-4ba4c5e77b6a,Master of Management (Human Resources),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,0f5e4cb6-ef56-48d4-a3a4-e61962e7a553,Bachelor of Laws and Legal Practice (Graduate Entry),intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Flinders University,0f7a8049-4f5e-4230-9bc0-970b61356caa,Master of Inclusive and Specialised Education,intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),10e40b06-9b85-4305-8782-5f8149b8cae4,Master of Actuarial Science (Enhanced),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,1954980d-21bd-4f97-8d72-98cfae77eb0b,"Doctor of Philosophy (Media, Culture and Creative Arts)",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),20b15c6e-85e2-43d5-a762-94caae58b1a8,Master of Management (Accounting),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Sydney,230af510-4d44-4839-b538-4b853a499518,Graduate Diploma in Science in Medicine,intake_dates,Admitted,2026-11-30,2026-12-12,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,The University of Melbourne (UniMelb),24b2908d-99c9-4f06-bb18-0d703b6f53d5,Executive Master of Arts,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,RMIT University (RMIT),24e33546-8bab-4d6a-a6e6-b4c0203f00e5,Foundation Standard Program,intake_dates,Admitted,2026-11-30,2026-12-12,8e1adb6c-e069-43db-9584-bd054255e702
+AU,Flinders University,2a5ebbdb-e453-4bdc-a248-6efb2e0c9167,Graduate Certificate in Disability Policy and Leadership,intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),2a892865-b90c-4831-b048-cefc22b0012d,Master of Law and Development,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),2b0877b7-efca-446c-93cd-c0dd028f2071,Master of Management,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Envirotech Education,31fb5a03-ad1d-4e14-9399-b6d5bae62f61,Certificate III in Aquaculture,campus_locality,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,31fb5a03-ad1d-4e14-9399-b6d5bae62f61,Certificate III in Aquaculture,destination_city_stats,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Curtin University,3273da12-34f0-4428-8a31-c38ce4895805,Doctor or Philosophy - Law,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),38631953-4095-41bc-9b45-79cc4c739766,Master of Social Policy,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),3a50de6c-22d4-421a-8ec5-a94e5b084fb3,Master of Commercial Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),3bb8c1c3-8911-41fb-bead-31c82ad431a5,Graduate Diploma in Dispute Resolution,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),3d6fccdc-803e-4ada-b07b-8880a079226b,Master of Actuarial Science (Extended),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Aviation Australia,3e5fb030-4719-48ce-8939-18a7d49a2d51,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),campus_locality,Admitted,2026-12-11,2026-12-12,326c965f-39b7-4d53-8ed1-1a0f6e366320
+AU,Aviation Australia,3e5fb030-4719-48ce-8939-18a7d49a2d51,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),destination_city_stats,Admitted,2026-12-11,2026-12-12,326c965f-39b7-4d53-8ed1-1a0f6e366320
+AU,Curtin University,4447e81b-37cb-4665-aaaf-2a4140f09fde,Master of Midwifery,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),44f12b25-1d2a-4638-a0a4-ec1a1c4ed208,Graduate Diploma in Tax,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,484e2e99-8b18-4bea-91b9-15b3f3629e23,Doctor of Philosophy (Mining and Metallurgical Engineering),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of New England,48ce32ae-c20b-4d59-9979-bcbb533a7cdc,Bachelor of Education (Secondary Arts),intake_dates,Admitted,2026-11-30,2026-12-12,fa0e0d13-838a-42ff-b6a3-9cea84bd80b2
+AU,The University of Melbourne (UniMelb),49dade51-0013-4347-8bc4-33838408423c,Master of Publishing and Communications,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),4d14e5ac-f8a7-42c8-8f0c-848857187f21,Master of Applied Econometrics,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,4f9775f1-856f-4cc9-b56a-b6fd71ac6b1a,Master of Engineering Science (Specialisations),intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,The University of Melbourne (UniMelb),4fc8fc78-620b-4e82-8325-08aef65f7054,Graduate Diploma in Journalism (Advanced),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Envirotech Education,51173f35-e1a9-417d-9a1b-18e18a671dcd,Diploma of Hospitality Management,campus_locality,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,51173f35-e1a9-417d-9a1b-18e18a671dcd,Diploma of Hospitality Management,destination_city_stats,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Department of Education,51207065-7003-4ad4-8403-5dd367a2eeaf,Secondary (7-12),campus_locality,Admitted,2026-12-11,2026-12-12,e56c6d27-0167-48b6-a639-7833fec0cf8d
+AU,Department of Education,51207065-7003-4ad4-8403-5dd367a2eeaf,Secondary (7-12),destination_city_stats,Admitted,2026-12-11,2026-12-12,e56c6d27-0167-48b6-a639-7833fec0cf8d
+AU,The University of Sydney,51d28ea8-d3de-4f9a-bb20-8a132712cc6f,Graduate Certificate in Science in Medicine,intake_dates,Admitted,2026-11-30,2026-12-12,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,La Trobe University,541ae695-ffeb-4476-b8ad-80165822d51b,Graduate Certificate in Digital Health,intake_dates,Admitted,2026-11-30,2026-12-12,4f86e09a-557c-4544-a0a3-3eb5dc8468a9
+AU,Envirotech Education,553910eb-c0fb-4fea-af36-3911732dcccc,Certificate III in Commercial Cookery,campus_locality,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,553910eb-c0fb-4fea-af36-3911732dcccc,Certificate III in Commercial Cookery,destination_city_stats,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,"Chopperline Flight Training, Coastline Flight Training, Airways Aviation",554df7f0-2c35-42f1-be3e-0e3bf65ee1aa,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),campus_locality,Admitted,2026-12-10,2026-12-12,7bba4668-db34-4c87-b1a7-c48ae55e4549
+AU,"Chopperline Flight Training, Coastline Flight Training, Airways Aviation",554df7f0-2c35-42f1-be3e-0e3bf65ee1aa,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),destination_city_stats,Admitted,2026-12-10,2026-12-12,7bba4668-db34-4c87-b1a7-c48ae55e4549
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,56b29279-4ddc-4e8b-ad66-bd32c0c5dbf3,Master of Teaching (Early Childhood and Primary),campus_locality,Admitted,2026-12-11,2026-12-12,94089ade-6430-40dc-b91f-bee30d9aec6e
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,56b29279-4ddc-4e8b-ad66-bd32c0c5dbf3,Master of Teaching (Early Childhood and Primary),destination_city_stats,Admitted,2026-12-11,2026-12-12,94089ade-6430-40dc-b91f-bee30d9aec6e
+AU,The University of Melbourne (UniMelb),57f2d5aa-ea67-4c79-9358-22b84bd02dd8,Graduate Diploma in Arts,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,UNSW Sydney,58bd55cf-9400-4b80-a356-c3f5bceffe43,Doctor of Philosophy (Psychiatry),official_url,Admitted,2026-11-30,2026-12-12,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,UNSW Sydney,5b6c2427-70a3-4100-8d95-bd235d6df3a0,Doctor of Philosophy (Chemistry),official_url,Admitted,2026-11-30,2026-12-12,22657140-1cb0-4fa7-91df-90518ea8b35b
+AU,Curtin University,5fa8dd56-5ab3-48bb-ad35-9a03f9f216d7,Doctor of Sustainable Development,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),63d44632-4637-4f18-8915-54eb2f33dcda,Graduate Diploma in International Tax,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),658e7802-3c48-4824-b776-9a4ffa680f12,Master of Urban Horticulture,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Sydney,6729f3f1-9dd2-4164-bfd4-eeb6365f196a,Master of Medicine (Advanced),intake_dates,Admitted,2026-11-30,2026-12-12,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,The University of Melbourne (UniMelb),67d51b29-b42e-4b27-8e20-306f0524bcb5,Graduate Diploma in Science (Advanced),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),6be50dd6-5cc7-46fc-88a4-638e4700b3b0,Master of Management (Marketing),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,University of Wollongong,6d662f53-efda-4003-af3f-3c3b434a3931,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Torrens University Australia; Torrens University Language Centre; Chifley Business School at Torrens University Australi,6ee4f00c-db88-4637-a7fa-c3b52d4287ad,Doctor of Business Administration (Health Services Management),intake_dates,Admitted,2026-12-03,2026-12-12,fec52f92-a8a3-4de8-a862-06f355e4e2f7
+AU,Torrens University Australia; Torrens University Language Centre; Chifley Business School at Torrens University Australi,6ee4f00c-db88-4637-a7fa-c3b52d4287ad,Doctor of Business Administration (Health Services Management),official_url,Admitted,2026-12-03,2026-12-12,fec52f92-a8a3-4de8-a862-06f355e4e2f7
+AU,The University of Melbourne (UniMelb),71109aaf-4463-49bd-91b7-438ac5d241e9,Master of Management (Accounting and Finance),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,71d21c60-043a-40cf-92ce-e6cf6e2c231c,Graduate Certificate in Development Planning,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,71e718ff-30ec-47ae-9d6e-6d6253a1a7a3,Master of Science (Minerals and Energy Economics),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,7483efa3-d7f0-4425-990d-dcd94bdb1168,Doctor of Philosophy (Computing) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),74948525-63f4-4d34-b4a7-658f8ba3bda9,Master of Finance,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),749fcb17-33c0-45b3-9075-18ac0fa19b71,Master of Applied Econometrics (Enhanced),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),74a6cb26-5090-4383-a3ee-067e454c2960,Graduate Diploma in Employment and Labour Relations Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,University of Wollongong,75bdf471-8e5e-42d5-8eba-3f539b42cbd7,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Curtin University,77a6d4df-2065-4b28-9119-cf92e6fdf029,Doctor of Business Administration,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Sydney,77bc5bf5-3d52-4ea2-95c0-9792988b6261,Master of Science in Medicine,intake_dates,Admitted,2026-11-30,2026-12-12,68022bdf-43e8-44b3-ac14-e9eed9f71e83
+AU,Curtin University,7a3de62b-cb87-45f0-b7ba-3f78e1b023d5,Master of Philosophy (Business and Management),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,7c85b4fe-8390-4913-90c9-f220a944e753,Doctor of Philosophy - Medicine,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,7deb1b3d-5cb3-4aea-b48e-bf4ef7b89288,Master of Philosophy (Education),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),7f9ccda1-f11c-4044-901a-06677a15bc2c,Master of Tax,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,7ff00dca-bbd1-41c3-8184-7a98c218176c,Doctor of Philosophy - Agriculture and Food Science,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),81395ea5-ef49-4371-9535-b5ac1f89d6b8,Master of International Business,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,8177114f-b56d-46d8-9556-adc474ace0be,Master of Philosophy (Marketing),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,81f58327-3e3d-40b4-9c72-aff907135017,Doctor of Philosophy (Social Work and Social Policy) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,82591ea1-09ee-4423-a529-b2f393f6ffd8,Master of Philosophy (Electrical and Computer Engineering),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),8277e76d-8adc-4f95-abeb-90a5b4a013c8,Graduate Certificate in Environment,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,835855d2-e77b-4998-9467-2cdab2571c2c,Bachelor of Pharmacy (Honours),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,84643a7a-cb0c-4807-9e31-6614985cd7dd,Doctor of Philosophy (Information Systems) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,85594d01-8e2c-4de4-81de-32bfe72af87f,Bachelor of Health Sciences,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,85fe0e12-3791-4568-8f00-c03c0eeca084,Doctor of Philosophy (Chemistry) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),87c4bb6a-4ca3-462b-be9c-92f8cd5b22a8,Master of Management (Finance),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,89015de1-9b19-48a7-bceb-29e13ac954c3,Doctor of Philosophy (Design) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Torrens University Australia; Torrens University Language Centre; Chifley Business School at Torrens University Australi,89b00390-80b1-4d1f-94c8-f4d3d5b112b5,Doctor of Business Administration,intake_dates,Admitted,2026-12-03,2026-12-12,fec52f92-a8a3-4de8-a862-06f355e4e2f7
+AU,Torrens University Australia; Torrens University Language Centre; Chifley Business School at Torrens University Australi,89b00390-80b1-4d1f-94c8-f4d3d5b112b5,Doctor of Business Administration,official_url,Admitted,2026-12-03,2026-12-12,fec52f92-a8a3-4de8-a862-06f355e4e2f7
+AU,Curtin University,8addc362-7de2-4a89-87a2-b9bae447b362,Doctor of Philosophy (Petroleum Engineering) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Queensland University of Technology,8b944a96-98eb-4d8b-84f3-8ccb0f615d05,Master of Business,intake_dates,Admitted,2026-11-30,2026-12-12,2c4f515c-c146-4e90-ba8a-294130aa1f40
+AU,Adelaide University,8cc55e56-403b-4715-8049-0dc31b44f931,Graduate Diploma in Engineering,intake_dates,Admitted,2026-11-30,2026-12-12,de2201a1-69ee-40ff-b6aa-0e54e535e6c0
+AU,Curtin University,8ce64e5a-3601-41c6-a637-7cfe005689ab,Master of Nursing Practice,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,8d8109a2-dd6c-4004-ba81-7c9deb660e9a,Master of Arts (Applied Linguistics),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,8da41bcb-661c-46c4-8339-c353801032cb,Doctor of Philosophy (Chemical Engineering) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Technology Sydney (UTS),8e02ea7f-cecd-4d01-87b7-4cb767244f9c,Master of Clinical Psychology,intake_dates,Admitted,2026-11-30,2026-12-12,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,University of Technology Sydney (UTS),8e480780-0521-477e-8902-5504650a30f6,Master of Clinical Exercise Physiology,intake_dates,Admitted,2026-11-30,2026-12-12,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Curtin University,8eb08d9f-db62-4ca9-aafa-6ac81dccd4c9,Bachelor of Science (Psychology and Human Resource Management),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),8ecd9989-cb20-4d8d-9a94-700c21561826,Master of Management (Supply Chain Management),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,90307e9d-3623-4e17-a610-d5b9b220356b,Doctor of Philosophy (Humanities) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),9060f914-9e36-4b07-890c-1fabffc20ff6,Master of Entrepreneurship,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,933e58b5-f3fc-48d9-85af-1f7e7120c4d7,Doctor of Philosophy (Physiotherapy) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),9349dcb2-f343-4725-b8ce-9e26044bb937,Master of Science (Earth Sciences),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,936f4fb0-635d-4abb-bf15-597b41628c5d,Master of Accounting/Graduate Certificate in Social Impact,intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Curtin University,95186542-ba15-40cb-8b1f-3eafc9a31a61,Master of Philosophy (Humanities),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Wollongong,972fd650-ff3a-48ee-8b86-43f816b828d8,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Curtin University,97f5db14-df31-4e6c-be00-7da6ae9a998c,Master of Teaching,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,980b4704-ea9b-41a8-8a5e-6b22a1d723f8,Doctor of Philosophy (Education ) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Wollongong,98decd35-1f73-4d48-bfa7-d9d447a17aec,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,The University of Melbourne (UniMelb),9a7a4b60-b618-4fbb-a90f-11e35ea7bc76,Master of Marketing Communications,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,9ae4d546-6ef4-4b00-8c9a-43ed49374a4e,Bachelor of Advanced Science (Honours),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,9b2935b5-c7b4-4feb-b152-c6ee50c3de8d,Doctor of Philosophy (Engineering) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,9bae463e-3e3b-4fc2-bb07-8297229dcf19,Doctor of Education,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),9e617432-af0b-47c2-b412-615b2a6b90a5,Master of Banking and Finance Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,a231945d-6d9b-4862-969f-7bf4e6443ded,Doctor of Philosophy (Marketing) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,a33be6fd-9a87-4e0e-a1c0-b07264304f60,Master of Philosophy (Chemical Engineering),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,a5220622-feaa-4d36-9a66-5b1cfeb59b4f,Doctor of Philosophy (Human Communication Science) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,a72447e2-bcc7-47da-b88d-d5fc5b59eae1,Master of Philosophy (Geology),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,a82fa75b-0d24-48e0-84d5-1435f7fee0e0,Bachelor of Actuarial Science,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,a83f2bcd-e67a-45c9-a6b3-c0d987527e3f,Master of Philosophy (Geophysics),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),a9b47056-29d6-4958-a150-e0be054cc30e,Master of Management (Entrepreneurship and Innovation),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,aead1d6a-452f-4745-adad-dad812921d46,Master of Philosophy (Design and Built Environment),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,aeff242c-63ae-4b5c-9790-97b3fb3975fe,"Master of Philosophy (Media, Culture and Creative Arts)",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,af9facef-3680-4983-9dd5-54a4255ed41a,Graduate Certificate in Business,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,afae30f5-b9fd-4c3b-9975-dd365bd55869,Graduate Certificate in Mineral and Energy Economics,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,b08d71ca-b2b8-4e37-b96b-9d949a15b3c8,Master of Taxation,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Wollongong,b0e80816-b4d6-450d-a7d3-54eeec34977b,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Curtin University,b2b35101-8091-4ecd-8208-578cf4863275,Master of Philosophy (Mathematical Sciences),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),b3381c02-22a8-4959-8c14-bc5173483b26,Master of Laws,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,b59a5183-360d-45b0-b060-57bc54123d07,Master of Philosophy (Chemistry),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),b61a1b38-09f8-4e3f-8b0b-52ee2dbf8d7b,Master of Biosecurity,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,University of Technology Sydney (UTS),b66aaec6-12be-4262-b460-ca6965588618,Master of Genetic Counselling,intake_dates,Admitted,2026-11-30,2026-12-12,9d22a19e-c3f7-4012-b738-17bc0b481e7f
+AU,Curtin University,b70fb51e-48c6-451d-a28c-73875f720d4a,Doctor of Philosophy (Mathematical Sciences),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,ba267d3b-d0a9-436c-85f8-fd00ee00656d,Doctor of Philosophy (Social Sciences) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),bb50384a-ac37-42b2-97d8-7175ad431f1b,Graduate Certificate in Language and Cultural Literacy,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,bbafd538-1971-44bb-b1e4-8877a5242388,Master of Philosophy (Geographic Information Science),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Flinders University,bcfbd30f-e1a2-4a64-8e0f-9070f99d6baa,Bachelor of Business Analytics,intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,TAFE Queensland,bf5a5470-abb8-4760-b61c-25f163403b0e,Certificate III in Carpentry,campus_locality,Admitted,2026-12-11,2026-12-12,bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5
+AU,TAFE Queensland,bf5a5470-abb8-4760-b61c-25f163403b0e,Certificate III in Carpentry,destination_city_stats,Admitted,2026-12-11,2026-12-12,bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5
+AU,Curtin University,c1c025c1-ad77-45ac-9627-df4d3dee9d8a,Doctor of Philosophy (Pharmacy) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,c2689821-f01b-43ff-b107-603ecab1e054,Master of Education,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,c2d6ac8b-4179-48a9-b5e8-1e80f186d3f6,Doctor of Physiotherapy,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,c2e2c16c-ced5-4a65-a6c1-54863349ccca,Master of Philosophy (Mechanical Engineering),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Wollongong,c37e615c-efae-4432-8870-f093f55d100a,Bachelor of Science (SMAH) - Bachelor of Arts,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,The University of Melbourne (UniMelb),c3b64fd4-e127-417c-9462-67a96d7bc22b,Master of Actuarial Science,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,TAFE International Western Australia,c4807117-b653-447d-a1e4-47f1ff6589d3,Certificate IV in Hospitality,campus_locality,Admitted,2026-12-11,2026-12-12,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,TAFE International Western Australia,c4807117-b653-447d-a1e4-47f1ff6589d3,Certificate IV in Hospitality,destination_city_stats,Admitted,2026-12-11,2026-12-12,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,Alana Kaye College,c9d89fbc-ed88-41b7-a66f-92d9be09cd43,Advanced Diploma of Community Sector Management,campus_locality,Admitted,2026-12-08,2026-12-12,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,Alana Kaye College,c9d89fbc-ed88-41b7-a66f-92d9be09cd43,Advanced Diploma of Community Sector Management,destination_city_stats,Admitted,2026-12-08,2026-12-12,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,The University of Melbourne (UniMelb),ce163168-9603-4f0c-8087-ac771f1b638f,Graduate Diploma in Banking and Finance Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),ce2bbfb9-dcc4-42fe-b890-bbe0f9871ff0,Graduate Certificate in Journalism (Advanced),intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,ce844bc6-1c69-4c05-b7d0-952271592324,Doctor of Philosophy (Public Policy) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,cfffafb3-9225-49a7-bdcb-4eea605208c8,"Master of Philosophy (Economics, Finance and Property)",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),d017c21f-f496-4a61-a38f-eebd2448d784,Graduate Diploma in Actuarial Science,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,d32f9ac1-df03-48e2-bfbe-527824eb3f86,Master of Research (Physics),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),d351b33d-f7ef-4187-8b01-9a7b2d4244b2,Master of Arts and Cultural Management,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),d4653908-bf88-45e6-8f38-6533ef285df0,Graduate Diploma in Energy and Resources Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),d54f926a-2c9b-465d-9b42-eaa5413dfbf6,Master of Environmental Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,d847dcb4-22a1-42b2-8642-9e172bcc4d00,Doctor of Philosophy (Mechanical Engineering) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),d856dc8b-b6d8-4ce2-84e4-f84530134b6e,Master of Health and Medical Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Flinders University,d88d6f25-a16d-4972-99e9-1c0b8ad8b91c,Master of Teaching (Primary),intake_dates,Admitted,2026-11-30,2026-12-12,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Curtin University,da3edc26-3b52-4c5a-adc8-87f32682fe5c,Master of Occupational Therapy,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,dcb03c6d-1242-4095-9652-6e97ac954106,Master of Innovation and Entrepreneurship,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,ddcb934d-6436-449a-9e71-fdbb58feedd0,Doctor of Philosophy (Civil Engineering) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,YWAM Training,dfb17f8c-27cc-4002-8e71-25310be06134,Diploma of Christian Missions Leadership,campus_locality,Admitted,2026-12-11,2026-12-12,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,YWAM Training,dfb17f8c-27cc-4002-8e71-25310be06134,Diploma of Christian Missions Leadership,destination_city_stats,Admitted,2026-12-11,2026-12-12,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,Curtin University,e0d4f9e1-da62-4f0d-8bb4-9f7c7a863f28,"Bachelor of Health Sciences (Health  Services), Bachelor of Innovation",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),e16f3dd4-7914-4eda-ad28-0e5dde4c5e16,Graduate Diploma in Clinical Research,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,e267d307-bb52-40db-9436-68cb5dab3c45,Doctor of Philosophy (Spatial Sciences) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,e33f3b6c-916e-4851-96df-f9a7b1872066,"Doctor of Philosophy - Exercise, Sports and Rehabilitation Science",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),e4b0ddca-90dc-4e83-a688-419fb47eda9b,Graduate Diploma in Environmental Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),e504cb99-8047-46da-9a0c-51aabcd99b17,Master of Biotechnology,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,e711d238-93f6-40cf-a8bd-13169451f8ec,Doctor of Philosophy (Psychology) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Wollongong,e88e6dd8-1b79-4229-baf0-0b5002d0ea6e,Master of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Envirotech Education,e89bb923-3f52-4818-92b2-ef419fdbfb95,Diploma of Hospitality Management,campus_locality,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,e89bb923-3f52-4818-92b2-ef419fdbfb95,Diploma of Hospitality Management,destination_city_stats,Admitted,2026-12-11,2026-12-12,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Curtin University,e9ef5aba-7931-4542-9052-3bd914f70524,Doctor of Philosophy (Occupational Therapy) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,ead4e2eb-20d7-439c-8a03-4c12153ead3e,Master of Business Administration,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,ecf938fa-b887-4f85-9bf8-93b39c60170d,Graduate Diploma in Agriculture and Food Security,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,University of Wollongong,eee9b364-b550-4e2c-bd5a-9a909e327b4d,Doctor of Philosophy,intake_dates,Admitted,2026-11-30,2026-12-12,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,PLC Armidale,efd53e4a-b43c-4240-9d02-7c75c6b2a2e1,Functional English Language Learning Focus (38-40 weeks),campus_locality,Admitted,2026-12-11,2026-12-12,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+AU,PLC Armidale,efd53e4a-b43c-4240-9d02-7c75c6b2a2e1,Functional English Language Learning Focus (38-40 weeks),destination_city_stats,Admitted,2026-12-11,2026-12-12,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+AU,The University of Melbourne (UniMelb),f08dfd0f-8ebd-4ee3-8321-b4ec4cbea8c2,Master of International Journalism,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,f191c634-0615-47b1-9f77-a54eee6b6bae,"Bachelor of Medicine, Bachelor of Surgery",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,f4763f0b-963b-407f-b8fe-ea02618868b9,"Master of Science (Minerals and Energy Economics), Master of Business Administration",intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,f5a95d73-339f-4106-91a3-9999c58fe55b,Master of Philosophy (Computing),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,The University of Melbourne (UniMelb),f6995423-6b54-4f87-85f7-1f25be2d87d1,Master of Employment and Labour Relations Law,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,The University of Melbourne (UniMelb),f74e647d-2dc9-41af-b18f-558ec024179d,Master of Agricultural Sciences,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,YWAM Training,f77cb0a0-07be-4e04-be6d-092dd07e16a7,Certificate IV in Training and Assessment,campus_locality,Admitted,2026-12-11,2026-12-12,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,YWAM Training,f77cb0a0-07be-4e04-be6d-092dd07e16a7,Certificate IV in Training and Assessment,destination_city_stats,Admitted,2026-12-11,2026-12-12,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,The University of Melbourne (UniMelb),f90b5eb0-d473-419c-a5ff-b4a333335e55,Master of Development Studies,intake_dates,Admitted,2026-11-30,2026-12-12,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+AU,Curtin University,f9972da2-2c60-4638-aa11-e518f7307ce0,Doctor of Philosophy (Biomedical Sciences) Research,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,fa6ab0b4-9ea3-4fa1-83a0-13da97b1e047,Doctor of Philosophy - Business and Management,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,fae89d7f-1a75-464d-88b1-85659a5876c9,Graduate Certificate in Education,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,fd7b0651-f87a-412d-849f-0286dadbeb19,Master of TESOL,intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
+AU,Curtin University,fff39130-349c-4420-ac5c-0b7b09a1fac7,Bachelor of Urban and Regional Planning (Honours),intake_dates,Admitted,2026-11-30,2026-12-12,982fb12f-41ed-4358-9d1b-d7422b3089dd
