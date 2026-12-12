@@ -305,7 +305,7 @@ declare
   v_lists jsonb := '{}'::jsonb; v_done_providers uuid[] := '{}'; v_cal_providers uuid[] := '{}';
   v_reads jsonb := '{}'::jsonb; v_keys jsonb := '{}'::jsonb; v_mapsha jsonb := '{}'::jsonb; v_subs jsonb := '[]'::jsonb; v_counts jsonb := '{}'::jsonb;
   v_classes jsonb := jsonb_build_object('unseen', 0, 'retry', 0, 'recheck', 0);
-  v_receipts jsonb := '{}'::jsonb; v_settle jsonb;
+  v_receipts jsonb := '{}'::jsonb; v_settle jsonb; v_pairs_by_key jsonb := '{}'::jsonb; v_prov jsonb := '{}'::jsonb;
   v_contracts integer := 0; v_targets integer := 0; v_shared integer := 0; v_waiting integer := 0; v_already integer := 0; v_held_back integer := 0;
   v_considered integer := 0; v_skipped integer := 0; v_closed integer := 0; v_resolved integer := 0;
   v_cur_p uuid; v_cur_c uuid; v_cur_a text; v_rot uuid; v_last_p uuid; v_last_c uuid; v_last_a text; v_last_rot uuid;
@@ -369,7 +369,11 @@ begin
     v_considered := v_considered + 1;
     v_classes := jsonb_set(v_classes, array[case p.cls when 1 then 'unseen' when 2 then 'retry' else 'recheck' end],
                            to_jsonb((v_classes->>(case p.cls when 1 then 'unseen' when 2 then 'retry' else 'recheck' end))::int + 1));
-    if p.cls = 3 then v_last_p := p.provider_id; v_last_c := p.course_id; v_last_a := p.attribute; else v_last_rot := p.provider_id; end if;
+    if p.cls = 3 then v_last_p := p.provider_id; v_last_c := p.course_id; v_last_a := p.attribute;
+    else
+      v_last_rot := p.provider_id;
+      v_prov := jsonb_set(v_prov, array[p.provider_id::text], to_jsonb(coalesce((v_prov->>(p.provider_id::text))::int, 0) + 1));
+    end if;
     if not v_lists ? p.provider_id::text then
       v_lists := v_lists || jsonb_build_object(p.provider_id::text, security.gap_provider_lists_v1(p.provider_id, v_year));
     end if;
@@ -430,6 +434,10 @@ begin
           on conflict (contract_key, course_id, attribute, reporting_year) do update set outcome = 'pending', updated_at = now()
            where pipeline.gap_read_targets.outcome <> 'read' or v_rc.state is null or v_rc.state not in ('done', 'reused');
           v_targets := v_targets + 1;
+          if v_keys ? v_ev::text then  -- this run's own pairs of the contract (their record is completed after the submit)
+            v_pairs_by_key := jsonb_set(v_pairs_by_key, array[v_key],
+                                        coalesce(v_pairs_by_key->v_key, '[]'::jsonb) || jsonb_build_array(jsonb_build_array(p.course_id, p.attribute)));
+          end if;
         end if;
       end if;
     elsif d->>'action' = 'recapture_declared_view' then
@@ -591,9 +599,8 @@ begin
                         || jsonb_build_object('receipt', v_key, 'receipt_state', v_state),
              fingerprint = case when v_state in ('reused', 'skipped_filled') then 'retry'
                                 when v_state in ('failed_backoff', 'not_attached') then 'backoff' else g.fingerprint end
-        from pipeline.gap_read_targets t
-       where t.contract_key = v_key and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year)
-         and g.decided_at >= v_t0;
+        from jsonb_array_elements(coalesce(v_pairs_by_key->v_key, '[]'::jsonb)) x
+       where g.course_id = (x->>0)::uuid and g.attribute = x->>1 and g.reporting_year = v_year;
     end loop;
   end loop;
 
@@ -614,12 +621,18 @@ begin
   insert into pipeline.gap_controller_runs(reporting_year, considered, skipped_unchanged, closed, resolved, actions, submissions, ms, progress)
   values (v_year, v_considered, v_skipped, v_closed, v_resolved, v_counts, v_subs, (extract(epoch from clock_timestamp() - v_t0) * 1000)::integer,
           jsonb_build_object('classes', v_classes, 'contracts_charged', v_contracts, 'targets', v_targets, 'shared_in_run', v_shared,
+                             'providers_served', (select count(*) from jsonb_object_keys(v_prov)),
+                             'max_pairs_one_provider', (select max(v::int) from jsonb_each_text(v_prov) z(k, v)),
                              'waiting_on_job', v_waiting, 'already_read_or_parked', v_already, 'backing_off', v_held_back,
                              'receipts', v_receipts, 'settle', v_settle, 'reads_left', v_reads_left, 'intended_build', v_build,
                              'cursor', jsonb_build_object('recheck', jsonb_build_array(v_last_p, v_last_c, v_last_a), 'rotation', v_last_rot)));
   return jsonb_build_object('reporting_year', v_year, 'considered', v_considered, 'skipped_unchanged', v_skipped, 'closed', v_closed,
                             'resolved', v_resolved, 'actions', v_counts, 'submissions', v_subs,
                             'progress', jsonb_build_object('classes', v_classes, 'contracts_charged', v_contracts, 'targets', v_targets,
+                                                           'shared_in_run', v_shared, 'waiting_on_job', v_waiting, 'already_read_or_parked', v_already,
+                                                           'backing_off', v_held_back, 'reads_left', v_reads_left,
+                                                           'providers_served', (select count(*) from jsonb_object_keys(v_prov)),
+                                                           'max_pairs_one_provider', (select max(v::int) from jsonb_each_text(v_prov) z(k, v)),
                                                            'receipts', v_receipts, 'settle', v_settle));
 end $function$;
 comment on function security.gap_controller_tick_v2(integer, numeric, integer) is 'CF-247 s1939: the gap controller run: settles open read receipts, takes unseen, retry and recheck pairs by weight with provider turns and a keyset recheck cursor, decides each pair (security.gap_decide_v1, unchanged), charges one read per read contract and records what the submit did with each page. Arguments bound one run (null = settings).';
