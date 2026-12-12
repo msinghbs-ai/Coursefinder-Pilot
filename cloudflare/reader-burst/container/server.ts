@@ -76,8 +76,13 @@ Deno.serve({ port: 8080 }, async (req) => {
       const fields = { ...readFields(text, j.mapping || {}, year, j.url || null, page) }  // s1576: markup for the cricos meta tag
       // PR J: with a proof snapshot, the D74 page checks run on the page_text_v1 text of this same copy (the text D74 proves against); the fields above
       // are unchanged, so every current reader of fields_v1 reads the same result
-      const proof = j.proof && typeof j.proof === "object" ? d74Proof(fields, readPageText(page, j.url || null, j.page_text || {}).text, j.url || null, j.proof) : undefined
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}) });
+      // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): the page is prepared once, as page_text_v1 prepares it, and the same prepared text serves the
+      // D74 proof here and is returned with the reading (prepared_page), so the database stores it as this copy's page_text_v1 text. The fields read above
+      // is unchanged, so no pattern sees the page differently. A PDF copy is not prepared here (page_text_v1 reads it as a document).
+      const isPdf = raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46  // fixed: "%PDF", the file's own signature
+      const prepared = j.prepared === true || (j.proof && typeof j.proof === "object") ? readPageText(page, j.url || null, j.page_text || {}) : null
+      const proof = j.proof && typeof j.proof === "object" && prepared ? d74Proof(fields, prepared.text, j.url || null, j.proof) : undefined
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
