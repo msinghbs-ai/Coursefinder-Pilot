@@ -310,7 +310,7 @@ declare
   v_considered integer := 0; v_skipped integer := 0; v_closed integer := 0; v_resolved integer := 0;
   v_cur_p uuid; v_cur_c uuid; v_cur_a text; v_rot uuid; v_last_p uuid; v_last_c uuid; v_last_a text; v_last_rot uuid;
   p record; d jsonb; s record; v_pl jsonb; v_flag record; v_exec jsonb; r record; v_res jsonb; v_ids uuid[];
-  v_ev uuid; v_sha text; v_key text; v_rc record; v_job uuid; v_state text; v_rn jsonb; e uuid;
+  v_ev uuid; v_sha text; v_key text; v_rc record; v_job uuid; v_state text; v_rn jsonb; e uuid; v_sel_ms integer;
 begin
   if not pg_try_advisory_xact_lock(hashtext('gap-controller-tick')) then return jsonb_build_object('busy', true); end if;
   v_w_recheck := greatest(100 - v_w_unseen - v_w_retry, 1);
@@ -365,6 +365,7 @@ begin
      order by o.class_rank::numeric / case o.cls when 1 then v_w_unseen when 2 then v_w_retry else v_w_recheck end, o.cls
      limit v_limit
   loop
+    v_sel_ms := coalesce(v_sel_ms, (extract(epoch from clock_timestamp() - v_t0) * 1000)::integer);  -- settle + selection time
     exit when clock_timestamp() >= v_cutoff;
     v_considered := v_considered + 1;
     v_classes := jsonb_set(v_classes, array[case p.cls when 1 then 'unseen' when 2 then 'retry' else 'recheck' end],
@@ -622,7 +623,7 @@ begin
   values (v_year, v_considered, v_skipped, v_closed, v_resolved, v_counts, v_subs, (extract(epoch from clock_timestamp() - v_t0) * 1000)::integer,
           jsonb_build_object('classes', v_classes, 'contracts_charged', v_contracts, 'targets', v_targets, 'shared_in_run', v_shared,
                              'providers_served', (select count(*) from jsonb_object_keys(v_prov)),
-                             'max_pairs_one_provider', (select max(v::int) from jsonb_each_text(v_prov) z(k, v)),
+                             'max_pairs_one_provider', (select max(v::int) from jsonb_each_text(v_prov) z(k, v)), 'selection_ms', v_sel_ms,
                              'waiting_on_job', v_waiting, 'already_read_or_parked', v_already, 'backing_off', v_held_back,
                              'receipts', v_receipts, 'settle', v_settle, 'reads_left', v_reads_left, 'intended_build', v_build,
                              'cursor', jsonb_build_object('recheck', jsonb_build_array(v_last_p, v_last_c, v_last_a), 'rotation', v_last_rot)));
@@ -633,6 +634,7 @@ begin
                                                            'backing_off', v_held_back, 'reads_left', v_reads_left,
                                                            'providers_served', (select count(*) from jsonb_object_keys(v_prov)),
                                                            'max_pairs_one_provider', (select max(v::int) from jsonb_each_text(v_prov) z(k, v)),
+                                                           'selection_ms', v_sel_ms,
                                                            'receipts', v_receipts, 'settle', v_settle));
 end $function$;
 comment on function security.gap_controller_tick_v2(integer, numeric, integer) is 'CF-247 s1939: the gap controller run: settles open read receipts, takes unseen, retry and recheck pairs by weight with provider turns and a keyset recheck cursor, decides each pair (security.gap_decide_v1, unchanged), charges one read per read contract and records what the submit did with each page. Arguments bound one run (null = settings).';
