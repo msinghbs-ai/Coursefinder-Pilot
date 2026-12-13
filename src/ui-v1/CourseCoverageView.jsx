@@ -122,17 +122,6 @@ export function CoverageView({view='all',onScope,belowFilters}={}){
     {/* v2.15.303: every field by country, the standing queue and the cross-check follow the same country and university */}
     {typeof belowFilters==='function'?belowFilters({country,provider}):belowFilters}
 
-    {view!=='attributes'&&<>
-    <section className="ui-metrics ui-cc-score" aria-label="Course completeness">
-      <Metric icon={CircleGauge} tone="info" label="Course completeness score" value={score?fmtPercent(score.completeness):'—'}
-        detail={score?`Average share of a course's ${fmtNumber(score.attributes||7)} attributes that are admitted`:'Rebuilt hourly'}/>
-      <Metric icon={ListChecks} tone="success" label="Accounted for" value={score?fmtPercent(score.accounted_pct):'—'}
-        detail="Admitted, awaiting a decision, or the source says nothing"/>
-      <Metric icon={Layers} tone="violet" label="Fully complete courses" value={score?fmtNumber(score.fully_complete):'—'}
-        detail={score?`${fmtShare(score.fully_complete,score.courses)} of ${fmtNumber(score.courses)} courses have every attribute the platform can read`:''}/>
-      <Metric label="Courses accounted for" value={fmtNumber(data?.courses)} detail={`${fmtNumber(data?.providers)} providers · every course has a state for every attribute`}/>
-    </section>
-    </>}
     {view!=='courses'&&<>
     <section className="ui-metrics ui-cc-kpis">
       {l2.map(a=>{const n=Number(a.states?.admitted||0),t=Number(a.total||0);return <Metric key={a.attribute} label={ATTR[a.attribute].label} value={fmtShare(n,t)} detail={`${fmtNumber(n)} of ${fmtNumber(t)} admitted`}/>})}
@@ -219,7 +208,35 @@ export function CoverageView({view='all',onScope,belowFilters}={}){
     </section>}
     </>}
 
-    {view!=='attributes'&&<>
+  </div>
+}
+
+function stageCount(a,s){return s.states.reduce((t,k)=>t+Number(a.states?.[k]||0),0)}
+
+// CF-247 s1946 (UI-CoverageCompleteness): the course completeness score and the daily trend, moved out of CoverageView's former Courses
+// branch so Coverage & completeness > Courses shows them once, beside the provider dashboard. Same read (admin_read course_coverage) and the
+// same figures; CoverageView now serves the Attributes tab only.
+export function CompletenessTrend(){
+  const[data,setData]=useState(null),[error,setError]=useState('')
+  useEffect(()=>{adminRead('course_coverage',{}).then(setData).catch(e=>setError(e.message||String(e)))},[])
+  const tier=''
+  const attrs=data?.attributes||[]
+  const score=data?.completeness||null
+  const l2=attrs.filter(a=>ATTR[a.attribute]?.layer==='Layer 2')
+  const trend=useMemo(()=>{const m=new Map();for(const t of data?.trend||[]){if(!m.has(t.date))m.set(t.date,{});m.get(t.date)[t.attribute]=t}return[...m.entries()]},[data])
+  const scoreByDate=useMemo(()=>Object.fromEntries((score?.trend||[]).map(t=>[t.date,t])),[score])
+  if(error)return <div className="ui-dq-alert"><AlertTriangle size={16}/><span>{error}</span></div>
+  return <div className="ui-cc-wrap" data-completeness-trend>
+    <SnapshotNote snapshot={data?.snapshot}/>
+    <section className="ui-metrics ui-cc-score" aria-label="Course completeness">
+      <Metric icon={CircleGauge} tone="info" label="Course completeness score" value={score?fmtPercent(score.completeness):'—'}
+        detail={score?`Average share of a course's ${fmtNumber(score.attributes||7)} attributes that are admitted`:'Rebuilt hourly'}/>
+      <Metric icon={ListChecks} tone="success" label="Accounted for" value={score?fmtPercent(score.accounted_pct):'—'}
+        detail="Admitted, awaiting a decision, or the source says nothing"/>
+      <Metric icon={Layers} tone="violet" label="Fully complete courses" value={score?fmtNumber(score.fully_complete):'—'}
+        detail={score?`${fmtShare(score.fully_complete,score.courses)} of ${fmtNumber(score.courses)} courses have every attribute the platform can read`:''}/>
+      <Metric label="Courses accounted for" value={fmtNumber(data?.courses)} detail={`${fmtNumber(data?.providers)} providers · every course has a state for every attribute`}/>
+    </section>
     <section className="ui-cc-panel">
       <header><div><h2>Daily trend</h2><p>Course completeness score and admitted share per Layer 2 attribute, one row per day (kept from 29 Sep 2026){tier?'. The score columns are for all providers.':'.'}</p></div></header>
       {/* v2.15.341 (UI audit Phase 0): the count read 0 from 20 to 24 Oct 2026 because three attributes nothing reads yet (deadline, academic entry, description) joined the matrix on 20 Oct and were counted as missing; from 24 Oct a course is fully complete when every attribute the platform can read is admitted. The completeness score still counts the unread attributes. */}
@@ -229,8 +246,5 @@ export function CoverageView({view='all',onScope,belowFilters}={}){
           <td className="ui-num">{sc?fmtPercent(sc.completeness):'—'}</td><td className="ui-num">{sc?fmtPercent(sc.accounted_pct):'—'}</td><td className="ui-num">{sc?fmtNumber(sc.fully_complete):'—'}</td>
           {l2.map(a=>{const r=row[a.attribute];return <td key={a.attribute}>{r?<><strong>{fmtShare(Number(r.admitted||0),Number(r.total||0))}</strong><small>{fmtNumber(r.admitted||0)} courses</small></>:'—'}</td>})}</tr>})}</tbody></table></div>
     </section>
-    </>}
   </div>
 }
-
-function stageCount(a,s){return s.states.reduce((t,k)=>t+Number(a.states?.[k]||0),0)}
