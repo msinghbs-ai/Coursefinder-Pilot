@@ -443,7 +443,7 @@ begin
       'scope', jsonb_build_object('field', v_bulk.field, 'year', v_bulk.reporting_year, 'evidence', left(v_bulk.evidence_id::text, 8),
                                   'queued_code', (select course_code from catalogue.courses where id = v_bulk.course_id), 'unresolved', v_bulk.course_id is null,
                                   'resolved_codes', to_jsonb(array_remove(array[(select course_code from catalogue.courses where id = (v_bulk.detail->'writer'->>'course_id')::uuid)], null))),
-      'current', jsonb_build_object('state', v_bulk.outcome, 'reason', coalesce(v_bulk.reasons[1], v_bulk.outcome), 'writer', v_bulk.by, 'batch', left(v_bulk.batch_key, 16)),
+      'current', jsonb_build_object('state', v_bulk.outcome, 'reason', coalesce(v_bulk.reasons[1], v_bulk.outcome), 'writer', v_bulk."by", 'batch', left(v_bulk.batch_key, 16)),
       'owner', coalesce((select jsonb_build_object('class', rc.class, 'stage', rc.stage, 'owner', rc.owner, 'explanation', rc.explanation, 'retry', rc.retry_condition)
                            from pipeline.admission_reason_catalogue rc where rc.reason = coalesce(v_bulk.reasons[1], case when v_bulk.outcome = 'same' then 'FIELD_ALREADY_FILLED' when v_bulk.outcome = 'admitted' then 'ADMITTED' else v_bulk.outcome end)),
                         jsonb_build_object('class', 'unclassified', 'owner', 'S1-Build', 'explanation', 'Reason not yet classified by the engine.', 'retry', 'engine classification')),
@@ -452,7 +452,7 @@ begin
           select c.captured_at as at, 1 as ord, jsonb_build_object('stage', 'capture', 'at', c.captured_at, 'host', c.host, 'content_hash', c.content_hash) as e from cap c
           union all select p.created_at, 3, jsonb_build_object('stage', 'proof', 'at', p.created_at, 'reader_build', p.reader_build, 'rules', left(p.rules_sha, 10), 'proof_version', p.proof_version,
                                   'evidence_hash', p.evidence_hash, 'year_source', p.year_source, 'quote_chars', p.quote_chars, 'value', p.value) from cand p
-          union all select v_bulk.received_at, 7, jsonb_build_object('stage', 'decision', 'at', v_bulk.received_at, 'outcome', v_bulk.outcome, 'reasons', to_jsonb(v_bulk.reasons), 'writer', v_bulk.by)
+          union all select v_bulk.received_at, 7, jsonb_build_object('stage', 'decision', 'at', v_bulk.received_at, 'outcome', v_bulk.outcome, 'reasons', to_jsonb(v_bulk.reasons), 'writer', v_bulk."by")
           union all select v_bulk.received_at, 9, jsonb_build_object('stage', 'receipt', 'at', v_bulk.received_at, 'receipt', 'bulk ' || v_bulk.id, 'row', left(coalesce(v_target, ''), 8),
                                   'time_kind', 'receipt time (commit time not recorded)') where v_bulk.outcome = 'admitted'
           union all select v.validated_at, 10, jsonb_build_object('stage', 'validation', 'at', v.validated_at, 'state', v.state, 'reason', v.reason, 'latency_ms', v.latency_ms) from val v
