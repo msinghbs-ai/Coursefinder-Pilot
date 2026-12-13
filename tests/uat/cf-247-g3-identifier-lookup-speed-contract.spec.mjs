@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { expect, test } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261214050000_cf247_g3_identifier_lookup_speed.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261216231000_cf247_g3_identifier_lookup_speed.sql', 'utf8')
 const UNION = ["select d.course_id from search.course_documents d where lower(d.course_stable_key)=lower(btrim(p_identifier))",
   "union select d.course_id from search.course_documents d where lower(d.course_code)=lower(btrim(p_identifier))",
   "union select i.course_id from catalogue.course_identifiers i join search.course_documents d on d.course_id = i.course_id",
@@ -11,7 +11,7 @@ const news = [...M.matchAll(/\$n\$([\s\S]*?)\$n\$/g)].map((m) => m[1])
 const olds = [...M.matchAll(/\$o\$([\s\S]*?)\$o\$/g)].map((m) => m[1])
 
 test('the approval line and the reason are recorded; the baseline is re-taken in the migration', () => {
-  expect(M.split('\n')[0]).toBe('-- Consumer API change approved: Platform Admin, 9 Dec 2026 19:47 AEDT (chat), speed-only, same inputs and results, why: validator read-backs time out')
+  expect(M.split('\n')[0]).toBe('-- Consumer API change approved: Platform Admin, 9 Dec 2026 19:47 AEDT (chat), speed-only, same inputs and results, why: validator read-backs time out; completion approved by the Platform Admin 13 Dec 2026 (APPROVAL 1, relayed in the S1-Build chat 13:47 AEDT)')
   expect(M).toContain("select security.consumer_api_rebaseline_v1('Platform Admin 9 Dec 2026 19:47 AEDT (chat, relayed by COORD): speed-only change")
 })
 

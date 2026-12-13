@@ -1,4 +1,7 @@
--- Consumer API change approved: Platform Admin, 9 Dec 2026 19:47 AEDT (chat), speed-only, same inputs and results, why: validator read-backs time out
+-- Consumer API change approved: Platform Admin, 9 Dec 2026 19:47 AEDT (chat), speed-only, same inputs and results, why: validator read-backs time out; completion approved by the Platform Admin 13 Dec 2026 (APPROVAL 1, relayed in the S1-Build chat 13:47 AEDT)
+-- 13 Dec 2026 reconcile (S1-Build): migration slot 20261214050000 renumbered 20261216231000 (above live head 20261216230000); both live bodies re-read 13 Dec 13:5x AEDT and still
+--   190f74ae / f667a4ea (the md5 check below is unchanged). The same three exact-once edits; nothing else. The C23 read-backs (security.fee_readback_v2,
+--   security.intake_readback_v1, through website_v3_course and zoho_v3_course) reach this lookup about three times per admitted row.
 -- CF-247 v7.2 G3 approved speed change (9 Dec 2026; relayed by COORD 19:50 AEDT; branch coord/g3-identifier-lookup-speed).
 -- public.website_v2_course(text) and public.website_v2_course(text,text) found a course with one query:
 --   where lower(course_stable_key)=x or lower(course_code)=x or course_id in (select ... from catalogue.course_identifiers where scheme='studysearch' ...)
