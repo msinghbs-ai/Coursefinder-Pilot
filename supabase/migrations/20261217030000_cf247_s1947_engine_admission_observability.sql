@@ -475,6 +475,7 @@ begin
           case when not exists (select 1 from cand) then 'proved candidate not found' end,
           case when v_bulk.outcome = 'admitted' then 'commit time not recorded (receipt time shown)' end,
           case when v_bulk.outcome = 'admitted' and not exists (select 1 from val) then 'no validation outcome found for the written row' end,
+          case when v_bulk.outcome = 'admitted' and exists (select 1 from val v where v.receipt_at < v_bulk.received_at) then 'this bulk receipt is not validated yet; the latest validation of the row belongs to an earlier receipt' end,
           'bulk path keeps one receipt per decision; earlier offers of the candidate are counted in its skip record only'
         ], null))
     ) into v_out;
