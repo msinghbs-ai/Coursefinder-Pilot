@@ -1,0 +1,30 @@
+{
+  "captured_at": "2026-12-13T23:56:46.916Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-platform-health.png",
+      "route": "platform-health",
+      "action": null,
+      "clicked": true,
+      "heading": "Platform health",
+      "settle_ms": 16749,
+      "height": 2829,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#platform-health",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-platform-health-technical-details.png",
+      "route": "platform-health",
+      "action": "Technical details",
+      "clicked": false,
+      "heading": "Platform health",
+      "settle_ms": 1506,
+      "height": 2829,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#platform-health",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
