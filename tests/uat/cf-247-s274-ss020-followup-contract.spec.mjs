@@ -75,7 +75,9 @@ test('item 1: Automations no longer shows Refresh schedules; its runtime health 
 })
 
 test('items 2 and 4: Link refresh stays on Coverage › Courses; no "conditional Layer 3" row wording; 48 tabs on 20 pages (v2.16.12: Settings › Integrations)', () => {
-  expect(read('src/mature-main.jsx')).toContain("<CoverageView view=\"courses\"/><LinkRefresh/>")
+  // CF-247 s1946: Link refresh stays on Coverage › Courses, as the last section of the single Courses screen
+  expect(read('src/mature-main.jsx')).toContain('<StudySearchCoverage rank={rank} onError={err}/>')
+  expect(read('src/ui-v1/StudySearchCoverage/index.jsx')).toContain('<LinkRefresh/>')
   expect(Object.keys(PAGES)).toHaveLength(22) /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ // v2.16.19 (RM0F, decision G-2, Platform Admin 17 Nov 2026): Destination data added after Rankings & statistics (was 20 pages, 48 tabs)
   expect(Object.values(PAGES).reduce((n, p) => n + (p.tabs?.length || 1), 0)).toBe(60) /* s1888 (10 Dec 2026): Settings › Engine control */ /* s1529 (2 Dec 2026): Settings › Portal UI & Branding.  v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ /* v2.16.35: Guides gains Role guides; v2.16.20: Users & roles has two tabs; v2.16.24: Platform health gains Country & category completeness */
   const texts = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => read(`src/${f}`))
