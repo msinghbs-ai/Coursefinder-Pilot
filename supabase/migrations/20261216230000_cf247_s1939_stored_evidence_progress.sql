@@ -22,7 +22,7 @@
 --     (pipeline.gap_read_targets).
 --  3. ACCURATE PROGRESS. A pair is recorded "queued" only when the submit attached its page to a reader job (or the page was already waiting in a
 --     job in flight). The submit's answer is resolved per page into a receipt (pipeline.gap_read_receipts): attached, already_queued, reused
---     (an identical earlier read), skipped_filled (security.read_needed_v1 says every field is already filled), or not_attached.
+--     (an identical earlier read), skipped_filled (the page owner passed the configured skip test only), or not_attached.
 --  4. SETTLEMENT AND STALE-WORK RECOVERY. security.gap_read_settle_v1 (run at the start of each tick, bounded by gap.settle_per_run) reads each
 --     open receipt's OWN job: a successful result on the same bytes is done (its pairs are decided again at once); a failed item, a failed or
 --     refused job, a lost dispatch or a job waiting past gap.read_wait_hours is a failure: backed off (gap.read_backoff_minutes, doubled per
@@ -62,9 +62,11 @@ create table if not exists pipeline.gap_read_receipts (
   detail jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  settled_at timestamptz
+  settled_at timestamptz,
+  -- updated_at remains the attempt clock while attached. Polls only advance last_checked_at.
+  last_checked_at timestamptz not null default clock_timestamp()
 );
-create index if not exists gap_read_receipts_open_idx on pipeline.gap_read_receipts (state, updated_at)
+create index if not exists gap_read_receipts_open_idx on pipeline.gap_read_receipts (last_checked_at, contract_key)
   where state in ('attached', 'already_queued', 'failed_backoff', 'not_attached');
 create index if not exists gap_read_receipts_evidence_idx on pipeline.gap_read_receipts (evidence_id);
 comment on table pipeline.gap_read_receipts is 'CF-247 s1939: one row per gap-controller read contract (provider, stored page, its bytes, route, reporting year, effective mapping sha256, intended reader build): what the submit did with the page and what its own reader job returned. Written by security.gap_controller_tick_v2 and security.gap_read_settle_v1 only.';
@@ -74,12 +76,12 @@ create table if not exists pipeline.gap_read_targets (
   course_id uuid not null,
   attribute text not null,
   reporting_year integer not null,
-  outcome text not null default 'pending' check (outcome in ('pending', 'read', 'filled_skip', 'parked', 'superseded')),
+  outcome text not null default 'pending' check (outcome in ('pending', 'read', 'skipped_unresolved', 'parked', 'superseded')),
   updated_at timestamptz not null default now(),
   primary key (contract_key, course_id, attribute, reporting_year)
 );
 create index if not exists gap_read_targets_pair_idx on pipeline.gap_read_targets (course_id, attribute, reporting_year);
-comment on table pipeline.gap_read_targets is 'CF-247 s1939: every course and attribute a gap-controller read contract serves, each accounted for individually (pending, read, filled_skip, parked, superseded). Written by security.gap_controller_tick_v2 and security.gap_read_settle_v1 only.';
+comment on table pipeline.gap_read_targets is 'CF-247 s1939: every course and attribute a gap-controller read contract serves, each accounted for individually (pending, read, skipped_unresolved, parked, superseded). Written by security.gap_controller_tick_v2 and security.gap_read_settle_v1 only.';
 
 create table if not exists pipeline.gap_controller_cursor (
   name text primary key check (name in ('recheck', 'rotation')),
@@ -157,7 +159,36 @@ returns text language sql immutable set search_path to '' as $$
 $$;
 comment on function security.gap_read_contract_v1(uuid, uuid, text, text, integer, text, text) is 'CF-247 s1939: the key of one read contract (provider, stored page, its bytes, route, reporting year, effective mapping sha256, intended reader build).';
 
--- 4. Settlement --------------------------------------------------------------------------------------------------------------------------
+-- 4. Settlement. A submission without a job and a failed job use the same capped transition.
+-- The receipt is already locked by settlement or the submit upsert. Only its current pairs may change.
+create or replace function security.gap_read_failure_v1(p_key text, p_failure text, p_reason text, p_max integer, p_minutes numeric)
+returns text language plpgsql security definer set search_path to '' as $failure$
+declare v_state text; v_until timestamptz;
+begin
+  if p_failure is null or p_failure not in ('failed_backoff', 'not_attached') or p_max is null or p_minutes is null or p_max < 1 or p_minutes <= 0 then
+    raise exception 'Invalid gap controller failure transition';
+  end if;
+  update pipeline.gap_read_receipts as r
+     set attempts = r.attempts + 1, reason = p_reason, updated_at = now(), last_checked_at = clock_timestamp(),
+         state = case when r.attempts + 1 >= p_max then 'parked' else p_failure end,
+         settled_at = case when r.attempts + 1 >= p_max then now() end,
+         next_eligible_at = case when r.attempts + 1 < p_max then
+            now() + make_interval(secs => (p_minutes * 60 * power(2, r.attempts))::integer) end
+   where r.contract_key = p_key
+   returning r.state, r.next_eligible_at into strict v_state, v_until;
+  update pipeline.gap_controller_state g
+     set fingerprint = case when v_state = 'parked' then 'parked' else 'backoff' end,
+         executed = jsonb_build_object('receipt', p_key, 'receipt_state', v_state, 'reason', p_reason, 'until', v_until)
+    from pipeline.gap_read_targets t
+   where t.contract_key = p_key and t.outcome = 'pending' and g.executed->>'receipt' = p_key
+     and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year);
+  if v_state = 'parked' then
+    update pipeline.gap_read_targets set outcome = 'parked', updated_at = now()
+     where contract_key = p_key and outcome = 'pending';
+  end if;
+  return v_state;
+end $failure$;
+revoke all on function security.gap_read_failure_v1(text,text,text,integer,numeric) from public, anon, authenticated;
 
 create or replace function security.gap_read_settle_v1(p_limit integer default null)
 returns jsonb language plpgsql security definer set search_path to '' as $function$
@@ -176,18 +207,20 @@ begin
     select r.* from pipeline.gap_read_receipts r
      where r.state in ('attached', 'already_queued')
         or (r.state in ('failed_backoff', 'not_attached') and r.next_eligible_at <= now())
-     order by r.updated_at, r.contract_key
+     order by r.last_checked_at, r.contract_key
      limit v_limit
      for update skip locked
   loop
     v_n := jsonb_set(v_n, '{checked}', to_jsonb((v_n->>'checked')::int + 1));
+    -- Advance outside the exception block, including for waiting and malformed receipts.
+    update pipeline.gap_read_receipts set last_checked_at = clock_timestamp() where contract_key = rc.contract_key;
     begin
       -- a failed read whose wait is over: its pairs are decided again (a new attempt of the same contract, or a new contract)
       if rc.state in ('failed_backoff', 'not_attached') then
         update pipeline.gap_read_receipts set state = 'due', updated_at = now() where contract_key = rc.contract_key;
         update pipeline.gap_controller_state g set fingerprint = 'retry'
           from pipeline.gap_read_targets t
-         where t.contract_key = rc.contract_key and t.outcome = 'pending'
+         where t.contract_key = rc.contract_key and t.outcome = 'pending' and g.executed->>'receipt' = rc.contract_key
            and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year) and g.fingerprint = 'backoff';
         v_n := jsonb_set(v_n, '{due}', to_jsonb((v_n->>'due')::int + 1));
         continue;
@@ -208,7 +241,7 @@ begin
         update pipeline.gap_read_targets set outcome = 'superseded', updated_at = now() where contract_key = rc.contract_key and outcome = 'pending';
         update pipeline.gap_controller_state g set fingerprint = 'retry'
           from pipeline.gap_read_targets t
-         where t.contract_key = rc.contract_key and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year);
+         where t.contract_key = rc.contract_key and g.executed->>'receipt' = rc.contract_key and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year);
         v_n := jsonb_set(v_n, '{superseded}', to_jsonb((v_n->>'superseded')::int + 1));
         continue;
       end if;
@@ -226,7 +259,7 @@ begin
           update pipeline.gap_read_targets set outcome = 'read', updated_at = now() where contract_key = rc.contract_key and outcome = 'pending';
           update pipeline.gap_controller_state g set fingerprint = 'retry'
             from pipeline.gap_read_targets t
-           where t.contract_key = rc.contract_key and t.outcome = 'read'
+           where t.contract_key = rc.contract_key and t.outcome = 'read' and g.executed->>'receipt' = rc.contract_key
              and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year);
           v_n := jsonb_set(v_n, '{done}', to_jsonb((v_n->>'done')::int + 1));
           continue;
@@ -244,26 +277,19 @@ begin
           when j.state = 'done' then 'ITEM_MISSING'
           when j.state is null and q.state is null then 'DISPATCH_LOST'
           when j.state is null and q.state in ('failed', 'refused') then 'DISPATCH_' || upper(q.state)
-          when rc.updated_at < now() - make_interval(secs => (v_wait * 3600)::integer) then 'JOB_STALE'
+
         end;
+      end if;
+      if v_fail is null and rc.updated_at < now() - make_interval(secs => (v_wait * 3600)::integer) then
+        v_fail := 'JOB_STALE';
       end if;
       if v_fail is null then
         v_n := jsonb_set(v_n, '{waiting}', to_jsonb((v_n->>'waiting')::int + 1));
         continue;
       end if;
-      if rc.attempts + 1 >= v_max then
-        update pipeline.gap_read_receipts set state = 'parked', attempts = rc.attempts + 1, reason = v_fail, updated_at = now(), settled_at = now(),
-               next_eligible_at = null where contract_key = rc.contract_key;
-        update pipeline.gap_read_targets set outcome = 'parked', updated_at = now() where contract_key = rc.contract_key and outcome = 'pending';
+      if security.gap_read_failure_v1(rc.contract_key, 'failed_backoff', v_fail, v_max, v_backoff) = 'parked' then
         v_n := jsonb_set(v_n, '{parked}', to_jsonb((v_n->>'parked')::int + 1));
       else
-        update pipeline.gap_read_receipts set state = 'failed_backoff', attempts = rc.attempts + 1, reason = v_fail, updated_at = now(),
-               next_eligible_at = now() + make_interval(secs => (v_backoff * 60 * power(2, rc.attempts))::integer)
-         where contract_key = rc.contract_key;
-        update pipeline.gap_controller_state g set fingerprint = 'backoff'
-          from pipeline.gap_read_targets t
-         where t.contract_key = rc.contract_key and t.outcome = 'pending'
-           and (g.course_id, g.attribute, g.reporting_year) = (t.course_id, t.attribute, t.reporting_year);
         v_n := jsonb_set(v_n, '{backoff}', to_jsonb((v_n->>'backoff')::int + 1));
       end if;
     exception when others then
@@ -296,6 +322,8 @@ declare
   v_w_recheck numeric;
   v_recheck interval := make_interval(hours => security.pipeline_num_v1('gap.recheck_hours', 24)::integer);  -- read once, not per row
   v_backoff numeric := security.pipeline_num_v1('gap.read_backoff_minutes', 60);
+  v_max integer := security.pipeline_num_v1('gap.read_max_attempts', 3)::integer;
+  v_slot text; v_reason text; v_target text;
   v_reads_left integer := security.pipeline_num_v1('gap.reads_per_run', 200)::integer;
   v_l4_left integer := security.pipeline_num_v1('gap.layer4_per_run', 40)::integer;
   v_words jsonb := coalesce((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'gap.priority_title_words'), '[]'::jsonb);
@@ -346,6 +374,7 @@ begin
         left join pipeline.gap_controller_state st on (st.course_id, st.attribute, st.reporting_year) = (x.course_id, x.attribute, v_year)
        where st.course_id is null or st.fingerprint = 'retry' or st.checked_at < now() - v_recheck
     ), ranked as materialized (
+      -- Cap applies separately to unseen and retry. The recheck cursor must never jump over a capped tuple.
       select c.*, row_number() over (partition by c.cls, c.provider_id order by c.w desc, c.cn desc, c.tp, c.course_id, c.attribute) prov_rank
         from cand c
     ), ordered as (
@@ -381,7 +410,14 @@ begin
     v_pl := v_lists->(p.provider_id::text);
     d := security.gap_decide_v1(p.course_id, p.attribute, v_year, v_pl);
     continue when d is null;
-    if p.fingerprint is not distinct from d->>'fingerprint' then
+    -- A previously full page can become eligible again without a content or mapping change.
+    -- Check only the affected pair on its scheduled revisit.
+    if p.fingerprint is not distinct from d->>'fingerprint' and not exists (
+      select 1 from pipeline.gap_controller_state prev
+       where (prev.course_id, prev.attribute, prev.reporting_year) = (p.course_id, p.attribute, v_year)
+         and prev.executed->>'receipt_state' = 'skipped_filled'
+         and d->>'action' = 'queue_read' and nullif(d->>'page_evidence_id','') is not null
+    ) then
       update pipeline.gap_controller_state set checked_at = now() where (course_id, attribute, reporting_year) = (p.course_id, p.attribute, v_year);
       v_skipped := v_skipped + 1;
       continue;
@@ -403,25 +439,32 @@ begin
         select ea.content_hash into v_sha from pipeline.evidence_artifacts ea where ea.id = v_ev;
         v_key := security.gap_read_contract_v1(p.provider_id, v_ev, v_sha, 'fields_v1', v_year, nullif(v_mapsha->>(p.provider_id::text), ''), v_build);
         select rr.state, rr.job_id, rr.next_eligible_at, rr.reason into v_rc from pipeline.gap_read_receipts rr where rr.contract_key = v_key;
+        v_slot := p.provider_id::text || '/' || v_ev::text;
+        -- A skip is not a completed read. Reopen it if the page needs work again.
+        if v_rc.state = 'skipped_filled' and (security.read_needed_v1(v_ev, 'fields_v1')->>'decision') is distinct from 'already_filled_skip' then
+          v_rc.state := 'due';
+        end if;
         if v_rc.state in ('attached', 'already_queued') then
           v_exec := jsonb_build_object('queued', v_ev, 'receipt', v_key, 'job', v_rc.job_id, 'waiting_on_job', true);
           v_waiting := v_waiting + 1;
         elsif v_rc.state in ('done', 'reused', 'skipped_filled') then
-          v_exec := jsonb_build_object('already_read', v_key, 'receipt_state', v_rc.state);  -- the same contract was read: no second read
+          v_exec := jsonb_build_object('receipt', v_key, 'receipt_state', v_rc.state)
+                    || case when v_rc.state = 'skipped_filled' then jsonb_build_object('page_skipped', v_ev, 'target_outcome', 'skipped_unresolved', 'reason', 'PAGE_SKIP_DOES_NOT_PROVE_TARGET')
+                            else jsonb_build_object('already_read', v_key) end;
           v_already := v_already + 1;
         elsif v_rc.state = 'parked' then
-          v_exec := jsonb_build_object('parked', v_key, 'reason', v_rc.reason);
+          v_exec := jsonb_build_object('receipt', v_key, 'parked', v_key, 'reason', v_rc.reason);
           v_already := v_already + 1;
         elsif v_rc.state in ('failed_backoff', 'not_attached') then
           d := jsonb_set(d, '{fingerprint}', '"backoff"');
-          v_exec := jsonb_build_object('backoff', v_key, 'until', v_rc.next_eligible_at, 'reason', v_rc.reason);
+          v_exec := jsonb_build_object('receipt', v_key, 'backoff', v_key, 'until', v_rc.next_eligible_at, 'reason', v_rc.reason);
           v_held_back := v_held_back + 1;
-        elsif v_keys ? v_ev::text then
+        elsif v_keys ? v_slot then
           v_exec := jsonb_build_object('planned', v_ev, 'receipt', v_key, 'shared', true);  -- another pair of this run already planned the page
           v_shared := v_shared + 1;
         elsif v_reads_left > 0 then
           v_reads := jsonb_set(v_reads, array[p.provider_id::text], coalesce(v_reads->(p.provider_id::text), '[]'::jsonb) || jsonb_build_array(v_ev));
-          v_keys := v_keys || jsonb_build_object(v_ev::text, jsonb_build_object('key', v_key, 'sha', v_sha));
+          v_keys := v_keys || jsonb_build_object(v_slot, jsonb_build_object('key', v_key, 'sha', v_sha));
           v_reads_left := v_reads_left - 1;
           v_contracts := v_contracts + 1;
           v_exec := jsonb_build_object('planned', v_ev, 'receipt', v_key);  -- "queued" only once the submit attached it
@@ -430,12 +473,15 @@ begin
           d := jsonb_set(d, '{fingerprint}', '"retry"');  -- no read left this run: decided again next run
         end if;
         if v_key is not null then
+          v_target := case when v_rc.state in ('done', 'reused') then 'read'
+                           when v_rc.state = 'skipped_filled' then 'skipped_unresolved'
+                           when v_rc.state = 'parked' then 'parked' else 'pending' end;
           insert into pipeline.gap_read_targets(contract_key, course_id, attribute, reporting_year, outcome, updated_at)
-          values (v_key, p.course_id, p.attribute, v_year, 'pending', now())
-          on conflict (contract_key, course_id, attribute, reporting_year) do update set outcome = 'pending', updated_at = now()
-           where pipeline.gap_read_targets.outcome <> 'read' or v_rc.state is null or v_rc.state not in ('done', 'reused');
+          values (v_key, p.course_id, p.attribute, v_year, v_target, now())
+          on conflict (contract_key, course_id, attribute, reporting_year) do update set outcome = excluded.outcome, updated_at = now()
+           where pipeline.gap_read_targets.outcome is distinct from excluded.outcome;
           v_targets := v_targets + 1;
-          if v_keys ? v_ev::text then  -- this run's own pairs of the contract (their record is completed after the submit)
+          if v_keys ? v_slot then  -- this run's own pairs of the contract (their record is completed after the submit)
             v_pairs_by_key := jsonb_set(v_pairs_by_key, array[v_key],
                                         coalesce(v_pairs_by_key->v_key, '[]'::jsonb) || jsonb_build_array(jsonb_build_array(p.course_id, p.attribute)));
           end if;
@@ -553,7 +599,8 @@ begin
       v_subs := v_subs || jsonb_build_array(jsonb_build_object('provider_id', s.provider_id, 'items', cardinality(v_ids), 'refused', left(sqlerrm, 300)));
     end;
     foreach e in array v_ids loop
-      v_key := v_keys->(e::text)->>'key';
+      v_slot := s.provider_id || '/' || e::text;
+      v_key := v_keys->v_slot->>'key';
       v_job := null; v_state := null; v_rn := null;
       if v_res is null then
         v_state := 'failed_backoff';
@@ -576,32 +623,37 @@ begin
       end if;
       insert into pipeline.gap_read_receipts as g (contract_key, provider_id, evidence_id, evidence_sha256, route, reporting_year, mapping_sha256, reader_build,
                                                    state, token, job_id, attempts, next_eligible_at, reason, detail, settled_at)
-      values (v_key, s.provider_id::uuid, e, v_keys->(e::text)->>'sha', 'fields_v1', v_year, nullif(v_mapsha->>(s.provider_id), ''), v_build,
-              v_state, 1, v_job, case when v_state = 'failed_backoff' then 1 else 0 end,
-              case when v_state in ('failed_backoff', 'not_attached') then now() + make_interval(secs => (v_backoff * 60)::integer) end,
+      values (v_key, s.provider_id::uuid, e, v_keys->v_slot->>'sha', 'fields_v1', v_year, nullif(v_mapsha->>(s.provider_id), ''), v_build,
+              v_state, 1, v_job, 0, null,
               case when v_state = 'failed_backoff' then 'SUBMIT_REFUSED' when v_state = 'not_attached' then 'NOT_ATTACHED:' || coalesce(v_rn->>'decision', '') end,
               jsonb_build_object('submitted_at', now()) || case when v_rn is not null then jsonb_build_object('read_needed', v_rn) else '{}'::jsonb end,
               case when v_state in ('reused', 'skipped_filled') then now() end)
       on conflict (contract_key) do update
          set state = excluded.state, token = g.token + 1, job_id = excluded.job_id,
-             attempts = g.attempts + case when excluded.state = 'failed_backoff' then 1 else 0 end,
-             next_eligible_at = case when excluded.state in ('failed_backoff', 'not_attached')
-                                     then now() + make_interval(secs => (v_backoff * 60 * power(2, g.attempts))::integer) end,
+              last_checked_at = clock_timestamp(), next_eligible_at = null,
              reason = excluded.reason, detail = g.detail || excluded.detail || jsonb_build_object('previous_job', g.job_id, 'previous_state', g.state),
-             updated_at = now(), settled_at = excluded.settled_at;
+             updated_at = now(), settled_at = excluded.settled_at
+       returning g.reason into v_reason;
+      if v_state in ('failed_backoff', 'not_attached') then
+        v_state := security.gap_read_failure_v1(v_key, v_state, v_reason, v_max, v_backoff);
+        v_receipts := jsonb_set(v_receipts, array[v_state], to_jsonb(coalesce((v_receipts->>v_state)::int, 0) + 1));
+        continue;
+      end if;
       v_receipts := jsonb_set(v_receipts, array[v_state], to_jsonb(coalesce((v_receipts->>v_state)::integer, 0) + 1));
-      -- the pairs of this contract: queued only when a job holds the page; read or filled ones are decided again at once; failures wait
-      update pipeline.gap_read_targets t set outcome = case v_state when 'reused' then 'read' when 'skipped_filled' then 'filled_skip' else t.outcome end,
+      -- the pairs of this contract: queued only when a job holds the page; reused reads are decided again at once and skipped targets remain open until their next check; failures wait
+      update pipeline.gap_read_targets t set outcome = case v_state when 'reused' then 'read' when 'skipped_filled' then 'skipped_unresolved' else t.outcome end,
              updated_at = now()
        where t.contract_key = v_key and t.outcome = 'pending';
       update pipeline.gap_controller_state g
          set executed = coalesce(g.executed, '{}'::jsonb) - 'planned' - 'shared'
-                        || case when v_state in ('attached', 'already_queued', 'reused') then jsonb_build_object('queued', e, 'job', v_job) else '{}'::jsonb end
-                        || jsonb_build_object('receipt', v_key, 'receipt_state', v_state),
-             fingerprint = case when v_state in ('reused', 'skipped_filled') then 'retry'
-                                when v_state in ('failed_backoff', 'not_attached') then 'backoff' else g.fingerprint end
+                        || case when v_state in ('attached', 'already_queued') then jsonb_build_object('queued', e, 'job', v_job) else '{}'::jsonb end
+                        || jsonb_build_object('receipt', v_key, 'receipt_state', v_state)
+                        || case when v_state = 'skipped_filled'
+                                then jsonb_build_object('page_skipped', e, 'target_outcome', 'skipped_unresolved', 'reason', 'PAGE_SKIP_DOES_NOT_PROVE_TARGET')
+                                else '{}'::jsonb end,
+              fingerprint = case when v_state = 'reused' then 'retry' else g.fingerprint end
         from jsonb_array_elements(coalesce(v_pairs_by_key->v_key, '[]'::jsonb)) x
-       where g.course_id = (x->>0)::uuid and g.attribute = x->>1 and g.reporting_year = v_year;
+       where g.executed->>'receipt' = v_key and g.course_id = (x->>0)::uuid and g.attribute = x->>1 and g.reporting_year = v_year;
     end loop;
   end loop;
 
