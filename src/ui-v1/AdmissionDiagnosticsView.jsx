@@ -11,13 +11,9 @@ import{supabase}from'../lib/supabase'
 import{Button,Loading,SectionTitle,StatusChip}from'./kit.jsx'
 import{fmtDateTime,fmtNumber}from'../lib/format.js'
 import{plainError}from'../lib/errors'
+import{CLASS,age,identity,toCsv}from'./admissionDiagnostics.js'
 
-const CLASS={admitted:'Admitted',unchanged:'Already held',policy_hold:'Policy hold',evidence:'Evidence or configuration',identity:'Course identity',
-  no_offer:'No row offered',unfinished:'Unfinished',failure:'Failure',unclassified:'Unclassified'}
-const age=s=>s==null?'unknown':s<3600?`${Math.round(s/60)} min`:s<172800?`${Math.round(s/3600)} h`:`${Math.round(s/86400)} days`
 const read=async args=>{const{data,error}=await supabase.rpc('admin_course_delivery_v1',{p_section:'diagnostics',p_args:args});if(error)throw error;return data}
-const csvCell=v=>{const s=v==null?'':typeof v==='object'?JSON.stringify(v):String(v);return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s}
-export const toCsv=rows=>{const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))];return [keys.join(','),...rows.map(r=>keys.map(k=>csvCell(r[k])).join(','))].join('\n')}
 const save=(name,text,type)=>{const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
 function Trace({id,onClose}){
@@ -31,8 +27,8 @@ function Trace({id,onClose}){
     <SectionTitle icon={Stethoscope} title={`Trace ${id}`} subtitle={`${t.writer==='bulk'?'Bulk path':'Fast path'} · ${s.field||''} ${s.year||''} · as of ${fmtDateTime(t.as_of)}`}
       action={<div className="ui-sd-actions"><Button compact onClick={()=>save(`admission-trace-${id.replace(':','-')}.json`,JSON.stringify(t,null,2),'application/json')}><Download size={14}/>Export trace</Button><Button compact onClick={onClose}>Close</Button></div>}/>
     <dl className="ui-pe-meta" data-diag-identity>
-      <dt>Queued for</dt><dd>{s.unresolved?<StatusChip tone="warn">Unresolved course</StatusChip>:s.queued_code}</dd>
-      <dt>Decided for</dt><dd data-diag-resolved>{(s.resolved_codes||[]).length?(s.resolved_codes||[]).join(', '):'no decision yet'}</dd>
+      <dt>Queued for</dt><dd>{s.unresolved?<StatusChip tone="warning" label="Unresolved course"/>:s.queued_code}</dd>
+      <dt>Decided for</dt><dd data-diag-resolved data-identity={identity(s)}>{(s.resolved_codes||[]).length?(s.resolved_codes||[]).join(', '):'no decision yet'}{identity(s)==='differs'&&<StatusChip tone="warning" label="Another course"/>}</dd>
       <dt>Now</dt><dd>{t.current?.state} · {t.current?.reason||'—'}{t.current?.attempts!=null?` · ${t.current.attempts} attempts`:''}</dd>
       <dt>Owner</dt><dd data-diag-owner>{o.owner} · {CLASS[o.class]||o.class}</dd>
       <dt>Why</dt><dd>{o.explanation}</dd>
@@ -65,7 +61,7 @@ export default function AdmissionDiagnostics(){
     {sum&&<>
       <p className="ui-pe-sub">Sources and how fresh they are</p>
       <div className="ui-tablewrap"><table className="ui-table" data-diag-sources><thead><tr><th>Source</th><th>Latest</th><th>Kept</th></tr></thead>
-        <tbody>{(sum.sources||[]).map(s=><tr key={s.source}><td>{s.source}</td><td>{s.latest?fmtDateTime(s.latest):<StatusChip tone="warn">Not recorded</StatusChip>}</td><td>{s.retention}</td></tr>)}</tbody></table></div>
+        <tbody>{(sum.sources||[]).map(s=><tr key={s.source}><td>{s.source}</td><td>{s.latest?fmtDateTime(s.latest):<StatusChip tone="warning" label="Not recorded"/>}</td><td>{s.retention}</td></tr>)}</tbody></table></div>
       <p className="ui-pe-note" data-diag-unresolved>{fmtNumber(sum.unresolved)} queued proofs have no course yet (unresolved identity); they are counted below, never dropped.
         {(sum.scheduler_failures||[]).length>0&&` Scheduler failures in the last 24 hours (independent run log): ${sum.scheduler_failures.map(x=>`${x.job} ${fmtNumber(x.count)}`).join(', ')}.`}</p>
       <p className="ui-pe-sub">Exception classes</p>
@@ -90,7 +86,7 @@ export default function AdmissionDiagnostics(){
     {list&&<p className="ui-pe-note" data-diag-total>{fmtNumber(list.total)} attempts from {fmtDateTime(list.from)} to {fmtDateTime(list.until)}; showing {rows.length?f.offset+1:0} to {f.offset+rows.length}.</p>}
     <div className="ui-tablewrap"><table className="ui-table" data-diag-list><thead><tr><th>Trace</th><th>Path</th><th>Field</th><th>Course</th><th>State</th><th>Reason</th><th>Owner</th><th className="ui-num">Attempts</th><th>Updated</th></tr></thead>
       <tbody>{rows.map(r=><tr key={r.trace} data-trace={r.trace}><td><button type="button" className="ui-pe-code" onClick={()=>setTrace(r.trace)}>{r.trace}</button></td><td>{r.writer}</td><td>{r.field}</td>
-        <td>{r.unresolved?<StatusChip tone="warn">Unresolved</StatusChip>:r.queued_code}</td><td>{r.state}</td><td>{r.reason||'—'}</td><td>{r.owner}</td><td className="ui-num">{r.attempts}</td><td>{fmtDateTime(r.at)}</td></tr>)}</tbody></table></div>
+        <td>{r.unresolved?<StatusChip tone="warning" label="Unresolved"/>:r.queued_code}</td><td>{r.state}</td><td>{r.reason||'—'}</td><td>{r.owner}</td><td className="ui-num">{r.attempts}</td><td>{fmtDateTime(r.at)}</td></tr>)}</tbody></table></div>
     <div className="ui-sd-actions">
       <Button compact disabled={busy||f.offset===0} onClick={()=>apply({offset:Math.max(0,f.offset-page)})}>Previous</Button>
       <Button compact disabled={busy||!list||f.offset+rows.length>=list.total} onClick={()=>apply({offset:f.offset+page})}>Next</Button>

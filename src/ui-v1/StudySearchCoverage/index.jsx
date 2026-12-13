@@ -15,6 +15,8 @@ const CoverageTelemetry = lazy(() => import('../CoverageTelemetryView'))
 const PipelineEta = lazy(() => import('../PipelineEtaView'))
 const LinkRefresh = lazy(() => import('../LinkRefreshView'))
 const CompletenessTrend = lazy(() => import('../CourseCoverageView').then(m => ({default: m.CompletenessTrend})))
+// CF-247 s1947 Engine-AdmissionObservability: Admission diagnostics for the operational rank (the server refuses the read below it).
+const AdmissionDiagnostics = lazy(() => import('../AdmissionDiagnosticsView'))
 
 const TIMEOUT_MS = 30000  // fixed: browser wait for the three report reads
 
@@ -108,6 +110,10 @@ export default function StudySearchCoverage({rank, onError}) {
       help="The course completeness score, the share accounted for and fully complete courses, with one row per day.">
       <CompletenessTrend/>
     </Section>
+    {operational && <Section id="diagnostics" title="Admission diagnostics"
+      help="Why a course field was or was not admitted: sources and freshness, exception classes with owner and retry condition, a search across both writer paths, and one trace from capture to the website and Zoho. Exports are redacted.">
+      <AdmissionDiagnostics/>
+    </Section>}
     <Section id="link-refresh" title="Link refresh"
       help="When official course links are checked again, and which comes first. Changing the schedule needs the same permission as before.">
       <LinkRefresh/>
