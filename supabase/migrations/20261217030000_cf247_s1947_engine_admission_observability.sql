@@ -70,8 +70,7 @@ create table if not exists pipeline.admission_trace_events (
   settled_by text,
   event_key text not null
 );
-comment on table pipeline.admission_trace_events is
-  'CF-247 s1947: append-only attempt history of the proof-to-admission queue (pipeline.admit_ready_items), one row per change of state, reason, attempt, run or receipt. Written by statement-level triggers; trimmed after diagnostics.events_keep_days by the daily housekeeping trim. Read by security.admission_diagnostics_v1.';
+comment on table pipeline.admission_trace_events is 'CF-247 s1947: append-only attempt history of the proof-to-admission queue (pipeline.admit_ready_items), one row per change of state, reason, attempt, run or receipt. Written by statement-level triggers; trimmed after diagnostics.events_keep_days by the daily housekeeping trim. Read by security.admission_diagnostics_v1.';
 create unique index if not exists admission_trace_events_key on pipeline.admission_trace_events (event_key);
 create index if not exists admission_trace_events_item on pipeline.admission_trace_events (item_id, id);
 create index if not exists admission_trace_events_at on pipeline.admission_trace_events (at);
@@ -126,8 +125,7 @@ create table if not exists pipeline.admission_reason_catalogue (
   retry_condition text not null,
   updated_at timestamptz not null default now()
 );
-comment on table pipeline.admission_reason_catalogue is
-  'CF-247 s1947: engine reason codes of the admission path with their stage, class, owner, plain explanation and retry condition, shown by Admission diagnostics on Coverage & completeness. Engine metadata only (no university or course value). A reason not listed is shown as unclassified, owner S1-Build.';
+comment on table pipeline.admission_reason_catalogue is 'CF-247 s1947: engine reason codes of the admission path with their stage, class, owner, plain explanation and retry condition, shown by Admission diagnostics on Coverage & completeness. Engine metadata only (no university or course value). A reason not listed is shown as unclassified, owner S1-Build.';
 revoke all on pipeline.admission_reason_catalogue from public, anon, authenticated;
 
 insert into pipeline.admission_reason_catalogue(reason, stage, class, owner, explanation, retry_condition) values
