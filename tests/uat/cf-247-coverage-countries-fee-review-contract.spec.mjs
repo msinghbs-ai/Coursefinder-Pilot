@@ -38,7 +38,7 @@ test('browser: fee schedules - select all waiting, approve selected; a schedule 
 
 test('browser: coverage opens on all countries; country and university filters reach the server', async ({ page }) => {
   await mockAdmin(page)
-  await page.goto('/#coverage')
+  await page.goto('/#coverage?tab=attributes')  // CF-247 s1946: the country and university filter bar is on Attributes; Courses leads with the provider dashboard
   await expect(page.locator('[data-count-scope]')).toContainText('in every country')
   await page.getByLabel('Coverage country').selectOption('NZ')
   await expect.poll(() => (page.readCalls || []).some(b => b.p_operation === 'course_coverage' && b.p_args?.country === 'NZ')).toBe(true)

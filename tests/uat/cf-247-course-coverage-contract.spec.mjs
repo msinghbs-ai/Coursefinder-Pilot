@@ -20,7 +20,10 @@ test('Course coverage is reachable from Coverage & completeness and uses the val
   expect(nav).toContain("{ key: 'courses', label: 'Courses', min: 1 }")
   expect(nav).toContain("{ key: 'attributes', label: 'Attributes', min: 1 }")
   expect(nav).not.toContain("'course-coverage': { page: 'coverage', tab: 'courses' }")  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
-  expect(main).toContain("<CoverageTelemetry onError={err}/>{/* v2.16.54 (s777, Platform Admin 19 Nov 2026 15:36): Pipeline & field ETA, consolidated, by country or by university */}<PipelineEta onError={err}/><CoverageView view=\"courses\"/><LinkRefresh/></div>") // v2.16.42: Coverage now leads the Courses tab // SS-020 step 4: Progress is on Layer 2/3 › Operations
+  // CF-247 s1946 (UI-CoverageCompleteness): Courses is one screen; the stack moved into src/ui-v1/StudySearchCoverage/index.jsx, once each
+  expect(main).toContain("<StudySearchCoverage rank={rank} onError={err}/>")
+  const ssc = fs.readFileSync('src/ui-v1/StudySearchCoverage/index.jsx', 'utf8')
+  for (const part of ['<CoverageTelemetry onError={onError}/>', '<PipelineEta onError={onError}/>', '<CompletenessTrend/>', '<LinkRefresh/>']) expect(ssc).toContain(part)
   // Decision 217: the attributes view, By area and Fee schedules share the Coverage country and university
   expect(main).toContain('<CoverageView view="attributes" onScope={setScope} belowFilters={({country,provider})=><FieldCoverage rank={rank} country={country} provider={provider}/>}/><details className="m-admin-advanced cov-by-area"><summary>By area: providers, courses, campuses and scholarships</summary><DomainReadiness rank={rank}/></details>{rank>=4&&<p className="sd-desc" data-attributes-moved>') // v2.15.157: approvals moved to Layer 4 › Attributes
   expect(main).not.toContain('Layer4Attributes') // v2.15.253: Layer 4 › Attributes retired; approvals on Providers › Onboarding and the Adapter builder

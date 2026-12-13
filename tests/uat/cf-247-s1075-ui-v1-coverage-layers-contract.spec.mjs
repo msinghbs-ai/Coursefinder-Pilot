@@ -17,7 +17,10 @@ test('source: the fourteen views import only the ui-v1 stylesheet and kit, carry
     expect(classes.filter(x => !/^(ui-|lucide)/.test(x) && !STATE_WORDS.test(x) && /-/.test(x)), f).toEqual([])
   }
   const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
-  for (const v of ['CourseCoverageView', 'FieldCoverageView', 'CoverageTelemetryView', 'AerCoverageView', 'PipelineEtaView', 'LinkRefreshView', 'Layer23OperationsView']) expect(main, v).toContain(`./ui-v1/${v}`)
+  for (const v of ['CourseCoverageView', 'FieldCoverageView', 'AerCoverageView', 'Layer23OperationsView']) expect(main, v).toContain(`./ui-v1/${v}`)
+  // CF-247 s1946: the Courses tab's views load from the single Courses screen
+  const ssc = fs.readFileSync('src/ui-v1/StudySearchCoverage/index.jsx', 'utf8')
+  for (const v of ['CoverageTelemetryView', 'PipelineEtaView', 'LinkRefreshView', 'CourseCoverageView']) expect(ssc, v).toContain(`../${v}`)
   for (const gone of ['src/course-coverage.jsx', 'src/FieldCoverage.jsx', 'src/CoverageTelemetry.jsx', 'src/AerCoverage.jsx', 'src/PipelineEta.jsx', 'src/LinkRefresh.jsx', 'src/layer1-operations-entry.jsx', 'src/Layer1BaselinePreview.jsx', 'src/Layer1InductionWizard.jsx', 'src/Layer23Operations.jsx', 'src/ExpandList.jsx', 'src/ReferenceSources.jsx', 'src/ScholarshipJourney.jsx', 'src/coverage-telemetry.css', 'src/layer1-induction.css'])
     expect(fs.existsSync(gone), gone).toBe(false)
 })

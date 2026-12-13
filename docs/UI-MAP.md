@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 22 pages · 60 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 243 folds · 46 drawers and dialogs · 6 old addresses.
+**Counts:** 22 pages · 60 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 243 folds · 46 drawers and dialogs · 6 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -361,9 +361,7 @@ Page key `coverage` · opens for Viewer and above · 2 tabs
 
 Tab key `courses` · Viewer and above
 
-- **Screen:** `CoverageTelemetry` (ui-v1/CoverageTelemetryView.jsx), `PipelineEta` (ui-v1/PipelineEtaView.jsx), `CoverageView` (ui-v1/CourseCoverageView.jsx), `LinkRefresh` (ui-v1/LinkRefreshView.jsx)
-- **Sub-tabs and view bars:**
-  - Scope: Consolidated · By country · By university — ui-v1/PipelineEtaView.jsx
+- **Screen:** `StudySearchCoverage` (ui-v1/StudySearchCoverage/index.jsx)
 
 #### Coverage & completeness › Attributes — `#coverage?tab=attributes`
 
