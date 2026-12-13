@@ -1,0 +1,42 @@
+{
+  "captured_at": "2026-12-13T23:54:16.859Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-scheduled-jobs?tab=jobs.png",
+      "route": "scheduled-jobs?tab=jobs",
+      "action": null,
+      "clicked": true,
+      "heading": "Scheduled jobs",
+      "settle_ms": 6338,
+      "height": 3273,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#scheduled-jobs?tab=jobs",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-scheduled-jobs.png",
+      "route": "scheduled-jobs",
+      "action": null,
+      "clicked": true,
+      "heading": "Scheduled jobs",
+      "settle_ms": 45038,
+      "height": 6904,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#scheduled-jobs",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-scheduled-jobs-layer-1-register.png",
+      "route": "scheduled-jobs",
+      "action": "Layer 1 register",
+      "clicked": true,
+      "heading": "Scheduled jobs",
+      "settle_ms": 45018,
+      "height": 8588,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#scheduled-jobs",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
