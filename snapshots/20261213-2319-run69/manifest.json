@@ -1,0 +1,54 @@
+{
+  "captured_at": "2026-12-13T23:19:58.645Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-models-services.png",
+      "route": "models-services",
+      "action": null,
+      "clicked": true,
+      "heading": "Models & services",
+      "settle_ms": 6070,
+      "height": 1418,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#models-services",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-models-services-ai.png",
+      "route": "models-services",
+      "action": "AI",
+      "clicked": true,
+      "heading": "Models & services",
+      "settle_ms": 6307,
+      "height": 9161,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#models-services?tab=ai",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-environment.png",
+      "route": "environment",
+      "action": null,
+      "clicked": true,
+      "heading": "Settings",
+      "settle_ms": 6306,
+      "height": 3196,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#environment",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-environment-engine-control.png",
+      "route": "environment",
+      "action": "Engine control",
+      "clicked": true,
+      "heading": "Settings",
+      "settle_ms": 3279,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#environment?tab=engine",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
