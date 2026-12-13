@@ -200,6 +200,18 @@ returns integer language plpgsql security definer set search_path = '' as $funct
  declare v_n int; begin delete from pipeline.rollup_runs where tick_at < now() - make_interval(days => security.pipeline_num_v1('rollup.keep_days', 14)::int); get diagnostics v_n = row_count; perform security.admission_trace_events_trim_v1(); return v_n; end
 $function$;
 
+-- text-like keys are removed from a proof value before it is shown (page text is never returned)
+create or replace function security.admission_value_redact_v1(p jsonb)
+returns jsonb language sql immutable set search_path = '' as $f$
+  select case when jsonb_typeof(p) = 'object' then
+           coalesce((select jsonb_object_agg(k, case when jsonb_typeof(v) = 'object' then security.admission_value_redact_v1(v) else v end)
+                       from jsonb_each(p) e(k, v) where k !~* '(quote|text|html|raw|snippet|markdown|page|body|context)'), '{}'::jsonb)
+         when jsonb_typeof(p) = 'array' then
+           coalesce((select jsonb_agg(security.admission_value_redact_v1(x)) from jsonb_array_elements(p) x), '[]'::jsonb)
+         else p end;
+$f$;
+revoke all on function security.admission_value_redact_v1(jsonb) from public, anon, authenticated;
+
 -- 5. the diagnostics read
 create or replace function security.admission_diagnostics_v1(p_args jsonb default '{}'::jsonb)
 returns jsonb language plpgsql stable security definer set search_path = '' as $f$
@@ -395,7 +407,7 @@ begin
           select (select captured_at from cap) as at, 1 as ord, jsonb_build_object('stage', 'capture', 'at', (select captured_at from cap), 'host', (select host from cap), 'content_hash', (select content_hash from cap)) as e where exists (select 1 from cap)
           union all select r.recorded_at, 2, jsonb_build_object('stage', 'read', 'at', r.recorded_at, 'reader_build', r.reader_build, 'settings_hash', r.settings_hash, 'status', r.status, 'outcome', r.outcome, 'wall_ms', r.wall_ms, 'callbacks', r.callbacks) from rdr r
           union all select p.created_at, 3, jsonb_build_object('stage', 'proof', 'at', p.created_at, 'reader_build', p.reader_build, 'rules', left(p.rules_sha, 10), 'proof_version', p.proof_version,
-                                  'evidence_hash', p.evidence_hash, 'reused', p.stored_by_job is distinct from v_item.job_id, 'year_source', p.year_source, 'quote_chars', p.quote_chars, 'value', p.value) from proof p
+                                  'evidence_hash', p.evidence_hash, 'reused', p.stored_by_job is distinct from v_item.job_id, 'year_source', p.year_source, 'quote_chars', p.quote_chars, 'value', security.admission_value_redact_v1(p.value)) from proof p
           union all select v_item.queued_at, 4, jsonb_build_object('stage', 'queued', 'at', v_item.queued_at, 'backfilled', v_item.backfilled, 'source', v_item.source)
           union all select k.claimed_at, 5, jsonb_build_object('stage', 'page proof claim', 'at', k.claimed_at, 'state', k.state, 'finished_at', k.finished_at, 'attempts', k.attempts, 'rows_proved', k.rows_proved) from claims k
           union all select ev.at, 6, jsonb_build_object('stage', 'attempt', 'at', ev.at, 'attempt', ev.attempt, 'state', ev.state, 'reason', ev.reason, 'run', ev.run_id, 'receipts', ev.receipt_ids, 'settled_by', ev.settled_by)
@@ -435,7 +447,7 @@ begin
       select e.captured_at, split_part(split_part(e.source_url, '://', 2), '/', 1) as host, left(e.content_hash, 12) as content_hash
         from pipeline.evidence_artifacts e where e.id = v_bulk.evidence_id
     ), val as (
-      select o.state, o.validated_at, o.latency_ms, o.consumer, o.reason from pipeline.pilot_write_outcomes o
+      select o.state, o.validated_at, o.latency_ms, o.consumer, o.reason, o.receipt_event_id, o.receipt_at from pipeline.pilot_write_outcomes o
        where v_tbl is not null and v_target is not null and o.target_table = v_tbl and o.target_row = v_target order by o.id desc limit 1
     )
     select jsonb_build_object(
@@ -451,11 +463,11 @@ begin
         select coalesce(jsonb_agg(t.e order by t.at nulls last, t.ord), '[]'::jsonb) from (
           select c.captured_at as at, 1 as ord, jsonb_build_object('stage', 'capture', 'at', c.captured_at, 'host', c.host, 'content_hash', c.content_hash) as e from cap c
           union all select p.created_at, 3, jsonb_build_object('stage', 'proof', 'at', p.created_at, 'reader_build', p.reader_build, 'rules', left(p.rules_sha, 10), 'proof_version', p.proof_version,
-                                  'evidence_hash', p.evidence_hash, 'year_source', p.year_source, 'quote_chars', p.quote_chars, 'value', p.value) from cand p
+                                  'evidence_hash', p.evidence_hash, 'year_source', p.year_source, 'quote_chars', p.quote_chars, 'value', security.admission_value_redact_v1(p.value)) from cand p
           union all select v_bulk.received_at, 7, jsonb_build_object('stage', 'decision', 'at', v_bulk.received_at, 'outcome', v_bulk.outcome, 'reasons', to_jsonb(v_bulk.reasons), 'writer', v_bulk."by")
           union all select v_bulk.received_at, 9, jsonb_build_object('stage', 'receipt', 'at', v_bulk.received_at, 'receipt', 'bulk ' || v_bulk.id, 'row', left(coalesce(v_target, ''), 8),
                                   'time_kind', 'receipt time (commit time not recorded)') where v_bulk.outcome = 'admitted'
-          union all select v.validated_at, 10, jsonb_build_object('stage', 'validation', 'at', v.validated_at, 'state', v.state, 'reason', v.reason, 'latency_ms', v.latency_ms) from val v
+          union all select v.validated_at, 10, jsonb_build_object('stage', 'validation', 'at', v.validated_at, 'state', v.state, 'reason', v.reason, 'latency_ms', v.latency_ms, 'of_receipt', v.receipt_event_id, 'receipt_at', v.receipt_at, 'note', 'latest validation of the written row; it may belong to an earlier receipt of the same row') from val v
           union all select v.validated_at, 11, jsonb_build_object('stage', 'consumers', 'at', v.validated_at, 'projection', v.consumer, 'http', 'not checked') from val v where v.consumer is not null
         ) t),
       'gaps', to_jsonb(array_remove(array[
