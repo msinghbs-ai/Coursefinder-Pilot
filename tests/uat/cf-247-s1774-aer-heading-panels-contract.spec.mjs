@@ -3,13 +3,15 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const M = fs.readFileSync('supabase/migrations/20261213230000_cf247_s1774_aer_heading_panels.sql', 'utf8')
 const R = fs.readFileSync('supabase/functions/coverage-sweep/aer-table-map.ts', 'utf8')
 
 test('the reader reads country panels, quoting each line as printed, only in the mapped section', () => {
   const dir = fs.mkdtempSync('/tmp/s1774-')
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerTableMapRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerTableMapRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 const refs = [["AU","AUS","Australia"],["IN","IND","India"],["NP","NPL","Nepal"]].map(([a2,a3,name]) => ({ a2, a3, name, official: null }));
 const html = '<h2>Undergraduate entry requirements</h2><h3>India Entry Requirements</h3><p>Completion of the All India Senior School Certificate with an overall average of 60%</p>'
   + '<h3>Nepal Entry Requirements</h3><p>Higher Secondary Education Certificate with a grade average of 65%</p><p>Please contact us for other qualifications</p>'

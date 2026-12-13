@@ -4,6 +4,7 @@
 // Source-shaped reproductions of Otago Polytechnic and Wintec's printed level
 // blocks. Stored-copy run read-back is required; this fixture is not source proof.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'

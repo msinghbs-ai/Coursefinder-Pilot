@@ -112,6 +112,7 @@ const Layer23Operations=lazyPage(()=>import('./ui-v1/Layer23OperationsView'))
 const ScreenUse=lazyPage(()=>import('./ScreenUse'))
 const AdapterBuilderTab=lazyPage(()=>import('./AdapterBuilderTab'))
 const BuildAdapter=lazyPage(()=>import('./BuildAdapter'))
+const FieldCheckReport=lazyPage(()=>import('./FieldCheckReport'))  // CF-247 s1902: the field check ledger, per university
 const LinkRefresh=lazyPage(()=>import('./ui-v1/LinkRefreshView'))
 const CoverageTelemetry=lazyPage(()=>import('./ui-v1/CoverageTelemetryView')) // v2.16.42: Coverage now
 const PipelineEta=lazyPage(()=>import('./ui-v1/PipelineEtaView')) // v2.16.54 (s777): Pipeline & field ETA
@@ -135,6 +136,7 @@ const SourcesWorkspace=lazyPage(()=>import('./pipeline-ops-entry'),'SourcesWorks
 const Toolsets=lazyPage(()=>import('./Toolsets'))
 const SettingsBackup=lazyPage(()=>import('./SettingsBackup'))
 const PortalBrandingSettings=lazyPage(()=>import('./PortalBrandingSettings')) // CF-247 s1529
+const EngineControl=lazyPage(()=>import('./EngineControl')) // CF-247 s1888
 const RetentionScreen=lazyPage(()=>import('./RetentionScreen'))
 
 // Decision 217: the attributes view and the fee schedules below it share the Coverage country and university filter
@@ -467,6 +469,8 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
           return <div className="m-page-stack">{build&&<section className="m-panel" data-uni-build-open={build}><SectionTitle title="Build adapter" subtitle="This university's eight fields: Ready, Review or Not ready, and what each would add." action={<a className="cf-link" href={hrefFor('layer2','universities')}>Close</a>}/><BuildAdapter key={build} rank={rank} onError={err} initialProvider={build}/></section>}
             {/* SS-020 step 4: the Build adapter list and its waves stay open to Curators and Operators here (the Adapter builder is PIM Admin and above) */}
             <LazyFold className="m-panel" data="uni-build-waves" summary={<strong>Build adapter: every university and the waves</strong>}>{()=><BuildAdapter rank={rank} onError={err}/>}</LazyFold>
+            {/* CF-247 s1902 (Platform Admin approval 11 Dec 2026): the field check ledger, per university: checked, new, changed, same, absent on page, held, no page */}
+            <LazyFold className="m-panel" data="uni-field-checks" summary={<strong>Field checks: what each university's last checks found</strong>}>{()=><FieldCheckReport onError={err}/>}</LazyFold>
             <AdaptersWorkspace merged rank={rank} actorId={actorId} onError={err} routeParams={routeParams}/></div>}
         // SS-020 step 4 (Decision 269): Operations takes in Progress (where the universities are, journeys, every hour)
         return <div className="m-page-stack"><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section></div>
@@ -482,7 +486,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
       case'evidence':return <EvidenceWorkspace onError={onError} navigate={navigate} routeParams={routeParams}/>
       // CF-247 (16 Oct 2026): calls to the API version URLs (zoho-api-v2 first), by key and action; v2.15.301 Settings › API usage
       // v2.16.12 (Platform Admin 16 Nov 2026 08:22): Environment & integrations moved to its own Integrations tab; the Settings tab is the settings only
-      case'environment':if(tab==='api')return <ApiUsagePanel onError={onError}/>;if(tab==='backup')return rank>=6?<SettingsBackup onError={err}/>:null;if(tab==='portal')return rank>=6?<PortalBrandingSettings onError={err}/>:null;if(tab==='integrations')return rank>=6?<div className="m-page-stack" data-settings-integrations><EnvironmentMigrationWorkspace rank={rank} onError={onError} view="integrations"/></div>:null;return <><PipelineSettings onError={err}/><p className="l3v-note" data-integrations-moved>Keys for outside services, platform resources and the services overview are on <a className="cf-link" href={hrefFor('environment','integrations')}>Settings › Integrations</a>.</p></>
+      case'environment':if(tab==='api')return <ApiUsagePanel onError={onError}/>;if(tab==='backup')return rank>=6?<SettingsBackup onError={err}/>:null;if(tab==='portal')return rank>=6?<PortalBrandingSettings onError={err}/>:null;if(tab==='engine')return rank>=6?<EngineControl onError={err}/>:null;if(tab==='integrations')return rank>=6?<div className="m-page-stack" data-settings-integrations><EnvironmentMigrationWorkspace rank={rank} onError={onError} view="integrations"/></div>:null;return <><PipelineSettings onError={err}/><p className="l3v-note" data-integrations-moved>Keys for outside services, platform resources and the services overview are on <a className="cf-link" href={hrefFor('environment','integrations')}>Settings › Integrations</a>.</p></>
       // Clean-up batch 2 (9 Oct 2026): Source profiles and the Layer 2 workload defaults were retired; the provider registry and keys stay.
       // v2.15.300 (Platform Admin, 20 Oct 2026): Scrapers & fetchers is Models & services › Fetchers
       // v2.16.0 (Platform Admin 13 Nov 2026 19:14 to 19:36): the AI tab is one page of four panes (OpenRouter key and usage, Models, Services,

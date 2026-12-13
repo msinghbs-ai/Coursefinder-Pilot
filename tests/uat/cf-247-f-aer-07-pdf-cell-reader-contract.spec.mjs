@@ -2,6 +2,7 @@
 // Production 11 Nov 2026: WSU's Entry Qualifications PDF (stored copy 92aadee2..., the fixture wsu.json.gz) was read by the model with 25 rows dropped, so its Layer 4 item
 // could only be rejected. The cell reader (worker v0.71.0, entry-cells.ts) reads the same table with nothing dropped; its rows go through the parser's checks unchanged.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -64,7 +65,8 @@ test('a board that names its country is that country, with the board kept (India
   const { parsed } = await wsu()
   const ug = parsed.rows.filter((r) => r.country_code === 'IN' && r.study_level === 'Undergraduate Degree')
   expect(ug.map((r) => [r.qualification_name, r.min_value, r.grade_scale])).toEqual([
-    ['Indian Higher Secondary School Certificate (State Boards)', 70, 'percentage'], ['All India School Certificate (CBSE)', 6, 'gpa'], ['Indian School Certificate (ISC)', 6, 'gpa']])
+    // gold1-fix item 10: "an overall GPA of 60%" is 60 per cent, never GPA 6 (the number is read whole and its printed scale kept)
+    ['Indian Higher Secondary School Certificate (State Boards)', 70, 'percentage'], ['All India School Certificate (CBSE)', 60, 'percentage'], ['Indian School Certificate (ISC)', 60, 'percentage']])
   expect(ug.every((r) => !!r.conditions.education_board)).toBe(true)
   // postgraduate entry names a degree, not the school board
   // the same postgraduate requirement under each board is one row listing the boards

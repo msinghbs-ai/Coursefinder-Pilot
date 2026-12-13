@@ -1,6 +1,7 @@
 // Guards: Admin #1028 (Platform Admin 24 Nov 2026 23:49 AEDT, each AER chat owns its providers' source recovery and extraction) and Standing Authority Charter 23 Nov 2026 item 1 (AER v2 proven-structure PDF readers pre-authorised)
 // s1105: entry-pdf-columns.ts proves the country-header PDF layout (CQUniversity "Country Specific Academic Requirements": Country | Qualification | Diploma | Undergraduate), fails closed, leaves out a foreign award printed under another country, and entry-cells.ts reads "per cent" as a percentage
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

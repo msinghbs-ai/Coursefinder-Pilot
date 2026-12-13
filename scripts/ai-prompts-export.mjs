@@ -15,7 +15,7 @@ const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex')
 
 export async function build() {
   const { build: esbuild } = await import('esbuild')
-  const mods = ['index', 'course-text', 'course-entry', 'entry', 'fees', 'calendar', 'pageid', 'builder', 'description', 'eligibility', 'induction', 'boost', 'boost-fields']
+  const mods = ['index', 'course-text', 'course-entry', 'entry', 'fees', 'calendar', 'pageid', 'builder', 'description', 'eligibility', 'induction', 'boost', 'boost-fields', 'layer3-rules']
   // every import that is not a file of the worker (npm:, jsr:, https:) is an empty stand-in: the request builders do not use them
   const stub = { name: 'stub', setup(b) {
     b.onResolve({ filter: /^(npm:|jsr:|https?:)/ }, (a) => ({ path: a.path, namespace: 'stub' }))
@@ -80,7 +80,8 @@ export async function build() {
       p('calendar (older central read)', 'index.ts CENTRAL_AI_PROMPT.intake_calendar', null, sys(w.index.centralAiRequest('m', 'intake_calendar', blank)))],
     course_matching: [p('course page match', 'index.ts AI_MATCH_SYSTEM', null, w.index.AI_MATCH_SYSTEM)],
     page_identity: [p('page identity', 'pageid.ts PAGE_ID_SYSTEM', w.pageid.PAGE_ID_CONTRACT || null, w.pageid.PAGE_ID_SYSTEM)],
-    adapter_builder: [p('adapter proposal', 'builder.ts BUILDER_SYSTEM', null, w.builder.BUILDER_SYSTEM)],
+    adapter_builder: [p('adapter proposal', 'builder.ts BUILDER_SYSTEM', null, w.builder.BUILDER_SYSTEM),
+      p('reading rules from reader holds (CF-247 s1931)', 'layer3-rules.ts LAYER3_RULES_SYSTEM', w.layer3_rules.LAYER3_RULES_PROMPT_VERSION, sys(w.layer3_rules.layer3RulesRequest('m', { provider_name: '', year: 2027, fields: ['fees', 'intakes'], mapping: {}, samples: [], min_hits: 2, chars_per_page: 100, focus: null }, 100)))],
     layer1_induction_map: [p('field mapping and parser spec', 'induction.ts INDUCTION_SYSTEM', w.induction.INDUCTION_PROMPT_VERSION, sys(w.induction.inductionRequest('m', w.induction.inductionInput({}), 100)))],
     boost_extract: [p('study load', 'boost.ts BOOST_STUDY_LOAD_SYSTEM', w.boost.BOOST_STUDY_LOAD_PROMPT_VERSION, sys(w.boost.boostStudyLoadRequest('m', '', '', 100)))],
     boost_extract_benchmark: [p('study load (benchmark: the same request, asked of each candidate model)', 'boost.ts BOOST_STUDY_LOAD_SYSTEM', w.boost.BOOST_STUDY_LOAD_PROMPT_VERSION, sys(w.boost.boostStudyLoadRequest('m', '', '', 100)))],

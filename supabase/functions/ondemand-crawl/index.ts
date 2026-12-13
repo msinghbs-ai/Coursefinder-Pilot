@@ -35,17 +35,23 @@
 // 9. v1.11.0 (s1819, COORD-20261208-440; Platform Admin 8 Dec 2026 10:52): every page capture ("direct_first" and "original_file") reads in one order,
 //    the reader rule all.read_order (default firecrawl, stored_capture, direct), editable per provider on Settings › Toolsets & limits › Reader rules.
 //    robots.txt is read first: a disallowed path or a challenge stops every route; one the platform cannot read stops none. A cookie capture stays direct.
+// 10. v1.12.0 (v7.2 close, Platform Admin approval by name 10 Dec 2026 07:52 AEDT): (item 4) a direct read keeps a page served as JSON or plain text
+//    (a university's own course data address), stored as text, so it no longer falls to a Firecrawl credit; (item 8) a page capture may carry the
+//    Firecrawl steps its mapping page_view declares (click, wait, scroll; checked again by pageActions): it is then one Firecrawl scrape with those
+//    steps, robots.txt read first, a challenge refused, nothing typed or submitted.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
-import { challengeMarker, pageIsEnglish, sameAddress } from "./page.ts";
+import { challengeMarker, pageActions, pageIsEnglish, readableType, sameAddress } from "./page.ts";  // v7.2 close items 4 and 8: readableType, pageActions
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
 import { readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.11.0";  // s1819 (COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
+const VERSION = "ondemand-crawl-v1.13.0";  // CF-247 s1930 (part A, Platform Admin 12 Dec 2026 07:38 and 07:59): a page capture asks Firecrawl for what its capture lane's format profile says (lanes capture_<via>, or the lane the database names); a screenshot the profile asks for is fetched at once and kept beside the stored page, never a value source
+// was v1.12.0:  // v7.2 close (Platform Admin 10 Dec 2026 07:52): a direct read keeps JSON and plain text; declared Firecrawl steps
+// was v1.11.0 (s1819, COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
 // was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
 // was v1.8.0 (s1738): direct checks of admitted course pages
 // Previously v1.6.0.  // v1.6.0 (s1678): a page capture may carry a Cookie header, direct read only, never to another host
@@ -61,9 +67,11 @@ const DIRECT_TIMEOUT_MS = 15000;  // fixed: direct page read time-out
 const ROBOTS_TIMEOUT_MS = 8000;  // fixed: robots.txt read time-out
 const COOKIE_MAX_HOPS = 5;  // fixed: redirects followed by hand on a cookie capture (fire guard)
 const UA = "CourseFinder-Pilot/ondemand-page-1.1";
+const ACCEPT = "text/html, application/json;q=0.9, text/plain;q=0.8";  // v7.2 close item 4: a page, a course data address, or plain text
 
 type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
-type Capture = { pdf?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string };
+type Capture = { pdf?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string;
+                 screenshot?: string | null; fc?: Record<string, unknown> | null };  // CF-247 s1930: the screenshot link Firecrawl returned (24 hours) and the request it answered
 
 const ownHost = (target: string, hosts: string[]): boolean => {
   let host = ""; try { host = new URL(target).hostname.toLowerCase() } catch { return false }
@@ -84,11 +92,11 @@ async function readWithCookie(url: string, cookie: string, hosts: string[]): Pro
     }
     let r: Response;
     try {
-      r = await fetch(u, { redirect: "manual", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html", cookie }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
+      r = await fetch(u, { redirect: "manual", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: ACCEPT, cookie }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
     } catch { return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: "DIRECT_FAILED" } }
     const loc = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && loc) { await r.body?.cancel(); at = new URL(loc, at).toString(); continue }
-    const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
+    const html = r.ok && readableType(r.headers.get("content-type")) ? await r.text() : "";  // v7.2 close item 4
     const mark = html ? challengeMarker(html) : null;
     if (html && !mark) return { html, markdown: "", via: "direct", credits: 0, finalUrl: at };
     return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: at, error: !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE" };
@@ -118,20 +126,21 @@ async function robotsGate(url: string): Promise<"" | "ROBOTS_DISALLOWED" | "ROBO
   return "";
 }
 
-async function readPage(c: any, url: string, read: string, provider: string, cookie = "", hosts: string[] = []): Promise<Capture> {
+async function readPage(c: any, url: string, read: string, provider: string, cookie = "", hosts: string[] = [], actions: Record<string, unknown>[] | null = null, lane = ""): Promise<Capture> {
   if (cookie) return await readWithCookie(url, cookie, hosts);  // s1678
   const u = new URL(url);
   const stop = await robotsGate(url);  // s1819
   if (stop) return { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: stop };
   const errors: string[] = [];
   let credits = 0, via: "direct" | "firecrawl" = "direct";
-  for (const route of await readOrder(c, provider, read)) {
+  // v7.2 close item 8: declared steps need a browser, so a capture with steps is read only through Firecrawl
+  for (const route of actions ? ["firecrawl"] : await readOrder(c, provider, read)) {
     if (route === "direct") {
       via = "direct";
       let directError = "";
       try {
-        const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: "text/html" }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
-        const html = r.ok && /html/i.test(r.headers.get("content-type") || "text/html") ? await r.text() : "";
+        const r = await fetch(u, { redirect: "follow", headers: { "user-agent": UA, "accept-language": "en-AU,en;q=0.9", accept: ACCEPT }, signal: AbortSignal.timeout(DIRECT_TIMEOUT_MS) });
+        const html = r.ok && readableType(r.headers.get("content-type")) ? await r.text() : "";  // v7.2 close item 4: HTML, JSON or plain text
         const mark = html ? challengeMarker(html) : null;  // s1647
         if (html && !mark) return { html, markdown: "", via: "direct", credits, finalUrl: r.url || url };
         directError = !r.ok ? `DIRECT_HTTP_${r.status}` : mark ? `DIRECT_CHALLENGE:${mark}` : "DIRECT_NOT_READABLE";
@@ -141,20 +150,34 @@ async function readPage(c: any, url: string, read: string, provider: string, coo
       via = "firecrawl";
       const { data: fc } = await c.rpc("svc_coverage_firecrawl", {});  // the platform's Firecrawl key, as every lane reads it
       if (!fc?.secret) { errors.push("NO_KEY"); continue }
-      const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) } });
-      const r: any = await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] } },
-        { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });
+      // CF-247 s1930: the capture lane's format profile (Toolsets & limits › Firecrawl › Format profiles); a lane with none sends the request below as before
+      const fcx = fcClient({ headers: { authorization: `Bearer ${fc.secret}`, "content-type": "application/json" }, log: async (p) => { await c.rpc("svc_fc_call_log", { p }) },
+                            profiles: lane ? captureLaneProfiles(await fcProfilesFrom(c).catch(() => null), lane) : null });
+      const r: any = await fcx.scrape({ url, formats: ["rawHtml", "markdown"], onlyMainContent: false, location: { country: "AU", languages: ["en-AU"] }, ...(actions ? { actions } : {}) },
+        { use_case: "ondemand_page_capture", provider_id: provider, url, fresh: true }, { timeoutMs: PAGE_FC_TIMEOUT_MS });  // v7.2 close item 8: the declared steps
       credits += Number.isFinite(Number(r?.rec?.credits_used)) ? Number(r.rec.credits_used) : 0;
       const html = String(r?.html || "");
       // s1647: the reason names what failed (not accepted, empty, or the challenge marker); a challenge is never accepted
       const mark = html ? challengeMarker(html) : null;
       const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
       if (why) { errors.push(why); continue }
-      return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url) };
+      return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url), screenshot: r?.screenshot ?? null,
+               fc: r?.profile ? { profile: r.profile.key, profile_version: r.profile.version, formats: r.profile.formats, max_age_ms: r.profile.max_age_ms, fresh: r.profile.fresh,
+                                  page_status: r.page_status ?? null, credits_used: r.rec?.credits_used ?? null, scrape_id: r.rec?.scrape_id ?? null, lane } : null };
     }  // stored_capture: a fresh capture names no stored copy
   }
   // s1647, s1819: every route's reason, in the order tried
   return { html: "", markdown: "", via, credits, finalUrl: url, error: (errors.join("; ") || "NO_READ_ROUTE").slice(0, 200) };
+}
+
+// CF-247 s1930: the profiles a page capture uses: its capture lane's profile (and a university override for that lane) as the profile of the
+// logged use case ondemand_page_capture, so the call log and spend keep their use case; a capture lane with no profile sends its own request
+export function captureLaneProfiles(all: FcProfiles | null, lane: string): FcProfiles | null {
+  if (!all || !/^[a-z][a-z0-9_]{0,40}$/.test(lane)) return null;
+  const prof = all.lanes?.[lane];
+  const overrides = (all.overrides || []).filter((o) => o.lane === lane).map((o) => ({ ...o, lane: "ondemand_page_capture" }));
+  if (!prof && !overrides.length) return null;
+  return { ...all, lanes: prof ? { ondemand_page_capture: prof } : {}, overrides };
 }
 
 // s1802: the format profiles as every lane reads them (Toolsets & limits › Firecrawl › Format profiles); a set that does not pass the check is not used
@@ -222,8 +245,13 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
   const hosts: string[] = Array.isArray(b.hosts) ? b.hosts.map((h: unknown) => String(h).toLowerCase()) : [];
   // s1678: the cookie the platform checked (name=value pairs); a malformed one is refused before anything is read
   const cookie = typeof b.cookie === "string" ? b.cookie : "";
-  if (cookie && !/^[A-Za-z0-9_]+=[^;\s]*(; [A-Za-z0-9_]+=[^;\s]*)*$/.test(cookie)) {
+  if (cookie && !/^[A-Za-z0-9_-]+=[^;\s]*(; [A-Za-z0-9_-]+=[^;\s]*)*$/.test(cookie)) {  // CF-247 s1916: standard cookie names (letters, digits, _ and -), as the platform check (s1914)
     await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "COOKIE_INVALID" }); return { ok: false, code: "COOKIE_INVALID" }
+  }
+  // v7.2 close item 8: declared steps (checked again); a capture that names steps it may not send, or steps with a cookie or a document read, is refused
+  const actions = b.actions === undefined || b.actions === null ? null : pageActions(b.actions);
+  if ((b.actions !== undefined && b.actions !== null && !actions) || (actions && (cookie || read === "original_file" || b.provider_small || b.action === "mapping_document"))) {
+    await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: "ACTIONS_INVALID" }); return { ok: false, code: "ACTIONS_INVALID" }
   }
   let cap: Capture;
   if (read === "original_file") {  // s1802
@@ -236,7 +264,7 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     } catch (error) {
       cap = { html: "", markdown: "", via: "direct", credits: 0, finalUrl: url, error: (error instanceof Error ? error.message : "READ_FAILED").slice(0, 150) };
     }
-  } else try { cap = await readPage(c, url, read, provider, cookie, hosts) } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
+  } else try { cap = await readPage(c, url, read, provider, cookie, hosts, actions, typeof b.lane === "string" ? b.lane : "") } catch { cap = { html: "", markdown: "", via: read === "firecrawl" ? "firecrawl" : "direct", credits: 0, finalUrl: url, error: "READ_FAILED" } }
   const job = `page:${crawl}:${cap.via}`;
   // nothing read and nothing charged: the start fails and settles at 0
   if (cap.error && cap.credits === 0) { await c.rpc("svc_ondemand_crawl_started_v1", { p_crawl: crawl, p_job: null, p_error: cap.error }); return { ok: false, code: cap.error } }
@@ -268,10 +296,36 @@ async function storePage(c: any, cap: Capture, job: string, crawl: string, provi
   const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
   const upMd = cap.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(cap.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
   if (up.error || upMd.error) return await fail("STORAGE_REFUSED");  // C31: a refused storage write is not recorded
-  const { data: rec } = await c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url, p_storage_path: path, p_sha256: sha });
-  if (!rec?.ok) return await fail(String(rec?.code || "NOT_RECORDED"));
+  const { data: rec, error: recError } = await c.rpc("svc_ondemand_crawl_page_v1", { p_job: job, p_url: url, p_storage_path: path, p_sha256: sha });
+  // v7.2 UniFinder run engine: a page the database did not record keeps the database's own answer, so the run knows why
+  if (!rec?.ok) return await fail(String(rec?.code || (recError ? `NOT_RECORDED: ${String(recError.code || "")} ${String(recError.message || "")}`.trim() : "NOT_RECORDED")).slice(0, 200));
   await c.rpc("svc_ondemand_crawl_finish_v1", { p_job: job, p_ok: true, p_credits: cap.credits, p_refused: 0 });
-  return { ok: true, read_via: cap.via, credits: cap.credits, sha256: sha, storage_path: path, evidence_id: rec?.evidence_id ?? null };
+  const files = cap.fc ? await keepFormats(c, cap, path).catch(() => null) : null;  // CF-247 s1930: after the page is recorded; a failure here never fails the capture
+  return { ok: true, read_via: cap.via, credits: cap.credits, sha256: sha, storage_path: path, evidence_id: rec?.evidence_id ?? null, ...(files ? { files } : {}) };
+}
+
+// CF-247 s1930 (part A): Firecrawl keeps a screenshot for 24 hours, so it is fetched now and kept beside the stored page as received (size cap: setting
+// screenshot_max_mb); the evidence row records the files and the request (svc_evidence_formats_attach_v1, as coverage-sweep does). Evidence only:
+// no reader takes a value from it.
+async function keepFormats(c: any, cap: Capture, path: string): Promise<Record<string, string>> {
+  const base = path.replace(/\.html\.gz$|\.gz$/, ""), files: Record<string, string> = { stored: path };
+  if (cap.markdown) files.markdown = path.replace(/\.html\.gz$/, ".md.gz");
+  if (cap.screenshot) {
+    const { data: ws } = await c.rpc("svc_worker_settings_v1", {});
+    const maxBytes = (Number(ws?.screenshot_max_mb) > 0 ? Number(ws.screenshot_max_mb) : 15) * 1048576;
+    try {
+      const r = await fetch(cap.screenshot, { signal: AbortSignal.timeout(30000) });  // fixed: API time-out
+      const ct = (r.headers.get("content-type") || "image/png").split(";")[0];
+      const bytes = r.ok && /^image\//.test(ct) ? new Uint8Array(await r.arrayBuffer()) : null;
+      if (bytes && bytes.length <= maxBytes) {
+        const p = `${base}.screenshot.${ct === "image/jpeg" ? "jpg" : ct === "image/webp" ? "webp" : "png"}`;
+        const up = await c.storage.from("evidence").upload(p, bytes, { contentType: ct, upsert: true });
+        if (!up.error) files.screenshot = p; else files.screenshot_skipped = "not stored";
+      } else files.screenshot_skipped = bytes ? `larger than ${Math.round(maxBytes / 1048576)} MB` : "not fetched";
+    } catch { files.screenshot_skipped = "not fetched" }
+  }
+  await c.rpc("svc_evidence_formats_attach_v1", { p_rows: [{ storage_path: path, files, firecrawl: cap.fc }] });
+  return files;
 }
 
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });

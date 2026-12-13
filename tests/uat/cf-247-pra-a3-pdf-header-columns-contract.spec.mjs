@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const PDF = fs.readFileSync('supabase/functions/coverage-sweep/pdf.ts', 'utf8')
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
@@ -15,7 +16,8 @@ const M = fs.readFileSync('supabase/migrations/20261214010200_cf247_pra_a3_pdf_h
 
 function run() {
   const dir = fs.mkdtempSync('/tmp/pra-a3-')
-  fs.writeFileSync(`${dir}/t.ts`, `import { pdfTables } from "${process.cwd()}/supabase/functions/coverage-sweep/pdf.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { pdfTables } from "${process.cwd()}/supabase/functions/coverage-sweep/pdf.ts";
 import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 // a ruled grid: column edges xs, the top rule at y0, rows of 30 points; one text item per cell
 function grid(p: number, xs: number[], y0: number, rows: string[][]) {

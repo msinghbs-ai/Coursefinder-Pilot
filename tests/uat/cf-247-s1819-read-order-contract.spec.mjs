@@ -24,7 +24,8 @@ test('ondemand-crawl: robots.txt first, then the routes in the order; an explici
   expect(E).toContain('if (!robotsAllows(robots, u.pathname + u.search)) return "ROBOTS_DISALLOWED";')
   const page = E.slice(E.indexOf('async function readPage('), E.indexOf('// s1802: the format profiles'))
   expect(page.indexOf('if (cookie) return await readWithCookie(url, cookie, hosts);')).toBeLessThan(page.indexOf('await robotsGate(url)'))
-  expect(page.indexOf('await robotsGate(url)')).toBeLessThan(page.indexOf('for (const route of await readOrder(c, provider, read)) {'))
+  // v7.2 close item 8: a capture with declared steps reads only through Firecrawl; otherwise the read order, after robots.txt as before
+  expect(page.indexOf('await robotsGate(url)')).toBeLessThan(page.indexOf('for (const route of actions ? ["firecrawl"] : await readOrder(c, provider, read)) {'))
   const orig = E.slice(E.indexOf('async function readOriginal('), E.indexOf('async function capturePage('))
   expect(orig.indexOf('await robotsGate(url)')).toBeLessThan(orig.indexOf('for (const route of await readOrder(c, provider, "original_file")) {'))
   expect(orig).toContain('if (mark) { errors.push(`FIRECRAWL_CHALLENGE:${mark}`); continue }  // never bypassed')

@@ -2,6 +2,7 @@
 // Measured 12 Nov 2026 against the live catalogue: Sydney prints a CRICOS code on every row (89 of 89 labels link by code); UNSW and UQ print none
 // (44 of 65 and 49 of 54 link by exact title and level). The rest wait for a person in Layer 4 with suggested courses.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

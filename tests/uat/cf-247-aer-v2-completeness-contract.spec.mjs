@@ -1,5 +1,6 @@
 // Guards: Decision 276 amendment 2 (Platform Admin 12 Nov 2026 17:20): table completeness is measured independently against the stored source document, not from the AI reader's own list of what it missed
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

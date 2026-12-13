@@ -144,6 +144,9 @@ export const PAGES = {
   // v2.15.301: two tabs. Settings (Platform Admin) and API usage (Pipeline Operator and above, as before the move).
   environment: { label: 'Settings', slug: 'environment', icon: 'plug', subtitle: 'Every pipeline setting in one place, by step: throughput, reading, page identity and budgets; keys for outside services (never shown) on Integrations; calls to the consumer APIs.', tabs: [
     { key: 'settings', label: 'Settings', min: 6 },
+    // CF-247 s1888 (Platform Admin approval by name 10 Dec 2026 22:47, "Engine control screen"): run, hold and reorder the scheduler targets,
+    // the whole-engine mode, and kick or hold a university in the D74 pickers (Platform Admin)
+    { key: 'engine', label: 'Engine control', min: 6 },
     // v2.16.12 (Platform Admin 16 Nov 2026 08:22): keys for outside services, platform resources and the services overview are their own tab
     { key: 'integrations', label: 'Integrations', min: 6 },
     // CF-247 (16 Oct 2026, Platform Admin: "summary and stat collection"): calls to the API version URLs by key and action
@@ -284,6 +287,7 @@ export const TAB_FIND = {
   'layer2.flags': 'raise release hold soft reason recheck',
   'environment.settings': 'pipeline settings job sizes retries caps limits circuit breakers schedulers consumer apis website zoho alerts retention housekeeping',
   'environment.integrations': 'keys outside services secrets resources services overview',
+  'environment.engine': 'engine control scheduler rollup targets run now pause resume priority restart stuck catch-up yearly refresh mode kick university d74 pickers',
   'environment.api': 'calls requests keys versions rotation website zoho error rate',
   'environment.backup': 'restore rollback setting values published switch',
   'environment.portal': 'portal ui branding logo favicon colours announcement header footer links disclaimer accuracy notice proposal pdf match pill cricos badges fee display default view destination tabs draft publish preview',

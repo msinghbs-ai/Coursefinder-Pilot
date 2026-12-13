@@ -2,6 +2,7 @@
 // s1381: entry-cells.ts entryCellRowSplit / entryCellLines / entryCellRead over pdf.ts pdfTables, on the hash-verified retained geometry in tests/fixtures/entry-matrix/pdf (README):
 // TAFE NSW pages 1-3 (run 79797300 fell to the model and timed out on slice 2 of 7), WSU (one-cell table, positive control), VU and Auckland J-Z (negative controls).
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { pdfTables } from '../../supabase/functions/coverage-sweep/pdf.ts'

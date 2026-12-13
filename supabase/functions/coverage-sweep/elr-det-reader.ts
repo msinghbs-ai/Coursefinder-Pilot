@@ -66,18 +66,37 @@ function marks(u: string): Mark[] {
   // a spelled-out name followed by its acronym in brackets is one mention ("International English Language Testing System (IELTS)")
   return m.filter((x, i) => !(i > 0 && m[i - 1].key === x.key && x.at - m[i - 1].at < 80 && /\(\s*$/.test(u.slice(m[i - 1].at, x.at).slice(-3))))
 }
-// the text from a test's name to the next other test or qualification: its value is read only here
-function windows(u: string, key: ElrKey, split = false): string[] {
-  const m = marks(u), out: string[] = []
+// the text from a test's name to the next other test or qualification: its value is read only here (at: where the name starts on the line)
+function windowsAt(u: string, key: ElrKey, split = false): { w: string; at: number }[] {
+  const m = marks(u), out: { w: string; at: number }[] = []
   for (let i = 0; i < m.length; i++) {
     if (m[i].key !== key) continue
     // read: a repeated name of the same test continues its window ("Test of English as a Foreign Language (TOEFL iBT) 90"); split: each mention is its own window
     if (!split && i > 0 && m[i - 1].key === key) continue
     let end = u.length
     for (let j = i + 1; j < m.length; j++) if (split || m[j].key !== key) { end = m[j].at; break }
-    out.push(u.slice(m[i].at, end))
+    out.push({ w: u.slice(m[i].at, end), at: m[i].at })
   }
   return out
+}
+
+// Universal English reader (APPROVED BY NAME, Platform Admin 10 Dec 2026 23:08 AEDT, "Update universal reader"): a score printed BEFORE the test's
+// name, for every test, country and university ("6.5 IELTS", "79 TOEFL iBT", "58 PTE Academic", "a minimum of 6.0 IELTS (Academic)", "6.5 overall in
+// IELTS"). Only the words just before the name on the same line are read. A score that belongs to something printed just before it (another test, a
+// qualification such as an ATAR or GPA, a band, a year or another count) is not the test's score: it is never moved to the next test.
+const LEAD_REACH = 120  // fixed: the words before a test's name that are looked at (one line)
+const LEAD_TAIL = "\\s+(?:(?:overall\\s+)?(?:band\\s+)?(?:score\\s+)?(?:or\\s+(?:above|higher|better|more)\\s+)?(?:in|on)\\s+(?:the\\s+)?)?$"
+const LEAD_OWNER = new RegExp("(?:\\b(?:IELTS|TOEFL|iBT|PTE|Pearson|Cambridge|CAE|CPE|C1|C2|OET|Duolingo|DET|CELPIP|LanguageCert|TOEIC|ATAR|GPA|WAM|NCEA|GCSE|IB|A-?levels?)\\b"
+  + "(?:[^0-9A-Za-z]|\\b(?:Academic|UKVI|iBT|overall|total|band|score|scores|minimum|of|is|at|least|required|requirement|equivalent|Advanced|Proficiency|English|Test)\\b)*"
+  + "|\\b(?:bands?|sections?|components?|skills?|sub-?scores?|sub-?tests?|listening|reading|writing|speaking|below|under|than|years?|levels?|grades?|units?|semesters?|weeks?|months?|credits?|points?|stages?|modules?|pages?|steps?|terms?)\\b[^0-9A-Za-z]*)$", "i")
+function leadOf(k: ElrKey, u: string, at: number): number | null {
+  if (k === "oet") return null
+  const s = SCALE[k]
+  const pre = u.slice(Math.max(0, at - LEAD_REACH), at)
+  const m = new RegExp(`(?<![0-9.])${s.num}(?![0-9]|\\.[0-9])${LEAD_TAIL}`, "i").exec(pre)
+  if (!m || LEAD_OWNER.test(pre.slice(0, m.index))) return null
+  const v = N(m[1])
+  return inRange(v, s.lo, s.hi) && Math.abs(v / s.step - Math.round(v / s.step)) < 1e-9 ? v : null
 }
 
 const DEGREE = /\b(?:Bachelor|Master|Graduate Certificate|Graduate Diploma|Diploma|Advanced Diploma|Associate Degree|Doctor)\s+of\s+[A-Z][\w&-]*(?:\s+[A-Z&][\w&-]*){0,3}/g
@@ -85,7 +104,7 @@ const DEGREE = /\b(?:Bachelor|Master|Graduate Certificate|Graduate Diploma|Diplo
 export function elrCollapsed(u: string): boolean {
   if (new Set([...u.matchAll(DEGREE)].map((x) => x[0].toLowerCase())).size >= 2) return true
   for (const k of KEYS) {
-    const vals = new Set(windows(u, k, true).map((w) => overallOf(k, w)).filter((v): v is number => v !== null))
+    const vals = new Set(windowsAt(u, k, true).map((x) => overallOf(k, x.w, leadOf(k, u, x.at))).filter((v): v is number => v !== null))
     if (vals.size >= 2) return true
   }
   return false
@@ -125,11 +144,14 @@ const SCALE: Record<Exclude<ElrKey, "oet">, { num: string; lo: number; hi: numbe
   celpip: { num: "(\\d{1,2})", lo: 4, hi: 12, step: 1 },
   cambridge: { num: "(1[6-9]\\d|2[0-3]\\d)", lo: 160, hi: 230, step: 1 },
 }
-function overallOf(k: ElrKey, w: string): number | null {
+function overallOf(k: ElrKey, w: string, lead: number | null = null): number | null {
   if (k === "oet") return null
   const s = SCALE[k]
-  // the value next to an overall or total word first, then the first value after the name that is not a skill's own value
-  const near = w.match(new RegExp(`(?<![\\d.])${s.num}\\s*(?:\\(\\s*)?(?:overall|total|or (?:above|higher|better|more))\\b`, "i"))
+  // the value next to an overall or total word first, then the value printed before the name (universal English reader), then the first value after
+  // the name that is not a skill's own value
+  const near1 = w.match(new RegExp(`(?<![\\d.])${s.num}\\s*(?:\\(\\s*)?(?:overall|total|or (?:above|higher|better|more))\\b`, "i"))
+  if (!near1 && lead !== null) return k === "ielts" && /iBT|TOEFL/i.test(w.slice(0, 12)) ? null : lead
+  const near = near1
     || w.match(new RegExp(`\\b(?:overall|total|minimum(?: overall)?(?: score)?(?: of)?|score of|at least)\\b(?:(?!reading|writing|speaking|listening|each|any|every|below|less|lower|under|band|section|skill|component)[^\\d]){0,24}?${s.num}\\b`, "i"))
   const cand = near ?? (() => {
     for (const m of w.matchAll(new RegExp(`(?<![\\d.])${s.num}(?![\\d])`, "gi"))) {
@@ -155,7 +177,7 @@ const COMP: Record<Exclude<ElrKey, "oet">, { num: string; lo: number; hi: number
   celpip: { num: "(\\d{1,2})", lo: 4, hi: 12, step: 1 },
   cambridge: { num: "(1[4-9]\\d|2[0-3]\\d)", lo: 140, hi: 230, step: 1 },
 }
-function readOne(k: ElrKey, w: string): ElrValue | null {
+function readOne(k: ElrKey, w: string, lead: number | null = null): ElrValue | null {
   if (k === "oet") {
     const g = w.match(/\b(?:grade|grades|overall)\s+(?:of\s+)?([ABC]\+?)(?![\w+])/) || w.match(/\b([ABC]\+?)\s+(?:grade|in each|in all|or (?:above|higher|better))\b/)
     const sc = w.match(/\b([3-5]\d{2})\b/)
@@ -167,7 +189,7 @@ function readOne(k: ElrKey, w: string): ElrValue | null {
     return null
   }
   const s = SCALE[k]
-  const overall = overallOf(k, w)
+  const overall = overallOf(k, w, lead)
   if (overall === null && k !== "celpip") return null
   const cs = COMP[k]
   let comps = namedSkills(w, cs.lo, cs.hi, cs.step)
@@ -201,8 +223,8 @@ export function elrRead(text: string): ElrReading[] {
     for (const k of KEYS) {
       if (k === "toefl_ibt" && /\bTOEFL\s*(?:PBT|paper|ITP|Essentials)\b/i.test(u)) continue   // only the internet-based test
       if (k === "pte" && /\bPTE\s*(?:General|Core|Home)\b/i.test(u)) continue                  // only PTE Academic
-      for (const w of windows(u, k)) {
-        const value = readOne(k, w)
+      for (const { w, at } of windowsAt(u, k)) {
+        const value = readOne(k, w, leadOf(k, u, at))
         if (!value) continue
         const q = u
         if (!text.includes(q)) continue     // the quote must be on the page word for word

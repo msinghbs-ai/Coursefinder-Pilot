@@ -11,6 +11,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
 import { startKeepAlive } from "./keepalive.ts";
+import { AWARD_TIMEOUT_MS, readAward } from "./award.ts";  // PR B: route scholarship_award_v1 (stored page text, model gateway)
+import { UNIFINDER_TIMEOUT_MS, authorItem } from "./unifinder.ts";  // PR I: route unifinder_v1 (stored page texts, model gateway)
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
   READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
@@ -211,6 +213,18 @@ export class ReaderContainer extends DurableObject<Env> {
         .catch((e) => new Response(JSON.stringify({ error: (e as Error)?.name === "TimeoutError" ? "TIMEOUT" : "UNREACHABLE" }), { status: 504 })), page);
       return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason.slice(0, 120) }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
     }
+    if (m.route === "unifinder_v1") {  // PR I: no page read and no container; the stored texts, model and prompt come in the signed settings
+      if (!this.env.MODEL_GATEWAY) return { evidence_id: it.evidence_id, status: "failed", error: "MODEL_GATEWAY_NOT_BOUND", wall_ms: 0, ...this.ident(it) };
+      const r = await authorItem(m.settings?.unifinder, m.settings?.unifinder_by_evidence?.[it.evidence_id], (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/unifinder-author",
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(UNIFINDER_TIMEOUT_MS) }));
+      return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
+    }
+    if (m.route === "scholarship_award_v1") {  // PR B: no page read and no container; the stored text, model and prompt come in the signed settings
+      if (!this.env.MODEL_GATEWAY) return { evidence_id: it.evidence_id, status: "failed", error: "MODEL_GATEWAY_NOT_BOUND", wall_ms: 0, ...this.ident(it) };
+      const r = await readAward(m.settings?.award, m.settings?.award_by_evidence?.[it.evidence_id], (body) => this.env.MODEL_GATEWAY!.fetch("https://model-gateway/v1/scholarship-award",
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(AWARD_TIMEOUT_MS) }));
+      return { evidence_id: it.evidence_id, status: r.ok ? "ok" : "failed", ...(r.ok ? {} : { error: r.reason }), output: r.output, wall_ms: Date.now() - t0, ...this.ident(it) };
+    }
     const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
     if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0, ...this.ident(it) };
     const bytes = await src.arrayBuffer();
@@ -242,12 +256,19 @@ export class ReaderContainer extends DurableObject<Env> {
         const ev = m.settings?.mappings_by_evidence?.[it.evidence_id] || null;
         r = await port.fetch("http://reader/entry-tables-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
           body: JSON.stringify({ mapping: ev?.mapping || null, mapping_version: ev?.version || null, url: it.page_url || null, provider_country: ev?.provider_country || null,
-                                 refs: m.settings?.refs || [], quals: m.settings?.quals || [], aliases: m.settings?.aliases || {}, opts: m.settings?.opts || {}, capture: b64 }) });
+                                 refs: m.settings?.refs || [], quals: m.settings?.quals || [], aliases: m.settings?.aliases || {}, opts: m.settings?.opts || {},
+                                 minimum_patterns: m.settings?.minimum_patterns || [], grade_scale_patterns: m.settings?.grade_scale_patterns || [], capture: b64 }) });  // gold1-fix item 10
       } else {
       const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
       r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
         // s1577 (DR-1): a job may carry one mapping per university (settings.mappings, keyed by the item's provider_id)
-        body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null, capture: b64 }) });
+        body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null,
+          // PR J: the job's D74 proof snapshot for the item's university (settings.proof, keyed by provider), and the page-text options it is proved on
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.proof?.[it.provider_id] ? { proof: m.settings.proof[it.provider_id], page_text: m.settings?.proof_page_text || {} } : {}),
+          // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): every fields_v1 item also returns its prepared page text, made with the same options as
+          // page_text_v1 (settings.proof_page_text), so qualification and D74 proof check quotes against the text of this same read
+          ...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),
+          capture: b64 }) });
       }
     }
     const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));

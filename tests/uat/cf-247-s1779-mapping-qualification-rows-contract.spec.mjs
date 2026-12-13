@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
 
@@ -13,7 +14,8 @@ test('both mapping branches pass the qualifications to the parser', () => {
 
 test('a country-less GCE A Levels row becomes a qualification row when the parser has the qualifications', () => {
   const dir = fs.mkdtempSync('/tmp/s1779-')
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 import { entryMatrixParsed } from "${process.cwd()}/supabase/functions/coverage-sweep/entry.ts";
 const quals = [{ code: "GCE_A", aliases: ["gce a levels", "advanced level"] }];
 const t = ["| COUNTRY | Undergraduate Entry |", "| --- | --- |", "| COUNTRY: Global | Undergraduate Entry: GCE A Levels with an average of 65% |"].join("\\n");
@@ -29,7 +31,8 @@ console.log(JSON.stringify({ rows: p.rows.length, q: p.qualification_rows.map((x
 
 test('a cell listing several qualifications with their own minimums becomes one row per qualification', () => {
   const dir = fs.mkdtempSync('/tmp/s1779b-')
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerCellPieces } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerCellPieces } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 console.log(JSON.stringify([
   aerCellPieces("CBSE/CISCE: Minimum 60% average in best 4 academic subjects (including English). OR, Higher Secondary Certificate/State Boards: Minimum 65% average. OR, Punjab/Haryana: Minimum 75% average."),
   aerCellPieces("Nepalese Higher Secondary Certificate with average grade 65% (Pre 2018). or National Examination Board (NEB) (post 2018) Certificate with GPA 2.8."),

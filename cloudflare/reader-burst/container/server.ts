@@ -15,11 +15,14 @@ import { readPageMeta } from "./reader/page-meta.ts";
 import { readDescription } from "./reader/ondemand-description.ts";
 // s1628 (COORD-20261205-067 (2a)): page-text-v1, copied byte for byte
 import { readPageText } from "./reader/page-text.ts";
+// PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
+import { d74Proof } from "./reader/d74-proof.ts";
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./reader/entry-html-table.ts";
 import { htmlTableGrid } from "./reader/entry-html-table.ts";
 import { AER_TABLE_MAP_READER, aerPdfRowsRead, aerTableMapCompleteness, aerTableMapRead } from "./reader/aer-table-map.ts";
+import { entryMinimumsUse } from "./reader/entry-cells.ts";  // gold1-fix item 10: minimum patterns are reader rules the job carries
 
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -70,7 +73,16 @@ Deno.serve({ port: 8080 }, async (req) => {
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const page = new TextDecoder().decode(raw), text = plainText(page), year = Number(j.fee_year);
-      return out(200, { ok: true, request_id: rid, ...readFields(text, j.mapping || {}, year, j.url || null, page) });  // s1576: markup for the cricos meta tag
+      const fields = { ...readFields(text, j.mapping || {}, year, j.url || null, page) }  // s1576: markup for the cricos meta tag
+      // PR J: with a proof snapshot, the D74 page checks run on the page_text_v1 text of this same copy (the text D74 proves against); the fields above
+      // are unchanged, so every current reader of fields_v1 reads the same result
+      // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): the page is prepared once, as page_text_v1 prepares it, and the same prepared text serves the
+      // D74 proof here and is returned with the reading (prepared_page), so the database stores it as this copy's page_text_v1 text. The fields read above
+      // is unchanged, so no pattern sees the page differently. A PDF copy is not prepared here (page_text_v1 reads it as a document).
+      const isPdf = raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46  // fixed: "%PDF", the file's own signature
+      const prepared = j.prepared === true || (j.proof && typeof j.proof === "object") ? readPageText(page, j.url || null, j.page_text || {}) : null
+      const proof = j.proof && typeof j.proof === "object" && prepared ? d74Proof(fields, prepared.text, j.url || null, j.proof) : undefined
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -141,6 +153,9 @@ Deno.serve({ port: 8080 }, async (req) => {
       // s1774 (COORD-20261207-399, PDF_TABLE): a PDF is read only with a pdf_rows mapping, through pdf.ts (ruled cells proven, the s1253 scope retry)
       if (isPdf && j.mapping?.shape !== "pdf_rows") return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
       const refs = Array.isArray(j.refs) ? j.refs : [], quals = Array.isArray(j.quals) ? j.quals : [];
+      // gold1-fix item 10: the job's reader rules aer.minimum_patterns and aer.grade_scale_patterns (settings snapshot); set right before each
+      // synchronous read below, so a concurrent request never reads with another job's rules
+      const minRules = [j.minimum_patterns ?? null, j.grade_scale_patterns ?? null] as const;
       if (isPdf) {
         const aliases0 = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts0 = j.opts && typeof j.opts === "object" ? j.opts : {};
         const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
@@ -148,6 +163,7 @@ Deno.serve({ port: 8080 }, async (req) => {
         const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400), { columns: hc });  // fixed: the Worker's MAX_PAGES bound
         const outline = t.tables.slice(0, 60).map((tb, i) => ({ index: i, page: tb.page, rows: tb.rows, head: [tb.header.join(" | ").slice(0, 200)] }));  // fixed: outline bounds
         if (t.status !== "ok") return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        entryMinimumsUse(minRules[0], minRules[1]);
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
         if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
@@ -163,10 +179,12 @@ Deno.serve({ port: 8080 }, async (req) => {
       const empty = Object.assign([], { forms: [] }) as EntryLineSet;
       let reader = "", text = "", answer: any = null, dropped: any[] = [], compl: any = null, reason: string | null = null, mapping_version = j.mapping_version || null;
       if (j.mapping) {
+        entryMinimumsUse(minRules[0], minRules[1]);
         const m = aerTableMapRead(html, String(j.url || ""), j.mapping, refs, quals, aliases);
         reader = AER_TABLE_MAP_READER; reason = m.reason;
         if (m.answer.rows.length) { answer = m.answer; text = m.text; dropped = m.dropped; compl = aerTableMapCompleteness(m) }
       } else {
+        entryMinimumsUse(minRules[0], minRules[1]);
         const h = entryHtmlTableRead(html, refs, quals, aliases, { minRows: Number(opts.minRows) || 5, providerCountry: String(j.provider_country || "") });
         reader = ENTRY_HTML_TABLE_READER;
         if (h) { answer = h.answer; text = h.text; dropped = [...h.dropped, ...h.skipped.map((k) => ({ reason: k.reason, country: k.heading || `table ${k.index + 1}`, quote: `table ${k.index + 1}: ${k.reason}` }))]; compl = entryHtmlTableCompleteness(h) }

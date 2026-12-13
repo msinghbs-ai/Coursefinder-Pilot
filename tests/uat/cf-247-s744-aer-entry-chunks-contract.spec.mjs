@@ -1,6 +1,7 @@
 // Guards: S744 AER table row chunker (Platform Admin 19 Nov 2026 05:42 AEDT item 3, session S2-BOOST-AER; Decision 276: an AER v2 record source, no AER v1 reader changed): a dense entry table is split into one chunk per printed row with the headings, header line, row label and cells carried onto it; each chunk's quote is the row exactly as the page text prints it; every row is covered exactly once; nothing is fetched, written or asked of a model.
 // CF-247 S744. Module supabase/functions/coverage-sweep/entry-chunks.ts.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import { entryChunks, entryChunksOfText, entryChunkCoverage, entryChunkGroups, entryChunkUser } from '../../supabase/functions/coverage-sweep/entry-chunks.ts'
 import { entryTables } from '../../supabase/functions/coverage-sweep/entry.ts'

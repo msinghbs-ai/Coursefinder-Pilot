@@ -6,7 +6,7 @@ import { websiteCheckProof } from "./website-check.mjs";
 import { readRorAffiliation, readWikidataWebsite, searchWikidataNames } from "./website-registers.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { feeAiParsed, feeAiRequest, hasFeeAmount, noNul } from "./fees.ts";
-import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts";
+import { answerLimit, errorCost, readAnswer, readError, type ReadType } from "./answer.ts"; import { callCost } from "./answer.ts"; import { checkLayer3Proposal, layer3RulesRequest, LAYER3_RULES_PROMPT_VERSION, type Layer3Proposal } from "./layer3-rules.ts";  // CF-247 s1931
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { detRead, detUncovered, AER_DET_VERSION, AER_DET_SCOPED_VERSION } from "./aer-det-reader.ts"; import { elrRead, ELR_DET_VERSION } from "./elr-det-reader.ts"; import { centralRead, ELR_CENTRAL_VERSION } from "./elr-central-reader.ts"; import { bandMentions, ELR_BAND_VERSION } from "./elr-band-reader.ts"; import { fidRead, FID_DET_VERSION } from "./fid-det-reader.ts";  // s840: ELR reader on this line so the worker's line references stay (s851: fid-det-reader added on the same line)
 import { clean, currencyFor, domainFitsName, english, fee, h1Of, htmlToText, identity, intakeEvidence, intakes, keepUrl, pageDataItems, robotsAllows, siteNameMatch, staleCalendarUrl, titleOf } from "./extract.ts";
@@ -24,7 +24,7 @@ import { ENTRY_PROMPT_VERSION, ENTRY_TABLE_BASIS, NAMED_NOTE, PDF_NOTE, entryCel
 import { OPS_DIAGNOSE_CONTRACT, opsDiagnoseAnswer, opsDiagnoseLimit, opsDiagnoseRequest, opsDiagnoseUsable } from "./ops-diagnose.ts";
 import { linkSearchGroups, linkSearchShareOn } from "./link-share.ts";
 import type { EntryBandLine, EntryCountryRef, EntryLineSet, EntryManifest } from "./entry.ts";
-import { ENTRY_CELL_READER, entryCellRead } from "./entry-cells.ts";
+import { ENTRY_CELL_READER, entryCellRead, entryMinimumsUse } from "./entry-cells.ts"; import { entryRulesByProvider } from "./entry-rules.ts";  // gold1-fix item 10: minimum patterns are reader rules; v7.2 close item 5: read for each university
 import { scholarshipIntlNegated, scholarshipValueIsMaximum } from "./sch-audience.ts";  // s1382 (S2-Build): negation-aware audience, value ceiling
 import { ENTRY_GRID_READER, entryGridHeadingList, entryGridRead } from "./entry-grid.ts";
 import { ENTRY_RULED_GRID_READER, ruledGridFromPages } from "./entry-ruled-grid.ts"; import { readerSettings } from "./reader-config.ts";  // s1303
@@ -612,7 +612,7 @@ async function handle(req: Request): Promise<Response> {
   const t0 = Date.now();
   if (req.method !== "POST") return j({ error: "POST required", workerVersion: VERSION }, 405);
   const c = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-  const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await c.rpc(fn, args); if (error) throw Error(`${fn}: ${error.message}`); return data };
+  const rpc = async (fn: string, args: Record<string, unknown>) => { const { data, error } = await c.rpc(fn, args); if (error) throw Error(`${fn}: ${error.message}`); return data };  const byEntryRules = entryRulesByProvider(async (p, k) => ((await rpc("svc_reader_rule_v1", { p_provider: p, p_provider_cricos: null, p_field: "aer", p_key: k })) as any)?.value ?? null);  // v7.2 close item 5
   // v1.0.3: the items an OpenRouter key limit refusal stopped go back to their queue as waiting, with their try given back and the cost of any
   // earlier attempt kept (public.svc_ai_key_limit_release_v1); nothing about them is recorded as a failure of the item or the page
   const keyRelease = (queue: string, items: { id: unknown; cost?: unknown }[]) => items.length
@@ -624,6 +624,12 @@ async function handle(req: Request): Promise<Response> {
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = String(body.mode || "");
+    // gold1-fix item 10: the entry readers' minimum and grade-scale patterns are the global reader rules aer.minimum_patterns and
+    // aer.grade_scale_patterns, read once a call (no rule row: no minimum is read, a gap); never a list written into reader code
+    if (/^(?:aer_|entry_|struct_)/.test(mode)) {
+      const rule = async (k: string) => ((await rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: null, p_field: "aer", p_key: k }).catch(() => null)) as any)?.value ?? null;
+      entryMinimumsUse(await rule("minimum_patterns"), await rule("grade_scale_patterns"));
+    }
     if (mode === "website_registry") {
       const attempt = String(body.attempt || "");
       const ticket = String(body.ticket || "");
@@ -3436,10 +3442,10 @@ async function handle(req: Request): Promise<Response> {
     // read from storage, prepared exactly as page-text-v1 prepares it (page-text.ts readPageText) and read by the AER v2 heading_section layout
     // (aer-table-map.ts aerHeadingSectionRead). A row whose quote is not on the prepared text is dropped by name. No model, no fetch, no write.
     if (mode === "aer_section_read") {
-      const items: { course_id: string; evidence_id: string; storage_path: string; mapping: unknown; rule_md5: string }[] = (Array.isArray(body.items) ? body.items : []).slice(0, 40);  // fixed: bound on one call (CPU and response size)
+      const items: { course_id: string; evidence_id: string; storage_path: string; mapping: unknown; rule_md5: string; provider_id?: string }[] = (Array.isArray(body.items) ? body.items : []).slice(0, 40);  // fixed: bound on one call (CPU and response size)
       const out: unknown[] = [];
       const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
-      await pool(items, 4, async (it) => {
+      await byEntryRules(items, (x) => x.provider_id, (group) => pool(group, 4, async (it) => {  // v7.2 close item 5: each university's entry rules
         const base = { course_id: it.course_id, evidence_id: it.evidence_id, rule_md5: it.rule_md5 };
         try {
           if (Date.now() - t0 > BUDGET_MS) { out.push({ ...base, error: "call_time_used" }); return }
@@ -3453,7 +3459,7 @@ async function handle(req: Request): Promise<Response> {
           const dropped = [...r.dropped, ...r.answer.rows.filter((x: any) => !page.includes(flat(x.quote))).map((x: any) => ({ reason: "quote_not_on_page", country: "", quote: String(x.quote).slice(0, 300) }))];
           out.push({ ...base, chars: text.length, sha256: await sha256(new TextEncoder().encode(text)), rows, dropped: dropped.slice(0, 200), stats: r.stats, reason: r.reason });  // fixed: response size bound
         } catch (e) { out.push({ ...base, error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }) }
-      });
+      }));
       return j({ ok: true, mode, reader: AER_SECTION_READER, pages: out, ms: Date.now() - t0, worker: WORKER, workerVersion: VERSION });
     }
     // s861 (session S1-Structure-Outcomes, 20 Nov 2026): read-only. The caller (job struct-det-sweep, security.struct_det_sweep_v1) sends stored course pages
@@ -3652,7 +3658,7 @@ async function handle(req: Request): Promise<Response> {
       const qitems: any[] = ((await rpc("svc_reader_qualify_next", { p_limit: limit }).catch(() => [])) || []) as any[];
       const items: any[] = [...qitems, ...((await rpc("svc_entry_matrix_next", { p_limit: limit })) || [])];
       const tally: Record<string, number> = {}; let cost = 0, pdfTaken = 0; const wsAll = ws;
-      await pool(items, 2, async (it) => {
+      await byEntryRules(items, (x: any) => x?.provider_id, (group) => pool(group, 2, async (it) => {  // v7.2 close item 5: each university's entry rules
         // s1303: a reader configuration is data: overrides of registered reading.entry_* settings (readerSettings) and the country its address names
         const ws = readerSettings(wsAll, it.reader_config);
         const mark = (r: unknown) => it.reader_config ? { ...((r && typeof r === "object") ? r as Record<string, unknown> : {}), reader_config: { profile_version_id: it.reader_config.profile_version_id, country_hint: it.reader_config.country_hint ?? null } } : r;
@@ -3883,7 +3889,7 @@ async function handle(req: Request): Promise<Response> {
           const res = await rec({ p_result: result, p_cost: c1 });
           tally[String(res?.status || "recorded")] = (tally[String(res?.status || "recorded")] || 0) + 1;
         } catch (e) { cost += c1; await rec({ p_error: (e instanceof Error ? e.message : String(e)).slice(0, 400), p_cost: c1 }); tally.error = (tally.error || 0) + 1 }
-      });
+      }));
       return j({ ok: true, mode, fetched: fetchTally, items: items.length, tally, cost_usd: cost, ms: Date.now() - t0, workerVersion: VERSION, worker: WORKER });
     }
     // v0.35.0 (21 Oct 2026): AI fee reader. One stored fee page a call to the pinned model; the database decides what is admitted.
@@ -4858,6 +4864,36 @@ async function handle(req: Request): Promise<Response> {
       // v0.53.1 (W30): the ledger counts what a capture did (items: sample pages, failed: pages Firecrawl returned none for); it read 0 of 0 before
       const capFailed = caps.filter((x) => x.error).length;
       return j({ ok: true, mode, items: caps.length, failed: capFailed, captured: caps.length - capFailed, worker: WORKER });
+    }
+    // CF-247 s1931 (design change part C, Platform Admin approval by name 12 Dec 2026 07:38 and 07:59): Layer 3 proposes a missing reading rule for one
+    // university (pipeline.layer3_rule_proposals), on route adapter_builder's pinned model, data collection denied; the reader's own functions judge
+    // the proposal on the samples (layer3-rules.ts) and the database saves only what they keep, as a draft mapping.
+    if (mode === "rule_propose") {
+      const pr: any = await rpc("svc_layer3_rule_proposal_get_v1", { p_id: String(body.proposal_id || "") });
+      if (!pr?.id) return j({ error: "unknown proposal", worker: WORKER }, 404);
+      const model = String(pr.model || ""), profile = String(pr.model_profile || "");
+      const record = (result: Record<string, unknown>, cost: number) => rpc("svc_layer3_rule_proposal_record_v1", { p_id: pr.id, p_result: { ...result, prompt: LAYER3_RULES_PROMPT_VERSION, worker: WORKER }, p_cost: cost, p_model: model });
+      let key = Deno.env.get("OPENROUTER_API_KEY") || "";
+      if (!key) {
+        const prof = await rpc("layer3_routing_profile_service", { p_code: profile });
+        if (prof?.model_identifier === model) { const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof.id }); key = typeof data === "string" ? data : "" }
+      }
+      if (!model || !key) { await record({ error: !model ? "no pinned model" : "OpenRouter credential unavailable" }, 0); return j({ ok: false, error: "no model or credential", worker: WORKER }, 503) }
+      const maxTokens = answerLimit(ws, "adapter_proposal");
+      let ans: any = null, cost = 0, err: string | null = null;
+      try {
+        const r = await cascadeFetch(fetch, { service: "adapter_builder" }, "https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+          body: JSON.stringify(layer3RulesRequest(model, pr as Layer3Proposal, maxTokens)), signal: AbortSignal.timeout(90000) });  // fixed: API time-out
+        const out = await r.json().catch(() => null);
+        cost = callCost(out);
+        if (out?.model && !String(out.model).startsWith(model)) err = `answered by ${out.model}, not the pinned model`;
+        else if (!r.ok) err = out?.error?.message || `HTTP ${r.status}`;
+        else { const ra = readAnswer(out, "adapter_proposal", maxTokens, "layer3 rules"); if (ra.ok) ans = ra.a; else err = ra.error }
+      } catch (e) { err = e instanceof Error ? e.message : String(e) }
+      if (!ans) { await record({ error: String(err || "no answer").slice(0, 300) }, cost); return j({ ok: false, mode, error: err, worker: WORKER }) }
+      const checked = checkLayer3Proposal(ans, pr as Layer3Proposal);
+      const saved = await record({ answer: { fee: ans.fee, period: ans.period, period_quote: ans.period_quote, intakes: ans.intakes, reason: String(ans.reason || "").slice(0, 400) }, ...checked }, cost);
+      return j({ ok: true, mode, items: 1, kept: Object.keys(checked.blocks), dropped: checked.dropped.length, saved, cost, worker: WORKER });
     }
     if (mode === "adapter_propose") {
       const dr = await rpc("svc_adapter_draft_get", { p_draft_id: String(body.draft_id || "") });

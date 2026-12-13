@@ -1,6 +1,7 @@
 // Guards: Platform Admin 24 Nov 2026 05:33 AEDT (S1-RM-Design s1017: $0 deterministic cell-to-row reader for proven ruled PDF course grids, AER v2 proven structure, Standing Authority Charter 23 Nov 2026 item 1; while the entry_matrices route has no qualified model, stored PDFs are read only by deterministic readers and never sent to a model)
 // s1017: entry-ruled-grid.ts turns a proven ruled course-by-qualification table (University of Auckland) into grid cells read by entry-grid.ts; it fails closed on anything it cannot tie to one course and one column.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

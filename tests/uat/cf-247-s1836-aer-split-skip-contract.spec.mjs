@@ -2,11 +2,13 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const R = fs.readFileSync('supabase/functions/coverage-sweep/aer-table-map.ts', 'utf8')
 const run = (name, body) => {
   const dir = fs.mkdtempSync(`/tmp/${name}-`)
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerTableMapRead, aerTableMappingProblem, aerCellPieces, aerTableMapCompleteness } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerTableMapRead, aerTableMappingProblem, aerCellPieces, aerTableMapCompleteness } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 import { entryMatrixParsed } from "${process.cwd()}/supabase/functions/coverage-sweep/entry.ts";
 const refs = [{ a2: "IN", a3: "IND", name: "India", official: null }, { a2: "NP", a3: "NPL", name: "Nepal", official: null }];
 const parse = (m: any) => entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as any, { qualifications: [] });

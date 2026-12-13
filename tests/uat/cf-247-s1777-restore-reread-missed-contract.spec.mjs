@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const M = fs.readFileSync('supabase/migrations/20261213231300_cf247_s1777_restore_reread_missed_proposals.sql', 'utf8')
 
@@ -25,7 +26,8 @@ test('decision lines present; nothing dropped or deleted', () => {
 
 test('pdf_rows: a GLOBAL section row is its international qualification\'s; a country-less note line with no minimum is a note, not a lost row', () => {
   const dir = fs.mkdtempSync('/tmp/s1777-')
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerPdfRowsRead } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 const refs = [["IN","IND","India"]].map(([a2,a3,name]) => ({ a2, a3, name, official: null }));
 const quals = [{ code: "IB_DP", aliases: ["international baccalaureate diploma"] }];
 const vu = ["| Highest qualification | VU course | Level of completion | Result |", "| --- | --- | --- | --- |", "§ GLOBAL",

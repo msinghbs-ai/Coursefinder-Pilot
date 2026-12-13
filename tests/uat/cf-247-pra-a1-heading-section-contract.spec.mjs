@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 
 const FX = 'tests/fixtures/aer-heading-section'
 const MD5 = {
@@ -49,7 +50,8 @@ const MAPS = Object.fromEntries(Object.entries(PAIRS).map(([f, p]) => [f, mappin
 function runReader() {
   const dir = fs.mkdtempSync('/tmp/pra-a1-')
   fs.writeFileSync(`${dir}/maps.json`, JSON.stringify(MAPS))
-  fs.writeFileSync(`${dir}/t.ts`, `import { aerHeadingSectionRead, aerTableMappingProblem } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
+  fs.writeFileSync(`${dir}/t.ts`, `import "${process.cwd()}/tests/fixtures/aer-minimum-rules.mjs";
+import { aerHeadingSectionRead, aerTableMappingProblem } from "${process.cwd()}/supabase/functions/coverage-sweep/aer-table-map.ts";
 import fs from "node:fs";
 const maps = JSON.parse(fs.readFileSync("${dir}/maps.json", "utf8"));
 const out: any = {};

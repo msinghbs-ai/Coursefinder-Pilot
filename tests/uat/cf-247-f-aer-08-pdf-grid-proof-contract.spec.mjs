@@ -2,6 +2,7 @@
 // The stored copies (tests/fixtures/entry-matrix/pdf, the same sha256 as the live sources) of UNSW, Sydney and UQ are held today by ruled-cells-v1
 // ("columns of text with no drawn rules"). pdf-grid.ts proves them by alignment; each figure below was checked against the printed row.
 import { test, expect } from '@playwright/test'
+import '../fixtures/aer-minimum-rules.mjs'  // gold1-fix item 10: the AER minimum patterns are reader rules; the specs read with today's values
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
