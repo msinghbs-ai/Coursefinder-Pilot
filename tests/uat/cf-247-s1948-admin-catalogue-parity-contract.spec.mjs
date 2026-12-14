@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url'
 
 const read = (p) => fs.readFileSync(p, 'utf8')
 const root = fileURLToPath(new URL('../../admin/', import.meta.url))
-const UNBUILT = ['courses', 'providers', 'contacts', 'scholarships', 'entry', 'rankings', 'destination', 'reference',
+// s1948 step 2: Courses, Providers and Scholarships are native on C6; the other 16 keep interim access
+const UNBUILT = ['contacts', 'entry', 'rankings', 'destination', 'reference',
   'sources', 'routes', 'countries', 'evidence', 'human-edits', 'consumers', 'ai', 'owners', 'settings', 'go-live', 'guides']
 const NO_MATCH = ['routes', 'countries', 'owners']
 
-test('the register: 19 destinations without a screen, each mapped to an exact current-Admin route or plainly to none; never a lower role than there', async () => {
+test('the register: 16 destinations without a screen, each mapped to an exact current-Admin route or plainly to none; never a lower role than there', async () => {
   const { SCREENS } = await import('../../admin/src/lib/screens.js')
   const { PILOT_ROUTES, pilotHref, pilotAdminBase } = await import('../../admin/src/lib/pilotAdmin.js')
   const shell = read('admin/src/screens/Shell.jsx')
@@ -19,7 +20,7 @@ test('the register: 19 destinations without a screen, each mapped to an exact cu
   const built = new Set([...block.matchAll(/'?([a-z0-9-]+)'?:\s*[A-Z]\w*/g)].map((m) => m[1]))
   const unbuilt = SCREENS.filter((s) => !built.has(s.id)).map((s) => s.id)
   expect(unbuilt).toEqual(UNBUILT)
-  expect(SCREENS.length - unbuilt.length).toBe(20)
+  expect(SCREENS.length - unbuilt.length).toBe(23)
   expect(pilotAdminBase).toBe('https://coursefinder-pilot.techm.workers.dev')
   // the routes are the current Admin's own (its generated UI map), checked here against that map
   const map = read('docs/UI-MAP.md')
@@ -108,13 +109,13 @@ test.describe('browser', () => {
   test('Platform Admin at 412 px: the menu opens, an interim screen fits the width with no sideways scroll', async ({ page }) => {
     await page.setViewportSize({ width: 412, height: 839 })
     await signIn(page, 6)
-    await page.goto(`${base}/#/courses`)
-    await expect(page.locator('[data-interim-link="courses"]')).toBeVisible()
-    const box = await page.locator('[data-interim-link="courses"]').boundingBox()
+    await page.goto(`${base}/#/provider-contacts`)
+    await expect(page.locator('[data-interim-link="contacts"]')).toBeVisible()
+    const box = await page.locator('[data-interim-link="contacts"]').boundingBox()
     expect(box.x + box.width).toBeLessThanOrEqual(412)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(412)
     await page.getByRole('button', { name: 'Menu' }).click()
-    await expect(page.locator('a[data-screen="courses"]')).toBeVisible()
+    await expect(page.locator('a[data-screen="contacts"]')).toBeVisible()
   })
 
   test('Pipeline Operator: a destination above the role shows the role notice and no link; one within the role shows its link; a Counsellor has no access', async ({ page, browser }) => {
@@ -128,9 +129,50 @@ test.describe('browser', () => {
     await expect(page.locator('a[data-screen="settings"]')).toHaveCount(0)
     const other = await browser.newPage()
     await signIn(other, 2)
-    await other.goto(`${base}/#/courses`)
+    await other.goto(`${base}/#/provider-contacts`)
     await expect(other.locator('[data-no-access]')).toBeVisible()
     await expect(other.locator('[data-interim-link]')).toHaveCount(0)
     await other.close()
   })
+
+  test('browser: native Courses lists through C6, opens a read-only detail, pages, and links to the current Admin for what is not built', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const asked = []
+    await signIn(page, 6)
+    await page.route('https://example.supabase.co/rest/v1/rpc/admin_catalogue_v1', (route) => {
+      const b = JSON.parse(route.request().postData() || '{}'); asked.push(b)
+      if (b.p_kind === 'courses_page') return route.fulfill({ json: { total: 30, items: Array.from({ length: 25 }, (_, i) => ({ id: `c${i + 1 + (b.p_args.offset || 0)}`, canonical_title: `Course ${i + 1 + (b.p_args.offset || 0)}`, course_code: '000000A', provider_name: 'Example University' })) } })
+      if (b.p_kind === 'course_detail') return route.fulfill({ json: { id: b.p_args.id, canonical_title: 'Course 1', duration_weeks: 52 } })
+      return route.fulfill({ status: 400, json: { code: '22023', message: 'INVALID_INPUT: unknown catalogue kind' } })
+    })
+    await page.goto(`${base}/#/courses`)
+    await expect(page.locator('[data-catalogue="courses"] [data-catalogue-list] tr[data-row="c1"]')).toContainText('Course 1')
+    await expect(page.locator('[data-interim-link="courses"]')).toHaveAttribute('href', 'https://coursefinder-pilot.techm.workers.dev/#courses')
+    await page.locator('tr[data-row="c1"] button').click()
+    await expect(page.locator('[data-catalogue-detail="c1"]')).toContainText('duration weeks')
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('tr[data-row="c26"]')).toBeVisible()
+    expect(asked.filter((a) => a.p_kind === 'courses_page').map((a) => a.p_args.offset)).toEqual([0, 25])
+    expect(asked.every((a) => ['courses_page', 'course_detail'].includes(a.p_kind))).toBe(true)
+  })
+
 })
+
+
+test('C6: one read-only RPC that calls the current Admin\'s own page functions and admin_read details; rank 3 on the server; the browser never sends admin_read', () => {
+  const m = read('supabase/migrations/20261217120000_cf247_s1948_c6_admin_catalogue_read.sql')
+  expect(m).toMatch(/^-- Replaces: nothing/m)
+  expect(m).toMatch(/^-- Retires: nothing\./m)
+  expect(m).toContain("when 'courses_page' then return security.admin_course_page_fast(v_args);")
+  expect(m).toContain("when 'providers_page', 'scholarships_page' then return security.admin_catalogue_page(p_kind, v_args);")
+  expect(m).toContain("return public.admin_read(p_kind, jsonb_build_object('id', v_args->>'id'));")
+  expect(m).toContain("coalesce(security.current_role_rank(), 0) < 3")
+  expect(m).toContain("'INVALID_INPUT: unknown catalogue kind'")
+  expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.(?!component_register))/i)
+  const ui = read('admin/src/screens/Catalogue.jsx')
+  expect(ui).toContain("useRpc('admin_catalogue_v1'")
+  expect(ui).not.toMatch(/admin_read/)
+  expect(ui).not.toMatch(/onClick=\{[^}]*rpc\(/)  // no write call from the screen
+  expect(ui).toContain('data-parity="partial"')
+})
+

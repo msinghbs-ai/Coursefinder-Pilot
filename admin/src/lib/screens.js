@@ -18,10 +18,10 @@ export const SECTIONS = ['', 'Catalogue', 'Autonomy', 'Configuration', 'Control 
 export const SCREENS = [
   S('', 'home', 'Home', '/', CURATOR, 'built', ['admin_brain_overview_v1', 'admin_brain_streams_v1', 'admin_served_and_cost_v1'], null, 'Dashboard', 'What the engine handles and what needs a person, what was admitted but is not served, and the cost per admitted row.'),
 
-  S('Catalogue', 'courses', 'Courses', '/courses', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Courses', 'Every course, with its sources and evidence.'),
-  S('Catalogue', 'providers', 'Providers', '/providers', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Providers (Providers, Campuses, Logos, Archived)', 'Providers, their campuses, logos and archive.'),
+  S('Catalogue', 'courses', 'Courses', '/courses', VIEWER, 'built', ['admin_catalogue_v1'], 'C6', 'Courses', 'Every course, with its sources and evidence.'),
+  S('Catalogue', 'providers', 'Providers', '/providers', VIEWER, 'built', ['admin_catalogue_v1'], 'C6', 'Providers (Providers, Campuses, Logos, Archived)', 'Providers, their campuses, logos and archive.'),
   S('Catalogue', 'contacts', 'Provider contacts', '/provider-contacts', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Provider contacts', 'International recruitment contacts for each provider.'),
-  S('Catalogue', 'scholarships', 'Scholarships', '/scholarships', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Scholarships (list, coverage)', 'Scholarships, where each value came from, and what is published.'),
+  S('Catalogue', 'scholarships', 'Scholarships', '/scholarships', VIEWER, 'built', ['admin_catalogue_v1'], 'C6', 'Scholarships (list, coverage)', 'Scholarships, where each value came from, and what is published.'),
   S('Catalogue', 'entry', 'Entry requirements', '/entry-requirements', VIEWER, 'ready', ['admin_aer'], null, 'Entry requirements', 'Academic entry requirements by country of prior education.'),
   S('Catalogue', 'rankings', 'Rankings & statistics', '/rankings', VIEWER, 'contract', ['admin_catalogue_v1'], 'C6', 'Rankings & statistics', 'THE, ARWU, QS, QILT and PRISMS, side by side.'),
   S('Catalogue', 'destination', 'Destination data', '/destination-data', CURATOR, 'ready', ['admin_destination_overview'], null, 'Destination data', 'Country and city datasets the website and Zoho read.'),

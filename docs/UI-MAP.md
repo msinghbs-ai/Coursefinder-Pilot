@@ -858,10 +858,10 @@ The separate `studysearch-admin` Worker registers these routes in `admin/src/lib
 | Section | Screen | Address | Opens from | Component | Server reads |
 |---|---|---|---|---|---|
 | Overview | Home | `#/` | Curator | `admin/src/screens/Autonomy.jsx` | `admin_brain_overview_v1`, `admin_brain_streams_v1`, `admin_served_and_cost_v1` |
-| Catalogue | Courses | `#/courses` | Curator | Placeholder | `admin_catalogue_v1` |
-| Catalogue | Providers | `#/providers` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Courses | `#/courses` | Curator | `admin/src/screens/Catalogue.jsx` | `admin_catalogue_v1` |
+| Catalogue | Providers | `#/providers` | Curator | `admin/src/screens/Catalogue.jsx` | `admin_catalogue_v1` |
 | Catalogue | Provider contacts | `#/provider-contacts` | Curator | Placeholder | `admin_catalogue_v1` |
-| Catalogue | Scholarships | `#/scholarships` | Curator | Placeholder | `admin_catalogue_v1` |
+| Catalogue | Scholarships | `#/scholarships` | Curator | `admin/src/screens/Catalogue.jsx` | `admin_catalogue_v1` |
 | Catalogue | Entry requirements | `#/entry-requirements` | Curator | Placeholder | `admin_aer` |
 | Catalogue | Rankings & statistics | `#/rankings` | Curator | Placeholder | `admin_catalogue_v1` |
 | Catalogue | Destination data | `#/destination-data` | Curator | Placeholder | `admin_destination_overview` |
