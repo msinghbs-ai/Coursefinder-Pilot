@@ -4,13 +4,14 @@
 --   14, 16, 18, 22 and 23. The tick now keeps the ids it claimed for each job and builds the trace from them. Settlement is unchanged.
 -- Item 8: existing-year fee changes go to Layer 4 review and the held value is preserved pending approval. Fee proofs for a course that already
 --   holds an active international fee for the year are parked by tick step 3 (unchanged); new security.admit_fee_change_review_v1 then opens one
---   Layer 4 provider_current_tuition review item for a clean proof whose amount differs (held row as before_value, proved row as proposed_value)
+--   Layer 4 provider_current_tuition_validation review item for a clean proof whose amount differs (held row as before_value, proved row as proposed_value)
 --   and holds the key FEE_CHANGE_LAYER4_REVIEW. The held fee is changed only by the Layer 4 decision (security.layer4_tuition_apply_impl). An
 --   identical amount stays parked. Setting admit.fee_change_layer4_on (1) switches it off without a release.
 -- No security.d74_* body changes (the D74 build key does not move); no catalogue value, writer, eligibility, job, consumer object or spend.
 -- Guard: the live tick is compared with comment lines that start a line removed (the CLI schema dump drops them), so the same check holds on the
 --   live project and on the local rebuild.
 -- Replaces: security.admit_ready_tick_v1 (s1955 body; md5 without column-0 comment lines 31ccb6466b359f578ca6d178d0321c76)
+-- Replaces: security.admit_no_decision_settle_v1 (s1955 body; md5 without column-0 comments 67a441ad23d41ca4efaa04bf17461f58): a missing value is not settled ADMITTED
 -- Replaces (in place, guarded): security.layer4_tuition_apply_impl source lookup (falls back to the source on an item this release opens)
 -- Retires: the run_id-based item list and settlement map of the offer trace
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
@@ -20,6 +21,9 @@ declare v text;
 begin
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.admit_ready_tick_v1()'::regprocedure;
   if v is distinct from '31ccb6466b359f578ca6d178d0321c76' then raise exception 's1956: security.admit_ready_tick_v1 is not the reviewed s1955 body (%)', v; end if;
+  select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc
+   where oid = 'security.admit_no_decision_settle_v1(bigint,uuid,uuid,text,integer,jsonb,timestamptz)'::regprocedure;
+  if v is distinct from '67a441ad23d41ca4efaa04bf17461f58' then raise exception 's1956: security.admit_no_decision_settle_v1 is not the reviewed s1955 body (%)', v; end if;
   perform set_config('s1956.build_key', security.d74_build_key_v1(), true);
 end $guard$;
 
@@ -68,13 +72,13 @@ begin
     if v_band is distinct from 'OK' then v_refused := v_refused + 1; continue; end if;
     v_period := case when security.fee_basis_family_v1(r.period) = 'annual' then 'annual' else nullif(r.period, '') end;
     select l.id into v_open from pipeline.layer4_review_items l
-     where l.entity_type = 'course' and l.entity_id = r.course_id and l.field_code = 'provider_current_tuition' and l.status in ('pending', 'more_evidence')
+     where l.entity_type = 'course' and l.entity_id = r.course_id and l.field_code = 'provider_current_tuition_validation' and l.status in ('pending', 'more_evidence')
        and l.proposed_value->>'fee_year' = r.yr::text and l.proposed_value->>'amount' = r.amount::text
      limit 1;
     if v_open is null then
       insert into pipeline.layer4_review_items (entity_type, entity_id, field_code, evidence_id, before_value, proposed_value, layer2_state, layer3_state, status,
                                                 escalation_reason, change_control_ref)
-      values ('course', r.course_id, 'provider_current_tuition', r.evidence_id, r.held->0,
+      values ('course', r.course_id, 'provider_current_tuition_validation', r.evidence_id, r.held->0,
               jsonb_build_object('amount', r.amount, 'currency_code', 'AUD', 'basis', v_period, 'fee_year', r.yr, 'audience', 'international'),
               jsonb_build_object('source', 'admit_fee_change_review_v1', 'admission_key', r.item, 'proof_candidate', r.cand, 'quote', left(r.quote, 500),
                                  'checks', r.checks, 'period', r.period,
@@ -116,6 +120,97 @@ begin
   end if;');
   execute d;
 end $l4$;
+
+-- 2c. a missing value is never called ADMITTED because the same job decided it earlier (PC-V73-20261215-35 release hold): the s1955
+--     settlement holds such a key ADMITTED_VALUE_MISSING, with the earlier decision kept in settle_detail. Restoring the value needs a new
+--     reading of the page: the D74 writers decide each row once per job (named scope Engine-RestoreMissingAdmitted).
+create or replace function security.admit_no_decision_settle_v1(p_run bigint, p_provider uuid, p_job uuid, p_field text, p_year integer, p_writer jsonb,
+                                                              p_cutoff timestamptz)
+returns jsonb language plpgsql security definer set search_path = '' as $function$
+-- CF-247 s1955. Called by security.admit_ready_tick_v1 (step 5b) only after a complete pass: not partial, not busy, error, held or waiting for a
+-- page proof. Never writes a value, a receipt or a judgement; never counts a key as admitted.
+declare
+  v_cap integer := greatest(1, security.pipeline_num_v1('admit.no_decision_max_offers', 3)::integer);
+  v_wait numeric := greatest(1, security.pipeline_num_v1('admit.no_decision_backoff_seconds', 300));
+  v_complete boolean := coalesce(p_writer->>'state', '') in ('done', 'awaiting_readback');
+  v_writer jsonb := jsonb_build_object('state', substring(coalesce(p_writer->>'state', '') from '^[a-z_]{1,40}'),
+                                       'reason', substring(coalesce(p_writer->>'reason', '') from '^[A-Z0-9_]{1,80}'),
+                                       'batches', case when jsonb_typeof(p_writer->'batches') = 'number' then p_writer->'batches' end);
+  v_prior integer := 0; v_rows jsonb := '[]'::jsonb; v_read text := 'not_needed'; v_out jsonb;
+begin
+  -- 1. an exact earlier decision settles the key as before; a matched decision without a reason is held, never judged
+  with m as (
+    select i.id, pj.match, pj.batch_id, pj.at, pj.reason, pj.row_number, pj.quote,
+           -- s1956: an earlier ADMITTED or FIELD_ALREADY_FILLED decision does not settle a key whose field is missing now
+           (pj.reason in ('ADMITTED', 'FIELD_ALREADY_FILLED') and i.course_id is not null
+            and security.admit_field_missing_v1(i.course_id, i.field, i.reporting_year)) gone
+      from pipeline.admit_ready_items i
+      cross join lateral security.admit_prior_decision_v1(i.provider_id, i.job_id, i.field, i.reporting_year, i.evidence_id, i.course_id, i.ordinal) pj
+     where i.run_id = p_run and i.state = 'claimed' and (i.provider_id, i.job_id, i.field) = (p_provider, p_job, p_field)
+  ), u as (
+    update pipeline.admit_ready_items i set
+           state = case when m.gone then 'held' when m.reason = 'FIELD_ALREADY_FILLED' then 'already_filled' else 'held' end,
+           reason = case when m.gone then 'ADMITTED_VALUE_MISSING' else coalesce(m.reason, 'PRIOR_DISPOSITION_NO_REASON') end, row_number = coalesce(i.row_number, m.row_number), quote = coalesce(i.quote, m.quote),
+           settled_by = 'prior_judgement', settle_detail = jsonb_build_object('match', m.match, 'batch', m.batch_id, 'decided_at', m.at, 'writer', v_writer, 'earlier_reason', m.reason,
+                                              'value_missing_now', m.gone),
+           checked_at = now(), updated_at = now()
+      from m where i.id = m.id
+    returning 1
+  )
+  select count(*) into v_prior from u;
+
+  -- 2. no earlier decision: the writer's own current row for an intake ordinal (one read of the writer's input, only when needed and only
+  --    within the run's time; a key not measured for time waits for its next offer, within the same offer limit)
+  if v_complete and p_field = 'intakes' and clock_timestamp() >= p_cutoff then
+    v_read := 'no_time';
+  elsif v_complete and p_field = 'intakes' and exists (select from pipeline.admit_ready_items i where i.run_id = p_run and i.state = 'claimed'
+       and (i.provider_id, i.job_id, i.field) = (p_provider, p_job, p_field) and i.ordinal is not null) then
+    begin
+      select coalesce(jsonb_agg(jsonb_build_object('e', p.evidence_id, 'n', p.row_number, 'c', p.course_id, 'r', p.reason)), '[]'::jsonb) into v_rows
+        from security.d74_intake_proofs_v1(p_provider, p_job, p_year) p
+       where (p.evidence_id, p.row_number) in (select i.evidence_id, i.ordinal::bigint from pipeline.admit_ready_items i
+                                                where i.run_id = p_run and i.state = 'claimed' and (i.provider_id, i.job_id, i.field) = (p_provider, p_job, p_field));
+      v_read := 'read';
+    exception when others then
+      v_rows := '[]'::jsonb; v_read := 'unreadable';
+    end;
+  end if;
+  with k as (
+    select i.id, i.offers,
+           case when not v_complete or p_field <> 'intakes' or i.ordinal is null then 'not_measured'
+                when v_read = 'unreadable' then 'unreadable'
+                when v_read = 'no_time' then 'unmeasured'
+                when cur.n is null then 'absent'
+                when cur.n > 1 then 'ambiguous'
+                when i.course_id is not null and cur.c is distinct from i.course_id then 'other_course'
+                when cur.r is not null then coalesce(substring(cur.r from '^[A-Z0-9_]{1,80}'), 'hold')
+                else 'eligible' end now_row
+      from pipeline.admit_ready_items i
+      left join lateral (select count(*) n, (array_agg((x->>'c')::uuid))[1] c, (array_agg(x->>'r'))[1] r from jsonb_array_elements(v_rows) x
+                          where (x->>'e')::uuid = i.evidence_id and (x->>'n')::bigint = i.ordinal having count(*) > 0) cur on true
+     where i.run_id = p_run and i.state = 'claimed' and (i.provider_id, i.job_id, i.field) = (p_provider, p_job, p_field)
+  )
+  , u as (
+  update pipeline.admit_ready_items i set
+         state = case when k.now_row in ('eligible', 'unmeasured') and i.offers < v_cap then 'ready' else 'held' end,
+         reason = case when k.now_row in ('eligible', 'unmeasured') and i.offers < v_cap then 'NO_WRITER_DECISION_RETRY'
+                       when k.now_row in ('eligible', 'unmeasured') then 'NO_WRITER_DECISION_AFTER_RETRIES'
+                       when k.now_row = 'absent' then 'NO_WRITER_ROW'
+                       else 'NO_WRITER_DECISION' end,
+         next_at = case when k.now_row in ('eligible', 'unmeasured') and i.offers < v_cap then now() + make_interval(secs => v_wait * greatest(1, i.offers)) end,
+         run_id = case when k.now_row in ('eligible', 'unmeasured') and i.offers < v_cap then null else i.run_id end,
+         settled_by = 'no_decision',
+         settle_detail = jsonb_build_object('match', 'none', 'writer', v_writer, 'current_row', k.now_row, 'offers', i.offers, 'max_offers', v_cap),
+         checked_at = now(), updated_at = now()
+    from k where i.id = k.id
+    returning i.reason
+  )
+  select jsonb_build_object('prior', v_prior, 'current_rows', v_read,
+           'no_decision', coalesce((select jsonb_object_agg(x.reason, x.n) from (select u.reason, count(*) n from u group by 1) x), '{}'::jsonb)) into v_out;
+
+  return v_out;
+end $function$;
+revoke all on function security.admit_no_decision_settle_v1(bigint, uuid, uuid, text, integer, jsonb, timestamptz) from public, anon, authenticated, service_role;
 
 -- 3. the tick: claimed ids kept for the trace (item 7); parked fee keys offered to the Layer 4 review (item 8)
 create or replace function security.admit_ready_tick_v1()
@@ -402,6 +497,7 @@ begin
 end $f$;
 
 insert into pipeline.admission_reason_catalogue(reason, stage, class, owner, explanation, retry_condition) values
+ ('ADMITTED_VALUE_MISSING', 'decision', 'failure', 'S1-Build', 'This job admitted (or found) the value earlier, but the field is missing now. Held, never counted as admitted.', 'a new reading of the page (Engine-RestoreMissingAdmitted)'),
  ('FEE_CHANGE_LAYER4_REVIEW', 'decision', 'policy_hold', 'Layer 4', 'The university page proves a different fee for a year already held. One Layer 4 review is open; the held fee stays until it is approved.', 'the Layer 4 decision')
 on conflict (reason) do nothing;
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, replaced_by, introduced_in, retire_after, usage, note, registered_at, updated_at)

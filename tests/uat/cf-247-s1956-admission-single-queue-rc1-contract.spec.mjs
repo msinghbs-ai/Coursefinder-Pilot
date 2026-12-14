@@ -40,6 +40,18 @@ test('item 8: a different proved fee opens one Layer 4 review; the held fee chan
   expect(M).toContain("raise exception 's1956: layer4_tuition_apply_impl insert anchor not found once'")
   expect(M).toContain("if v_item.layer2_state->>''source'' = ''admit_fee_change_review_v1'' and v_fee is not null then")
   expect(tickOf(M)).toContain('perform security.admit_fee_change_review_v1(v_fee_parked);')
+  // the item takes the tuition route the Layer 4 decision applies (security.layer4_review_decide_impl -> layer4_tuition_apply_impl)
+  expect(f).toContain("'provider_current_tuition_validation', r.evidence_id, r.held->0,")
+})
+
+test('a missing value is never settled ADMITTED because the same job decided it earlier (PC-V73-20261215-35)', () => {
+  const s = between(M, 'create or replace function security.admit_no_decision_settle_v1', '$function$')
+  expect(M).toContain("if v is distinct from '67a441ad23d41ca4efaa04bf17461f58' then raise exception 's1956: security.admit_no_decision_settle_v1")
+  expect(s).toContain("(pj.reason in ('ADMITTED', 'FIELD_ALREADY_FILLED') and i.course_id is not null")
+  expect(s).toContain("reason = case when m.gone then 'ADMITTED_VALUE_MISSING' else")
+  expect(s).not.toMatch(/'judged'|'written'|receipt_id\s*=|receipt_ids\s*=/)
+  const refusals = fs.readFileSync('supabase/migrations/20261215030000_cf247_d74_retry_after_hold_clears.sql', 'utf8')
+  for (const r of ['ADMITTED_VALUE_MISSING', 'FEE_CHANGE_LAYER4_REVIEW']) expect(refusals).not.toContain(`'${r}'`)
 })
 
 test('configuration baseline: read-only, bounded, index-safe slice, personal columns dropped, stored only encrypted', () => {
@@ -62,5 +74,5 @@ test('the database cases run on every change to this release (isolated PostgreSQ
   expect(wf).toMatch(/^# Guards: Engine-AdmissionSingleQueue/)
   expect(wf).toContain('bash tests/fixtures/s1956/run.sh')
   const exp = fs.readFileSync('tests/fixtures/s1956/expected.tsv', 'utf8')
-  for (const c of ['t1_proof_wait_trace', 't2_retry_trace', 'f1_changed', 'f2_identical', 'f3_switch_off']) expect(exp, c).toMatch(new RegExp(`^${c}\\t`, 'm'))
+  for (const c of ['t1_proof_wait_trace', 't2_retry_trace', 'r1_missing_after_admitted', 'f1_changed', 'f2_identical', 'f3_switch_off']) expect(exp, c).toMatch(new RegExp(`^${c}\\t`, 'm'))
 })

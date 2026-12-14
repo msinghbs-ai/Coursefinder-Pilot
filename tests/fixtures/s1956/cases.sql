@@ -16,6 +16,12 @@ begin
     perform fixture.tick();
     return (select coalesce((detail->'items')::text, '-') || ' ' || coalesce((detail->'settled')::text, '-') from pipeline.admit_stage_trace where kind = 'offer' order by id desc limit 1);
   end if;
+  if p = 'r1_missing_after_admitted' then  -- PC-V73-35: a missing value is never called ADMITTED because the same job decided it earlier
+    perform fixture.row(2); a := fixture.item();
+    perform fixture.prior('J1', 2027, 2, 'C1', 'ADMITTED', interval '2 hours', 501);
+    perform fixture.tick();
+    return (select state || '/' || reason || '/' || settled_by from pipeline.admit_ready_items where id = a);
+  end if;
   -- item 8: a fee proof for a year already held
   insert into pipeline.evidence_artifacts values (ev, 'sha-1', null);
   insert into pipeline.d74_proved_candidates (evidence_id, field, reporting_year, value, quote, checks, evidence_sha256)

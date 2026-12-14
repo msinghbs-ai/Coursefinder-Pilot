@@ -16,7 +16,7 @@ on:
         description: "Type the target project ref to confirm"
         required: true
       mode:
-        description: "schema (default) or config"
+        description: "schema (default), config, or cleanup (deletes the temporary config-baseline/* ciphertext branches)"
         required: false
         default: schema
       slice_cricos:
@@ -46,6 +46,16 @@ jobs:
           if [ -z "${{ vars.SUPABASE_PROJECT_REF }}" ]; then echo "Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
           if [ "${{ inputs.project_ref }}" != "${{ vars.SUPABASE_PROJECT_REF }}" ]; then echo "Typed project ref does not match SUPABASE_PROJECT_REF"; exit 1; fi
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "Secret SUPABASE_ACCESS_TOKEN is not set"; exit 1; fi
+      - name: Delete the temporary ciphertext branches
+        if: inputs.mode == 'cleanup'
+        run: |
+          set -euo pipefail
+          for b in $(git ls-remote --heads origin 'config-baseline/*' | awk '{print $2}' | sed 's#refs/heads/##'); do
+            git push -q origin --delete "$b" && echo "deleted $b" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          left=$(git ls-remote --heads origin 'config-baseline/*' | wc -l)
+          echo "config-baseline branches left: $left" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$left" = 0 ]
       - name: Configuration baseline (read-only)
         if: inputs.mode == 'config'
         env:
@@ -82,11 +92,11 @@ jobs:
           git push -q origin "$branch"
           echo "Encrypted baseline branch: $branch" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: supabase/setup-cli@v1
-        if: inputs.mode != 'config'
+        if: inputs.mode == 'schema' || inputs.mode == ''
         with:
           version: 2.120.0  # CF-247 Phase 5 (19 Oct 2026): pinned; "latest" failed on a GitHub API rate limit
       - name: Dump
-        if: inputs.mode != 'config'
+        if: inputs.mode == 'schema' || inputs.mode == ''
         run: |
           supabase --version
           supabase link --project-ref "${{ inputs.project_ref }}"
@@ -98,7 +108,7 @@ jobs:
           echo "## Database schema dump" >> "$GITHUB_STEP_SUMMARY"
           cat "$out/MD5SUMS" >> "$GITHUB_STEP_SUMMARY"
       - name: Commit to a snapshot branch
-        if: inputs.mode != 'config'
+        if: inputs.mode == 'schema' || inputs.mode == ''
         run: |
           branch="db-schema-dump/${{ github.run_id }}"
           git config user.name "github-actions[bot]"

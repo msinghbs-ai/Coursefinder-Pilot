@@ -20,7 +20,7 @@ build() {
 build before; build after
 fail=0
 printf '%s\t%s\t%s\n' case before after > "$WORK/got.tsv"
-for c in t1_proof_wait_trace t2_retry_trace f1_changed f2_identical f3_switch_off; do
+for c in t1_proof_wait_trace t2_retry_trace r1_missing_after_admitted f1_changed f2_identical f3_switch_off; do
   b=$($P -d g_s1956_before -Atc "select fixture.s1956_case('$c')"); a=$($P -d g_s1956_after -Atc "select fixture.s1956_case('$c')")
   printf '%s\t%s\t%s\n' "$c" "$b" "$a" >> "$WORK/got.tsv"
 done
