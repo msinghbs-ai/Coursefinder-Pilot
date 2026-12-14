@@ -70,6 +70,19 @@ test.describe('Admission diagnostics cohorts on the live Admin @deployed', () =>
       const t = await diag({ view: 'trace', trace: k.trace })
       lines.push(`- ${k.trace} offers ${k.offers} | ${k.first_failed}: ${k.why} | queued ${t.scope?.queued_code ?? 'none'} resolved ${JSON.stringify(t.scope?.resolved_codes || [])}`)
     }
+    // s1954 Engine-AdmissionStageTrace: each post-s1952 key and the named controls measured now against the writer's own input
+    const controls = ['ar:21863', 'ar:21864', 'ar:21867', 'ar:21868', 'ar:21875', 'ar:21876', 'ar:6683', 'ar:146', ...(nro.rows || []).map((r) => r.trace)]
+    lines.push('\n## diagnosis against the writer (s1954)')
+    for (const key of [...new Set(controls)].slice(0, 20)) {
+      const d = await diag({ view: 'cohort', kind: 'diagnose', trace: key })
+      if (!d.found) { lines.push(`- ${key}: not found`); continue }
+      lines.push(`- ${key} ${d.key.field} ${d.key.year} ${d.key.course ?? 'no course'} ordinal ${d.key.ordinal ?? '-'} ${d.key.state}/${d.key.reason} offers ${d.key.offers} | ${d.first_failed}: ${d.why}`)
+      lines.push(`  writer pages with this page ${d.writer_pages_with_this_page ?? '-'}; writer rows on page ${JSON.stringify(d.writer_rows_on_page ?? null)}; earlier decisions ${JSON.stringify((d.earlier_decisions_on_page || []).slice(0, 6))}; judgement ${JSON.stringify(d.row_judgement)}`)
+    }
+    const st = await diag({ view: 'cohort', kind: 'stage_trace', from: until, until: new Date(Date.now() + 60_000).toISOString() })
+    lines.push(`\n## stage trace rows since this read began: ${JSON.stringify(st.by_kind)} ${JSON.stringify(st.by_writer)}`)
+    const val = await diag({ view: 'cohort', kind: 'validator', from, until })
+    lines.push(`\n## validator (7 days): waiting ${val.receipts_waiting}, oldest waiting ${val.oldest_waiting ?? '-'}, outcomes ${JSON.stringify(val.outcomes)}, latest validated ${val.latest_validated ?? '-'}`)
     const keeps = await diag({ view: 'cohort', kind: 'entry_keeps', from: s1953, until })
     lines.push(`\n## entry rows kept by s1953 since it went live: ${keeps.keeps}`)
     for (const e of keeps.latest || []) lines.push(`- ${e.at} row ${e.row} provider ${e.provider} country ${e.country} (was going to ${e.from_status})`)
