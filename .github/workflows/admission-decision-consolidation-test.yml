@@ -1,0 +1,37 @@
+# Guards: Engine-AdmissionDecisionConsolidation and Engine-NoDecisionRequeue (Platform Admin, 14 Dec 2026, PC-V73-20261214-25 and -26) and G4 database-backed tests: migration 20261217140000 runs after the s1954 bodies on an isolated PostgreSQL 16, and the same frozen cases are compared before and after (fixtures only, never a Supabase project).
+name: Admission decision consolidation integration
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261217140000_cf247_s1955_engine_admission_decision_consolidation.sql'
+      - 'supabase/migrations/20261217130000_cf247_s1954_engine_admission_stage_trace.sql'
+      - 'tests/fixtures/s1955/**'
+      - '.github/workflows/admission-decision-consolidation-test.yml'
+  workflow_dispatch:
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/fixtures/s1955/run.sh | tee s1955-results.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s1955-database-evidence
+          path: s1955-results.log

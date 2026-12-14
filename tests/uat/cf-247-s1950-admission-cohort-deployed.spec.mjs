@@ -78,7 +78,19 @@ test.describe('Admission diagnostics cohorts on the live Admin @deployed', () =>
       if (!d.found) { lines.push(`- ${key}: not found`); continue }
       lines.push(`- ${key} ${d.key.field} ${d.key.year} ${d.key.course ?? 'no course'} ordinal ${d.key.ordinal ?? '-'} ${d.key.state}/${d.key.reason} offers ${d.key.offers} | ${d.first_failed}: ${d.why}`)
       lines.push(`  writer pages with this page ${d.writer_pages_with_this_page ?? '-'}; writer rows on page ${JSON.stringify(d.writer_rows_on_page ?? null)}; earlier decisions ${JSON.stringify((d.earlier_decisions_on_page || []).slice(0, 6))}; judgement ${JSON.stringify(d.row_judgement)}`)
+      if ('prior_decision' in d) lines.push(`  s1955 exact earlier decision ${JSON.stringify(d.prior_decision)}; writer rows on page ${d.writer_rows_on_page_total ?? '-'}; earlier decisions ${d.earlier_decisions_total ?? '-'}; settle ${JSON.stringify(d.key.settle_detail ?? null)}`)
     }
+    // s1955 Engine-AdmissionDecisionConsolidation and Engine-NoDecisionRequeue: keys settled without a decision of their own in the last two hours
+    const since2h = new Date(Date.now() - 2 * 3600_000).toISOString()
+    lines.push('\n## s1955 keys with no decision of their own (two hours)')
+    for (const reason of ['NO_WRITER_DECISION', 'NO_WRITER_DECISION_RETRY', 'NO_WRITER_DECISION_AFTER_RETRIES', 'NO_WRITER_ROW', 'PRIOR_DISPOSITION_NO_REASON', 'NO_ROW_OFFERED']) {
+      const c = await diag({ view: 'cohort', from: since2h, until: new Date(Date.now() + 60_000).toISOString(), reason })
+      lines.push(`- ${reason}: ${c.size ?? 0} keys ${JSON.stringify(c.by_first_failed ?? {})}`)
+    }
+    const st2 = await diag({ view: 'cohort', kind: 'stage_trace', from: since2h, until: new Date(Date.now() + 60_000).toISOString() })
+    lines.push(`  offers in two hours ${JSON.stringify(st2.by_kind)} ${JSON.stringify(st2.by_writer)}`)
+    for (const t of (st2.latest || []).filter((x) => x.kind === 'offer').slice(0, 10))
+      lines.push(`  - ${t.at} ${t.field} writer ${t.detail?.writer_state}:${t.detail?.writer_reason ?? '-'} batches ${t.detail?.batches} ms ${t.detail?.ms} settled ${JSON.stringify(t.detail?.settled)} no_decision ${JSON.stringify(t.detail?.no_decision ?? null)}`)
     const st = await diag({ view: 'cohort', kind: 'stage_trace', from: until, until: new Date(Date.now() + 60_000).toISOString() })
     lines.push(`\n## stage trace rows since this read began: ${JSON.stringify(st.by_kind)} ${JSON.stringify(st.by_writer)}`)
     const val = await diag({ view: 'cohort', kind: 'validator', from, until })

@@ -1,0 +1,43 @@
+# Guards: Engine-AdmissionDecisionConsolidation and Engine-NoDecisionRequeue (Platform Admin, 14 Dec 2026, PC-V73-20261214-25 and -26).
+# CF-247 s1955: each case on the same frozen inputs, before (s1954 as live) and after migration 20261217140000. Line: state/reason/settled_by,
+# +wait when a new offer is scheduled, offers, receipts, then the diagnosis verdict. Reviewed by S1-Build 14 Dec 2026; every difference is intended.
+kind	case	before	after
+case	m1_no_prior	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided
+case	m2_null_reason	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_already_decided_earlier	held/PRIOR_DISPOSITION_NO_REASON/prior_judgement offers=1 | row_already_decided_earlier
+case	m3_hold	held/NATIVE_ROW_REFUSED/prior_judgement offers=1 | row_already_decided_earlier	held/NATIVE_ROW_REFUSED/prior_judgement offers=1 | row_already_decided_earlier
+case	m4_other_course	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_already_decided_earlier	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided
+case	m5_other_job	held/NATIVE_ROW_REFUSED/prior_judgement offers=1 | row_eligible_not_yet_decided	held/NATIVE_ROW_REFUSED/prior_judgement offers=1 | row_decided_in_other_job
+case	m6_other_ordinal	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided
+case	m7_exact_after_50	held/NATIVE_ROW_REFUSED/prior_judgement offers=1 | row_eligible_not_yet_decided	held/NATIVE_ROW_REFUSED/prior_judgement offers=1 | row_already_decided_earlier
+case	m8_other_year	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided
+case	n1_row_year_hold	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided current_row=-	held/NO_WRITER_DECISION/no_decision offers=1 | row_held_now_by_its_evidence current_row=TARGET_YEAR_UNPROVED
+case	n2_row_absent	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_number_not_in_writer_rows	held/NO_WRITER_ROW/no_decision offers=1 | row_number_not_in_writer_rows
+case	n3_row_other_course	judged/NO_ROW_OFFERED/prior_judgement offers=1 | writer_row_for_other_course	held/NO_WRITER_DECISION/no_decision offers=1 | writer_row_for_other_course
+case	n4_row_unreadable	judged/NO_ROW_OFFERED/prior_judgement offers=1 | diagnose_error	held/NO_WRITER_DECISION/no_decision offers=1 | diagnose_error
+case	n5_fees_no_decision	judged/NO_ROW_OFFERED/prior_judgement offers=1 | not_measured	held/NO_WRITER_DECISION/no_decision offers=1 | not_measured
+case	n6_two_rows_same_number	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided	held/NO_WRITER_DECISION/no_decision offers=1 | row_eligible_not_yet_decided
+case	n7_no_time_to_measure	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided current_row=-	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided current_row=unmeasured
+case	w1_writer_error	ready/WRITER_ERROR: fixture writer failure/writer_state+wait offers=1 | row_eligible_not_yet_decided	ready/WRITER_ERROR: fixture writer failure/writer_state+wait offers=1 | row_eligible_not_yet_decided
+case	w2_writer_held	held/INVALID_SHARE_STOP/writer_state offers=1 | row_eligible_not_yet_decided	held/INVALID_SHARE_STOP/writer_state offers=1 | row_eligible_not_yet_decided
+case	w3_partial	ready/CONTINUES_NEXT_RUN/continuation offers=1 | row_eligible_not_yet_decided	ready/CONTINUES_NEXT_RUN/continuation offers=1 | row_eligible_not_yet_decided
+case	w4_proof_pending	waiting_proof/PROOF_CHECKPOINT_PENDING/proof_wait offers=1 | row_eligible_not_yet_decided	waiting_proof/PROOF_CHECKPOINT_PENDING/proof_wait offers=1 | row_eligible_not_yet_decided
+case	w5_admitted	written/ADMITTED/own_disposition offers=1 receipts=101 | row_already_decided_earlier	written/ADMITTED/own_disposition offers=1 receipts=101 | row_already_decided_earlier
+case	w6_identical_value	already_filled/FIELD_ALREADY_FILLED/own_disposition offers=1 | row_already_decided_earlier	already_filled/FIELD_ALREADY_FILLED/own_disposition offers=1 | row_already_decided_earlier
+case	w7_manual_lock	held/MANUAL_LOCK/prior_judgement offers=1 | row_already_decided_earlier	held/MANUAL_LOCK/prior_judgement offers=1 | row_already_decided_earlier
+case	f1_field_held	not_lacking/FIELD_HELD_LEFT_TO_SWEEP/writer_state offers=0 | writer_never_called	not_lacking/FIELD_HELD_LEFT_TO_SWEEP/writer_state offers=0 | writer_never_called
+case	f2_two_intakes_one_decided	written/ADMITTED/own_disposition offers=1 receipts=201 | row_already_decided_earlier || judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided	written/ADMITTED/own_disposition offers=1 receipts=201 | row_already_decided_earlier || ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided
+case	f3_timeout	ready/-/- offers=0 | writer_never_called	ready/-/- offers=0 | writer_never_called
+identity	i1_one_code	C1 checked=true	C1 checked=true
+identity	i2_conflicting_codes	unresolved checked=true	unresolved checked=true
+identity	i3_code_two_courses	unresolved checked=true	unresolved checked=true
+identity	i4_inactive_course_ignored	C1 checked=true	C1 checked=true
+identity	i5_two_results_same_code	C1 checked=true	C1 checked=true
+identity	i6_no_cricos_university_code_only	unresolved checked=true	unresolved checked=true
+identity	i7_other_university	unresolved checked=true	unresolved checked=true
+identity	i8_printed_with_spaces	unresolved checked=true	unresolved checked=true
+identity	i9_failed_result_ignored	unresolved checked=true	unresolved checked=true
+sequence	s1_eventual_success	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided -> judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided -> written/ADMITTED/own_disposition offers=2 receipts=301 | row_already_decided_earlier
+sequence	s2_exhausted_cap	judged/NO_ROW_OFFERED offers=1 -> judged/NO_ROW_OFFERED offers=1 -> judged/NO_ROW_OFFERED offers=1 -> judged/NO_ROW_OFFERED offers=1 -> judged/NO_ROW_OFFERED offers=1 writer_calls=1	ready/NO_WRITER_DECISION_RETRY offers=1 -> ready/NO_WRITER_DECISION_RETRY offers=2 -> held/NO_WRITER_DECISION_AFTER_RETRIES offers=3 -> held/NO_WRITER_DECISION_AFTER_RETRIES offers=3 -> held/NO_WRITER_DECISION_AFTER_RETRIES offers=3 writer_calls=3
+sequence	s3_restart_before_wait	judged/NO_ROW_OFFERED/prior_judgement offers=1 | row_eligible_not_yet_decided writer_calls=1	ready/NO_WRITER_DECISION_RETRY/no_decision+wait offers=1 | row_eligible_not_yet_decided writer_calls=1
+sequence	s4_repeat_delivery	written/ADMITTED/own_disposition offers=1 receipts=401 | row_already_decided_earlier receipts_after_first=1 receipts_after_three=1	written/ADMITTED/own_disposition offers=1 receipts=401 | row_already_decided_earlier receipts_after_first=1 receipts_after_three=1
+sequence	s5_no_false_admission	0 admitted; dispositions=0 judgements=0	0 admitted; dispositions=0 judgements=0
