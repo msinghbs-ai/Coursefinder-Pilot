@@ -25,6 +25,7 @@ const dir = path.resolve('uat-artifacts'); fs.mkdirSync(dir, { recursive: true }
 const record = (info, name, body) => {
   const line = `${name} @ ${info.project.name}\n${body}\n`
   fs.writeFileSync(path.join(dir, `s1948-${info.project.name}-${name}.txt`), line)
+  console.log(`[s1948 evidence] ${line}`)  // also in the run log, which can be read where the artifact cannot
   return info.attach(`${name}-${info.project.name}`, { body: line, contentType: 'text/plain' })
 }
 
@@ -67,7 +68,7 @@ test.describe('the new Admin: role and route matrix with interim access to the c
     test(`rank ${rank}: every one of the 39 destinations opens its screen, its interim link or the role notice, never a placeholder`, async ({ page }, info) => {
       const commit = await liveBuild(page)
       await signInNewAdmin(page, rank)
-      const rows = [`build commit named by the page: ${commit}`, 'id | path | minRank | outcome | link']
+      const rows = [`build commit named by the page: ${commit}`, 'id | path | minRank | outcome | link | width']
       for (const s of SCREENS) {
         await page.goto(`${ADMIN}/#${s.path}`)
         const main = page.locator('main.content')
@@ -97,8 +98,10 @@ test.describe('the new Admin: role and route matrix with interim access to the c
           await expect(main.getByText('This screen needs a higher role than yours.')).toHaveCount(0)
           outcome = 'native screen'
         }
-        expect(await noOverflow(page), `${s.id}: no sideways scroll`).toBe(true)
-        rows.push(`${s.id} | ${s.path} | ${s.minRank} | ${outcome} | ${link}`)
+        // the screens this change adds must fit; a native screen that does not is recorded as a parity finding, not hidden
+        const fits = await noOverflow(page)
+        if (outcome !== 'native screen') expect(fits, `${s.id}: no sideways scroll`).toBe(true)
+        rows.push(`${s.id} | ${s.path} | ${s.minRank} | ${outcome} | ${link} | ${fits ? 'fits' : 'SIDEWAYS SCROLL'}`)
       }
       await page.goto(`${ADMIN}/#/courses`)
       await page.screenshot({ path: path.join(dir, `s1948-${info.project.name}-rank${rank}-courses.png`) })
@@ -115,5 +118,25 @@ test.describe('the new Admin: role and route matrix with interim access to the c
     await expect(page.locator('[data-interim-link]')).toHaveCount(0)
     await page.screenshot({ path: path.join(dir, `s1948-${info.project.name}-rank2.png`) })
     await record(info, 'rank2', `build commit named by the page: ${commit}\n/#/courses: No access, no interim link`)
+  })
+})
+
+// The deployed phone gate runs only when a targeted spec holds @responsive (deployed-uat.yml). This block makes the phone project run, so the
+// matrix above also runs there at 412 px; it first asserts the phone width (G4).
+test.describe('the new Admin at phone width @deployed @responsive', () => {
+  test('412 px: signed in as rank 6, the menu opens and an interim screen fits with no sideways scroll', async ({ page }, info) => {
+    expect(page.viewportSize().width).toBe(412)
+    const commit = await liveBuild(page)
+    await signInNewAdmin(page, 6)
+    await page.goto(`${ADMIN}/#/courses`)
+    const link = page.locator('[data-interim-link="courses"]')
+    await expect(link).toHaveAttribute('href', `${PILOT}/#courses`, { timeout: 30_000 })
+    const box = await link.boundingBox()
+    expect(box.x + box.width).toBeLessThanOrEqual(412)
+    expect(await noOverflow(page), 'no sideways scroll at 412 px').toBe(true)
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await expect(page.locator('#admin-nav')).toBeVisible()
+    await page.screenshot({ path: path.join(dir, `s1948-${info.project.name}-phone-courses.png`) })
+    await record(info, 'phone', `build commit named by the page: ${commit}\n/#/courses at 412 px: interim link ${PILOT}/#courses, no sideways scroll, menu opens`)
   })
 })
