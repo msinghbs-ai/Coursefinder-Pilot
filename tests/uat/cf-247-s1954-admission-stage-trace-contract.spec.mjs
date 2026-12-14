@@ -34,3 +34,16 @@ test('the trace writer swallows its own errors and keeps a bounded, redacted tab
   // no admission rule, writer or catalogue write outside the tick (whose own writes are unchanged, test above)
   expect(M.replace(tickOf(M), '')).not.toMatch(/\b(insert into|update)\s+(catalogue\.|pipeline\.(d74_|pilot_write|admit_ready_items))/i)
 })
+
+// PC-V73-20261214-22 item 10: Programme Control reproduced how the printed-words check (printedOn, the container copy of
+// security.gdam_printed_v1) treats formatting. These tests record today's behaviour exactly, so any change to it is deliberate and approved;
+// the check is not weakened here. The two refusals and the comma join are listed for a named reader scope (Reader-PrintedTextNormalisation).
+test('printedOn today: ordinary spaces fold; a non-breaking space and a curly apostrophe do not match; "13,5" is read as "135"', async () => {
+  const { printedOn } = await import(new URL('../../supabase/functions/coverage-sweep/d74-proof.ts', import.meta.url).href)
+  expect(printedOn('Starts   1 March 2027', 'Starts 1 March 2027')).toBe(true)                  // repeated ordinary spaces fold
+  expect(printedOn('Starts 1 March 2027', 'Starts 1 March 2027')).toBe(false)              // a non-breaking space is not folded
+  expect(printedOn('Students’ intake', "Students' intake")).toBe(false)                   // curly and straight apostrophes differ
+  expect(printedOn('Score 13,5 overall', 'Score 135 overall')).toBe(true)                        // commas removed: 13,5 equals 135 (numeric meaning lost)
+  expect(printedOn('Fee A$40,000', 'A$40000')).toBe(true)                                        // the thousands separator, which is why commas are removed
+  expect(printedOn('anything', '')).toBe(false)
+})
