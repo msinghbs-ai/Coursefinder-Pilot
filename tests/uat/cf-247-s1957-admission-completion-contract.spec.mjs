@@ -65,5 +65,6 @@ test('Engine-IntakePresenceByStart: same start held means filled; an additional 
   expect(M).toContain('and not security.admit_key_missing_v1(i.course_id, i.field, i.reporting_year, i.source, i.source_row_id)')
   expect(M).toContain("coalesce((i.settle_detail->>'presence_offers')::integer, 0) < 1")
   // the page-proof functions are not changed (proof keys stay)
-  expect(M).not.toMatch(/d74_intake_on_filled_v1|d74_intake_proofs_v1|d74_proof_/)
+  expect(M).not.toMatch(/create or replace function security\.(d74_intake_on_filled_v1|d74_intake_proofs|d74_proof_)/)
+  expect(M).not.toMatch(/s1957_edit\('security\.(d74_intake_on_filled_v1|d74_intake_proofs|d74_proof_)/)
 })
