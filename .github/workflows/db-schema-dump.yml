@@ -23,6 +23,10 @@ on:
         description: "config mode: one CRICOS code; its university's rows are exported as the slice"
         required: false
         default: ""
+      recipient_pubkey:
+        description: "config mode: base64 of the requesting session's RSA public key (PEM); the export is stored only encrypted to it"
+        required: false
+        default: ""
 jobs:
   dump:
     runs-on: ubuntu-latest
@@ -46,12 +50,32 @@ jobs:
         run: |
           python3 -I scripts/ci/config-baseline-export.py "$RUNNER_TEMP/config-baseline" | tee -a "$GITHUB_STEP_SUMMARY"
           (cd "$RUNNER_TEMP/config-baseline" && sha256sum *.json > SHA256SUMS && du -sh . | tee -a "$GITHUB_STEP_SUMMARY")
-      - uses: actions/upload-artifact@v4
+      - name: Store encrypted to the requester (never-merged branch, ciphertext only)
         if: inputs.mode == 'config'
-        with:
-          name: config-baseline-${{ github.run_id }}
-          path: ${{ runner.temp }}/config-baseline
-          retention-days: 1
+        env:
+          PUBKEY_B64: ${{ inputs.recipient_pubkey }}
+        run: |
+          set -euo pipefail
+          [ -n "$PUBKEY_B64" ] || { echo "recipient_pubkey is required in config mode"; exit 1; }
+          printf '%s' "$PUBKEY_B64" | base64 -d > "$RUNNER_TEMP/pub.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/pub.pem" -noout
+          key=$(openssl rand -hex 32)
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/cfg.tgz" config-baseline
+          out=supabase/live-capture/config-baseline
+          mkdir -p "$out"
+          printf '%s' "$key" | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/pub.pem" -pkeyopt rsa_padding_mode:oaep -out "$out/key.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass "pass:$key" -in "$RUNNER_TEMP/cfg.tgz" -out "$out/config-baseline.tgz.enc"
+          rm -f "$RUNNER_TEMP/cfg.tgz"; unset key
+          (cd "$out" && sha256sum * > SHA256SUMS)
+          branch="config-baseline/${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan "$branch"
+          git rm -rq --cached . >/dev/null
+          git add "$out"
+          git commit -q -m "Encrypted configuration baseline (run ${{ github.run_id }}); delete after loading"
+          git push -q origin "$branch"
+          echo "Encrypted baseline branch: $branch" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: supabase/setup-cli@v1
         if: inputs.mode != 'config'
         with:

@@ -17,7 +17,7 @@ TOKEN = os.environ['SUPABASE_ACCESS_TOKEN']
 OUT = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLICE = os.environ.get('SLICE_CRICOS', '').strip().upper()
-BUDGET = time.time() + 15 * 60
+BUDGET = time.time() + 25 * 60
 COLUMN = re.compile(r'(email|phone|mobile|password|secret|token|api_key|apikey|key_hash|ip_addr|ip_address|user_agent|first_name|last_name|full_name|'
                     r'given_name|family_name|date_of_birth|dob|address_line|street|postcode|requested_by|actor|reporter|approved_by|reviewed_by|'
                     r'decided_by|created_by|updated_by|user_id|auth_uid|uid|actor_id|reviewer|decided_by_user|locked_by)$', re.I)

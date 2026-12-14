@@ -1,789 +1,5 @@
 [
 {
-"table": "catalogue.course_fees",
-"mode": "course"
-},
-{
-"table": "scholarship.course_financial_calculations",
-"mode": "course"
-},
-{
-"table": "search.course_documents",
-"mode": "provider"
-},
-{
-"table": "catalogue.providers",
-"mode": "whole"
-},
-{
-"table": "pipeline.university_runs",
-"mode": "provider"
-},
-{
-"table": "catalogue.campuses",
-"mode": "provider"
-},
-{
-"table": "pipeline.integration_issues",
-"mode": "whole_small"
-},
-{
-"table": "catalogue.course_field_observations",
-"mode": "course"
-},
-{
-"table": "catalogue.course_identifiers",
-"mode": "provider"
-},
-{
-"table": "catalogue.course_entry_requirements",
-"mode": "course"
-},
-{
-"table": "catalogue.course_fee_derivations",
-"mode": "course"
-},
-{
-"table": "catalogue.course_intakes",
-"mode": "course"
-},
-{
-"table": "catalogue.course_regulatory_observations",
-"mode": "course"
-},
-{
-"table": "catalogue.courses",
-"mode": "provider"
-},
-{
-"table": "catalogue.provider_associations",
-"mode": "whole_small"
-},
-{
-"table": "catalogue.provider_assets",
-"mode": "provider"
-},
-{
-"table": "catalogue.entry_course_links",
-"mode": "provider"
-},
-{
-"table": "catalogue.course_registrations",
-"mode": "course"
-},
-{
-"table": "catalogue.course_links",
-"mode": "course"
-},
-{
-"table": "catalogue.provider_accreditations",
-"mode": "provider"
-},
-{
-"table": "catalogue.course_study_level_observations",
-"mode": "course"
-},
-{
-"table": "catalogue.provider_outcomes",
-"mode": "provider"
-},
-{
-"table": "catalogue.provider_qualification_requirements",
-"mode": "provider"
-},
-{
-"table": "catalogue.provider_registrations",
-"mode": "provider"
-},
-{
-"table": "catalogue.provider_entry_matrix",
-"mode": "provider"
-},
-{
-"table": "catalogue.provider_identifiers",
-"mode": "provider"
-},
-{
-"table": "destination.locality_postcodes",
-"mode": "whole_small"
-},
-{
-"table": "destination.localities",
-"mode": "whole_small"
-},
-{
-"table": "pim.entity_registry",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.admit_ready_job_timings",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.admit_ready_items",
-"mode": "provider"
-},
-{
-"table": "ref.countries",
-"mode": "whole"
-},
-{
-"table": "pipeline.aer_matrix_route",
-"mode": "provider"
-},
-{
-"table": "pipeline.entry_matrix_runs",
-"mode": "provider"
-},
-{
-"table": "pipeline.layer4_decisions",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.ai_model_catalogue",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.ai_service_routes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.ai_route_qualifications",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.brain_gap_progress",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.brain_playbooks",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.brain_roadblock_classes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.campus_regional_class",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.calendar_qualify_decisions",
-"mode": "provider"
-},
-{
-"table": "pipeline.central_ai_settings",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.course_fact_source_qualifications",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.component_register",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.country_lane_capability",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.course_field_absence",
-"mode": "course"
-},
-{
-"table": "pipeline.course_page_blocks",
-"mode": "course"
-},
-{
-"table": "pipeline.course_link_rediscoveries",
-"mode": "course"
-},
-{
-"table": "pipeline.course_no_page",
-"mode": "provider"
-},
-{
-"table": "pipeline.course_page_cycle_state",
-"mode": "provider"
-},
-{
-"table": "pipeline.course_intake_dates",
-"mode": "provider"
-},
-{
-"table": "pipeline.course_page_needed",
-"mode": "provider"
-},
-{
-"table": "pipeline.coverage_admission_countries",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.course_remediation_holds",
-"mode": "provider"
-},
-{
-"table": "pipeline.coverage_course_pages",
-"mode": "provider"
-},
-{
-"table": "pipeline.coverage_provider_discovery",
-"mode": "provider"
-},
-{
-"table": "ref.english_tests",
-"mode": "whole"
-},
-{
-"table": "pipeline.d74_downstream_requests",
-"mode": "provider"
-},
-{
-"table": "pipeline.d74_official_link_rechecks",
-"mode": "provider"
-},
-{
-"table": "pipeline.d74_row_dispositions",
-"mode": "course"
-},
-{
-"table": "pipeline.d74_row_judgements",
-"mode": "provider"
-},
-{
-"table": "pipeline.elr_det_pages",
-"mode": "course"
-},
-{
-"table": "pipeline.enrichment_flags",
-"mode": "provider"
-},
-{
-"table": "pipeline.elr_det_readings",
-"mode": "course"
-},
-{
-"table": "pipeline.uni_adapter_mapping_versions",
-"mode": "provider"
-},
-{
-"table": "pipeline.engine_provider_controls",
-"mode": "provider"
-},
-{
-"table": "pipeline.mapping_module_state",
-"mode": "provider"
-},
-{
-"table": "pipeline.entity_completeness",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.entry_matrix_sources",
-"mode": "provider"
-},
-{
-"table": "pipeline.evidence_lineage_stats",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.field_absence_classes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.field_check_fields",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.field_absence_rules",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.field_enrich_items",
-"mode": "provider"
-},
-{
-"table": "pipeline.field_contracts",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.field_check_ledger",
-"mode": "provider"
-},
-{
-"table": "pipeline.field_execution_registry",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.field_gap_requests",
-"mode": "provider"
-},
-{
-"table": "pipeline.field_gap_asks",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.gpa_scale_reviews",
-"mode": "provider"
-},
-{
-"table": "pipeline.important_links",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.intake_rule_b_qualifications",
-"mode": "provider"
-},
-{
-"table": "pipeline.job_idle_watch",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.jobs",
-"mode": "provider"
-},
-{
-"table": "pipeline.layer2_course_discovery_candidates",
-"mode": "course"
-},
-{
-"table": "pipeline.layer3_work_items",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.layer4_reroutes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.locked_field_updates",
-"mode": "provider"
-},
-{
-"table": "pipeline.maintenance_state",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.mapping_builds",
-"mode": "provider"
-},
-{
-"table": "pipeline.mapping_module_qualifications",
-"mode": "provider"
-},
-{
-"table": "pipeline.refresh_revisions",
-"mode": "course"
-},
-{
-"table": "scholarship.scholarships",
-"mode": "provider"
-},
-{
-"table": "pipeline.module_golden_pages",
-"mode": "provider"
-},
-{
-"table": "pipeline.module_registry",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.no_page_trust",
-"mode": "provider"
-},
-{
-"table": "pipeline.ops_remedy_knowledge",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.ops_remedy_outcomes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.sources",
-"mode": "provider"
-},
-{
-"table": "pipeline.page_rejections",
-"mode": "provider"
-},
-{
-"table": "pipeline.page_identity_reads",
-"mode": "course"
-},
-{
-"table": "pipeline.pilot_write_outcomes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.pdesc_reader_state",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.pilot_write_validator_qualifications",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.pilot_write_validator_routes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.pilot_write_validator_targets",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.platform_toolset_settings",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.platform_toolsets",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.provider_central_search",
-"mode": "provider"
-},
-{
-"table": "pipeline.provider_description_reads",
-"mode": "provider"
-},
-{
-"table": "pipeline.provider_extra_domains",
-"mode": "provider"
-},
-{
-"table": "pipeline.provider_onboarding_settings",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.provider_logo_finds",
-"mode": "provider"
-},
-{
-"table": "pipeline.provider_onboarding",
-"mode": "provider"
-},
-{
-"table": "pipeline.provider_policy_proposals",
-"mode": "provider"
-},
-{
-"table": "pipeline.work_resource_claims",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.reader_job_manifests",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.reader_rule_keys",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.refresh_heads",
-"mode": "course"
-},
-{
-"table": "pipeline.reader_rules_country",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.reader_rules",
-"mode": "provider"
-},
-{
-"table": "pipeline.scheduler_workflow_async_bindings",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_ai_prompts",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_ai_extract_settings",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_ai_models",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_acquisition_trace",
-"mode": "provider"
-},
-{
-"table": "pipeline.rollup_targets",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_discovery_providers",
-"mode": "provider"
-},
-{
-"table": "pipeline.scholarship_ai_queue",
-"mode": "provider"
-},
-{
-"table": "pipeline.scholarship_pages",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_page_candidates",
-"mode": "provider"
-},
-{
-"table": "pipeline.scholarship_publication_holds",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_scope_decisions",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.scholarship_sweep_changes",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.search_refresh_signals",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.sync_priority_cursors",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.sync_priority_events",
-"mode": "course"
-},
-{
-"table": "pipeline.supersede_guard_scope",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.unifinder_runs",
-"mode": "provider"
-},
-{
-"table": "pipeline.uni_adapter_results",
-"mode": "provider"
-},
-{
-"table": "pipeline.uni_adapters",
-"mode": "provider"
-},
-{
-"table": "pipeline.website_reference_cache",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.university_fetch_plans",
-"mode": "provider"
-},
-{
-"table": "pipeline.website_sync_items",
-"mode": "whole_small"
-},
-{
-"table": "pipeline.zoho_sync_items",
-"mode": "whole_small"
-},
-{
-"table": "ref.aer_qualifications",
-"mode": "whole"
-},
-{
-"table": "ranking.systems",
-"mode": "whole_small"
-},
-{
-"table": "ref.currencies",
-"mode": "whole"
-},
-{
-"table": "ref.au_regional_postcode_ranges",
-"mode": "whole"
-},
-{
-"table": "ranking.observation_provider_links",
-"mode": "provider"
-},
-{
-"table": "ref.course_code_schemes",
-"mode": "whole"
-},
-{
-"table": "ref.api_field_dictionary",
-"mode": "whole"
-},
-{
-"table": "ranking.editions",
-"mode": "whole_small"
-},
-{
-"table": "ref.fields_of_study",
-"mode": "whole"
-},
-{
-"table": "ref.institution_collections",
-"mode": "whole"
-},
-{
-"table": "ref.languages",
-"mode": "whole"
-},
-{
-"table": "ref.enrichment_category_fields",
-"mode": "whole"
-},
-{
-"table": "ref.provider_types",
-"mode": "whole"
-},
-{
-"table": "ref.outcome_metrics",
-"mode": "whole"
-},
-{
-"table": "ref.fee_periods",
-"mode": "whole"
-},
-{
-"table": "ref.outcome_surveys",
-"mode": "whole"
-},
-{
-"table": "ref.external_study_area_mappings",
-"mode": "whole"
-},
-{
-"table": "ref.enrichment_categories",
-"mode": "whole"
-},
-{
-"table": "ref.ranking_sources",
-"mode": "whole"
-},
-{
-"table": "ref.external_study_areas",
-"mode": "whole"
-},
-{
-"table": "ref.grade_scale_conversions",
-"mode": "whole"
-},
-{
-"table": "ref.study_levels",
-"mode": "whole"
-},
-{
-"table": "ref.study_level_groups",
-"mode": "whole"
-},
-{
-"table": "scholarship.award_tiers",
-"mode": "whole_small"
-},
-{
-"table": "ref.subdivisions",
-"mode": "whole"
-},
-{
-"table": "scholarship.award_details",
-"mode": "whole_small"
-},
-{
-"table": "ref.registration_schemes",
-"mode": "whole"
-},
-{
-"table": "ref.regions",
-"mode": "whole"
-},
-{
-"table": "ref.study_level_source_mappings",
-"mode": "whole"
-},
-{
-"table": "scholarship.course_mappings",
-"mode": "course"
-},
-{
-"table": "scholarship.scopes",
-"mode": "provider"
-},
-{
-"table": "scholarship.criterion_groups",
-"mode": "whole_small"
-},
-{
-"table": "scholarship.nationality_readings",
-"mode": "whole_small"
-},
-{
-"table": "search.enrichment_gates",
-"mode": "whole_small"
-},
-{
-"table": "search.course_embeddings",
-"mode": "course"
-},
-{
-"table": "search.course_refresh_requests",
-"mode": "course"
-},
-{
-"table": "scholarship.criteria",
-"mode": "whole_small"
-},
-{
-"table": "scholarship.coverage",
-"mode": "whole_small"
-},
-{
-"table": "scholarship.identifiers",
-"mode": "whole_small"
-},
-{
-"table": "security.roles",
-"mode": "whole_small"
-},
-{
-"table": "search.enrichment_source_gates",
-"mode": "whole_small"
-},
-{
-"table": "catalogue.course_campuses",
-"mode": "course"
-},
-{
-"table": "catalogue.course_english_requirements",
-"mode": "course"
-},
-{
-"table": "ranking.observations",
-"mode": "provider"
-},
-{
-"table": "ref.course_link_types",
-"mode": "whole"
-},
-{
-"table": "ref.identifier_schemes",
-"mode": "whole"
-},
-{
-"table": "ref.nationality_terms",
-"mode": "whole"
-},
-{
-"table": "scholarship.application_windows",
-"mode": "whole_small"
-},
-{
-"table": "search.embedding_jobs",
-"mode": "course"
-},
-{
 "table": "pipeline.reader_jobs",
 "mode": "derived",
 "where": "id in ({jobs})"
@@ -847,5 +63,789 @@
 "table": "pipeline.layer4_review_items",
 "mode": "derived",
 "where": "entity_id in ({courses})"
+},
+{
+"table": "search.course_documents",
+"mode": "provider"
+},
+{
+"table": "pipeline.university_runs",
+"mode": "provider"
+},
+{
+"table": "catalogue.campuses",
+"mode": "provider"
+},
+{
+"table": "catalogue.course_identifiers",
+"mode": "provider"
+},
+{
+"table": "catalogue.courses",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_assets",
+"mode": "provider"
+},
+{
+"table": "catalogue.entry_course_links",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_accreditations",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_outcomes",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_qualification_requirements",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_registrations",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_entry_matrix",
+"mode": "provider"
+},
+{
+"table": "catalogue.provider_identifiers",
+"mode": "provider"
+},
+{
+"table": "pipeline.admit_ready_items",
+"mode": "provider"
+},
+{
+"table": "pipeline.aer_matrix_route",
+"mode": "provider"
+},
+{
+"table": "pipeline.entry_matrix_runs",
+"mode": "provider"
+},
+{
+"table": "pipeline.calendar_qualify_decisions",
+"mode": "provider"
+},
+{
+"table": "pipeline.course_no_page",
+"mode": "provider"
+},
+{
+"table": "pipeline.course_page_cycle_state",
+"mode": "provider"
+},
+{
+"table": "pipeline.course_intake_dates",
+"mode": "provider"
+},
+{
+"table": "pipeline.course_page_needed",
+"mode": "provider"
+},
+{
+"table": "pipeline.course_remediation_holds",
+"mode": "provider"
+},
+{
+"table": "pipeline.coverage_course_pages",
+"mode": "provider"
+},
+{
+"table": "pipeline.coverage_provider_discovery",
+"mode": "provider"
+},
+{
+"table": "pipeline.d74_downstream_requests",
+"mode": "provider"
+},
+{
+"table": "pipeline.d74_official_link_rechecks",
+"mode": "provider"
+},
+{
+"table": "pipeline.d74_row_judgements",
+"mode": "provider"
+},
+{
+"table": "pipeline.enrichment_flags",
+"mode": "provider"
+},
+{
+"table": "pipeline.uni_adapter_mapping_versions",
+"mode": "provider"
+},
+{
+"table": "pipeline.engine_provider_controls",
+"mode": "provider"
+},
+{
+"table": "pipeline.mapping_module_state",
+"mode": "provider"
+},
+{
+"table": "pipeline.entry_matrix_sources",
+"mode": "provider"
+},
+{
+"table": "pipeline.field_enrich_items",
+"mode": "provider"
+},
+{
+"table": "pipeline.field_check_ledger",
+"mode": "provider"
+},
+{
+"table": "pipeline.field_gap_requests",
+"mode": "provider"
+},
+{
+"table": "pipeline.gpa_scale_reviews",
+"mode": "provider"
+},
+{
+"table": "pipeline.intake_rule_b_qualifications",
+"mode": "provider"
+},
+{
+"table": "pipeline.jobs",
+"mode": "provider"
+},
+{
+"table": "pipeline.locked_field_updates",
+"mode": "provider"
+},
+{
+"table": "pipeline.mapping_builds",
+"mode": "provider"
+},
+{
+"table": "pipeline.mapping_module_qualifications",
+"mode": "provider"
+},
+{
+"table": "scholarship.scholarships",
+"mode": "provider"
+},
+{
+"table": "pipeline.module_golden_pages",
+"mode": "provider"
+},
+{
+"table": "pipeline.no_page_trust",
+"mode": "provider"
+},
+{
+"table": "pipeline.sources",
+"mode": "provider"
+},
+{
+"table": "pipeline.page_rejections",
+"mode": "provider"
+},
+{
+"table": "pipeline.provider_central_search",
+"mode": "provider"
+},
+{
+"table": "pipeline.provider_description_reads",
+"mode": "provider"
+},
+{
+"table": "pipeline.provider_extra_domains",
+"mode": "provider"
+},
+{
+"table": "pipeline.provider_logo_finds",
+"mode": "provider"
+},
+{
+"table": "pipeline.provider_onboarding",
+"mode": "provider"
+},
+{
+"table": "pipeline.provider_policy_proposals",
+"mode": "provider"
+},
+{
+"table": "pipeline.reader_rules",
+"mode": "provider"
+},
+{
+"table": "pipeline.scholarship_acquisition_trace",
+"mode": "provider"
+},
+{
+"table": "pipeline.scholarship_discovery_providers",
+"mode": "provider"
+},
+{
+"table": "pipeline.scholarship_ai_queue",
+"mode": "provider"
+},
+{
+"table": "pipeline.scholarship_page_candidates",
+"mode": "provider"
+},
+{
+"table": "pipeline.unifinder_runs",
+"mode": "provider"
+},
+{
+"table": "pipeline.uni_adapter_results",
+"mode": "provider"
+},
+{
+"table": "pipeline.uni_adapters",
+"mode": "provider"
+},
+{
+"table": "pipeline.university_fetch_plans",
+"mode": "provider"
+},
+{
+"table": "ranking.observation_provider_links",
+"mode": "provider"
+},
+{
+"table": "scholarship.scopes",
+"mode": "provider"
+},
+{
+"table": "ranking.observations",
+"mode": "provider"
+},
+{
+"table": "catalogue.course_fees",
+"mode": "course"
+},
+{
+"table": "scholarship.course_financial_calculations",
+"mode": "course"
+},
+{
+"table": "catalogue.course_field_observations",
+"mode": "course"
+},
+{
+"table": "catalogue.course_entry_requirements",
+"mode": "course"
+},
+{
+"table": "catalogue.course_fee_derivations",
+"mode": "course"
+},
+{
+"table": "catalogue.course_intakes",
+"mode": "course"
+},
+{
+"table": "catalogue.course_regulatory_observations",
+"mode": "course"
+},
+{
+"table": "catalogue.course_registrations",
+"mode": "course"
+},
+{
+"table": "catalogue.course_links",
+"mode": "course"
+},
+{
+"table": "catalogue.course_study_level_observations",
+"mode": "course"
+},
+{
+"table": "pipeline.course_field_absence",
+"mode": "course"
+},
+{
+"table": "pipeline.course_page_blocks",
+"mode": "course"
+},
+{
+"table": "pipeline.course_link_rediscoveries",
+"mode": "course"
+},
+{
+"table": "pipeline.d74_row_dispositions",
+"mode": "course"
+},
+{
+"table": "pipeline.elr_det_pages",
+"mode": "course"
+},
+{
+"table": "pipeline.elr_det_readings",
+"mode": "course"
+},
+{
+"table": "pipeline.layer2_course_discovery_candidates",
+"mode": "course"
+},
+{
+"table": "pipeline.refresh_revisions",
+"mode": "course"
+},
+{
+"table": "pipeline.page_identity_reads",
+"mode": "course"
+},
+{
+"table": "pipeline.refresh_heads",
+"mode": "course"
+},
+{
+"table": "pipeline.sync_priority_events",
+"mode": "course"
+},
+{
+"table": "scholarship.course_mappings",
+"mode": "course"
+},
+{
+"table": "search.course_embeddings",
+"mode": "course"
+},
+{
+"table": "search.course_refresh_requests",
+"mode": "course"
+},
+{
+"table": "catalogue.course_campuses",
+"mode": "course"
+},
+{
+"table": "catalogue.course_english_requirements",
+"mode": "course"
+},
+{
+"table": "search.embedding_jobs",
+"mode": "course"
+},
+{
+"table": "catalogue.providers",
+"mode": "whole"
+},
+{
+"table": "ref.countries",
+"mode": "whole"
+},
+{
+"table": "ref.english_tests",
+"mode": "whole"
+},
+{
+"table": "ref.aer_qualifications",
+"mode": "whole"
+},
+{
+"table": "ref.currencies",
+"mode": "whole"
+},
+{
+"table": "ref.au_regional_postcode_ranges",
+"mode": "whole"
+},
+{
+"table": "ref.course_code_schemes",
+"mode": "whole"
+},
+{
+"table": "ref.api_field_dictionary",
+"mode": "whole"
+},
+{
+"table": "ref.fields_of_study",
+"mode": "whole"
+},
+{
+"table": "ref.institution_collections",
+"mode": "whole"
+},
+{
+"table": "ref.languages",
+"mode": "whole"
+},
+{
+"table": "ref.enrichment_category_fields",
+"mode": "whole"
+},
+{
+"table": "ref.provider_types",
+"mode": "whole"
+},
+{
+"table": "ref.outcome_metrics",
+"mode": "whole"
+},
+{
+"table": "ref.fee_periods",
+"mode": "whole"
+},
+{
+"table": "ref.outcome_surveys",
+"mode": "whole"
+},
+{
+"table": "ref.external_study_area_mappings",
+"mode": "whole"
+},
+{
+"table": "ref.enrichment_categories",
+"mode": "whole"
+},
+{
+"table": "ref.ranking_sources",
+"mode": "whole"
+},
+{
+"table": "ref.external_study_areas",
+"mode": "whole"
+},
+{
+"table": "ref.grade_scale_conversions",
+"mode": "whole"
+},
+{
+"table": "ref.study_levels",
+"mode": "whole"
+},
+{
+"table": "ref.study_level_groups",
+"mode": "whole"
+},
+{
+"table": "ref.subdivisions",
+"mode": "whole"
+},
+{
+"table": "ref.registration_schemes",
+"mode": "whole"
+},
+{
+"table": "ref.regions",
+"mode": "whole"
+},
+{
+"table": "ref.study_level_source_mappings",
+"mode": "whole"
+},
+{
+"table": "ref.course_link_types",
+"mode": "whole"
+},
+{
+"table": "ref.identifier_schemes",
+"mode": "whole"
+},
+{
+"table": "ref.nationality_terms",
+"mode": "whole"
+},
+{
+"table": "pipeline.integration_issues",
+"mode": "whole_small"
+},
+{
+"table": "catalogue.provider_associations",
+"mode": "whole_small"
+},
+{
+"table": "destination.locality_postcodes",
+"mode": "whole_small"
+},
+{
+"table": "destination.localities",
+"mode": "whole_small"
+},
+{
+"table": "pim.entity_registry",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.admit_ready_job_timings",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.layer4_decisions",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.ai_model_catalogue",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.ai_service_routes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.ai_route_qualifications",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.brain_gap_progress",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.brain_playbooks",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.brain_roadblock_classes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.campus_regional_class",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.central_ai_settings",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.course_fact_source_qualifications",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.component_register",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.country_lane_capability",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.coverage_admission_countries",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.entity_completeness",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.evidence_lineage_stats",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.field_absence_classes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.field_check_fields",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.field_absence_rules",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.field_contracts",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.field_execution_registry",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.field_gap_asks",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.important_links",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.job_idle_watch",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.layer3_work_items",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.layer4_reroutes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.maintenance_state",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.module_registry",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.ops_remedy_knowledge",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.ops_remedy_outcomes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.pilot_write_outcomes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.pdesc_reader_state",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.pilot_write_validator_qualifications",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.pilot_write_validator_routes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.pilot_write_validator_targets",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.platform_toolset_settings",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.platform_toolsets",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.provider_onboarding_settings",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.work_resource_claims",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.reader_job_manifests",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.reader_rule_keys",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.reader_rules_country",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scheduler_workflow_async_bindings",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_ai_prompts",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_ai_extract_settings",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_ai_models",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.rollup_targets",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_pages",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_publication_holds",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_scope_decisions",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.scholarship_sweep_changes",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.search_refresh_signals",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.sync_priority_cursors",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.supersede_guard_scope",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.website_reference_cache",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.website_sync_items",
+"mode": "whole_small"
+},
+{
+"table": "pipeline.zoho_sync_items",
+"mode": "whole_small"
+},
+{
+"table": "ranking.systems",
+"mode": "whole_small"
+},
+{
+"table": "ranking.editions",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.award_tiers",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.award_details",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.criterion_groups",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.nationality_readings",
+"mode": "whole_small"
+},
+{
+"table": "search.enrichment_gates",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.criteria",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.coverage",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.identifiers",
+"mode": "whole_small"
+},
+{
+"table": "security.roles",
+"mode": "whole_small"
+},
+{
+"table": "search.enrichment_source_gates",
+"mode": "whole_small"
+},
+{
+"table": "scholarship.application_windows",
+"mode": "whole_small"
 }
 ]
