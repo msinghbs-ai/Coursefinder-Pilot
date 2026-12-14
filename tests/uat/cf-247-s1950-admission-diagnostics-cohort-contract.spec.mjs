@@ -1,0 +1,76 @@
+// Guards: UI-AdmissionDiagnosticsCohort (Platform Admin named approval, 14 Dec 2026 12:11, PC-V73-20261214-05; PA-P0-ADMISSION-RECOVERY-01): a frozen admission cohort pages once per row and is traced key by key to its first failed check, rank 6 only.
+// CF-247 s1950. supabase/migrations/20261217040000_cf247_s1950_ui_admission_diagnostics_cohort.sql, src/ui-v1/AdmissionDiagnosticsView.jsx
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { mockAdmin } from './support/admin-mock.mjs'
+
+const read = (p) => fs.readFileSync(p, 'utf8')
+const SQL = 'supabase/migrations/20261217040000_cf247_s1950_ui_admission_diagnostics_cohort.sql'
+
+test('the read: guarded replace of the s1947 body, keyset cursor, cohort view checked for rank 6 twice, no writer or catalogue value', () => {
+  const m = read(SQL)
+  expect(m).toMatch(/^-- Replaces: security\.admission_diagnostics_v1 \(prosrc md5 ebf91717aed12f06e43d4e7830753e68/m)
+  expect(m).toMatch(/^-- Retires: nothing\./m)
+  expect(m).toContain("if v is distinct from 'ebf91717aed12f06e43d4e7830753e68' then raise exception")
+  expect(m).toContain('order by at desc, trace desc')
+  expect(m).toContain('(allr.at, allr.trace) < (v_after_at, coalesce(v_after_trace, \'\'))')
+  expect(m).toContain("if v_view = 'cohort' then return security.admission_cohort_v1(v_args); end if;")
+  expect((m.match(/coalesce\(security\.current_role_rank\(\), 0\) < 6/g) || []).length).toBe(2)
+  expect(m).toContain("revoke all on function security.admission_cohort_v1(jsonb) from public, anon, authenticated, service_role;")
+  expect(m).toContain("'diagnostics.cohort_max'")
+  // an operator read only: no catalogue or queue table is written
+  expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.(admit_ready_items|d74_|pilot_write))/i)
+  // never a quote, page text or value in the cohort result
+  const cohort = m.slice(m.indexOf('create or replace function security.admission_cohort_v1'), m.indexOf('$c$;'))
+  expect(cohort).not.toMatch(/'quote'|'value'|pc\.quote|pr\.quote/)
+  // each first failed check has its own plain reason, in order
+  for (const w of ['receipt not yet validated', 'proof row not found', 'waiting for its page proof', 'proof has no course', 'queued, never offered yet',
+    "writer made no decision for this page in the job''s recent batches", 'writer decided other rows of this page, not this row', 'this row was decided for another course',
+    'decided for this course without a receipt']) expect(cohort, w).toContain(w)
+  // the D74 build key does not move
+  expect(m).toContain("raise exception 's1950: the D74 build key moved")
+})
+
+test('the screen: a search freezes its window, Next moves by the last row shown, export takes the whole cohort', () => {
+  const v = read('src/ui-v1/AdmissionDiagnosticsView.jsx')
+  expect(v).toContain('after_at:cur.at,after_trace:cur.trace')
+  expect(v).toContain('if(!w)setWin({from:data.from,until:data.until})')
+  expect(v).toContain("save('admission-cohort.json'")
+  expect(v).toContain("view:'cohort'")
+  expect(v).not.toContain('offset:f.offset+page})')
+})
+
+const LIST1 = { view: 'list', total: 3, from: '2026-12-07T01:00:00Z', until: '2026-12-14T01:00:00Z', limit: 2,
+  rows: [{ trace: 'ar:3', writer: 'fast', field: 'intakes', queued_code: 'Q1', state: 'held', reason: 'NO_ROW_OFFERED', owner: 'S1-Build', attempts: 1, at: '2026-12-14T00:00:00Z' },
+    { trace: 'ar:2', writer: 'fast', field: 'intakes', queued_code: 'Q1', state: 'held', reason: 'NO_ROW_OFFERED', owner: 'S1-Build', attempts: 1, at: '2026-12-14T00:00:00Z' }] }
+const LIST2 = { ...LIST1, rows: [{ trace: 'ar:1', writer: 'fast', field: 'intakes', queued_code: 'Q2', state: 'held', reason: 'NO_ROW_OFFERED', owner: 'S1-Build', attempts: 3, at: '2026-12-13T23:00:00Z' }] }
+const COHORT = { view: 'cohort', size: 3, limit: 200, repeated: 1, next_after_id: 3, filters: { field: 'intakes', reason: 'NO_ROW_OFFERED' },
+  by_first_failed: { offer: 2, identity: 1 },
+  by_why: [{ first_failed: 'offer', why: 'writer decided other rows of this page, not this row', count: 2, repeated: 1, example: 'ar:1' },
+    { first_failed: 'identity', why: 'this row was decided for another course', count: 1, repeated: 0, example: 'ar:3' }] }
+
+test('browser: Next sends the frozen window and the last row shown; Trace cohort shows where each key stopped', async ({ page }) => {
+  const asked = []
+  await mockAdmin(page, { rank: 6 })
+  await page.route('**/rest/v1/rpc/admin_course_delivery_v1', async (route) => {
+    const body = JSON.parse(route.request().postData() || '{}')
+    if (body.p_section !== 'diagnostics') return route.fallback()
+    const a = body.p_args || {}
+    asked.push(a)
+    const out = a.view === 'summary' ? { view: 'summary', as_of: '2026-12-14T01:00:00Z', release: {}, unresolved: 0, page_size: 2, sources: [], classes: [] }
+      : a.view === 'cohort' ? COHORT : a.after_trace ? LIST2 : LIST1
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) })
+  })
+  await page.goto('/#coverage')
+  const panel = page.locator('[data-admission-diagnostics]')
+  await expect(panel.locator('[data-diag-list] tr[data-trace="ar:2"]')).toBeVisible()
+  await panel.getByRole('button', { name: 'Next' }).click()
+  await expect(panel.locator('[data-diag-list] tr[data-trace="ar:1"]')).toBeVisible()
+  const next = asked.filter((a) => a.view === 'list').at(-1)
+  expect(next).toMatchObject({ from: LIST1.from, until: LIST1.until, after_at: '2026-12-14T00:00:00Z', after_trace: 'ar:2' })
+  expect(next.offset).toBeUndefined()
+  await panel.getByRole('button', { name: 'Trace cohort' }).click()
+  await expect(panel.locator('[data-diag-cohort-why] tr[data-first-failed="offer"]')).toContainText('writer decided other rows of this page, not this row')
+  await expect(panel.locator('[data-diag-cohort-why] tr[data-first-failed="identity"]')).toContainText('this row was decided for another course')
+  expect(asked.find((a) => a.view === 'cohort')).toMatchObject({ view: 'cohort', from: LIST1.from, until: LIST1.until })
+})
