@@ -48,6 +48,7 @@ test('Engine-RestoreMissingAdmitted: only the engine row superseded with nothing
   expect(r).not.toMatch(/\b(update|insert into|delete from)\s+catalogue\./i)
   expect(M).toContain("and not (f.status='superseded' and security.admit_fee_restorable_v1(p.course_id,p_year))));")
   expect(M).toContain("reason = 'ADMITTED_VALUE_REMOVED'")
+  expect(M).toContain("reason = 'RECEIPT_MISSING'")
   expect(M).toContain("< security.pipeline_num_v1('admit.restore_max_offers', 2)::integer")
 })
 

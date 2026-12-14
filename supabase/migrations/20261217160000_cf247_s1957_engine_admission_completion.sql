@@ -52,7 +52,7 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
   'number', to_jsonb(2), 0, 10, 'offers', 4052, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-RestoreMissingAdmitted (Platform Admin, 15 Dec 2026)'),
  ('pipeline', 'admit.presence_wake_per_run', 'Admission: intake keys offered again per run', 'Most dated intake keys, parked or settled already filled while their own start date is not held, offered once more in one run (Engine-IntakePresenceByStart).',
   'number', to_jsonb(50), 0, 1000, 'keys', 4054, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-IntakePresenceByStart (Platform Admin, 15 Dec 2026)'),
- ('pipeline', 'admit.restore_wake_per_run', 'Admission: restore offers per run', 'Most keys checked in one run for a missing admitted value: offered again for restoration, or held ADMITTED_VALUE_REMOVED when it was withdrawn or deleted.',
+ ('pipeline', 'admit.restore_wake_per_run', 'Admission: restore offers per run', 'Most keys checked in one run for a missing admitted value or receipt: offered again for restoration, or held ADMITTED_VALUE_REMOVED or RECEIPT_MISSING.',
   'number', to_jsonb(50), 0, 1000, 'keys', 4053, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-RestoreMissingAdmitted (Platform Admin, 15 Dec 2026)')
 on conflict do nothing;
 
@@ -320,6 +320,18 @@ select pg_temp.s1957_edit('security.admit_ready_tick_v1()'::regprocedure, array[
       from h where i.id = h.id returning i.id
   )
   select v_woken + count(*) into v_woken from u3;
+  -- s1957 (scenario 35): a written key whose receipt event is gone is no longer reported admitted; it is held RECEIPT_MISSING for its owner
+  with h as (
+    select i.id from pipeline.admit_ready_items i
+     where i.state = 'written'
+       and exists (select from unnest(coalesce(i.receipt_ids, array[i.receipt_id])) r(id)
+                    where r.id is null or not exists (select from pipeline.admin_control_events e where e.id = r.id))
+     order by i.id limit security.pipeline_num_v1('admit.restore_wake_per_run', 50)::integer
+     for update skip locked
+  )
+  update pipeline.admit_ready_items i set state = 'held', reason = 'RECEIPT_MISSING', settled_by = 'value_check', checked_at = now(), updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('earlier_reason', i.reason, 'receipt_ids', to_jsonb(i.receipt_ids))
+    from h where i.id = h.id;
   -- s1957 (scenario 37): a written key whose value was then withdrawn or deleted on purpose is no longer reported admitted
   with h as (
     select i.id from pipeline.admit_ready_items i
@@ -360,6 +372,7 @@ end $settle$;
 insert into pipeline.admission_reason_catalogue(reason, stage, class, owner, explanation, retry_condition) values
  ('WRITE_TRANSIENT_RETRY', 'write', 'unfinished', 'S1-Build', 'The database refused the write for a passing reason (lock wait, time-out, deadlock or connection limit). Offered again after a short wait.', 'automatic, after admit.transient_retry_backoff_seconds'),
  ('WRITE_TRANSIENT_AFTER_RETRIES', 'write', 'failure', 'S1-Build', 'The write kept failing for a passing reason after admit.transient_retry_max tries. Held; no value was written.', 'a new reading of the page, or the key judged again')
+ ,('RECEIPT_MISSING', 'decision', 'failure', 'S1-Build', 'The key was written, but its receipt event is no longer stored. Held and not counted as admitted until the owner checks the write.', 'the owner restores or re-records the receipt; a new reading of the page')
  ,('ADMITTED_VALUE_REMOVED', 'decision', 'policy_hold', 'S1-Build', 'The engine admitted this value; it was later withdrawn or deleted on purpose, so it is not restored and no longer counted as admitted.', 'a new reading of the page with a value that may be written')
 on conflict (reason) do nothing;
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, replaced_by, introduced_in, retire_after, usage, note, registered_at, updated_at)
