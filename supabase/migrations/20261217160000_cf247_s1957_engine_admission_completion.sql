@@ -15,6 +15,8 @@
 -- 4. Engine-IntakePresenceByStart: a dated intake proof is missing unless the same start date is held; the intake writer treats a row as already
 --    filled only when the same start (or the same intake with another date) is held, so an additional intake is admitted and existing dates stay.
 --    A calendar-default row never adds to a course that already holds dated intakes.
+-- 5. Engine-AdmissionSingleQueue (NO_WRITER_ROW): a settlement measures an intake key's current row on the writer's own proof source
+--    (security.admit_intake_writer_rows_v1, as security.d74_intake_proofs_pick_v1), and a key held NO_WRITER_ROW is offered once more.
 -- No catalogue value, consumer object, job, page proof key or spend changes. Writers are not in the page-proof walks; the D74 build key is unchanged.
 -- Replaces: security.d74_build_key_v1 (computed body kept as security.d74_build_computed_v1)
 -- Replaces (in place, guarded): security.admit_no_decision_settle_v1 missing-value test (row-level for dated intakes); security.native_fee_admit_v1 refusal result; security.d74_fee_batch_v1 pick, request filter and outcome map;
@@ -52,6 +54,8 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
   'number', to_jsonb(2), 0, 10, 'offers', 4052, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-RestoreMissingAdmitted (Platform Admin, 15 Dec 2026)'),
  ('pipeline', 'admit.presence_wake_per_run', 'Admission: intake keys offered again per run', 'Most dated intake keys, parked or settled already filled while their own start date is not held, offered once more in one run (Engine-IntakePresenceByStart).',
   'number', to_jsonb(50), 0, 1000, 'keys', 4054, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-IntakePresenceByStart (Platform Admin, 15 Dec 2026)'),
+ ('pipeline', 'admit.row_recheck_per_run', 'Admission: NO_WRITER_ROW keys offered again per run', 'Most keys held NO_WRITER_ROW offered once more in one run, now measured on the writer''s own proof source.',
+  'number', to_jsonb(50), 0, 1000, 'keys', 4055, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-AdmissionSingleQueue (Platform Admin, 15 Dec 2026)'),
  ('pipeline', 'admit.restore_wake_per_run', 'Admission: restore offers per run', 'Most keys checked in one run for a missing admitted value or receipt: offered again for restoration, or held ADMITTED_VALUE_REMOVED or RECEIPT_MISSING.',
   'number', to_jsonb(50), 0, 1000, 'keys', 4053, 'D74 checks', 'security.admit_ready_tick_v1 (s1957)', 'CF-247 s1957 Engine-RestoreMissingAdmitted (Platform Admin, 15 Dec 2026)')
 on conflict do nothing;
@@ -207,6 +211,28 @@ begin
      and not security.admit_intake_calendar_row_v1(p_provider, p_year, p_start, p_quote);
 end $fn$;
 
+create or replace function security.admit_intake_writer_rows_v1(p_provider uuid, p_job uuid, p_year integer)
+returns table (evidence_id uuid, row_number bigint, course_id uuid, reason text) language plpgsql stable security definer set search_path = '' as $fn$
+declare cp uuid[];
+begin
+  -- the intake rows the writer itself reads (the same source choice as security.d74_intake_proofs_pick_v1), so a settlement measures the
+  -- writer's current row and not another proof source (the 38 NO_WRITER_ROW keys of 14 Dec 2026 were measured on the database proofs while
+  -- their jobs are proved from container candidates)
+  if security.d74_proof_source_v1(p_provider, p_job, 'intakes', p_year) = 'candidates' then
+    return query select v.evidence_id, v.row_number, v.course_id, v.reason from security.d74_intake_proofs_from_candidates_v1(p_provider, p_job, p_year) v;
+    return;
+  end if;
+  cp := security.d74_container_pages_v1(p_provider, p_job, 'intakes', p_year);
+  if cardinality(cp) > 0 then
+    return query select v.evidence_id, v.row_number, v.course_id, v.reason from security.d74_intake_proofs_from_candidates_v1(p_provider, p_job, p_year) v where v.evidence_id = any (cp);
+  end if;
+  if security.d74_proof_ready_v1(p_provider, p_job, 'intakes', p_year) then
+    return query select v.evidence_id, v.row_number, v.course_id, v.reason from security.d74_proof_rows_intakes_v1(p_provider, p_job, p_year) v where not (v.evidence_id = any (cp));
+  else
+    return query select v.evidence_id, v.row_number, v.course_id, v.reason from security.d74_intake_proofs_v1(p_provider, p_job, p_year) v where not (v.evidence_id = any (cp));
+  end if;
+end $fn$;
+
 create or replace function security.admit_key_missing_v1(p_course uuid, p_field text, p_year integer, p_source text, p_source_row bigint)
 returns boolean language sql stable security definer set search_path = '' as $fn$
   -- tick step 3: a dated intake proof is missing unless its own start date is held; every other key as security.admit_field_missing_v1
@@ -225,7 +251,7 @@ begin
   foreach f in array array['security.admit_write_transient_v1(text)', 'security.admit_transient_reason_v1(uuid,uuid,text,integer,uuid,bigint)',
     'security.admit_fee_restorable_v1(uuid,integer)', 'security.admit_row_rewrite_due_v1(uuid,text,integer,uuid,bigint,uuid)',
     'security.admit_intake_held_v1(uuid,integer,uuid,text,date)', 'security.admit_intake_calendar_row_v1(uuid,integer,date,text)',
-    'security.admit_key_missing_v1(uuid,text,integer,text,bigint)', 'security.admit_intake_rewrite_due_v1(uuid,uuid,integer,uuid,bigint,uuid,uuid,text,date,text)'] loop
+    'security.admit_key_missing_v1(uuid,text,integer,text,bigint)', 'security.admit_intake_writer_rows_v1(uuid,uuid,integer)', 'security.admit_intake_rewrite_due_v1(uuid,uuid,integer,uuid,bigint,uuid,uuid,text,date,text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
   end loop;
 end $grants$;
@@ -320,6 +346,18 @@ select pg_temp.s1957_edit('security.admit_ready_tick_v1()'::regprocedure, array[
       from h where i.id = h.id returning i.id
   )
   select v_woken + count(*) into v_woken from u3;
+  -- s1957: a key held NO_WRITER_ROW (its row was measured on another proof source, or was not yet readable) is offered once more
+  with h as (
+    select i.id from pipeline.admit_ready_items i
+     where i.state = 'held' and i.reason = 'NO_WRITER_ROW' and (i.settle_detail->>'row_recheck') is null
+     order by i.id limit security.pipeline_num_v1('admit.row_recheck_per_run', 50)::integer
+     for update skip locked
+  ), u4 as (
+    update pipeline.admit_ready_items i set state = 'ready', reason = null, run_id = null, next_at = null, offers = 0, checked_at = now(), updated_at = now(),
+           settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('row_recheck', 1, 'earlier_reason', i.reason)
+      from h where i.id = h.id returning i.id
+  )
+  select v_woken + count(*) into v_woken from u4;
   -- s1957 (scenario 35): a written key whose receipt event is gone is no longer reported admitted; it is held RECEIPT_MISSING for its owner
   with h as (
     select i.id from pipeline.admit_ready_items i
@@ -365,7 +403,9 @@ begin
   end if;
   perform pg_temp.s1957_edit('security.admit_no_decision_settle_v1(bigint,uuid,uuid,text,integer,jsonb,timestamptz)'::regprocedure, array[
     $a$            and security.admit_field_missing_v1(i.course_id, i.field, i.reporting_year)) gone$a$,
-    $b$            and security.admit_key_missing_v1(i.course_id, i.field, i.reporting_year, i.source, i.source_row_id)) gone  -- s1957: a dated intake by its own start$b$]);
+    $b$            and security.admit_key_missing_v1(i.course_id, i.field, i.reporting_year, i.source, i.source_row_id)) gone  -- s1957: a dated intake by its own start$b$,
+    $a$        from security.d74_intake_proofs_v1(p_provider, p_job, p_year) p$a$,
+    $b$        from security.admit_intake_writer_rows_v1(p_provider, p_job, p_year) p  -- s1957: the writer's own proof source$b$]);
 end $settle$;
 
 -- 5. reasons and register

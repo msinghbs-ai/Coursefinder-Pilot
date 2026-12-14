@@ -49,6 +49,10 @@ test('Engine-RestoreMissingAdmitted: only the engine row superseded with nothing
   expect(M).toContain("and not (f.status='superseded' and security.admit_fee_restorable_v1(p.course_id,p_year))));")
   expect(M).toContain("reason = 'ADMITTED_VALUE_REMOVED'")
   expect(M).toContain("reason = 'RECEIPT_MISSING'")
+  // NO_WRITER_ROW: measured on the writer's own proof source; offered once more
+  expect(fnBody('security.admit_intake_writer_rows_v1')).toContain("if security.d74_proof_source_v1(p_provider, p_job, 'intakes', p_year) = 'candidates' then")
+  expect(M).toContain('from security.admit_intake_writer_rows_v1(p_provider, p_job, p_year) p  -- s1957: the writer\'s own proof source')
+  expect(M).toContain("where i.state = 'held' and i.reason = 'NO_WRITER_ROW' and (i.settle_detail->>'row_recheck') is null")
   expect(M).toContain("< security.pipeline_num_v1('admit.restore_max_offers', 2)::integer")
 })
 
