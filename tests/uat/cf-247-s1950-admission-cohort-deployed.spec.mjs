@@ -40,6 +40,7 @@ test.describe('Admission diagnostics cohorts on the live Admin @deployed', () =>
       const r = await diag({ view: 'cohort', from, until, ...c.args })
       lines.push(`\n## ${c.name} ${JSON.stringify(c.args)}: ${r.size} keys (limit ${r.limit}), offered more than once ${r.repeated}`)
       lines.push(`by first failed check: ${JSON.stringify(r.by_first_failed)}`)
+      if (r.oldest_unoffered_s != null) lines.push(`oldest never-offered key waited ${Math.round(r.oldest_unoffered_s / 60)} min`)
       for (const w of r.by_why || []) {
         lines.push(`- ${w.first_failed} | ${w.count} keys | repeated ${w.repeated} | ${w.why} | example ${w.example}`)
       }
