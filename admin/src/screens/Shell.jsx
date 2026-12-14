@@ -3,7 +3,7 @@ import { SCREENS, screenFor } from '../lib/screens.js'
 import { canSee } from '../lib/access.js'
 import NavMenu from '../components/NavMenu.jsx'
 import { PrefsProvider, ThemeSwitch } from '../components/Prefs.jsx'
-import Placeholder from './Placeholder.jsx'
+import InterimAccess from './InterimAccess.jsx'  // s1948: interim access replaces the placeholder
 import Mappings from './Mappings.jsx'
 import Jobs from './Jobs.jsx'
 import PortalSettings from './PortalSettings.jsx'
@@ -64,7 +64,7 @@ export default function Shell({ session, access, loading, error, route, onSignOu
         <main className="content">
           {!allowed
             ? <div className="notice bad" role="alert">This screen needs a higher role than yours.</div>
-            : Body ? <Body screen={screen} access={access} route={route} /> : <Placeholder screen={screen} />}
+            : Body ? <Body screen={screen} access={access} route={route} /> : <InterimAccess screen={screen} />}
         </main>
       </div>
     </div>
