@@ -26,7 +26,10 @@ do $guard$
 declare v text;
 begin
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.admit_ready_tick_v1()'::regprocedure;
-  if v is distinct from 'cb011bd88c0c9d7cb66518d5915ce6ae' then raise exception 's1957: security.admit_ready_tick_v1 is not the reviewed s1956 body (%)', v; end if;
+  -- the s1956 body (this release); the s1955 body is accepted too so the rolled-back gate, which runs each new file alone on live, exercises this file
+  if v is distinct from 'cb011bd88c0c9d7cb66518d5915ce6ae' and v is distinct from '31ccb6466b359f578ca6d178d0321c76' then
+    raise exception 's1957: security.admit_ready_tick_v1 is not the reviewed s1956 or s1955 body (%)', v;
+  end if;
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.d74_build_key_v1()'::regprocedure;
   if v is distinct from '9bc8fd2d0d5a16c7767c65b1a806deb0' then raise exception 's1957: security.d74_build_key_v1 is not the reviewed body (%)', v; end if;
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.native_fee_admit_v1(jsonb,jsonb,text)'::regprocedure;

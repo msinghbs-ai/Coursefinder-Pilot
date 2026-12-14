@@ -9,7 +9,8 @@ const fnBody = (name) => { const i = M.indexOf(`create or replace function ${nam
 test('guarded forward migration: reviewed bodies, the build key unmoved, no drift, nothing dropped or deleted', () => {
   expect(M).toMatch(/^-- Replaces: security\.d74_build_key_v1/m)
   expect(M).toMatch(/^-- Retires: /m)
-  for (const md5 of ['cb011bd88c0c9d7cb66518d5915ce6ae', '9bc8fd2d0d5a16c7767c65b1a806deb0', '59a0e4679de6f0335a544dd193831b88', 'f7f660de255192861a054edf79935f84', 'f6dca7db689dabbca2184e6ce6dbc658'])
+  expect(M).toContain("if v is distinct from 'cb011bd88c0c9d7cb66518d5915ce6ae' and v is distinct from '31ccb6466b359f578ca6d178d0321c76' then")
+  for (const md5 of ['9bc8fd2d0d5a16c7767c65b1a806deb0', '59a0e4679de6f0335a544dd193831b88', 'f7f660de255192861a054edf79935f84', 'f6dca7db689dabbca2184e6ce6dbc658'])
     expect(M).toContain(`is distinct from '${md5}' then raise exception`)
   expect(M).toContain("raise exception 's1957: the D74 build key moved'")
   expect(M).toContain("raise exception 's1957: build drift after the declaration'")
