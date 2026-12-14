@@ -91,3 +91,36 @@ Not a production capacity estimate.
 - Configuration: UniFinder rebinding (R4, Melbourne).
 
 No SQL against production, no production access, writer change, PR, CI, capture, AI or spend.
+
+## 14 Dec 2026 · 19:40 AEDT · Claude (S2-Admission-Shadow) · ownership handoff and publication
+
+**Ownership.**
+- Platform Admin, 19:38 AEDT: "I explicitly transfer isolated branch development ownership from Codex to Claude S2-Admission-Shadow, effective immediately."
+- **Claude is now the sole development writer** for this branch. Codex may review and validate the published work without modifying the branch.
+- S1-Build remains the sole production integrator.
+
+**Publication.**
+- The Platform Admin approved pushing local commit `62b8306`.
+- Remote head read immediately before the push: `6dc5ffe4c98c1fdf0895a060e144fc5992877996` (Codex).
+- Pushed as a fast-forward, no force: `6dc5ffe..62b8306947897f34370e765f68dcb0d154e19541`. The remote head read after the push is `62b8306…`.
+- Every Codex commit (`e2a3b48`, `6424091`, `e5fa9bc`, `6dc5ffe`) is intact. Codex's outbox text is preserved byte for byte: the file gained 54 lines and lost none.
+
+**Verification of the published revision** (fresh clone of the branch at `62b8306`):
+- Changed files: 26, all under `tools/admission-shadow-preview/`, 0 elsewhere. Each matches the approved commit byte for byte (0 mismatches).
+- Tests: **46 pass, 0 fail, 0 skipped**. Preview 18, fields 5, normalise 7, harness 11, recovery 3, writer-repro 2.
+- The writer reproduction ran the verbatim SQL from a fresh Pilot main clone at `d289a72` on a local PostgreSQL 16.
+  - Its first run on the published clone reported **skipped (not run)**, because the local database had stopped. After a restart it passed. The skip was not counted as a pass.
+- Strict TypeScript (`strict`, `erasableSyntaxOnly`, `verbatimModuleSyntax`): clean over all 20 source and test files. A deliberate type error was caught in a canary check earlier.
+
+**What this changes.** Nothing in production:
+- no main change, PR, remote CI, deployment, production SQL, production access, live data change or spend;
+- this entry is one further append-only commit with `[skip ci]`.
+
+The findings, recommendation and named approval requests are in the 19:25 entry above and in `ROOT-CAUSE-REGISTER.md`, `COMPARISON.md` and `INTEGRATION-SPEC.md`.
+
+**Next S2 work on this branch**, Claude only:
+1. When S1-Build returns the live `md5(prosrc)` comparison (U1) and the U2–U4 counts, record them against R1–R10.
+2. When an approved redacted export of the seven joins exists, run the preview per course for UNSW, Melbourne and the queued 263.
+3. Keep the `writer-repro` fixtures aligned with S1-Build's -25/-26 parity set.
+
+No timer is set.
