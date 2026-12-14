@@ -187,7 +187,7 @@ test("bounds and snapshot identity; the snapshot is read-only", () => {
   assert.throws(() => loadSnapshot({ ...s, settings: { batch_size: 0 } }))
 })
 
-test("compare separates input shortage, queued ineligible work, selection failure and stricter preview", () => {
+test("compare separates input shortage, queued ineligible work, unreconciled candidates and stricter preview", () => {
   const s = build([feeSpec("P1", "ok"), { provider: "P1", course: "held", fee: { amount: 1, year: 2026 } }, { provider: "P1", course: "held2", fee: { amount: 1, year: 2026 } },
     { provider: "P1", course: "held3", fee: { amount: 1, year: 2026 } }], "fees")
   s.current_path = [{ course_id: "ok", field: "fees", year: 2027, stage: "offer_waiting", source: "fixture" },
@@ -195,9 +195,9 @@ test("compare separates input shortage, queued ineligible work, selection failur
     { course_id: "held3", field: "fees", year: 2027, stage: "retained", source: "fixture" }]
   const items = ["ok", "held", "held2", "held3"].map((c) => req("fees", "P1", c))
   // without a complete current-path export, an absent item is "not in the export", never "no item"
-  assert.deepEqual(compare(s, run(s, items)).rows.map((x) => x.verdict), ["SELECTION_FAILURE", "UNDETERMINED_CURRENT", "QUEUED_INELIGIBLE", "PREVIEW_STRICTER"])
+  assert.deepEqual(compare(s, run(s, items)).rows.map((x) => x.verdict), ["CANDIDATE_UNRECONCILED", "UNDETERMINED_CURRENT", "QUEUED_INELIGIBLE", "PREVIEW_STRICTER"])
   s.current_path_scope = [{ field: "fees", complete: true, note: "fixture" }]
-  assert.deepEqual(compare(s, run(s, items)).rows.map((x) => x.verdict), ["SELECTION_FAILURE", "INPUT_SHORTAGE", "QUEUED_INELIGIBLE", "PREVIEW_STRICTER"])
+  assert.deepEqual(compare(s, run(s, items)).rows.map((x) => x.verdict), ["CANDIDATE_UNRECONCILED", "INPUT_SHORTAGE", "QUEUED_INELIGIBLE", "PREVIEW_STRICTER"])
 })
 
 test("local HTTP adapter: loopback only, same answer as in-process, fixed error codes", async () => {
@@ -260,4 +260,26 @@ test("PC-V73-16 control shapes and the v7.3 provider cases, given the evidence j
   assert.deepEqual(r.batches, [])   // no candidate: nothing to present
   // the queued date controls are queued work that cannot pass (input shortage seen as a selection stall), not a selection failure
   assert.deepEqual(compare(s, r).rows.map((x) => x.verdict), ["QUEUED_INELIGIBLE", "QUEUED_INELIGIBLE", "QUEUED_INELIGIBLE", "INPUT_SHORTAGE", "ALREADY_FILLED", "INPUT_SHORTAGE"])
+})
+
+test("compare API distinguishes a missing decision from other stages and ignores injected claims", async () => {
+  const ids = ["offered", "later", "unknown", "mixed"]
+  const s = build(ids.map(id => feeSpec("P1", id)), "fees")
+  const offer = { course_id: ids[0], field: "fees", year: 2027, source: "fixture", stage: "offer", reason: "NO_ROW_OFFERED" }
+  s.current_path = [offer, { ...offer, year: 2026, stage: "retained" },
+    { ...offer, course_id: "later", stage: "validation" },
+    { ...offer, course_id: "mixed" }, { ...offer, course_id: "mixed", stage: "hold" }]
+  const loaded = loadSnapshot(s), server = await start(loaded, 0)
+  try {
+    const url = 'http://127.0.0.1:' + (server.address() as any).port + ROUTE + "/compare"
+    const post = (hash: string) => fetch(url, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ snapshot_sha: hash, items: ids.map(id => req("fees", "P1", id)), current_path: [{ ...offer, stage: "retained" }] }) })
+    assert.equal((await post("0".repeat(64))).status, 409)
+    const response = await post(loaded.sha)
+    assert.equal(response.status, 200)
+    const body = await response.json() as any
+    assert.equal(body.writes, 0)
+    assert.deepEqual(body.comparison.rows.map((r: any) => r.verdict), ["OFFER_WITHOUT_DECISION",
+      "CANDIDATE_UNRECONCILED", "UNDETERMINED_CURRENT", "CANDIDATE_UNRECONCILED"])
+  } finally { server.close() }
 })

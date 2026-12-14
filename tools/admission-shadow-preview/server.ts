@@ -3,6 +3,7 @@
 // Errors carry fixed codes and a request id only, never a raw message. No secret, database, network call out, job, timer or write.
 // Run:  node --experimental-strip-types server.ts <snapshot.json> [port]
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from "node:http"
+import { compare } from "./compare.ts"
 import { randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { loadSnapshot, type LoadedSnapshot } from "./snapshot.ts"
@@ -25,7 +26,8 @@ export function handler(loaded: LoadedSnapshot) {
     const url = (req.url || "").split("?")[0]
     if (url === ROUTE + "/health" && req.method === "GET")
       return send(res, 200, { version: DECISION_VERSION, snapshot_sha: loaded.sha, label: loaded.snapshot.label, scope: loaded.snapshot.scope, writes: 0 }, rid)
-    if (url !== ROUTE) return fail(res, "NOT_FOUND", rid)
+    const comparison = url === ROUTE + "/compare"
+    if (url !== ROUTE && !comparison) return fail(res, "NOT_FOUND", rid)
     if (req.method !== "POST") return fail(res, "METHOD_NOT_ALLOWED", rid)
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return fail(res, "UNSUPPORTED_MEDIA_TYPE", rid)
     const ac = new AbortController()
@@ -46,8 +48,8 @@ export function handler(loaded: LoadedSnapshot) {
       try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")) } catch { return fail(res, "INVALID_INPUT", rid) }
       try {
         const out = preview(loaded, body as any, { signal: ac.signal })
-        if ("cancelled" in out && out.cancelled) { if (!res.writableEnded) send(res, 499, out, rid); return }
-        send(res, 200, out, rid)
+        if (out.cancelled === true) { if (!res.writableEnded) send(res, 499, out, rid); return }
+        send(res, 200, comparison ? { ...out, comparison: compare(loaded.snapshot, out) } : out, rid)
       } catch (e) {
         fail(res, e instanceof PreviewError ? e.code : "INTERNAL", rid)
       }

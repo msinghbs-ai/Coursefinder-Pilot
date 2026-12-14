@@ -35,3 +35,11 @@ node --experimental-strip-types tools/admission-shadow-preview/cohorts.ts <cohor
 - **Resumability:** cursors are bound to the snapshot and request hashes. A changed snapshot or request returns `CURSOR_STALE`. Cancellation returns nothing partial, so the same request can be retried.
 
 Out of scope here: persistence, claims, retry budgets, scheduling and any reader or writer call. These belong to a separately approved integration.
+
+## Frozen comparison
+
+POST /v7.3/admission/preview/compare uses the same request, limits and loopback server as preview.
+The additional comparison covers only returned rows. It reads current_path from the operator's frozen
+snapshot. OFFER_WITHOUT_DECISION requires a simulated candidate and only offer/NO_ROW_OFFERED
+observations for that course, field and year. This cannot prove batch inclusion or selection failure.
+CANDIDATE_UNRECONCILED requires investigation. Missing joins remain unknown. No database writes.
