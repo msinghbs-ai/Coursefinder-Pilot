@@ -14,7 +14,7 @@
 import { feeChecks, intakeChecks, printedIdentity } from "../../supabase/functions/coverage-sweep/d74-proof.ts"
 import { canonical, sha256, type LoadedSnapshot, type Snapshot, type CourseFacts, type Evidence } from "./snapshot.ts"
 
-export const DECISION_VERSION = "asp-decide-v1"
+export const DECISION_VERSION = "asp-decide-v2"
 export const PREVIEW_FIELDS_KEY = "preview"   // the route value that sends a field through this preview
 const CURRENT_TUITION = "provider_current_tuition"  // generic engine fee type (security.admit_course_lacks_v1)
 const HEX64 = /^[0-9a-f]{64}$/
@@ -326,7 +326,9 @@ export function preview(loaded: LoadedSnapshot, req: PreviewRequest, opt: { sign
     if (first !== undefined) { rows.push(reasonRow(i, "DUPLICATE", { ...extra, key, key_id, duplicate_of: first })); continue }
     firstByKey.set(key_id, i)
     const d = decideTarget(s, res.provider_id, res.course_id, field)
-    const fingerprint = sha256(canonical(d.deps))
+    // A corrected read can change the decision or value without changing the stored page.
+    // Include this target’s outcome only, so sibling fields on that page stay asleep.
+    const fingerprint = sha256(canonical({ deps: d.deps, reason: d.reason, candidate: d.candidate }))
     const prior = receipts.get(key_id)
     const change = !prior ? "new" : prior.fingerprint === fingerprint && prior.decision_version === DECISION_VERSION ? "unchanged" : "changed"
     // only a relevant dependency change wakes held or already-presented work

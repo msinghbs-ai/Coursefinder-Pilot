@@ -283,3 +283,63 @@ test("compare API distinguishes a missing decision from other stages and ignores
       "CANDIDATE_UNRECONCILED", "UNDETERMINED_CURRENT", "CANDIDATE_UNRECONCILED"])
   } finally { server.close() }
 })
+
+test("one course: correcting only the intake read wakes the held date, never the unchanged fee", () => {
+  // Same stored page and reader build. Initially the reader missed the printed day.
+  const exact = intakeSpec("P1", "a").intake!
+  const s = build([{ ...feeSpec("P1", "a"), intake: { ...exact, date: null } }], "fees")
+  const items = ["fees", "intakes", "official_link"].map(field => req(field, "P1", "a"))
+  const first = run(s, items)
+  assert.deepEqual(first.rows.map(r => r.reason), ["PREVIEW_CANDIDATE", "NEED_EXACT_DATE", "SEPARATE_ROUTE"])
+  assert.equal(first.rows[2].detail?.route, "links")
+  assert.deepEqual(first.batches, [[0]])
+  const since = receiptsOf(first)
+  const repeat = run(s, items, { since })
+  assert.deepEqual(repeat.batches, [])
+  assert.deepEqual(repeat.rows.slice(0, 2).map(r => r.wake), [false, false])
+
+  const corrected = clone(s)
+  corrected.evidence!["ev-a"].fields!.intakes = [exact]
+  const after = run(corrected, items, { since })
+  assert.deepEqual(after.rows.map(r => r.reason), ["PREVIEW_CANDIDATE", "PREVIEW_CANDIDATE", "SEPARATE_ROUTE"])
+  assert.deepEqual(after.rows[1].candidate?.start_dates, [exact.date])
+  assert.deepEqual(after.rows.slice(0, 2).map(r => r.change), ["unchanged", "changed"])
+  assert.deepEqual(after.batches, [[1]])
+  const replay = run(corrected, items, { since: receiptsOf(after) })
+  assert.deepEqual(replay.batches, [])
+  for (const result of [first, repeat, after, replay]) assert.equal(result.writes, 0)
+})
+
+test("one course: filled, locked and undated intakes each leave the independent fee eligible", () => {
+  const s = build([{ ...feeSpec("P1", "a"), intake: { date: null, year: 2027, quote: "Starts March 2027" } }], "fees")
+  const filled = clone(s), locked = clone(s)
+  filled.courses.a.values!.intakes = [{ status: "active", intake_year: 2027, start_date: "2027-03-02", evidence_id: "prior" }]
+  locked.locks = [{ course_id: "a", field: "intakes", reason: "manual" }]
+  const items = ["intakes", "fees"].map(field => req(field, "P1", "a"))
+  const baseline = run(s, items)
+  for (const [snap, expected] of [[s, "NEED_EXACT_DATE"], [filled, "ALREADY_FILLED"], [locked, "HOLD_MANUAL_LOCK"]] as const) {
+    const result = run(snap, items)
+    assert.deepEqual(result.rows.map(r => r.reason), [expected, "PREVIEW_CANDIDATE"])
+    assert.equal(result.rows[0].candidate, undefined)
+    assert.deepEqual(result.rows[1], baseline.rows[1])
+    assert.deepEqual(result.batches, [[1]])
+    assert.equal(result.writes, 0)
+  }
+})
+
+test("a different proved date changes the receipt even when both reads are candidates", () => {
+  const spec = intakeSpec("P1", "a")
+  const second = "2027-07-05"
+  const intake = { ...spec.intake!, quote: spec.intake!.quote + " or " + intakeQuote(second) }
+  const s = build([{ ...spec, intake }], "intakes")
+  const items = [req("intakes", "P1", "a")]
+  const first = run(s, items)
+  const corrected = clone(s)
+  corrected.evidence!["ev-a"].fields!.intakes = [{ ...intake, date: second }]
+  const after = run(corrected, items, { since: receiptsOf(first) })
+  assert.deepEqual(first.rows[0].candidate?.start_dates, [intake.date])
+  assert.deepEqual(after.rows[0].candidate?.start_dates, [second])
+  assert.equal(after.rows[0].change, "changed")
+  assert.deepEqual(after.batches, [[0]])
+  assert.equal(after.writes, 0)
+})
