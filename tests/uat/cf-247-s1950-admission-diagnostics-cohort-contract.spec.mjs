@@ -97,3 +97,13 @@ test('release 3: guarded replace of release 2; an unoffered key names the tick s
   expect(m).toContain("security.toolset_setting('pipeline', 'd74.countries')")
   expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
 })
+
+test('release 4: guarded replace of release 3; reporting year first; a key passing every recorded condition says rank, slots and time cannot be told apart', () => {
+  const m = read('supabase/migrations/20261217090000_cf247_s1950_r4_admission_cohort_year_time.sql')
+  expect(m).toMatch(/^-- Replaces: security\.admission_cohort_v1 \(prosrc md5 665d197663872294e967704b5e0757d0/m)
+  expect(m).toContain("if v is distinct from '665d197663872294e967704b5e0757d0' then raise exception")
+  expect(m).toContain("when s.reporting_year is distinct from security.d74_reporting_year_v1()")
+  expect(m).toContain('cannot be told apart from stored records')
+  expect(m).toContain('security.admit_job_expected_seconds_v1(s.job_id, s.field, s.reporting_year)')
+  expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
+})
