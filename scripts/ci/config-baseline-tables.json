@@ -1,5 +1,11 @@
 [
 {
+"table": "pipeline.reader_job_results",
+"file": "pipeline.reader_job_results.page_text",
+"mode": "derived",
+"where": "evidence_id in ({evidence}) and route = 'page_text_v1' and status = 'ok'"
+},
+{
 "table": "pipeline.reader_jobs",
 "mode": "derived",
 "where": "id in ({jobs})"

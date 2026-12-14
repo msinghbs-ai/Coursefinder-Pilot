@@ -17,6 +17,7 @@ TOKEN = os.environ['SUPABASE_ACCESS_TOKEN']
 OUT = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLICE = os.environ.get('SLICE_CRICOS', '').strip().upper()
+ONLY = {x.strip() for x in os.environ.get('ONLY_TABLES', '').split(',') if x.strip()}
 BUDGET = time.time() + 25 * 60
 COLUMN = re.compile(r'(email|phone|mobile|password|secret|token|api_key|apikey|key_hash|ip_addr|ip_address|user_agent|first_name|last_name|full_name|'
                     r'given_name|family_name|date_of_birth|dob|address_line|street|postcode|requested_by|actor|reporter|approved_by|reviewed_by|'
@@ -65,7 +66,10 @@ subs = {'jobs': lit(ctx.get('jobs', [])), 'evidence': lit(ctx.get('evidence', []
 manifest, fails = [], 0
 for item in plan:
     t, mode = item['table'], item['mode']
-    entry = {'table': t, 'mode': mode}
+    name = item.get('file', t)
+    if ONLY and name not in ONLY:
+        continue
+    entry = {'table': t, 'file': name, 'mode': mode}
     if time.time() > BUDGET or fails >= 3:
         entry['kind'] = 'stopped_budget'
         manifest.append(entry)
@@ -83,7 +87,7 @@ for item in plan:
         sql = f"select coalesce(json_agg(x), '[]'::json) rows from (select {', '.join(ident(c) for c in keep)} from {ident(t)}"
         sql += (f' where {where} limit {CAP}' if where else f' limit {CAP * 4}') + ') x'
         rows = q(sql)[0]['rows']
-        with open(os.path.join(OUT, f'{t}.json'), 'w', encoding='utf-8') as f:
+        with open(os.path.join(OUT, f'{name}.json'), 'w', encoding='utf-8') as f:
             json.dump({'table': t, 'columns': keep, 'rows': rows}, f, ensure_ascii=False, default=str)
         entry.update({'kind': 'ok', 'rows': len(rows)})
         fails = 0
