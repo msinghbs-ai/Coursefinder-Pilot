@@ -6,7 +6,7 @@
 --   holds an active international fee for the year are parked by tick step 3 (unchanged); new security.admit_fee_change_review_v1 then opens one
 --   Layer 4 provider_current_tuition_validation review item for a clean proof whose amount differs (held row as before_value, proved row as proposed_value)
 --   and holds the key FEE_CHANGE_LAYER4_REVIEW. The held fee is changed only by the Layer 4 decision (security.layer4_tuition_apply_impl). An
---   identical amount stays parked. Setting admit.fee_change_layer4_on (1) switches it off without a release.
+--   identical amount stays parked. Setting admit.fee_change_layer4_on: 1 (the default) opens the review; 0 switches it off without a release.
 -- No security.d74_* body changes (the D74 build key does not move); no catalogue value, writer, eligibility, job, consumer object or spend.
 -- Guard: the live tick is compared with comment lines that start a line removed (the CLI schema dump drops them), so the same check holds on the
 --   live project and on the local rebuild.
