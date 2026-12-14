@@ -25,7 +25,7 @@ begin
   -- item 8: a fee proof for a year already held
   insert into pipeline.evidence_artifacts values (ev, 'sha-1', null);
   insert into pipeline.d74_proved_candidates (evidence_id, field, reporting_year, value, quote, checks, evidence_sha256)
-  values (ev, 'fees', 2027, '{"amount": "37500", "period": "year"}', '2027: A$37,500 per year',
+  values (ev, 'fees', 2027, case when p = 'f4_per_session' then '{"amount": "18750", "period": "session"}' else '{"amount": "37500", "period": "year"}' end::jsonb, '2027: A$37,500 per year',
           '{"aud_value": true, "target_year": true, "basis_proved": true, "domestic_view": false, "quote_on_page": true, "period_allowed": true, "year_disclaimer": false, "international_view": true}', 'sha-1');
   insert into fixture.filled values (c1, 'fees');
   insert into catalogue.course_fees (course_id, fee_year, amount, source_fee_key, evidence_id)

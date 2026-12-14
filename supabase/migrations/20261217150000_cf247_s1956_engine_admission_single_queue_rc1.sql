@@ -6,7 +6,9 @@
 --   holds an active international fee for the year are parked by tick step 3 (unchanged); new security.admit_fee_change_review_v1 then opens one
 --   Layer 4 provider_current_tuition_validation review item for a clean proof whose amount differs (held row as before_value, proved row as proposed_value)
 --   and holds the key FEE_CHANGE_LAYER4_REVIEW. The held fee is changed only by the Layer 4 decision (security.layer4_tuition_apply_impl). An
---   identical amount stays parked. Setting admit.fee_change_layer4_on: 1 (the default) opens the review; 0 switches it off without a release.
+--   identical amount stays parked. The proved amount is compared annualised, as the fee writer stores it; a per-session, per-semester or
+--   whole-course figure is never compared with an annual one and stays parked (basis_not_comparable). Setting admit.fee_change_layer4_on:
+--   1 (the default) opens the review; 0 switches it off without a release.
 -- No security.d74_* body changes (the D74 build key does not move); no catalogue value, writer, eligibility, job, consumer object or spend.
 -- Guard: the live tick is compared with comment lines that start a line removed (the CLI schema dump drops them), so the same check holds on the
 --   live project and on the local rebuild.
@@ -41,13 +43,15 @@ create or replace function security.admit_fee_change_review_v1(p_ids bigint[])
 returns jsonb language plpgsql security definer set search_path = '' as $function$
 -- CF-247 s1956 Engine-AdmissionSingleQueue item 8. Called by security.admit_ready_tick_v1 step 3 with the fee keys it has just parked.
 declare
-  r record; v_opened integer := 0; v_same integer := 0; v_refused integer := 0; v_open uuid; v_period text; v_band text;
+  r record; v_opened integer := 0; v_same integer := 0; v_refused integer := 0; v_basis integer := 0; v_open uuid; v_period text; v_band text; v_ann jsonb; v_amt numeric;
 begin
   if security.pipeline_num_v1('admit.fee_change_layer4_on', 1) < 1 then return jsonb_build_object('on', false); end if;
   for r in
     select i.id item, i.course_id, i.reporting_year yr, i.evidence_id, pc.id cand, pc.value, pc.quote, pc.checks, pc.evidence_sha256, e.content_hash,
            case when pc.value->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (pc.value->>'amount')::numeric end amount,
            coalesce(pc.value->>'period', '') period,
+           case lower(c.duration_unit) when 'years' then c.duration_value when 'semesters' then c.duration_value / 2 when 'months' then c.duration_value / 12
+                                       when 'weeks' then c.duration_value / 52 end course_years,
            (select coalesce(jsonb_agg(jsonb_build_object('id', f.id, 'amount', f.amount, 'currency_code', f.currency_code, 'basis', f.basis, 'fee_year', f.fee_year,
                                                          'evidence_id', f.evidence_id) order by f.id), '[]'::jsonb)
               from catalogue.course_fees f where f.course_id = i.course_id and f.status = 'active' and f.audience = 'international'
@@ -55,6 +59,7 @@ begin
       from pipeline.admit_ready_items i
       join pipeline.d74_proved_candidates pc on i.source = 'candidate' and pc.id = i.source_row_id and pc.field = 'fees'
       join pipeline.evidence_artifacts e on e.id = pc.evidence_id
+      join catalogue.courses c on c.id = i.course_id
      where i.id = any (p_ids) and i.field = 'fees' and i.state = 'not_lacking' and i.course_id is not null
      order by i.id
   loop
@@ -67,35 +72,42 @@ begin
        or jsonb_array_length(r.held) <> 1 then
       v_refused := v_refused + 1; continue;
     end if;
-    if (r.held->0->>'amount')::numeric = r.amount then v_same := v_same + 1; continue; end if;  -- identical: unchanged, no duplicate
+    -- the proved amount is compared as the fee writer stores it (annualised over the printed period); a per-session, per-semester or whole-course
+    -- figure is not compared with an annual one: it stays parked (basis_not_comparable), never a Layer 4 change
+    v_ann := security.fee_annualise_v1(r.amount, coalesce(nullif(r.period, ''), 'year'), null, r.course_years);
+    if v_ann->>'held' is not null or v_ann->>'basis' is distinct from 'annual' or coalesce(r.held->0->>'basis', '') not in ('annual', 'indicative_annual') then
+      v_basis := v_basis + 1; continue;
+    end if;
+    v_amt := (v_ann->>'amount')::numeric;
+    if (r.held->0->>'amount')::numeric = v_amt then v_same := v_same + 1; continue; end if;  -- identical: unchanged, no duplicate
     v_band := security.d74_fee_level_reason_v2(r.course_id, r.amount, r.period);
     if v_band is distinct from 'OK' then v_refused := v_refused + 1; continue; end if;
-    v_period := case when security.fee_basis_family_v1(r.period) = 'annual' then 'annual' else nullif(r.period, '') end;
+    v_period := 'annual';
     select l.id into v_open from pipeline.layer4_review_items l
      where l.entity_type = 'course' and l.entity_id = r.course_id and l.field_code = 'provider_current_tuition_validation' and l.status in ('pending', 'more_evidence')
-       and l.proposed_value->>'fee_year' = r.yr::text and l.proposed_value->>'amount' = r.amount::text
+       and l.proposed_value->>'fee_year' = r.yr::text and l.proposed_value->>'amount' = v_amt::text
      limit 1;
     if v_open is null then
       insert into pipeline.layer4_review_items (entity_type, entity_id, field_code, evidence_id, before_value, proposed_value, layer2_state, layer3_state, status,
                                                 escalation_reason, change_control_ref)
       values ('course', r.course_id, 'provider_current_tuition_validation', r.evidence_id, r.held->0,
-              jsonb_build_object('amount', r.amount, 'currency_code', 'AUD', 'basis', v_period, 'fee_year', r.yr, 'audience', 'international'),
+              jsonb_build_object('amount', v_amt, 'currency_code', 'AUD', 'basis', v_period, 'fee_year', r.yr, 'audience', 'international'),
               jsonb_build_object('source', 'admit_fee_change_review_v1', 'admission_key', r.item, 'proof_candidate', r.cand, 'quote', left(r.quote, 500),
-                                 'checks', r.checks, 'period', r.period,
+                                 'checks', r.checks, 'period', r.period, 'printed_amount', r.amount,
                                  'source_id', security.coverage_sweep_source((select c.provider_id from catalogue.courses c where c.id = r.course_id))),
               '{}'::jsonb, 'pending',
               format('The university''s page now shows a %s international fee of A$%s, different from the A$%s we hold. The held fee stays until this change is approved.',
-                     r.yr, to_char(r.amount, 'FM999,999,990.00'), to_char((r.held->0->>'amount')::numeric, 'FM999,999,990.00')),
+                     r.yr, to_char(v_amt, 'FM999,999,990.00'), to_char((r.held->0->>'amount')::numeric, 'FM999,999,990.00')),
               'CF-CHG-20260915-247')
       returning id into v_open;
       v_opened := v_opened + 1;
     end if;
     update pipeline.admit_ready_items i set state = 'held', reason = 'FEE_CHANGE_LAYER4_REVIEW', settled_by = 'layer4_review',
-           settle_detail = jsonb_build_object('layer4_item', v_open, 'held_fee', r.held->0->'id', 'held_amount', r.held->0->'amount', 'proved_amount', r.amount),
+           settle_detail = jsonb_build_object('layer4_item', v_open, 'held_fee', r.held->0->'id', 'held_amount', r.held->0->'amount', 'proved_amount', v_amt),
            checked_at = now(), updated_at = now()
      where i.id = r.item;
   end loop;
-  return jsonb_build_object('opened', v_opened, 'identical', v_same, 'left_parked', v_refused);
+  return jsonb_build_object('opened', v_opened, 'identical', v_same, 'basis_not_comparable', v_basis, 'left_parked', v_refused);
 end $function$;
 revoke all on function security.admit_fee_change_review_v1(bigint[]) from public, anon, authenticated, service_role;
 comment on function security.admit_fee_change_review_v1(bigint[]) is 'CF-247 s1956 (Engine-AdmissionSingleQueue item 8): a proved different fee for a year already held opens one Layer 4 review item; the held fee is preserved until the Layer 4 decision.';

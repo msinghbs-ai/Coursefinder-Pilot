@@ -32,7 +32,10 @@ test('item 7: the tick changes only in the claim, the trace and the parked-fee c
 test('item 8: a different proved fee opens one Layer 4 review; the held fee changes only by its approval; a switch turns it off', () => {
   const f = between(M, 'create or replace function security.admit_fee_change_review_v1', '$function$')
   expect(f).toContain("security.pipeline_num_v1('admit.fee_change_layer4_on', 1) < 1")
-  expect(f).toContain("if (r.held->0->>'amount')::numeric = r.amount then v_same := v_same + 1; continue; end if;")
+  expect(f).toContain("if (r.held->0->>'amount')::numeric = v_amt then v_same := v_same + 1; continue; end if;")
+  // compared as the fee writer stores it: annualised; another basis (per session, per semester, whole course) is never a change
+  expect(f).toContain("v_ann := security.fee_annualise_v1(r.amount, coalesce(nullif(r.period, ''), 'year'), null, r.course_years);")
+  expect(f).toContain("or coalesce(r.held->0->>'basis', '') not in ('annual', 'indicative_annual') then")
   expect(f).toContain("l.status in ('pending', 'more_evidence')")
   expect(f).not.toMatch(/\b(update|insert into|delete from)\s+catalogue\./i)
   expect(M).toContain("'pipeline', 'admit.fee_change_layer4_on', 'Admission: send existing-year fee changes to Layer 4'")

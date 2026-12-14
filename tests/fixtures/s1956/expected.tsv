@@ -6,3 +6,4 @@ r1_missing_after_admitted	held/ADMITTED/prior_judgement	held/ADMITTED_VALUE_MISS
 f1_changed	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0	held/FEE_CHANGE_LAYER4_REVIEW held=39000:active layer4=1 approved=37500:active,39000:superseded
 f2_identical	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=37500:active layer4=0	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=37500:active layer4=0
 f3_switch_off	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0
+f4_per_session	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0

@@ -9,6 +9,10 @@ create table pipeline.layer4_review_items (id uuid primary key default gen_rando
   before_value jsonb, proposed_value jsonb, layer2_state jsonb, layer3_state jsonb, status text, escalation_reason text, change_control_ref text, created_at timestamptz default now());
 create function security.fee_basis_family_v1(p text) returns text language sql immutable as $f$ select case when p in ('year', 'annual', 'per year') then 'annual' else p end $f$;
 create function security.d74_fee_level_reason_v2(uuid, numeric, text) returns text language sql stable as $f$ select 'OK'::text $f$;
+-- the fee annualiser, reduced to what item 8 reads: a yearly figure is annual; any other printed period keeps its own basis
+create function security.fee_annualise_v1(p_amount numeric, p_period text, p_per numeric, p_years numeric) returns jsonb language sql immutable as $f$
+  select jsonb_build_object('amount', p_amount, 'basis', case when p_period in ('year', 'annual', 'per year') then 'annual' else p_period end) $f$;
+alter table catalogue.courses add column duration_unit text, add column duration_value numeric;
 create function security.coverage_sweep_source(p uuid) returns uuid language sql stable as $f$ select '90000000-0000-0000-0000-0000000000a1'::uuid $f$;
 -- the Layer 4 tuition decision, reduced to the two lines release s1956 edits (verbatim) and the write between them
 create function security.layer4_tuition_apply_impl(p_actor uuid, p_item_id uuid, p_value jsonb, p_reason text) returns jsonb language plpgsql security definer set search_path = '' as $l$
