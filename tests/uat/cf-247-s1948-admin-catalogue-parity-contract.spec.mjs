@@ -32,6 +32,9 @@ test('the register: 19 destinations without a screen, each mapped to an exact cu
     expect(s.minRank, `${id}: never opens to a lower role than the current Admin`).toBeGreaterThanOrEqual(p.minRank)
   }
   expect(pilotHref('nope')).toBeNull()
+  // the counterparts recorded for native screens (the parity matrix) are real routes of the current Admin too
+  for (const [id, p] of Object.entries(PILOT_ROUTES)) if (p) expect(map, `${id}: #${p.route}`).toContain('`#' + p.route + '`')
+  for (const id of Object.keys(PILOT_ROUTES)) expect(SCREENS.map((s) => s.id), id).toContain(id)
 })
 
 test('the interim view reads nothing and holds no control but one link; the placeholder is gone; the current Admin is untouched', () => {
