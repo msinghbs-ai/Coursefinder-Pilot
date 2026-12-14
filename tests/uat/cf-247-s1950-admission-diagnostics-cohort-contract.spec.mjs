@@ -86,3 +86,14 @@ test('release 2: guarded replace of the release 1 cohort; a sibling decision say
   expect(m).toContain('coalesce(security.current_role_rank(), 0) < 6')
   expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
 })
+
+test('release 3: guarded replace of release 2; an unoffered key names the tick selection condition that keeps it from being picked', () => {
+  const m = read('supabase/migrations/20261217070000_cf247_s1950_r3_admission_cohort_not_picked.sql')
+  expect(m).toMatch(/^-- Replaces: security\.admission_cohort_v1 \(prosrc md5 66cb4dc5161998fed095ce9e2f87f257/m)
+  expect(m).toMatch(/^-- Retires: nothing\./m)
+  expect(m).toContain("if v is distinct from '66cb4dc5161998fed095ce9e2f87f257' then raise exception")
+  for (const w of ['university not active', "country not in the engine''s country list", 'provider type outside the fast path', 'university paused on Engine control',
+    'security.d74_write_stop_v1(s.provider_id, s.field, s.reporting_year)', "'queued, never offered: never picked: ' || k.not_picked"]) expect(m, w).toContain(w)
+  expect(m).toContain("security.toolset_setting('pipeline', 'd74.countries')")
+  expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
+})
