@@ -74,3 +74,15 @@ test('browser: Next sends the frozen window and the last row shown; Trace cohort
   await expect(panel.locator('[data-diag-cohort-why] tr[data-first-failed="identity"]')).toContainText('this row was decided for another course')
   expect(asked.find((a) => a.view === 'cohort')).toMatchObject({ view: 'cohort', from: LIST1.from, until: LIST1.until })
 })
+
+test('release 2: guarded replace of the release 1 cohort; a sibling decision says how it was decided; an unoffered key says what it waits on', () => {
+  const m = read('supabase/migrations/20261217060000_cf247_s1950_r2_admission_cohort_signals.sql')
+  expect(m).toMatch(/^-- Replaces: security\.admission_cohort_v1 \(prosrc md5 fb8b2a1229bb20d22e4101a8de7ea9d8/m)
+  expect(m).toMatch(/^-- Retires: nothing\./m)
+  expect(m).toContain("if v is distinct from 'fb8b2a1229bb20d22e4101a8de7ea9d8' then raise exception")
+  expect(m).toContain("'this row was decided for another course: ' || coalesce(k.other_reason, 'no reason')")
+  for (const w of ['queued, never offered: its job has an open page-proof claim', 'queued, never offered: not due until its next time', 'queued, never offered: due, not yet reached']) expect(m).toContain(w)
+  expect(m).toContain("'oldest_unoffered_s'")
+  expect(m).toContain('coalesce(security.current_role_rank(), 0) < 6')
+  expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
+})
