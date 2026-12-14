@@ -1,0 +1,438 @@
+{
+ "hardware": {
+  "cpus": 2,
+  "model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "mem_gb": 8,
+  "node": "v22.23.5"
+ },
+ "limits": "single process, in-memory simulated store; no database, network, locks or I/O; real D74 checks run in-process. Not a production capacity measure.",
+ "runs": [
+  {
+   "courses": 1,
+   "providers": 1,
+   "input_facts": 2,
+   "distinct_targets": 2,
+   "eligible": 2,
+   "decisions": {
+    "WOULD_ADMIT": 2
+   },
+   "deduplicated": 0,
+   "committed_simulated": 2,
+   "validated_simulated": 2,
+   "retained_simulated": 2,
+   "net_course_completions": 1,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.006,
+   "plan_s": 0.005,
+   "execute_s": 0,
+   "readback_s": 0.001,
+   "facts_per_s": 341,
+   "facts_per_hour": 1227129,
+   "cpu_user_ms": 23,
+   "cpu_system_ms": 0,
+   "heap_used_mb": 7.995,
+   "rss_mb": 84.199,
+   "rss_delta_mb": 5.027,
+   "commit_latency_ms": {
+    "p50": 0.043,
+    "p95": 0.043,
+    "max": 0.043
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 0.237,
+    "p95": 0.237,
+    "max": 0.237
+   },
+   "fairness_max_gap_while_waiting": 0,
+   "simulated": true
+  },
+  {
+   "courses": 10,
+   "providers": 1,
+   "input_facts": 16,
+   "distinct_targets": 16,
+   "eligible": 9,
+   "decisions": {
+    "WOULD_ADMIT": 9,
+    "HOLD_MISSING_EVIDENCE": 2,
+    "HOLD_PRIOR_YEAR": 1,
+    "UNCHANGED": 4
+   },
+   "deduplicated": 0,
+   "committed_simulated": 9,
+   "validated_simulated": 9,
+   "retained_simulated": 9,
+   "net_course_completions": 3,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.004,
+   "plan_s": 0.003,
+   "execute_s": 0,
+   "readback_s": 0.001,
+   "facts_per_s": 4250,
+   "facts_per_hour": 15298748,
+   "cpu_user_ms": 6,
+   "cpu_system_ms": 0,
+   "heap_used_mb": 8.371,
+   "rss_mb": 88.199,
+   "rss_delta_mb": 1,
+   "commit_latency_ms": {
+    "p50": 0.01,
+    "p95": 0.032,
+    "max": 0.032
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 0.144,
+    "p95": 0.288,
+    "max": 0.288
+   },
+   "fairness_max_gap_while_waiting": 0,
+   "simulated": true
+  },
+  {
+   "courses": 50,
+   "providers": 2,
+   "input_facts": 80,
+   "distinct_targets": 80,
+   "eligible": 45,
+   "decisions": {
+    "WOULD_ADMIT": 45,
+    "HOLD_MISSING_EVIDENCE": 10,
+    "HOLD_PRIOR_YEAR": 5,
+    "UNCHANGED": 20
+   },
+   "deduplicated": 0,
+   "committed_simulated": 45,
+   "validated_simulated": 45,
+   "retained_simulated": 45,
+   "net_course_completions": 15,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.005,
+   "plan_s": 0.003,
+   "execute_s": 0.001,
+   "readback_s": 0.001,
+   "facts_per_s": 16864,
+   "facts_per_hour": 60709543,
+   "cpu_user_ms": 5,
+   "cpu_system_ms": 0,
+   "heap_used_mb": 8.517,
+   "rss_mb": 88.824,
+   "rss_delta_mb": 0,
+   "commit_latency_ms": {
+    "p50": 0.002,
+    "p95": 0.008,
+    "max": 0.345
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 0.341,
+    "p95": 0.651,
+    "max": 0.682
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 100,
+   "providers": 4,
+   "input_facts": 160,
+   "distinct_targets": 160,
+   "eligible": 90,
+   "decisions": {
+    "WOULD_ADMIT": 90,
+    "HOLD_MISSING_EVIDENCE": 20,
+    "HOLD_PRIOR_YEAR": 10,
+    "UNCHANGED": 40
+   },
+   "deduplicated": 0,
+   "committed_simulated": 90,
+   "validated_simulated": 90,
+   "retained_simulated": 90,
+   "net_course_completions": 30,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.011,
+   "plan_s": 0.008,
+   "execute_s": 0.001,
+   "readback_s": 0.002,
+   "facts_per_s": 14652,
+   "facts_per_hour": 52748784,
+   "cpu_user_ms": 11,
+   "cpu_system_ms": 0,
+   "heap_used_mb": 8.93,
+   "rss_mb": 90.199,
+   "rss_delta_mb": 1,
+   "commit_latency_ms": {
+    "p50": 0.003,
+    "p95": 0.007,
+    "max": 0.013
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 0.556,
+    "p95": 1.051,
+    "max": 1.1
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 250,
+   "providers": 6,
+   "input_facts": 400,
+   "distinct_targets": 400,
+   "eligible": 225,
+   "decisions": {
+    "WOULD_ADMIT": 225,
+    "HOLD_MISSING_EVIDENCE": 50,
+    "HOLD_PRIOR_YEAR": 25,
+    "UNCHANGED": 100
+   },
+   "deduplicated": 0,
+   "committed_simulated": 225,
+   "validated_simulated": 225,
+   "retained_simulated": 225,
+   "net_course_completions": 75,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.018,
+   "plan_s": 0.013,
+   "execute_s": 0.001,
+   "readback_s": 0.004,
+   "facts_per_s": 22028,
+   "facts_per_hour": 79301499,
+   "cpu_user_ms": 26,
+   "cpu_system_ms": 0,
+   "heap_used_mb": 9.293,
+   "rss_mb": 91.598,
+   "rss_delta_mb": 0.148,
+   "commit_latency_ms": {
+    "p50": 0.002,
+    "p95": 0.004,
+    "max": 0.052
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 0.537,
+    "p95": 1.022,
+    "max": 1.075
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 500,
+   "providers": 12,
+   "input_facts": 800,
+   "distinct_targets": 800,
+   "eligible": 450,
+   "decisions": {
+    "WOULD_ADMIT": 450,
+    "HOLD_MISSING_EVIDENCE": 100,
+    "HOLD_PRIOR_YEAR": 50,
+    "UNCHANGED": 200
+   },
+   "deduplicated": 0,
+   "committed_simulated": 450,
+   "validated_simulated": 450,
+   "retained_simulated": 450,
+   "net_course_completions": 150,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.034,
+   "plan_s": 0.021,
+   "execute_s": 0.002,
+   "readback_s": 0.011,
+   "facts_per_s": 23819,
+   "facts_per_hour": 85748136,
+   "cpu_user_ms": 46,
+   "cpu_system_ms": 4,
+   "heap_used_mb": 11.639,
+   "rss_mb": 96.641,
+   "rss_delta_mb": 4.625,
+   "commit_latency_ms": {
+    "p50": 0.002,
+    "p95": 0.004,
+    "max": 0.034
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 0.933,
+    "p95": 1.771,
+    "max": 1.862
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 1000,
+   "providers": 24,
+   "input_facts": 1600,
+   "distinct_targets": 1600,
+   "eligible": 900,
+   "decisions": {
+    "WOULD_ADMIT": 900,
+    "HOLD_MISSING_EVIDENCE": 200,
+    "HOLD_PRIOR_YEAR": 100,
+    "UNCHANGED": 400
+   },
+   "deduplicated": 0,
+   "committed_simulated": 900,
+   "validated_simulated": 900,
+   "retained_simulated": 900,
+   "net_course_completions": 300,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.081,
+   "plan_s": 0.042,
+   "execute_s": 0.007,
+   "readback_s": 0.032,
+   "facts_per_s": 19652,
+   "facts_per_hour": 70746496,
+   "cpu_user_ms": 149,
+   "cpu_system_ms": 8,
+   "heap_used_mb": 11.431,
+   "rss_mb": 100.641,
+   "rss_delta_mb": 2.75,
+   "commit_latency_ms": {
+    "p50": 0.002,
+    "p95": 0.004,
+    "max": 0.059
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 3.654,
+    "p95": 6.942,
+    "max": 7.299
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 10000,
+   "providers": 24,
+   "input_facts": 16000,
+   "distinct_targets": 16000,
+   "eligible": 9000,
+   "decisions": {
+    "WOULD_ADMIT": 9000,
+    "HOLD_MISSING_EVIDENCE": 2000,
+    "HOLD_PRIOR_YEAR": 1000,
+    "UNCHANGED": 4000
+   },
+   "deduplicated": 0,
+   "committed_simulated": 9000,
+   "validated_simulated": 9000,
+   "retained_simulated": 9000,
+   "net_course_completions": 3000,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 0.522,
+   "plan_s": 0.329,
+   "execute_s": 0.045,
+   "readback_s": 0.147,
+   "facts_per_s": 30665,
+   "facts_per_hour": 110394374,
+   "cpu_user_ms": 699,
+   "cpu_system_ms": 24,
+   "heap_used_mb": 40.38,
+   "rss_mb": 149.586,
+   "rss_delta_mb": 33.57,
+   "commit_latency_ms": {
+    "p50": 0.003,
+    "p95": 0.004,
+    "max": 3.226
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 22.717,
+    "p95": 43.163,
+    "max": 45.429
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 50000,
+   "providers": 24,
+   "input_facts": 80000,
+   "distinct_targets": 80000,
+   "eligible": 45000,
+   "decisions": {
+    "WOULD_ADMIT": 45000,
+    "HOLD_MISSING_EVIDENCE": 10000,
+    "HOLD_PRIOR_YEAR": 5000,
+    "UNCHANGED": 20000
+   },
+   "deduplicated": 0,
+   "committed_simulated": 45000,
+   "validated_simulated": 45000,
+   "retained_simulated": 45000,
+   "net_course_completions": 15000,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 1.638,
+   "plan_s": 1.044,
+   "execute_s": 0.17,
+   "readback_s": 0.424,
+   "facts_per_s": 48838,
+   "facts_per_hour": 175815537,
+   "cpu_user_ms": 1730,
+   "cpu_system_ms": 60,
+   "heap_used_mb": 140.281,
+   "rss_mb": 255.586,
+   "rss_delta_mb": 58.27,
+   "commit_latency_ms": {
+    "p50": 0.002,
+    "p95": 0.004,
+    "max": 7.492
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 84.931,
+    "p95": 161.37,
+    "max": 169.859
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  },
+  {
+   "courses": 100000,
+   "providers": 24,
+   "input_facts": 160000,
+   "distinct_targets": 160000,
+   "eligible": 90000,
+   "decisions": {
+    "WOULD_ADMIT": 90000,
+    "HOLD_MISSING_EVIDENCE": 20000,
+    "HOLD_PRIOR_YEAR": 10000,
+    "UNCHANGED": 40000
+   },
+   "deduplicated": 0,
+   "committed_simulated": 90000,
+   "validated_simulated": 90000,
+   "retained_simulated": 90000,
+   "net_course_completions": 30000,
+   "duplicate_processing": 0,
+   "repeat_unchanged_new_writes": 0,
+   "wall_s": 3.203,
+   "plan_s": 2.084,
+   "execute_s": 0.377,
+   "readback_s": 0.742,
+   "facts_per_s": 49954,
+   "facts_per_hour": 179833369,
+   "cpu_user_ms": 3305,
+   "cpu_system_ms": 63,
+   "heap_used_mb": 273.892,
+   "rss_mb": 402.086,
+   "rss_delta_mb": 57.027,
+   "commit_latency_ms": {
+    "p50": 0.002,
+    "p95": 0.003,
+    "max": 12.569
+   },
+   "queue_wait_ms_simulated": {
+    "p50": 188.462,
+    "p95": 358.078,
+    "max": 376.92
+   },
+   "fairness_max_gap_while_waiting": 1,
+   "simulated": true
+  }
+ ]
+}

@@ -43,3 +43,22 @@ The additional comparison covers only returned rows. It reads current_path from 
 snapshot. OFFER_WITHOUT_DECISION requires a simulated candidate and only offer/NO_ROW_OFFERED
 observations for that course, field and year. This cannot prove batch inclusion or selection failure.
 CANDIDATE_UNRECONCILED requires investigation. Missing joins remain unknown. No database writes.
+
+## P0 end-to-end admission recovery (S2-Admission-Shadow, Claude, 14 Dec 2026)
+
+Offline and local only. Read these first:
+
+- **`ROOT-CAUSE-REGISTER.md`:** confirmed defects and hypotheses, each with its reproduction.
+- **`FIELD-DECISION-MATRIX.md`:** what each fact decides, alone.
+- **`COMPARISON.md`:** existing versus proposed, and the answers to the brief.
+- **`INTEGRATION-SPEC.md`:** the integration proposal, rollout and rollback.
+
+| Directory | What | Real or simulated |
+|---|---|---|
+| `writer-repro/` | Verbatim production SQL (s1954 tick, s1944 row take, D74 refusal list, s1805 on-filled, s1403 printed) run in a local ephemeral PostgreSQL 16. `doubles.sql` replaces only the tables, helpers and the writer's return | Real code; doubles for tables, helpers and writer return |
+| `normalise/` | Meaning-preserving comparison, amount and date readers; a 27-case corpus scored against production SQL and its TS port | Real comparisons; synthetic corpus |
+| `fields/` | Field-level decisions (one fact, one decision) | Synthetic fixtures; English, academic entry and scholarships as contract fixtures |
+| `harness/` | Snapshot → real D74 checks → decisions → queue → batch → **simulated** transaction, receipt and validation → retention → **simulated** consumer read-back → net coverage; fault injection; bulk runs; recovery lifecycle (**simulated** container and AI) | As stated per stage |
+| `results/` | `writer-repro.txt`, `normalise-corpus.json`, `bulk-harness.json`, `real-evidence-preview.json` (aggregates only) | — |
+
+Run all: `for t in preview fields/fields normalise/normalise harness/harness harness/recovery; do node --experimental-strip-types --test tools/admission-shadow-preview/$t.test.mts; done`, then `PILOT=<Pilot main checkout at d289a72 or later> node --experimental-strip-types --test tools/admission-shadow-preview/writer-repro/writer-repro.test.mts`. The writer reproduction reads the s1954 migration from that checkout (this branch is based on fa5755d, before s1954) and needs a local PostgreSQL on 127.0.0.1:54329; without either it reports **skipped (not run)**. A simulated admission is never a production admission.

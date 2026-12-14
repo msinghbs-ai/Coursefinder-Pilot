@@ -1,0 +1,155 @@
+=== S1_missing_row
+                                                                    writer_result                                                                     
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 4, "field": "intakes", "fresh": 1, "state": "done", "reason": null, "batches": 1, "claimed": 1, "lacking": 1, "partial": false, "written": 0}
+(1 row)
+ id | state  |     reason     |   settled_by    | offers | row_number | receipts 
+----+--------+----------------+-----------------+--------+------------+----------
+  1 | judged | NO_ROW_OFFERED | prior_judgement |      1 |            |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         1
+(1 row)
+ trace_writer_state |             trace_settled             
+--------------------+---------------------------------------
+ done               | {"prior_judgement:NO_ROW_OFFERED": 1}
+(1 row)
+=== S1b_page_absent
+                                                                    writer_result                                                                     
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 2, "field": "intakes", "fresh": 1, "state": "done", "reason": null, "batches": 0, "claimed": 1, "lacking": 1, "partial": false, "written": 0}
+(1 row)
+ id | state  |     reason     |   settled_by    | offers | row_number | receipts 
+----+--------+----------------+-----------------+--------+------------+----------
+  1 | judged | NO_ROW_OFFERED | prior_judgement |      1 |            |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         0
+(1 row)
+ trace_writer_state |             trace_settled             
+--------------------+---------------------------------------
+ done               | {"prior_judgement:NO_ROW_OFFERED": 1}
+(1 row)
+=== S2_stale_prior
+                                                                    writer_result                                                                     
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 2, "field": "intakes", "fresh": 1, "state": "done", "reason": null, "batches": 1, "claimed": 1, "lacking": 1, "partial": false, "written": 0}
+(1 row)
+ id | state |      reason       |   settled_by    | offers | row_number | receipts 
+----+-------+-------------------+-----------------+--------+------------+----------
+  1 | held  | DATE_NOT_IN_QUOTE | prior_judgement |      1 |          3 |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         1
+(1 row)
+ trace_writer_state |              trace_settled               
+--------------------+------------------------------------------
+ done               | {"prior_judgement:DATE_NOT_IN_QUOTE": 1}
+(1 row)
+=== S2b_stale_prior_repeats
+tick 1|held|DATE_NOT_IN_QUOTE|prior_judgement|1|1
+tick 2|held|DATE_NOT_IN_QUOTE|prior_judgement|1|1
+tick 3|held|DATE_NOT_IN_QUOTE|prior_judgement|1|1
+writer batches created|1
+=== S3_identity_split
+                                                                    writer_result                                                                     
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 2, "field": "intakes", "fresh": 1, "state": "done", "reason": null, "batches": 1, "claimed": 1, "lacking": 1, "partial": false, "written": 0}
+(1 row)
+              course_id               |    reason    | receipt_written 
+--------------------------------------+--------------+-----------------
+ 00000000-0000-0000-0000-00000000000b | ROW_VERIFIED | t
+(1 row)
+ id | state  |     reason     |   settled_by    | offers | row_number | receipts 
+----+--------+----------------+-----------------+--------+------------+----------
+  1 | judged | NO_ROW_OFFERED | prior_judgement |      1 |            |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         1
+(1 row)
+ trace_writer_state |             trace_settled             
+--------------------+---------------------------------------
+ done               | {"prior_judgement:NO_ROW_OFFERED": 1}
+(1 row)
+=== S4_partial_limit
+ ?column? 
+----------
+ t
+ t
+ t
+ t
+ t
+ t
+(6 rows)
+ id | state |       reason       |  settled_by  | offers | row_number | receipts 
+----+-------+--------------------+--------------+--------+------------+----------
+  1 | held  | CONTINUATION_LIMIT | continuation |      6 |            |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         0
+(1 row)
+ trace_writer_state | trace_settled 
+--------------------+---------------
+ done               | {}
+(1 row)
+=== S5_writer_error
+                                                                                                  writer_result                                                                                                  
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 2, "field": "intakes", "fresh": 1, "state": "error", "reason": "WRITER_ERROR: writer double: failure after 1 dispositions", "batches": null, "claimed": 1, "lacking": 1, "partial": false, "written": 0}
+(1 row)
+ id | state |                          reason                           |  settled_by  | offers | row_number | receipts 
+----+-------+-----------------------------------------------------------+--------------+--------+------------+----------
+  1 | ready | WRITER_ERROR: writer double: failure after 1 dispositions | writer_state |      1 |            |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         0
+(1 row)
+ trace_writer_state | trace_settled 
+--------------------+---------------
+ error              | {}
+(1 row)
+=== S6_control_written
+                                                                    writer_result                                                                     
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 2, "field": "intakes", "fresh": 1, "state": "done", "reason": null, "batches": 1, "claimed": 1, "lacking": 1, "partial": false, "written": 1}
+(1 row)
+ id |  state  |    reason    |   settled_by    | offers | row_number | receipts 
+----+---------+--------------+-----------------+--------+------------+----------
+  1 | written | ROW_VERIFIED | own_disposition |      1 |          1 |        1
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         1
+(1 row)
+ trace_writer_state |            trace_settled            
+--------------------+-------------------------------------
+ done               | {"own_disposition:ROW_VERIFIED": 1}
+(1 row)
+=== S7_conflict_held
+                                                                   writer_result                                                                   
+---------------------------------------------------------------------------------------------------------------------------------------------------
+ {"ms": 2, "field": "fees", "fresh": 1, "state": "done", "reason": null, "batches": 1, "claimed": 1, "lacking": 1, "partial": false, "written": 0}
+(1 row)
+ id | state |                 reason                 |   settled_by    | offers | row_number | receipts 
+----+-------+----------------------------------------+-----------------+--------+------------+----------
+  1 | held  | NATIVE_FEE_ROW_CONFLICT_OR_KEY_MISSING | own_disposition |      1 |          1 |         
+(1 row)
+ dispositions_for_item_row 
+---------------------------
+                         1
+(1 row)
+ trace_writer_state |                         trace_settled                         
+--------------------+---------------------------------------------------------------
+ done               | {"own_disposition:NATIVE_FEE_ROW_CONFLICT_OR_KEY_MISSING": 1}
+(1 row)
+=== md5(prosrc) of the verbatim bodies under test
+security.admit_stage_trace_v1(bigint,text,uuid,uuid,text,integer,jsonb)|2278b4dc319e38d9fdd99034cfca3f79
+security.admit_ready_tick_v1()|482f964846bc5776860e735c763bb2e4
+security.admit_row_take_v1(uuid,uuid,text,integer,uuid,bigint,uuid,text)|a06b2ccc54f6d32893a0179c7429158e
+security.d74_write_refusal_reasons_v1()|e10ef9866a8cb23810bfc80a114e8dfb

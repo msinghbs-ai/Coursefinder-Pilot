@@ -1,0 +1,270 @@
+{
+ "cases": 27,
+ "sql_equals_ts_port": true,
+ "tally": {
+  "current_sql": {
+   "fn": [
+    "nbsp-date",
+    "nnbsp-date",
+    "thin-amount",
+    "nbsp-amount",
+    "zw-inside",
+    "shy-inside",
+    "curly-apos",
+    "curly-quote",
+    "en-dash-range",
+    "entity-amp",
+    "entity-nbsp",
+    "entity-rsquo"
+   ],
+   "fp": [
+    "decimal-comma-vs-int",
+    "decimal-comma-amount",
+    "amount-prefix-noaud"
+   ]
+  },
+  "current_ts": {
+   "fn": [
+    "nbsp-date",
+    "nnbsp-date",
+    "thin-amount",
+    "nbsp-amount",
+    "zw-inside",
+    "shy-inside",
+    "curly-apos",
+    "curly-quote",
+    "en-dash-range",
+    "entity-amp",
+    "entity-nbsp",
+    "entity-rsquo"
+   ],
+   "fp": [
+    "decimal-comma-vs-int",
+    "decimal-comma-amount",
+    "amount-prefix-noaud"
+   ]
+  },
+  "proposed": {
+   "fn": [],
+   "fp": []
+  }
+ },
+ "rows": [
+  {
+   "id": "ws-lead",
+   "cat": "whitespace",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "ws-multi",
+   "cat": "whitespace",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "ws-tab",
+   "cat": "whitespace",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "nbsp-date",
+   "cat": "unicode-space",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "nnbsp-date",
+   "cat": "unicode-space",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "thin-amount",
+   "cat": "unicode-space",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "nbsp-amount",
+   "cat": "unicode-space",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "zw-inside",
+   "cat": "invisible",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "shy-inside",
+   "cat": "invisible",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "curly-apos",
+   "cat": "punctuation",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "curly-quote",
+   "cat": "punctuation",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "en-dash-range",
+   "cat": "punctuation",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "entity-amp",
+   "cat": "html-entity",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "entity-nbsp",
+   "cat": "html-entity",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "entity-rsquo",
+   "cat": "html-entity",
+   "expected": true,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": true
+  },
+  {
+   "id": "thousands",
+   "cat": "number",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "decimal-comma-vs-int",
+   "cat": "number",
+   "expected": false,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": false
+  },
+  {
+   "id": "decimal-comma-amount",
+   "cat": "number",
+   "expected": false,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": false
+  },
+  {
+   "id": "decimal-comma-self",
+   "cat": "number",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "amount-prefix",
+   "cat": "number",
+   "expected": false,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": false
+  },
+  {
+   "id": "amount-prefix-noaud",
+   "cat": "number",
+   "expected": false,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": false
+  },
+  {
+   "id": "punct-comma",
+   "cat": "punctuation",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "case",
+   "cat": "case",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "table-cell",
+   "cat": "markup",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "md-bold",
+   "cat": "markup",
+   "expected": false,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": false
+  },
+  {
+   "id": "domestic-vs-intl",
+   "cat": "audience",
+   "expected": true,
+   "current_sql": true,
+   "current_ts": true,
+   "proposed": true
+  },
+  {
+   "id": "pdf-broken-row",
+   "cat": "pdf",
+   "expected": false,
+   "current_sql": false,
+   "current_ts": false,
+   "proposed": false
+  }
+ ]
+}

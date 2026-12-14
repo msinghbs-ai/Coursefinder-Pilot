@@ -1,0 +1,250 @@
+{
+ "source": "committed signed admin evidence (cohort 13 Dec 18:00, gaps 14 Dec 05:22, queue 14 Dec 14:07); preview at Codex 6424091 code; aggregates only, no per-course rows",
+ "snapshot_sha": "9436c994be81067533a64f3f6308de4e7ac2d453ad8a54e7db4b81a2e962d512",
+ "inputs_md5": {
+  "cohort": "cfd6ab289d8d2b5e36eb7c298aa2e5be",
+  "gaps": "eed1a6715b00fb192dac5a98dfa7d875",
+  "queue": "72d6689a25770025721a9e3d964da087"
+ },
+ "sets": {
+  "unsw_tuition": {
+   "items": 442,
+   "ms": 30,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 442
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 442
+   },
+   "missing_join": {
+    "manual_locks": 442,
+    "layer4_decisions": 442,
+    "writer_permission": 442,
+    "coverage_course_pages": 442,
+    "evidence_artifacts": 442,
+    "reader_result(d74_proved_candidates/rows)": 442,
+    "reader_rules_snapshot": 442
+   }
+  },
+  "melbourne_intakes": {
+   "items": 241,
+   "ms": 8.6,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 241
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 241
+   },
+   "missing_join": {
+    "manual_locks": 241,
+    "layer4_decisions": 241,
+    "writer_permission": 241,
+    "coverage_course_pages": 241,
+    "evidence_artifacts": 241,
+    "reader_result(d74_proved_candidates/rows)": 241,
+    "reader_rules_snapshot": 241
+   }
+  },
+  "hist116_intakes": {
+   "items": 116,
+   "ms": 7.5,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 116
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 116
+   },
+   "missing_join": {
+    "manual_locks": 116,
+    "layer4_decisions": 116,
+    "writer_permission": 116,
+    "coverage_course_pages": 116,
+    "evidence_artifacts": 116,
+    "reader_result(d74_proved_candidates/rows)": 116,
+    "reader_rules_snapshot": 116
+   }
+  },
+  "queued263_intakes": {
+   "items": 263,
+   "ms": 7.9,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 263
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 263
+   },
+   "missing_join": {
+    "manual_locks": 263,
+    "layer4_decisions": 263,
+    "writer_permission": 263,
+    "coverage_course_pages": 263,
+    "evidence_artifacts": 263,
+    "reader_result(d74_proved_candidates/rows)": 263,
+    "reader_rules_snapshot": 263
+   }
+  },
+  "controls_date": {
+   "items": 3,
+   "ms": 0.3,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 3
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 3
+   },
+   "missing_join": {
+    "manual_locks": 3,
+    "layer4_decisions": 3,
+    "writer_permission": 3,
+    "coverage_course_pages": 3,
+    "evidence_artifacts": 3,
+    "reader_result(d74_proved_candidates/rows)": 3,
+    "reader_rules_snapshot": 3
+   }
+  },
+  "control_prior_year_fee": {
+   "items": 1,
+   "ms": 0.1,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 1
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 1
+   },
+   "missing_join": {
+    "manual_locks": 1,
+    "layer4_decisions": 1,
+    "writer_permission": 1,
+    "coverage_course_pages": 1,
+    "evidence_artifacts": 1,
+    "reader_result(d74_proved_candidates/rows)": 1,
+    "reader_rules_snapshot": 1
+   }
+  },
+  "control_complete": {
+   "items": 1,
+   "ms": 0.1,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "ALREADY_FILLED": 1
+   },
+   "compare": {
+    "ALREADY_FILLED": 1
+   },
+   "missing_join": {}
+  },
+  "queue_as_supplied": {
+   "items": 4143,
+   "ms": 201.3,
+   "pages": 9,
+   "repeat_identical": true,
+   "reason": {
+    "INCOMPLETE_KEY": 4143
+   },
+   "compare": {
+    "NOT_COMPARED": 4143
+   },
+   "missing_join": {}
+  },
+  "queue_joined": {
+   "items": 4143,
+   "ms": 286.2,
+   "pages": 9,
+   "repeat_identical": true,
+   "reason": {
+    "DUPLICATE": 479,
+    "INCOMPLETE_KEY": 3401,
+    "MISSING_JOIN": 263
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 263,
+    "NOT_COMPARED": 3880
+   },
+   "missing_join": {
+    "manual_locks": 263,
+    "layer4_decisions": 263,
+    "writer_permission": 263,
+    "coverage_course_pages": 263,
+    "evidence_artifacts": 263,
+    "reader_result(d74_proved_candidates/rows)": 263,
+    "reader_rules_snapshot": 263
+   }
+  },
+  "mixed_1": {
+   "items": 1,
+   "ms": 0.2,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 1
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 1
+   },
+   "missing_join": {
+    "manual_locks": 1,
+    "layer4_decisions": 1,
+    "writer_permission": 1,
+    "coverage_course_pages": 1,
+    "evidence_artifacts": 1,
+    "reader_result(d74_proved_candidates/rows)": 1,
+    "reader_rules_snapshot": 1
+   }
+  },
+  "mixed_10": {
+   "items": 10,
+   "ms": 0.3,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 10
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 10
+   },
+   "missing_join": {
+    "manual_locks": 10,
+    "layer4_decisions": 10,
+    "writer_permission": 10,
+    "coverage_course_pages": 10,
+    "evidence_artifacts": 10,
+    "reader_result(d74_proved_candidates/rows)": 10,
+    "reader_rules_snapshot": 10
+   }
+  },
+  "mixed_50": {
+   "items": 50,
+   "ms": 1.6,
+   "pages": 1,
+   "repeat_identical": true,
+   "reason": {
+    "MISSING_JOIN": 50
+   },
+   "compare": {
+    "UNDETERMINED_MISSING_JOIN": 50
+   },
+   "missing_join": {
+    "manual_locks": 50,
+    "layer4_decisions": 50,
+    "writer_permission": 50,
+    "coverage_course_pages": 50,
+    "evidence_artifacts": 50,
+    "reader_result(d74_proved_candidates/rows)": 50,
+    "reader_rules_snapshot": 50
+   }
+  }
+ }
+}

@@ -37,3 +37,57 @@ Fixed sample for investigation, no verdicts inferred. Within identity and UTC da
 - unresolved/2026-12-14 (1/39) — ar:20339
 - resolved/2026-12-13 (8/739) — ar:245, ar:386, ar:572, ar:768, ar:956, ar:1162, ar:1280, ar:3249
 - unresolved/2026-12-13 (40/3362) — ar:6366, ar:7225, ar:8791, ar:9392, ar:9971, ar:10441, ar:11020, ar:11199, ar:11625, ar:12142, ar:12264, ar:12391, ar:12498, ar:12604, ar:12865, ar:13087, ar:13350, ar:13452, ar:13554, ar:14257, ar:14496, ar:15008, ar:15379, ar:15710, ar:16145, ar:16259, ar:16450, ar:16821, ar:17248, ar:17393, ar:17524, ar:17622, ar:17791, ar:17944, ar:18054, ar:18156, ar:18337, ar:18455, ar:19478, ar:19899
+
+## 14 Dec 2026 · 18:39 STARTED → 19:25 AEDT RESULT · Claude (S2-Admission-Shadow) · P0 End-to-End Admission Recovery and Parallel API Validation
+
+**Ownership.**
+- Started 18:39 on branch head `6424091` (Codex). Codex pushed `e5fa9bc` (18:53) and `6dc5ffe` (19:02) meanwhile; this commit is rebased onto `6dc5ffe` and keeps both, Codex's entries above unchanged. Pilot main `d289a72`, Admin main `05c68e4`.
+- Exclusive ownership was **not confirmed**, so all work ran in an isolated local worktree on top of `6424091`. Nothing of Codex's was changed or overwritten; this commit only adds files and appends here.
+- Codex's e5fa9bc fingerprint fix is correct: a corrected reader result on unchanged bytes must wake the target. My harness keys facts by value and evidence, so it does not depend on that fingerprint.
+- Auto mode blocked Claude's push credentials. This entry was committed locally and reaches GitHub only with the Platform Admin's approval. **Codex: please do not repeat the mixed-fact, additional-intake, 1/10/50 fairness or restart work in your next-steps list; it is here.** Explicit handoff requested before either of us adds a second commit.
+
+**Root causes** (`ROOT-CAUSE-REGISTER.md`). Each was executed on production code, either a verbatim SQL body or a production TS module.
+
+| # | What | Code and outcome | Approved scope |
+|---|---|---|---|
+| R1 | A claimed row the writer did not judge is closed `judged / NO_ROW_OFFERED / prior_judgement` with no prior judgement | s1954 tick step 5b `else` | -25/-26 |
+| R2 | A fresh proof inherits an older batch's refusal (another job) and is **never woken**, because proof reasons are not in the refusal list | — | -25 item 2 names it; S2b is the case -26's back-off must not inherit |
+| R3 | The writer wrote the row for another course; the queue key reads "no row offered" | Settlement labelling | Root cause R4 is binding: real Flinders/RMIT 64 of 69 decided for another course; UniFinder owns it |
+| R5 | Six partial passes hold a never-reached row `CONTINUATION_LIMIT` | — | New |
+| R6 | Offers count claims, not evaluations | — | -22 |
+| R7 | A writer error rolls back its dispositions | — | -22 |
+| R8 | The s1954 trace `settled` is empty after re-queue or error | — | -22 follow-up |
+| R9 | An additional dated intake is refused `FIELD_ALREADY_FILLED` in both on_filled modes | Verbatim s1805, md5 `6a2bb9fc…`; documented design, so a gap against -21 | New approval needed |
+| R10 | The date-in-quote check accepts 5 Feb inside "15 February 2027" (4 of 4 cases) | Verbatim `gdam_printed_v1` | -26 normalisation |
+| R11 | Production SQL equals its TS port on 27 cases: 12 false negatives and 3 false positives; proposed comparison 0 and 0 | Practical impact of spaces is low: `prepareText` folds them | -26 |
+
+**Not confirmed:** B (cause), D, K (cross-field: no; within a field: batch stop), L (0 waiting). The tick under test is `md5(prosrc) 482f9648…`; confirm against live (U1).
+
+**Tests.** 46 pass, 0 fail, on the rebased tree:
+- preview 18 (Codex's, including e5fa9bc)
+- fields 5
+- normalise 7
+- harness 11
+- recovery 3
+- writer-repro 2, against a local PostgreSQL 16 with the verbatim bodies
+
+Also: strict `tsc` clean. Full schema replay of 1,590 migrations onto the 10 Oct baseline: **did not converge** (996 failures), so reproductions use verbatim bodies, not a live-equivalent database.
+
+**Bulk** (simulated store, 2 vCPU, Node 22, `results/bulk-harness.json`):
+- 1 to 100,000 courses, linear: 100,000 courses (160,000 facts) in 3.2 s;
+- 0 duplicates; 0 writes on an unchanged repeat; provider gap ≤ 1;
+- every failure test recovers exactly: kill and restart, duplicate, partial failure, validator timeout, missing receipt, stale evidence, one failing university, a malformed record, budget.
+
+Not a production capacity estimate.
+
+**Real evidence** (aggregates only):
+- UNSW 442, Melbourne 241, historical 116 and queued 263 each lack the same seven joins: undetermined, not ineligible.
+- Queue 4,143 = 3,401 unresolved + 479 duplicates + 263 targets, reproduced. Repeat-identical.
+
+**Recommendation:** repair and extend, do not replace (`COMPARISON.md`, `INTEGRATION-SPEC.md`).
+- The approved -25/-26 PR and the normalisation PR, with these fixtures added to their parity sets.
+- New named decisions requested: **Engine-AdditionalIntakeFacts** (R9) and **Engine-ContinuationAccounting** (R5/R8).
+- Optional **Engine-AdmissionShadowPreview-Read** (read-only seven joins).
+- Configuration: UniFinder rebinding (R4, Melbourne).
+
+No SQL against production, no production access, writer change, PR, CI, capture, AI or spend.
