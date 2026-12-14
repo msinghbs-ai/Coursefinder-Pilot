@@ -53,6 +53,19 @@ test.describe('Admission diagnostics cohorts on the live Admin @deployed', () =>
         lines.push(`  gaps: ${(t.gaps || []).join('; ')}`)
       }
     }
+    // s1950 r5: the first effects of s1952 (intake identity, live 14 Dec 2026 14:45 AEDT) and s1953 (entry keeps, live 15:29 AEDT)
+    const s1952 = '2026-12-14T03:45:16Z', s1953 = '2026-12-14T04:29:06Z'
+    const fresh = await diag({ view: 'cohort', from: s1952, until, field: 'intakes' })
+    lines.push(`\n## intake keys updated since s1952 went live: ${fresh.size} keys; by first failed check ${JSON.stringify(fresh.by_first_failed)}`)
+    const newest = (fresh.rows || []).filter((r) => !r.unresolved).sort((a, b) => Number(b.trace.slice(3)) - Number(a.trace.slice(3)))  // newest queue keys first
+    for (const k of newest.slice(0, 12)) {
+      const t = await diag({ view: 'trace', trace: k.trace })
+      lines.push(`- ${k.trace} ${k.state}/${k.reason} offers ${k.offers} | ${k.first_failed}: ${k.why}`)
+      lines.push(`  queued ${t.scope?.queued_code ?? 'none'} resolved ${JSON.stringify(t.scope?.resolved_codes || [])} queued at ${t.scope?.queued_at ?? t.current?.queued_at ?? '?'}`)
+    }
+    const keeps = await diag({ view: 'cohort', kind: 'entry_keeps', from: s1953, until })
+    lines.push(`\n## entry rows kept by s1953 since it went live: ${keeps.keeps}`)
+    for (const e of keeps.latest || []) lines.push(`- ${e.at} row ${e.row} provider ${e.provider} country ${e.country} (was going to ${e.from_status})`)
     const body = lines.join('\n')
     console.log(`[s1950 evidence]\n${body}`)
     const dir = path.resolve('uat-artifacts'); fs.mkdirSync(dir, { recursive: true })
