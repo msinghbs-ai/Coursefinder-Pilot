@@ -63,6 +63,13 @@ test.describe('Admission diagnostics cohorts on the live Admin @deployed', () =>
       lines.push(`- ${k.trace} ${k.state}/${k.reason} offers ${k.offers} | ${k.first_failed}: ${k.why}`)
       lines.push(`  queued ${t.scope?.queued_code ?? 'none'} resolved ${JSON.stringify(t.scope?.resolved_codes || [])} queued at ${t.scope?.queued_at ?? t.current?.queued_at ?? '?'}`)
     }
+    // the keys that closed as "no row offered" after s1952 went live: each one, with its queued and resolved course
+    const nro = await diag({ view: 'cohort', from: s1952, until, field: 'intakes', reason: 'NO_ROW_OFFERED' })
+    lines.push(`\n## intakes closed as no row offered since s1952 went live: ${nro.size} keys; ${JSON.stringify(nro.by_first_failed)}`)
+    for (const k of (nro.rows || []).slice(-50)) {
+      const t = await diag({ view: 'trace', trace: k.trace })
+      lines.push(`- ${k.trace} offers ${k.offers} | ${k.first_failed}: ${k.why} | queued ${t.scope?.queued_code ?? 'none'} resolved ${JSON.stringify(t.scope?.resolved_codes || [])}`)
+    }
     const keeps = await diag({ view: 'cohort', kind: 'entry_keeps', from: s1953, until })
     lines.push(`\n## entry rows kept by s1953 since it went live: ${keeps.keeps}`)
     for (const e of keeps.latest || []) lines.push(`- ${e.at} row ${e.row} provider ${e.provider} country ${e.country} (was going to ${e.from_status})`)
