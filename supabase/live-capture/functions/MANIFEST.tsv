@@ -1,23 +1,18 @@
 schema	name	args	md5	file
-api	website_v2_annual	p_opts jsonb, p_reg numeric, p_weeks numeric	aef357b3580f56e1247399d477f60057	api.website_v2_annual.803e5d03.sql
-api	website_v2_course_item	p_course_id uuid, p_cities text[], p_postcodes text[]	a05b163b1bba1835f04c22ab3a3b6cbe	api.website_v2_course_item.037b8601.sql
-api	website_v2_fee_basis	p_basis text	2f04a962ee2f3b7ca1242d93adc79e78	api.website_v2_fee_basis.df021674.sql
-api	website_v2_has_fee	p_opts jsonb, p_reg numeric	0a36af660fde5d71bfc5f6ba1cc78e67	api.website_v2_has_fee.a398eac3.sql
-api	website_v2_label_month	p_label text	4263b5ad2369e87c99674f9159d672f8	api.website_v2_label_month.6f0284c8.sql
-api	website_v2_latest_fee	p_opts jsonb	88426eef9726828adeb84736efd10495	api.website_v2_latest_fee.31ee8cee.sql
-api	website_v2_provider_campuses	p_provider_id uuid	57115d3b8ddbc40729ec04078ee15d41	api.website_v2_provider_campuses.fb155042.sql
-api	website_v2_provider_logo	p_provider_id uuid	37fe1dcdc16e99938f0981fd28ea7d9a	api.website_v2_provider_logo.fb155042.sql
-api	website_v2_ranking_summary	p_provider_id uuid	5e5b2d19e70cb571c39d40858cdb38f1	api.website_v2_ranking_summary.fb155042.sql
-api	website_v2_scholarship_item	p_id uuid	f30e2ba8bb604d2de77a9229774e9fad	api.website_v2_scholarship_item.05eb73e0.sql
-api	website_v2_tuition	p_doc search.course_documents	174d6629d0fb39412973a5edddca7e04	api.website_v2_tuition.58692a86.sql
-api	website_v2_weeks	p_value numeric, p_unit text	d4f37bd3dac041dfe8b4d5ca44afe334	api.website_v2_weeks.21fbd9c1.sql
-public	website_edge_course_search_v3_1	p_query text, p_country_codes text[], p_provider_ids text[], p_subdivision_codes text[], p_study_level_codes text[], p_primary_field_codes text[], p_delivery_modes text[], p_has_scholarship boolean, p_has_intake boolean, p_has_english boolean, p_has_provider_current_tuition boolean, p_has_regulatory_tuition boolean, p_has_link boolean, p_intake_years integer[], p_intake_labels text[], p_english_test_codes text[], p_min_provider_annual_tuition numeric, p_max_provider_annual_tuition numeric, p_min_regulatory_total_tuition numeric, p_max_regulatory_total_tuition numeric, p_publication_statuses text[], p_changed_since timestamp with time zone, p_limit integer, p_offset integer	cdff0833edc5668decfe22e414948a36	public.website_edge_course_search_v3_1.a9f5e765.sql
-public	website_v2_course	p_identifier text	a22d40c8274d118c6d67a8df91a2a81a	public.website_v2_course.7166ddd9.sql
-public	website_v2_course_search	p_filters jsonb, p_page integer, p_page_size integer, p_sort text	9df1297f579b0e142d1cc2db7e023629	public.website_v2_course_search.ad2d5df4.sql
-public	website_v2_provider	p_provider_id text	70ccdc9b871611f20983ccb807c600c0	public.website_v2_provider.f174c864.sql
-public	website_v2_provider_rankings	p_provider_id uuid	4b50d415c1e69cf3bab7c81d6d2b8060	public.website_v2_provider_rankings.fb155042.sql
-public	website_v2_providers	p_filters jsonb, p_page integer, p_page_size integer, p_sort text	780d080dfc113df3e2e38d8db7cdb672	public.website_v2_providers.ad2d5df4.sql
-public	website_v2_rankings	p_filters jsonb, p_page integer, p_page_size integer	2cfa72d4b45491e936dfdbad7bb08cb0	public.website_v2_rankings.073e2f32.sql
-public	website_v2_reference		0204f4336ec28dff7e6bd6af6a5fd701	public.website_v2_reference.d41d8cd9.sql
-public	website_v2_scholarship	p_scholarship_id text	d948c919da1d2f37e36fa36e29600821	public.website_v2_scholarship.3132ed34.sql
-public	website_v2_scholarships	p_filters jsonb, p_page integer, p_page_size integer	48c2240a8b99521cba8c3f86fa5682d4	public.website_v2_scholarships.073e2f32.sql
+security	calendar_approved_proposal_starts_v1	p_provider uuid, p_year integer	eb8294d86259921fed80a81beee17a6b	security.calendar_approved_proposal_starts_v1.d8af0778.sql
+security	cricos_code_ok_v1	p_provider uuid, p_code text	937a506fa0b4b8a8b7462d2da730a471	security.cricos_code_ok_v1.98649b0d.sql
+security	english_test_named_block_v1	p_text text, p_test text	7987151cd98518f475ffe881bd5e5674	security.english_test_named_block_v1.a84de619.sql
+security	fee_amount_forms_rx_v1	p_amount numeric, p_provider uuid	1997e2a2259572cf17378e3d6016632d	security.fee_amount_forms_rx_v1.81467420.sql
+security	fee_basis_family_v1	p_basis text	76596989722f694cc2205b8b76189da1	security.fee_basis_family_v1.df021674.sql
+security	gdam_printed_v1	p_quote text, p_words text	c06dc2577a3825142eb90a3a4d28bff3	security.gdam_printed_v1.f91463f7.sql
+security	ielts_block_rules_v1		2cf6d5d10769f25ffe5d4a88cf6bc887	security.ielts_block_rules_v1.d41d8cd9.sql
+security	ielts_named_block_v2	p_text text, p_rules jsonb	4fd078b360f5ac06769c43aca4d63df3	security.ielts_named_block_v2.7c7547ff.sql
+security	mapping_course_code_pattern_v1	p_provider uuid	ad7951af9de6a96583c285664cba4a10	security.mapping_course_code_pattern_v1.127011ed.sql
+security	page_view_data_path_rx_v1	p_template text, p_slug text	24f865c31ba293d7a8853afb2637f525	security.page_view_data_path_rx_v1.cbba5fbf.sql
+security	pipeline_num_v1	p_key text, p_default numeric	09f9b1551daf42b4a0c9795e6f30c6d4	security.pipeline_num_v1.443fa9ff.sql
+security	provider_hosts_v1	p_provider uuid	000b9c49c899c6d33ec99501ae6194d4	security.provider_hosts_v1.127011ed.sql
+security	provider_page_host_v1	p_provider uuid, p_url text	2af79164c5f92d0e6e5aeceb7783e7ee	security.provider_page_host_v1.793a9b4a.sql
+security	reader_rule_country_v1	p_provider uuid, p_field text, p_key text	4f03b72e163fb8b30818bbde10ca6373	security.reader_rule_country_v1.9ddd2fcd.sql
+security	reader_rule_regex_v1	p_values jsonb, p_form text	a91f4402b489637f088b0b0d5ff257e9	security.reader_rule_regex_v1.611a9267.sql
+security	reader_rule_v1	p_provider uuid, p_field text, p_key text, p_default jsonb	793d23bc8ce7441905f01e97e16b2d94	security.reader_rule_v1.a3d95f01.sql
+security	toolset_setting	p_toolset text, p_key text	678dbbc416c5188ab99b3526e68b0c4d	security.toolset_setting.232d82ad.sql
