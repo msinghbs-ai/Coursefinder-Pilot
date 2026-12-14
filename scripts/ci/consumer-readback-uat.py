@@ -127,7 +127,8 @@ def main():
                 print(f'::error::could not switch off {name}: {str(e)[:120]}'); failed += 1
         tokens.clear()
     left = q("select count(*) n from private.api_keys where key_name in ('uat_readback_website_v3', 'uat_readback_zoho_v3') and enabled")[0]['n']
-    cov = q('select count(*) n from security.api_usage_coverage_v1()')[0]['n']
+    # the s935 guard returns one row {missing_keys, missing_versions}; a gap is an entry in either list
+    cov = q("select coalesce(sum(jsonb_array_length(c->'missing_keys') + jsonb_array_length(c->'missing_versions')), 0) n from security.api_usage_coverage_v1() c")[0]['n']
     out = {'reporting_year': YEAR, 'codes': len(codes), 'passed': sum(r['verdict'] == 'PASS' for r in rows), 'failed': failed,
            'uat_keys_left_on': left, 'api_usage_coverage_gaps': cov, 'rows': rows}
     print(json.dumps(out, indent=1, default=str))

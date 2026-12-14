@@ -33,7 +33,7 @@ test('dedicated s935 keys: a token made per run, only its hash stored, switched 
   // the token goes only into the Authorization header: no print, file or log of it
   for (const line of S.split('\n').filter((l) => /print\(|write\(|open\(/.test(l))) expect(line).not.toMatch(/token(s\[|\b)(?!_)/)
   expect(S).toContain("'uat_keys_left_on': left")
-  expect(S).toContain("select count(*) n from security.api_usage_coverage_v1()")
+  expect(S).toContain("jsonb_array_length(c->'missing_keys') + jsonb_array_length(c->'missing_versions')")
 })
 
 test('writes only its own two key rows; compares canonical value, receipt, revision and both consumers', () => {
