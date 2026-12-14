@@ -107,3 +107,15 @@ test('release 4: guarded replace of release 3; reporting year first; a key passi
   expect(m).toContain('security.admit_job_expected_seconds_v1(s.job_id, s.field, s.reporting_year)')
   expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
 })
+
+test('release 5: guarded replace of release 4; entry keep events of s1953 are counted and listed without values', () => {
+  const m = read('supabase/migrations/20261217110000_cf247_s1950_r5_admission_effects.sql')
+  expect(m).toMatch(/^-- Replaces: security\.admission_cohort_v1 \(prosrc md5 da2f168229e427c9ceebc7812a5db934/m)
+  expect(m).toContain("if v is distinct from 'da2f168229e427c9ceebc7812a5db934' then raise exception")
+  expect(m).toContain("if v_args->>'kind' = 'entry_keeps' then")
+  expect(m).toContain("e.area = 'entry_matrix' and e.action = 'keep_last_approved'")
+  // the access check runs before the new kind
+  expect(m.indexOf("Access to admission diagnostics is not permitted")).toBeLessThan(m.indexOf("if v_args->>'kind' = 'entry_keeps' then"))
+  expect(m).not.toMatch(/'min_value'|'quote'/)
+  expect(m).not.toMatch(/\b(insert into|update|delete from)\s+(catalogue|pipeline\.)/i)
+})
