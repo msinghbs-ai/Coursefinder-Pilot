@@ -17,7 +17,7 @@
 --    A calendar-default row never adds to a course that already holds dated intakes.
 -- No catalogue value, consumer object, job, page proof key or spend changes. Writers are not in the page-proof walks; the D74 build key is unchanged.
 -- Replaces: security.d74_build_key_v1 (computed body kept as security.d74_build_computed_v1)
--- Replaces (in place, guarded): security.native_fee_admit_v1 refusal result; security.d74_fee_batch_v1 pick, request filter and outcome map;
+-- Replaces (in place, guarded): security.admit_no_decision_settle_v1 missing-value test (row-level for dated intakes); security.native_fee_admit_v1 refusal result; security.d74_fee_batch_v1 pick, request filter and outcome map;
 --   security.d74_intake_batch_v1 already-filled test; security.d74_write_refusal_reasons_v1 list; security.admit_ready_tick_v1 steps 2, 3 and 5a
 -- Retires: the whole-function build key as the job identity (kept as the computed fallback); the course-level intake already-filled test
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
@@ -30,6 +30,7 @@ begin
   if v is distinct from 'cb011bd88c0c9d7cb66518d5915ce6ae' and v is distinct from '31ccb6466b359f578ca6d178d0321c76' then
     raise exception 's1957: security.admit_ready_tick_v1 is not the reviewed s1956 or s1955 body (%)', v;
   end if;
+  perform set_config('s1957.tick_base', case when v = '31ccb6466b359f578ca6d178d0321c76' then 's1955' else 's1956' end, true);
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.d74_build_key_v1()'::regprocedure;
   if v is distinct from '9bc8fd2d0d5a16c7767c65b1a806deb0' then raise exception 's1957: security.d74_build_key_v1 is not the reviewed body (%)', v; end if;
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.native_fee_admit_v1(jsonb,jsonb,text)'::regprocedure;
@@ -341,6 +342,19 @@ select pg_temp.s1957_edit('security.admit_ready_tick_v1()'::regprocedure, array[
            next_at = now() + make_interval(secs => security.pipeline_num_v1('admit.transient_retry_backoff_seconds', 60)::integer),
            run_id = case when i.offers >= v_max_offers then i.run_id end, settled_by = 'transient_retry', updated_at = now()
      where i.run_id = v_run and i.state = 'held' and i.reason = 'WRITE_TRANSIENT_RETRY' and (i.provider_id, i.job_id, i.field) = (g.provider_id, g.job_id, g.field);$b$]);
+
+-- 4f. admit_no_decision_settle_v1 (s1956 body, this release): a dated intake whose own start is not held is missing (as tick step 3), so an earlier
+--     ADMITTED decision for it settles ADMITTED_VALUE_MISSING, never ADMITTED. Skipped only when the gate runs this file alone on the s1955 body.
+do $settle$
+begin
+  if current_setting('s1957.tick_base') = 's1955' then
+    raise notice 's1957: s1956 is not applied (the gate runs this file alone); step 4f is skipped';
+    return;
+  end if;
+  perform pg_temp.s1957_edit('security.admit_no_decision_settle_v1(bigint,uuid,uuid,text,integer,jsonb,timestamptz)'::regprocedure, array[
+    $a$            and security.admit_field_missing_v1(i.course_id, i.field, i.reporting_year)) gone$a$,
+    $b$            and security.admit_key_missing_v1(i.course_id, i.field, i.reporting_year, i.source, i.source_row_id)) gone  -- s1957: a dated intake by its own start$b$]);
+end $settle$;
 
 -- 5. reasons and register
 insert into pipeline.admission_reason_catalogue(reason, stage, class, owner, explanation, retry_condition) values
