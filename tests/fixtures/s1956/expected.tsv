@@ -1,0 +1,9 @@
+# Guards: Engine-AdmissionSingleQueue items 7 and 8 (Platform Admin by name, 14 Dec 2026 22:55 AEDT).
+# case	before (s1955)	after (s1956)
+t1_proof_wait_trace	[] {}	[1] {"proof_wait:PROOF_CHECKPOINT_PENDING": 1}
+t2_retry_trace	[] {}	[2] {"no_decision:NO_WRITER_DECISION_RETRY": 1}
+r1_missing_after_admitted	held/ADMITTED/prior_judgement	held/ADMITTED_VALUE_MISSING/prior_judgement
+f1_changed	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0	held/FEE_CHANGE_LAYER4_REVIEW held=39000:active layer4=1 approved=37500:active,39000:superseded
+f2_identical	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=37500:active layer4=0	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=37500:active layer4=0
+f3_switch_off	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0
+f4_per_session	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0	not_lacking/FIELD_HELD_LEFT_TO_SWEEP held=39000:active layer4=0
