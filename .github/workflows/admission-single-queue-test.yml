@@ -1,0 +1,36 @@
+# Guards: Engine-AdmissionSingleQueue items 7 and 8 (Platform Admin by name, 14 Dec 2026 22:55 AEDT) and G4 database-backed tests: migration 20261217150000 runs after s1954 and s1955 on an isolated PostgreSQL 16 and the same frozen cases are compared before and after (fixtures only, never a Supabase project).
+name: Admission single queue integration
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261217150000_cf247_s1956_engine_admission_single_queue_rc1.sql'
+      - 'tests/fixtures/s1956/**'
+      - '.github/workflows/admission-single-queue-test.yml'
+  workflow_dispatch:
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/fixtures/s1956/run.sh | tee s1956-results.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s1956-database-evidence
+          path: s1956-results.log

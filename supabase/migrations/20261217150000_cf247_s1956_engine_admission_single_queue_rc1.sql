@@ -11,6 +11,7 @@
 -- Guard: the live tick is compared with comment lines that start a line removed (the CLI schema dump drops them), so the same check holds on the
 --   live project and on the local rebuild.
 -- Replaces: security.admit_ready_tick_v1 (s1955 body; md5 without column-0 comment lines 31ccb6466b359f578ca6d178d0321c76)
+-- Replaces (in place, guarded): security.layer4_tuition_apply_impl source lookup (falls back to the source on an item this release opens)
 -- Retires: the run_id-based item list and settlement map of the offer trace
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
 
@@ -76,7 +77,8 @@ begin
       values ('course', r.course_id, 'provider_current_tuition', r.evidence_id, r.held->0,
               jsonb_build_object('amount', r.amount, 'currency_code', 'AUD', 'basis', v_period, 'fee_year', r.yr, 'audience', 'international'),
               jsonb_build_object('source', 'admit_fee_change_review_v1', 'admission_key', r.item, 'proof_candidate', r.cand, 'quote', left(r.quote, 500),
-                                 'checks', r.checks, 'period', r.period),
+                                 'checks', r.checks, 'period', r.period,
+                                 'source_id', security.coverage_sweep_source((select c.provider_id from catalogue.courses c where c.id = r.course_id))),
               '{}'::jsonb, 'pending',
               format('The university''s page now shows a %s international fee of A$%s, different from the A$%s we hold. The held fee stays until this change is approved.',
                      r.yr, to_char(r.amount, 'FM999,999,990.00'), to_char((r.held->0->>'amount')::numeric, 'FM999,999,990.00')),
@@ -93,6 +95,27 @@ begin
 end $function$;
 revoke all on function security.admit_fee_change_review_v1(bigint[]) from public, anon, authenticated, service_role;
 comment on function security.admit_fee_change_review_v1(bigint[]) is 'CF-247 s1956 (Engine-AdmissionSingleQueue item 8): a proved different fee for a year already held opens one Layer 4 review item; the held fee is preserved until the Layer 4 decision.';
+
+-- 2b. the Layer 4 tuition decision reads the fee's source from its evidence; D74 evidence carries none (the D74 writer uses the university's
+--     coverage source). For an item opened by admit_fee_change_review_v1 the decision uses the source recorded on the item. Guarded text edit:
+--     the anchor must occur exactly once.
+do $l4$
+declare d text; a text := 'select source_id into v_source from pipeline.evidence_artifacts where id=v_item.evidence_id;'; b text := '  returning id into v_fee;';
+begin
+  select pg_get_functiondef('security.layer4_tuition_apply_impl(uuid,uuid,jsonb,text)'::regprocedure) into d;
+  if (length(d) - length(replace(d, a, ''))) / length(a) <> 1 then raise exception 's1956: layer4_tuition_apply_impl source anchor not found once'; end if;
+  d := replace(d, a, 'select coalesce(e.source_id, case when v_item.layer2_state->>''source'' = ''admit_fee_change_review_v1'' then nullif(v_item.layer2_state->>''source_id'', '''')::uuid end) into v_source from pipeline.evidence_artifacts e where e.id=v_item.evidence_id;  -- s1956: a D74 fee change item carries its source');
+  -- an approved change replaces the held fee: the approved row is written first, then the held rows of the same year are superseded
+  if (length(d) - length(replace(d, b, ''))) / length(b) <> 1 then raise exception 's1956: layer4_tuition_apply_impl insert anchor not found once'; end if;
+  d := replace(d, b, b || '
+  if v_item.layer2_state->>''source'' = ''admit_fee_change_review_v1'' and v_fee is not null then  -- s1956 item 8: the approved change replaces the held fee
+    update catalogue.course_fees f set status = ''superseded'', updated_at = now(),
+           notes = left(coalesce(f.notes, '''') || '' | superseded by Layer 4 review item '' || v_item.id, 1000)
+     where f.course_id = v_item.entity_id and f.status = ''active'' and f.audience = v_aud and f.fee_year is not distinct from v_year
+       and f.fee_type = ''provider_current_tuition'' and f.id <> v_fee;
+  end if;');
+  execute d;
+end $l4$;
 
 -- 3. the tick: claimed ids kept for the trace (item 7); parked fee keys offered to the Layer 4 review (item 8)
 create or replace function security.admit_ready_tick_v1()
