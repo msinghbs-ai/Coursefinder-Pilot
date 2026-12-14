@@ -5,6 +5,9 @@
 # db-schema-dump/<run id>, with the md5 of each file, so the baseline can be built from it
 # byte-for-byte. Nothing in the project changes.
 # Uses the same secret and project-ref safety check as "Deploy edge functions".
+# Mode "config" (Engine-AdmissionSingleQueue, Platform Admin 14 Dec 2026 22:55 AEDT): instead of the schema, a read-only minimum
+# configuration baseline (scripts/ci/config-baseline-export.py: reference and configuration tables and one university slice; people,
+# contact, credential and log tables and personal or secret columns excluded) as an Actions artifact kept one day. Nothing is committed.
 name: Database schema dump
 on:
   workflow_dispatch:
@@ -12,6 +15,14 @@ on:
       project_ref:
         description: "Type the target project ref to confirm"
         required: true
+      mode:
+        description: "schema (default) or config"
+        required: false
+        default: schema
+      slice_cricos:
+        description: "config mode: one CRICOS code; its university's rows are exported as the slice"
+        required: false
+        default: ""
 jobs:
   dump:
     runs-on: ubuntu-latest
@@ -27,10 +38,26 @@ jobs:
           if [ -z "${{ vars.SUPABASE_PROJECT_REF }}" ]; then echo "Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
           if [ "${{ inputs.project_ref }}" != "${{ vars.SUPABASE_PROJECT_REF }}" ]; then echo "Typed project ref does not match SUPABASE_PROJECT_REF"; exit 1; fi
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "Secret SUPABASE_ACCESS_TOKEN is not set"; exit 1; fi
+      - name: Configuration baseline (read-only)
+        if: inputs.mode == 'config'
+        env:
+          PROJECT_REF: ${{ inputs.project_ref }}
+          SLICE_CRICOS: ${{ inputs.slice_cricos }}
+        run: |
+          python3 -I scripts/ci/config-baseline-export.py "$RUNNER_TEMP/config-baseline" | tee -a "$GITHUB_STEP_SUMMARY"
+          (cd "$RUNNER_TEMP/config-baseline" && sha256sum *.json > SHA256SUMS && du -sh . | tee -a "$GITHUB_STEP_SUMMARY")
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'config'
+        with:
+          name: config-baseline-${{ github.run_id }}
+          path: ${{ runner.temp }}/config-baseline
+          retention-days: 1
       - uses: supabase/setup-cli@v1
+        if: inputs.mode != 'config'
         with:
           version: 2.120.0  # CF-247 Phase 5 (19 Oct 2026): pinned; "latest" failed on a GitHub API rate limit
       - name: Dump
+        if: inputs.mode != 'config'
         run: |
           supabase --version
           supabase link --project-ref "${{ inputs.project_ref }}"
@@ -42,6 +69,7 @@ jobs:
           echo "## Database schema dump" >> "$GITHUB_STEP_SUMMARY"
           cat "$out/MD5SUMS" >> "$GITHUB_STEP_SUMMARY"
       - name: Commit to a snapshot branch
+        if: inputs.mode != 'config'
         run: |
           branch="db-schema-dump/${{ github.run_id }}"
           git config user.name "github-actions[bot]"
