@@ -1,5 +1,26 @@
 [
 {
+"table": "pipeline.reader_rules",
+"file": "pipeline.reader_rules.all",
+"mode": "whole"
+},
+{
+"table": "pipeline.reader_rules_country",
+"file": "pipeline.reader_rules_country.all",
+"mode": "whole"
+},
+{
+"table": "pipeline.reader_rule_keys",
+"file": "pipeline.reader_rule_keys.all",
+"mode": "whole"
+},
+{
+"table": "pipeline.uni_adapter_mapping_versions",
+"file": "pipeline.uni_adapter_mapping_versions.global",
+"mode": "derived",
+"where": "provider_id is null"
+},
+{
 "table": "pipeline.reader_job_results",
 "file": "pipeline.reader_job_results.page_text",
 "mode": "derived",
