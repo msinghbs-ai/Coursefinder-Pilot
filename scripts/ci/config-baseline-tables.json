@@ -1,5 +1,11 @@
 [
 {
+"table": "pipeline.evidence_artifacts",
+"file": "pipeline.evidence_artifacts.catalogue",
+"mode": "derived",
+"where": "id in (select evidence_id from catalogue.course_fees where course_id in ({courses}) union select evidence_id from catalogue.course_intakes where course_id in ({courses}) union select evidence_id from catalogue.course_english_requirements where course_id in ({courses}) union select evidence_id from catalogue.course_links where course_id in ({courses}))"
+},
+{
 "table": "pipeline.reader_rules",
 "file": "pipeline.reader_rules.all",
 "mode": "whole"
