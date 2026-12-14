@@ -5,6 +5,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { execSync } from 'node:child_process'
 import { SCREENS } from '../../admin/src/lib/screens.js'
 import { PILOT_ROUTES } from '../../admin/src/lib/pilotAdmin.js'
 
@@ -15,8 +16,8 @@ const ACCOUNTS = {
   4: { email: 'UAT_R4_EMAIL', password: 'UAT_R4_PASSWORD', label: /Pipeline Operator/i },
   2: { email: 'UAT_R2_EMAIL', password: 'UAT_R2_PASSWORD', label: null },
 }
-// the 19 destinations with no screen of their own yet (the contract spec s1948 checks this list against the Shell)
-const INTERIM = ['courses', 'providers', 'contacts', 'scholarships', 'entry', 'rankings', 'destination', 'reference',
+// the 16 destinations with no screen of their own yet (Courses, Providers and Scholarships are native on C6 from s1948 step 2) (the contract spec s1948 checks this list against the Shell)
+const INTERIM = ['contacts', 'entry', 'rankings', 'destination', 'reference',
   'sources', 'routes', 'countries', 'evidence', 'human-edits', 'consumers', 'ai', 'owners', 'settings', 'go-live', 'guides']
 const DEPLOY_WAIT_MS = 15 * 60_000  // fixed: Cloudflare Workers Builds deploys the new Admin on its own after the merge
 test.setTimeout(DEPLOY_WAIT_MS + 10 * 60_000)
@@ -29,14 +30,21 @@ const record = (info, name, body) => {
   return info.attach(`${name}-${info.project.name}`, { body: line, contentType: 'text/plain' })
 }
 
+// When the commit under test changed admin/, the live page must name that very commit (Workers Builds deploys it on its own after the merge);
+// otherwise any stamped build is the current one.
+const WANT = (() => { try {
+  const head = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim()
+  const touched = execSync('git diff-tree --no-commit-id --name-only -r HEAD', { encoding: 'utf8' }).split('\n').some((f) => f.startsWith('admin/'))
+  return touched ? head : null
+} catch { return null } })()
 // Waits until the live build carries the interim access view (s1948), then returns the commit the page names.
 async function liveBuild(page) {
   const until = Date.now() + DEPLOY_WAIT_MS
   for (;;) {
     const html = await (await page.request.get(`${ADMIN}/?s1948=${Date.now()}`)).text()
     const commit = html.match(/<meta name="studysearch-build" content="([0-9a-z]+)"/i)?.[1]
-    if (commit) return commit
-    if (Date.now() > until) throw new Error('The new Admin has not deployed a build with the s1948 build stamp within 15 minutes.')
+    if (commit && (!WANT || commit === WANT)) return commit
+    if (Date.now() > until) throw new Error(`The new Admin has not deployed ${WANT ? 'build ' + WANT : 'a build with the s1948 build stamp'} within 15 minutes.`)
     await page.waitForTimeout(30_000)
   }
 }
@@ -128,15 +136,15 @@ test.describe('the new Admin at phone width @deployed @responsive', () => {
     expect(page.viewportSize().width).toBe(412)
     const commit = await liveBuild(page)
     await signInNewAdmin(page, 6)
-    await page.goto(`${ADMIN}/#/courses`)
-    const link = page.locator('[data-interim-link="courses"]')
-    await expect(link).toHaveAttribute('href', `${PILOT}/#courses`, { timeout: 30_000 })
+    await page.goto(`${ADMIN}/#/provider-contacts`)
+    const link = page.locator('[data-interim-link="contacts"]')
+    await expect(link).toHaveAttribute('href', `${PILOT}/#provider-contacts`, { timeout: 30_000 })
     const box = await link.boundingBox()
     expect(box.x + box.width).toBeLessThanOrEqual(412)
     expect(await noOverflow(page), 'no sideways scroll at 412 px').toBe(true)
     await page.getByRole('button', { name: 'Menu' }).click()
     await expect(page.locator('#admin-nav')).toBeVisible()
-    await page.screenshot({ path: path.join(dir, `s1948-${info.project.name}-phone-courses.png`) })
-    await record(info, 'phone', `build commit named by the page: ${commit}\n/#/courses at 412 px: interim link ${PILOT}/#courses, no sideways scroll, menu opens`)
+    await page.screenshot({ path: path.join(dir, `s1948-${info.project.name}-phone-contacts.png`) })
+    await record(info, 'phone', `build commit named by the page: ${commit}\n/#/provider-contacts at 412 px: interim link ${PILOT}/#provider-contacts, no sideways scroll, menu opens`)
   })
 })

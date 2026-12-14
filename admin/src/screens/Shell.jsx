@@ -3,6 +3,7 @@ import { SCREENS, screenFor } from '../lib/screens.js'
 import { canSee } from '../lib/access.js'
 import NavMenu from '../components/NavMenu.jsx'
 import { PrefsProvider, ThemeSwitch } from '../components/Prefs.jsx'
+import Catalogue from './Catalogue.jsx'  // s1948 step 2: native Catalogue on C6
 import InterimAccess from './InterimAccess.jsx'  // s1948: interim access replaces the placeholder
 import Mappings from './Mappings.jsx'
 import Jobs from './Jobs.jsx'
@@ -24,6 +25,7 @@ const BUILT = {
   layer4: Layer4Causes, mappings: Mappings, jobs: Jobs, 'portal-settings': PortalSettings, users: Users,
   'sign-in': SignInEmail, branches: Branches, requests: Requests, maintenance: Freshness, workflow: Workflow,
   configuration: Configuration, rules: Rules,  // v7.2 PR-D D5
+  courses: Catalogue, providers: Catalogue, scholarships: Catalogue,  // s1948 step 2: native Catalogue on C6
 }
 
 export default function Shell({ session, access, loading, error, route, onSignOut }) {
