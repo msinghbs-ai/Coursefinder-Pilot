@@ -1,0 +1,61 @@
+// Guards: UI-AdmissionDiagnosticsCohort (Platform Admin named approval, 14 Dec 2026 12:11, PC-V73-20261214-05; PA-P0-ADMISSION-RECOVERY-01): signed, read-only trace of frozen live cohorts to their first failed check.
+// CF-247 s1950. Signed in as the rank 6 UAT account on the live Admin, it reads Admission diagnostics through the screen's own read
+// (admin_course_delivery_v1 'diagnostics', rank 6 enforced on the server) with the session the screen holds, freezes one window, and
+// prints for each cohort where its keys stopped, with one example trace each. It reads only: nothing is saved, retried or admitted.
+// Codes printed are public course codes; quotes, page text and values are never returned by the read.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { loginAsUatUser } from './support/runtime-evidence.mjs'
+
+test.setTimeout(10 * 60_000)
+
+const COHORTS = [
+  { name: 'intakes with no row offered', args: { field: 'intakes', reason: 'NO_ROW_OFFERED' } },
+  { name: 'queued proofs without a course', args: { unresolved: true } },
+  { name: 'ready rows', args: { state: 'ready' } },
+  { name: 'retained success (control)', args: { reason: 'ADMITTED' } },
+  { name: 'already filled (control)', args: { reason: 'FIELD_ALREADY_FILLED' } },
+  { name: 'calendar hold (control)', args: { reason: 'RULE_B_APPROVED_CALENDAR_REQUIRED' } },
+]
+
+test.describe('Admission diagnostics cohorts on the live Admin @deployed', () => {
+  test('frozen cohorts: first failed check and why for each key, with an example trace', async ({ page }, info) => {
+    await loginAsUatUser(page, 6)
+    // the screen's own read carries the signed session; it is reused here, never printed
+    const seen = page.waitForRequest((r) => r.url().includes('/rest/v1/rpc/admin_course_delivery_v1'), { timeout: 120_000 })
+    await page.goto('/#coverage')
+    const req = await seen
+    const url = req.url(), headers = req.headers()
+    const auth = { apikey: headers.apikey, authorization: headers.authorization, 'content-type': 'application/json' }
+    expect(auth.authorization, 'the screen read carries the signed session').toMatch(/^Bearer /)
+    const diag = async (args) => {
+      const res = await page.request.post(url, { headers: auth, data: { p_section: 'diagnostics', p_args: args } })
+      expect(res.status(), JSON.stringify(args)).toBe(200)
+      return res.json()
+    }
+    const until = new Date().toISOString(), from = new Date(Date.now() - 7 * 86400_000).toISOString()
+    const lines = [`frozen window ${from} to ${until} (signed rank 6, read only)`]
+    for (const c of COHORTS) {
+      const r = await diag({ view: 'cohort', from, until, ...c.args })
+      lines.push(`\n## ${c.name} ${JSON.stringify(c.args)}: ${r.size} keys (limit ${r.limit}), offered more than once ${r.repeated}`)
+      lines.push(`by first failed check: ${JSON.stringify(r.by_first_failed)}`)
+      for (const w of r.by_why || []) {
+        lines.push(`- ${w.first_failed} | ${w.count} keys | repeated ${w.repeated} | ${w.why} | example ${w.example}`)
+      }
+      const top = (r.by_why || [])[0]
+      if (top?.example) {
+        const t = await diag({ view: 'trace', trace: top.example })
+        const stages = (t.timeline || []).map((e) => `${e.stage}${e.same_course === false ? '(other course ' + e.resolved_code + ')' : ''}${e.reason ? ':' + e.reason : ''}${e.writer_reason ? '/' + e.writer_reason : ''}`)
+        lines.push(`  example ${top.example}: queued ${t.scope?.queued_code ?? 'none'} resolved ${JSON.stringify(t.scope?.resolved_codes || [])} now ${t.current?.state}/${t.current?.reason} attempts ${t.current?.attempts}`)
+        lines.push(`  stages: ${stages.join(' > ')}`)
+        lines.push(`  gaps: ${(t.gaps || []).join('; ')}`)
+      }
+    }
+    const body = lines.join('\n')
+    console.log(`[s1950 evidence]\n${body}`)
+    const dir = path.resolve('uat-artifacts'); fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, `s1950-${info.project.name}-cohorts.txt`), body)
+    await info.attach('s1950-cohorts', { body, contentType: 'text/plain' })
+  })
+})

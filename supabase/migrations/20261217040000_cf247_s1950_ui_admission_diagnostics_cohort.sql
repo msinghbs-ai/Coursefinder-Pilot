@@ -13,6 +13,7 @@
 --      receipt and validation, proof, page-proof wait, already held, held by its own reason, course identity, offered at all, a writer
 --      decision for the page, for the row, for this course. It returns the first failed check, why, how often it was offered
 --      (repeats), and counts by first failed check and by why, each with an example trace. No quote, page text or value is returned.
+--   3. Index pipeline.d74_field_batches (job, field, year, provider, newest first) for the recent-batch lookup of the cohort and trace views.
 --   Rank 6, enforced on the server in both functions. Nothing is dropped or deleted.
 -- Replaces: security.admission_diagnostics_v1 (prosrc md5 ebf91717aed12f06e43d4e7830753e68; body kept, cursor and cohort view added).
 -- Retires: nothing.
@@ -33,7 +34,9 @@ values
   'number', to_jsonb(200), 10, 1000, 'keys', 'D74 checks', 'security.admission_cohort_v1', 4043, 'CF-247 s1950 UI-AdmissionDiagnosticsCohort (Platform Admin named approval, 14 Dec 2026 12:11)')
 on conflict do nothing;
 
--- 2. the cohort read
+-- 2. the cohort read; an index for the recent batches of a job (also used by the trace view)
+set local lock_timeout = '5s';  -- fixed: lock wait for the index and the function replace
+create index if not exists d74_field_batches_job_recent_idx on pipeline.d74_field_batches (job_id, field, reporting_year, provider_id, created_at desc);
 create or replace function security.admission_cohort_v1(p_args jsonb)
 returns jsonb language plpgsql stable security definer set search_path = '' as $c$
 declare
@@ -59,6 +62,12 @@ begin
        and (v_field is null or i.field = v_field) and (v_reason is null or i.reason = v_reason) and (v_state is null or i.state = v_state)
        and (v_unresolved is null or (i.course_id is null) = v_unresolved)
      order by i.id limit v_max
+  ), jb as (  -- each job's recent batches, read once per job rather than once per key
+    select x.provider_id, x.job_id, x.field, x.reporting_year, b.id as batch_id
+      from (select distinct s.provider_id, s.job_id, s.field, s.reporting_year from s) x
+      cross join lateral (select b.id from pipeline.d74_field_batches b
+                           where b.reporting_year = x.reporting_year and b.field = x.field and b.provider_id = x.provider_id and b.job_id = x.job_id
+                           order by b.created_at desc limit 20) b  -- fixed: the same recent-batch window as the trace view
   ), k as (
     select s.id, s.field, s.reporting_year, s.state, s.reason, s.settled_by, coalesce(s.offers, 0) as offers, s.ordinal, s.course_id,
            s.course_checked, s.proof_at, s.queued_at, s.updated_at,
@@ -80,10 +89,8 @@ begin
                                   and dd.course_id = s.course_id) as own_same_course,
                count(*) filter (where s.field = 'intakes' and s.ordinal is not null and dd.row_number = s.ordinal and dd.course_id is distinct from s.course_id) as own_other_course,
                max(nullif(coalesce(dd.writer_reason, dd.reason), '')) filter (where dd.course_id = s.course_id) as writer_reason
-          from (select b.id from pipeline.d74_field_batches b
-                 where b.reporting_year = s.reporting_year and b.field = s.field and b.provider_id = s.provider_id and b.job_id = s.job_id
-                 order by b.created_at desc limit 20) b  -- fixed: the same recent-batch window as the trace view
-          join pipeline.d74_row_dispositions dd on dd.batch_id = b.id and dd.evidence_id = s.evidence_id
+          from jb join pipeline.d74_row_dispositions dd on dd.batch_id = jb.batch_id and dd.evidence_id = s.evidence_id
+         where jb.provider_id = s.provider_id and jb.job_id = s.job_id and jb.field = s.field and jb.reporting_year = s.reporting_year
       ) d on true
       left join lateral (
         select w.state, w.reason from pipeline.pilot_write_outcomes w

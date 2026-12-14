@@ -78,7 +78,7 @@ test('screen: one section for the operational rank, filters from the live summar
   const view = read('src/ui-v1/AdmissionDiagnosticsView.jsx')
   expect(view).toContain("supabase.rpc('admin_course_delivery_v1',{p_section:'diagnostics',p_args:args})")
   expect(view).toContain("const opts=key=>[...new Set(classes.map(c=>c[key]).filter(Boolean))].sort()")
-  for (const s of ['Export CSV', 'Export JSON', 'Export trace', 'data-diag-timeline', 'data-diag-gaps', 'data-identity={identity(s)}', 'data-diag-unresolved']) expect(view).toContain(s)
+  for (const s of ['Export cohort CSV', 'Export cohort JSON', 'Export trace', 'data-diag-timeline', 'data-diag-gaps', 'data-identity={identity(s)}', 'data-diag-unresolved']) expect(view).toContain(s)  // s1950: the list exports the whole frozen cohort
   for (const gone of ['NO_ROW_OFFERED', 'FIELD_ALREADY_FILLED', 'UniFinder', 'Layer 4 reviewer']) expect(view).not.toContain(gone)
 })
 

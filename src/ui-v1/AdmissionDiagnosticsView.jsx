@@ -44,19 +44,34 @@ function Trace({id,onClose}){
 export default function AdmissionDiagnostics(){
   const[sum,setSum]=useState(null),[list,setList]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[trace,setTrace]=useState('')
   const[f,setF]=useState({course:'',field:'',class:'',owner:'',reason:'',writer:'any',offset:0})
-  const load=useCallback(async(filters)=>{setBusy(true);setErr('')
-    try{const args={view:'list',...filters};Object.keys(args).forEach(k=>args[k]===''&&delete args[k]);setList(await read(args))}catch(e){setErr(plainError(e))}finally{setBusy(false)}},[])
+  // s1950: a search freezes its window (from, until); Next and Previous move by the last row shown (time, trace), so each row of the
+  // cohort is shown once however many arrive meanwhile. cursors[i] is the cursor that opened page i.
+  const[win,setWin]=useState(null),[cursors,setCursors]=useState([null]),[cohort,setCohort]=useState(null)
+  const listArgs=(filters,w,cur,limit)=>{const args={view:'list',...filters,...(w?{from:w.from,until:w.until}:{}),...(cur?{after_at:cur.at,after_trace:cur.trace}:{}),...(limit?{limit}:{})}
+    delete args.offset;Object.keys(args).forEach(k=>args[k]===''&&delete args[k]);return args}
+  const load=useCallback(async(filters,w=null,cur=null)=>{setBusy(true);setErr('')
+    try{const data=await read(listArgs(filters,w,cur));setList(data);if(!w)setWin({from:data.from,until:data.until})}catch(e){setErr(plainError(e))}finally{setBusy(false)}},[])
+  const exportCohort=async kind=>{setBusy(true);setErr('')
+    try{const all=[];let cur=null
+      for(;;){const data=await read(listArgs(f,win,cur,200));const r=data.rows||[];all.push(...r);if(!r.length||all.length>=data.total)break;cur=r[r.length-1]}
+      const out={from:win?.from,until:win?.until,filters:f,total:all.length,rows:all}
+      kind==='csv'?save('admission-cohort.csv',toCsv(all),'text/csv'):save('admission-cohort.json',JSON.stringify(out,null,2),'application/json')}
+    catch(e){setErr(plainError(e))}finally{setBusy(false)}}
+  const traceCohort=async(after=0)=>{setBusy(true);setErr('')
+    try{const args={view:'cohort',field:f.field,reason:f.reason,from:win?.from,until:win?.until,after_id:after||''};Object.keys(args).forEach(k=>(args[k]===''||args[k]==null)&&delete args[k])
+      setCohort(await read(args))}catch(e){setErr(plainError(e))}finally{setBusy(false)}}
   const loadSummary=useCallback(async()=>{try{setSum(await read({view:'summary'}))}catch(e){setErr(plainError(e))}},[])
   useEffect(()=>{loadSummary();load(f)},[])// eslint-disable-line react-hooks/exhaustive-deps
-  const apply=next=>{const n={...f,...next,offset:next.offset??0};setF(n);load(n)}
+  const apply=next=>{const n={...f,...next,offset:0};setF(n);setCursors([null]);setCohort(null);load(n)}
+  const page_to=i=>{const n={...f,offset:i*page};setF(n);load(n,win,cursors[i])}
   const classes=sum?.classes||[]
   const opts=key=>[...new Set(classes.map(c=>c[key]).filter(Boolean))].sort()
   if(!sum&&!list)return err?<p className="ui-fr-error" role="alert">{err}</p>:<Loading label="Loading admission diagnostics…"/>
-  const rows=list?.rows||[],page=list?.limit||sum?.page_size||50
+  const rows=list?.rows||[],page=list?.limit||sum?.page_size||50,pageNo=Math.round(f.offset/page)
   return <section className="ui-card ui-pe-panel" data-admission-diagnostics>
     <SectionTitle icon={Stethoscope} title="Admission diagnostics"
       subtitle={`Why each course field was or was not admitted, from capture to the website and Zoho. As of ${fmtDateTime(sum?.as_of)} · release ${sum?.release?.migration_head||'unknown'}`}
-      action={<div className="ui-sd-actions"><Button compact onClick={()=>{loadSummary();load(f)}} disabled={busy}><RefreshCw size={14}/>Refresh</Button></div>}/>
+      action={<div className="ui-sd-actions"><Button compact onClick={()=>{loadSummary();apply({})}} disabled={busy}><RefreshCw size={14}/>Refresh</Button></div>}/>
     {err&&<p className="ui-fr-error" role="alert">{err}</p>}
     {sum&&<>
       <p className="ui-pe-sub">Sources and how fresh they are</p>
@@ -80,16 +95,25 @@ export default function AdmissionDiagnostics(){
       <label><small>Reason</small><select className="ui-fv-input" value={f.reason} onChange={e=>apply({reason:e.target.value})} aria-label="Reason"><option value="">All reasons</option>{opts('reason').map(x=><option key={x}>{x}</option>)}</select></label>
       <label><small>Path</small><select className="ui-fv-input" value={f.writer} onChange={e=>apply({writer:e.target.value})} aria-label="Writer path"><option value="any">Both paths</option><option value="fast">Fast path</option><option value="bulk">Bulk</option></select></label>
       <div className="ui-re-foot"><Button compact variant="primary" onClick={()=>apply({})} disabled={busy}><Search size={13}/>Search</Button>
-        <Button compact onClick={()=>save('admission-attempts.csv',toCsv(rows),'text/csv')} disabled={!rows.length}><Download size={13}/>Export CSV</Button>
-        <Button compact onClick={()=>save('admission-attempts.json',JSON.stringify(list,null,2),'application/json')} disabled={!rows.length}><Download size={13}/>Export JSON</Button></div>
+        <Button compact onClick={()=>exportCohort('csv')} disabled={busy||!rows.length}><Download size={13}/>Export cohort CSV</Button>
+        <Button compact onClick={()=>exportCohort('json')} disabled={busy||!rows.length}><Download size={13}/>Export cohort JSON</Button>
+        <Button compact onClick={()=>traceCohort(0)} disabled={busy||!win}><Stethoscope size={13}/>Trace cohort</Button></div>
     </div>
-    {list&&<p className="ui-pe-note" data-diag-total>{fmtNumber(list.total)} attempts from {fmtDateTime(list.from)} to {fmtDateTime(list.until)}; showing {rows.length?f.offset+1:0} to {f.offset+rows.length}.</p>}
+    {list&&<p className="ui-pe-note" data-diag-total>{fmtNumber(list.total)} attempts from {fmtDateTime(list.from)} to {fmtDateTime(list.until)} (fixed until you search again); showing {rows.length?f.offset+1:0} to {f.offset+rows.length}. Export takes the whole cohort, not just this page.</p>}
+    {cohort&&<div data-diag-cohort>
+      <p className="ui-pe-sub">Where each key stopped (first failed check), {fmtNumber(cohort.size)} keys{cohort.filters?.field?` · ${cohort.filters.field}`:''}{cohort.filters?.reason?` · ${cohort.filters.reason}`:''}; {fmtNumber(cohort.repeated)} offered more than once</p>
+      <div className="ui-tablewrap"><table className="ui-table" data-diag-cohort-why><thead><tr><th>First failed check</th><th>Why</th><th className="ui-num">Keys</th><th className="ui-num">Repeated</th><th></th></tr></thead>
+        <tbody>{(cohort.by_why||[]).map((w,i)=><tr key={i} data-first-failed={w.first_failed}><td>{w.first_failed}</td><td>{w.why}</td><td className="ui-num">{fmtNumber(w.count)}</td><td className="ui-num">{fmtNumber(w.repeated)}</td>
+          <td><Button compact onClick={()=>setTrace(w.example)}>Example</Button></td></tr>)}</tbody></table></div>
+      <div className="ui-sd-actions"><Button compact disabled={busy||!cohort.size||cohort.size<cohort.limit} onClick={()=>traceCohort(cohort.next_after_id)}>Next part</Button>
+        <Button compact onClick={()=>save('admission-cohort-trace.json',JSON.stringify(cohort,null,2),'application/json')}><Download size={13}/>Export trace JSON</Button></div>
+    </div>}
     <div className="ui-tablewrap"><table className="ui-table" data-diag-list><thead><tr><th>Trace</th><th>Path</th><th>Field</th><th>Course</th><th>State</th><th>Reason</th><th>Owner</th><th className="ui-num">Attempts</th><th>Updated</th></tr></thead>
       <tbody>{rows.map(r=><tr key={r.trace} data-trace={r.trace}><td><button type="button" className="ui-pe-code" onClick={()=>setTrace(r.trace)}>{r.trace}</button></td><td>{r.writer}</td><td>{r.field}</td>
         <td>{r.unresolved?<StatusChip tone="warning" label="Unresolved"/>:r.queued_code}</td><td>{r.state}</td><td>{r.reason||'—'}</td><td>{r.owner}</td><td className="ui-num">{r.attempts}</td><td>{fmtDateTime(r.at)}</td></tr>)}</tbody></table></div>
     <div className="ui-sd-actions">
-      <Button compact disabled={busy||f.offset===0} onClick={()=>apply({offset:Math.max(0,f.offset-page)})}>Previous</Button>
-      <Button compact disabled={busy||!list||f.offset+rows.length>=list.total} onClick={()=>apply({offset:f.offset+page})}>Next</Button>
+      <Button compact disabled={busy||pageNo===0} onClick={()=>page_to(pageNo-1)}>Previous</Button>
+      <Button compact disabled={busy||!list||!rows.length||f.offset+rows.length>=list.total} onClick={()=>{const last=rows[rows.length-1];setCursors(c=>{const n=c.slice(0,pageNo+1);n[pageNo+1]={at:last.at,trace:last.trace};return n});const n={...f,offset:(pageNo+1)*page};setF(n);load(n,win,{at:last.at,trace:last.trace})}}>Next</Button>
     </div>
   </section>
 }
