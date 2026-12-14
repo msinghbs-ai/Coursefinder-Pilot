@@ -1,23 +1,152 @@
 schema	name	args	md5	file
-api	website_v2_annual	p_opts jsonb, p_reg numeric, p_weeks numeric	aef357b3580f56e1247399d477f60057	api.website_v2_annual.803e5d03.sql
-api	website_v2_course_item	p_course_id uuid, p_cities text[], p_postcodes text[]	a05b163b1bba1835f04c22ab3a3b6cbe	api.website_v2_course_item.037b8601.sql
-api	website_v2_fee_basis	p_basis text	2f04a962ee2f3b7ca1242d93adc79e78	api.website_v2_fee_basis.df021674.sql
-api	website_v2_has_fee	p_opts jsonb, p_reg numeric	0a36af660fde5d71bfc5f6ba1cc78e67	api.website_v2_has_fee.a398eac3.sql
-api	website_v2_label_month	p_label text	4263b5ad2369e87c99674f9159d672f8	api.website_v2_label_month.6f0284c8.sql
-api	website_v2_latest_fee	p_opts jsonb	88426eef9726828adeb84736efd10495	api.website_v2_latest_fee.31ee8cee.sql
-api	website_v2_provider_campuses	p_provider_id uuid	57115d3b8ddbc40729ec04078ee15d41	api.website_v2_provider_campuses.fb155042.sql
-api	website_v2_provider_logo	p_provider_id uuid	37fe1dcdc16e99938f0981fd28ea7d9a	api.website_v2_provider_logo.fb155042.sql
-api	website_v2_ranking_summary	p_provider_id uuid	5e5b2d19e70cb571c39d40858cdb38f1	api.website_v2_ranking_summary.fb155042.sql
-api	website_v2_scholarship_item	p_id uuid	f30e2ba8bb604d2de77a9229774e9fad	api.website_v2_scholarship_item.05eb73e0.sql
-api	website_v2_tuition	p_doc search.course_documents	174d6629d0fb39412973a5edddca7e04	api.website_v2_tuition.58692a86.sql
-api	website_v2_weeks	p_value numeric, p_unit text	d4f37bd3dac041dfe8b4d5ca44afe334	api.website_v2_weeks.21fbd9c1.sql
-public	website_edge_course_search_v3_1	p_query text, p_country_codes text[], p_provider_ids text[], p_subdivision_codes text[], p_study_level_codes text[], p_primary_field_codes text[], p_delivery_modes text[], p_has_scholarship boolean, p_has_intake boolean, p_has_english boolean, p_has_provider_current_tuition boolean, p_has_regulatory_tuition boolean, p_has_link boolean, p_intake_years integer[], p_intake_labels text[], p_english_test_codes text[], p_min_provider_annual_tuition numeric, p_max_provider_annual_tuition numeric, p_min_regulatory_total_tuition numeric, p_max_regulatory_total_tuition numeric, p_publication_statuses text[], p_changed_since timestamp with time zone, p_limit integer, p_offset integer	cdff0833edc5668decfe22e414948a36	public.website_edge_course_search_v3_1.a9f5e765.sql
-public	website_v2_course	p_identifier text	a22d40c8274d118c6d67a8df91a2a81a	public.website_v2_course.7166ddd9.sql
-public	website_v2_course_search	p_filters jsonb, p_page integer, p_page_size integer, p_sort text	9df1297f579b0e142d1cc2db7e023629	public.website_v2_course_search.ad2d5df4.sql
-public	website_v2_provider	p_provider_id text	70ccdc9b871611f20983ccb807c600c0	public.website_v2_provider.f174c864.sql
-public	website_v2_provider_rankings	p_provider_id uuid	4b50d415c1e69cf3bab7c81d6d2b8060	public.website_v2_provider_rankings.fb155042.sql
-public	website_v2_providers	p_filters jsonb, p_page integer, p_page_size integer, p_sort text	780d080dfc113df3e2e38d8db7cdb672	public.website_v2_providers.ad2d5df4.sql
-public	website_v2_rankings	p_filters jsonb, p_page integer, p_page_size integer	2cfa72d4b45491e936dfdbad7bb08cb0	public.website_v2_rankings.073e2f32.sql
-public	website_v2_reference		0204f4336ec28dff7e6bd6af6a5fd701	public.website_v2_reference.d41d8cd9.sql
-public	website_v2_scholarship	p_scholarship_id text	d948c919da1d2f37e36fa36e29600821	public.website_v2_scholarship.3132ed34.sql
-public	website_v2_scholarships	p_filters jsonb, p_page integer, p_page_size integer	48c2240a8b99521cba8c3f86fa5682d4	public.website_v2_scholarships.073e2f32.sql
+security	d74_active_mapping_v1	p_provider uuid, p_module text	9e982cb396e43e362fa1e7bd3f8a522a	security.d74_active_mapping_v1.9f0badce.sql
+security	d74_baseline_v1	p_provider uuid, p_module text, p_year integer	1750313501c2901ee8edf2a289f7cf2b	security.d74_baseline_v1.77e89e16.sql
+security	d74_baseline_v2	p_provider uuid, p_module text, p_year integer, p_version integer	83ef3008d3942fa64a50eb405493971c	security.d74_baseline_v2.6cf1899d.sql
+security	d74_batch_c23_v1	p_batch uuid	d743cfdcbfc363953c1edc48aa3b515f	security.d74_batch_c23_v1.abce9c10.sql
+security	d74_batch_must_stop_v1	p_written integer, p_invalid integer	4ad3f0828780a04494fb3b0a2959e941	security.d74_batch_must_stop_v1.5ef037ea.sql
+security	d74_batch_readback_v1	p_batch uuid	e39ec1dc8766a0821ecb9ec8b62b7825	security.d74_batch_readback_v1.abce9c10.sql
+security	d74_build_key_v1		8a8f571ffef0441459c75510fee532ea	security.d74_build_key_v1.d41d8cd9.sql
+security	d74_c23_record_v1		b7a2d213daa6c4674686aa990df53975	security.d74_c23_record_v1.d41d8cd9.sql
+security	d74_calendar_default_v1	p_provider uuid, p_year integer, p_fact jsonb	41d04d3e49616bce3612fa4c626468bc	security.d74_calendar_default_v1.b9d959d9.sql
+security	d74_calendar_intakes_v1	p_mapping jsonb, p_year integer, p_output jsonb	35e5c168de925e1b253a72dc3963f0d2	security.d74_calendar_intakes_v1.c97393e5.sql
+security	d74_candidate_capture_tg_v1		2baeffd734f7dc6064c3afa44d2c1b54	security.d74_candidate_capture_tg_v1.d41d8cd9.sql
+security	d74_candidate_pages_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	76495913cf02c854e6365bc276e150a5	security.d74_candidate_pages_v1.c11e2efe.sql
+security	d74_candidate_rows_pages_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	8492d6c5fb3ef2fec0f8fe01b9a030b3	security.d74_candidate_rows_pages_v1.c11e2efe.sql
+security	d74_container_pages_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	c58f24a39a1d33b81b53d868cf5e5112	security.d74_container_pages_v1.c11e2efe.sql
+security	d74_course_field_state_v1	p_course uuid, p_field text, p_year integer	e45bc21a80688824d6746e00b66d8ec6	security.d74_course_field_state_v1.721e7005.sql
+security	d74_course_monitor_recheck_v1		795b1b65799957a5d76df83fc8243fbc	security.d74_course_monitor_recheck_v1.d41d8cd9.sql
+security	d74_course_monitor_scopes_v1		f1d5e8df1960d635a3e94fc098bcbb14	security.d74_course_monitor_scopes_v1.d41d8cd9.sql
+security	d74_course_monitor_tick_v1		3ad34a6f5f63606322fc49e4971cc519	security.d74_course_monitor_tick_v1.d41d8cd9.sql
+security	d74_course_pages_v1	p_provider uuid, p_job uuid	2d815cba8c74c9a48b3a7979830688e2	security.d74_course_pages_v1.4aa7a253.sql
+security	d74_deadline_batch_v1	p_provider uuid, p_job uuid, p_year integer, p_limit integer	8473907cdcc65c032157f2702bdea986	security.d74_deadline_batch_v1.6fcbd9f3.sql
+security	d74_deadline_proofs_from_candidates_v1	p_provider uuid, p_job uuid, p_year integer	ffbcb725f751638a228fe6d249773f6e	security.d74_deadline_proofs_from_candidates_v1.3acbdf3a.sql
+security	d74_deadline_proofs_pick_v1	p_provider uuid, p_job uuid, p_year integer	824175a9c2af89e23cc5989a49c1a222	security.d74_deadline_proofs_pick_v1.3acbdf3a.sql
+security	d74_deadline_proofs_v1	p_provider uuid, p_job uuid, p_year integer	ea57537db8fe483d3a68ca81e06dc4b8	security.d74_deadline_proofs_v1.3acbdf3a.sql
+security	d74_description_batch_v1	p_provider uuid, p_year integer, p_limit integer	f225cb80055737bf5c7eeeb288dd7a4c	security.d74_description_batch_v1.edb93c4a.sql
+security	d74_description_proofs_v1	p_provider uuid, p_limit integer	c6f8fb3e72910b6cfa5335057e8860e5	security.d74_description_proofs_v1.8174c7f4.sql
+security	d74_descriptions_tick_v1		f1460e1c6a8db5755dc2d00aad20ec7b	security.d74_descriptions_tick_v1.d41d8cd9.sql
+security	d74_domestic_course_url_v1	p_url text	d73874e07d5ee4a6a9d2dd6458fc21ac	security.d74_domestic_course_url_v1.0397d444.sql
+security	d74_domestic_course_url_v2	p_provider uuid, p_url text	59b85198746acf38aff259c69b07fe90	security.d74_domestic_course_url_v2.793a9b4a.sql
+security	d74_downstream_plan_link_tg_v1		1e49568bde0dbc8478b59ddd7c13b136	security.d74_downstream_plan_link_tg_v1.d41d8cd9.sql
+security	d74_downstream_receipt_tg_v1		7796b4a1cb390cd51258cb3cbd7a5801	security.d74_downstream_receipt_tg_v1.d41d8cd9.sql
+security	d74_downstream_snapshot_tg_v1		c3c46a38ba0710f67e9c34d52d9bc6f2	security.d74_downstream_snapshot_tg_v1.d41d8cd9.sql
+security	d74_duration_batch_v1	p_provider uuid, p_job uuid, p_year integer, p_limit integer	530651871bd3b202830906c8f34dda3b	security.d74_duration_batch_v1.6fcbd9f3.sql
+security	d74_duration_proofs_from_candidates_v1	p_provider uuid, p_job uuid, p_year integer	6e4aa8bdcafa887a465b2bd4d1ea472d	security.d74_duration_proofs_from_candidates_v1.3acbdf3a.sql
+security	d74_duration_proofs_pick_v1	p_provider uuid, p_job uuid, p_year integer	0928acf6a7089b8e2ecf465524babca3	security.d74_duration_proofs_pick_v1.3acbdf3a.sql
+security	d74_duration_proofs_v1	p_provider uuid, p_job uuid, p_year integer	60f5ad4bfed5469272ea80d4daa3c5aa	security.d74_duration_proofs_v1.3acbdf3a.sql
+security	d74_english_batch_v1	p_provider uuid, p_job uuid, p_year integer, p_limit integer	0c0ea778d018b9e3215236dea845739f	security.d74_english_batch_v1.6fcbd9f3.sql
+security	d74_english_on_filled_test_v1	p_mode text, p_course uuid, p_test text, p_overall numeric, p_components jsonb	120b6c99857c5a666d49e5dbbf75eaca	security.d74_english_on_filled_test_v1.964163bc.sql
+security	d74_english_on_filled_v1	p_mode text, p_course uuid, p_overall numeric, p_minimum numeric	3706a14facfb423b76fea75f22f69d19	security.d74_english_on_filled_v1.a3131c68.sql
+security	d74_english_on_filled_v2	p_mode text, p_course uuid, p_overall numeric, p_components jsonb	829ed7b1d7e98788722b88c6fe6ff6fe	security.d74_english_on_filled_v2.8d32081e.sql
+security	d74_english_proofs_from_candidates_v1	p_provider uuid, p_job uuid, p_year integer	bfeae70d89c961872c0cff52abe86796	security.d74_english_proofs_from_candidates_v1.3acbdf3a.sql
+security	d74_english_proofs_pick_v1	p_provider uuid, p_job uuid, p_year integer	a9f91874450b1a1243de605453985993	security.d74_english_proofs_pick_v1.3acbdf3a.sql
+security	d74_english_proofs_v1	p_provider uuid, p_job uuid, p_year integer	5b8276925fc1cebe078d5929d5c155c8	security.d74_english_proofs_v1.3acbdf3a.sql
+security	d74_english_proofs_v2	p_provider uuid, p_job uuid, p_year integer	ecc24b969e5624a35db68ccb46c98c9c	security.d74_english_proofs_v2.3acbdf3a.sql
+security	d74_english_test_batch_v1	p_provider uuid, p_job uuid, p_year integer, p_limit integer	052a75975dcdeaf85bcdbb891cdd45f7	security.d74_english_test_batch_v1.6fcbd9f3.sql
+security	d74_english_test_proofs_ck_v1	p_provider uuid, p_job uuid, p_year integer	0d745aa0ebc55db70aa40758c2d7a0af	security.d74_english_test_proofs_ck_v1.3acbdf3a.sql
+security	d74_english_test_proofs_v1	p_provider uuid, p_job uuid, p_year integer	868a2be50dfd4ceb50ae648569a7c290	security.d74_english_test_proofs_v1.3acbdf3a.sql
+security	d74_enqueue_official_link_recheck_v1	p_link uuid	3c2e72883bc2a6ef4110d4fbfb0eeee8	security.d74_enqueue_official_link_recheck_v1.2ec95f94.sql
+security	d74_extra_candidates_v1	p_year integer, p_limit integer	8ef0335ea3f4103f2011793b2b67fa68	security.d74_extra_candidates_v1.fe48868b.sql
+security	d74_extra_fields_tick_v1		d0f55a7d2f83e707aa2ee0af1c7062ea	security.d74_extra_fields_tick_v1.d41d8cd9.sql
+security	d74_fee_batch_v1	p_provider uuid, p_job uuid, p_year integer, p_limit integer	f2700104284721dca9222236dd1b3f63	security.d74_fee_batch_v1.6fcbd9f3.sql
+security	d74_fee_level_reason_v1	p_course uuid, p_amount numeric	6cab01a3f6b60473744b0cf594cd77b5	security.d74_fee_level_reason_v1.bd635b3b.sql
+security	d74_fee_level_reason_v2	p_course uuid, p_amount numeric, p_period text	eb04adaa46ea644cfcda3fa19d6cac45	security.d74_fee_level_reason_v2.edf88067.sql
+security	d74_fee_period_proved_v1	p_provider uuid, p_period text, p_quote text, p_period_quote text	64a8e3bef9513cb10b25583532c48b9d	security.d74_fee_period_proved_v1.b2bacb1d.sql
+security	d74_fee_proofs_from_candidates_v1	p_provider uuid, p_job uuid, p_year integer	9d344bb895e99d3d29d015857b5d4a77	security.d74_fee_proofs_from_candidates_v1.3acbdf3a.sql
+security	d74_fee_proofs_pick_v1	p_provider uuid, p_job uuid, p_year integer	3f418c79bd86863f6a8a54f10b32f6b9	security.d74_fee_proofs_pick_v1.3acbdf3a.sql
+security	d74_fee_proofs_v1	p_provider uuid, p_job uuid, p_year integer	0c899219c95178f1e45dabb8b82a343a	security.d74_fee_proofs_v1.3acbdf3a.sql
+security	d74_fee_proofs_v2	p_provider uuid, p_job uuid, p_year integer	9821774fc27288d3752f1f5072a3b3a5	security.d74_fee_proofs_v2.3acbdf3a.sql
+security	d74_field_candidates_v1	p_year integer, p_limit integer	df70f574dd705c5ba97750f5e19d50e4	security.d74_field_candidates_v1.fe48868b.sql
+security	d74_fields_tick_v1		5dab930e9e0de11937c4cb9d057189bf	security.d74_fields_tick_v1.d41d8cd9.sql
+security	d74_funnel_v1	p_year integer	547ec9769766c8fbaa6d02197ef65e5a	security.d74_funnel_v1.a85c48c0.sql
+security	d74_hold_cohort_read_v1	p_gap bigint	5bedc29bbaa8bdd7ca45ba92ac432d2e	security.d74_hold_cohort_read_v1.6168c371.sql
+security	d74_host_in_v1	p_url text, p_hosts text[]	594457aadbb26ba9794c0ac4397ab793	security.d74_host_in_v1.913ca804.sql
+security	d74_intake_batch_v1	p_provider uuid, p_job uuid, p_year integer, p_limit integer	ff55de7cd69c4f3dd48ead0b6761b021	security.d74_intake_batch_v1.6fcbd9f3.sql
+security	d74_intake_candidates_v1	p_year integer, p_limit integer	272b4c20a454d567d732d60c989ea48a	security.d74_intake_candidates_v1.fe48868b.sql
+security	d74_intake_on_filled_v1	p_mode text, p_course uuid, p_year integer, p_label text, p_campus uuid, p_start date, p_page_dated boolean	9e0bf702c166315bc9b0141b14275e4b	security.d74_intake_on_filled_v1.30a7539b.sql
+security	d74_intake_proofs_from_candidates_v1	p_provider uuid, p_job uuid, p_year integer	b215624f280e3ce74abe7ce27ca09119	security.d74_intake_proofs_from_candidates_v1.3acbdf3a.sql
+security	d74_intake_proofs_pick_v1	p_provider uuid, p_job uuid, p_year integer	4fffc3e85dcefaed4a2c709835443d54	security.d74_intake_proofs_pick_v1.3acbdf3a.sql
+security	d74_intake_proofs_v1	p_provider uuid, p_job uuid, p_year integer	d0247665e15400d088318abfac864adf	security.d74_intake_proofs_v1.3acbdf3a.sql
+security	d74_intakes_tick_v1		c0dbda8917b656e9b065b2591ed0b97f	security.d74_intakes_tick_v1.d41d8cd9.sql
+security	d74_job_batches_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_limit integer, p_cutoff timestamp with time zone	fd9f5b121b8577e424a2c0da9d3b4fe2	security.d74_job_batches_v1.0a68b602.sql
+security	d74_job_inputs_key_v1	p_provider uuid, p_field text, p_year integer, p_build text	0319874f66ac969ab953940b78fd212b	security.d74_job_inputs_key_v1.0db1f1ba.sql
+security	d74_job_judged_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_result jsonb, p_key text	fadad2edbe3b842f4eb359d678e8cae7	security.d74_job_judged_v1.b3de84c5.sql
+security	d74_job_mapping_fp_v1	p_job uuid, p_provider uuid	1e08660a2407dc64bfdf56df55208155	security.d74_job_mapping_fp_v1.b68913cc.sql
+security	d74_job_mapping_qualified_v1	p_provider uuid, p_job uuid	86a1d28a4ab32703d6d7174c0c75b6af	security.d74_job_mapping_qualified_v1.4aa7a253.sql
+security	d74_job_rules_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	3a2b45de7626abda194c22695d97c072	security.d74_job_rules_v1.c11e2efe.sql
+security	d74_job_settled_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_key text	0be3e98f02d90d3160f7361098916fda	security.d74_job_settled_v1.21d0906e.sql
+security	d74_judgement_key_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_evidence uuid, p_row bigint, p_course uuid, p_quote text	a44518709d9bb3890d95a3e76fdb3a6c	security.d74_judgement_key_v1.7d42adea.sql
+security	d74_judgement_settings_fp_v1	p_field text	aa47da2e9b7c9e489ca7e7c7468c5b2f	security.d74_judgement_settings_fp_v1.0aaff840.sql
+security	d74_link_batch_v1	p_provider uuid, p_year integer, p_limit integer	b64f0a81dc04d80c7f88c9618a8844ab	security.d74_link_batch_v1.edb93c4a.sql
+security	d74_link_feed_address_v1	p_provider uuid, p_url text	1b1ba5295e8d1160d168ccfd057c22b9	security.d74_link_feed_address_v1.793a9b4a.sql
+security	d74_link_page_refusal_v1	p_provider uuid, p_rules jsonb, p_url text, p_title text, p_text text, p_codes integer, p_year integer	2dd20d2896eca0753ac61595e19667e3	security.d74_link_page_refusal_v1.5a74452d.sql
+security	d74_link_proofs_v1	p_provider uuid, p_year integer, p_limit integer	443faab51e20e681d7ac0e60a68a93d7	security.d74_link_proofs_v1.edb93c4a.sql
+security	d74_link_rules_v1	p_provider uuid, p_year integer	09a371ef14e0d7f953ff6c3c72fe5e59	security.d74_link_rules_v1.d8af0778.sql
+security	d74_links_tick_v1		61f0fbef2dbba694ff975d25fab6355b	security.d74_links_tick_v1.d41d8cd9.sql
+security	d74_mapping_year_context_v1	p_provider uuid, p_job uuid, p_year integer, p_url text, p_printed text	52c7bcfcea8f100b242c8fa3e8046e20	security.d74_mapping_year_context_v1.a755aae1.sql
+security	d74_official_link_changed_v1		231c68d27c58ae28c4e3730772738bc6	security.d74_official_link_changed_v1.d41d8cd9.sql
+security	d74_official_link_recheck_identity_v1	p_provider uuid, p_job uuid, p_evidence uuid, p_sha text, p_url text, p_text text	ba1b10c60458574b5e9071ffe4e21dbb	security.d74_official_link_recheck_identity_v1.e9348464.sql
+security	d74_official_link_recheck_ready_v1	p_provider uuid, p_job uuid, p_year integer, p_field text, p_evidence uuid, p_row bigint	cdef63fdc0436833f902e4cd5e2f9aa4	security.d74_official_link_recheck_ready_v1.11751a66.sql
+security	d74_official_link_recheck_settle_v1		a50e4358c94c9d1f1842f41887c89859	security.d74_official_link_recheck_settle_v1.d41d8cd9.sql
+security	d74_official_link_revision_v1	p_link uuid, p_evidence uuid	311eff9beb81369ea57d6ebebb943a8d	security.d74_official_link_revision_v1.24f3d719.sql
+security	d74_open_hold_rate_v1		cd5275c5206364cddb8ad42c48e89917	security.d74_open_hold_rate_v1.d41d8cd9.sql
+security	d74_operational_units_v1		3ef0b3e051af0d2fba547f1b2083e1df	security.d74_operational_units_v1.d41d8cd9.sql
+security	d74_other_test_mention_rx_v1	p_provider uuid	5fc5656b71e7be3e1d9e53fbff777d30	security.d74_other_test_mention_rx_v1.127011ed.sql
+security	d74_page_text_at_v1	p_evidence uuid, p_sha text	80cd28de2b2965b54f59821c92348b26	security.d74_page_text_at_v1.2020e45b.sql
+security	d74_page_value_held_v1	p_provider uuid, p_job uuid, p_kind text, p_year integer, p_evidence uuid, p_sha text	787f18a8ad8339e39d3d26f5ff31124d	security.d74_page_value_held_v1.a1bceb8f.sql
+security	d74_promote_measures_v1		43f1a1b5695a941eaac41bdce88a050f	security.d74_promote_measures_v1.d41d8cd9.sql
+security	d74_promote_tick_v1		19813e24e32319b13dcd0a166b28c551	security.d74_promote_tick_v1.d41d8cd9.sql
+security	d74_proof_account_v1		5625f7f51058c4c6a3a84bcde80939bc	security.d74_proof_account_v1.d41d8cd9.sql
+security	d74_proof_checkpoint_v1	p_provider uuid, p_job uuid, p_kind text, p_year integer	e274937c20caa3d58eec69986646ac6f	security.d74_proof_checkpoint_v1.0ca4ab5d.sql
+security	d74_proof_claim_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	5771718ae541d0125cfd5e7c8942a49c	security.d74_proof_claim_v1.c11e2efe.sql
+security	d74_proof_compare_rows_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	40b597f0e76c8e529b2645d25c27d578	security.d74_proof_compare_rows_v1.c11e2efe.sql
+security	d74_proof_compare_tick_v1		6f4c5871b7cc209ba593379af17bc611	security.d74_proof_compare_tick_v1.d41d8cd9.sql
+security	d74_proof_compare_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	6dd17d6f9d79c35676e178faf132927d	security.d74_proof_compare_v1.c11e2efe.sql
+security	d74_proof_equivalence_clean_v1	p_field text, p_build text, p_rules_sha text	34fd8cea8f9054980981b8b21ac6b0de	security.d74_proof_equivalence_clean_v1.88be77bd.sql
+security	d74_proof_equivalence_report_v1		24b9e4507d379424bb8f3b6b88def1c8	security.d74_proof_equivalence_report_v1.d41d8cd9.sql
+security	d74_proof_equivalence_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_chunk integer	070296753d2aeb6ea03677a7ea9d2c11	security.d74_proof_equivalence_v1.fd5edd21.sql
+security	d74_proof_field_key_v1	p_provider uuid, p_field text, p_year integer	0f2aa25321f7d70087edc819685dab76	security.d74_proof_field_key_v1.5aaf4d73.sql
+security	d74_proof_key_parts_v1	p_provider uuid, p_kind text, p_year integer	1fb24b8718efef60a3b54c59ef192541	security.d74_proof_key_parts_v1.90c68c22.sql
+security	d74_proof_key_v1	p_provider uuid, p_kind text, p_year integer	923695343f0a95324731903c7c3e0ee7	security.d74_proof_key_v1.90c68c22.sql
+security	d74_proof_kind_pages_v1	p_provider uuid, p_job uuid, p_kind text, p_year integer	26d857c9ab85f9c23a85f3fc6460b8ed	security.d74_proof_kind_pages_v1.0ca4ab5d.sql
+security	d74_proof_kinds_v1	p_field text	70908137e26f39e6f93fecf25db7d9cd	security.d74_proof_kinds_v1.0aaff840.sql
+security	d74_proof_pages_v1	p_job uuid	a5799eace0c9c52926cdd595efed8b98	security.d74_proof_pages_v1.21881833.sql
+security	d74_proof_prove_v1		15d7242569f95c739f8c3c4ed717e10b	security.d74_proof_prove_v1.d41d8cd9.sql
+security	d74_proof_ready_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	9950915a968ff931ab2735efb290a825	security.d74_proof_ready_v1.c11e2efe.sql
+security	d74_proof_rows_english_tests_v1	p_provider uuid, p_job uuid, p_year integer	5d696bd842dcf49cdb051a24516ac498	security.d74_proof_rows_english_tests_v1.3acbdf3a.sql
+security	d74_proof_rows_english_v1	p_provider uuid, p_job uuid, p_year integer	b148ce485885c9368926fc7673bde162	security.d74_proof_rows_english_v1.3acbdf3a.sql
+security	d74_proof_rows_fees_v1	p_provider uuid, p_job uuid, p_year integer	3a7bcb85618aa684898ea34e996ce1a1	security.d74_proof_rows_fees_v1.3acbdf3a.sql
+security	d74_proof_rows_intakes_v1	p_provider uuid, p_job uuid, p_year integer	3eeda4560bdf246626c0c85c2a40f93d	security.d74_proof_rows_intakes_v1.3acbdf3a.sql
+security	d74_proof_scoped_rows_v1	p_provider uuid, p_job uuid, p_year integer, p_kind text, p_pages uuid[]	d14930dbfbcc002bb74e37f0519f3524	security.d74_proof_scoped_rows_v1.f509919e.sql
+security	d74_proof_snapshot_v1	p_provider uuid, p_year integer, p_year_context jsonb	78898045c5d486031502c8ece7748f72	security.d74_proof_snapshot_v1.556110ae.sql
+security	d74_proof_source_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	87b779d9dac8acebd36d47c07f012848	security.d74_proof_source_v1.c11e2efe.sql
+security	d74_provider_consumer_measure_v1		2026a33f0e3dd0dd3aa0abb696460276	security.d74_provider_consumer_measure_v1.d41d8cd9.sql
+security	d74_queue_downstream_v1	p_course uuid, p_evidence uuid, p_receipt bigint, p_key text	0adf81853c0f047ef0e01775b292430e	security.d74_queue_downstream_v1.bbd25293.sql
+security	d74_quote_recheck_enqueue_v1	p_evidence uuid	74e6506ece134d91c6ff4366d3d2b3e0	security.d74_quote_recheck_enqueue_v1.270cf86f.sql
+security	d74_quote_recheck_tg_v1		2f56238c363817fd8da1beedf833c2e2	security.d74_quote_recheck_tg_v1.d41d8cd9.sql
+security	d74_ready_rows_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_key text	dc8321e2b6dcb706865d210dad5da26d	security.d74_ready_rows_v1.21d0906e.sql
+security	d74_receipt_payload_active_v1	p_payload jsonb, p_course uuid	90097b1023010cfa642656c23134cf5e	security.d74_receipt_payload_active_v1.a6e8f74d.sql
+security	d74_receipt_withdraw_v1	p_receipt_ids bigint[], p_reason text, p_actor text	25ce7535f16f3ff87f8fdbe70c751e0a	security.d74_receipt_withdraw_v1.747872bf.sql
+security	d74_reporting_year_v1		88d375b781538bdfa2dc2291fbe5cf51	security.d74_reporting_year_v1.d41d8cd9.sql
+security	d74_row_judgement_tg_v1		1cc641710a4231974418978d5f8facaa	security.d74_row_judgement_tg_v1.d41d8cd9.sql
+security	d74_row_retry_due_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_evidence uuid, p_row bigint, p_course uuid, p_quote text	226e06b890e47bd6169683b0b7457288	security.d74_row_retry_due_v1.7d42adea.sql
+security	d74_row_unchanged_v1	p_provider uuid, p_job uuid, p_field text, p_year integer, p_evidence uuid, p_row bigint, p_course uuid, p_quote text	c27be83ec39c4423b59a5dec45e9dfef	security.d74_row_unchanged_v1.7d42adea.sql
+security	d74_rule_b_v1	p_provider uuid, p_year integer, p_kind text, p_period text, p_quote text, p_date date	5021b4d590c46dd2864450e632f78167	security.d74_rule_b_v1.1f9c4fbf.sql
+security	d74_rules_sha_v1	p_provider uuid, p_year integer	6f7d91fc951d932c300eb3707b1f946c	security.d74_rules_sha_v1.d8af0778.sql
+security	d74_same_course_page_v1	p_provider uuid, p_link text, p_source text	d0e32ece71a79e27334e55e14aa1b4b8	security.d74_same_course_page_v1.5e9365ae.sql
+security	d74_same_course_page_v2	p_provider uuid, p_link text, p_source text	7658502fed8ae3c4eca9bbf9d3e754c5	security.d74_same_course_page_v2.5e9365ae.sql
+security	d74_shared_hosts_v1	p_provider uuid	774cd16cc6f280a5bb5928e6e09f535a	security.d74_shared_hosts_v1.127011ed.sql
+security	d74_source_change_record_v1		5b4c5fb986ab5dea02733f413a310a61	security.d74_source_change_record_v1.d41d8cd9.sql
+security	d74_tick_stall_v1	p_tick text, p_candidates integer, p_batched integer, p_readbacks integer, p_started timestamp with time zone, p_detail jsonb	5c60d424b12c47e8156c38dbd5520e63	security.d74_tick_stall_v1.79d47ab9.sql
+security	d74_url_in_mapping_v1	p_provider uuid, p_mappings jsonb, p_url text	4f54d44db163e84e83bd6863435b2040	security.d74_url_in_mapping_v1.12598ed0.sql
+security	d74_validate_pending_v1	p_batch uuid, p_limit integer	7c88e61885159a2380c22726e9699bf8	security.d74_validate_pending_v1.c34b2c35.sql
+security	d74_value_from_copy_v1	p_course uuid, p_field text, p_year integer, p_sha text	918b710d47fd478abeddea766dc3ca19	security.d74_value_from_copy_v1.a8427598.sql
+security	d74_write_block_fp_v1	p_provider uuid, p_field text, p_course uuid	6cbd28b92d5108b194efe7395cc9e7c8	security.d74_write_block_fp_v1.919c2dd3.sql
+security	d74_write_refusal_reasons_v1		c877b2efdfe01f91fc286cb586dfa830	security.d74_write_refusal_reasons_v1.d41d8cd9.sql
+security	d74_write_refusals_fp_v1	p_provider uuid, p_job uuid, p_field text, p_year integer	b74f6a522846021ee2db9b9431a81a55	security.d74_write_refusals_fp_v1.c11e2efe.sql
+security	d74_write_run_record_v1	p_tick text, p_started timestamp with time zone, p_admissions jsonb	5464d0284ce41c0eac21701662a2858e	security.d74_write_run_record_v1.bb585cfd.sql
+security	d74_write_stop_v1	p_provider uuid, p_field text, p_year integer	4f98d38e46e5d16b89b04f47698fedf0	security.d74_write_stop_v1.5aaf4d73.sql
+security	d74_year_source_evidence_v1	p_provider uuid, p_field text, p_year integer, p_evidence uuid, p_quote text	d3588bbcba555fbe4153bfd353bc9f22	security.d74_year_source_evidence_v1.4947a254.sql
+security	d74_year_source_evidence_v2	p_provider uuid, p_job uuid, p_field text, p_year integer, p_evidence uuid, p_quote text	af2d21c299c1cd8402612d24ccbf42e3	security.d74_year_source_evidence_v2.260327e0.sql
+security	d74_year_source_v1	p_provider uuid, p_year integer, p_sources jsonb, p_quote text, p_url text, p_printed text	b54873105bd5c1cf615209885fec2507	security.d74_year_source_v1.7265ba73.sql
+security	d74_year_source_v2	p_provider uuid, p_job uuid, p_year integer, p_sources jsonb, p_quote text, p_url text, p_printed text	2724b549a0b82d56166714c691ef2ecf	security.d74_year_source_v2.0e44b1a2.sql
