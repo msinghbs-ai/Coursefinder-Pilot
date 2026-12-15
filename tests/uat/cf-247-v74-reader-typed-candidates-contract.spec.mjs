@@ -145,6 +145,18 @@ test('a date under another date\'s line, or with its own label under it, never t
     ['<h3>Classes start</h3><p>1 March 2027</p><h3>Applications close</h3><p>21 January 2027</p>', 'application'],
   ]) { const r = typed(page(html), DATED); expect(intake(r, '2027-03-01').disposition).toBe('candidate'); expect(intake(r, '2027-01-21').holds).toEqual([`date_role_${role}`]) }
 })
+test('several dates on one line: the end of a range is never a start, and a plain list shares its label', () => {
+  const holds = (html, rules = RULES) => Object.fromEntries(typed(page(html), DATED, { rules }).map((x) => [x.value.date, x.holds]))
+  for (const join of ['to', '-', '–', 'until', 'to Friday']) expect([join, holds(`<p>Classes start 1 March 2027 ${join} 5 June 2027</p>`)]).toEqual([join, { '2027-03-01': [], '2027-06-05': ['date_role_ambiguous'] }])
+  expect(holds('<p>Start dates: 1 March 2027, 5 July 2027 and 4 October 2027</p>')).toEqual({ '2027-03-01': [], '2027-07-05': [], '2027-10-04': [] })
+  expect(holds('<p>Classes start 1 March 2027, campus tour 5 June 2027</p>')).toEqual({ '2027-03-01': [], '2027-06-05': ['date_role_ambiguous'] })
+})
+test('a column heading that says nothing about the date is configuration, and counts only as the whole heading', () => {
+  const t = (head) => `<table><tr><th>Item</th><th>${head}</th></tr><tr><td>Classes start</td><td>1 March 2027</td></tr><tr><td>Applications close</td><td>21 January 2027</td></tr></table>`, N = { ...RULES, date_role_patterns: [...RULES.date_role_patterns, 'neutral=dates?'] }
+  const get = (head, rules) => { const r = typed(page(t(head)), DATED, { rules }); return [intake(r, '2027-03-01').holds, intake(r, '2027-01-21').holds] }
+  expect(get('Date', N)).toEqual([[], ['date_role_application']])
+  for (const [head, rules] of [['Date', RULES], ['Census date', N], ['Date of census', N]]) expect([head, get(head, rules)]).toEqual([head, [['date_role_unproved'], ['date_role_unproved']]])
+})
 test('a date printed in several places keeps a role only when every place agrees', () => {
   const start = '<p>Classes start 1 March 2027</p>', event = '<h2>Upcoming events</h2><p>1 March 2027</p>'
   expect(typed(page(start + start), DATED)[0].disposition).toBe('candidate')

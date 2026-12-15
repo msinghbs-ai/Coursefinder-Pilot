@@ -37,6 +37,9 @@ const printedYears = (t: string) => [...new Set([...t.matchAll(/(?<![0-9])20[0-9
 const A_DATE = /(?<![0-9])[0-9]{1,2}(?:st|nd|rd|th)?[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? [0-9]{1,2}(?![0-9])|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/gi
 // a printed amount of money: a dollar figure, or a figure with a thousands separator
 const AN_AMOUNT = /\$\s?[0-9](?:[0-9, ]*[0-9])?(?:[.][0-9]+)?|(?<![0-9])[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])(?:[.][0-9]+)?/g
+const NEUTRAL = "neutral"
+// between two dates of one line: the rest of the first (its year), then a range word or dash, or only list separators; a weekday may stand before the second
+const RANGE_GAP = /^\s*,?\s*(?:20[0-9]{2})?\s*(?:-|–|—|to|until)\s*(?:[a-z]+day,?\s*)?$/i, LIST_GAP = /^\s*,?\s*(?:20[0-9]{2})?\s*(?:[,;&|/•·]|and|or)+\s*(?:and|or)?\s*(?:[a-z]+day,?\s*)?$/i
 
 const MONTH_STEMS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 const statesMonth = (quote: string, date: string) => new RegExp(`(?<![a-z])${MONTH_STEMS[Number(date.slice(5, 7)) - 1]}(?:[a-z]{0,6})(?![a-z])`, "i").test(quote)
@@ -51,18 +54,25 @@ export const feeRole = (ctx: RowContext | null | undefined, rules: TypedRules) =
 function printedRole(ctx: RowContext | null | undefined, patterns: unknown, others: RegExp, yearColumn: boolean): { role: string | null; basis: string | null } {
   if (!Array.isArray(patterns) || !patterns.length) return { role: null, basis: "rule_missing" }
   if (!ctx) return { role: null, basis: null }
-  const rs = named(patterns, true), on = hits(rs, ctx.line), roles = (h: { name: string }[]) => [...new Set(h.map((x) => x.name))]
+  // a "neutral" entry names column headings that say nothing about the value ("Date"); it counts only when it is the whole heading
+  const all = named(patterns, true), rs = all.filter((x) => x.name !== NEUTRAL), on = hits(rs, ctx.line), roles = (h: { name: string }[]) => [...new Set(h.map((x) => x.name))]
   const byYear = yearColumn && ctx.column != null && !hits(rs, ctx.column).length && printedYears(ctx.column).length === 1
-  if (ctx.column != null && !byYear) {
+  const plain = ctx.column != null && !hits(rs, ctx.column).length && hits(all.filter((x) => x.name === NEUTRAL), ctx.column.trim()).some((h) => h.from === 0 && h.to === ctx.column!.trim().length)
+  if (ctx.column != null && !byYear && !plain) {
     const col = roles(hits(rs, ctx.column)), own = roles(on)
     if (!col.length) return { role: null, basis: "column" }
     return col.length === 1 && own.every((x) => x === col[0]) ? { role: col[0], basis: "column" } : { role: "ambiguous", basis: "column" }
   }
   const end = ctx.at + ctx.length, dates = [...ctx.line.matchAll(others)].map((m) => ({ from: m.index!, to: m.index! + m[0].length })).filter((d) => d.to <= ctx.at || d.from >= end)
-  if (roles(on).length === 1) return { role: on[0].name, basis: "line" }
+  if (roles(on).length === 1 && (yearColumn || !dates.length)) return { role: on[0].name, basis: "line" }
   if (on.length) {
+    // several dates on the line. The second of a range is an end, whatever the line starts with
+    const prev = dates.filter((d) => d.to <= ctx.at).at(-1), gap = prev ? ctx.line.slice(prev.to, ctx.at) : ""
+    if (prev && RANGE_GAP.test(gap)) return { role: "ambiguous", basis: "range" }
     const lo = Math.max(0, ...dates.filter((d) => d.to <= ctx.at).map((d) => d.to)), hi = Math.min(ctx.line.length, ...dates.filter((d) => d.from >= end).map((d) => d.from))
     const own = roles(on.filter((h) => h.from >= lo && h.to <= hi))
+    // "Start dates: 1 March 2027, 5 July 2027": a date with no word of its own shares the role of the one before it when only separators stand between
+    if (!own.length && prev && roles(on).length === 1 && LIST_GAP.test(gap)) return printedRole({ ...ctx, at: prev.from, length: prev.to - prev.from }, patterns, others, yearColumn)
     return own.length === 1 ? { role: own[0], basis: "line" } : { role: "ambiguous", basis: "line" }
   }
   for (const line of ctx.before.split("\n").reverse()) {
