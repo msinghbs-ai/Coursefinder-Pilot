@@ -43,10 +43,9 @@ test('A3: stale-mapping keys re-prepared from stored pages under the active mapp
 })
 
 test('A3 split active versions (S3-Release-QA #2504): the target is the key\'s own module active version, sent as an explicit mapping; a page already sent under that configuration is held, never replayed', () => {
-  expect(M).toContain("join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;")
+  expect(M).toContain("from cand c join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;")
   expect(M).toContain("jsonb_build_object('by_provider', jsonb_build_object(g.provider_id::text, v_map))")
   expect(M).toContain("set state = 'held', reason = 'MAPPING_STALE_SUPERSEDED'")
-  expect(M).toContain("and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.evidence_id::text)))")
 })
 
 test('D: stranded judged NO_ROW_OFFERED keys return to the fast path when their module gate passes; no active mapping is held; stale keys left to A3; bounded; existing dispatcher', () => {
@@ -56,4 +55,17 @@ test('D: stranded judged NO_ROW_OFFERED keys return to the fast path when their 
   expect(M).toContain("set state = 'held', reason = 'NO_ACTIVE_MAPPING'")
   expect(M).toContain("where i.state = 'judged' and i.reason = 'NO_ROW_OFFERED' and (jm.ok or not jm.has_state)")
   expect(M).toContain("values ('admit-judged-requeue', 'select security.admit_judged_requeue_v1()', md5('select security.admit_judged_requeue_v1()'),")
+})
+
+test('A3 coverage (S3-Release-QA 17:22): no time window; exact page and hash; fee year; in-flight or done with an ok result; outcome read from manifests after the submit; bounded attempts', () => {
+  expect(M).toContain('create or replace function security.admit_reprepare_covered_v1(p_provider uuid, p_module text, p_target integer, p_year integer, p_evidence uuid)')
+  expect(M).toContain("where m.route = 'fields_v1' and m.fee_year = p_year")
+  expect(M).toContain("jsonb_build_object('evidence_id', p_evidence::text, 'sha256', e.content_hash)")
+  expect(M).toContain("(j.state = 'done' and exists (select 1 from pipeline.reader_job_item_results r")
+  expect(M).not.toContain('m.created_at >= c.since')
+  expect(M).toContain("'reprepare_refusal', coalesce(v_err, 'NOT_DISPATCHED: '")
+  expect(M).toContain("set state = 'held', reason = 'REPREPARE_EXHAUSTED'")
+  expect(M).toContain("security.pipeline_num_v1('admit.reprepare_max_attempts', 3)")
+  const fx = fs.readFileSync('tests/fixtures/s1959/qa-split-active-version-case.sql', 'utf8')
+  for (const c of ['chronology', 'FAILED', 'only for 2026', 'already_queued', 'REPREPARE_EXHAUSTED']) expect(fx).toContain(c)
 })
