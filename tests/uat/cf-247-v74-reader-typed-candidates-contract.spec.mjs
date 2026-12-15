@@ -148,3 +148,8 @@ test('the older reading keeps its shape, and the module holds no catalogue value
   expect(src).not.toMatch(/https?:\/\/|curtin|sturt|jilin|\bAUD\b|\bCRICOS\b.*\d{6}/i)
   expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toContain('coverage-sweep/typed-candidates.ts ./reader/')
 })
+test('the gateway passes typed settings for the item\'s own university only, and names the university, the evidence and the build itself', () => {
+  const w = fs.readFileSync('cloudflare/reader-burst/src/index.ts', 'utf8')
+  expect(w).toContain('m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed:')
+  expect(w).toMatch(/context: \{ \.\.\.\(m\.settings\.typed\[it\.provider_id\]\.context \|\| \{\}\), provider_id: it\.provider_id, evidence_id: it\.evidence_id, reader_build:/)
+})
