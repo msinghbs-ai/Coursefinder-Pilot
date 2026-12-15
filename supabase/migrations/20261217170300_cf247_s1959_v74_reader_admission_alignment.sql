@@ -93,3 +93,75 @@ begin
     raise exception 's1959: the gate still tests mapping state';
   end if;
 end $rb$;
+
+-- ================= A2 (s1961) =================
+-- CF-247 s1961: Engine-V74-ReaderAdmissionAlignment A2 (Platform Admin by name, 15 Dec 2026): the D74 write gate checks the module a writer writes.
+-- s1959 (A1) made the gate accept a job only when, for EVERY mapping module of its provider, the job's manifest version is the module's active
+-- version or carries the same module block (digest). A fee write was therefore refused when only the provider's English or intake block had moved.
+-- A2: security.d74_job_mapping_qualified_v1(provider, job, module) checks the named module only (active version or the same block). When the
+-- provider has no state for that module, or the module is null, it keeps the A1 all-module rule. Single-module writers pass their module:
+--   d74_fee_batch_v1 -> fees; d74_intake_batch_v1, d74_intake_candidates_v1, admit_intake_candidates_v1 -> intakes; d74_english_batch_v1 -> english.
+-- Writers that span modules (deadline, duration, the extra and field candidates, field_check_reader_record_v1) keep the all-module A1 rule.
+-- Drafts and qualified-only versions are still never accepted. No catalogue value, setting or consumer object changes.
+-- A2 replaces: the all-module gate call in the five single-module writers
+-- A2 retires: nothing
+
+do $guard$
+declare v text; r record;
+begin
+  if to_regprocedure('security.d74_job_mapping_active_v1(uuid,uuid,text)') is null then raise exception 's1961: needs s1959 (security.d74_job_mapping_active_v1)'; end if;
+  for r in select * from (values
+      ('security.d74_fee_batch_v1(uuid,uuid,integer,integer)', '3b1406091b1f70d55f89c531fb4cd6f9'),
+      ('security.d74_intake_batch_v1(uuid,uuid,integer,integer)', 'f3f21fa4262f1667d0298e3d55dc63e4'),
+      ('security.d74_english_batch_v1(uuid,uuid,integer,integer)', '82e00cb5d7341a876355032de3e59e83'),
+      ('security.d74_intake_candidates_v1(integer,integer)', 'b8c78ad8b4f2893dd9c20cf790bc1a89'),
+      ('security.admit_intake_candidates_v1(integer,integer)', '72b5d0ddfe17297d45cfa86f446262bb')) x(sig, want) loop
+    select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = r.sig::regprocedure;
+    if v is distinct from r.want then raise exception 's1961: % is not the reviewed body (%)', r.sig, v; end if;
+  end loop;
+end $guard$;
+
+create or replace function security.d74_job_mapping_qualified_v1(p_provider uuid, p_job uuid, p_module text)
+ returns boolean language sql stable security definer set search_path to ''
+as $function$
+  select case
+    when p_module is not null and exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p_provider and s.module = p_module)
+      then security.d74_job_mapping_active_v1(p_provider, p_job, p_module)
+    else security.d74_job_mapping_qualified_v1(p_provider, p_job)
+  end
+$function$;
+comment on function security.d74_job_mapping_qualified_v1(uuid, uuid, text) is
+  'CF-247 s1961 (A2): the D74 write gate for one mapping module: the job''s manifest version is the module''s active version or carries the same module block; with no state for the module (or a null module) the all-module rule of s1959 applies.';
+revoke all on function security.d74_job_mapping_qualified_v1(uuid, uuid, text) from public, anon, authenticated;
+
+do $edit$
+declare r record; v_src text; v_n int;
+begin
+  for r in select * from (values
+      ('security.d74_fee_batch_v1(uuid,uuid,integer,integer)', 'security.d74_job_mapping_qualified_v1(p_provider,p_job)', 'security.d74_job_mapping_qualified_v1(p_provider,p_job,''fees'')'),
+      ('security.d74_intake_batch_v1(uuid,uuid,integer,integer)', 'security.d74_job_mapping_qualified_v1(p_provider,p_job)', 'security.d74_job_mapping_qualified_v1(p_provider,p_job,''intakes'')'),
+      ('security.d74_english_batch_v1(uuid,uuid,integer,integer)', 'security.d74_job_mapping_qualified_v1(p_provider,p_job)', 'security.d74_job_mapping_qualified_v1(p_provider,p_job,''english'')'),
+      ('security.d74_intake_candidates_v1(integer,integer)', 'security.d74_job_mapping_qualified_v1(uni.pid, cand.jid)', 'security.d74_job_mapping_qualified_v1(uni.pid, cand.jid, ''intakes'')'),
+      ('security.admit_intake_candidates_v1(integer,integer)', 'security.d74_job_mapping_qualified_v1(uni.pid, cand.jid)', 'security.d74_job_mapping_qualified_v1(uni.pid, cand.jid, ''intakes'')')) x(sig, old_call, new_call) loop
+    v_src := pg_get_functiondef(r.sig::regprocedure);
+    v_n := (length(v_src) - length(replace(v_src, r.old_call, ''))) / length(r.old_call);
+    if v_n <> 1 then raise exception 's1961: % has the gate call % times, expected once', r.sig, v_n; end if;
+    execute replace(v_src, r.old_call, r.new_call);
+  end loop;
+end $edit$;
+
+do $rb$
+declare r record;
+begin
+  for r in select * from (values
+      ('security.d74_fee_batch_v1(uuid,uuid,integer,integer)', '''fees'')'),
+      ('security.d74_intake_batch_v1(uuid,uuid,integer,integer)', '''intakes'')'),
+      ('security.d74_english_batch_v1(uuid,uuid,integer,integer)', '''english'')'),
+      ('security.d74_intake_candidates_v1(integer,integer)', '''intakes'')'),
+      ('security.admit_intake_candidates_v1(integer,integer)', '''intakes'')')) x(sig, tail) loop
+    if position('d74_job_mapping_qualified_v1(' in (select prosrc from pg_proc where oid = r.sig::regprocedure)) = 0
+       or position(r.tail in (select prosrc from pg_proc where oid = r.sig::regprocedure)) = 0 then
+      raise exception 's1961 read-back: % does not pass its module', r.sig;
+    end if;
+  end loop;
+end $rb$;
