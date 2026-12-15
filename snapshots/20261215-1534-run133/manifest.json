@@ -1,0 +1,42 @@
+{
+  "captured_at": "2026-12-15T15:34:05.690Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 7311,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-next.png",
+      "route": "coverage",
+      "action": "Next",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 3033,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-ar-412.png",
+      "route": "coverage",
+      "action": "ar:412",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 3034,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
