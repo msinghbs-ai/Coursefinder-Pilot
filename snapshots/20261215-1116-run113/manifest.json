@@ -1,0 +1,66 @@
+{
+  "captured_at": "2026-12-15T11:16:09.827Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 7459,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-370-checks.png",
+      "route": "coverage",
+      "action": "370 checks",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1507,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1507,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-reference-data.png",
+      "route": "reference-data",
+      "action": null,
+      "clicked": true,
+      "heading": "Reference data",
+      "settle_ms": 2521,
+      "height": 5582,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#reference-data",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "05-coverage-curtin-university.png",
+      "route": "coverage",
+      "action": "Curtin University",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1761,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
