@@ -28,3 +28,16 @@ test('A2: the five single-module writers pass their module; the all-module rule 
     expect(M).toContain(call)
   expect(M).toContain("raise exception 's1961: % has the gate call % times, expected once'")
 })
+
+test('A3: stale-mapping keys re-prepared from stored pages under the active mapping; paused and write-stopped providers untouched; bounded and isolated; existing dispatcher', () => {
+  expect(M).toContain('create or replace function security.admit_reprepare_stale_mapping_v1()')
+  expect(M).toContain("security.pipeline_num_v1('admit.reprepare_per_run', 100)")
+  expect(M).toContain("security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)")
+  expect(M).toContain('and security.engine_pick_ok_v1(i.provider_id)')
+  expect(M).toContain('and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null')
+  expect(M).toContain("public.svc_ondemand_submit_v1(g.provider_id, 'fields_v1', g.ev, null, null, g.reporting_year,")
+  expect(M).toContain("set state = 'held', reason = 'MAPPING_STALE_REPREPARED'")
+  expect(M).toContain("'reprepare_refused_at', now()")
+  expect(M).toContain("values ('admit-reprepare-stale', 'select security.admit_reprepare_stale_mapping_v1()', md5('select security.admit_reprepare_stale_mapping_v1()'),")
+  expect(M).not.toMatch(/cron\.schedule/)
+})

@@ -165,3 +165,83 @@ begin
     end if;
   end loop;
 end $rb$;
+
+-- ================= A3: re-prepare keys read under a non-active mapping, from stored pages =================
+-- Keys in pipeline.admit_ready_items (ready or judged) whose job fails the module gate (A1/A2) can never be written. A3 sends their stored
+-- evidence back to the reader under the explicitly active mapping (svc_ondemand_submit_v1 now defaults to it, A1) and holds the stale keys with
+-- reason MAPPING_STALE_REPREPARED and the request in settle_detail. Stored copies only: no capture, no paid call. Providers paused in
+-- pipeline.engine_provider_controls, or under a D74 write stop for the field and year, are left untouched. Bounded per run by the setting
+-- admit.reprepare_per_run (keys). One provider and year per submission, each isolated: a refusal holds nothing and is reported.
+-- Run by the existing rollup dispatcher (group A, every 10 minutes); no new cron job.
+
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
+ ('pipeline', 'admit.reprepare_per_run', 'Admission: stale-mapping keys re-prepared per run', 'Keys read under a mapping version that is not the module''s active configuration are sent back to the reader from their stored pages, at most this many per run (0 stops re-preparation).',
+  'number', to_jsonb(100), 0, 2000, 'keys', 4060, 'D74 checks', 'security.admit_reprepare_stale_mapping_v1 (s1959 A3)', 'CF-247 s1959 Engine-V74-ReaderAdmissionAlignment A3 (Platform Admin by name, 15 Dec 2026 12:06)'),
+ ('pipeline', 'admit.reprepare_retry_minutes', 'Admission: wait before re-offering a refused re-preparation', 'When the reader refuses a re-preparation request, its keys are not offered again for this many minutes, so other providers are not starved.',
+  'number', to_jsonb(60), 5, 1440, 'minutes', 4061, 'D74 checks', 'security.admit_reprepare_stale_mapping_v1 (s1959 A3)', 'CF-247 s1959 Engine-V74-ReaderAdmissionAlignment A3 (Platform Admin by name, 15 Dec 2026 12:06)');
+
+create or replace function security.admit_reprepare_stale_mapping_v1()
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare v_limit int := greatest(0, security.pipeline_num_v1('admit.reprepare_per_run', 100)::int);
+        v_retry interval := make_interval(mins => security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)::int);
+        g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_refused int := 0;
+begin
+  if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
+  for g in
+    with jm as materialized (   -- one gate decision per provider, job and module
+      select d.provider_id, d.job_id, d.module,
+             security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok
+        from (select distinct i.provider_id, i.job_id,
+                     case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
+                from pipeline.admit_ready_items i
+               where i.state in ('ready', 'judged') and i.evidence_id is not null and i.job_id is not null) d
+    ), cand as (
+      select i.id, i.provider_id, i.reporting_year, i.evidence_id
+        from pipeline.admit_ready_items i
+        join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
+               and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
+       where i.state in ('ready', 'judged') and i.evidence_id is not null and not jm.ok
+         and security.engine_pick_ok_v1(i.provider_id)
+         and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
+         and coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity') < now() - v_retry
+       order by i.queued_at, i.id
+       limit v_limit
+    )
+    select c.provider_id, c.reporting_year, array_agg(c.id order by c.id) ids, array_agg(distinct c.evidence_id) ev
+      from cand c group by c.provider_id, c.reporting_year
+  loop
+    begin
+      v_res := public.svc_ondemand_submit_v1(g.provider_id, 'fields_v1', g.ev, null, null, g.reporting_year,
+                 'Engine-V74 A3 (s1959): stored pages re-read under the active mapping; keys read under a non-active version are held', null, null);
+      update pipeline.admit_ready_items i
+         set state = 'held', reason = 'MAPPING_STALE_REPREPARED', updated_at = now(),
+             settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepared_at', now(), 'reprepare_request', v_res)
+       where i.id = any (g.ids) and i.state in ('ready', 'judged');
+      v_held := v_held + cardinality(g.ids);
+      v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'keys', cardinality(g.ids), 'pages', cardinality(g.ev));
+    exception when others then
+      v_refused := v_refused + cardinality(g.ids);
+      update pipeline.admit_ready_items i
+         set settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepare_refused_at', now(), 'reprepare_refusal', left(sqlerrm, 200))
+       where i.id = any (g.ids);
+      v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'keys', cardinality(g.ids), 'refused', left(sqlerrm, 200));
+    end;
+  end loop;
+  return jsonb_build_object('state', 'done', 'held', v_held, 'refused', v_refused, 'groups', v_out);
+end $function$;
+comment on function security.admit_reprepare_stale_mapping_v1() is
+  'CF-247 s1959 A3: keys read under a mapping version that is not the module''s active configuration are held (MAPPING_STALE_REPREPARED) and their stored pages re-read under the active mapping; bounded by admit.reprepare_per_run.';
+revoke all on function security.admit_reprepare_stale_mapping_v1() from public, anon, authenticated;
+
+insert into pipeline.rollup_targets (target_code, call_sql, call_md5, schedule, rollup_group, priority, enabled, mode, expected_ms, max_age, note)
+values ('admit-reprepare-stale', 'select security.admit_reprepare_stale_mapping_v1()', md5('select security.admit_reprepare_stale_mapping_v1()'),
+        '*/10 * * * *', 'A', 5, true, 'live', 20000, interval '1 hour',
+        'CF-247 s1959 A3: stale-mapping keys re-prepared from stored pages under the active mapping (admit.reprepare_per_run).');
+
+do $rb3$
+begin
+  if not exists (select 1 from pipeline.rollup_targets where target_code = 'admit-reprepare-stale' and call_md5 = md5(call_sql) and enabled) then
+    raise exception 's1959 A3 read-back: dispatcher target missing';
+  end if;
+end $rb3$;
