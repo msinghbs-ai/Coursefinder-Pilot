@@ -1,0 +1,69 @@
+// Guards: CF-247 s1964 Engine-EnglishBandPhrases (Platform Admin 15 Dec 2026, Programme Control #2733 "Approve both for implementation and PR only"; S2-English band-phrases #2723): an IELTS minimum stated for some bands is never applied to every band; a band named with no score read for it holds the block; mixed bands are never one lowest band; the every-band forms can be named by configuration (english.every_band_patterns); the TS reader and its SQL twin answer alike.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { readIelts } from '../../supabase/functions/coverage-sweep/ondemand.ts'
+import { ieltsNamedBlock, englishChecks } from '../../supabase/functions/coverage-sweep/d74-proof.ts'
+
+const MIG = fs.readFileSync('supabase/migrations/20261217171000_cf247_s1964_english_band_phrases.sql', 'utf8')
+const CASES = JSON.parse(fs.readFileSync('tests/fixtures/s1964/band-cases.json', 'utf8'))
+const cfg = JSON.parse(fs.readFileSync('tests/fixtures/s1964/config-values.json', 'utf8'))
+const alt = (x) => '(' + x.join('|') + ')'
+
+function snapshot(mode) {
+  const base = { groups: [cfg.A_settings_only['english.ielts_band_group_patterns'][0]], conn: alt(['\\s*,\\s*(?:and\\s+)?', '\\s+and\\s+']) }
+  if (mode !== 'today') { base.groups = cfg.A_settings_only['english.ielts_band_group_patterns']; base.conn = alt(cfg.A_settings_only['english.band_list_connectors']) }
+  if (mode === 'all') base.every = cfg.B_after_engine_change['english.every_band_patterns']
+  const block = { ...base, skip_rx: alt(['Life Skills', 'UKVI General', 'General Training', 'One Skill', 'test', 'centre', 'preparation', 'course']), end_rx: '\\m(TOEFL|PTE|Pearson|Cambridge|Duolingo|OET|C1 Advanced|CAE)\\M' }
+  const snap = { ielts_block: block, english: { year_sources: ['not_required'], sources: ['course_page'], band_detail: 'per_band', quote_len: [8, 400], overall_range: [4, 9], tests_rx: '\\m(IELTS)\\M',
+    overall_rx: '(overall[[:space:]]+(score[[:space:]]+)?(of[[:space:]]+)?{n}(?![.0-9])|(^|[^.0-9]){n}[[:space:]]+overall\\M)', minimum_rx: '(no[[:space:]]+band([[:space:]]+score)?[[:space:]]+below[[:space:]]+{n}(?![.0-9])|minimum[[:space:]]+(score[[:space:]]+)?(of[[:space:]]+)?{n}[[:space:]]+in[[:space:]]+each)' } }
+  return snap
+}
+function run(mode) {
+  const snap = snapshot(mode), s = (v) => `${v.listening}/${v.reading}/${v.writing}/${v.speaking}`
+  const out = { wanted: 0, held: 0, wrong: [] }
+  for (const c of CASES.filter((x) => x.test === 'IELTS')) {
+    const e = englishChecks({ ielts: readIelts(c.text), international_view: true }, c.text, 'https://example.test/c', 2027, snap)
+    const k = e?.checks, ok = e && !e.why && k.overall_proved && k.minimum_proved && k.band_range && !k.block_incomplete && !k.excluded
+    const got = ok ? s(e.components) : 'hold'
+    if (got === c.want) out.wanted++; else if (got === 'hold') out.held++; else out.wrong.push(`${c.id}: ${got} (want ${c.want})`)
+  }
+  return out
+}
+
+test('no wrong value: the 27 IELTS sentences of S2-English, with settings as today, with settings A, and with A and B (every_band_patterns)', () => {
+  const today = run('today'), a = run('A'), all = run('all')
+  expect(today.wrong).toEqual([])
+  expect(a.wrong).toEqual([])
+  expect(all.wrong).toEqual([])
+  expect(today.wanted).toBe(19)
+  expect(a.wanted).toBe(24)
+  expect(all.wanted).toBe(27)
+})
+
+test('a minimum for some bands is never every band; a band named with no score holds; mixed bands are never one lowest band', () => {
+  const snap = snapshot('all')
+  const writingOnly = ieltsNamedBlock('IELTS Academic overall 6.5 with no band below 6.0 in writing', snap)
+  expect(writingOnly?.complete).not.toBe(true)
+  const every = ieltsNamedBlock('IELTS Academic overall 6.5 with no band below 6.0', snap)
+  expect(every?.complete).toBe(true)
+  expect([every.listening, every.reading, every.writing, every.speaking]).toEqual([6, 6, 6, 6])
+  const r = readIelts('IELTS Academic overall 6.5 with no band below 6.0 in writing')
+  expect(r?.lowest_band ?? null).toBeNull()
+  const mixed = englishChecks({ ielts: { overall: 6.5, lowest_band: 6, bands: { listening: 6, reading: 6, writing: 7, speaking: 6 }, quote: 'IELTS overall 6.5' }, international_view: true }, null, 'https://example.test/c', 2027, snap)
+  expect(mixed?.source).not.toBe('reader')
+})
+
+test('the migration: guarded on the reviewed bodies, the new rule key holds no value, the proof twin and the build declaration are there, no catalogue value', () => {
+  for (const md5 of ['2cf6d5d10769f25ffe5d4a88cf6bc887', '4fd078b360f5ac06769c43aca4d63df3', '78898045c5d486031502c8ece7748f72', 'ecc24b969e5624a35db68ccb46c98c9c']) expect(MIG).toContain(`<> '${md5}' then raise exception`)
+  expect(MIG).toContain("values ('english', 'every_band_patterns',")
+  expect(MIG).not.toMatch(/insert into pipeline\.reader_rules\b/)
+  expect(MIG).toContain("'every', case when jsonb_typeof(security.reader_rule_v1(null, 'english', 'every_band_patterns', null)) = 'array'")
+  expect((MIG.match(/'every', case when jsonb_typeof/g) || []).length).toBe(2)  // block rules and the proof snapshot
+  expect(MIG).toContain("s1964: mixed bands are never one lowest band")
+  expect(MIG).toContain("perform security.d74_build_declare_v1('s1964 Engine-EnglishBandPhrases release: declares its own security.d74_* bodies; key kept', false);")
+  expect(MIG).toContain("raise exception 's1964: build drift holds bodies this release did not change: %'")
+  expect(MIG).toMatch(/^-- Replaces: .+/m)
+  expect(MIG).toMatch(/^-- Retires: .+/m)
+  expect(MIG).not.toMatch(/\bdrop\s+(table|function|view|column|index|schema)\b|\bdelete\s+from\b|cron\.schedule/i)
+  expect(MIG).not.toMatch(/https?:\/\/|\b\d{6}[A-Z]\b/)
+})

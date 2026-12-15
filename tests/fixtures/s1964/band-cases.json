@@ -1,0 +1,261 @@
+[
+ {
+  "id": "P1",
+  "test": "IELTS",
+  "text": "IELTS Academic: overall 6.5; no sub-band below 6.0",
+  "want": "hold",
+  "why": "phrase after a semicolon: the block ends at the semicolon today; kept as a hold, not changed here"
+ },
+ {
+  "id": "P2",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 6.5 with no sub-band below 6.0",
+  "want": "6/6/6/6",
+  "why": "phrase"
+ },
+ {
+  "id": "P3",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 with sub-scores of no less than 6.0",
+  "want": "6/6/6/6",
+  "why": "phrase"
+ },
+ {
+  "id": "P4",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 and a minimum sub-band score of 6.0",
+  "want": "6/6/6/6",
+  "why": "phrase"
+ },
+ {
+  "id": "P5",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 and 6.0 in each skill",
+  "want": "6/6/6/6",
+  "why": "control"
+ },
+ {
+  "id": "P6",
+  "test": "IELTS",
+  "text": "IELTS: 6.5 overall, minimum of 6 in each component",
+  "want": "6/6/6/6",
+  "why": "control"
+ },
+ {
+  "id": "P7",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 (no individual band below 6)",
+  "want": "6/6/6/6",
+  "why": "control"
+ },
+ {
+  "id": "P8",
+  "test": "IELTS",
+  "text": "IELTS overall band score of 6.5 with no band less than 6.0. Applicants must also",
+  "want": "6/6/6/6",
+  "why": "control"
+ },
+ {
+  "id": "P9",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 with no band below 6.0 in listening, reading, writing and speaking",
+  "want": "6/6/6/6",
+  "why": "control"
+ },
+ {
+  "id": "P10",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 with a minimum of 6.0 in each band (listening, reading, writing, speaking)",
+  "want": "6/6/6/6",
+  "why": "control"
+ },
+ {
+  "id": "G1",
+  "test": "IELTS",
+  "text": "IELTS (or equivalent): Overall score of 7.0 (with no band less than 6.5 in Reading & Writing and 7.5 in Speaking & Listening)",
+  "want": "7.5/6.5/6.5/7.5",
+  "why": "two groups, FB-10D.C13-04"
+ },
+ {
+  "id": "G2",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band less than 6.5 in reading and writing and 7.0 in speaking and listening",
+  "want": "7/6.5/6.5/7",
+  "why": "two groups"
+ },
+ {
+  "id": "G3",
+  "test": "IELTS",
+  "text": "IELTS (Academic): minimum overall band of 7.0 (with no individual band less than 7.0 in reading, listening and speaking and no less than 6.5 in the writing band) or equivalent.",
+  "want": "7/7/6.5/7",
+  "why": "control, s1843 read-back"
+ },
+ {
+  "id": "G4",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 (Listening, Reading and Speaking 7, Writing 6.5)",
+  "want": "7/7/6.5/7",
+  "why": "list then score, FB-9.C10-04 shape"
+ },
+ {
+  "id": "G5",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0: Listening 7.0, Reading 7.0, Writing 6.5, Speaking 7.0",
+  "want": "7/7/6.5/7",
+  "why": "control"
+ },
+ {
+  "id": "G6",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band below 6.5 and 7.0 in writing",
+  "want": "6.5/6.5/7/6.5",
+  "why": "one band higher"
+ },
+ {
+  "id": "G7",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0, no band below 7.0 except writing 6.5",
+  "want": "7/7/6.5/7",
+  "why": "control"
+ },
+ {
+  "id": "G8",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with 6.5 in reading and writing 7.0 in speaking and listening",
+  "want": "7/6.5/6.5/7",
+  "why": "no separator"
+ },
+ {
+  "id": "H1",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band below 6.5 in writing",
+  "want": "hold",
+  "why": "must hold: only one band stated"
+ },
+ {
+  "id": "H2",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band less than 6.5 in reading and writing",
+  "want": "hold",
+  "why": "must hold: two bands stated"
+ },
+ {
+  "id": "H3",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band below 6.5 and writing must not fall under 7.0",
+  "want": "hold",
+  "why": "must hold: writing has other words"
+ },
+ {
+  "id": "H4",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band below 6.5; writing 7.0",
+  "want": "hold",
+  "why": "must hold: writing scored after the cut"
+ },
+ {
+  "id": "H5",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with no band below 6.5. Writing must be at least 7.0.",
+  "want": "hold",
+  "why": "must hold: writing scored in the next sentence"
+ },
+ {
+  "id": "H6",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5",
+  "want": "hold",
+  "why": "control: overall only"
+ },
+ {
+  "id": "H7",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5. PTE Academic 58 with no band below 50",
+  "want": "hold",
+  "why": "control: another test's band"
+ },
+ {
+  "id": "H8",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 with no band below 6.25",
+  "want": "hold",
+  "why": "control: further digit"
+ },
+ {
+  "id": "H9",
+  "test": "IELTS",
+  "text": "IELTS overall 6.5 with no band below 7.0",
+  "want": "hold",
+  "why": "control: band above overall"
+ },
+ {
+  "id": "T1",
+  "test": "PTE",
+  "text": "PTE Academic overall 58 with no sub-band below 50",
+  "want": "50/50/50/50",
+  "why": "phrase"
+ },
+ {
+  "id": "T2",
+  "test": "PTE",
+  "text": "PTE Academic overall 58 with sub-scores of no less than 50",
+  "want": "50/50/50/50",
+  "why": "phrase"
+ },
+ {
+  "id": "T3",
+  "test": "PTE",
+  "text": "PTE Academic overall 58 with a minimum sub-band score of 50",
+  "want": "50/50/50/50",
+  "why": "phrase"
+ },
+ {
+  "id": "T4",
+  "test": "PTE",
+  "text": "PTE Academic overall 65 with no score less than 58 in writing",
+  "want": "hold",
+  "why": "must hold: only one band stated"
+ },
+ {
+  "id": "T5",
+  "test": "PTE",
+  "text": "PTE Academic with a minimum overall score of 63 and the following minimum scores: 58 for listening, 59 for reading, 60 for writing and 76 for speaking",
+  "want": "58/59/60/76",
+  "why": "control, s1844 read-back"
+ },
+ {
+  "id": "T6",
+  "test": "PTE",
+  "text": "PTE Academic overall 65 with no section below 58 and writing must not fall under 65",
+  "want": "hold",
+  "why": "must hold: writing has other words"
+ },
+ {
+  "id": "T7",
+  "test": "PTE",
+  "text": "PTE Academic overall 65 (Listening, Reading and Speaking 65, Writing 58)",
+  "want": "65/65/58/65",
+  "why": "list then score"
+ },
+ {
+  "id": "T8",
+  "test": "TOEFL_IBT",
+  "text": "TOEFL iBT: 91, with Listening 22, Reading 22, Writing 26, Speaking 24.",
+  "want": "22/22/26/24",
+  "why": "control, s1844 read-back"
+ },
+ {
+  "id": "T9",
+  "test": "TOEFL_IBT",
+  "text": "TOEFL iBT total 79 with sub-scores of no less than 13",
+  "want": "13/13/13/13",
+  "why": "phrase"
+ },
+ {
+  "id": "T10",
+  "test": "TOEFL_IBT",
+  "text": "TOEFL iBT total 79 with a minimum section score of 13",
+  "want": "13/13/13/13",
+  "why": "phrase"
+ }
+]

@@ -228,6 +228,8 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
 // ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
 // D74 fixes (11 Dec 2026, approved by name 07:10): a band score may end a sentence ("no band less than 6.0."), as security.ielts_named_block_v2
 const B = "([4-9](?:[.][05])?)(?!\\.?[0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+// Engine-EnglishBandPhrases: a value followed by "in <band>" belongs to the bands named there, never to every band
+const NOT_SUBSET = "(?!\\s+(?:in|for)\\s+(?:the\\s+)?" + CNC + ")"
 const num = (x: string) => Number(x)
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
@@ -238,6 +240,7 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (j < 0) break
     at = j + 1
     let win = rest.substr(j, 400)
+    const full = win
     if (skip != null && test("^IELTS[- ]?" + skip, win, true)) continue
     const lines = win.split("\n"); win = lines[0]
     if (test("^IELTS\\s+(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[0], true)) {
@@ -251,6 +254,9 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (win.includes(";")) win = win.slice(0, win.indexOf(";"))
     m = match(win, "^(.*?[.])\\s+[A-Z]", false)
     if (m) win = m[1]
+    // the same line after the cut, up to the next test: a band given its own score there is not covered by this block's every-band value
+    let tail = full.split("\n")[0].slice(win.length)
+    if (endRx != null) { const tm = match(tail, endRx, false); if (tm) tail = tail.slice(0, tail.indexOf(tm[1])) }
     win = win.replace(/^[ ]+|[ ]+$/g, "")
     let uniform: number | null = null
     const vals: Record<string, number> = {}
@@ -272,8 +278,10 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     }
     if (!m) continue
     const overall = num(m[1])
-    m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|\\m(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B, true)
+    m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|\\m(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B + NOT_SUBSET, true)
     if (!m) m = match(win, B + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?!\\s+of)", true)
+    // the forms named by the reader rule english.every_band_patterns ({n} is the score); no row: the forms above only
+    if (!m) for (const p of g.every || []) { m = match(win, p.split("{n}").join(B + NOT_SUBSET), true); if (m) break }
     if (m) uniform = num(m[1])
     if (conn != null) for (const gp of groups) {
       for (const mm of matchAll(win, gp.split("{n}").join(B) + "(" + CNC + "(?:" + conn + CNC + ")+)", true)) {
@@ -281,9 +289,19 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
       }
     }
     for (const mm of matchAll(win, B + "\\s+in\\s+the\\s+" + COMP + "\\s+(?:component|band|section|sub-?test|skill)", true)) vals[mm[2].toLowerCase()] = num(mm[1])
-    for (const mm of matchAll(win, "\\m" + COMP + "\\s*(?:band|score|section)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B, true)) {
+    for (const mm of matchAll(win, B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP, true)) if (!(mm[2].toLowerCase() in vals)) vals[mm[2].toLowerCase()] = num(mm[1])
+    if (conn != null) for (const mm of matchAll(win, "(?<![0-9]\\s)\\m(" + CNC + "(?:" + conn + CNC + ")+)\\s*(?:bands?|scores?|sections?)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B + NOT_SUBSET, true)) {
+      const last = mm.length - 1
+      for (const c of matchAll(mm[1], COMP, true)) if (!(c[1].toLowerCase() in vals)) vals[c[1].toLowerCase()] = num(mm[last])
+    }
+    for (const mm of matchAll(win, "\\m" + COMP + "\\s*(?:band|score|section)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B + NOT_SUBSET, true)) {
       if (!(mm[1].toLowerCase() in vals)) vals[mm[1].toLowerCase()] = num(mm[2])
     }
+    // an every-band value fills a band only when the block gives no other band its own words: a band named with no score read for it holds the block
+    // (all four named with one value is the every-band rule spelt out); a band scored on the same line after the block holds it too
+    const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
+    if (unread.length && !(named.size === 4 && Object.keys(vals).length === 0)) uniform = null
+    if (test("\\m" + COMP + "[^0-9]{0,30}" + B + "|" + B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP, tail, true)) uniform = null
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))
@@ -308,6 +326,7 @@ export function englishChecks(fields: any, printed: string | null, url: string |
     const block = ieltsNamedBlock(printed, s) as any
     const ie = fields?.ielts
     const readerOk = ie && typeof ie === "object" && !Array.isArray(ie) && /^[0-9]([.][05])?$/.test(String(ie.overall ?? "")) && /^[0-9]([.][05])?$/.test(String(ie.lowest_band ?? ""))
+      && !Object.values(ie.bands || {}).some((x) => Number(x) !== Number(ie.lowest_band))  // mixed bands are never written as the lowest one
     const source = block?.complete === true ? "block" : readerOk ? "reader" : (block != null || (ie && typeof ie === "object" && !Array.isArray(ie))) ? "incomplete" : null
     if (source === null) return null
     const quote: string | null = source === "block" ? String(block.quote) : source === "reader" ? (ie.quote == null ? null : String(ie.quote)) : (block?.quote ?? ie?.quote ?? null)

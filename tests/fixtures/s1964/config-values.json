@@ -1,0 +1,9 @@
+{
+ "A_settings_only": {
+  "english.band_list_connectors": ["\\s*,\\s*(?:(?:and|&)\\s+)?", "\\s+and\\s+", "\\s*&\\s*"],
+  "english.ielts_band_group_patterns": ["{n}\\s+in\\s+each\\s+of\\s+the\\s+(?:two|three|four)\\s+components?\\s+of\\s+", "{n}\\s+(?:in|for)\\s+(?:the\\s+)?"]
+ },
+ "B_after_engine_change": {
+  "english.every_band_patterns": ["no\\s+sub-?(?:band|score|test)s?(?:\\s+score)?\\s+(?:less|lower|below)(?:\\s+than)?\\s+{n}", "(?:sub-?(?:band|score|test)|band|component|section|skill)(?:\\s+score)?s?\\s+of\\s+(?:no|not)\\s+less\\s+than\\s+{n}", "minimum\\s+(?:sub-?(?:band|score|test)|band|component|section|(?:communicative\\s+)?skills?)(?:\\s+scores?)?\\s+of\\s+{n}"]
+ }
+}
