@@ -291,6 +291,12 @@ export function readFeeDetail(text: string, m: Mapping, year: number, from = 0, 
       if (at < span[0]) before = Number(y[0]); else if (after === null) after = Number(y[0])
     }
     assoc = before ?? after
+    // two years printed with no figure between them before the amount (year columns, "2026 and 2027") never say which one it belongs to; a year in
+    // brackets straight after the amount is the amount's own
+    const lead = scope.slice(r.index, span[0]).split(/(?<![0-9])[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])|\$\s?[0-9]+/).pop() ?? ""
+    const lone = new Set([...lead.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)].map((y) => Number(y[0])))
+    const own = /^\s*[(\[]\s*(20[0-9]{2})\s*[)\]]/.exec(scope.slice(span[1], span[1] + 12))
+    if (own) assoc = Number(own[1]); else if (lone.size > 1) assoc = 0  // fixed: 0 is no year, so the match is refused as year_not_associated
   }
   const notTarget = valueYear !== null && valueYear !== year
   const notAssociated = !notTarget && assoc !== null && assoc !== (valueYear ?? year)
