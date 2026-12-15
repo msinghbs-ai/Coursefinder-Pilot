@@ -161,7 +161,8 @@ test('the audience is proved for each value, never by the page marker alone', ()
   expect(run('<p>Domestic</p><p>International</p><p>Tuition fee 2027: A$9,000</p>', 9000)[9000]).toEqual(['unproved', 'audience_ambiguous'])
   // another edition's address is never this year's evidence, whatever years the page prints
   for (const [url, held] of [['https://uni.invalid/courses/data/2026/international/x', true], ['https://uni.invalid/courses/data/2027/international/x', false], ['https://uni.invalid/courses/x-2026', false],
-    ['https://uni.invalid/2026/courses/2027/x', true], ['https://uni.invalid/x?students=international&year=2026', true], ['https://uni.invalid/x?year=2027&year=2026', true], ['https://uni.invalid/x?year=2027&code=20261', false]]) expect([url, run(I, 42000, { ctx: { url } })[42000]]).toEqual([url, held ? ['international', 'page_edition_not_target'] : ok])
+    ['https://uni.invalid/2026/courses/2027/x', true], ['https://uni.invalid/x?students=international&year=2026', true], ['https://uni.invalid/x?year=2027&year=2026', true], ['https://uni.invalid/x?year=2027&code=20261', false],
+    ['https://uni.invalid/x?students=international&year=%32%30%32%36', true], ['https://uni.invalid/x?students=international&ref=x?y&year=2026', true], ['https://uni.invalid/courses/%32%30%32%36/x', true], ['https://uni.invalid/x?year=2027&ref=%E0%A4', false]]) expect([url, run(I, 42000, { ctx: { url } })[42000]]).toEqual([url, held ? ['international', 'page_edition_not_target'] : ok])
   // a page that never names an audience has only its own view to go by; one that names it elsewhere, but not over the value, is unproved
   const bare = (body, scope) => { const raw = `<html><body><h1>Synthetic Course</h1>${body}</body></html>`, mm = scope ? { ...m, page_view: { ...m.page_view, html_scope: '.x' } } : m; return typed(raw, mm, { reading: { ...read(raw, m), international_view: true }, rules: N })[0].holds }
   expect(bare('<p>Classes start 5 July 2027</p>')).toEqual([])
@@ -220,6 +221,17 @@ test('labels met at random (typed-mixed-pages-check): order of broken labels, a 
   // a label that begins beside its value and ends on the next line
   const d = typed(page('<p>Classes start</p><p>16 March 2027</p><p>13 November 2027 applications<br>close</p>'), DATED, { rules: { ...RULES, date_role_patterns: ['commencement=classes start', 'application=applications close'] } })
   expect(intake(d, '2027-11-13').holds).toEqual(['date_role_ambiguous'])
+})
+test('a section that prints values keeps its audience to itself (S3-Build-Acquisition 04:12); a section that only introduces the next does not', () => {
+  const m = { ...view, patterns: DATED.patterns }, start = (d) => `<p>Classes start ${d} 2027</p>`
+  const run = (html) => { const raw = `<html><body><h1>Synthetic Course</h1>${html}</body></html>`; return Object.fromEntries(typed(raw, m, { reading: { ...read(raw, m), international_view: true } }).map((x) => [x.value.date, x.holds])) }
+  for (const tag of ['section', 'article']) {
+    const I = `<${tag} class="a"><h2>International students</h2>${start('5 July')}</${tag}>`
+    expect(run(`${I}<${tag}>${start('21 January')}</${tag}>`)).toEqual({ '2027-07-05': [], '2027-01-21': ['audience_unproved'] })
+    expect(run(`${I}<${tag}><h3>International students</h3>${start('21 January')}</${tag}>`)).toEqual({ '2027-07-05': [], '2027-01-21': [] })
+  }
+  expect(run(`<section><h2>International students</h2><p>Dates and fees</p></section><section>${start('5 July')}</section>`)).toEqual({ '2027-07-05': [] })
+  expect(run(`<section><h2>International students</h2><section>${start('1 March')}</section><section>${start('5 July')}</section></section>`)).toEqual({ '2027-03-01': [], '2027-07-05': [] })
 })
 test('several dates on one line: the end of a range is never a start, and a plain list shares its label', () => {
   const holds = (html, rules = RULES) => Object.fromEntries(typed(page(html), DATED, { rules }).map((x) => [x.value.date, x.holds]))

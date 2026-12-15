@@ -116,9 +116,11 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
 // (S3-Build-Acquisition, 16 Dec 2026 02:12). The value's own line or column decides where it names an audience, else the nearest line above that does; the
 // nearest marked-up heading that names one must agree. Two different audiences named on neighbouring lines (a strip of tabs) say nothing.
 // The page's lines are read for audience words once, however many values the page prints.
-type AudienceLine = { to: number; only: boolean; roles: string[]; broken: string[]; brokenHeading: boolean; marked: boolean; digit: boolean }
-function audienceLines(text: string, rules: TypedRules, heads: Span[]): AudienceLine[] {
+type AudienceLine = { to: number; only: boolean; closes: number; roles: string[]; broken: string[]; brokenHeading: boolean; marked: boolean; digit: boolean }
+function audienceLines(text: string, rules: TypedRules, heads: Span[], sections: Span[]): AudienceLine[] {
   const rs = named(rules.audience_patterns, true)
+  // a section that prints a date or an amount of its own has used its labels: they say nothing about what stands after it
+  const spent = sections.filter((k) => [A_DATE, AN_AMOUNT].some((re) => text.slice(k.from, k.to).search(new RegExp(re.source, "i")) >= 0))
   const broken = brokenLabels(rs, text).map((h) => ({ ...h, whole: heads.some((k) => k.from <= h.from && k.to >= h.to) })).sort((x, y) => x.from - y.from)  // whole: one marked-up heading
   let at = 0, b = 0
   return text.split("\n").map((l) => {
@@ -129,7 +131,7 @@ function audienceLines(text: string, rules: TypedRules, heads: Span[]): Audience
     const said = hits(rs, l).sort((x, y) => x.from - y.from)
     let end = 0  // only: nothing but the label's own words stands on the line
     const only = said.every((h) => { const gap = l.slice(end, h.from); end = Math.max(end, h.to); return !/[\p{L}\p{N}]/u.test(gap) }) && !/[\p{L}\p{N}]/u.test(l.slice(end))
-    return { to, only, broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(said.map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
+    return { to, only, closes: Math.min(Infinity, ...(said.length || on.length ? spent.filter((k) => k.from <= to && k.to > from).map((k) => k.to) : [])), broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(said.map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
   })
 }
 function lineAt(page: AudienceLine[], at: number): number {
@@ -152,6 +154,7 @@ function audienceOf(lines: () => AudienceLine[], ctx: RowContext | null, rules: 
   if (page[own1]?.broken.some((x) => x !== own)) return "ambiguous"
   for (let i = own1 - 1; i >= 0 && !head.length; i--) {
     const l = page[i], up = page[i - 1]
+    if (l.closes <= ctx.from) { if (own || sure) continue; return null }
     if (l.brokenHeading || (l.broken.length && !sure && !own)) return "ambiguous"
     if (!l.roles.length) continue
     // a line that is nothing but the label decides; a sentence that only mentions an audience ("International applicants: see the other tab") does not
@@ -203,22 +206,25 @@ function placeAt(text: string, at: number, length: number, rows: ReturnType<type
 // where the page's prepared text stands in marked-up headings. The headings are bracketed before the text is prepared, so a heading is known by its place
 // and not by its words (the same words can stand in a sentence elsewhere). If the texts differ, every line with a heading's words counts.
 const HEADING = /(<(h[1-6]|dt|legend|summary|caption)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi
-function headings(raw: string, text: string): Span[] {
-  const t = prepareText(String(raw || "").replace(HEADING, (_m, a, _t, b, c) => `${a}\uE000${b}\uE001${c}`)), out: Span[] = []
+// The page's <section> and <article> elements are found the same way.
+function layout(raw: string, text: string): { heads: Span[]; sections: Span[] } {
+  const t = prepareText(String(raw || "").replace(HEADING, (_m, a, _t, b, c) => `${a}\uE000${b}\uE001${c}`).replace(/<(?:section|article)\b[^>]*>/gi, (m) => `${m}\uE002`).replace(/<\/(?:section|article)>/gi, (m) => `\uE003${m}`)), out: Span[] = [], sections: Span[] = [], stack: number[] = []
   // the two texts are walked together by their printed characters: the brackets can only shift the spaces around them
   let k = 0, open = -1, last = 0, same = true
   for (let i = 0; i < t.length && same; i++) {
     const c = t[i]
     if (c === "\uE000") open = k
     else if (c === "\uE001") { if (open >= 0 && last > open) { while (/\s/.test(text[open])) open++; out.push({ from: open, to: last }) } open = -1 }
+    else if (c === "\uE002") stack.push(k)
+    else if (c === "\uE003") { let from = stack.pop() ?? last; if (last > from) { while (/\s/.test(text[from])) from++; sections.push({ from, to: last }) } }
     else if (!/\s/.test(c)) { while (k < text.length && /\s/.test(text[k])) k++; same = text[k] === c; last = ++k }
   }
-  if (same && !text.slice(k).trim()) return out
+  if (same && !text.slice(k).trim()) return { heads: out, sections }
   out.length = 0
   const words = new Set([...String(raw || "").matchAll(HEADING)].map((x) => prepareText(x[3]).replace(/\s+/g, " ").trim()).filter(Boolean))
   let at = 0
   for (const l of text.split("\n")) { if (words.has(l.trim())) out.push({ from: at, to: at + l.length }); at += l.length + 1 }
-  return out
+  return { heads: out, sections: [] }
 }
 // every plain table row of the page as the one line prepareText makes of it, with the header printed over each cell. Only a table whose header row and
 // row have the same number of cells, none of them merged or nested, proves a column; any other row is left without one.
@@ -243,7 +249,7 @@ function tableRows(raw: string): Map<string, { from: number; to: number; head: s
 
 export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: TypedRules = {}, page: { text: string; raw: string } = { text: "", raw: "" }): TypedCandidate[] {
   let read: AudienceLine[] | null = null
-  const trs = tableRows(page.raw), heads = headings(page.raw, page.text), lines = () => read ??= audienceLines(page.text, rules, heads), places = (quote: string) => placesOf(quote, page.text, trs, heads)
+  const trs = tableRows(page.raw), { heads, sections } = layout(page.raw, page.text), lines = () => read ??= audienceLines(page.text, rules, heads, sections), places = (quote: string) => placesOf(quote, page.text, trs, heads)
   const target = Number(ctx.target_year), missing = REQUIRED.filter((k) => ctx[k] == null || ctx[k] === "")
   const base = (field: "fees" | "intakes", ordinal: number, quote: string | null, rc: RowContext | null): TypedCandidate => ({
     v: TYPED_CANDIDATE_V, field, ordinal, disposition: "hold", holds: [], missing: [...missing],
@@ -256,7 +262,8 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   // proves nothing about a date, and neither does the page's international view, which then rests on that block alone (S3-Build-Acquisition, 03:12)
   const scoped = !!m?.page_view?.html_scope
   // the editions the page's own address names, as a path segment ("/2026/") or a whole query value ("year=2026"): one that is not the target year holds
-  const [route, query = ""] = String(ctx.url ?? "").split("#")[0].split("?"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
+  const plain = (t: string) => { try { return decodeURIComponent(t) } catch { return t } }, address = String(ctx.url ?? "").split("#")[0], ask = address.indexOf("?")
+  const route = plain(ask < 0 ? address : address.slice(0, ask)), query = ask < 0 ? "" : address.slice(ask + 1).split("&").map(plain).join("&"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
     const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"))))], role = seen.length === 1 ? seen[0] : "ambiguous"
     if (c.audience !== "international" || role === "international" || (role === null && scoped && c.field === "fees")) return  // a page with no international view is held below, whatever its rows say
