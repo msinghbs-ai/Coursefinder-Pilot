@@ -103,7 +103,7 @@ export function readFeePageYear(text: string, url: string | null | undefined, m:
   if (!r) return { status: "no_match" }
   const block = text.slice(Math.max(0, r.index - 160), r.index + r[0].length + 40)  // fixed: the fee block around the figure
   if ([...block.matchAll(/\b(20[0-9]{2})\b/g)].some((x) => Number(x[1]) !== year)) return { status: "year_conflict" }
-  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
+  if (RANGE_TAIL.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
   const amount = feeAmount(r[1])
   if (!Number.isFinite(amount)) return { status: "amount_unparsed" }  // reader fix (a): a figure the pattern found but no amount form reads is shown, not dropped
   if (amount < 1000 || amount > 500000) return { status: "no_match" }
@@ -151,6 +151,23 @@ export function yearize(pattern: string, year: number): string {
 
 export function anchored(pattern: string | undefined): boolean {
   return !!pattern && /\{year\}|\{next_year\}|20[0-9]{2}/.test(pattern)
+}
+// s1959 F (S2-Reader correction, PC-AU-S2-20261215-S2-READER; S3-Release-QA 19:44): the year a pattern reads, for the value it actually matches.
+// A named group (?<year>...) gives the matched value's own year (group). Otherwise the pattern's year markers ({year} = target, {next_year} = the
+// next year, a printed 20xx) decide only when they name exactly one year; a pattern naming two or more years cannot say which one its value
+// belongs to (ambiguous) and the value is held, never guessed. A value is never labelled with the run's target year by default.
+export function patternYearInfo(pattern: string | undefined, year: number): { year: number | null; ambiguous: boolean; group: boolean } {
+  if (!pattern) return { year: null, ambiguous: false, group: false }
+  if (/\(\?<year>/.test(pattern)) return { year: null, ambiguous: false, group: true }
+  const ys = new Set<number>()
+  if (pattern.includes("{year}")) ys.add(year)
+  if (pattern.includes("{next_year}")) ys.add(year + 1)
+  for (const lit of pattern.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)) ys.add(Number(lit[0]))
+  if (ys.size > 1) return { year: null, ambiguous: true, group: false }
+  return { year: ys.size ? [...ys][0] : null, ambiguous: false, group: false }
+}
+export function patternYear(pattern: string | undefined, year: number): number | null {
+  return patternYearInfo(pattern, year).year
 }
 // s1583: a mapping's pattern is data; one that does not compile is reported (bad_pattern), never a crash of the whole item
 export function rx(pattern: string | undefined | null, flags = "i"): RegExp | null {
@@ -231,13 +248,78 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   if (!anchored(p)) return null  // C32
   return readFeeDetail(text, m, year).fee
 }
+// L43 (C33): what follows the low end of a printed range or of a rise ("18,150 to 21,500", "A$18,150.00 - A$21,500.00", "AUD 18,150 to AUD 21,500")
+const RANGE_TAIL = /^(?:[.][0-9]{1,2})?\s*(?:-|–|—|[Tt][Oo](?![A-Za-z]))\s*(?:[A-Z]{0,3}\$|[A-Z]{3}(?![A-Za-z]))?\s?[0-9]/
+// s1959 F: the year an amount belongs to, read from the page's own lines and not only from the matched text (a match can begin after the year of the
+// first column). The amount's row decides; without a year there, the nearest row above it that prints one. In either, one year is that year, and
+// as many years as the amount's row has figures pair in order. Anything else is unclear and never kept. null: no year is printed.
+const FIGURES = /\$\s?[0-9](?:[0-9, ]*[0-9])?(?:[.][0-9]+)?|(?<![0-9])[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])|(?<![0-9A-Za-z])[0-9]{5,6}(?![0-9A-Za-z])/g
+const PRINTED_YEAR = /(?<![0-9,.$])20[0-9]{2}(?![0-9]|,[0-9])/g
+const ROWS_UP = 40, ROWS_DOWN = 2  // fixed: how far one amount's heading, and a year printed under it, are looked for
+export function amountYear(text: string, matchFrom: number, matchTo: number, from: number, to: number): number | "unclear" | null {
+  const bracket = /^\s*[(\[]\s*(20[0-9]{2})\s*[)\]]/.exec(text.slice(to, to + 16))
+  if (bracket) return Number(bracket[1])
+  type Row = { from: number; to: number }
+  const all = (re: RegExp, r: Row) => [...text.slice(r.from, r.to).matchAll(re)].map((x) => ({ at: r.from + x.index!, t: x[0] }))
+  const years = (r: Row) => all(PRINTED_YEAR, r).map((x) => ({ at: x.at, y: Number(x.t) })), figures = (r: Row) => all(FIGURES, r)
+  const distinct = (ys: { y: number }[]) => new Set(ys.map((x) => x.y)).size
+  const lineAt = (at: number): Row => { const nl = text.indexOf("\n", at); return { from: at <= 0 ? 0 : text.lastIndexOf("\n", at - 1) + 1, to: nl < 0 ? text.length : nl } }
+  const up = (r: Row): Row | null => r.from > 0 ? lineAt(r.from - 1) : null, down = (r: Row): Row | null => r.to < text.length ? lineAt(r.to + 1) : null
+  // a page that prints each cell on its own line: neighbouring lines holding only a figure are one row, and so are neighbouring lines that print years
+  const bare = (r: Row) => { const f = figures(r); return f.length === 1 && !/[0-9]/.test(text.slice(r.from, r.to).replace(f[0].t, "")) && r.to - r.from - f[0].t.length <= 4 }
+  const row = { ...lineAt(from) }
+  if (bare(row)) {
+    for (let k = up(row), i = 0; k && bare(k) && i < ROWS_UP; k = up(k), i++) row.from = k.from
+    for (let k = down(row), i = 0; k && bare(k) && i < ROWS_UP; k = down(k), i++) row.to = k.to
+  }
+  const figs = figures(row), n = Math.max(1, figs.length), nth = Math.max(0, figs.filter((x) => x.at <= from).length - 1)
+  // one amount under several years is always unclear (T1), and so is a row with a cell missing
+  const pick = (ys: { y: number }[]): number | "unclear" => distinct(ys) === 1 ? ys[0].y : n > 1 && ys.length === n ? ys[nth].y : "unclear"
+  let head: Row | null = null, first = ""
+  for (let k = up(row), i = 0; k && i < ROWS_UP; k = up(k), i++) {
+    if (!head && years(k).length) {
+      head = { ...k }
+      if (!figures(k).length) for (let q = up(k); q && years(q).length && !figures(q).length && i < ROWS_UP; q = up(q), i++) { head.from = q.from; k = q }
+    }
+    const f = figures(k)[0]?.at, y = years(k)[0]?.at
+    if (f !== undefined || y !== undefined) first = y === undefined || (f !== undefined && f < y) ? "figure" : "year"
+  }
+  // s1959 F (S3-Release-QA 22:19): under a heading that prints two or more different years (year columns), the amount's year is its column. A
+  // year printed in the amount's own row is then a label (a cohort, an intake), never the column: the row's figures must pair one to one with the
+  // heading's years, or the amount is unclear and held.
+  const hy = head ? years(head) : []
+  if (head && distinct(hy) > 1 && head.to < from) return hy.length === n ? hy[nth].y : "unclear"
+  const own = years(row)
+  if (own.length) {
+    const y = pick(own)
+    // the row's year may be a label here too: the first line over these rows of figures that prints a year and no figure prints another year (one
+    // column, "2026"), or the row's only year comes after a later figure ("A$40,000 a year, A$42,000 from 2027"). s1959 F (S3-Release-QA 23:19):
+    // a note with no year between that heading and the row ("All figures in Australian dollars") does not end the heading's column; a gap is held
+    let over = up(row)
+    for (let i = 0; over && i < ROWS_UP && (figures(over).length || !years(over).length); i++) over = up(over)
+    const later = figs.find((x) => x.at >= to)?.at
+    return y !== "unclear" && distinct(own) === 1 && ((over && years(over).some((x) => x.y !== y)) || (later !== undefined && own.every((x) => x.at > later))) ? "unclear" : y
+  }
+  // a year printed under the amount, before any other figure
+  const under: number[] = []
+  for (let k = down(row), i = 0; k && i < ROWS_DOWN && !figures(k).length; k = down(k), i++) under.push(...years(k).map((x) => x.y))
+  const after = years({ from: to, to: Math.max(to, matchTo) }).map((x) => x.y)
+  // no year on the amount's row or over it: a year printed only further down may belong to a note ("Fees for 2027 will be published later"), so it is unclear
+  if (!head) return after.length ? "unclear" : null
+  const y = pick(years(head))
+  if (head.to < matchFrom) return !after.length ? null : y !== "unclear" && after.every((k) => k === y) ? y : "unclear"  // a year above the match can only contradict
+  // amount first, its year under it: the year above belongs to the amount before
+  return y !== "unclear" && first === "figure" && under.some((k) => k !== y) ? "unclear" : y
+}
 // reader fix (a): the same read, saying why there is no fee; amount_unparsed when the pattern found a figure that no amount form reads
-export function readFeeDetail(text: string, m: Mapping, year: number, from = 0): { fee: { amount: number; quote: string; index: number } | null; status: "read" | "no_match" | "amount_unparsed" } {
+export type FeeDetailStatus = "read" | "no_match" | "amount_unparsed" | "pattern_year_not_target" | "year_not_associated"
+export function readFeeDetail(text: string, m: Mapping, year: number, from = 0, tries = 0): { fee: { amount: number; quote: string; index: number; matched_year?: number } | null; status: FeeDetailStatus } {
   const none = { fee: null, status: "no_match" as const }
   const p = m.patterns?.fee
   if (!anchored(p)) return none  // C32
-  const re = rx(yearize(p!, year))
-  if (!re) return none  // s1583: bad_pattern is reported by readFields
+  const re0 = rx(yearize(p!, year))
+  if (!re0) return none  // s1583: bad_pattern is reported by readFields
+  const re = new RegExp(re0.source, re0.flags.replace("d", "") + "d")  // s1959 F: match indices locate the amount inside the match
   const r00 = re.exec(text.slice(from))  // CF-247 s1932 (part K): the read may start at a later match of the pattern
   if (!r00) return none
   const r0 = { index: from + r00.index }
@@ -248,11 +330,31 @@ export function readFeeDetail(text: string, m: Mapping, year: number, from = 0):
   if (!r) return none
   // L43 (C33): a range ("A$18,150 - $21,500", "18,150 to 21,500") is never one value
   const tail = scope.slice(r.index + r[0].length, r.index + r[0].length + 24)
-  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return none
-  const amount = feeAmount(r[1])
+  if (RANGE_TAIL.test(tail)) return none
+  // s1959 F: a pattern with a named year group names its amount too ((?<amount>...)); the year group is never read as the amount
+  if (r.groups?.year != null && r.groups?.amount == null) return none
+  const amount = r.groups?.amount != null ? feeAmount(r.groups.amount) : feeAmount(r[1])
   if (!Number.isFinite(amount)) return { fee: null, status: "amount_unparsed" }
   if (amount < 1000 || amount > 500000) return none  // fixed: a tuition figure outside this range is a misread, not a fee
-  return { fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), index: r0.index + r.index }, status: "read" }
+  // s1959 F: a pattern with a named year group carries the matched value's own year
+  const matchedYear = r.groups?.year != null && /^20[0-9]{2}$/.test(r.groups.year) ? Number(r.groups.year) : undefined
+  // s1959 F (S3-Release-QA 20:24): the year must belong to this amount. The value's year (its named year group, else the pattern's one year) must
+  // be the target, and the year printed nearest before the amount inside the match (else nearest after it) must be that same year. A match
+  // that fails either is not this year's fee: the next match is tried (a valid later sibling is still read), and if none qualifies the
+  // reason is reported. A match that prints no year leaves the year to D74's year sources, as before.
+  const pyi = patternYearInfo(p, year)
+  const valueYear = matchedYear ?? pyi.year
+  const span = (r.groups?.amount != null ? r.indices?.groups?.amount : r.indices?.[1]) ?? null
+  const own = span ? amountYear(text, r0.index + r.index, r0.index + r.index + r[0].length, r0.index + span[0], r0.index + span[1]) : null
+  const notTarget = valueYear !== null && valueYear !== year
+  const notAssociated = !notTarget && own !== null && own !== (valueYear ?? year)
+  if (notTarget || notAssociated) {
+    const reason = notTarget ? "pattern_year_not_target" as const : "year_not_associated" as const
+    if (tries >= 50) return { fee: null, status: reason }  // fixed: a fire guard on one page's matches
+    const next = readFeeDetail(text, m, year, r0.index + r.index + 1, tries + 1)
+    return next.fee || next.status === "amount_unparsed" || next.status === "pattern_year_not_target" || next.status === "year_not_associated" ? next : { fee: null, status: reason }
+  }
+  return { fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), index: r0.index + r.index, ...(matchedYear != null ? { matched_year: matchedYear } : {}) }, status: "read" }
 }
 
 // s1588: the edge engine's fee read honours the mapping's html_scope (the international block by its markup); the text it read from is returned for
@@ -333,19 +435,20 @@ export function internationalAt(text: string, m: Mapping, index: number): boolea
   return lastMark >= 0 && lastMark > lastDom
 }
 // the fee matches in page order, the first one inside the international section, and whether any match was seen at all
-export function readFeeInternational(text: string, m: Mapping, year: number): { fee: { amount: number; quote: string; index: number } | null; status: "read" | "no_match" | "amount_unparsed" | "fee_range" | "not_international_view"; tried: number } {
+export function readFeeInternational(text: string, m: Mapping, year: number): { fee: { amount: number; quote: string; index: number; matched_year?: number } | null; status: "read" | "no_match" | "amount_unparsed" | "fee_range" | "not_international_view" | "pattern_year_not_target" | "year_not_associated"; tried: number } {
   const re = anchored(m.patterns?.fee) ? rx(yearize(m.patterns!.fee!, year), "gi") : null
   if (!re) return { fee: null, status: "no_match", tried: 0 }
-  let tried = 0, intlSeen = false, seen: "no_match" | "amount_unparsed" = "no_match"
+  let tried = 0, intlSeen = false, seen: "no_match" | "amount_unparsed" | "pattern_year_not_target" | "year_not_associated" = "no_match"
   for (const x of text.matchAll(re)) {
     if (++tried > 50) break  // fixed: a fire guard on one page's matches
     if (!x[0].length || !internationalAt(text, m, x.index!)) continue
     intlSeen = true
     const tail = text.slice(x.index! + x[0].length, x.index! + x[0].length + 24)
-    if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return { fee: null, status: "fee_range", tried }  // L43 (C33): a range is never one value, and no later figure stands in for it
-    const r = readFeeDetail(text, m, year, x.index!)
+    if (RANGE_TAIL.test(tail)) return { fee: null, status: "fee_range", tried }  // L43 (C33): a range is never one value, and no later figure stands in for it
+    const r = readFeeDetail(text, m, year, x.index!, 50)  // s1959 F: this loop tries the next match itself, inside the international section
     if (r.fee) return { fee: r.fee, status: "read", tried }
     if (r.status === "amount_unparsed") seen = "amount_unparsed"
+    else if ((r.status === "pattern_year_not_target" || r.status === "year_not_associated") && seen === "no_match") seen = r.status  // s1959 F
   }
   return { fee: null, status: tried === 0 ? "no_match" : !intlSeen ? "not_international_view" : seen, tried }
 }
@@ -355,7 +458,7 @@ export function feeRangeRefused(text: string, m: Mapping, year: number): boolean
   if (!anchored(p)) return false
   const r = rx(yearize(p!, year))?.exec(text)
   if (!r) return false
-  return /^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
+  return RANGE_TAIL.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
 }
 
 // s1588 (SS-Pilot F5: the s1575 reader found IELTS on 1 of 687 AU pages, because its lowest-band clause was required): read the IELTS overall score
@@ -455,7 +558,9 @@ export function readIntakesV2(text: string, m: Mapping, year: number, url?: stri
       if (campus && skip.has(campus.toLowerCase())) continue
       if (campus && keep.size && !keep.has(campus.toLowerCase())) continue
       const inherited = p.kind === "session" || p.kind === "month"  // D11: the year comes from the page's own year_context
-      const y = inherited ? py!.year : Number(g.year ?? year)
+      const pyi = patternYearInfo(p.re, year)
+      if (!inherited && g.year == null && pyi.ambiguous) continue  // s1959 F: a pattern naming two years with no year group is held, never guessed
+      const y = inherited ? py!.year : g.year != null ? Number(g.year) : (pyi.year ?? year)  // s1959 F: the pattern's own year
       if (y !== year && y !== year + 1) continue  // C32: only the anchored years
       let period = (p.period ?? (g.period ? `${g.period}${g.num ? " " + g.num : ""}` : `${r[1] ?? ""} ${r[2] ?? ""}`)).replace(/\s+/g, " ").trim()
       let date: string | null = null
@@ -534,12 +639,19 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
   const range = hasFee && (sect ? sect.status === "fee_range" : feeRangeRefused(feeText, m, year))
   const feeRead = sect ? (sect.fee ? { fee: sect.fee, status: "read" as const } : sect.status === "amount_unparsed" ? { fee: null, status: "amount_unparsed" as const } : null)
                        : hasFee && intl && !range ? readFeeDetail(feeText, m, year) : null  // reader fix (a): amount_unparsed is reported
-  let fee: any = feeRead?.fee ? { ...feeRead.fee, year } : null
+  // s1959 F (S2-Reader correction): a fee pattern that reads another year (a printed 2026, or {next_year} alone) is never labelled the target
+  // year. A pattern that names no year keeps the target year; D74's year sources must still prove it.
+  const fpy = hasFee && !badFee ? patternYearInfo(m.patterns!.fee, year) : { year: null, ambiguous: false, group: false }
+  const feeValueYear = fpy.group ? (feeRead?.fee as any)?.matched_year ?? null : fpy.year
+  const feeAmbiguous = fpy.ambiguous || (fpy.group && !!feeRead?.fee && feeValueYear == null)
+  const feeOtherYear = !feeAmbiguous && feeValueYear !== null && feeValueYear !== year
+  let fee: any = feeRead?.fee && !feeOtherYear && !feeAmbiguous ? { ...feeRead.fee, year } : null
+  if (fee) delete fee.matched_year
   // s1808 (COORD-20261208-428): a mapping that asks for it reads its intake patterns over the page's schema.org course data too
   const intakes = readIntakesV2(m.json_ld?.course_instances === true ? text + courseInstanceBlock(raw) : text, m, year, url)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
-  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : fee ? "read" : sect ? (sect.status === "read" ? "no_match" : sect.status)
-                  : !intl ? "not_international_view" : feeRead?.status === "amount_unparsed" ? "amount_unparsed" : "no_match"
+  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : feeAmbiguous ? "pattern_year_ambiguous" : feeOtherYear ? "pattern_year_not_target" : range ? "fee_range" : fee ? "read" : sect ? (sect.status === "read" ? "no_match" : sect.status)
+                  : !intl ? "not_international_view" : feeRead?.status === "amount_unparsed" || feeRead?.status === "pattern_year_not_target" || feeRead?.status === "year_not_associated" ? feeRead.status : "no_match"
   if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year
     const pf = readFeePageYear(feeText, url, m, year)
     feeStatus = pf.status === "read" && !intl ? "not_international_view" : pf.status

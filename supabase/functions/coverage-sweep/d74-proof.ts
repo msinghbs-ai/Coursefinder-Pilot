@@ -201,7 +201,10 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
   const f = s.fees || {}
   const base = { field: "fees" as const, amount, quote, period, quote_start: printed && quote ? fold(printed).indexOf(fold(quote)) : null }
   try {
-    const ys = yearSource(s, f.year_sources, year, quote, url, printed)
+    // s1959 F, mirror of security.d74_quote_other_year_only_v1 in security.d74_fee_proofs_v2: a fee quote that prints a year, but not the target year,
+    // never proves the target year from another source
+    const otherYearOnly = quote != null && /(^|[^0-9])20[0-9]{2}([^0-9]|$)/s.test(quote) && !new RegExp(`(^|[^0-9])${year}([^0-9]|$)`, "s").test(quote)
+    const ys = otherYearOnly ? null : yearSource(s, f.year_sources, year, quote, url, printed)
     const disclaimer = (f.year_disclaimer_patterns || []).some((dx) => !!test(dx.split("{year}").join(String(year)), printed ?? "", true))
     const qNoComma = (quote ?? "").replace(/,/g, "")
     const forms = amount ? amountFormsRx(amount, f.amount_forms) : null
@@ -373,6 +376,9 @@ function dateInQuote(s: ProofSnapshot, date: string, quote: string | null, year:
   const fmts = Array.isArray(s.intakes?.date_formats) ? s.intakes!.date_formats! : []
   if (fmts.some((f) => printedOn(quote, toChar(date, f)))) return true
   if (!withYearSource) return false
+  // s1959 F, mirror of security.d74_quote_other_year_only_v1 in security.d74_intake_proofs_v1: a quote that prints a year, but not the target
+  // year, never borrows the target year from another source
+  if (quote != null && /(^|[^0-9])20[0-9]{2}([^0-9]|$)/s.test(quote) && !new RegExp(`(^|[^0-9])${year}([^0-9]|$)`, "s").test(quote)) return false
   const sources = (s.intakes?.year_sources || []).filter((x) => x !== "quote")
   if (yearSource(s, sources, year, quote, url, printed) === null) return false
   return fmts.some((f) => printedOn(quote, toChar(date, f.replace(/[ \t\n\r\f\v,]*YYYY/g, "").replace(/^ +| +$/g, ""))))
