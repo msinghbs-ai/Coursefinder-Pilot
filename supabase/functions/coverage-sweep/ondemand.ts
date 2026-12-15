@@ -103,7 +103,7 @@ export function readFeePageYear(text: string, url: string | null | undefined, m:
   if (!r) return { status: "no_match" }
   const block = text.slice(Math.max(0, r.index - 160), r.index + r[0].length + 40)  // fixed: the fee block around the figure
   if ([...block.matchAll(/\b(20[0-9]{2})\b/g)].some((x) => Number(x[1]) !== year)) return { status: "year_conflict" }
-  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
+  if (RANGE_TAIL.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
   const amount = feeAmount(r[1])
   if (!Number.isFinite(amount)) return { status: "amount_unparsed" }  // reader fix (a): a figure the pattern found but no amount form reads is shown, not dropped
   if (amount < 1000 || amount > 500000) return { status: "no_match" }
@@ -248,6 +248,8 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   if (!anchored(p)) return null  // C32
   return readFeeDetail(text, m, year).fee
 }
+// L43 (C33): what follows the low end of a printed range or of a rise ("18,150 to 21,500", "A$18,150.00 - A$21,500.00", "AUD 18,150 to AUD 21,500")
+const RANGE_TAIL = /^(?:[.][0-9]{1,2})?\s*(?:-|–|—|[Tt][Oo](?![A-Za-z]))\s*(?:[A-Z]{0,3}\$|[A-Z]{3}(?![A-Za-z]))?\s?[0-9]/
 // s1959 F: the year an amount belongs to, read from the page's own lines and not only from the matched text (a match can begin after the year of the
 // first column). The amount's row decides; without a year there, the nearest row above it that prints one. In either, one year is that year, and
 // as many years as the amount's row has figures pair in order. Anything else is unclear and never kept. null: no year is printed.
@@ -290,7 +292,12 @@ export function amountYear(text: string, matchFrom: number, matchTo: number, fro
   const own = years(row)
   if (own.length) {
     const y = pick(own)
-    return y !== "unclear" && n > 1 && distinct(own) === 1 && head && distinct(years(head)) > 1 ? "unclear" : y
+    // the row's year may be a label here too: the line directly over these rows of figures prints another single year (one column, "2026"), or the
+    // row's only year comes after a later figure ("A$40,000 a year, A$42,000 from 2027")
+    let over = up(row)
+    for (let i = 0; over && i < ROWS_UP && (figures(over).length || !/[0-9A-Za-z]/.test(text.slice(over.from, over.to))); i++) over = up(over)
+    const later = figs.find((x) => x.at >= to)?.at
+    return y !== "unclear" && distinct(own) === 1 && ((over && years(over).some((x) => x.y !== y)) || (later !== undefined && own.every((x) => x.at > later))) ? "unclear" : y
   }
   // a year printed under the amount, before any other figure
   const under: number[] = []
@@ -321,7 +328,7 @@ export function readFeeDetail(text: string, m: Mapping, year: number, from = 0, 
   if (!r) return none
   // L43 (C33): a range ("A$18,150 - $21,500", "18,150 to 21,500") is never one value
   const tail = scope.slice(r.index + r[0].length, r.index + r[0].length + 24)
-  if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return none
+  if (RANGE_TAIL.test(tail)) return none
   // s1959 F: a pattern with a named year group names its amount too ((?<amount>...)); the year group is never read as the amount
   if (r.groups?.year != null && r.groups?.amount == null) return none
   const amount = r.groups?.amount != null ? feeAmount(r.groups.amount) : feeAmount(r[1])
@@ -435,7 +442,7 @@ export function readFeeInternational(text: string, m: Mapping, year: number): { 
     if (!x[0].length || !internationalAt(text, m, x.index!)) continue
     intlSeen = true
     const tail = text.slice(x.index! + x[0].length, x.index! + x[0].length + 24)
-    if (/^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(tail)) return { fee: null, status: "fee_range", tried }  // L43 (C33): a range is never one value, and no later figure stands in for it
+    if (RANGE_TAIL.test(tail)) return { fee: null, status: "fee_range", tried }  // L43 (C33): a range is never one value, and no later figure stands in for it
     const r = readFeeDetail(text, m, year, x.index!, 50)  // s1959 F: this loop tries the next match itself, inside the international section
     if (r.fee) return { fee: r.fee, status: "read", tried }
     if (r.status === "amount_unparsed") seen = "amount_unparsed"
@@ -449,7 +456,7 @@ export function feeRangeRefused(text: string, m: Mapping, year: number): boolean
   if (!anchored(p)) return false
   const r = rx(yearize(p!, year))?.exec(text)
   if (!r) return false
-  return /^\s*(-|–|—|to)\s*(A?\$)?\s?[0-9]/i.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
+  return RANGE_TAIL.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))
 }
 
 // s1588 (SS-Pilot F5: the s1575 reader found IELTS on 1 of 687 AU pages, because its lowest-band clause was required): read the IELTS overall score
