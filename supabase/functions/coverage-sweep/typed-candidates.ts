@@ -91,18 +91,30 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
 // Whose value it is. A page that carries the international marker can still print a domestic section, so the marker alone proves nothing about one row
 // (S3-Build-Acquisition, 16 Dec 2026 02:12). The value's own line or column decides where it names an audience, else the nearest line above that does; the
 // nearest marked-up heading that names one must agree. Two different audiences named on neighbouring lines (a strip of tabs) say nothing.
-function audienceOf(text: string, ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
+// The page's lines are read for audience words once, however many values the page prints.
+type AudienceLine = { to: number; roles: string[]; marked: boolean; digit: boolean }
+function audienceLines(text: string, rules: TypedRules, headed: string[]): AudienceLine[] {
+  const rs = named(rules.audience_patterns, true), marks = new Set(headed)
+  let at = 0
+  return text.split("\n").map((l) => ({ to: (at += l.length + 1) - 1, roles: [...new Set(hits(rs, l).map((x) => x.name))], marked: marks.has(l.trim()), digit: /[0-9]/.test(l) }))
+}
+function audienceOf(text: string, lines: () => AudienceLine[], ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
   const list = rules.audience_patterns
   if (!Array.isArray(list) || !list.length) return "rule_missing"
-  const rs = named(list, true), roles = (t: string) => [...new Set(hits(rs, t).map((x) => x.name))]
-  if (!roles(text).length) return pageIsOne ? "international" : null  // the page never names an audience: its own view (its address or markup) is all there is
+  const page = lines(), rs = named(list, true), roles = (t: string) => [...new Set(hits(rs, t).map((x) => x.name))]
+  if (!page.some((l) => l.roles.length)) return pageIsOne ? "international" : null  // the page never names an audience: its own view (its address or markup) is all there is
   if (!ctx) return null
   // a column that names no audience leaves the row's own words to say
   const own = printedRole({ ...ctx, before: "", after: "", column: ctx.column != null && roles(ctx.column).length ? ctx.column : undefined }, list, others, true).role
   if (own === "ambiguous") return own
-  const above = text.slice(0, Math.max(0, text.lastIndexOf("\n", ctx.from - 1))).split("\n"), marked = (i: number) => !!ctx.headed?.includes(above[i].trim()), at1 = above.map((l, i) => roles(l).length ? i : -1).filter((i) => i >= 0)
-  const at = at1.at(-1) ?? -1, h = at1.filter(marked).at(-1) ?? -1
-  const near = at < 0 ? [] : [...new Set([...roles(above[at]), ...(at > 0 && !/[0-9]/.test(above[at - 1]) && marked(at) === marked(at - 1) ? roles(above[at - 1]) : [])])], head = h < 0 ? [] : roles(above[h])
+  const start = text.lastIndexOf("\n", ctx.from - 1)
+  let near: string[] = [], head: string[] = []
+  for (let i = page.findIndex((l) => l.to >= start) - (start < 0 ? 1 : 0); i >= 0 && !head.length; i--) {
+    const l = page[i], up = page[i - 1]
+    if (!l.roles.length) continue
+    if (!near.length) near = [...new Set([...l.roles, ...(up && !up.digit && up.marked === l.marked ? up.roles : [])])]
+    if (l.marked) head = l.roles
+  }
   if (own) return head.length === 1 && head[0] !== own ? "ambiguous" : own
   const all = [...new Set([...near, ...head])]
   return all.length > 1 ? "ambiguous" : all[0] ?? null
@@ -167,7 +179,8 @@ function tableRows(raw: string): Map<string, { from: number; to: number; head: s
 }
 
 export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: TypedRules = {}, page: { text: string; raw: string } = { text: "", raw: "" }): TypedCandidate[] {
-  const trs = tableRows(page.raw), headed = headings(page.raw), places = (quote: string) => placesOf(quote, page.text, trs, headed)
+  let read: AudienceLine[] | null = null
+  const trs = tableRows(page.raw), headed = headings(page.raw), lines = () => read ??= audienceLines(page.text, rules, headed), places = (quote: string) => placesOf(quote, page.text, trs, headed)
   const target = Number(ctx.target_year), missing = REQUIRED.filter((k) => ctx[k] == null || ctx[k] === "")
   const base = (field: "fees" | "intakes", ordinal: number, quote: string | null, rc: RowContext | null): TypedCandidate => ({
     v: TYPED_CANDIDATE_V, field, ordinal, disposition: "hold", holds: [], missing: [...missing],
@@ -180,7 +193,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   // the edition in the page's own address ("/2026/"), read as D74's url_path year source reads it: another year's page is not this year's evidence
   const editions = [...String(ctx.url ?? "").split(/[?#]/)[0].matchAll(/\/(20[0-9]{2})(?=\/|$)/g)].map((x) => Number(x[1]))
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
-    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(page.text, k, rules, others, c.audience === "international")))], role = seen.length === 1 ? seen[0] : "ambiguous"
+    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(page.text, lines, k, rules, others, c.audience === "international")))], role = seen.length === 1 ? seen[0] : "ambiguous"
     if (c.audience !== "international" || role === "international" || (role === null && scoped)) return  // a page with no international view is held below, whatever its rows say
     c.audience = "unproved"
     if (role !== null) c.holds.push(`audience_${role}`)
