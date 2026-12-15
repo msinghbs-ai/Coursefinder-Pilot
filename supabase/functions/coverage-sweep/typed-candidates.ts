@@ -189,18 +189,20 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     evidence: { evidence_id: ctx.evidence_id ?? null, source_sha256: ctx.source_sha256 ?? null, role: ctx.evidence_role ?? null, url: ctx.url ?? null, quote, line: rc?.line ?? null, before: rc?.before ?? null, column: rc?.column ?? null },
     mapping: { id: ctx.mapping_id ?? null, version: ctx.mapping_version ?? null, digest: ctx.mapping_digest ?? null },
     reader: { build: ctx.reader_build ?? null, text_prep: reading?.text_prep ?? null } })
-  const scoped = !!m?.page_view?.html_scope  // the reader read only the block the mapping selects by its markup
-  // the edition in the page's own address ("/2026/"), read as D74's url_path year source reads it: another year's page is not this year's evidence
-  const editions = [...String(ctx.url ?? "").split(/[?#]/)[0].matchAll(/\/(20[0-9]{2})(?=\/|$)/g)].map((x) => Number(x[1]))
+  // html_scope: the reader read the fee only from the block the mapping selects by its markup. Intakes are read from the whole page, so the block
+  // proves nothing about a date, and neither does the page's international view, which then rests on that block alone (S3-Build-Acquisition, 03:12)
+  const scoped = !!m?.page_view?.html_scope
+  // the editions the page's own address names, as a path segment ("/2026/") or a whole query value ("year=2026"): one that is not the target year holds
+  const [route, query = ""] = String(ctx.url ?? "").split("#")[0].split("?"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
-    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(page.text, lines, k, rules, others, c.audience === "international")))], role = seen.length === 1 ? seen[0] : "ambiguous"
-    if (c.audience !== "international" || role === "international" || (role === null && scoped)) return  // a page with no international view is held below, whatever its rows say
+    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(page.text, lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"))))], role = seen.length === 1 ? seen[0] : "ambiguous"
+    if (c.audience !== "international" || role === "international" || (role === null && scoped && c.field === "fees")) return  // a page with no international view is held below, whatever its rows say
     c.audience = "unproved"
     if (role !== null) c.holds.push(`audience_${role}`)
   }
   const done = (c: TypedCandidate): TypedCandidate => {
     if (c.audience !== "international" && !c.holds.some((h) => h.startsWith("audience_"))) c.holds.unshift("audience_unproved")
-    if (editions.length && !editions.includes(target)) c.holds.unshift("page_edition_not_target")
+    if (editions.some((y) => y !== target)) c.holds.unshift("page_edition_not_target")
     if (c.missing.length) c.holds.unshift("lineage_missing")  // a record that cannot name its evidence, mapping or build is never a candidate; missing says which
     return { ...c, disposition: c.holds.length ? "hold" : "candidate" }
   }

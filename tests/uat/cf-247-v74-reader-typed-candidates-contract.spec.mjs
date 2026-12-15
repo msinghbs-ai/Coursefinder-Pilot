@@ -160,12 +160,16 @@ test('the audience is proved for each value, never by the page marker alone', ()
   // two tabs side by side say nothing about what stands under them
   expect(run('<p>Domestic</p><p>International</p><p>Tuition fee 2027: A$9,000</p>', 9000)[9000]).toEqual(['unproved', 'audience_ambiguous'])
   // another edition's address is never this year's evidence, whatever years the page prints
-  for (const [url, held] of [['https://uni.invalid/courses/data/2026/international/x', true], ['https://uni.invalid/courses/data/2027/international/x', false], ['https://uni.invalid/courses/x-2026', false]]) expect([url, run(I, 42000, { ctx: { url } })[42000]]).toEqual([url, held ? ['international', 'page_edition_not_target'] : ok])
+  for (const [url, held] of [['https://uni.invalid/courses/data/2026/international/x', true], ['https://uni.invalid/courses/data/2027/international/x', false], ['https://uni.invalid/courses/x-2026', false],
+    ['https://uni.invalid/2026/courses/2027/x', true], ['https://uni.invalid/x?students=international&year=2026', true], ['https://uni.invalid/x?year=2027&year=2026', true], ['https://uni.invalid/x?year=2027&code=20261', false]]) expect([url, run(I, 42000, { ctx: { url } })[42000]]).toEqual([url, held ? ['international', 'page_edition_not_target'] : ok])
   // a page that never names an audience has only its own view to go by; one that names it elsewhere, but not over the value, is unproved
   const bare = (body, scope) => { const raw = `<html><body><h1>Synthetic Course</h1>${body}</body></html>`, mm = scope ? { ...m, page_view: { ...m.page_view, html_scope: '.x' } } : m; return typed(raw, mm, { reading: { ...read(raw, m), international_view: true }, rules: N })[0].holds }
   expect(bare('<p>Classes start 5 July 2027</p>')).toEqual([])
   expect(bare('<p>Classes start 5 July 2027</p><p>International students: ask us</p>')).toEqual(['audience_unproved'])
-  expect(bare('<p>Classes start 5 July 2027</p><p>International students: ask us</p>', true)).toEqual([])
+  // S3-Build-Acquisition, 16 Dec 2026 03:12: html_scope selects the fee's block only, so it proves the fee and never a date, named audience or not
+  const block = (tail) => { const raw = `<html><body><h1>Synthetic Course</h1><section class="course-fees international"><p>Tuition fee 2027: A$42,000</p><p>Classes start 5 July 2027</p></section><section><p>Tuition fee 2027: A$9,000</p><p>Classes start 21 January 2027</p></section>${tail}</body></html>`
+    return Object.fromEntries(typed(raw, { ...m, page_view: { html_scope: '.course-fees.international' } }, { rules: N }).map((x) => [x.value.date ?? x.value.amount, x.holds])) }
+  for (const tail of ['', '<p>International students: ask us</p>']) expect([tail, block(tail)]).toEqual([tail, { 42000: [], '2027-01-21': ['audience_unproved'], '2027-07-05': ['audience_unproved'] }])
   const cols = page('<table><tr><th></th><th>International</th><th>Domestic</th></tr><tr><td>Tuition fee 2027</td><td>A$42,000</td><td>A$9,000</td></tr></table>')
   for (const [amount, holds] of [[42000, []], [9000, ['audience_domestic']]]) expect(typed(cols, m, { reading: feeRead(amount, `A$${amount.toLocaleString('en-AU')}`, { year_basis: 'mapping_year_context' }), rules: N })[0].holds).toEqual(holds)
   // an "Item / Date" row keeps its own words when its column names no audience
