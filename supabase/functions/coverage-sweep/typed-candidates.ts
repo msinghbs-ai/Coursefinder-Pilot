@@ -5,7 +5,7 @@
 //   - A rule that is missing or cannot be read exactly is a hold of its own, never a guess.
 //   - Each record is judged alone, so a bad one never removes a valid sibling.
 import { pgRegex } from "./d74-proof.ts"
-import { prepareText } from "./ondemand.ts"
+import { amountYear, prepareText } from "./ondemand.ts"
 import { calendarDate } from "./ondemand-calendar.ts"
 
 export const TYPED_CANDIDATE_V = "typed-candidate-v1"
@@ -17,7 +17,7 @@ export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: nu
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
   evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown> }
-export type RowContext = { line: string; at: number; length: number; before: string; column?: string }
+export type RowContext = { line: string; at: number; length: number; before: string; column?: string; from: number }
 
 // course_id is kept when sent but not required: a job item names its evidence, and the database binds the evidence to its course
 const REQUIRED = ["provider_id", "evidence_id", "source_sha256", "evidence_role", "mapping_id", "mapping_version", "mapping_digest", "reader_build"] as const
@@ -88,7 +88,7 @@ export function placesOf(quote: string, text: string, rows: ReturnType<typeof ta
     if (/[0-9]/.test(q[0]) && /[0-9]/.test(text[x.index! - 1] ?? "") || /[0-9]$/.test(q) && /[0-9]/.test(text[x.index! + x[0].length] ?? "")) continue  // "1 March 2027" is not printed in "21 March 2027"
     const from = text.lastIndexOf("\n", x.index! - 1) + 1, nl = text.indexOf("\n", x.index! + x[0].length), to = nl < 0 ? text.length : nl
     const lo = Math.max(from, x.index! - CONTEXT_CHARS), hi = Math.min(to, x.index! + x[0].length + CONTEXT_CHARS)
-    const c: RowContext = { line: text.slice(lo, hi), at: x.index! - lo, length: x[0].length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)) }
+    const c: RowContext = { line: text.slice(lo, hi), at: x.index! - lo, length: x[0].length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)), from: x.index! }
     const heads = (rows.get(c.line) || []).map((cells) => cells.find((k) => k.from <= c.at && k.to >= c.at + c.length)?.head ?? null)
     if (heads.length && heads[0] !== null && heads.every((h) => h === heads[0])) c.column = heads[0]  // the same row under two different headers proves no column
     out.push(c)
@@ -151,10 +151,13 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   if (!fee && refused) out.push(guarded("fees", 1, () => { const c = base("fees", 1, null, null); c.holds.push(refused); c.value = { amount: null, currency: null, basis: null, basis_quote: null }; return done(c) }))
   if (fee) out.push(guarded("fees", 1, () => {
     const quote = String(fee.quote ?? ""), at = places(quote), c = base("fees", 1, quote, at?.[0] ?? null)
-    year(c, fee.year, quote, fee.year_basis, fee.year_quote)
-    // a year printed in brackets straight after the amount is the amount's own, whatever year stands before it
-    const own = (at ?? []).map((k) => /^\s*[(\[]\s*(20[0-9]{2})\s*[)\]]/.exec(k.line.slice(k.at + k.length))?.[1]).filter(Boolean)
-    if (own.some((y) => Number(y) !== Number(fee.year)) && !c.holds.includes("year_conflict")) c.holds.push("year_conflict")
+    // the reader's own rule (s1959 F) says which year the page prints this amount under, at every place the quote stands; a quote that is not found on the
+    // page is judged by the years it prints itself
+    const own = (at ?? []).flatMap((k) => [...page.text.slice(k.from, k.from + k.length).matchAll(/[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])(?:[.][0-9]+)?|[0-9]+(?:[.][0-9]+)?/g)]
+      .filter((x) => Number(x[0].replace(/[, ]/g, "")) === Number(fee.amount)).map((x) => amountYear(page.text, k.from, k.from + k.length, k.from + x.index!, k.from + x.index! + x[0].length)))
+    year(c, fee.year, quote, fee.year_basis, fee.year_quote, own.length > 0 && own.every((y) => y !== null))
+    if (own.some((y) => y === "unclear") && !c.holds.includes("year_ambiguous")) c.holds.push("year_ambiguous")
+    if (own.some((y) => typeof y === "number" && y !== Number(fee.year)) && !c.holds.includes("year_conflict")) c.holds.push("year_conflict")
     const amount = String(fee.amount ?? ""), basis = fee.period ?? reading.fee_period ?? null
     if (!/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(amount)) c.holds.push("amount_malformed")
     const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? [...new Set(hits(named(rules.currency_patterns, false), quote).map((x) => x.name.toUpperCase()))] : null

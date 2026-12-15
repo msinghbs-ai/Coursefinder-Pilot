@@ -88,11 +88,15 @@ test('a fee the reader refused for another year is a held record, and no basis i
 // The reading is written out, so these hold whether or not the reader itself refuses the fee or goes on to a later match.
 const feeRead = (amount, quote, over = {}) => ({ international_view: true, intakes: [], fee_status: 'read', fee: { amount, quote, year: YEAR, year_basis: null, year_quote: null, period: 'annual', ...over } })
 const FEES = { ...view, patterns: { fee: FEE('{year}') } }
-test('a quote printing two years never proves which one its fee belongs to (S3-Release-QA 20:24; year columns; two years in a heading)', () => {
+test('a fee is held unless the page prints its amount under its year: pairs, year columns, two years over one amount (s1959 F, the reader\'s own rule)', () => {
   const line = 'International 2026 fee A$40,000 annual; 2027 fee A$42,000 annual'
-  for (const [amount, quote] of [[40000, line], [42000, line], [40000, 'International fee 2026 2027 Annual A$40,000'], [40000, 'International 2026 and 2027 tuition fees A$40,000']])
-    expect(typed(page(`<p>${quote}</p>`), FEES, { reading: feeRead(amount, quote) })[0]).toMatchObject({ disposition: 'hold', holds: ['year_ambiguous'] })
-  expect(typed(page(`<p>${line}</p>`), FEES, { reading: feeRead(42000, '2027 fee A$42,000') })[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
+  const table = '<table><tr><th>International fee</th><th>2026</th><th>2027</th></tr><tr><td>Annual</td><td>A$40,000</td><td>A$42,000</td></tr></table>'
+  for (const [html, amount, quote, holds] of [
+    [`<p>${line}</p>`, 40000, line, ['year_conflict']], [`<p>${line}</p>`, 42000, line, []], [`<p>${line}</p>`, 42000, '2027 fee A$42,000', []],
+    [table, 40000, 'International fee 2026 2027 Annual A$40,000', ['year_conflict']], [table, 40000, '2027 Annual A$40,000', ['year_conflict']], [table, 42000, '2027 Annual A$40,000 A$42,000', []],
+    ['<p>International 2026 and 2027 tuition fees A$40,000</p>', 40000, 'International 2026 and 2027 tuition fees A$40,000', ['year_ambiguous']],
+    ['<p>Nothing here</p>', 40000, line, ['year_ambiguous']],  // a quote that is not on the page: only its own years are left
+  ]) expect([amount, quote, typed(page(html), FEES, { reading: feeRead(amount, quote) })[0].holds]).toEqual([amount, quote, holds])
 })
 test('a year in brackets straight after an amount is its own, whatever year stands before it', () => {
   const p = page('<p>International 2027 guide: A$40,000 (2026), A$42,000 (2027)</p>')
