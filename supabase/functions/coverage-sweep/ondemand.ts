@@ -292,10 +292,11 @@ export function amountYear(text: string, matchFrom: number, matchTo: number, fro
   const own = years(row)
   if (own.length) {
     const y = pick(own)
-    // the row's year may be a label here too: the line directly over these rows of figures prints another single year (one column, "2026"), or the
-    // row's only year comes after a later figure ("A$40,000 a year, A$42,000 from 2027")
+    // the row's year may be a label here too: the first line over these rows of figures that prints a year and no figure prints another year (one
+    // column, "2026"), or the row's only year comes after a later figure ("A$40,000 a year, A$42,000 from 2027"). s1959 F (S3-Release-QA 23:19):
+    // a note with no year between that heading and the row ("All figures in Australian dollars") does not end the heading's column; a gap is held
     let over = up(row)
-    for (let i = 0; over && i < ROWS_UP && (figures(over).length || !/[0-9A-Za-z]/.test(text.slice(over.from, over.to))); i++) over = up(over)
+    for (let i = 0; over && i < ROWS_UP && (figures(over).length || !years(over).length); i++) over = up(over)
     const later = figs.find((x) => x.at >= to)?.at
     return y !== "unclear" && distinct(own) === 1 && ((over && years(over).some((x) => x.y !== y)) || (later !== undefined && own.every((x) => x.at > later))) ? "unclear" : y
   }
