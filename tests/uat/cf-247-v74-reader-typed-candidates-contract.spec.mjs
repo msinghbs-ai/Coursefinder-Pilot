@@ -127,9 +127,15 @@ test('lineage is carried, and what the caller did not send is named', () => {
   const [a] = typed(page('<p>Classes start 1 March 2027</p>'), m)
   expect(a).toMatchObject({ v: 'typed-candidate-v1', evidence: { evidence_id: 'e-1', role: 'course_page', quote: '1 March 2027', line: 'Classes start 1 March 2027' }, mapping: { version: 7, digest: 'd-1' }, reader: { build: 'b-1' }, missing: [] })
   const [b] = typed(page('<p>Classes start 1 March 2027</p>'), m, { ctx: { mapping_digest: undefined } })
-  expect(b.missing).toEqual(['mapping_digest'])
+  expect(b).toMatchObject({ disposition: 'hold', holds: ['lineage_missing'], missing: ['mapping_digest'] })
+  for (const k of ['provider_id', 'evidence_id', 'source_sha256', 'evidence_role', 'mapping_id', 'mapping_version', 'reader_build'])
+    expect(typed(page('<p>Classes start 1 March 2027</p>'), m, { ctx: { [k]: undefined } })[0]).toMatchObject({ disposition: 'hold', holds: ['lineage_missing'], missing: [k] })
   const [c] = typed(page('<p>Classes start 1 March 2027</p>'), m, { ctx: { course_id: undefined } })
   expect(c).toMatchObject({ missing: [], identity: { course_id: null } })
+})
+test('the container names the evidence and the source hash itself, never from the job settings', () => {
+  const src = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
+  expect(src).toMatch(/\{ \.\.\.\(j\.typed\.context \|\| \{\}\), url: j\.url \|\| null, source_sha256: want, evidence_id: rid \|\| undefined, target_year: year \}/)
 })
 test('the older reading keeps its shape, and the module holds no catalogue value', () => {
   const r = read(page('<p>Classes start 1 March 2027</p>'), DATED)

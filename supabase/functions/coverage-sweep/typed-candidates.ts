@@ -128,6 +128,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     reader: { build: ctx.reader_build ?? null, text_prep: reading?.text_prep ?? null } })
   const done = (c: TypedCandidate): TypedCandidate => {
     if (c.audience !== "international") c.holds.unshift("audience_unproved")
+    if (c.missing.length) c.holds.unshift("lineage_missing")  // a record that cannot name its evidence, mapping or build is never a candidate; missing says which
     return { ...c, disposition: c.holds.length ? "hold" : "candidate" }
   }
   const guarded = (field: "fees" | "intakes", ordinal: number, fn: () => TypedCandidate): TypedCandidate => {
