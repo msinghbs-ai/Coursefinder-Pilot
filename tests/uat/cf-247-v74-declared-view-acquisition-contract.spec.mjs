@@ -88,3 +88,39 @@ test('La Trobe-style unknown wildcard held; Melbourne-style exact bound prefix d
   assert.equal(wildcardModel('/other/courses/level/x','/find/courses/{any}/{slug}/how-to-apply',2027),null)
   assert.equal(wildcardModel('/find/courses/../x','/find/courses/{any}/{slug}/how-to-apply',2027),null)
 })
+
+
+test('both raw and prepared paths hold encoded or literal dot-segment identity ambiguity', () => {
+  for (const p of ['v_raw_path','v_prepared_path']) {
+    const guard = "if " + p + " ~* '(^|/)([.]|%2e){1,2}(/|$)' or " + p + " ~* '%(2f|5c|25)' then"
+    assert.ok(code.includes(guard), p)
+    assert.match(code.slice(code.indexOf(guard)), /'state','held','reason','AMBIGUOUS_PATH_ENCODING','cache_status','unknown'/)
+  }
+  assert.ok(code.indexOf('if v_raw_path ~*') < code.indexOf('v_path := regexp_replace'))
+  assert.ok(code.indexOf('if v_prepared_path ~*') > code.lastIndexOf('v_target :='))
+  assert.ok(code.indexOf('if v_prepared_path ~*') < code.indexOf("'state','prepared_address'"))
+})
+
+// Independent path contract model; URL parsing is a negative demonstration,
+// not evidence of a fetch or of PL/pgSQL having been executed.
+function addressPathHeld(address) {
+  const path = address.match(/^https:\/\/[^/?#]+(\/[^?#]*)/)?.[1] ?? '/'
+  return /(^|\/)([.]|%2e){1,2}(\/|$)/i.test(path) || /%(2f|5c|25)/i.test(path)
+}
+test('QA regression: encoded path aliases cannot become prepared addresses', () => {
+  const base = 'https://example.invalid/courses/x'
+  const qa = base + '/%2e%2e/other'
+  assert.equal(new URL(qa).pathname,'/courses/other')
+  const negatives = ['/../other','/./other','/%2e%2e/other','/%2E./other',
+    '/.%2e/other','/%2e/other','/%2E','/%2fother','/%5Cother','/%252e%252e/other']
+  for (const suffix of negatives) {
+    assert.equal(addressPathHeld(base + suffix), true, suffix)
+    assert.equal(addressPathHeld(base + suffix + '?location=intl'),true,suffix)
+    // The same check applies when the troublesome path is a declared suffix.
+    assert.equal(addressPathHeld(base),false)
+    assert.equal(addressPathHeld(base + suffix),true)
+  }
+  for (const url of [base,base+'/international',base+'?location=intl',
+    base+'?other=%2e%2e',base+'?other=%2f%5c%25',base+'/file%2ename',
+    base+'/edition-2027.1']) assert.equal(addressPathHeld(url),false,url)
+})

@@ -15,6 +15,7 @@ language plpgsql immutable set search_path to ''
 as $function$
 declare
   v_base text; v_host text; v_path text; v_type text;
+  v_raw_path text; v_prepared_path text;
   v_declared text; v_pair text; v_key text; v_val text;
   v_existing text[]; v_wanted_keys text[] := '{}'::text[];
   v_parts text[]; v_matches text[]; v_add text[] := '{}'::text[];
@@ -33,7 +34,16 @@ begin
     return jsonb_build_object('state','held','reason','MISSING_DECLARED_VIEW','cache_status','unknown');
   end if;
   v_host := substring(v_base from '^(https://[^/?#]+)');
-  v_path := regexp_replace(coalesce(substring(v_base from '^https://[^/?#]+(/[^?#]*)'), '/'), '/+$', '');
+  -- Check the raw path before trimming or replacing any segment. URL parsers
+  -- normalise literal and percent-encoded dot segments; encoded separators
+  -- and double-encoding can also change routing after downstream decoding.
+  -- Query values are not paths; ordinary encoded dots inside a named segment
+  -- are not dot segments. Conservatively hold uncertain path identity.
+  v_raw_path := coalesce(substring(v_base from '^https://[^/?#]+(/[^?#]*)'), '/');
+  if v_raw_path ~* '(^|/)([.]|%2e){1,2}(/|$)' or v_raw_path ~* '%(2f|5c|25)' then
+    return jsonb_build_object('state','held','reason','AMBIGUOUS_PATH_ENCODING','cache_status','unknown');
+  end if;
+  v_path := regexp_replace(v_raw_path, '/+$', '');
   v_type := p_view->>'type';
   v_actions := p_view->'actions';
 
@@ -138,9 +148,13 @@ begin
   end if;
 
   if v_target is null or v_target ~ '[[:space:]\\]' or length(v_target)>1000 -- fixed: existing capture address limit
-      or substring(v_target from '^(https://[^/?#]+)') is distinct from v_host
-      or split_part(v_target,'?',1) ~ '(/\.{1,2})(/|$)' then
+      or substring(v_target from '^(https://[^/?#]+)') is distinct from v_host then
     return jsonb_build_object('state','held','reason','INVALID_PREPARED_ADDRESS','cache_status','unknown');
+  end if;
+  -- Guard again after all declarations and suffix/template transformations.
+  v_prepared_path := coalesce(substring(v_target from '^https://[^/?#]+(/[^?#]*)'), '/');
+  if v_prepared_path ~* '(^|/)([.]|%2e){1,2}(/|$)' or v_prepared_path ~* '%(2f|5c|25)' then
+    return jsonb_build_object('state','held','reason','AMBIGUOUS_PATH_ENCODING','cache_status','unknown');
   end if;
   -- Deliberately no evidence ID, hash, capture request, admission or cache hit.
   -- This address needs active-module identity, host, audience, edition, variant,
