@@ -92,7 +92,10 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    if unifo
     select array_agg(x) into unread from unnest(named) x where not vals ? x;
     if unread is not null and not (array_length(named, 1) = 4 and vals = '{}'::jsonb) then uniform := null; end if;
     -- fail closed (COORD 08:21): the line straight after the block naming any band holds the every-band value, whatever the wording of its score
+    -- SR-7: a band named anywhere later in the same test, on the block's own line or below, before the next test, holds it too
     if tail ~* ('\m' || comp || '[^0-9]{0,30}' || b || '|' || b || '\s+(?:in|for)\s+(?:the\s+)?' || comp)
+       or tail ~* ('\m' || comp || '\M')
+       or after_win ~* ('\m' || comp || '\M')
        or cont ~* ('\m' || comp || '\M')
        or after_win ~* ('\m' || comp || '\M[^\n]*' || b || '|' || b || '[^\n]*\m' || comp || '\M') then uniform := null; end if;
     if uniform is not null then$b$);
@@ -132,6 +135,8 @@ select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    if
     if unread is not null and not (array_length(named, 1) = 4 and vals = '{}'::jsonb) then uniform := null; end if;
     -- fail closed, as for IELTS: the next line naming any band holds; a band scored on the block's line or later in the window holds
     if tailp ~* ('\m' || comp || '[^0-9]{0,30}' || n || '|' || n || '\s+(?:in|for)\s+(?:the\s+)?' || comp)
+       or tailp ~* ('\m' || comp || '\M')
+       or afterp ~* ('\m' || comp || '\M')
        or nextp ~* ('\m' || comp || '\M')
        or afterp ~* ('\m' || comp || '\M[^\n]*' || n || '|' || n || '[^\n]*\m' || comp || '\M') then uniform := null; end if;$b$);
 

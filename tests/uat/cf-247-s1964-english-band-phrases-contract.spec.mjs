@@ -35,15 +35,15 @@ function run(mode) {
   return out
 }
 
-test('no wrong value: the 47 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4 and the suite E 11), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
-  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(47)
+test('no wrong value: the 57 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11 and SR-7 10), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(57)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(34)
-  expect(a.wanted).toBe(39)
-  expect(all.wanted).toBe(46)
+  expect(today.wanted).toBe(42)
+  expect(a.wanted).toBe(47)
+  expect(all.wanted).toBe(56)
 })
 
 test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
@@ -80,6 +80,12 @@ test('fail closed (S3-Release-QA 07:19 suite E, COORD-S1 08:21): the next line w
   expect(ieltsNamedBlock('IELTS Academic overall 7.0 with no sub-band below 6.0\nResults must be less than two years old.', snap)?.complete).toBe(true)
 })
 
+test('SR-7 (S2-Reader #3094, S3-Release-QA 09:19): a band named later in the same test, on the block line or below and before the next test, holds the every-band value even with no score; a sentence naming no band (SR-7h) and the next test on the same line (SR-7i) keep it', () => {
+  const byId = (id) => CASES.find((x) => x.id === id)
+  for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of ['SR-7', 'SR-7b', 'SR-7c', 'SR-7d', 'SR-7e', 'SR-7f', 'SR-7g', 'SR-7j']) expect(read(byId(id), snapshot(mode))).toBe('hold')
+  for (const id of ['SR-7h', 'SR-7i']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
+})
+
 test('a minimum for some bands is never every band; a band named with no score holds; mixed bands are never one lowest band', () => {
   const snap = snapshot('all')
   const writingOnly = ieltsNamedBlock('IELTS Academic overall 6.5 with no band below 6.0 in writing', snap)
@@ -106,6 +112,9 @@ test('the migration: guarded on the reviewed bodies, the new rule key holds no v
   expect(MIG).toContain("       or nextp ~* ('\\m' || comp || '\\M')")
   expect(MIG).toContain("cont := case when not tail_ended and next_line <= coalesce(array_length(lines, 1), 0) then lines[next_line] else '' end;")
   expect(MIG).toContain("       or cont ~* ('\\m' || comp || '\\M')")
+  expect(MIG).toContain("       or tail ~* ('\\m' || comp || '\\M')")
+  expect(MIG).toContain("       or after_win ~* ('\\m' || comp || '\\M')")
+  expect(MIG).toContain("       or tailp ~* ('\\m' || comp || '\\M')")
   expect(MIG).toContain("       or after_win ~* ('\\m' || comp || '\\M[^\\n]*' || b || '|' || b || '[^\\n]*\\m' || comp || '\\M') then uniform := null; end if;")
   expect(MIG).toContain("perform security.d74_build_declare_v1('s1964 Engine-EnglishBandPhrases release: declares its own security.d74_* bodies; key kept', false);")
   expect(MIG).toContain("raise exception 's1964: build drift holds bodies this release did not change: %'")

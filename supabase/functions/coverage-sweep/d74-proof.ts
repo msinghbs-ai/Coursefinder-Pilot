@@ -314,7 +314,10 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     const laterBand = "\\m" + COMP + "[^0-9]{0,30}" + B + "|" + B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP
     // fail closed (COORD 08:21): the line straight after the block naming any band holds the every-band value, whatever the wording of its score
     const bandOnLine = "\\m" + COMP + "\\M[^\\n]*" + B + "|" + B + "[^\\n]*\\m" + COMP + "\\M"  // a band and a band score on one line, in any wording
-    if (test(laterBand, tail, true) || test("\\m" + COMP + "\\M", cont, true) || test(bandOnLine, after, true)) uniform = null
+    // SR-7 (S2-Reader #3094, S3-Release-QA 09:19): a band named anywhere later in the same test, on the block's own line or below, before the next
+    // test, holds it too, with or without a score ("Additional requirements apply for Writing.")
+    const bandWord = "\\m" + COMP + "\\M"
+    if (test(laterBand, tail, true) || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandOnLine, after, true) || test(bandWord, after, true)) uniform = null
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))

@@ -397,5 +397,75 @@
   "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nFor Writing, a score of 7.0 is required",
   "want": "hold",
   "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "SR-7",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Additional requirements apply for Writing.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value"
+ },
+ {
+  "id": "SR-7b",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Additional requirements apply for Speaking.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value"
+ },
+ {
+  "id": "SR-7c",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Listening requirements vary by course.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value"
+ },
+ {
+  "id": "SR-7d",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Writing see separate criteria.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value"
+ },
+ {
+  "id": "SR-7e",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Further conditions may apply for Reading.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value"
+ },
+ {
+  "id": "SR-7f",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nAdditional requirements apply for Writing.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value; the newline form"
+ },
+ {
+  "id": "SR-7g",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Writing 7.0.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value; a same-line explicit band score"
+ },
+ {
+  "id": "SR-7h",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Results must be less than two years old.",
+  "want": "6/6/6/6",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value; control: a same-line sentence that names no band"
+ },
+ {
+  "id": "SR-7i",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE Academic 58 with Writing 50.",
+  "want": "6/6/6/6",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value; control: the next test on the same line is not read"
+ },
+ {
+  "id": "SR-7j",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nResults are valid for two years.\nSpeaking requirements may differ.",
+  "want": "hold",
+  "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value; a band named two lines down with no score"
  }
 ]
