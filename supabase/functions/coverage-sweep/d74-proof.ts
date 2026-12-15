@@ -19,7 +19,7 @@ export type ProofSnapshot = {
   english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
   ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null
-                  lead?: string | null; owner_rx?: string | null }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
+                  lead?: string | null; owner_rx?: string | null; every?: string[] }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
   duration?: { patterns?: string[]; unit_words?: string[] }

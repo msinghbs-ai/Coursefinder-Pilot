@@ -257,5 +257,33 @@
   "text": "TOEFL iBT total 79 with a minimum section score of 13",
   "want": "13/13/13/13",
   "why": "phrase"
+ },
+ {
+  "id": "R-N1",
+  "test": "IELTS",
+  "text": "IELTS Academic with an overall band score of no less than 6.5",
+  "want": "hold",
+  "why": "S2-Reader: overall must not become every band"
+ },
+ {
+  "id": "R-N1b",
+  "test": "IELTS",
+  "text": "IELTS Academic overall band score of no less than 6.5 (no band below 6.0)",
+  "want": "6/6/6/6",
+  "why": "S2-Reader: overall phrase plus real band rule"
+ },
+ {
+  "id": "R-N5",
+  "test": "IELTS",
+  "text": "IELTS minimum band score of 6.5 overall",
+  "want": "hold",
+  "why": "S2-Reader: score followed by overall"
+ },
+ {
+  "id": "R-P8",
+  "test": "IELTS",
+  "text": "IELTS overall 7.0 with each band score of no less than 6.5",
+  "want": "6.5/6.5/6.5/6.5",
+  "why": "S2-Reader: band-wide form"
  }
 ]

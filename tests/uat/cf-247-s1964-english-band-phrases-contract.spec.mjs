@@ -13,31 +13,47 @@ function snapshot(mode) {
   const base = { groups: [cfg.A_settings_only['english.ielts_band_group_patterns'][0]], conn: alt(['\\s*,\\s*(?:and\\s+)?', '\\s+and\\s+']) }
   if (mode !== 'today') { base.groups = cfg.A_settings_only['english.ielts_band_group_patterns']; base.conn = alt(cfg.A_settings_only['english.band_list_connectors']) }
   if (mode === 'all') base.every = cfg.B_after_engine_change['english.every_band_patterns']
+  if (mode === 'superseded') base.every = cfg.B_superseded['english.every_band_patterns']
   const block = { ...base, skip_rx: alt(['Life Skills', 'UKVI General', 'General Training', 'One Skill', 'test', 'centre', 'preparation', 'course']), end_rx: '\\m(TOEFL|PTE|Pearson|Cambridge|Duolingo|OET|C1 Advanced|CAE)\\M' }
   const snap = { ielts_block: block, english: { year_sources: ['not_required'], sources: ['course_page'], band_detail: 'per_band', quote_len: [8, 400], overall_range: [4, 9], tests_rx: '\\m(IELTS)\\M',
     overall_rx: '(overall[[:space:]]+(score[[:space:]]+)?(of[[:space:]]+)?{n}(?![.0-9])|(^|[^.0-9]){n}[[:space:]]+overall\\M)', minimum_rx: '(no[[:space:]]+band([[:space:]]+score)?[[:space:]]+below[[:space:]]+{n}(?![.0-9])|minimum[[:space:]]+(score[[:space:]]+)?(of[[:space:]]+)?{n}[[:space:]]+in[[:space:]]+each)' } }
   return snap
 }
+function read(c, snap) {
+  const s = (v) => `${v.listening}/${v.reading}/${v.writing}/${v.speaking}`
+  const e = englishChecks({ ielts: readIelts(c.text), international_view: true }, c.text, 'https://example.test/c', 2027, snap)
+  const k = e?.checks, ok = e && !e.why && k.overall_proved && k.minimum_proved && k.band_range && !k.block_incomplete && !k.excluded
+  return ok ? s(e.components) : 'hold'
+}
 function run(mode) {
-  const snap = snapshot(mode), s = (v) => `${v.listening}/${v.reading}/${v.writing}/${v.speaking}`
+  const snap = snapshot(mode)
   const out = { wanted: 0, held: 0, wrong: [] }
   for (const c of CASES.filter((x) => x.test === 'IELTS')) {
-    const e = englishChecks({ ielts: readIelts(c.text), international_view: true }, c.text, 'https://example.test/c', 2027, snap)
-    const k = e?.checks, ok = e && !e.why && k.overall_proved && k.minimum_proved && k.band_range && !k.block_incomplete && !k.excluded
-    const got = ok ? s(e.components) : 'hold'
+    const got = read(c, snap)
     if (got === c.want) out.wanted++; else if (got === 'hold') out.held++; else out.wrong.push(`${c.id}: ${got} (want ${c.want})`)
   }
   return out
 }
 
-test('no wrong value: the 27 IELTS sentences of S2-English, with settings as today, with settings A, and with A and B (every_band_patterns)', () => {
+test('no wrong value: the 31 IELTS sentences (S2-English 27, S2-Reader 4), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(31)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(19)
-  expect(a.wanted).toBe(24)
-  expect(all.wanted).toBe(27)
+  expect(today.wanted).toBe(21)
+  expect(a.wanted).toBe(26)
+  expect(all.wanted).toBe(30)
+})
+
+test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
+  const byId = (id) => CASES.find((x) => x.id === id)
+  for (const mode of ['today', 'A', 'all']) expect(read(byId('R-N5'), snapshot(mode))).toBe('hold')
+  expect(read(byId('R-N5'), snapshot('superseded'))).toBe('6.5/6.5/6.5/6.5')
+  expect(run('superseded').wrong).toEqual(['R-N5: 6.5/6.5/6.5/6.5 (want hold)'])
+  for (const mode of ['today', 'A', 'all', 'superseded']) expect(read(byId('R-N1b'), snapshot(mode))).toBe('hold')
+  expect(read(byId('R-P8'), snapshot('all'))).toBe('6.5/6.5/6.5/6.5')
+  expect(run('all').held).toBe(1)
 })
 
 test('a minimum for some bands is never every band; a band named with no score holds; mixed bands are never one lowest band', () => {
