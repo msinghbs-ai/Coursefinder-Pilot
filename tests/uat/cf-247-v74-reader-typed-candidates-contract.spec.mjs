@@ -1,0 +1,129 @@
+// Guards: Engine-V74-ReaderNormalisation (PC-V74-PARALLEL-01): the shared reader labels a value with the year it read, builds no impossible date, proves what a date means and where it applies from configuration, and one bad record never removes a valid sibling
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { YEAR, page, FEE, view, DATED, DATED_MDY, RULES, CTX, PAGES } from '../fixtures/reader-typed-candidates/cases.mjs'
+
+const dir = 'supabase/functions/coverage-sweep/'
+const load = (f) => import(pathToFileURL(dir + f).href)
+const od = await load('ondemand.ts'), cal = await load('ondemand-calendar.ts')
+const tc = fs.existsSync(dir + 'typed-candidates.ts') ? await load('typed-candidates.ts') : null
+const read = (raw, m) => od.readFields(od.prepareText(raw), m, YEAR, null, raw)
+const typed = (raw, m, o = {}) => tc.typedCandidates(o.reading ?? read(raw, m), m, { ...CTX, ...o.ctx }, o.rules ?? RULES, { text: od.prepareText(raw), raw })
+const intake = (rows, date) => rows.find((r) => r.field === 'intakes' && r.value.date === date)
+
+test('impossible date: held with its own reason, and the valid row beside it stays', () => {
+  const r = typed(PAGES.impossible, DATED)
+  expect(r.map((x) => [x.value.date, x.holds])).toEqual([[null, ['not_a_calendar_date']], ['2027-03-01', []]])
+})
+test('impossible date: the calendar reader refuses it and keeps the valid row', () => {
+  expect(cal.readCalendar('Semester 1 starts 30 February 2027\nSemester 2 starts 19 July 2027', YEAR).map((x) => x.date)).toEqual(['2027-07-19'])
+})
+test('application and event dates are held, whatever period they coincide with', () => {
+  const a = typed(PAGES.applicationWindow, DATED), e = typed(PAGES.event, DATED)
+  expect(a.length).toBe(2)
+  for (const r of a) expect(r).toMatchObject({ disposition: 'hold', holds: ['date_role_application'] })
+  expect(e).toHaveLength(1)
+  expect(e[0]).toMatchObject({ disposition: 'hold', holds: ['date_role_event'] })
+})
+test('a table date takes the role of its own column, never of the nearest header word', () => {
+  const r = typed(PAGES.mixedHeader, DATED)
+  expect(intake(r, '2027-07-16')).toMatchObject({ holds: ['date_role_application'], evidence: { column: 'Applications close' } })
+  expect(intake(r, '2027-08-30')).toMatchObject({ disposition: 'candidate', value: { date_role: 'commencement', date_role_basis: 'column' } })
+})
+test('a column the rules do not name is unproved, even when a start column stands beside it', () => {
+  const r = typed(PAGES.census, DATED)
+  expect(intake(r, '2027-03-01').disposition).toBe('candidate')
+  expect(intake(r, '2027-03-31').holds).toEqual(['date_role_unproved'])
+})
+test('several dates under a header with no proved column are ambiguous (markdown, merged cells, the same row under two headers)', () => {
+  const row = '<tr><td>Semester 1</td><td>1 March 2027</td><td>31 March 2027</td></tr>'
+  const pages = [
+    page('') + '\n| Period | Start date | Census date |\n|---|---|---|\n| Semester 1 | 1 March 2027 | 31 March 2027 |\n',
+    page(`<table><tr><th>Period</th><th colspan="2">Start date</th></tr>${row}</table>`),
+    page(`<table><tr><th>Period</th><th>Start date</th><th>Census date</th></tr>${row}</table><table><tr><th>Period</th><th>Census date</th><th>Start date</th></tr>${row}</table>`),
+  ]
+  for (const p of pages) for (const x of typed(p, DATED)) expect(x.holds).toEqual(['date_role_ambiguous'])
+})
+test('role is read between dates on one line', () => {
+  const r = typed(page('<p>Classes start 1 March 2027, 1 February 2027 applications close</p>'), DATED)
+  expect(intake(r, '2027-03-01').disposition).toBe('candidate')
+  expect(intake(r, '2027-02-01').holds).toEqual(['date_role_application'])
+})
+test('offshore campus: the line naming only a skipped location is held, its sibling stays', () => {
+  const m = { ...DATED_MDY, intake_locations: { keep: ['Riverside'], skip: ['Partner Institute'] } }
+  const r = typed(PAGES.offshore, m)
+  expect(intake(r, '2027-03-01')).toMatchObject({ disposition: 'candidate', value: { campuses: ['Riverside'], campus_scope: 'in_scope' } })
+  expect(intake(r, '2027-08-30').holds).toEqual(['campus_out_of_scope'])
+  const keepOnly = typed(PAGES.offshore, { ...DATED_MDY, intake_locations: { keep: ['Riverside'] } })
+  expect(intake(keepOnly, '2027-08-30').holds).toEqual(['campus_unproved'])
+})
+test('missing configuration holds with its own reason and never guesses', () => {
+  const r = typed(PAGES.mixed, { ...DATED, patterns: { ...DATED.patterns, fee: FEE('{year}') }, fee: { period: 'annual' } }, { rules: {} })
+  expect(r.find((x) => x.field === 'fees').holds).toEqual(['currency_rule_missing'])
+  expect(intake(r, '2027-07-05').holds).toEqual(['date_role_rule_missing'])
+})
+test('mixed batch: valid siblings survive an invalid date, an event and a malformed record', () => {
+  const m = { ...DATED, patterns: { ...DATED.patterns, fee: FEE('{year}') }, fee: { period: 'annual' } }
+  const f = read(PAGES.mixed, m)
+  f.intakes.splice(1, 0, null)
+  const r = typed(PAGES.mixed, m, { reading: f })
+  expect(r.find((x) => x.field === 'fees')).toMatchObject({ disposition: 'candidate', value: { amount: '42000', currency: 'AUD', basis: 'annual' }, observed_year: { value: 2027, basis: 'quote' } })
+  expect(intake(r, '2027-07-05').disposition).toBe('candidate')
+  expect(intake(r, '2027-01-21').holds).toEqual(['date_role_event'])
+  expect(r.filter((x) => x.holds.includes('record_malformed'))).toHaveLength(1)
+  expect(r.filter((x) => x.holds.includes('not_a_calendar_date'))).toHaveLength(1)
+})
+test('a fee the reader refused for another year is a held record, and no basis is never made annual', () => {
+  const p = page('<p>International 2026 fee A$40,000</p>'), m = { ...view, patterns: { fee: FEE('2026') } }
+  for (const [fee_status, hold] of [['pattern_year_not_target', 'observed_year_not_target'], ['pattern_year_ambiguous', 'year_ambiguous']]) {
+    const r = typed(p, m, { reading: { international_view: true, fee: null, fee_status, intakes: [] } })
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ disposition: 'hold', holds: [hold], value: { amount: null } })
+  }
+  expect(typed(p, m).map((x) => x.disposition)).toEqual(['hold'])  // whether or not the reader itself refuses the other year
+  const b = typed(page('<p>International 2027 fee A$40,000</p>'), { ...view, patterns: { fee: FEE('{year}') } })
+  expect(b[0]).toMatchObject({ holds: ['basis_unproved'], value: { amount: '40000', basis: null } })
+})
+test('a quote printing two years never proves which one its fee belongs to', () => {
+  const m = (fee) => ({ ...view, fee: { period: 'annual' }, patterns: { fee } }), p = page('<p>International 2026 fee A$40,000, 2027 fee A$42,000</p>')
+  for (const fee of ['International[\\s\\S]{0,60}?A\\$([0-9,]+)[\\s\\S]{0,40}?{year}', 'International[\\s\\S]{0,80}?{year} fee A\\$([0-9,]+)']) expect(typed(p, m(fee))[0].holds).toEqual(['year_ambiguous'])
+  expect(typed(p, m('{year} fee A\\$([0-9,]+)'))[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
+})
+test('year and amount groups taken from two different fees never make a candidate (S3-Release-QA 20:24)', () => {
+  const p = page('<p>International 2026 fee A$40,000 annual; 2027 fee A$42,000 annual</p>'), m = (fee) => ({ ...view, fee: { period: 'annual' }, patterns: { fee } })
+  for (const fee of [
+    'International 2026 fee A?\\$\\s?(?<amount>[0-9][0-9,]+) annual; (?<year>{year}) fee A?\\$\\s?[0-9][0-9,]+ annual',
+    'International[^\\n]{0,30}?A?\\$\\s?([0-9][0-9,]+) annual; {year} fee A?\\$\\s?[0-9][0-9,]+ annual',
+  ]) { const r = typed(p, m(fee)); expect(r).toHaveLength(1); expect(r[0].disposition).toBe('hold'); expect(r[0].holds).toContain('year_ambiguous') }
+  expect(typed(p, m('{year} fee A?\\$\\s?([0-9][0-9,]+) annual'))[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
+})
+test('a date printed in several places keeps a role only when every place agrees', () => {
+  const start = '<p>Classes start 1 March 2027</p>', event = '<h2>Upcoming events</h2><p>1 March 2027</p>'
+  expect(typed(page(start + start), DATED)[0].disposition).toBe('candidate')
+  for (const p of [start + event, event + start]) expect(typed(page(p), DATED)[0].holds).toEqual(['date_role_ambiguous'])
+  expect(typed(page('<p>Classes start 1 March 2027</p><h2>Upcoming events</h2><p>21 March 2027</p>'), DATED).map((x) => x.holds)).toEqual([[], ['date_role_event']])
+})
+test('a stated month never takes a calendar date of another month (Rule B)', () => {
+  const m = (months) => ({ ...view, year_context: [{ source: 'text', re: '{year}' }], patterns: { intakes: [{ kind: 'month', re: '(?<month>February|March) {year}' }] }, calendar: { year: YEAR, months, periods: { 'Semester 1': '2027-03-01' } } })
+  const p = page('<div>Start dates</div><div>February 2027</div>'), q = page('<div>Start dates</div><div>March 2027</div>')
+  expect(typed(p, m({ February: 'Semester 1' }))[0].holds).toEqual(['calendar_month_mismatch'])
+  expect(typed(p, m({ March: 'Semester 1' }))[0].holds).toEqual(['date_not_resolved'])
+  expect(typed(q, m({ March: 'Semester 1' }))[0]).toMatchObject({ disposition: 'candidate', value: { date: '2027-03-01', date_role_basis: 'official_calendar' } })
+})
+test('lineage is carried, and what the caller did not send is named', () => {
+  const m = { ...DATED }
+  const [a] = typed(page('<p>Classes start 1 March 2027</p>'), m)
+  expect(a).toMatchObject({ v: 'typed-candidate-v1', evidence: { evidence_id: 'e-1', role: 'course_page', quote: '1 March 2027', line: 'Classes start 1 March 2027' }, mapping: { version: 7, digest: 'd-1' }, reader: { build: 'b-1' }, missing: [] })
+  const [b] = typed(page('<p>Classes start 1 March 2027</p>'), m, { ctx: { mapping_digest: undefined } })
+  expect(b.missing).toEqual(['mapping_digest'])
+  const [c] = typed(page('<p>Classes start 1 March 2027</p>'), m, { ctx: { course_id: undefined } })
+  expect(c).toMatchObject({ missing: [], identity: { course_id: null } })
+})
+test('the older reading keeps its shape, and the module holds no catalogue value', () => {
+  const r = read(page('<p>Classes start 1 March 2027</p>'), DATED)
+  expect(r.intakes).toEqual([{ period: '1 March', campus: '', date: '2027-03-01', year: 2027, kind: 'dated', quote: '1 March 2027' }])
+  const src = fs.readFileSync(dir + 'typed-candidates.ts', 'utf8')
+  expect(src).not.toMatch(/https?:\/\/|curtin|sturt|jilin|\bAUD\b|\bCRICOS\b.*\d{6}/i)
+  expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toContain('coverage-sweep/typed-candidates.ts ./reader/')
+})

@@ -1,0 +1,182 @@
+// Engine-V74-ReaderNormalisation (PC-V74-PARALLEL-01, Platform Admin 15 Dec 2026): typed-candidate-v1. Turns one fields-v1 reading into typed records, each a
+// candidate or a hold with its exact reasons, before anything is queued. Pure: no network, no AI, nothing written. Copied byte for byte into the reader
+// container image beside ondemand.ts. It holds no university, campus, currency, label or pattern: every such rule arrives with the job.
+//   - It never changes a value: a year is the year read, an amount the amount printed, a basis the basis the mapping or label states. Nothing is converted.
+//   - A rule that is missing or cannot be read exactly is a hold of its own, never a guess.
+//   - Each record is judged alone, so a bad one never removes a valid sibling.
+import { pgRegex } from "./d74-proof.ts"
+import { prepareText } from "./ondemand.ts"
+import { calendarDate } from "./ondemand-calendar.ts"
+
+export const TYPED_CANDIDATE_V = "typed-candidate-v1"
+export type TypedContext = { provider_id?: string; course_id?: string; evidence_id?: string; source_sha256?: string; evidence_role?: string; url?: string | null
+  mapping_id?: string; mapping_version?: number; mapping_digest?: string; reader_build?: string; target_year: number }
+// "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake.
+export type TypedRules = { date_role_patterns?: string[]; currency_patterns?: string[] }
+export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: number; disposition: "candidate" | "hold"; holds: string[]; missing: string[]
+  identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
+  target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
+  evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown> }
+export type RowContext = { line: string; at: number; length: number; before: string; column?: string }
+
+// course_id is kept when sent but not required: a job item names its evidence, and the database binds the evidence to its course
+const REQUIRED = ["provider_id", "evidence_id", "source_sha256", "evidence_role", "mapping_id", "mapping_version", "mapping_digest", "reader_build"] as const
+class RuleNotPortable extends Error {}
+type Named = { name: string; re: RegExp }
+function named(list: unknown, wordStart: boolean): Named[] {
+  return (Array.isArray(list) ? list : []).map((x) => {
+    const s = String(x), at = s.indexOf("="), re = at > 0 && s.slice(at + 1).trim() ? pgRegex(`${wordStart ? "\\y" : ""}(?:${s.slice(at + 1)})`, true, true) : null
+    if (!re) throw new RuleNotPortable(s)
+    return { name: s.slice(0, at).trim().toLowerCase(), re }
+  })
+}
+const hits = (rules: Named[], text: string) => rules.flatMap((r) => [...text.matchAll(new RegExp(r.re.source, r.re.flags))].filter((m) => m[0]).map((m) => ({ name: r.name, from: m.index!, to: m.index! + m[0].length })))
+const printedYears = (t: string) => [...new Set([...t.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)].map((m) => Number(m[0])))]
+// a printed day and month (with or without its year), or an ISO date: where one date's words end and the next date's begin
+const A_DATE = /(?<![0-9])[0-9]{1,2}(?:st|nd|rd|th)?[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? [0-9]{1,2}(?![0-9])|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/gi
+
+const MONTH_STEMS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+const statesMonth = (quote: string, date: string) => new RegExp(`(?<![a-z])${MONTH_STEMS[Number(date.slice(5, 7)) - 1]}(?:[a-z]{0,6})(?![a-z])`, "i").test(quote)
+
+// What the page says a printed date is. The header over the date's own table column decides, unless the row itself says otherwise. Without a proved column,
+// the words on the date's line decide: with several roles on it only the words between the dates either side count. With no role on the line, the nearest
+// line above that names one decides, but only for a line printing that one date: a row of several dates under a header needs its column.
+export function dateRole(ctx: RowContext | null | undefined, rules: TypedRules): { role: string | null; basis: string | null } {
+  if (!Array.isArray(rules.date_role_patterns) || !rules.date_role_patterns.length) return { role: null, basis: "rule_missing" }
+  if (!ctx) return { role: null, basis: null }
+  const rs = named(rules.date_role_patterns, true), on = hits(rs, ctx.line), roles = (h: { name: string }[]) => [...new Set(h.map((x) => x.name))]
+  if (ctx.column != null) {
+    const col = roles(hits(rs, ctx.column)), own = roles(on)
+    if (!col.length) return { role: null, basis: "column" }
+    return col.length === 1 && own.every((x) => x === col[0]) ? { role: col[0], basis: "column" } : { role: "ambiguous", basis: "column" }
+  }
+  const end = ctx.at + ctx.length, dates = [...ctx.line.matchAll(A_DATE)].map((m) => ({ from: m.index!, to: m.index! + m[0].length })).filter((d) => d.to <= ctx.at || d.from >= end)
+  if (roles(on).length === 1) return { role: on[0].name, basis: "line" }
+  if (on.length) {
+    const lo = Math.max(0, ...dates.filter((d) => d.to <= ctx.at).map((d) => d.to)), hi = Math.min(ctx.line.length, ...dates.filter((d) => d.from >= end).map((d) => d.from))
+    const own = roles(on.filter((h) => h.from >= lo && h.to <= hi))
+    return own.length === 1 ? { role: own[0], basis: "line" } : { role: "ambiguous", basis: "line" }
+  }
+  for (const line of ctx.before.split("\n").reverse()) {
+    const r = roles(hits(rs, line))
+    if (r.length) return r.length === 1 && !dates.length ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
+  }
+  return { role: null, basis: null }
+}
+
+// Where a start applies, from the mapping's own intake_locations and the words on its line. A skipped location alone is out of scope; with a keep list,
+// a line naming none of it is unproved. Without either list the campus is reported as printed, or unstated.
+export function campusScope(campus: string, line: string, m: any): { campuses: string[]; campus_scope: string } {
+  const text = `${campus} ${line}`.toLowerCase(), esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const on = (l: unknown) => (Array.isArray(l) ? l.map(String) : []).filter((x) => x.trim() && new RegExp(`(?<![\\p{L}\\p{N}])${esc(x.toLowerCase())}(?![\\p{L}\\p{N}])`, "u").test(text))
+  const keep = on(m?.intake_locations?.keep), skip = on(m?.intake_locations?.skip)
+  if (keep.length) return { campuses: keep, campus_scope: "in_scope" }
+  if (skip.length) return { campuses: skip, campus_scope: "out_of_scope" }
+  if (m?.intake_locations?.keep?.length) return { campuses: campus ? [campus] : [], campus_scope: "unproved" }
+  return { campuses: campus ? [campus] : [], campus_scope: campus ? "printed" : "unstated" }
+}
+
+// Where a quote is printed: every place the page's prepared text carries those words, each with its own line, the lines above and (in a plain table) the
+// header over its cell. The reader keeps a quote, not a position, so every place counts: a role is proved only when all of them agree.
+const CONTEXT_CHARS = 400  // fixed: evidence kept with one record
+const PLACES = 20  // fixed: a fire guard on one quote's places; a quote printed more often than this proves no role
+export function placesOf(quote: string, text: string, rows: ReturnType<typeof tableRows>): RowContext[] | null {
+  const q = quote.trim(), out: RowContext[] = []
+  if (!q) return []
+  for (const x of text.matchAll(new RegExp(q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"), "g"))) {
+    if (out.length === PLACES) return null
+    if (/[0-9]/.test(q[0]) && /[0-9]/.test(text[x.index! - 1] ?? "") || /[0-9]$/.test(q) && /[0-9]/.test(text[x.index! + x[0].length] ?? "")) continue  // "1 March 2027" is not printed in "21 March 2027"
+    const from = text.lastIndexOf("\n", x.index! - 1) + 1, nl = text.indexOf("\n", x.index! + x[0].length), to = nl < 0 ? text.length : nl
+    const lo = Math.max(from, x.index! - CONTEXT_CHARS), hi = Math.min(to, x.index! + x[0].length + CONTEXT_CHARS)
+    const c: RowContext = { line: text.slice(lo, hi), at: x.index! - lo, length: x[0].length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)) }
+    const heads = (rows.get(c.line) || []).map((cells) => cells.find((k) => k.from <= c.at && k.to >= c.at + c.length)?.head ?? null)
+    if (heads.length && heads[0] !== null && heads.every((h) => h === heads[0])) c.column = heads[0]  // the same row under two different headers proves no column
+    out.push(c)
+  }
+  return out
+}
+// every plain table row of the page as the one line prepareText makes of it, with the header printed over each cell. Only a table whose header row and
+// row have the same number of cells, none of them merged or nested, proves a column; any other row is left without one.
+function tableRows(raw: string): Map<string, { from: number; to: number; head: string }[][]> {
+  const out = new Map<string, { from: number; to: number; head: string }[][]>(), flat = (h: string) => prepareText(h).replace(/\s+/g, " ").trim()
+  for (const t of String(raw || "").matchAll(/<table\b[^>]*>((?:(?!<table\b)[\s\S])*?)<\/table>/gi)) {
+    if (/\b(?:col|row)span\s*=\s*["']?\s*(?!1\b)\d/i.test(t[1])) continue
+    const trs = [...t[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((x) => ({ html: x[0], cells: [...x[1].matchAll(/<(t[dh])\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((k) => ({ th: k[1].toLowerCase() === "th", text: flat(k[2]) })) }))
+    const head = trs[0]?.cells
+    if (!head?.length || !head.every((k) => k.th)) continue
+    for (const row of trs.slice(1)) {
+      if (row.cells.length !== head.length) continue
+      let line = ""
+      const cells = row.cells.map((k, i) => { if (k.text && line) line += " "; const from = line.length; line += k.text; return { from, to: line.length, head: head[i].text } })
+      if (!line || line !== flat(row.html)) continue
+      const same = out.get(line)
+      if (same) same.push(cells); else out.set(line, [cells])
+    }
+  }
+  return out
+}
+
+export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: TypedRules = {}, page: { text: string; raw: string } = { text: "", raw: "" }): TypedCandidate[] {
+  const trs = tableRows(page.raw), places = (quote: string) => placesOf(quote, page.text, trs)
+  const target = Number(ctx.target_year), missing = REQUIRED.filter((k) => ctx[k] == null || ctx[k] === "")
+  const base = (field: "fees" | "intakes", ordinal: number, quote: string | null, rc: RowContext | null): TypedCandidate => ({
+    v: TYPED_CANDIDATE_V, field, ordinal, disposition: "hold", holds: [], missing: [...missing],
+    identity: { provider_id: ctx.provider_id ?? null, course_id: ctx.course_id ?? null, printed_codes: Array.isArray(reading?.cricos_codes) ? reading.cricos_codes : [] },
+    audience: reading?.international_view === true ? "international" : "unproved", target_year: target, observed_year: { value: null, basis: null, quote: null }, value: {},
+    evidence: { evidence_id: ctx.evidence_id ?? null, source_sha256: ctx.source_sha256 ?? null, role: ctx.evidence_role ?? null, url: ctx.url ?? null, quote, line: rc?.line ?? null, before: rc?.before ?? null, column: rc?.column ?? null },
+    mapping: { id: ctx.mapping_id ?? null, version: ctx.mapping_version ?? null, digest: ctx.mapping_digest ?? null },
+    reader: { build: ctx.reader_build ?? null, text_prep: reading?.text_prep ?? null } })
+  const done = (c: TypedCandidate): TypedCandidate => {
+    if (c.audience !== "international") c.holds.unshift("audience_unproved")
+    return { ...c, disposition: c.holds.length ? "hold" : "candidate" }
+  }
+  const guarded = (field: "fees" | "intakes", ordinal: number, fn: () => TypedCandidate): TypedCandidate => {
+    try { return fn() } catch (e) { return { ...base(field, ordinal, null, null), holds: [e instanceof RuleNotPortable ? "rule_not_portable" : "record_malformed"] } }
+  }
+  // the year a value was read with, and whether its own quote prints it; a quote printing only another year never supports the year on the record
+  const year = (c: TypedCandidate, value: unknown, quote: string, basis: unknown, basisQuote: unknown, ownYear = false) => {
+    const y = Number(value), ys = printedYears(quote)
+    if (!Number.isInteger(y)) { c.holds.push("year_unproved"); return }
+    c.observed_year = { value: y, basis: ys.includes(y) ? "quote" : basis ? String(basis) : null, quote: ys.includes(y) ? quote : basisQuote == null ? null : String(basisQuote) }
+    if (ys.length && !ys.includes(y)) c.holds.push("year_conflict")
+    else if (ys.length > 1 && !ownYear) c.holds.push("year_ambiguous")  // the quote prints several years: which one this value belongs to is not proved
+    else if (!c.observed_year.basis) c.holds.push("year_unproved")
+    if (y !== target) c.holds.push("observed_year_not_target")
+  }
+  const out: TypedCandidate[] = []
+  const fee = reading?.fee
+  // the reader refuses a fee whose pattern reads another year, or more than one, and returns no amount: the refusal is kept as a held record, never as a missing one
+  const refused = ({ pattern_year_not_target: "observed_year_not_target", pattern_year_ambiguous: "year_ambiguous" } as Record<string, string>)[String(reading?.fee_status)]
+  if (!fee && refused) out.push(guarded("fees", 1, () => { const c = base("fees", 1, null, null); c.holds.push(refused); c.value = { amount: null, currency: null, basis: null, basis_quote: null }; return done(c) }))
+  if (fee) out.push(guarded("fees", 1, () => {
+    const quote = String(fee.quote ?? ""), c = base("fees", 1, quote, places(quote)?.[0] ?? null)
+    year(c, fee.year, quote, fee.year_basis, fee.year_quote)
+    const amount = String(fee.amount ?? ""), basis = fee.period ?? reading.fee_period ?? null
+    if (!/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(amount)) c.holds.push("amount_malformed")
+    const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? [...new Set(hits(named(rules.currency_patterns, false), quote).map((x) => x.name.toUpperCase()))] : null
+    if (!basis) c.holds.push("basis_unproved")
+    if (!cur) { if (c.observed_year.value === target) c.holds.push("currency_rule_missing") } else if (cur.length !== 1) c.holds.push(cur.length ? "currency_conflict" : "currency_unproved")
+    c.value = { amount, currency: cur?.length === 1 ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null }
+    return done(c)
+  }))
+  const rows: any[] = Array.isArray(reading?.intakes) ? reading.intakes : []
+  rows.forEach((x, i) => out.push(guarded("intakes", i + 1, () => {
+    const quote = String(x.quote ?? ""), at = places(quote), rc = at?.[0] ?? null, c = base("intakes", i + 1, quote, rc)
+    const iso = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(String(x.date ?? "")), date = iso ? calendarDate(+iso[1], +iso[2], +iso[3]) : null
+    const printed = x.kind === "dated"
+    const seen = printed ? (at?.length ? at : [null]).map((k) => dateRole(k, rules)) : []
+    const role = !printed ? { role: date ? "commencement" : null, basis: date ? "official_calendar" : null }
+      : seen.every((k) => k.role === seen[0].role) ? seen[0] : { role: "ambiguous", basis: "several_places" }
+    const scopes = (at?.length ? at : [null]).map((k) => campusScope(String(x.campus ?? ""), k?.line ?? quote, m))
+    const campus = scopes.every((k) => k.campus_scope === scopes[0].campus_scope) ? scopes[0] : { campuses: [], campus_scope: "unproved" }
+    c.value = { date, period: x.period ?? null, kind: x.kind ?? null, date_role: role.role, date_role_basis: role.basis, ...campus }
+    year(c, x.year, quote, x.year_basis, x.year_quote, printed)
+    if (!date) c.holds.push(x.date || printed ? "not_a_calendar_date" : "date_not_resolved")  // a printed day and month that make no date; or a period with no calendar date
+    else if (x.kind === "month" && !statesMonth(quote, date)) c.holds.push("calendar_month_mismatch")  // Rule B: the calendar start falls in the month the page states
+    else if (role.basis === "rule_missing") c.holds.push("date_role_rule_missing")
+    else if (role.role !== "commencement") c.holds.push(`date_role_${role.role ?? "unproved"}`)
+    if (campus.campus_scope === "out_of_scope" || campus.campus_scope === "unproved") c.holds.push(`campus_${campus.campus_scope}`)
+    return done(c)
+  })))
+  return out
+}
