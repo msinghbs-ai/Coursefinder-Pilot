@@ -154,6 +154,9 @@ test('F reader: S2-Reader 13-case stale-year regression, the year of the value a
     N2: () => read(W('<p>Starts 1 March 2026</p>'), { patterns: { intakes: [{ kind: 'dated', re: DATED('2026') }] } }).intakes.length === 0,
     N3: () => { const { t, f } = fee26(); return feeChecks(f, t, null, Y, snap(['quote', 'page_heading']))?.checks?.target_year === false },
     N4: () => { const { t, f } = fee26(); return feeChecks(f, t, null, Y, snap(['quote', 'calendar_edition'], [2027]))?.checks?.target_year === false },
+    // S2-Build-Reader 00:06 (COORD-S1 00:41, option A): a year found only on a line below the amount never dates it ("Fees for 2027 will be published later"); the amount's own line still does
+    B1: () => read('<html><body><h1>Synthetic course guide</h1><p>International students</p><p>Annual tuition fee A$31,600</p><p>Fees for 2027 will be published later</p></body></html>', { patterns: { fee: 'Annual tuition fee A?\\$\\s?([0-9,]+)[\\s\\S]{0,80}?{year}' } }).fee === null,
+    B2: () => read(W('<p>International students</p><p>Annual tuition fee A$33,280 for 2027</p>'), { patterns: { fee: 'Annual tuition fee A?\\$\\s?([0-9,]+)[\\s\\S]{0,80}?{year}' } }).fee?.amount === 33280,
     N5: () => read(W('<p>International 2028 fee A$45,000</p>'), { patterns: { fee: FEE('{next_year}') } }).fee === null,
     N6: () => intakeChecks(icase('Starts 1 March 2026').f, 'Synthetic Course 2027 guide\nStarts 1 March 2026', null, Y, icase().s)?.rows?.[0]?.checks?.date_in_quote === false,
     // R8: a fee pattern naming no year is unchanged by the correction (an unanchored fee pattern is not read: no_fee_pattern, as before)

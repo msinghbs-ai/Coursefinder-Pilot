@@ -304,7 +304,8 @@ export function amountYear(text: string, matchFrom: number, matchTo: number, fro
   const under: number[] = []
   for (let k = down(row), i = 0; k && i < ROWS_DOWN && !figures(k).length; k = down(k), i++) under.push(...years(k).map((x) => x.y))
   const after = years({ from: to, to: Math.max(to, matchTo) }).map((x) => x.y)
-  if (!head) return after.length ? (new Set([...after, ...under]).size === 1 ? after[0] : "unclear") : null
+  // no year on the amount's row or over it: a year printed only further down may belong to a note ("Fees for 2027 will be published later"), so it is unclear
+  if (!head) return after.length ? "unclear" : null
   const y = pick(years(head))
   if (head.to < matchFrom) return !after.length ? null : y !== "unclear" && after.every((k) => k === y) ? y : "unclear"  // a year above the match can only contradict
   // amount first, its year under it: the year above belongs to the amount before
