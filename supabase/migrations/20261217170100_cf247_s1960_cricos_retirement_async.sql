@@ -188,3 +188,37 @@ begin
     raise exception 's1960: the approval still runs the finish inside the request';
   end if;
 end $rb$;
+
+-- PROBE BRANCH ONLY: rehearsal appended (never merged)
+set local statement_timeout = '900s';  -- fixed: rehearsal transaction only
+set local lock_timeout = '60s';  -- fixed: rehearsal transaction only
+do $reh$
+declare v_run uuid := '93dd62bd-90b2-4cfe-a41c-4ea64d05aa5a'; v_actor uuid := gen_random_uuid(); r1 jsonb; r2 jsonb; t0 timestamptz; t1 timestamptz; v_out jsonb;
+  v_ids uuid[]; v_before int; v_after int;
+begin
+  select array_agg(distinct c.id order by c.id) into v_ids
+    from pipeline.layer1_run_plans p join pipeline.sources s on s.id = p.source_id
+    join catalogue.course_registrations cr on lower(cr.scheme) = 'cricos' and upper(cr.registration_code) = any (select upper(x) from unnest(p.departed_keys) x)
+    join catalogue.courses c on c.id = cr.course_id and c.lifecycle_status = 'active'
+    join catalogue.providers pv on pv.id = c.provider_id and pv.country_id = s.country_id
+   where p.run_id = v_run;
+  v_before := cardinality(v_ids);
+  insert into pipeline.layer1_departure_approvals(run_id, source_id, approved_by, reason, status)
+    select run_id, source_id, v_actor, 'rehearsal (rolled back)', 'approved' from pipeline.layer1_run_plans where run_id = v_run;
+  update pipeline.layer1_run_plans set departures_status = 'approved' where run_id = v_run;
+  r1 := security.layer1_departures_worker_v1();
+  update pipeline.layer1_departure_approvals set started_at = now() - interval '2 minutes' where run_id = v_run;
+  t0 := clock_timestamp(); r2 := security.layer1_departures_worker_v1(); t1 := clock_timestamp();
+  select count(*) into v_after from catalogue.courses where id = any (v_ids) and lifecycle_status = 'inactive';
+  v_out := jsonb_build_object(
+    'eligible_before', v_before, 'eligible_ids_md5', md5(array_to_string(v_ids, ',')),
+    'tick1', r1, 'tick2_status', r2->>'status', 'tick2_error', r2->>'error', 'tick2_ms', (extract(epoch from t1 - t0) * 1000)::int,
+    'finish', r2->'result',
+    'courses_now_inactive', v_after,
+    'retirement_rows', (select count(*) from pipeline.layer1_course_retirements where run_id = v_run),
+    'plan_status', (select departures_status from pipeline.layer1_run_plans where run_id = v_run),
+    'approval', (select jsonb_build_object('status', status, 'attempts', attempts, 'error', last_error) from pipeline.layer1_departure_approvals where run_id = v_run),
+    'nov17_plan_status', (select departures_status from pipeline.layer1_run_plans where run_id::text like '802d8928%'),
+    'queue_departures_status', (select result->'departures'->>'status' from pipeline.layer1_run_queue where id = v_run));
+  raise exception 'CF-REHEARSAL-ROLLED-BACK %', v_out;
+end $reh$;
