@@ -1,0 +1,56 @@
+{
+  "captured_at": "2026-12-15T11:18:34.496Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 11147,
+      "height": 13555,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 500 ()"
+      ]
+    },
+    {
+      "file": "02-coverage-ar-40577.png",
+      "route": "coverage",
+      "action": "ar:40577",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 3282,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-ar-40576.png",
+      "route": "coverage",
+      "action": "ar:40576",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 2521,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-coverage-swinburne-university-of-technology.png",
+      "route": "coverage",
+      "action": "Swinburne University of Technology",
+      "clicked": false,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
