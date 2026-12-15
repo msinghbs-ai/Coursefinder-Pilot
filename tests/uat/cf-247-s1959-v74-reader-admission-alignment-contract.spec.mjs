@@ -74,3 +74,16 @@ test('retired or inactive courses (CRICOS R4): their ready or judged keys are he
   expect(M).toContain("set state = 'held', reason = 'COURSE_INACTIVE'")
   expect((M.match(/and not exists \(select 1 from catalogue\.courses c where c\.id = i\.course_id and c\.lifecycle_status <> 'active'\)/g) || []).length).toBe(2)
 })
+
+test('E: presence wake and NO_WRITER_ROW recheck are bounded and durable (columns, once per input revision); containment settings still stop them', () => {
+  for (const c of ['presence_checked_at timestamptz', 'presence_input_rev text', 'presence_offers integer not null default 0', 'row_recheck_count integer not null default 0'])
+    expect(M).toContain(`add column if not exists ${c}`)
+  expect(M).toContain("if v is distinct from '044e70a1295bdc8ecabdfb80b250b350' then raise exception 's1959 E: security.admit_ready_tick_v1 is not the reviewed body (%)'")
+  expect(M).toContain("limit security.pipeline_num_v1('admit.presence_check_per_run', 200)::integer")
+  expect(M).toContain("(e.rev is distinct from e.presence_input_rev) and security.admit_key_missing_v1")
+  expect(M).toContain("and security.pipeline_num_v1('admit.presence_wake_per_run', 50)::integer > 0")
+  expect(M).toContain("i.row_recheck_count < security.pipeline_num_v1('admit.row_recheck_max', 1)::integer")
+  expect(M).toContain("raise exception 's1959 E read-back: the tick does not carry the durable presence and recheck steps'")
+  const fx = fs.readFileSync('tests/fixtures/s1959/e-presence-recheck-acceptance.sql', 'utf8')
+  for (const c of ['condition 2', 'condition 1 and 3', 'condition 7']) expect(fx).toContain(c)
+})

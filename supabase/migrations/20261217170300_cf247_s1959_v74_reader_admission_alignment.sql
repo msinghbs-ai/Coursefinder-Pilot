@@ -392,3 +392,124 @@ begin
     raise exception 's1959 D read-back: dispatcher target missing';
   end if;
 end $rbd$;
+
+
+-- ================= E: bounded, durable presence wake and NO_WRITER_ROW recheck (Engine-BoundedIntakePresenceWake, folded into Engine-V74) =================
+-- Acceptance conditions (Platform Admin, P0 decision part D): 1 durable retry state survives re-hold and settlement (columns, not settle_detail);
+-- 2 each unchanged key reconsidered once per input revision (presence_input_rev = fingerprint of the course's intakes for the year); 3 no repeated
+-- scanning of exhausted keys (row_recheck_count, presence checked marks); 4 bounded selection and work (admit.presence_check_per_run,
+-- admit.row_recheck_per_run, admit.row_recheck_max); 5 one key cannot consume the tick (bounded batches in key order, skip locked); 6 and 7 are
+-- shown on the disposable copy (admin evidence s1959 E). The existing containment settings (presence_wake_per_run and row_recheck_per_run at 0)
+-- keep both steps off until the Platform Admin restores them.
+
+alter table pipeline.admit_ready_items add column if not exists presence_checked_at timestamptz;
+alter table pipeline.admit_ready_items add column if not exists presence_input_rev text;
+alter table pipeline.admit_ready_items add column if not exists presence_offers integer not null default 0;
+alter table pipeline.admit_ready_items add column if not exists row_recheck_count integer not null default 0;
+comment on column pipeline.admit_ready_items.presence_checked_at is 'CF-247 s1959 E: when the intake presence step last examined this key.';
+comment on column pipeline.admit_ready_items.presence_input_rev is 'CF-247 s1959 E: fingerprint of the course''s intakes for the year when last examined; unchanged means not examined again.';
+comment on column pipeline.admit_ready_items.presence_offers is 'CF-247 s1959 E: presence offers made (durable; was settle_detail.presence_offers).';
+comment on column pipeline.admit_ready_items.row_recheck_count is 'CF-247 s1959 E: NO_WRITER_ROW rechecks made (durable; was settle_detail.row_recheck).';
+create index if not exists admit_ready_items_presence_idx on pipeline.admit_ready_items (presence_checked_at nulls first, id)
+  where field = 'intakes' and state in ('not_lacking', 'already_filled');
+
+-- carry the s1957 marks into the durable columns; every key held NO_WRITER_ROW now has already been reclaimed by the s1957 loop, so it counts as rechecked
+update pipeline.admit_ready_items set presence_offers = greatest(presence_offers, coalesce((settle_detail->>'presence_offers')::integer, 0))
+ where (settle_detail->>'presence_offers') is not null;
+update pipeline.admit_ready_items set row_recheck_count = greatest(row_recheck_count, 1)
+ where (settle_detail->>'row_recheck') is not null or (state = 'held' and reason = 'NO_WRITER_ROW');
+
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
+ ('pipeline', 'admit.presence_check_per_run', 'Admission: intake keys examined for presence per tick', 'At most this many already-filled or not-lacking intake keys are examined per tick, never examined first, then the longest ago; a key whose course intakes have not changed is not checked again.',
+  'number', to_jsonb(200), 0, 5000, 'keys', 4064, 'D74 checks', 'security.admit_ready_tick_v1 presence step (s1959 E)', 'CF-247 s1959 Engine-V74 E (Engine-BoundedIntakePresenceWake)'),
+ ('pipeline', 'admit.row_recheck_max', 'Admission: NO_WRITER_ROW rechecks per key', 'A key held NO_WRITER_ROW is offered again at most this many times in its life (counted in a column, so a re-hold does not reset it).',
+  'number', to_jsonb(1), 0, 10, 'rechecks', 4065, 'D74 checks', 'security.admit_ready_tick_v1 row recheck step (s1959 E)', 'CF-247 s1959 Engine-V74 E (Engine-BoundedIntakePresenceWake)');
+
+do $edite$
+declare v text; v_src text; v_old text := $o$  -- s1957 Engine-IntakePresenceByStart: a dated intake key parked or settled already filled while its own start is not held is offered once more
+  with h as (
+    select i.id from pipeline.admit_ready_items i
+     where i.state in ('not_lacking', 'already_filled') and i.field = 'intakes' and i.reporting_year = v_year and i.course_id is not null
+       and coalesce((i.settle_detail->>'presence_offers')::integer, 0) < 1
+       and security.admit_key_missing_v1(i.course_id, i.field, i.reporting_year, i.source, i.source_row_id)
+     order by i.id limit security.pipeline_num_v1('admit.presence_wake_per_run', 50)::integer
+     for update skip locked
+  ), u3 as (
+    update pipeline.admit_ready_items i set state = 'ready', reason = null, run_id = null, next_at = null, offers = 0, checked_at = now(), updated_at = now(),
+           settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('presence_offers', 1, 'earlier_reason', i.reason)
+      from h where i.id = h.id returning i.id
+  )
+  select v_woken + count(*) into v_woken from u3;
+  -- s1957: a key held NO_WRITER_ROW (its row was measured on another proof source, or was not yet readable) is offered once more
+  with h as (
+    select i.id from pipeline.admit_ready_items i
+     where i.state = 'held' and i.reason = 'NO_WRITER_ROW' and (i.settle_detail->>'row_recheck') is null
+     order by i.id limit security.pipeline_num_v1('admit.row_recheck_per_run', 50)::integer
+     for update skip locked
+  ), u4 as (
+    update pipeline.admit_ready_items i set state = 'ready', reason = null, run_id = null, next_at = null, offers = 0, checked_at = now(), updated_at = now(),
+           settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('row_recheck', 1, 'earlier_reason', i.reason)
+      from h where i.id = h.id returning i.id
+  )
+  select v_woken + count(*) into v_woken from u4;$o$; v_new text := $n$  -- s1959 E (Engine-BoundedIntakePresenceWake): bounded and durable. At most admit.presence_check_per_run keys are examined per tick (never
+  -- examined first, then the longest ago). A key is checked for a missing start only when its course's intakes for the year changed since it
+  -- was last examined (presence_input_rev), so each unchanged key is reconsidered once per input revision; the marks are columns, not the
+  -- settlement detail, so a re-hold or settlement cannot reset them. admit.presence_wake_per_run = 0 still stops the whole step.
+  with c as (
+    select i.id, i.course_id, i.reporting_year, i.source, i.source_row_id, i.presence_input_rev
+      from pipeline.admit_ready_items i
+     where i.state in ('not_lacking', 'already_filled') and i.field = 'intakes' and i.reporting_year = v_year and i.course_id is not null
+       and security.pipeline_num_v1('admit.presence_wake_per_run', 50)::integer > 0
+     order by i.presence_checked_at nulls first, i.id
+     limit security.pipeline_num_v1('admit.presence_check_per_run', 200)::integer
+     for update skip locked
+  ), e as (
+    select c.*, (select md5(coalesce(string_agg(ci.id::text || ':' || ci.status || ':' || coalesce(ci.start_date::text, '') || ':' || coalesce(ci.campus_id::text, ''), '|' order by ci.id), ''))
+                   from catalogue.course_intakes ci where ci.course_id = c.course_id and ci.intake_year = c.reporting_year) rev
+      from c
+  ), m as (
+    select e.id, e.rev,
+           (e.rev is distinct from e.presence_input_rev) and security.admit_key_missing_v1(e.course_id, 'intakes', e.reporting_year, e.source, e.source_row_id) missing
+      from e
+  ), stamp as (
+    update pipeline.admit_ready_items i set presence_checked_at = now(), presence_input_rev = m.rev
+      from m where i.id = m.id and not m.missing returning i.id
+  ), u3 as (
+    update pipeline.admit_ready_items i set state = 'ready', reason = null, run_id = null, next_at = null, offers = 0, checked_at = now(), updated_at = now(),
+           presence_checked_at = now(), presence_input_rev = m.rev, presence_offers = i.presence_offers + 1,
+           settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('presence_offers', i.presence_offers + 1, 'earlier_reason', i.reason)
+      from m where i.id = m.id and m.missing returning i.id
+  )
+  select v_woken + count(*) into v_woken from u3;
+  -- s1959 E: a key held NO_WRITER_ROW is offered again at most admit.row_recheck_max times; the count is a column (row_recheck_count), so the
+  -- settlement detail being replaced on re-hold can no longer reset it (the s1957 marker defect: the same 26 keys reclaimed every tick)
+  with h as (
+    select i.id from pipeline.admit_ready_items i
+     where i.state = 'held' and i.reason = 'NO_WRITER_ROW' and i.row_recheck_count < security.pipeline_num_v1('admit.row_recheck_max', 1)::integer
+     order by i.id limit security.pipeline_num_v1('admit.row_recheck_per_run', 50)::integer
+     for update skip locked
+  ), u4 as (
+    update pipeline.admit_ready_items i set state = 'ready', reason = null, run_id = null, next_at = null, offers = 0, checked_at = now(), updated_at = now(),
+           row_recheck_count = i.row_recheck_count + 1,
+           settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('row_recheck', i.row_recheck_count + 1, 'earlier_reason', i.reason)
+      from h where i.id = h.id returning i.id
+  )
+  select v_woken + count(*) into v_woken from u4;$n$; v_n int;
+begin
+  select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.admit_ready_tick_v1()'::regprocedure;
+  if v is distinct from '044e70a1295bdc8ecabdfb80b250b350' then raise exception 's1959 E: security.admit_ready_tick_v1 is not the reviewed body (%)', v; end if;
+  v_src := pg_get_functiondef('security.admit_ready_tick_v1()'::regprocedure);
+  v_n := (length(v_src) - length(replace(v_src, v_old, ''))) / length(v_old);
+  if v_n <> 1 then raise exception 's1959 E: presence and recheck blocks found % times, expected once', v_n; end if;
+  execute replace(v_src, v_old, v_new);
+end $edite$;
+
+do $rbe$
+declare s text := (select prosrc from pg_proc where oid = 'security.admit_ready_tick_v1()'::regprocedure);
+begin
+  if position('i.row_recheck_count < security.pipeline_num_v1(''admit.row_recheck_max'', 1)' in s) = 0
+     or position('(e.rev is distinct from e.presence_input_rev) and security.admit_key_missing_v1' in s) = 0
+     or position('(i.settle_detail->>''row_recheck'') is null' in s) > 0 then
+    raise exception 's1959 E read-back: the tick does not carry the durable presence and recheck steps';
+  end if;
+end $rbe$;
