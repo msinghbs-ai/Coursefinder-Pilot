@@ -187,7 +187,8 @@ create or replace function security.admit_reprepare_covered_v1(p_provider uuid, 
  returns text language sql stable security definer set search_path to ''
 as $function$
   -- s1959 A3: has this stored page (same evidence id and content hash) been sent to the reader for this reporting year under the module's active
-  -- configuration (the active version, or a version with the same module block), and is that job in flight or done with an ok result for it?
+  -- configuration (the active version, or a version with the same module block), and is that job in flight, or done with an ok result for it on
+-- the route's current reader build?
   -- 'done' / 'in_flight' / null. Creation time does not matter: the page is the same stored copy. A failed, stopped or refused job, or a finished
   -- job with no ok result for this page, does not count.
   select case when bool_or(j.state = 'done') then 'done' when bool_or(j.state in ('open', 'running')) then 'in_flight' end
@@ -202,7 +203,14 @@ as $function$
      and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', p_evidence::text, 'sha256', e.content_hash))
      and (j.state in ('open', 'running')
           or (j.state = 'done' and exists (select 1 from pipeline.reader_job_item_results r
-                                            where r.job_id = m.job_id and r.evidence_id = p_evidence and r.status = 'ok')))
+                                            where r.job_id = m.job_id and r.evidence_id = p_evidence and r.status = 'ok')
+              -- a finished read counts only on the route's current reader build (the build the submit route itself reuses on); with no
+              -- known build, or an older one, it does not count and the page is sent again (fail closed)
+              and j.reader_build is not distinct from (select b.reader_build from pipeline.reader_jobs b
+                                                         where b.route = 'fields_v1' and b.slot <> '-' and nullif(b.reader_build, 'unknown') is not null
+                                                           and b.items_done > b.items_reused
+                                                         order by b.created_at desc limit 1)
+              and j.reader_build is not null))
 $function$;
 comment on function security.admit_reprepare_covered_v1(uuid, text, integer, integer, uuid) is
   'CF-247 s1959 A3: whether a stored page was sent for this year under the module''s active configuration and is in flight or done with an ok result (S3-Release-QA #2504 follow-up: no time window, exact evidence and hash, fee year, job and item outcome).';
@@ -218,6 +226,9 @@ as $function$
 --  * otherwise its page is sent with the module's active version as an explicit mapping; afterwards the key is held MAPPING_STALE_REPREPARED only
 --    if that page is now covered. A key whose page was not dispatched records the attempt and waits admit.reprepare_retry_minutes; after
 --    admit.reprepare_max_attempts it is held REPREPARE_EXHAUSTED.
+-- Every page actually sent counts as one attempt for its key (S3-Release-QA 19:25 T15), so repeated failures end in REPREPARE_EXHAUSTED; a key
+-- is looked at again only admit.reprepare_retry_minutes after a send or a refusal. A key whose module has no active pointer is held
+-- NO_ACTIVE_MAPPING with what is left of the run's budget (T16).
 -- A key held while its covering job was in flight is looked at again (S3-Release-QA 15 Dec 18:35): when that job finishes done with an ok result
 -- the hold becomes final (covered 'done'); when it failed, stopped, was refused or finished with no ok result for the page, the key is reopened
 -- (held REPREPARE_PENDING) and goes through the steps above again (it is never left superseded by a job that did not read it).
@@ -226,7 +237,7 @@ declare v_limit int := greatest(0, security.pipeline_num_v1('admit.reprepare_per
         v_retry interval := make_interval(mins => security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)::int);
         v_max int := greatest(1, security.pipeline_num_v1('admit.reprepare_max_attempts', 3)::int);
         g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_superseded int := 0; v_waiting int := 0; v_exhausted int := 0;
-        v_unpinned int := 0; v_final int := 0; v_map jsonb; v_cand jsonb; v_err text; v_h int; v_w int;
+        v_unpinned int := 0; v_final int := 0; v_nopointer int := 0; v_map jsonb; v_cand jsonb; v_err text; v_h int; v_w int;
 begin
   if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
   with src as materialized (
@@ -247,10 +258,14 @@ begin
       join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
              and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
      where not jm.ok and jm.module is not null
+       -- the module's own pointer is part of selection, before the limit (S3-Release-QA 19:25 T16); keys with none are disposed of below
+       and exists (select 1 from pipeline.mapping_module_state s where s.provider_id = i.provider_id and s.module = jm.module)
        and not exists (select 1 from catalogue.courses c where c.id = i.course_id and c.lifecycle_status <> 'active')
        and security.engine_pick_ok_v1(i.provider_id)
        and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
-       and coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity') < now() - v_retry
+       -- wait admit.reprepare_retry_minutes after a refusal and after a send (a send is looked at again only after the wait)
+       and greatest(coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity'),
+                    coalesce((i.settle_detail->>'reprepare_sent_at')::timestamptz, '-infinity')) < now() - v_retry
      order by i.updated_at nulls first, i.id
      limit v_limit
   )
@@ -260,6 +275,24 @@ begin
                                                'covered', case when c.pinned then security.admit_reprepare_covered_v1(c.provider_id, c.module, s.active_version, c.reporting_year, c.evidence_id) end)), '[]'::jsonb)
     into v_cand
     from cand c join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;
+
+  -- keys whose module has no explicitly active pointer can never be written or re-prepared: held NO_ACTIVE_MAPPING, using what is left of the
+  -- run's budget after the candidates above (one budget; the oldest are held first, so a valid sibling is never starved)
+  update pipeline.admit_ready_items i
+     set state = 'held', reason = 'NO_ACTIVE_MAPPING', updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('held_at', now(), 'previous', i.state || '/' || coalesce(i.reason, ''))
+   where i.id in (select k.id from pipeline.admit_ready_items k
+                   where (k.state in ('ready', 'judged') or (k.state = 'held' and k.reason = 'REPREPARE_PENDING'))
+                     and k.evidence_id is not null and k.job_id is not null
+                     and not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = k.provider_id and s.module = k.field)
+                     and not exists (select 1 from catalogue.courses c where c.id = k.course_id and c.lifecycle_status <> 'active')
+                     and security.engine_pick_ok_v1(k.provider_id)
+                     and security.d74_write_stop_v1(k.provider_id, k.field, k.reporting_year) is null
+                   order by k.updated_at nulls first, k.id
+                   limit greatest(0, v_limit - jsonb_array_length(v_cand)))
+     and (i.state in ('ready', 'judged') or (i.state = 'held' and i.reason = 'REPREPARE_PENDING'))
+     and not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = i.provider_id and s.module = i.field);
+  get diagnostics v_nopointer = row_count;
 
   -- the key's state is re-read under the row lock in every update below (a key settled meanwhile is left alone)
   -- no content hash: hold, nothing sent
@@ -314,8 +347,11 @@ begin
     ), held as (
       update pipeline.admit_ready_items i
          set state = 'held', reason = 'MAPPING_STALE_REPREPARED', updated_at = now(),
+             -- every replacement actually sent counts as an attempt (bounded by admit.reprepare_max_attempts, lineage kept in settle_detail)
              settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepared_at', now(), 'active_version', g.target, 'covered', k.cov,
-                                                                                         'reprepare_request', v_res)
+                                                                                         'reprepare_request', v_res, 'reprepare_sent_at', now(),
+                                                                                         'reprepare_attempts', coalesce((i.settle_detail->>'reprepare_attempts')::int, 0) + 1,
+                                                                                         'reprepare_jobs', coalesce(i.settle_detail->'reprepare_jobs', '[]'::jsonb) || coalesce(v_res->'jobs', '[]'::jsonb))
         from k where k.id = i.id and k.cov is not null
          and (i.state in ('ready', 'judged') or (i.state = 'held' and (i.reason = 'REPREPARE_PENDING' or (i.reason in ('MAPPING_STALE_SUPERSEDED', 'MAPPING_STALE_REPREPARED') and i.settle_detail->>'covered' = 'in_flight'))))
       returning i.id
@@ -340,7 +376,7 @@ begin
                                          'keys', cardinality(g.ids), 'pages', cardinality(g.ev), 'reprepared', v_h, 'waiting', v_w, 'error', v_err);
   end loop;
   return jsonb_build_object('state', 'done', 'reprepared', v_held, 'superseded', v_superseded, 'waiting', v_waiting, 'exhausted', v_exhausted,
-                            'unpinned', v_unpinned, 'in_flight_rechecked', v_final, 'groups', v_out);
+                            'unpinned', v_unpinned, 'in_flight_rechecked', v_final, 'held_no_active_mapping', v_nopointer, 'groups', v_out);
 end $function$;
 comment on function security.admit_reprepare_stale_mapping_v1() is
   'CF-247 s1959 A3: keys read under a mapping version that is not the module''s active configuration are held (MAPPING_STALE_REPREPARED) and their stored pages re-read under the active mapping; bounded by admit.reprepare_per_run.';

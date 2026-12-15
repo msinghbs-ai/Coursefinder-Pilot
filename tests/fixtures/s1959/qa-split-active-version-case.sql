@@ -12,8 +12,8 @@ create or replace function public.svc_ondemand_submit_v1(p_provider uuid, p_rout
 declare v_job uuid := gen_random_uuid(); v_mp jsonb := p_mapping->'by_provider'->(p_provider::text);
 begin
   if (select dedupe from public.s1959_stub_mode limit 1) then return jsonb_build_object('jobs', '[]'::jsonb, 'already_queued', cardinality(p_evidence)); end if;
-  insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason)
-  values (v_job, p_route, 'stub', 0, greatest(1, cardinality(p_evidence)), 'open', 'stub', coalesce(p_reason, 'stub'));
+  insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason, reader_build)
+  values (v_job, p_route, 'stub', 0, greatest(1, cardinality(p_evidence)), 'open', 'stub', coalesce(p_reason, 'stub'), 'build-2');
   insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
   values (v_job, p_route, '{}', 'stub', 'stub',
           jsonb_build_array(jsonb_build_object('provider_id', p_provider, 'mapping_version', (select v.version from pipeline.uni_adapter_mapping_versions v where v.provider_id = p_provider and v.mapping = v_mp order by v.version desc limit 1))),
@@ -25,6 +25,9 @@ create or replace function public.s1959_ok(p_job uuid, p_ev uuid) returns void l
   insert into pipeline.reader_job_results(evidence_id, route, reader_version, job_id, status) values (p_ev, 'fields_v1', 'stub-' || p_job::text, p_job, 'ok');
   insert into pipeline.reader_job_items(job_id, evidence_id, route, result_reader_version, outcome, status) values (p_job, p_ev, 'fields_v1', 'stub-' || p_job::text, 'new', 'ok');
 $f$;
+-- the route's current reader build is build-2 (a marker job newer than any other); every fixture job runs on it unless a case says otherwise
+insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, items_done, items_reused, state, requested_by, reason, reader_build, created_at)
+values (gen_random_uuid(), 'fields_v1', 'stub', '0', 1, 1, 0, 'done', 'stub', 'current build marker', 'build-2', now() + interval '1 day');
 create temp table t as select p.id pid from catalogue.providers p where not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p.id) and p.lifecycle_status = 'active' limit 1;
 insert into pipeline.uni_adapter_mapping_versions(provider_id, version, mapping, state, reason) select pid, 901, '{"patterns":{"intakes":["IntA"]},"fee":{"block":"Fee-A"}}', 'active', 'qa split case' from t;
 insert into pipeline.uni_adapter_mapping_versions(provider_id, version, mapping, state, reason) select pid, 902, '{"patterns":{"intakes":["IntB"]},"fee":{"block":"Fee-B"}}', 'active', 'qa split case' from t;
@@ -34,6 +37,7 @@ update pipeline.engine_provider_controls set paused = false where provider_id = 
 create temp table j0 as select gen_random_uuid() job, gen_random_uuid() ev;
 insert into pipeline.evidence_artifacts(id, evidence_type, content_hash) select ev, 'source_snapshot', md5(ev::text) from j0;  -- a pinned stored page
 insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason, created_at) select job, 'fields_v1', 'stub', 0, 1, 'done', 'stub', 'fixture', now() - interval '3 hours' from j0;
+update pipeline.reader_jobs set reader_build = 'build-2' where id = (select job from j0);
 insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
 select j0.job, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', t.pid, 'mapping_version', 902)), jsonb_build_array(jsonb_build_object('evidence_id', j0.ev::text, 'sha256', md5(j0.ev::text))), 1, 2027, now() - interval '3 hours' from t, j0;
 select public.s1959_ok(job, ev) from j0;
@@ -53,7 +57,7 @@ select 'pass 3 (no replay)', security.admit_reprepare_stale_mapping_v1() - 'grou
 -- page P2: an older v901 job FAILED, and a v901 job exists only for 2026: neither covers the 2027 fee key, so it is sent
 create temp table j2 as select gen_random_uuid() job902, gen_random_uuid() jobfail, gen_random_uuid() job2026, gen_random_uuid() ev;
 insert into pipeline.evidence_artifacts(id, evidence_type, content_hash) select ev, 'source_snapshot', md5(ev::text) from j2;
-insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason) select x, 'fields_v1', 'stub', 0, 1, st, 'stub', 'fixture' from j2, lateral (values (job902, 'done'), (jobfail, 'failed'), (job2026, 'done')) v(x, st);
+insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason, reader_build) select x, 'fields_v1', 'stub', 0, 1, st, 'stub', 'fixture', 'build-2' from j2, lateral (values (job902, 'done'), (jobfail, 'failed'), (job2026, 'done')) v(x, st);
 insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
 select x, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', t.pid, 'mapping_version', ver)), jsonb_build_array(jsonb_build_object('evidence_id', j2.ev::text, 'sha256', md5(j2.ev::text))), 1, yr, now() - interval '2 hours'
   from t, j2, lateral (values (job902, 902, 2027), (jobfail, 901, 2027), (job2026, 901, 2026)) v(x, ver, yr);

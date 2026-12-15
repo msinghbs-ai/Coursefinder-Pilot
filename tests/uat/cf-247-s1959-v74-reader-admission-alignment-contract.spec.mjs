@@ -112,3 +112,14 @@ test('F SQL twin: a fee or intake quote printing another year never borrows the 
   const f = M.slice(M.indexOf('-- ================= F (SQL twin)'))
   expect(f).not.toMatch(/\b20[0-9]{2}\b/)
 })
+
+test('S3-Release-QA 19:25: every page sent counts as an attempt (bounded recovery); the module pointer is part of selection before the limit; missing pointers held with the rest of the budget; finished reads count only on the current reader build', () => {
+  expect(M).toContain("'reprepare_attempts', coalesce((i.settle_detail->>'reprepare_attempts')::int, 0) + 1,\n                                                                                         'reprepare_jobs'")
+  expect(M).toContain("coalesce((i.settle_detail->>'reprepare_sent_at')::timestamptz, '-infinity')) < now() - v_retry")
+  const sel = M.slice(M.indexOf('-- the module\'s own pointer is part of selection, before the limit'), M.indexOf('limit v_limit\n  )'))
+  expect(sel).toContain('and exists (select 1 from pipeline.mapping_module_state s where s.provider_id = i.provider_id and s.module = jm.module)')
+  expect(M).toContain('limit greatest(0, v_limit - jsonb_array_length(v_cand)))')
+  expect(M).toContain("and j.reader_build is not distinct from (select b.reader_build from pipeline.reader_jobs b")
+  const fx = fs.readFileSync('tests/fixtures/s1959/qa-1835-findings.sql', 'utf8')
+  for (const c of ['T15 round 3 (expect exhausted 1', 'T11 page read on build-1 only (expect null)', 'T16 tick 1 (expect reprepared 1, held_no_active_mapping 2)']) expect(fx).toContain(c)
+})

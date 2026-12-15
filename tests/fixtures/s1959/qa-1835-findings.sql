@@ -19,8 +19,8 @@ create temp table c as select gen_random_uuid() job902, gen_random_uuid() job901
                               gen_random_uuid() ev_fail, gen_random_uuid() ev_done, gen_random_uuid() job_open_fail, gen_random_uuid() job_open_done;
 insert into pipeline.evidence_artifacts(id, evidence_type, content_hash)
 select x, 'source_snapshot', h from c, lateral (values (ev1, md5(ev1::text)), (ev_unpinned, null), (ev_fail, md5(ev_fail::text)), (ev_done, md5(ev_done::text))) v(x, h);
-insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason)
-select x, 'fields_v1', 'stub', 0, 1, st, 'stub', 'fixture' from c, lateral (values (job902, 'done'), (job901, 'done'), (job_open_fail, 'open'), (job_open_done, 'open')) v(x, st);
+insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason, reader_build)
+select x, 'fields_v1', 'stub', 0, 1, st, 'stub', 'fixture', 'build-2' from c, lateral (values (job902, 'done'), (job901, 'done'), (job_open_fail, 'open'), (job_open_done, 'open')) v(x, st);
 insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
 select x, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', q.pid, 'mapping_version', ver)), it, jsonb_array_length(it), 2027, now() - interval '1 hour'
   from q, c, lateral (values
@@ -64,7 +64,48 @@ select 'pass 2 keys (failed: held REPREPARED in_flight, new job; done: held SUPE
 select 'new job for the failed page under v902 (expect 1)', count(*) from pipeline.reader_job_manifests m, q, c
  where m.mappings->0->>'provider_id' = q.pid::text and m.mappings->0->>'mapping_version' = '902' and m.job_id not in (c.job902, c.job_open_fail, c.job_open_done)
    and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.ev_fail::text, 'sha256', md5(c.ev_fail::text)));
-select 'A3 pass 3 (no replay: expect reprepared 0, superseded 0)', security.admit_reprepare_stale_mapping_v1() - 'groups';
+select 'A3 pass 3 (no replay: expect reprepared 0, superseded 0, in_flight_rechecked 0: the sent key waits admit.reprepare_retry_minutes)', security.admit_reprepare_stale_mapping_v1() - 'groups';
+
+-- S3-Release-QA 19:25 T15, bounded recovery: every replacement that is sent and then fails counts; after admit.reprepare_max_attempts (3) the
+-- key is held REPREPARE_EXHAUSTED. Each round: the newest job for the page FAILS, the wait is passed, A3 runs.
+create or replace function pg_temp.t15_round() returns jsonb language plpgsql as $f$
+begin
+  update pipeline.reader_jobs set state = 'failed' where id in (select m.job_id from pipeline.reader_job_manifests m, c where m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.ev_fail::text, 'sha256', md5(c.ev_fail::text))));
+  update pipeline.admit_ready_items set settle_detail = settle_detail || jsonb_build_object('reprepare_sent_at', now() - interval '2 hours') where source_row_id = 910000004;
+  return security.admit_reprepare_stale_mapping_v1() - 'groups';
+end $f$;
+select 'T15 round 1 (expect reprepared 1)', pg_temp.t15_round();
+select 'T15 round 2 (expect reprepared 1)', pg_temp.t15_round();
+select 'T15 round 3 (expect exhausted 1: three sends already counted)', pg_temp.t15_round();
+select 'T15 key (expect held REPREPARE_EXHAUSTED, attempts 3, 3 jobs in its lineage)', state, reason, settle_detail->>'reprepare_attempts', jsonb_array_length(settle_detail->'reprepare_jobs')
+  from pipeline.admit_ready_items where source_row_id = 910000004;
+select 'T15 jobs sent for the failed page by A3 (expect 3, no more)', count(*) from pipeline.reader_job_manifests m, c
+ where m.job_id not in (c.job901, c.job_open_fail) and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.ev_fail::text, 'sha256', md5(c.ev_fail::text)));
+select 'T15 round 4 (expect nothing sent)', pg_temp.t15_round();
+
+-- T11, current reader build: a done job on an OLDER build that read the page does not cover it (fail closed)
+create temp table b as select gen_random_uuid() job_old, gen_random_uuid() ev from c;
+insert into pipeline.evidence_artifacts(id, evidence_type, content_hash) select ev, 'source_snapshot', md5(ev::text) from b;
+insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, items_done, state, requested_by, reason, reader_build) select job_old, 'fields_v1', 'stub', '0', 1, 1, 'done', 'stub', 'fixture', 'build-1' from b;
+insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year)
+select b.job_old, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', q.pid, 'mapping_version', 902)), jsonb_build_array(jsonb_build_object('evidence_id', b.ev::text, 'sha256', md5(b.ev::text))), 1, 2027 from q, b;
+select public.s1959_ok(job_old, ev) from b;
+select 'T11 page read on build-1 only (expect null)', security.admit_reprepare_covered_v1(q.pid, 'intakes', 902, 2027, b.ev) from q, b;
+update pipeline.reader_jobs set reader_build = 'build-2' where id = (select job_old from b);
+select 'T11 same job on the current build-2 (expect done)', security.admit_reprepare_covered_v1(q.pid, 'intakes', 902, 2027, b.ev) from q, b;
+
+-- T16, fair selection: budget 3; the three oldest stale keys are english (no english pointer), the fourth an intake key with a pointer.
+-- Same tick: the intake key is sent, and the remaining budget (2) holds the two oldest english keys NO_ACTIVE_MAPPING; the next tick the third.
+update pipeline.platform_toolset_settings set value = to_jsonb(3) where toolset_key = 'pipeline' and key = 'admit.reprepare_per_run';
+create temp table f as select gen_random_uuid() ev from c;
+insert into pipeline.evidence_artifacts(id, evidence_type, content_hash) select ev, 'source_snapshot', md5(ev::text) from f;
+insert into pipeline.admit_ready_items(provider_id, job_id, field, reporting_year, evidence_id, source, source_row_id, state, queued_at, proof_at, updated_at)
+select q.pid, c.job901, 'english', 2027, f.ev, 'candidate', 910000010 + n, 'ready', now(), now(), now() - interval '3 days' + n * interval '1 minute' from q, c, f, generate_series(0, 2) n;
+insert into pipeline.admit_ready_items(provider_id, job_id, field, reporting_year, evidence_id, source, source_row_id, state, queued_at, proof_at, updated_at)
+select q.pid, c.job901, 'intakes', 2027, f.ev, 'candidate', 910000013, 'ready', now(), now(), now() - interval '1 day' from q, c, f;
+select 'T16 tick 1 (expect reprepared 1, held_no_active_mapping 2)', security.admit_reprepare_stale_mapping_v1() - 'groups';
+select 'T16 tick 2 (expect held_no_active_mapping 1)', security.admit_reprepare_stale_mapping_v1() - 'groups';
+select 'T16 keys', source_row_id, field, state, reason from pipeline.admit_ready_items where source_row_id between 910000010 and 910000013 order by 1;
 
 -- one budget per run: one key of an inactive course and one requeueable key, budget 1
 update pipeline.platform_toolset_settings set value = to_jsonb(1) where toolset_key = 'pipeline' and key = 'admit.judged_requeue_per_run';
