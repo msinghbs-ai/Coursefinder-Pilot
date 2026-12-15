@@ -282,6 +282,11 @@ export function amountYear(text: string, matchFrom: number, matchTo: number, fro
     const f = figures(k)[0]?.at, y = years(k)[0]?.at
     if (f !== undefined || y !== undefined) first = y === undefined || (f !== undefined && f < y) ? "figure" : "year"
   }
+  // s1959 F (S3-Release-QA 22:19): under a heading that prints two or more different years (year columns), the amount's year is its column. A
+  // year printed in the amount's own row is then a label (a cohort, an intake), never the column: the row's figures must pair one to one with the
+  // heading's years, or the amount is unclear and held.
+  const hy = head ? years(head) : []
+  if (head && distinct(hy) > 1 && head.to < from) return hy.length === n ? hy[nth].y : "unclear"
   const own = years(row)
   if (own.length) {
     const y = pick(own)
