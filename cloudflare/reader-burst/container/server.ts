@@ -17,6 +17,7 @@ import { readDescription } from "./reader/ondemand-description.ts";
 import { readPageText } from "./reader/page-text.ts";
 // PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
 import { d74Proof } from "./reader/d74-proof.ts";
+import { typedCandidates } from "./reader/typed-candidates.ts";  // Engine-V74-ReaderNormalisation: typed-candidate-v1
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
 import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead } from "./reader/entry-html-table.ts";
@@ -82,7 +83,11 @@ Deno.serve({ port: 8080 }, async (req) => {
       const isPdf = raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46  // fixed: "%PDF", the file's own signature
       const prepared = j.prepared === true || (j.proof && typeof j.proof === "object") ? readPageText(page, j.url || null, j.page_text || {}) : null
       const proof = j.proof && typeof j.proof === "object" && prepared ? d74Proof(fields, prepared.text, j.url || null, j.proof) : undefined
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {}) });
+      // a job that carries its typed context gets one typed record per value beside the reading; the source hash is the one
+      // verified above and the evidence is the one this request names (x-ss-request-id, the item's evidence id), never the caller's
+      const typed = j.typed && typeof j.typed === "object" ? typedCandidates(fields, j.mapping || {},
+        { ...(j.typed.context || {}), url: j.url || null, source_sha256: want, evidence_id: rid || undefined, target_year: year }, j.typed.rules || {}, { text, raw: page }) : undefined
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
