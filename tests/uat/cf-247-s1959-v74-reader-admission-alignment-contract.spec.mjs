@@ -209,3 +209,11 @@ test('F reader: S2-Reader 13-case stale-year regression, the year of the value a
   const P = fs.readFileSync('supabase/functions/coverage-sweep/d74-proof.ts', 'utf8')
   expect((P.match(/\/\(\^\|\[\^0-9\]\)20\[0-9\]\{2\}\(\[\^0-9\]\|\$\)\/s\.test\(quote\) && !new RegExp\(`\(\^\|\[\^0-9\]\)\$\{year\}\(\[\^0-9\]\|\$\)`, "s"\)\.test\(quote\)/g) || []).length).toBe(2)
 })
+
+test('build identity: the release declares its own ten security.d74_* bodies, keeps the build key, and refuses any other drift (Build-Write #2772)', () => {
+  const block = M.slice(M.indexOf('do $declare$'))
+  expect(block).toContain("perform security.d74_build_declare_v1('s1959 Engine-V74 release: declares its own security.d74_* bodies (Build-Write #2772); key kept', false);")
+  expect(block).toContain("raise exception 's1959: build drift holds bodies this release did not change: %'")
+  expect(block).toContain("if exists (select from security.d74_build_drift_v1()) then raise exception 's1959 read-back: build drift is not empty after the declaration'")
+  expect((block.match(/'d74_[a-z0-9_]+\(/g) || []).length).toBe(10)
+})

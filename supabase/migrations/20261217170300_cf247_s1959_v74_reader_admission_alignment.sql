@@ -644,3 +644,26 @@ begin
     raise exception 's1959 F read-back failed';
   end if;
 end $rbf$;
+
+-- s1959 (Build-Write #2772; COORD-S1 01:41): declare this release's own security.d74_* bodies in pipeline.d74_build_identity, so
+-- security.d74_build_drift_v1() is empty after release. The build key is kept (rejudge false): these changes hold more, they do not re-judge
+-- finished jobs. The declaration refuses if the drift holds any body this migration did not change, so it never absorbs another change.
+do $declare$
+declare v_unexpected text;
+begin
+  select string_agg(fn, ', ' order by fn) into v_unexpected
+    from security.d74_build_drift_v1()
+   where fn not in ('d74_english_batch_v1(p_provider uuid, p_job uuid, p_year integer, p_limit integer)',
+                    'd74_fee_batch_v1(p_provider uuid, p_job uuid, p_year integer, p_limit integer)',
+                    'd74_fee_proofs_v2(p_provider uuid, p_job uuid, p_year integer)',
+                    'd74_intake_batch_v1(p_provider uuid, p_job uuid, p_year integer, p_limit integer)',
+                    'd74_intake_candidates_v1(p_year integer, p_limit integer)',
+                    'd74_intake_proofs_v1(p_provider uuid, p_job uuid, p_year integer)',
+                    'd74_job_mapping_active_v1(p_provider uuid, p_job uuid, p_module text)',
+                    'd74_job_mapping_qualified_v1(p_provider uuid, p_job uuid)',
+                    'd74_job_mapping_qualified_v1(p_provider uuid, p_job uuid, p_module text)',
+                    'd74_quote_other_year_only_v1(p_quote text, p_year integer)');
+  if v_unexpected is not null then raise exception 's1959: build drift holds bodies this release did not change: %', v_unexpected; end if;
+  perform security.d74_build_declare_v1('s1959 Engine-V74 release: declares its own security.d74_* bodies (Build-Write #2772); key kept', false);
+  if exists (select from security.d74_build_drift_v1()) then raise exception 's1959 read-back: build drift is not empty after the declaration'; end if;
+end $declare$;
