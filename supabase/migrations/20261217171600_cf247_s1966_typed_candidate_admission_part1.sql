@@ -1,0 +1,162 @@
+-- CF-247 s1966: Engine-TypedCandidateAdmission, part 1: the decision functions and the requested fields of a job. Nothing calls them yet: part 2 (the producer, the live
+-- values, the three calls and the ledger reasons) switches them on for a named provider and field.
+-- Authority: Programme Control #2983, COORD-S1 #2995 and #3085 (S1-Build integrates). Written offline by S2-Build-Reader; tests from S3-Release-QA #3036 and #3079.
+-- 1. Four reader rule keys (no values): who a value is for, what an amount is for, what a date is for, which currency. security.reader_rule_set_v1 refuses an unknown key, so no
+--    provider's lists could be saved. The fee basis uses the two keys that exist (fees.basis_patterns, fees.period_patterns).
+-- 2. security.typed_gate_v1(output, live): yes or the reasons, for each value of one reader result. It reads only its arguments, so proof, admission and replay ask the same question.
+--    live is read from the database by the caller each time: provider_id, course_id, bound_course_id, evidence_id, evidence_role, sha256, url, variant, mapping_id, mapping_version,
+--    mapping_digest, reader_build, target_year, audience, currency, fee_basis, campuses, unstated_campus, stops. A missing one is a hold. write_only is all a writer may write.
+-- 3. security.typed_fields_v1(output, live, fields): one row for each field asked for: admit, held, no_candidate or not_read. Each field stands alone.
+-- 4. security.typed_job_outcomes_v1(intended, results, live, ...): the same for a whole job, from what was asked for and not from what came back, so an item with no callback or a failed
+--    one is a recorded gap. pipeline.reader_job_manifests.requested_fields keeps what was asked for (null: an older job, which asks for nothing here).
+-- 5. security.typed_settings_v1(...): the typed settings of one provider for one job, or why it is not ready. Rule lists never switch a provider on.
+-- G1: no job. G2: no operational value. G3: no consumer object. No catalogue value; no row of any course is read or changed.
+-- Replaces: nothing
+-- Retires: nothing
+set local lock_timeout = '5s';  -- fixed: lock wait for the added column
+
+insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
+  ('all', 'audience_patterns', 'Who a value is for', 'Entries "international=words" or "domestic=words" (PostgreSQL regular expressions, case ignored, \y for a word edge). Only a value proved international may be offered. Write the whole label, for example "international students".', 'regex_list', null, 1, 'patterns', 'typed-candidates.ts', true, 101, 'CF-247 s1966'),
+  ('fees', 'fee_role_patterns', 'What an amount is for', 'Entries "name=words". Only the name tuition may be a course fee; any other name (a deposit, a domestic price) is a hold that says which. "neutral" names column headings that say nothing.', 'regex_list', null, 1, 'patterns', 'typed-candidates.ts', true, 102, 'CF-247 s1966'),
+  ('intakes', 'date_role_patterns', 'What a date is for', 'Entries "name=words". Only the name commencement may date an intake; any other name (applications, orientation, an event) is a hold that says which. "neutral" names column headings that say nothing.', 'regex_list', null, 1, 'patterns', 'typed-candidates.ts', true, 103, 'CF-247 s1966'),
+  ('fees', 'currency_patterns', 'Which currency an amount is in', 'Entries "CODE=words", the code in capitals, for example the dollar sign the university prints. No entry found, or two codes, is a hold.', 'regex_list', null, 1, 'patterns', 'typed-candidates.ts', true, 104, 'CF-247 s1966')
+on conflict (field, rule_key) do nothing;
+
+alter table pipeline.reader_job_manifests add column if not exists requested_fields jsonb;
+comment on column pipeline.reader_job_manifests.requested_fields is 'CF-247 s1966: the typed fields the job was asked to read, as [{"evidence_id", "provider_id", "fields": [...]}]; null for a job that asked for none. An outcome is owed for each.';
+
+create or replace function security.typed_gate_v1(p_output jsonb, p_live jsonb)
+returns table(field text, ordinal int, value text, ok boolean, reasons text[], write_only jsonb) language sql immutable set search_path = '' as $fn$
+  with vals as (  -- w: what this one record allows a writer to write; a writer takes nothing from anywhere else
+    select 'fees'::text f, 1 n, p_output->'fee'->>'amount' v, p_output->'fee' i where jsonb_typeof(p_output->'fee') = 'object'
+    union all
+    select 'intakes', i.ord::int, i.x->>'date', i.x from jsonb_array_elements(case when jsonb_typeof(p_output->'intakes') = 'array' then p_output->'intakes' else '[]'::jsonb end) with ordinality i(x, ord)
+  ), recs as (
+    select r.x from jsonb_array_elements(case when jsonb_typeof(p_output->'typed_candidates') = 'array' then p_output->'typed_candidates' else '[]'::jsonb end) r(x) where jsonb_typeof(r.x) = 'object'
+  ), one as (
+    select v.f, v.n, v.v, v.i, count(r.x) c, (array_agg(r.x))[1] x from vals v left join recs r on r.x->>'field' = v.f and r.x->>'ordinal' = v.n::text group by 1, 2, 3, 4
+  ), pins(name, path, live) as (values
+    ('provider', '{identity,provider_id}'::text[], 'provider_id'), ('evidence', '{evidence,evidence_id}', 'evidence_id'), ('source_hash', '{evidence,source_sha256}', 'sha256'), ('address', '{evidence,url}', 'url'),
+    ('mapping', '{mapping,id}', 'mapping_id'), ('mapping_version', '{mapping,version}', 'mapping_version'), ('mapping_digest', '{mapping,digest}', 'mapping_digest'), ('reader_build', '{reader,build}', 'reader_build'),
+    ('evidence_role', '{evidence,role}', 'evidence_role'), ('audience', '{audience}', 'audience'), ('target_year', '{target_year}', 'target_year'), ('observed_year', '{observed_year,value}', 'target_year')
+  ), query as (  -- an address that gives one key two different values does not say which page it is
+    select exists (select 1 from regexp_split_to_table(split_part(substring(coalesce(p_live->>'url', '') from '[?](.*)$'), '#', 1), '&') q(pair) where q.pair <> ''
+                   group by lower(split_part(q.pair, '=', 1)) having count(distinct q.pair) > 1) twice
+  ), why as (
+    select o.*, array_remove(array[
+        case when jsonb_typeof(p_output->'typed_candidates') is distinct from 'array' then 'typed_result_absent' when o.c = 0 then 'record_absent' when o.c > 1 then 'record_repeated' end,
+        case when o.c = 1 and o.x->>'v' is distinct from 'typed-candidate-v1' then 'record_version' end,
+        case when o.c = 1 and o.x->'proof'->'direct' is distinct from 'true'::jsonb then 'not_direct_proof' end,
+        case when o.c = 1 and (o.x->'holds' is distinct from '[]'::jsonb or o.x->'missing' is distinct from '[]'::jsonb or o.x->>'disposition' is distinct from 'candidate') then 'record_held' end,
+        case when o.c = 1 and (o.v is null or o.x->'value'->>(case o.f when 'fees' then 'amount' else 'date' end) is distinct from o.v) then 'value_differs' end,
+        -- the envelope: a failed read, or a field the reader itself did not call read, gives no yes, whatever values it carries
+        case when p_output->'ok' is distinct from 'true'::jsonb then 'result_not_ok' end,
+        case when (case o.f when 'fees' then p_output->>'fee_status' else p_output->>'intake_status' end) is distinct from 'read' then 'field_not_read' end,
+        case when (select q.twice from query q) then 'address_contradicts_itself' end,
+        case when o.c = 1 and o.x->>'audience' is distinct from 'international' then 'audience_not_international' end,
+        case when o.c = 1 and coalesce(o.x#>>'{proof,audience}', '') not in ('own', 'heading', 'view') then 'audience_proof_not_direct' end,
+        case when o.c = 1 and coalesce(o.x#>>'{proof,role}', '') not in ('line', 'column', 'official_calendar') then 'role_proof_not_direct' end,
+        case when o.c = 1 and o.x#>'{proof,words}' is distinct from '[]'::jsonb then 'words_left_over' end,
+        -- the course: the record need not name it, but the database must bind this evidence to exactly the course that is to be written
+        case when nullif(p_live->>'course_id', '') is null or p_live->>'bound_course_id' is distinct from p_live->>'course_id' then 'course_not_bound' end,
+        case when o.c = 1 and o.x#>>'{identity,course_id}' is not null and o.x#>>'{identity,course_id}' is distinct from p_live->>'course_id' then 'course_differs' end,
+        -- the record cannot say which state of a page (a tab, a switch, a country choice) it was read in, so a captured variant is never proved by it
+        case when not (p_live ? 'variant') or p_live->>'variant' is not null then 'variant_not_proved' end,
+        case when o.c = 1 and o.f = 'fees' and o.x#>>'{value,fee_role}' is distinct from 'tuition' then 'fee_role_not_tuition' end,
+        case when o.c = 1 and o.f = 'fees' and (nullif(p_live->>'currency', '') is null or o.x#>>'{value,currency}' is distinct from p_live->>'currency') then 'currency_differs' end,
+        case when o.c = 1 and o.f = 'fees' and (nullif(p_live->>'fee_basis', '') is null or o.x#>>'{value,basis}' is distinct from p_live->>'fee_basis' or coalesce(p_output#>>'{fee,period}', p_output->>'fee_period') is distinct from p_live->>'fee_basis') then 'basis_differs' end,
+        case when o.c = 1 and o.f = 'intakes' and o.x#>>'{value,date_role}' is distinct from 'commencement' then 'date_role_not_commencement' end,
+        case when o.c = 1 and o.f = 'intakes' and (o.x#>>'{value,kind}' is distinct from o.i->>'kind' or o.x#>>'{value,period}' is distinct from o.i->>'period') then 'period_differs' end,
+        case when o.c = 1 and o.f = 'intakes' and case o.x#>>'{value,campus_scope}'
+            when 'unstated' then p_live->>'unstated_campus' is distinct from 'allow' or nullif(btrim(o.i->>'campus'), '') is not null
+            when 'in_scope' then not coalesce(o.x#>'{value,campuses}' <@ (p_live->'campuses') and jsonb_array_length(o.x#>'{value,campuses}') > 0, false)
+            when 'printed' then not coalesce(o.x#>'{value,campuses}' <@ (p_live->'campuses') and jsonb_array_length(o.x#>'{value,campuses}') > 0, false)
+            else true end then 'campus_not_proved' end
+      ], null)
+      || coalesce((select array_agg('pin_' || p.name order by p.name) from pins p where o.c = 1 and (nullif(p_live->>p.live, '') is null or (o.x #>> p.path) is distinct from (p_live->>p.live))), '{}')
+      || coalesce((select array_agg('live_' || s order by s) from jsonb_array_elements_text(case when jsonb_typeof(p_live->'stops') = 'array' then p_live->'stops' else '["stops_unknown"]'::jsonb end) s), '{}') w
+    from one o
+  )
+  select f, n, v, cardinality(w) = 0, w, case when cardinality(w) = 0 then case f when 'fees' then jsonb_build_object('course_id', p_live->>'course_id', 'amount', x#>'{value,amount}', 'currency', x#>'{value,currency}', 'basis', x#>'{value,basis}', 'year', x->'target_year', 'audience', x->'audience', 'evidence_id', x#>'{evidence,evidence_id}')
+    else jsonb_build_object('course_id', p_live->>'course_id', 'date', x#>'{value,date}', 'period', x#>'{value,period}', 'campuses', x#>'{value,campuses}', 'year', x->'target_year', 'audience', x->'audience', 'evidence_id', x#>'{evidence,evidence_id}') end end
+  from why order by 1, 2
+$fn$;
+revoke all on function security.typed_gate_v1(jsonb, jsonb) from public, anon, authenticated;
+comment on function security.typed_gate_v1(jsonb, jsonb) is 'CF-247 s1966: for each fee or intake value of one reader result, yes or the reasons for a hold, from the typed record and the live values the caller read. Pure: no table is read.';
+
+create or replace function security.typed_fields_v1(p_output jsonb, p_live jsonb, p_fields text[])
+returns table(field text, outcome text, go jsonb, held jsonb, reasons text[]) language sql immutable set search_path = '' as $fn$
+  with g as (select * from security.typed_gate_v1(p_output, p_live)), refused as (  -- typed records of values the reader gave no reading for
+    select r.x->>'field' f, r.x->'holds' h from jsonb_array_elements(case when jsonb_typeof(p_output->'typed_candidates') = 'array' then p_output->'typed_candidates' else '[]'::jsonb end) r(x)
+     where jsonb_typeof(r.x) = 'object' and not exists (select 1 from g where g.field = r.x->>'field' and g.ordinal::text = r.x->>'ordinal')), f as (select distinct x from unnest(p_fields) x where x is not null),
+  per as (select f.x, count(g.ok) n, count(*) filter (where g.ok) y,
+                 coalesce(jsonb_agg(g.value order by g.ordinal) filter (where g.ok), '[]'::jsonb) go,
+                 coalesce(jsonb_agg(jsonb_build_object('ordinal', g.ordinal, 'value', g.value, 'reasons', g.reasons) order by g.ordinal) filter (where not g.ok), '[]'::jsonb) held
+            from f left join g on g.field = f.x group by f.x),
+  said as (select per.*, case when p_output->'ok' is distinct from 'true'::jsonb then null when per.x = 'fees' then nullif(p_output->>'fee_status', '') when per.x = 'intakes' then nullif(p_output->>'intake_status', '') end st,
+                  (select jsonb_agg(h.v order by h.v) from refused rf, jsonb_array_elements(case when jsonb_typeof(rf.h) = 'array' then rf.h else '[]'::jsonb end) h(v) where rf.f = per.x) rh from per),
+  seen as (select said.*, case when st is null then 'not_read' when st in ('no_match') and rh is null then 'no_candidate' when st in ('no_fee_pattern', 'no_intake_pattern', 'bad_pattern') then 'not_read' else 'held' end how from said),
+  stop as (select coalesce(array_agg('live_' || s order by s), '{}') w from jsonb_array_elements_text(case when jsonb_typeof(p_live->'stops') = 'array' then p_live->'stops' else '["stops_unknown"]'::jsonb end) s)
+  select s.x, case when s.y > 0 then 'admit' when s.n > 0 then 'held' else s.how end, s.go, s.held,
+    case when s.n > 0 then '{}'::text[] when s.st is null then array['result_does_not_say'] || (select w from stop)
+         else array[case s.x when 'fees' then 'fee_' else 'intake_' end || s.st] || coalesce((select array_agg(distinct h) from jsonb_array_elements_text(s.rh) h), '{}') || (select w from stop) end
+  from seen s order by 1
+$fn$;
+revoke all on function security.typed_fields_v1(jsonb, jsonb, text[]) from public, anon, authenticated;
+comment on function security.typed_fields_v1(jsonb, jsonb, text[]) is 'CF-247 s1966: one outcome for each field asked for (admit, held, no_candidate, not_read), from security.typed_gate_v1 and the reader''s own status. Pure.';
+
+create or replace function security.typed_job_outcomes_v1(p_intended jsonb, p_results jsonb, p_live jsonb)
+returns table(evidence_id text, provider_id text, field text, outcome text, go jsonb, held jsonb, reasons text[]) language sql immutable set search_path = '' as $fn$
+  -- p_intended: [{evidence_id, provider_id, fields}] (requested_fields). p_results: [{evidence_id, status, error, output}] (pipeline.reader_job_item_results). p_live: {evidence_id: live}.
+  -- It starts from what was asked for: nothing asked for can disappear. Two results for one item say nothing certain, so they are a gap too.
+  with want as (
+    select distinct i.x->>'evidence_id' e, i.x->>'provider_id' p, f.f from jsonb_array_elements(case when jsonb_typeof(p_intended) = 'array' then p_intended else '[]'::jsonb end) i(x)
+     cross join lateral jsonb_array_elements_text(case when jsonb_typeof(i.x->'fields') = 'array' then i.x->'fields' else '[]'::jsonb end) f(f)
+  ), got as (
+    select w.*, count(r.x) n, (array_agg(r.x))[1] r from want w left join jsonb_array_elements(case when jsonb_typeof(p_results) = 'array' then p_results else '[]'::jsonb end) r(x) on r.x->>'evidence_id' = w.e group by w.e, w.p, w.f
+  )
+  select g.e, g.p, g.f, coalesce(t.outcome, 'not_read'), coalesce(t.go, '[]'::jsonb), coalesce(t.held, '[]'::jsonb),
+         coalesce(t.reasons, array[case when g.n = 0 then 'no_callback' when g.n > 1 then 'several_results' when g.r->>'status' is distinct from 'ok' then 'callback_' || coalesce(nullif(g.r->>'status', ''), 'without_status') else 'field_not_typed' end])
+    from got g left join lateral (select x.* from security.typed_fields_v1(g.r->'output', coalesce(p_live->g.e, '{}'::jsonb), array[g.f]) x where g.n = 1 and g.r->>'status' = 'ok' and g.f in ('fees', 'intakes')) t on true
+   order by 1, 3
+$fn$;
+revoke all on function security.typed_job_outcomes_v1(jsonb, jsonb, jsonb) from public, anon, authenticated;
+comment on function security.typed_job_outcomes_v1(jsonb, jsonb, jsonb) is 'CF-247 s1966: one outcome for every item and field a job was asked for, including an item with no callback (S3-Build-DataOps #3078). Pure.';
+
+create or replace function security.typed_settings_v1(p_provider uuid, p_mapping_id text, p_version int, p_stored jsonb, p_mapping jsonb, p_evidence_role text, p_switched_on boolean)
+returns jsonb language sql stable security definer set search_path = '' as $fn$
+  with need(list, field, must) as (values ('audience_patterns', 'all', 'international'), ('fee_role_patterns', 'fees', 'tuition'), ('date_role_patterns', 'intakes', 'commencement'), ('currency_patterns', 'fees', null)),
+  got as (select n.*, security.reader_rule_v1(p_provider, n.field, n.list, null) v,
+            case when exists (select 1 from pipeline.reader_rules r where r.scope = 'provider' and r.provider_id = p_provider and r.field = n.field and r.rule_key = n.list and r.state = 'active') then 'provider'
+                 when security.reader_rule_v1(p_provider, n.field, n.list, null) is distinct from security.reader_rule_v1(null, n.field, n.list, null) then 'mapping' else 'shared' end src from need n),
+  entry as (select g.list, g.must, e.x, lower(btrim(split_part(e.x, '=', 1))) role, btrim(substr(e.x, strpos(e.x, '=') + 1)) pat
+              from got g cross join lateral jsonb_array_elements_text(case when jsonb_typeof(g.v) = 'array' then g.v else '[]'::jsonb end) e(x)),
+  stop(why) as (
+    select 'this university and field are not switched on' where p_switched_on is distinct from true
+    union all select g.list || ' is a shared list, not the university''s own' from got g where g.list = 'audience_patterns' and g.src = 'shared' and g.v is not null
+    union all select 'no meaning list is the university''s own' where not exists (select 1 from got g where g.list in ('fee_role_patterns', 'date_role_patterns') and g.src <> 'shared') and exists (select 1 from got g where g.list in ('fee_role_patterns', 'date_role_patterns') and g.v is not null)
+    union all select g.list || ' has no entry' from got g where not exists (select 1 from entry e where e.list = g.list)
+    union all select e.list || ' entry is not name=words: ' || e.x from entry e where strpos(e.x, '=') < 2 or e.role !~ '^[a-z][a-z_]*$' or e.pat = ''
+    union all select g.list || ' does not name ' || g.must from got g where g.must is not null and exists (select 1 from entry e where e.list = g.list) and not exists (select 1 from entry e where e.list = g.list and e.role = g.must)
+    union all select e.list || ' uses \b, which is not a word edge here (use \y): ' || e.x from entry e where replace(e.pat, '\\', '') ~ '\\b'
+    union all select 'the mapping sent is not the stored version' where p_mapping is null or p_stored is null or p_mapping is distinct from p_stored
+    union all select 'the mapping or the page''s role is not named' where p_mapping_id is null or p_version is null or coalesce(btrim(p_evidence_role), '') = ''
+  )
+  select jsonb_build_object('ready', not exists (select 1 from stop), 'reasons', coalesce((select jsonb_agg(s.why order by s.why) from stop s), '[]'::jsonb),
+    'sources', (select jsonb_object_agg(g.list, g.src) from got g),
+    'settings', case when not exists (select 1 from stop) then jsonb_build_object('rules', (select jsonb_object_agg(g.list, g.v) from got g) || jsonb_build_object('period_patterns',  -- the two fee basis rules the D74 fee proof already uses: no new key
+        (select coalesce(jsonb_agg('annual=' || b.x), '[]'::jsonb) from jsonb_array_elements_text(coalesce(security.reader_rule_v1(p_provider, 'fees', 'basis_patterns', null), '[]'::jsonb)) b(x)) || coalesce(security.reader_rule_v1(p_provider, 'fees', 'period_patterns', null), '[]'::jsonb)),
+      'context', jsonb_build_object('mapping_id', p_mapping_id, 'mapping_version', p_version, 'mapping_digest', encode(sha256(convert_to(p_stored::text, 'UTF8')), 'hex'), 'evidence_role', p_evidence_role)) end)
+$fn$;
+revoke all on function security.typed_settings_v1(uuid, text, int, jsonb, jsonb, text, boolean) from public, anon, authenticated;
+comment on function security.typed_settings_v1(uuid, text, int, jsonb, jsonb, text, boolean) is 'CF-247 s1966: the typed settings (rules and context) of one provider for one job, or the reasons it is not ready. Never ready without p_switched_on.';
+
+do $rb$
+declare v text;
+begin
+  if (select count(*) from pipeline.reader_rule_keys k where k.change_ref = 'CF-247 s1966') <> 4 then raise exception 's1966 read-back: the four rule keys are not there'; end if;
+  if exists (select from pipeline.reader_rules r where r.rule_key in ('audience_patterns', 'fee_role_patterns', 'date_role_patterns', 'currency_patterns')) then raise exception 's1966 read-back: a rule list already has a value'; end if;
+  if exists (select from security.typed_gate_v1('{"ok": true, "fee_status": "read", "fee": {"amount": "1"}, "typed_candidates": []}', '{}') g where g.ok) then raise exception 's1966 read-back: a value with no record passed'; end if;
+  select string_agg(o.outcome || ':' || o.reasons[1], ',' order by o.field) into v from security.typed_job_outcomes_v1('[{"evidence_id": "e", "provider_id": "p", "fields": ["fees", "intakes"]}]', '[]', '{}') o;
+  if v is distinct from 'not_read:no_callback,not_read:no_callback' then raise exception 's1966 read-back: a missing callback is not a recorded gap (%)', v; end if;
+end $rb$;
