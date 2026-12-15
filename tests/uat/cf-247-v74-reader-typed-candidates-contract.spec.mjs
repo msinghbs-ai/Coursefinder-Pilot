@@ -76,7 +76,7 @@ test('mixed batch: valid siblings survive an invalid date, an event and a malfor
 })
 test('a fee the reader refused for another year is a held record, and no basis is never made annual', () => {
   const p = page('<p>International 2026 fee A$40,000</p>'), m = { ...view, patterns: { fee: FEE('2026') } }
-  for (const [fee_status, hold] of [['pattern_year_not_target', 'observed_year_not_target'], ['pattern_year_ambiguous', 'year_ambiguous']]) {
+  for (const [fee_status, hold] of [['pattern_year_not_target', 'observed_year_not_target'], ['pattern_year_ambiguous', 'year_ambiguous'], ['year_not_associated', 'year_ambiguous']]) {
     const r = typed(p, m, { reading: { international_view: true, fee: null, fee_status, intakes: [] } })
     expect(r).toHaveLength(1)
     expect(r[0]).toMatchObject({ disposition: 'hold', holds: [hold], value: { amount: null } })
@@ -85,17 +85,28 @@ test('a fee the reader refused for another year is a held record, and no basis i
   const b = typed(page('<p>International 2027 fee A$40,000</p>'), { ...view, patterns: { fee: FEE('{year}') } })
   expect(b[0]).toMatchObject({ holds: ['basis_unproved'], value: { amount: '40000', basis: null } })
 })
-test('a quote printing two years never proves which one its fee belongs to', () => {
-  const m = (fee) => ({ ...view, fee: { period: 'annual' }, patterns: { fee } }), p = page('<p>International 2026 fee A$40,000, 2027 fee A$42,000</p>')
-  for (const fee of ['International[\\s\\S]{0,60}?A\\$([0-9,]+)[\\s\\S]{0,40}?{year}', 'International[\\s\\S]{0,80}?{year} fee A\\$([0-9,]+)']) expect(typed(p, m(fee))[0].holds).toEqual(['year_ambiguous'])
-  expect(typed(p, m('{year} fee A\\$([0-9,]+)'))[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
+// The reading is written out, so these hold whether or not the reader itself refuses the fee or goes on to a later match.
+const feeRead = (amount, quote, over = {}) => ({ international_view: true, intakes: [], fee_status: 'read', fee: { amount, quote, year: YEAR, year_basis: null, year_quote: null, period: 'annual', ...over } })
+const FEES = { ...view, patterns: { fee: FEE('{year}') } }
+test('a quote printing two years never proves which one its fee belongs to (S3-Release-QA 20:24; year columns; two years in a heading)', () => {
+  const line = 'International 2026 fee A$40,000 annual; 2027 fee A$42,000 annual'
+  for (const [amount, quote] of [[40000, line], [42000, line], [40000, 'International fee 2026 2027 Annual A$40,000'], [40000, 'International 2026 and 2027 tuition fees A$40,000']])
+    expect(typed(page(`<p>${quote}</p>`), FEES, { reading: feeRead(amount, quote) })[0]).toMatchObject({ disposition: 'hold', holds: ['year_ambiguous'] })
+  expect(typed(page(`<p>${line}</p>`), FEES, { reading: feeRead(42000, '2027 fee A$42,000') })[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
 })
-test('year and amount groups taken from two different fees never make a candidate (S3-Release-QA 20:24)', () => {
+test('a year in brackets straight after an amount is its own, whatever year stands before it', () => {
+  const p = page('<p>International 2027 guide: A$40,000 (2026), A$42,000 (2027)</p>')
+  expect(typed(p, FEES, { reading: feeRead(40000, 'International 2027 guide: A$40,000') })[0]).toMatchObject({ disposition: 'hold', holds: ['year_conflict'] })
+  expect(typed(page('<p>International 2027 fee A$42,000 (2027)</p>'), FEES, { reading: feeRead(42000, 'International 2027 fee A$42,000') })[0].disposition).toBe('candidate')
+  expect(typed(page('<p>International 2027 fee A$42,000; 2026 fee A$40,000</p>'), FEES, { reading: feeRead(42000, 'International 2027 fee A$42,000') })[0].disposition).toBe('candidate')
+})
+test('through the real reader, a mixed-year page never gives a candidate with the other year\'s amount', () => {
   const p = page('<p>International 2026 fee A$40,000 annual; 2027 fee A$42,000 annual</p>'), m = (fee) => ({ ...view, fee: { period: 'annual' }, patterns: { fee } })
   for (const fee of [
+    'International[\\s\\S]{0,60}?A\\$([0-9,]+)[\\s\\S]{0,40}?{year}',
     'International 2026 fee A?\\$\\s?(?<amount>[0-9][0-9,]+) annual; (?<year>{year}) fee A?\\$\\s?[0-9][0-9,]+ annual',
     'International[^\\n]{0,30}?A?\\$\\s?([0-9][0-9,]+) annual; {year} fee A?\\$\\s?[0-9][0-9,]+ annual',
-  ]) { const r = typed(p, m(fee)); expect(r).toHaveLength(1); expect(r[0].disposition).toBe('hold'); expect(r[0].holds).toContain('year_ambiguous') }
+  ]) { const r = typed(p, m(fee)); expect(r.length).toBe(1); expect(r[0].disposition).toBe('hold') }
   expect(typed(p, m('{year} fee A?\\$\\s?([0-9][0-9,]+) annual'))[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
 })
 test('a date printed in several places keeps a role only when every place agrees', () => {

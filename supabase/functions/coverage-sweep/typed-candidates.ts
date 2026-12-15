@@ -146,11 +146,14 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   const out: TypedCandidate[] = []
   const fee = reading?.fee
   // the reader refuses a fee whose pattern reads another year, or more than one, and returns no amount: the refusal is kept as a held record, never as a missing one
-  const refused = ({ pattern_year_not_target: "observed_year_not_target", pattern_year_ambiguous: "year_ambiguous" } as Record<string, string>)[String(reading?.fee_status)]
+  const refused = ({ pattern_year_not_target: "observed_year_not_target", pattern_year_ambiguous: "year_ambiguous", year_not_associated: "year_ambiguous" } as Record<string, string>)[String(reading?.fee_status)]
   if (!fee && refused) out.push(guarded("fees", 1, () => { const c = base("fees", 1, null, null); c.holds.push(refused); c.value = { amount: null, currency: null, basis: null, basis_quote: null }; return done(c) }))
   if (fee) out.push(guarded("fees", 1, () => {
-    const quote = String(fee.quote ?? ""), c = base("fees", 1, quote, places(quote)?.[0] ?? null)
+    const quote = String(fee.quote ?? ""), at = places(quote), c = base("fees", 1, quote, at?.[0] ?? null)
     year(c, fee.year, quote, fee.year_basis, fee.year_quote)
+    // a year printed in brackets straight after the amount is the amount's own, whatever year stands before it
+    const own = (at ?? []).map((k) => /^\s*[(\[]\s*(20[0-9]{2})\s*[)\]]/.exec(k.line.slice(k.at + k.length))?.[1]).filter(Boolean)
+    if (own.some((y) => Number(y) !== Number(fee.year)) && !c.holds.includes("year_conflict")) c.holds.push("year_conflict")
     const amount = String(fee.amount ?? ""), basis = fee.period ?? reading.fee_period ?? null
     if (!/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(amount)) c.holds.push("amount_malformed")
     const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? [...new Set(hits(named(rules.currency_patterns, false), quote).map((x) => x.name.toUpperCase()))] : null
