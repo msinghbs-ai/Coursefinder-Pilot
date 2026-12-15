@@ -269,3 +269,68 @@ begin
     raise exception 's1959 A3 read-back: dispatcher target missing';
   end if;
 end $rb3$;
+
+-- ================= D: stranded judged keys (NO_ROW_OFFERED) =================
+-- Keys judged NO_ROW_OFFERED before s1955 (Engine-NoDecisionRequeue: "no decision is never judged") were never offered again. D sends them back
+-- through the current fast path in bounded batches: a key whose job passes its module gate (A1/A2) returns to ready, where today's rules decide
+-- it (a decision, a bounded new offer, or a hold with a reason). A key read under a non-active version is left to A3. A key of a provider with no
+-- explicitly active mapping is held NO_ACTIVE_MAPPING. Paused providers and D74 write stops are untouched. Bounded by admit.judged_requeue_per_run.
+-- Run by the existing rollup dispatcher (group A, every 10 minutes); no new cron job.
+
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
+ ('pipeline', 'admit.judged_requeue_per_run', 'Admission: stranded judged keys offered again per run', 'Keys judged NO_ROW_OFFERED before the no-decision rule are returned to the fast path, at most this many per run (0 stops it).',
+  'number', to_jsonb(200), 0, 2000, 'keys', 4062, 'D74 checks', 'security.admit_judged_requeue_v1 (s1959 D)', 'CF-247 s1959 Engine-V74-ReaderAdmissionAlignment D (Platform Admin by name, 15 Dec 2026 12:06)');
+
+create or replace function security.admit_judged_requeue_v1()
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare v_limit int := greatest(0, security.pipeline_num_v1('admit.judged_requeue_per_run', 200)::int); v_ready int := 0; v_held int := 0; v_cand jsonb;
+begin
+  if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
+  with jm as materialized (
+    select d.provider_id, d.job_id, d.module,
+           security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok,
+           exists (select 1 from pipeline.mapping_module_state s where s.provider_id = d.provider_id) has_state
+      from (select distinct i.provider_id, i.job_id,
+                   case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
+              from pipeline.admit_ready_items i where i.state = 'judged' and i.reason = 'NO_ROW_OFFERED' and i.job_id is not null) d
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'ok', c.ok, 'has_state', c.has_state)), '[]'::jsonb) into v_cand
+    from (select i.id, jm.ok, jm.has_state
+            from pipeline.admit_ready_items i
+            join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
+                   and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
+           where i.state = 'judged' and i.reason = 'NO_ROW_OFFERED' and (jm.ok or not jm.has_state)
+             and security.engine_pick_ok_v1(i.provider_id)
+             and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
+           order by i.checked_at nulls first, i.id
+           limit v_limit) c;
+  update pipeline.admit_ready_items i
+     set state = 'ready', reason = 'REQUEUED_JUDGED_LEGACY', run_id = null, next_at = now(), updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('requeued_at', now(), 'previous', 'judged/NO_ROW_OFFERED')
+    from jsonb_to_recordset(v_cand) r(id bigint, ok boolean, has_state boolean)
+   where r.id = i.id and r.ok and i.state = 'judged';
+  get diagnostics v_ready = row_count;
+  update pipeline.admit_ready_items i
+     set state = 'held', reason = 'NO_ACTIVE_MAPPING', updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('held_at', now(), 'previous', 'judged/NO_ROW_OFFERED')
+    from jsonb_to_recordset(v_cand) r(id bigint, ok boolean, has_state boolean)
+   where r.id = i.id and not r.ok and not r.has_state and i.state = 'judged';
+  get diagnostics v_held = row_count;
+  return jsonb_build_object('state', 'done', 'requeued', v_ready, 'held_no_active_mapping', v_held);
+end $function$;
+comment on function security.admit_judged_requeue_v1() is
+  'CF-247 s1959 D: keys judged NO_ROW_OFFERED before the no-decision rule return to the fast path (gate-passing) or are held NO_ACTIVE_MAPPING; stale-mapping keys are left to A3; bounded by admit.judged_requeue_per_run.';
+revoke all on function security.admit_judged_requeue_v1() from public, anon, authenticated;
+
+insert into pipeline.rollup_targets (target_code, call_sql, call_md5, schedule, rollup_group, priority, enabled, mode, expected_ms, max_age, note)
+values ('admit-judged-requeue', 'select security.admit_judged_requeue_v1()', md5('select security.admit_judged_requeue_v1()'),
+        '5-59/10 * * * *', 'A', 5, true, 'live', 10000, interval '1 hour',
+        'CF-247 s1959 D: stranded judged NO_ROW_OFFERED keys returned to the fast path (admit.judged_requeue_per_run).');
+
+do $rbd$
+begin
+  if not exists (select 1 from pipeline.rollup_targets where target_code = 'admit-judged-requeue' and call_md5 = md5(call_sql) and enabled) then
+    raise exception 's1959 D read-back: dispatcher target missing';
+  end if;
+end $rbd$;

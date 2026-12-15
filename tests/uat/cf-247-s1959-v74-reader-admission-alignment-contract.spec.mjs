@@ -48,3 +48,12 @@ test('A3 split active versions (S3-Release-QA #2504): the target is the key\'s o
   expect(M).toContain("set state = 'held', reason = 'MAPPING_STALE_SUPERSEDED'")
   expect(M).toContain("and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.evidence_id::text)))")
 })
+
+test('D: stranded judged NO_ROW_OFFERED keys return to the fast path when their module gate passes; no active mapping is held; stale keys left to A3; bounded; existing dispatcher', () => {
+  expect(M).toContain('create or replace function security.admit_judged_requeue_v1()')
+  expect(M).toContain("security.pipeline_num_v1('admit.judged_requeue_per_run', 200)")
+  expect(M).toContain("set state = 'ready', reason = 'REQUEUED_JUDGED_LEGACY'")
+  expect(M).toContain("set state = 'held', reason = 'NO_ACTIVE_MAPPING'")
+  expect(M).toContain("where i.state = 'judged' and i.reason = 'NO_ROW_OFFERED' and (jm.ok or not jm.has_state)")
+  expect(M).toContain("values ('admit-judged-requeue', 'select security.admit_judged_requeue_v1()', md5('select security.admit_judged_requeue_v1()'),")
+})
