@@ -137,7 +137,7 @@ const snap = (ys, eds = []) => ({ fees: { year_sources: ys, allowed_periods: ['a
 const icase = (quote, text) => ({ f: { international_view: true, intakes: [{ period: '1 March', campus: '', date: '2027-03-01', year: 2027, kind: 'dated', quote }] }, text,
   s: { intakes: { date_formats: ['FMDD FMMonth YYYY'], year_sources: ['quote', 'page_heading'] } } })
 
-test('F reader: S2-Reader 13-case stale-year regression, plus a year-less fee pattern and the SQL twin', async () => {
+test('F reader: S2-Reader 13-case stale-year regression, the year of the value actually matched (QA 19:44), a year-less fee pattern and the SQL twin', async () => {
   const { readFields, prepareText } = await odm()
   const { feeChecks, intakeChecks } = await prf()
   const read = (raw, m) => readFields(prepareText(raw), { page_view: { marker: 'international' }, ...m }, Y, null, raw)
@@ -158,6 +158,17 @@ test('F reader: S2-Reader 13-case stale-year regression, plus a year-less fee pa
     N6: () => intakeChecks(icase('Starts 1 March 2026').f, 'Synthetic Course 2027 guide\nStarts 1 March 2026', null, Y, icase().s)?.rows?.[0]?.checks?.date_in_quote === false,
     // R8: a fee pattern naming no year is unchanged by the correction (an unanchored fee pattern is not read: no_fee_pattern, as before)
     R8: () => read(W('<p>International fee A$42,000</p>'), { patterns: { fee: 'International fee A?\\$\\s?([0-9][0-9,]+)' } }).fee_status === 'no_fee_pattern',
+    // S3-Release-QA 19:44: the year belongs to the value actually matched. Q1 is QA's mixed-year counterexample; Q2 its "(?:2026|2027)" case
+    Q1: () => { const r = read(W('<p>International 2026 fee A$40,000 annual; 2027 fee A$42,000 annual</p>'), { patterns: { fee: 'International 2026 fee A?\\$\\s?([0-9][0-9,]+) annual; {year} fee A?\\$\\s?[0-9][0-9,]+ annual' } }); return r.fee === null && r.fee_status === 'pattern_year_ambiguous' },
+    Q2: () => { const r = read(W('<p>International 2027 fee A$42,000</p>'), { patterns: { fee: 'International (?:2026|2027) fee A?\\$\\s?([0-9][0-9,]+)' } }); return r.fee === null && r.fee_status === 'pattern_year_ambiguous' },
+    // a named year group (with a named amount group) gives the matched value its own year: the 2027 branch reads, the 2026 branch is refused;
+    // a year group without an amount group never reads the year as the amount
+    Q3: () => { const r = read(W('<p>International 2027 fee A$42,000</p>'), { patterns: { fee: 'International (?<year>2026|{year}) fee A?\\$\\s?(?<amount>[0-9][0-9,]+)' } }); return r.fee?.amount === 42000 && r.fee?.year === 2027 && r.fee?.matched_year === undefined },
+    Q4: () => { const r = read(W('<p>International 2026 fee A$40,000</p>'), { patterns: { fee: 'International (?<year>2026|{year}) fee A?\\$\\s?(?<amount>[0-9][0-9,]+)' } }); return r.fee === null && r.fee_status === 'pattern_year_not_target' },
+    Q4b: () => read(W('<p>International 2027 fee A$42,000</p>'), { patterns: { fee: 'International (?<year>2026|{year}) fee A?\\$\\s?([0-9][0-9,]+)' } }).fee === null,
+    // intakes: two years and no year group is held; with a year group the row takes the matched year
+    Q5: () => read(W('<p>Starts 1 March 2028</p>'), { patterns: { intakes: [{ kind: 'dated', re: 'Starts\\s+(?<day>\\d{1,2})\\s+(?<month>[A-Z][a-z]+)\\s+(?:{year}|{next_year})' }] } }).intakes.length === 0,
+    Q6: () => { const r = read(W('<p>Starts 1 March 2028</p>'), { patterns: { intakes: [{ kind: 'dated', re: 'Starts\\s+(?<day>\\d{1,2})\\s+(?<month>[A-Z][a-z]+)\\s+(?<year>{year}|{next_year})' }] } }).intakes[0]; return r?.date === '2028-03-01' && r?.year === 2028 },
   }
   const failed = Object.entries(cases).filter(([, fn]) => { try { return !fn() } catch { return true } }).map(([k]) => k)
   expect(failed, 'failed cases').toEqual([])
