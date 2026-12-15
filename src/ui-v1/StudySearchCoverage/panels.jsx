@@ -53,13 +53,13 @@ export function Help({ year }) {
     <h3>Seven fields</h3><dl className={cx("explain")}>{fields.map((x, i) => <div key={x}><dt>{x}</dt><dd>{notes[i]}</dd></div>)}</dl>
     <h3>Priority fields</h3><p>All three must be present on the same course. The link rule is unchanged. Tuition needs an active, positive international provider fee in the country’s default currency for {year}, with a basis and evidence. An intake needs evidence and a start date within {year}.</p>
     <h3>Hourly activity</h3>
-    <p>The chart groups recorded link, fee, intake and English writes by Melbourne hour. Each course and field counts once per hour, including corrections. Checks include D74 and bulk attempts matched to an active course at the provider. Select a bar to inspect its bottlenecks or open Details for validation delays and an hourly export.</p>
+    <p>The chart groups recorded link, fee, intake and English writes by Melbourne hour. Each course and field counts once per hour, including corrections. The same pair can appear in more than one hour; this is not a count of newly retained fields or newly complete courses. Checks include D74 and bulk attempts matched to an active course at the provider. Select a bar to inspect its bottlenecks or open Details for validation delays and an hourly export.</p>
     <p>Changing the chart field or time range affects only the chart and processing details. The table shows the current coverage snapshot. A country with no qualifying courses has no coverage percentage.</p>
     <h3>Reading the table</h3>
     <p><b>Coverage</b> divides the course count with the field by all courses in that row. Totals use course counts, so larger providers carry more weight. Open a provider to see exact counts.</p>
     <p><b>One short</b> counts courses missing exactly one field in the active set. The column identifies the last gap. <b>All 7</b> and <b>All 3</b> count complete courses.</p>
     <p><b>Readers</b> shows rule, source or activity indicators. Yes means the query found its expected signal, Partial means the configuration is incomplete or unconfirmed, and No means no qualifying signal. Source only indicates entry sources without a qualified mapping. Built, not run means no qualifying description admission was recorded. The total counts providers marked Yes.</p>
-    <p>When a refresh succeeds, small signed figures beside the cards show the change since the previous measurement. All measurement times use Melbourne time.</p>
+    <p>When the provider scope, year and denominators match the previous measurement, small signed figures show net count changes, not admission gains. When a denominator changes the comparison is withheld; identical denominators do not establish identical course membership. Optional reader and hourly sections have their own clocks and remain unavailable when incomplete. All measurement times use Melbourne time.</p>
     <div className={cx("links")}><a href={source + "SEVEN-FIELD-DASHBOARD.sql"} target="_blank" rel="noreferrer">GitHub · Seven-field query</a><a href={source + "OD3-ONE-FIELD-COHORTS.sql"} target="_blank" rel="noreferrer">GitHub · Priority checks</a></div>
   </>;
 }

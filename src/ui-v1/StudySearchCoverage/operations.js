@@ -30,6 +30,9 @@ export function timeline(rows, hours, filter) {
     return buckets.map(b => ({ ...b, all: total(b.series) }));
 }
 export function aggregateOps(rows, hours, filter, age) {
+    // The international and dashboard populations overlap. Only a selected scope is additive.
+    if (new Set(rows.map(r => r.scope)).size > 1)
+        throw Error("Select one course population for hourly activity");
     const bins = timeline(rows, hours, filter).filter(b => age === null || b.age === age);
     const series = feeds.map((_, i) => total(bins.map(b => b.series[i])));
     return { bins, series, all: total(series) };
@@ -45,7 +48,9 @@ export function duration(seconds, n) {
     return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m " + s % 60 + "s" : Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m";
 }
 export function hourlyCsv(rows, hours, filter, age) {
-    const head = ["measured_utc", "hour_start_utc", "hour_melbourne", "partial", "scope", "country", "provider", "field", "checks", "write_receipts", "distinct_hourly_course_fields", "unchanged_or_filled", "binding", "calendar", "evidence", "english_rule", "conflict", "other", "proved_but_held", "bulk_checks", "bulk_writes", "proof_age_sum_seconds", "proof_sample", "first_validation_sum_seconds", "validation_sample", "first_invalid_or_unverifiable", "first_validation_pending"];
+    const head = ["measured_utc", "hour_start_utc", "hour_melbourne", "partial", "scope", "country", "provider", "field", "checks", "write_receipts", "distinct_hourly_course_fields", "unchanged_or_filled", "binding", "calendar", "evidence", "english_rule", "conflict", "other", "proved_but_held", "bulk_checks", "bulk_writes", "proof_age_sum_seconds", "proof_sample", "first_validation_sum_seconds", "validation_sample", "first_invalid_or_unverifiable", "first_validation_pending", "provider_id", "report_year", "hour_end_utc", "retained_gain_status"];
+    if (rows.some(row => !row.activity_measured_at))
+        throw Error("Hourly activity unavailable for this snapshot");
     const lines = [head];
     for (const row of rows) {
         for (const b of timeline([row], hours, filter)) {
@@ -54,7 +59,7 @@ export function hourlyCsv(rows, hours, filter, age) {
             b.series.forEach((o, i) => {
                 if (filter !== -1 && filter !== i)
                     return;
-                lines.push([row.measured_at, bucketTime(row.measured_at, b.age).toISOString(), bucketLabel(row.measured_at, b.age, true), String(b.age === 0), row.scope, row.country, row.display_name, feeds[i], ...slots.slice(2).map(k => String(o[k]))]);
+                lines.push([row.activity_measured_at, bucketTime(row.activity_measured_at, b.age).toISOString(), bucketLabel(row.activity_measured_at, b.age, true), String(b.age === 0), row.scope, row.country, row.display_name, feeds[i], ...slots.slice(2).map(k => String(o[k])), row.provider_id, String(row.yr), new Date(bucketTime(row.activity_measured_at, b.age).getTime() + 3600000).toISOString(), "unknown: aggregate write activity only"]);
             });
         }
     }
