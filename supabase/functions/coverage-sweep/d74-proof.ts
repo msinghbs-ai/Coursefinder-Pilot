@@ -243,11 +243,13 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     const full = win
     if (skip != null && test("^IELTS[- ]?" + skip, win, true)) continue
     const lines = win.split("\n"); win = lines[0]
+    let nextLine = 1  // Engine-EnglishBandPhrases (QA3/QA12): the first line the block did not take
     if (test("^IELTS\\s+(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[0], true)) {
       let i = 1
       while (i <= lines.length - 2 && test("^\\s*(?:IELTS\\s+)?(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[i], true)) {
         win += "\n" + lines[i]; i++
       }
+      nextLine = i
     }
     let m = endRx == null ? null : match(win.slice(5), endRx, false)
     if (m) { const k = win.slice(5).indexOf(m[1]); win = win.slice(0, 5 + k) }
@@ -255,8 +257,12 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     m = match(win, "^(.*?[.])\\s+[A-Z]", false)
     if (m) win = m[1]
     // the same line after the cut, up to the next test: a band given its own score there is not covered by this block's every-band value
-    let tail = full.split("\n")[0].slice(win.length)
-    if (endRx != null) { const tm = match(tail, endRx, false); if (tm) tail = tail.slice(0, tail.indexOf(tm[1])) }
+    let tail = full.split("\n")[0].slice(win.length), tailEnded = false
+    if (endRx != null) { const tm = match(tail, endRx, false); if (tm) { tail = tail.slice(0, tail.indexOf(tm[1])); tailEnded = true } }
+    // Engine-EnglishBandPhrases (QA3/QA12): the one line straight after the block, up to the next test, continues it; a band scored there holds an
+    // every-band value (fail closed). Only that line: no wider search. Not when the block's own line already reached another test.
+    let cont = !tailEnded && nextLine < lines.length ? lines[nextLine] : ""
+    if (endRx != null) { const cm = match(cont, endRx, false); if (cm) cont = cont.slice(0, cont.indexOf(cm[1])) }
     win = win.replace(/^[ ]+|[ ]+$/g, "")
     let uniform: number | null = null
     const vals: Record<string, number> = {}
@@ -301,7 +307,8 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     // (all four named with one value is the every-band rule spelt out); a band scored on the same line after the block holds it too
     const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
     if (unread.length && !(named.size === 4 && Object.keys(vals).length === 0)) uniform = null
-    if (test("\\m" + COMP + "[^0-9]{0,30}" + B + "|" + B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP, tail, true)) uniform = null
+    const laterBand = "\\m" + COMP + "[^0-9]{0,30}" + B + "|" + B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP
+    if (test(laterBand, tail, true) || test(laterBand, cont, true)) uniform = null
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))

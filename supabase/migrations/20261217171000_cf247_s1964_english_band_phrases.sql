@@ -7,6 +7,8 @@
 -- It holds no value here: a value is configuration, set by its owner after release (Rule 0). No catalogue value in this migration.
 -- Engine text by S2-English (band-phrases/candidate-twin.sql), applied unchanged; S1-Build adds the proof snapshot line and the proof's
 -- mixed-band refusal (the two items S2-English listed as not covered), the rule key and the build-identity declaration.
+-- QA3/QA12 (S3-Release-QA 16 Dec 06:19): the one line straight after the block, up to the next test, continues it; a band scored there holds an
+-- every-band value (fail closed), so a next-line "Writing 7.0" is never understated as the every-band minimum.
 -- Replaces: security.ielts_block_rules_v1, security.ielts_named_block_v2, security.d74_proof_snapshot_v1 and security.d74_english_proofs_v2 (guarded text edits)
 -- Retires: nothing
 
@@ -38,13 +40,27 @@ select pg_temp.edit('security.ielts_block_rules_v1()', $a$    'conn', $a$, $b$  
     'conn', $b$);
 -- IELTS
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$  skip_rx text; end_rx text;  --$a$, $b$  every text[]; tail text; named text[]; unread text[];  -- Engine-EnglishBandPhrases
+  cont text; next_line int; tail_ended boolean;  -- QA3/QA12: the line straight after the block
   not_subset constant text := '(?!\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking))';  -- a value followed by "in <band>" belongs to the bands named there
   skip_rx text; end_rx text;  --$b$);
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$  conn := p_rules->>'conn';$a$, $b$  conn := p_rules->>'conn';
   select array_agg(x order by o) into every from jsonb_array_elements_text(case when jsonb_typeof(p_rules->'every') = 'array' then p_rules->'every' else '[]'::jsonb end) with ordinality t(x, o);$b$);
+-- QA3/QA12 (S3-Release-QA 06:19): the first line the block did not take
+select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := lines[1];$a$, $b$    win := lines[1];
+    next_line := 2;$b$);
+select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$        win := win || chr(10) || lines[i]; i := i + 1;
+      end loop;$a$, $b$        win := win || chr(10) || lines[i]; i := i + 1;
+      end loop;
+      next_line := i;$b$);
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := btrim(win);$a$, $b$    tail := substr(split_part(substr(rest, at, 400), chr(10), 1), length(win) + 1);
     m := case when end_rx is null then null else regexp_match(tail, end_rx) end;
+    tail_ended := m is not null;
     if m is not null then tail := left(tail, strpos(tail, m[1]) - 1); end if;
+    -- the one line straight after the block, up to the next test, continues it: a band scored there holds an every-band value (fail closed);
+    -- only that line, and not when the block's own line already reached another test
+    cont := case when not tail_ended and next_line <= coalesce(array_length(lines, 1), 0) then lines[next_line] else '' end;
+    m := case when end_rx is null then null else regexp_match(cont, end_rx) end;
+    if m is not null then cont := left(cont, strpos(cont, m[1]) - 1); end if;
     win := btrim(win);$b$);
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$(?:\s+(?:score|at|of|minimum|at\s+least))*\s*:?)\s*' || b, 'i');$a$, $b$(?:\s+(?:score|at|of|minimum|at\s+least))*\s*:?)\s*' || b || not_subset, 'i');$b$);
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    if m is not null then uniform := m[1]::numeric; end if;$a$, $b$    if m is null and every is not null then
@@ -64,7 +80,8 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    if unifo
     select array_agg(distinct lower(x[1])) into named from regexp_matches(win, '\m' || comp || '\M', 'gi') x;
     select array_agg(x) into unread from unnest(named) x where not vals ? x;
     if unread is not null and not (array_length(named, 1) = 4 and vals = '{}'::jsonb) then uniform := null; end if;
-    if tail ~* ('\m' || comp || '[^0-9]{0,30}' || b || '|' || b || '\s+(?:in|for)\s+(?:the\s+)?' || comp) then uniform := null; end if;
+    if tail ~* ('\m' || comp || '[^0-9]{0,30}' || b || '|' || b || '\s+(?:in|for)\s+(?:the\s+)?' || comp)
+       or cont ~* ('\m' || comp || '[^0-9]{0,30}' || b || '|' || b || '\s+(?:in|for)\s+(?:the\s+)?' || comp) then uniform := null; end if;
     if uniform is not null then$b$);
 -- PTE, TOEFL iBT, OET
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$  pre text; lm text[]; lead_txt text;$a$, $b$  pre text; lm text[]; lead_txt text;

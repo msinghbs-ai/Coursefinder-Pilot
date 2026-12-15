@@ -285,5 +285,33 @@
   "text": "IELTS overall 7.0 with each band score of no less than 6.5",
   "want": "6.5/6.5/6.5/6.5",
   "why": "S2-Reader: band-wide form"
+ },
+ {
+  "id": "QA-3",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nWriting must be 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 06:19: Writing is scored on the next line; an every-band value must not understate it"
+ },
+ {
+  "id": "QA-12",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with a minimum sub-band score of 6.0\nWriting 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 06:19: Writing is scored on the next line; an every-band value must not understate it"
+ },
+ {
+  "id": "QA-2",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no band below 6.0\nWriting must be 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 06:19: the same with a built-in form (offered 6 in all four bands on released code)"
+ },
+ {
+  "id": "QA-9",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nApplicants must meet the English requirement.",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 06:19: a next line with no band score keeps the every-band value"
  }
 ]
