@@ -19,7 +19,8 @@ export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: nu
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
   evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown> }
-export type RowContext = { line: string; at: number; length: number; before: string; after?: string; headed?: string[]; column?: string; from: number }
+export type RowContext = { line: string; at: number; length: number; before: string; after?: string; heads?: Span[]; column?: string; from: number }
+type Span = { from: number; to: number }
 
 // course_id is kept when sent but not required: a job item names its evidence, and the database binds the evidence to its course
 const REQUIRED = ["provider_id", "evidence_id", "source_sha256", "evidence_role", "mapping_id", "mapping_version", "mapping_digest", "reader_build"] as const
@@ -33,6 +34,12 @@ function named(list: unknown, wordStart: boolean): Named[] {
   })
 }
 const hits = (rules: Named[], text: string) => rules.flatMap((r) => [...text.matchAll(new RegExp(r.re.source, r.re.flags))].filter((m) => m[0]).map((m) => ({ name: r.name, from: m.index!, to: m.index! + m[0].length })))
+// A label broken over two lines ("Commonwealth" / "supported") matches its rule only across the break. It is printed, so it is never passed over, but
+// which value it belongs to is not proved: whatever it stands over is ambiguous (S3-Release-QA AF-1). A label complete on one of the lines is not broken.
+const brokenLabels = (rules: Named[], text: string) => hits(rules, text.replace(/\n/g, " ")).filter((h) => {
+  const parts = text.slice(h.from, h.to).trim().split("\n")
+  return parts.length > 1 && !parts.some((t) => hits(rules.filter((x) => x.name === h.name), t).length)
+})
 const printedYears = (t: string) => [...new Set([...t.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)].map((m) => Number(m[0])))]
 // a printed day and month (with or without its year), or an ISO date: where one date's words end and the next date's begin
 const A_DATE = /(?<![0-9])[0-9]{1,2}(?:st|nd|rd|th)?[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? [0-9]{1,2}(?![0-9])|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/gi
@@ -66,24 +73,40 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
     return col.length === 1 && own.every((x) => x === col[0]) ? { role: col[0], basis: "column" } : { role: "ambiguous", basis: "column" }
   }
   const end = ctx.at + ctx.length, dates = [...ctx.line.matchAll(others)].map((m) => ({ from: m.index!, to: m.index! + m[0].length })).filter((d) => d.to <= ctx.at || d.from >= end)
+  const above = ctx.before ? ctx.before + "\n" : "", broken = brokenLabels(rs, above + ctx.line)
+  if (broken.some((h) => h.to > above.length && !roles(on).includes(h.name))) return { role: "ambiguous", basis: "broken_label" }
   if (roles(on).length === 1 && (yearColumn || !dates.length)) return { role: on[0].name, basis: "line" }
   if (on.length) {
     // several dates on the line. The second of a range is an end, whatever the line starts with
     const prev = dates.filter((d) => d.to <= ctx.at).at(-1), gap = prev ? ctx.line.slice(prev.to, ctx.at) : ""
     if (prev && RANGE_GAP.test(gap)) return { role: "ambiguous", basis: "range" }
-    const lo = Math.max(0, ...dates.filter((d) => d.to <= ctx.at).map((d) => d.to)), hi = Math.min(ctx.line.length, ...dates.filter((d) => d.from >= end).map((d) => d.from))
-    const own = roles(on.filter((h) => h.from >= lo && h.to <= hi))
+    // the line says which side its labels stand on: before every value when the first value has one before it and the last none after it, after every value when
+    // the line opens with a value and closes with a label. On any other line a label could belong to the value on either side of it, so it proves neither
+    const next = Math.min(ctx.line.length, ...dates.filter((d) => d.from >= end).map((d) => d.from)), first = Math.min(ctx.at, ...dates.map((d) => d.from))
+    const last = Math.max(end, ...dates.map((d) => d.to)), closes = on.some((h) => h.from >= last), opens = on.some((h) => h.to <= first), before = !closes && opens, after = closes && !/\p{L}/u.test(ctx.line.slice(0, first)), lo = after ? end : prev?.to ?? 0, hi = after || next === ctx.line.length ? next : ctx.at
+    // two values with a label outside each and none between them ("Classes start 1 March 2027, 1 February 2027 applications close"): each has its own
+    const pair = closes && opens && dates.length === 1 && !on.some((h) => h.to > first && h.from < last)
+    const own = pair ? roles(on.filter((h) => prev ? h.from >= last : h.to <= first)) : before || after || !dates.length ? roles(on.filter((h) => h.from >= (dates.length ? lo : 0) && h.to <= (dates.length ? hi : ctx.line.length))) : ["", ""]
     // "Start dates: 1 March 2027, 5 July 2027": a date with no word of its own shares the role of the one before it when only separators stand between
     if (!own.length && prev && roles(on).length === 1 && LIST_GAP.test(gap)) return printedRole({ ...ctx, at: prev.from, length: prev.to - prev.from }, patterns, others, yearColumn, audiences)
     return own.length === 1 ? { role: own[0], basis: "line" } : { role: "ambiguous", basis: "line" }
   }
+  let to = ctx.before.length, labelled = false
+  const under = (ctx.after ?? "").split("\n")  // the second line too when the first is words only: a label can run over both
   for (const line of ctx.before.split("\n").reverse()) {
-    const r = roles(hits(rs, line))
-    if (!r.length) continue
+    const r = roles(hits(rs, line)), from = to - line.length
+    if (broken.some((h) => h.from < to && h.to > from)) return { role: "ambiguous", basis: "broken_label" }
+    to = from - 1
+    if (!r.length) {  // a value with words before it, met on the way up, may be what the next label up is for
+      const at = line.search(new RegExp(others.source, "i"))
+      labelled ||= at > 0 && /\p{L}/u.test(line.slice(0, at))
+      continue
+    }
+    const base = ctx.from - ctx.at - 1 - ctx.before.length, marked = !!ctx.heads?.some((h) => h.from <= base + from && h.to >= base + from + line.length)
     // a line that prints a date or amount of its own names that one, not the next; and a label can stand under its value, so when the line below names
     // another role, the line above decides only if the page marks it up as a heading
-    const spent = !byYear && line.search(new RegExp(others.source, "i")) >= 0, below = roles(hits(rs, ctx.after ?? "")).some((x) => x !== r[0]) && !ctx.headed?.includes(line.trim())
-    return r.length === 1 && (byYear || !dates.length) && !spent && !below ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
+    const spent = !byYear && line.search(new RegExp(others.source, "i")) >= 0, below = [...roles(hits(rs, under[0])), ...(/[0-9]/.test(under[0]) ? [] : roles(hits(rs, under[1] ?? ""))), ...roles(brokenLabels(rs, ctx.after ?? ""))].some((x) => x !== r[0]) && !marked
+    return r.length === 1 && (byYear || !dates.length) && !spent && !below && (marked || !labelled) ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
   }
   return { role: null, basis: null }
 }
@@ -92,25 +115,34 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
 // (S3-Build-Acquisition, 16 Dec 2026 02:12). The value's own line or column decides where it names an audience, else the nearest line above that does; the
 // nearest marked-up heading that names one must agree. Two different audiences named on neighbouring lines (a strip of tabs) say nothing.
 // The page's lines are read for audience words once, however many values the page prints.
-type AudienceLine = { to: number; roles: string[]; marked: boolean; digit: boolean }
-function audienceLines(text: string, rules: TypedRules, headed: string[]): AudienceLine[] {
-  const rs = named(rules.audience_patterns, true), marks = new Set(headed)
-  let at = 0
-  return text.split("\n").map((l) => ({ to: (at += l.length + 1) - 1, roles: [...new Set(hits(rs, l).map((x) => x.name))], marked: marks.has(l.trim()), digit: /[0-9]/.test(l) }))
+type AudienceLine = { to: number; roles: string[]; broken: string[]; brokenHeading: boolean; marked: boolean; digit: boolean }
+function audienceLines(text: string, rules: TypedRules, heads: Span[]): AudienceLine[] {
+  const rs = named(rules.audience_patterns, true)
+  const broken = brokenLabels(rs, text).map((h) => ({ ...h, whole: heads.some((k) => k.from <= h.from && k.to >= h.to) }))  // whole: one marked-up heading
+  let at = 0, b = 0
+  return text.split("\n").map((l) => {
+    const from = at, to = (at += l.length + 1) - 1
+    while (b < broken.length && broken[b].to <= from) b++
+    const on: typeof broken = []
+    for (let k = b; k < broken.length && broken[k].from < to; k++) on.push(broken[k])
+    return { to, broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(hits(rs, l).map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
+  })
 }
 function audienceOf(text: string, lines: () => AudienceLine[], ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
   const list = rules.audience_patterns
   if (!Array.isArray(list) || !list.length) return "rule_missing"
   const page = lines(), rs = named(list, true), roles = (t: string) => [...new Set(hits(rs, t).map((x) => x.name))]
-  if (!page.some((l) => l.roles.length)) return pageIsOne ? "international" : null  // the page never names an audience: its own view (its address or markup) is all there is
+  if (!page.some((l) => l.roles.length || l.broken.length)) return pageIsOne ? "international" : null  // the page never names an audience: its own view (its address or markup) is all there is
   if (!ctx) return null
   // a column that names no audience leaves the row's own words to say
   const own = printedRole({ ...ctx, before: "", after: "", column: ctx.column != null && roles(ctx.column).length ? ctx.column : undefined }, list, others, true).role
   if (own === "ambiguous") return own
   const start = text.lastIndexOf("\n", ctx.from - 1)
   let near: string[] = [], head: string[] = []
+  if (page[page.findIndex((l) => l.to > ctx.from)]?.broken.some((x) => x !== own)) return "ambiguous"
   for (let i = page.findIndex((l) => l.to >= start) - (start < 0 ? 1 : 0); i >= 0 && !head.length; i--) {
     const l = page[i], up = page[i - 1]
+    if (l.brokenHeading || (l.broken.length && !near.length && !own)) return "ambiguous"
     if (!l.roles.length) continue
     if (!near.length) near = [...new Set([...l.roles, ...(up && !up.digit && up.marked === l.marked ? up.roles : [])])]
     if (l.marked) head = l.roles
@@ -136,27 +168,45 @@ export function campusScope(campus: string, line: string, m: any): { campuses: s
 // header over its cell. The reader keeps a quote, not a position, so every place counts: a role is proved only when all of them agree.
 const CONTEXT_CHARS = 400  // fixed: evidence kept with one record
 const PLACES = 20  // fixed: a fire guard on one quote's places; a quote printed more often than this proves no role
-export function placesOf(quote: string, text: string, rows: ReturnType<typeof tableRows>, headed: string[] = []): RowContext[] | null {
+export function placesOf(quote: string, text: string, rows: ReturnType<typeof tableRows>, heads: Span[] = []): RowContext[] | null {
   const q = quote.trim(), out: RowContext[] = []
   if (!q) return []
   for (const x of text.matchAll(new RegExp(q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"), "g"))) {
     if (out.length === PLACES) return null
     if (/[0-9]/.test(q[0]) && /[0-9]/.test(text[x.index! - 1] ?? "") || /[0-9]$/.test(q) && /[0-9]/.test(text[x.index! + x[0].length] ?? "")) continue  // "1 March 2027" is not printed in "21 March 2027"
-    out.push(placeAt(text, x.index!, x[0].length, rows, headed))
+    out.push(placeAt(text, x.index!, x[0].length, rows, heads))
   }
   return out
 }
-function placeAt(text: string, at: number, length: number, rows: ReturnType<typeof tableRows>, headed: string[] = []): RowContext {
+function placeAt(text: string, at: number, length: number, rows: ReturnType<typeof tableRows>, marks: Span[] = []): RowContext {
   const from = text.lastIndexOf("\n", at - 1) + 1, nl = text.indexOf("\n", at + length), to = nl < 0 ? text.length : nl
   const lo = Math.max(from, at - CONTEXT_CHARS), hi = Math.min(to, at + length + CONTEXT_CHARS)
-  const c: RowContext = { line: text.slice(lo, hi), at: at - lo, length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)), from: at, headed,
-    after: text.slice(to + 1, to + 1 + CONTEXT_CHARS).split("\n").find((l) => l.trim()) ?? "" }
+  const c: RowContext = { line: text.slice(lo, hi), at: at - lo, length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)), from: at, heads: marks,
+    after: text.slice(to + 1, to + 1 + CONTEXT_CHARS).split("\n").filter((l) => l.trim()).slice(0, 2).join("\n") }
   const heads = (rows.get(c.line) || []).map((cells) => cells.find((k) => k.from <= c.at && k.to >= c.at + c.length)?.head ?? null)
   if (heads.length && heads[0] !== null && heads.every((h) => h === heads[0])) c.column = heads[0]  // the same row under two different headers proves no column
   return c
 }
-// the lines the page marks up as headings
-const headings = (raw: string) => [...String(raw || "").matchAll(/<(h[1-6]|dt|legend|summary|caption)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((x) => prepareText(x[2]).replace(/\s+/g, " ").trim()).filter(Boolean)
+// where the page's prepared text stands in marked-up headings. The headings are bracketed before the text is prepared, so a heading is known by its place
+// and not by its words (the same words can stand in a sentence elsewhere). If the texts differ, every line with a heading's words counts.
+const HEADING = /(<(h[1-6]|dt|legend|summary|caption)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi
+function headings(raw: string, text: string): Span[] {
+  const t = prepareText(String(raw || "").replace(HEADING, (_m, a, _t, b, c) => `${a}\uE000${b}\uE001${c}`)), out: Span[] = []
+  // the two texts are walked together by their printed characters: the brackets can only shift the spaces around them
+  let k = 0, open = -1, last = 0, same = true
+  for (let i = 0; i < t.length && same; i++) {
+    const c = t[i]
+    if (c === "\uE000") open = k
+    else if (c === "\uE001") { if (open >= 0 && last > open) { while (/\s/.test(text[open])) open++; out.push({ from: open, to: last }) } open = -1 }
+    else if (!/\s/.test(c)) { while (k < text.length && /\s/.test(text[k])) k++; same = text[k] === c; last = ++k }
+  }
+  if (same && !text.slice(k).trim()) return out
+  out.length = 0
+  const words = new Set([...String(raw || "").matchAll(HEADING)].map((x) => prepareText(x[3]).replace(/\s+/g, " ").trim()).filter(Boolean))
+  let at = 0
+  for (const l of text.split("\n")) { if (words.has(l.trim())) out.push({ from: at, to: at + l.length }); at += l.length + 1 }
+  return out
+}
 // every plain table row of the page as the one line prepareText makes of it, with the header printed over each cell. Only a table whose header row and
 // row have the same number of cells, none of them merged or nested, proves a column; any other row is left without one.
 function tableRows(raw: string): Map<string, { from: number; to: number; head: string }[][]> {
@@ -180,7 +230,7 @@ function tableRows(raw: string): Map<string, { from: number; to: number; head: s
 
 export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: TypedRules = {}, page: { text: string; raw: string } = { text: "", raw: "" }): TypedCandidate[] {
   let read: AudienceLine[] | null = null
-  const trs = tableRows(page.raw), headed = headings(page.raw), lines = () => read ??= audienceLines(page.text, rules, headed), places = (quote: string) => placesOf(quote, page.text, trs, headed)
+  const trs = tableRows(page.raw), heads = headings(page.raw, page.text), lines = () => read ??= audienceLines(page.text, rules, heads), places = (quote: string) => placesOf(quote, page.text, trs, heads)
   const target = Number(ctx.target_year), missing = REQUIRED.filter((k) => ctx[k] == null || ctx[k] === "")
   const base = (field: "fees" | "intakes", ordinal: number, quote: string | null, rc: RowContext | null): TypedCandidate => ({
     v: TYPED_CANDIDATE_V, field, ordinal, disposition: "hold", holds: [], missing: [...missing],
@@ -232,7 +282,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
       .filter((x) => Number(x[0].replace(/[, ]/g, "")) === Number(fee.amount)).map((x) => ({ k, at: k.from + x.index!, length: x[0].length })))
     const own = figures.map((f) => amountYear(page.text, f.k.from, f.k.from + f.k.length, f.at, f.at + f.length))
     // what the amount is for, read where the amount itself stands (a quote can begin lines above it); every place must agree
-    const stands = figures.length ? figures.map((f) => placeAt(page.text, f.at, f.length, trs, headed)) : [null], seen = stands.map((k) => feeRole(k, rules))
+    const stands = figures.length ? figures.map((f) => placeAt(page.text, f.at, f.length, trs, heads)) : [null], seen = stands.map((k) => feeRole(k, rules))
     const role = seen.every((k) => k.role === seen[0].role) ? seen[0] : { role: "ambiguous", basis: "several_places" }
     year(c, fee.year, quote, fee.year_basis, fee.year_quote, own.length > 0 && own.every((y) => y !== null))
     if (own.some((y) => y === "unclear") && !c.holds.includes("year_ambiguous")) c.holds.push("year_ambiguous")

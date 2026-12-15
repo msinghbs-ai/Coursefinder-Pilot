@@ -117,7 +117,7 @@ test('a fee is a candidate only when the page says the amount is tuition: a depo
     ['international column', tab(['Fee', 'Domestic', 'International'], ['Annual 2027', 'A$9,000', 'A$42,000']), 42000, []],
     ['year column, role in the row', tab(['Fee', '2026', '2027'], ['International', 'A$40,000', 'A$42,000'], ['Domestic', 'A$8,000', 'A$9,000']), 42000, []],
     ['year column, domestic row', tab(['Fee', '2026', '2027'], ['International', 'A$40,000', 'A$42,000'], ['Domestic', 'A$8,000', 'A$9,000']), 9000, ['fee_role_domestic']],
-    ['both prices on one line', '<p>2027: Domestic A$9,000 International A$42,000</p>', 42000, []], ['both prices on one line, the domestic one', '<p>2027: Domestic A$9,000 International A$42,000</p>', 9000, ['fee_role_ambiguous']],
+    ['both prices on one line', '<p>2027: Domestic A$9,000 International A$42,000</p>', 42000, []], ['both prices on one line, the domestic one', '<p>2027: Domestic A$9,000 International A$42,000</p>', 9000, ['fee_role_domestic']],
   ]) {
     const p = page(html), quote = `A$${amount.toLocaleString('en-AU')}`
     expect([name, typed(p, m, { reading: feeRead(amount, quote, { year_basis: 'mapping_year_context' }) })[0].holds.filter((h) => !h.startsWith('audience_'))]).toEqual([name, holds])
@@ -153,7 +153,7 @@ test('the audience is proved for each value, never by the page marker alone', ()
     return Object.fromEntries(typed(raw, o.m ?? m, { reading: f, rules: N, ctx: o.ctx }).map((x) => [x.value.date ?? x.value.amount, [x.audience, ...x.holds]])) }
   const ok = ['international'], dom = ['unproved', 'audience_domestic']
   expect(run(I, 42000)).toEqual({ 42000: ok, '2027-07-05': ok })
-  expect(run(D + I, 42000)).toEqual({ 42000: ok, '2027-01-21': ['unproved', 'audience_ambiguous'], '2027-07-05': ok })  // two headings' words side by side: held either way
+  expect(run(D + I, 42000)).toEqual({ 42000: ok, '2027-01-21': dom, '2027-07-05': ok })
   expect(run(I + D, 9000)).toEqual({ 9000: dom, '2027-01-21': dom, '2027-07-05': ok })
   // a sentence naming the other audience inside a section never turns the section round
   expect(run(D.replace('<p>Tuition', '<p>International applicants should read the other tab.</p><p>Tuition'), 9000)[9000]).toEqual(['unproved', 'audience_ambiguous'])
@@ -174,6 +174,37 @@ test('the audience is proved for each value, never by the page marker alone', ()
   for (const [amount, holds] of [[42000, []], [9000, ['audience_domestic']]]) expect(typed(cols, m, { reading: feeRead(amount, `A$${amount.toLocaleString('en-AU')}`, { year_basis: 'mapping_year_context' }), rules: N })[0].holds).toEqual(holds)
   // an "Item / Date" row keeps its own words when its column names no audience
   expect(typed(page('<table><tr><th>Item</th><th>Date</th></tr><tr><td>Domestic classes start</td><td>1 March 2027</td></tr></table>'), DATED, { rules: { ...N, date_role_patterns: [...RULES.date_role_patterns, 'neutral=dates?'] } })[0].holds).toEqual(['audience_domestic'])
+})
+// S3-Release-QA AF-1, 16 Dec 2026 03:19: a printed label broken over two lines matches its rule only across the break, and was passed over
+test('a label broken over two lines is never passed over: what it stands over is held', () => {
+  const body = '<p>Tuition fee 2027: A$9,000</p><p>Classes start 1 March 2027</p>', m = { page_view: { type: 'intl_url' }, fee: { period: 'annual' }, patterns: { fee: 'Tuition fee {year}: A?\\$\\s?([0-9,]+)', intakes: DATED.patterns.intakes } }
+  const run = (label, audience_patterns, b = body) => { const raw = `<html><body><h1>International course</h1>${label}${b}</body></html>`
+    return typed(raw, m, { reading: { ...read(raw, m), international_view: true }, rules: { ...RULES, fee_role_patterns: ['tuition=tuition fee'], ...(audience_patterns ? { audience_patterns } : {}) } }).map((x) => x.disposition).join() }
+  const S = ['international=international\\s+students', 'domestic=commonwealth\\s+supported|domestic\\s+students'], L = ['international=international students', 'domestic=commonwealth supported|domestic students']
+  for (const rules of [S, L]) {
+    for (const [a, b] of [['Commonwealth', 'supported'], ['Domestic', 'students'], ['International', 'students']]) for (const label of [`<h2>${a}<br>${b}</h2>`, `<p>${a}</p><p>${b}</p>`, `<h2>International students</h2><p>Study with us.</p><h2>${a}<br>${b}</h2>`, `<h2>International students</h2><h2>${a}<br>${b}</h2><p>International students: see the other tab</p>`])
+      expect([rules[0], label, run(label, rules)]).toEqual([rules[0], label, 'hold,hold'])
+    expect(run('<h2>International students</h2>', rules)).toBe('candidate,candidate')
+    expect(run('<h2>Domestic students</h2>', rules)).toBe('hold,hold')
+    expect(run('<h2>Domestic<br>students</h2><p>Ask us.</p><h2>International students</h2>', rules)).toBe('candidate,candidate')  // a later whole heading decides
+    expect(run('', rules)).toBe('candidate,candidate')  // the page names no audience: its own view decides
+  }
+  // the same for what a date or an amount is
+  const R2 = { ...RULES, date_role_patterns: ['commencement=classes start', 'application=applications close'], fee_role_patterns: ['tuition=tuition fee', 'deposit=acceptance deposit'] }
+  for (const label of ['<h3>Applications<br>close</h3>', '<p>Applications</p><p>close</p>']) { const r = typed(page(`<h3>Classes start</h3><p>1 March 2027</p>${label}<p>21 January 2027</p>`), DATED, { rules: R2 }); expect([label, intake(r, '2027-03-01').holds, intake(r, '2027-01-21').holds]).toEqual([label, [], ['date_role_ambiguous']]) }
+  const under = typed(page('<p>Classes start</p><p>21 January 2027</p><p>Applications</p><p>close</p>'), DATED, { rules: R2 }); expect(under[0].holds).toEqual(['date_role_ambiguous'])
+  expect(typed(page('<h3>Tuition fee</h3><p>Acceptance</p><p>deposit</p><p>A$9,000 (2027)</p>'), FEES, { reading: feeRead(9000, 'A$9,000 (2027)'), rules: R2 })[0].holds).toEqual(['fee_role_ambiguous'])
+})
+test('labels on a line of several dates stand on one side, and a half label never borrows its neighbour\'s', () => {
+  const R2 = { ...RULES, date_role_patterns: ['commencement=(?:classes|teaching) (?:starts?|commences?)', 'application=applications? (?:close|deadline)', 'event=(?:upcoming )?events?', 'end=classes end'] }
+  const holds = (html) => Object.fromEntries(typed(page(html), DATED, { rules: R2 }).map((x) => [x.value.date, x.holds[0] ?? 'start']))
+  expect(holds('<p>Applications close 21 January 2027, classes start 1 March 2027, classes end 5 June 2027</p>')).toEqual({ '2027-01-21': 'date_role_application', '2027-03-01': 'start', '2027-06-05': 'date_role_end' })
+  expect(holds('<p>21 January 2027 applications close, 1 March 2027 classes start</p>')).toEqual({ '2027-01-21': 'date_role_application', '2027-03-01': 'start' })
+  expect(holds('<p>Applications<br>due 21 January 2027 | Classes start 1 March 2027</p>')['2027-01-21']).toBe('date_role_ambiguous')
+  expect(holds('<p>21 April 2027 Upcoming<br>event; 2 May 2027 teaching commences; 8 May 2027 application deadline; 2 July 2027 classes end</p>')['2027-05-08']).toBe('date_role_ambiguous')
+  // a heading is known by its place: the same words in a sentence under another heading are not one
+  const D = '<h2>Domestic<br>students</h2><p>International</p><p>applicants: see the other tab</p>', I = '<h2>International</h2>', b = (d) => `<p>Classes start ${d} 2027</p>`
+  expect(Object.fromEntries(typed(page(D + b('21 January') + I + b('5 July')), DATED).map((x) => [x.value.date, x.holds]))).toEqual({ '2027-01-21': ['audience_ambiguous'], '2027-07-05': [] })
 })
 test('several dates on one line: the end of a range is never a start, and a plain list shares its label', () => {
   const holds = (html, rules = RULES) => Object.fromEntries(typed(page(html), DATED, { rules }).map((x) => [x.value.date, x.holds]))
