@@ -8,6 +8,8 @@
 --    rank 6, reason of 5+ characters), and now: the run must be held, must be the NEWEST plan of its source (an older held plan, such as the
 --    17 Nov plan, can never be approved), and no other approval of the source may be approved or processing. It records the approval and returns
 --    at once; the plan shows 'approved'. Re-approving after a failure is allowed (the failed attempt is kept in the audit).
+-- 2a. The approval records the course set (count and md5 of security.layer1_departure_targets_v1); before applying, the worker refuses
+--    (failed, plan back to held) if a newer plan exists for the source or the course set changed (SUPERSEDED, TARGET_CHANGED).
 -- 3. security.layer1_departures_worker_v1, run by its own cron job (layer1-departures-worker, each minute, catalogued): an approved run is
 --    marked processing (visible on the screen) on one tick and executed on the next: the UNCHANGED security.layer1_plan_finish_v1(run, true,
 --    approver) inside one subtransaction (all or nothing; before/after consumer snapshots, retirements, registrations, provider departures,
@@ -16,6 +18,13 @@
 -- 4. security.sync_priority_enqueue_v1 (statement trigger on catalogue.courses): the old/new comparison groups the rows by id in place of a join.
 --    Measured live (rolled back): the retirement's verification update of 22,114 courses ran past 4 minutes in this trigger, on a join plan made
 --    for the earlier small statements of the same routine; every other step took under 6 s. Same rows enqueued; other branches unchanged.
+-- Worker justification (PC-V74-20261215-06, Platform Admin 15:06 AEDT: "existing dispatcher or a justified registered worker within the cron cap"):
+--    the rollup dispatchers (rollup-scheduler, rollup-scheduler-b) run every due target inside one tick, and group B's longest tick in the last
+--    day already reached its 120 s statement limit. A retirement takes about 55 s (measured, rolled back) and must run all or nothing under its
+--    own limit, so inside a shared tick it would delay every other target and could exhaust the tick. One dedicated job: active cron jobs 22 -> 23
+--    (cap 140). Its limit is layer1.departures_apply_timeout_ms, set transaction-local by the job only. It does nothing on an idle tick.
+--    Rollback (paste PASTE-S1960-CRICOS-RETIREMENT-ROLLBACK.sql in the admin repository): switch the job off and restore the reviewed synchronous
+--    approval body; the approvals table and audit stay as history.
 -- No course is retired by this migration. No catalogue value, consumer object or spend changes. The 17 Nov plan is untouched.
 -- Replaces: security.admin_layer1_approve_departures_v1 (synchronous finish inside the request); the catalogue.courses join in security.sync_priority_enqueue_v1
 -- Retires: synchronous retirement inside the authenticated approval request
@@ -83,6 +92,8 @@ create table pipeline.layer1_departure_approvals (
   attempts integer not null default 0,
   last_error text,
   result jsonb,
+  target_count integer not null,
+  target_md5 text not null,
   updated_at timestamptz not null default now()
 );
 comment on table pipeline.layer1_departure_approvals is 'CF-247 s1960 Engine-CRICOSRetirementTimeout: Platform Admin approvals of held register departures, executed in the background by security.layer1_departures_worker_v1 (approved -> processing -> applied | failed).';
@@ -94,10 +105,24 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
  ('pipeline', 'layer1.departures_apply_timeout_ms', 'Layer 1: time allowed to apply an approved retirement', 'Statement time-out of the layer1-departures-worker job session only, for one approved register retirement (consumer snapshots and the course updates). No other job, role or request is affected.',
   'number', to_jsonb(600000), 60000, 1800000, 'milliseconds', 4100, 'Layer 1', 'cron layer1-departures-worker, security.layer1_departures_worker_v1 (s1960)', 'CF-247 s1960 Engine-CRICOSRetirementTimeout (Platform Admin, 15 Dec 2026 13:33)');
 
+create or replace function security.layer1_departure_targets_v1(p_run_id uuid)
+ returns uuid[] language sql stable security definer set search_path to ''
+as $function$
+  -- the courses security.layer1_plan_finish_v1 retires for this plan (same rule: active courses of the source's country whose register code departed)
+  select coalesce(array_agg(distinct c.id order by c.id), '{}'::uuid[])
+    from pipeline.layer1_run_plans p join pipeline.sources s on s.id = p.source_id
+    join catalogue.course_registrations cr on lower(cr.scheme) = 'cricos' and upper(cr.registration_code) = any (select upper(k) from unnest(p.departed_keys) k)
+    join catalogue.courses c on c.id = cr.course_id and c.lifecycle_status = 'active'
+    join catalogue.providers pv on pv.id = c.provider_id and pv.country_id = s.country_id
+   where p.run_id = p_run_id
+$function$;
+comment on function security.layer1_departure_targets_v1(uuid) is 'CF-247 s1960: the course set a held register departure would retire; recorded at approval and re-checked before the background apply.';
+revoke all on function security.layer1_departure_targets_v1(uuid) from public, anon, authenticated;
+
 create or replace function security.admin_layer1_approve_departures_v1(p_run_id uuid, p_reason text)
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
-declare v_rank int; p pipeline.layer1_run_plans; v_newer uuid; v_open uuid; v_result jsonb; v_now timestamptz := now();
+declare v_rank int; p pipeline.layer1_run_plans; v_newer uuid; v_open uuid; v_result jsonb; v_now timestamptz := now(); v_ids uuid[];
 begin
   if auth.uid() is null then raise exception 'authentication required' using errcode='42501'; end if;
   select security.current_role_rank() into v_rank; if coalesce(v_rank,0)<6 then raise exception 'platform_admin role required' using errcode='42501'; end if;
@@ -109,14 +134,15 @@ begin
   if v_newer is not null then raise exception 'a newer plan (%) exists for this source; an older held plan is never approved', v_newer using errcode='55000'; end if;
   select a.run_id into v_open from pipeline.layer1_departure_approvals a where a.source_id=p.source_id and a.status in ('approved','processing');
   if v_open is not null then raise exception 'an approval for this source is already %', (select status from pipeline.layer1_departure_approvals where run_id=v_open) using errcode='55000'; end if;
-  insert into pipeline.layer1_departure_approvals(run_id, source_id, approved_by, reason, approved_at, status, updated_at)
-  values (p_run_id, p.source_id, auth.uid(), left(trim(p_reason),300), v_now, 'approved', v_now)
+  v_ids := security.layer1_departure_targets_v1(p_run_id);
+  insert into pipeline.layer1_departure_approvals(run_id, source_id, approved_by, reason, approved_at, status, target_count, target_md5, updated_at)
+  values (p_run_id, p.source_id, auth.uid(), left(trim(p_reason),300), v_now, 'approved', cardinality(v_ids), md5(array_to_string(v_ids, ',')), v_now)
   on conflict (run_id) do update set approved_by=excluded.approved_by, reason=excluded.reason, approved_at=excluded.approved_at, status='approved',
-                                     started_at=null, finished_at=null, last_error=null, updated_at=excluded.updated_at
+                                     started_at=null, finished_at=null, last_error=null, target_count=excluded.target_count, target_md5=excluded.target_md5, updated_at=excluded.updated_at
     where pipeline.layer1_departure_approvals.status='failed';
   if not found then raise exception 'this run already has an approval that is not failed' using errcode='55000'; end if;
   update pipeline.layer1_run_plans set departures_status='approved' where run_id=p_run_id;
-  v_result := coalesce(p.departures_result,'{}'::jsonb) || jsonb_build_object('status','approved','approved_by',auth.uid(),'approved_at',v_now,'reason',left(trim(p_reason),300));
+  v_result := coalesce(p.departures_result,'{}'::jsonb) || jsonb_build_object('status','approved','approved_by',auth.uid(),'approved_at',v_now,'reason',left(trim(p_reason),300),'approved_count',cardinality(v_ids));
   update pipeline.layer1_run_queue set result=coalesce(result,'{}'::jsonb)||jsonb_build_object('departures',v_result),updated_at=now() where id=p_run_id;
   insert into pipeline.admin_control_events(area, action, target, detail, actor)
   values ('layer1', 'layer1_departures_approved', p_run_id::text, jsonb_build_object('run_id',p_run_id,'source_id',p.source_id,'to_retire',p.departures_result->'to_retire','reason',left(trim(p_reason),300)), auth.uid());
@@ -126,12 +152,20 @@ end $function$;
 create or replace function security.layer1_departures_worker_v1()
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
-declare a pipeline.layer1_departure_approvals; v_res jsonb; v_t0 timestamptz := clock_timestamp(); v_err text; v_state text;
+declare a pipeline.layer1_departure_approvals; v_res jsonb; v_t0 timestamptz := clock_timestamp(); v_err text; v_state text; v_ids uuid[];
 begin
   -- execute an approval claimed (processing) on an earlier tick
   select * into a from pipeline.layer1_departure_approvals where status='processing' and started_at < date_trunc('minute', now()) order by approved_at limit 1 for update skip locked;
   if found then
     begin
+      -- the approved plan must still be the newest of its source, and its course set unchanged since approval
+      if exists (select 1 from pipeline.layer1_run_plans p join pipeline.layer1_run_plans r on r.source_id = p.source_id and r.created_at > p.created_at where p.run_id = a.run_id) then
+        raise exception 'SUPERSEDED: a newer plan exists for this source; nothing retired';
+      end if;
+      v_ids := security.layer1_departure_targets_v1(a.run_id);
+      if md5(array_to_string(v_ids, ',')) is distinct from a.target_md5 then
+        raise exception 'TARGET_CHANGED: % courses now, % approved; nothing retired', cardinality(v_ids), a.target_count;
+      end if;
       v_res := security.layer1_plan_finish_v1(a.run_id, true, a.approved_by);
       if coalesce(v_res->>'status','') <> 'applied' then raise exception 'finish returned %', coalesce(v_res->>'status','nothing'); end if;
       update pipeline.layer1_departure_approvals set status='applied', finished_at=clock_timestamp(), result=v_res, last_error=null, updated_at=now() where run_id=a.run_id;

@@ -64,3 +64,15 @@ test('sync trigger: the catalogue.courses comparison groups old and new rows by 
   expect(t).toContain('from new_rows n join old_rows o on o.course_id = n.course_id')
   expect(t).toContain("raise warning 's1625 sync priority enqueue skipped (%): %', tg_table_name, sqlerrm;")
 })
+
+test('approved course set and newest plan re-checked before the apply; worker justification and cap recorded', () => {
+  const a = fnBody('security.admin_layer1_approve_departures_v1')
+  expect(a).toContain('v_ids := security.layer1_departure_targets_v1(p_run_id);')
+  expect(a).toContain("cardinality(v_ids), md5(array_to_string(v_ids, ','))")
+  const w = fnBody('security.layer1_departures_worker_v1')
+  expect(w.indexOf("raise exception 'SUPERSEDED")).toBeLessThan(w.indexOf('security.layer1_plan_finish_v1('))
+  expect(w.indexOf("raise exception 'TARGET_CHANGED")).toBeLessThan(w.indexOf('security.layer1_plan_finish_v1('))
+  expect(M).toContain('active cron jobs 22 -> 23')
+  expect(M).toContain('(cap 140)')
+  expect(M).toContain('PASTE-S1960-CRICOS-RETIREMENT-ROLLBACK.sql')
+})
