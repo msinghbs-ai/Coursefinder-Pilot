@@ -126,11 +126,18 @@ function audienceLines(text: string, rules: TypedRules, heads: Span[]): Audience
     while (b < broken.length && broken[b].to <= from) b++
     const on: typeof broken = []
     for (let k = b; k < broken.length && broken[k].from < to; k++) if (broken[k].to > from) on.push(broken[k])
-    const said = hits(rs, l), words = said.reduceRight((t, h) => t.slice(0, h.from) + t.slice(h.to), l)
-    return { to, only: !/[\p{L}\p{N}]/u.test(words), broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(said.map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
+    const said = hits(rs, l).sort((x, y) => x.from - y.from)
+    let end = 0  // only: nothing but the label's own words stands on the line
+    const only = said.every((h) => { const gap = l.slice(end, h.from); end = Math.max(end, h.to); return !/[\p{L}\p{N}]/u.test(gap) }) && !/[\p{L}\p{N}]/u.test(l.slice(end))
+    return { to, only, broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(said.map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
   })
 }
-function audienceOf(text: string, lines: () => AudienceLine[], ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
+function lineAt(page: AudienceLine[], at: number): number {
+  let lo = 0, hi = page.length - 1
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (page[mid].to > at) hi = mid; else lo = mid + 1 }
+  return lo
+}
+function audienceOf(lines: () => AudienceLine[], ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
   const list = rules.audience_patterns
   if (!Array.isArray(list) || !list.length) return "rule_missing"
   const page = lines(), rs = named(list, true), roles = (t: string) => [...new Set(hits(rs, t).map((x) => x.name))]
@@ -139,16 +146,17 @@ function audienceOf(text: string, lines: () => AudienceLine[], ctx: RowContext |
   // a column that names no audience leaves the row's own words to say
   const own = printedRole({ ...ctx, before: "", after: "", column: ctx.column != null && roles(ctx.column).length ? ctx.column : undefined }, list, others, true).role
   if (own === "ambiguous") return own
-  const start = text.lastIndexOf("\n", ctx.from - 1)
-  let near: string[] = [], head: string[] = [], sure = false
-  if (page[page.findIndex((l) => l.to > ctx.from)]?.broken.some((x) => x !== own)) return "ambiguous"
-  for (let i = page.findIndex((l) => l.to >= start) - (start < 0 ? 1 : 0); i >= 0 && !head.length; i--) {
+  const near: string[] = []
+  let head: string[] = [], sure = false
+  const own1 = lineAt(page, ctx.from)
+  if (page[own1]?.broken.some((x) => x !== own)) return "ambiguous"
+  for (let i = own1 - 1; i >= 0 && !head.length; i--) {
     const l = page[i], up = page[i - 1]
     if (l.brokenHeading || (l.broken.length && !sure && !own)) return "ambiguous"
     if (!l.roles.length) continue
     // a line that is nothing but the label decides; a sentence that only mentions an audience ("International applicants: see the other tab") does not
     // overrule the label above it, so both must agree
-    if (!sure) near = [...new Set([...near, ...l.roles, ...(up && !up.digit && up.marked === l.marked ? up.roles : [])])]
+    if (!sure) for (const x of up && !up.digit && up.marked === l.marked ? [...l.roles, ...up.roles] : l.roles) if (!near.includes(x)) near.push(x)
     sure ||= l.only || l.marked
     if (l.marked) head = l.roles
   }
@@ -250,7 +258,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   // the editions the page's own address names, as a path segment ("/2026/") or a whole query value ("year=2026"): one that is not the target year holds
   const [route, query = ""] = String(ctx.url ?? "").split("#")[0].split("?"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
-    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(page.text, lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"))))], role = seen.length === 1 ? seen[0] : "ambiguous"
+    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"))))], role = seen.length === 1 ? seen[0] : "ambiguous"
     if (c.audience !== "international" || role === "international" || (role === null && scoped && c.field === "fees")) return  // a page with no international view is held below, whatever its rows say
     c.audience = "unproved"
     if (role !== null) c.holds.push(`audience_${role}`)
