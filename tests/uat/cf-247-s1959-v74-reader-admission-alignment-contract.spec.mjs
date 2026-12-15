@@ -168,6 +168,14 @@ test('F reader: S2-Reader 13-case stale-year regression, the year of the value a
     Q4b: () => read(W('<p>International 2027 fee A$42,000</p>'), { patterns: { fee: 'International (?<year>2026|{year}) fee A?\\$\\s?([0-9][0-9,]+)' } }).fee === null,
     // intakes: two years and no year group is held; with a year group the row takes the matched year
     Q5: () => read(W('<p>Starts 1 March 2028</p>'), { patterns: { intakes: [{ kind: 'dated', re: 'Starts\\s+(?<day>\\d{1,2})\\s+(?<month>[A-Z][a-z]+)\\s+(?:{year}|{next_year})' }] } }).intakes.length === 0,
+    // S3-Release-QA 20:24: a named year group with a named amount is not enough; the year printed nearest the amount must be the value's year.
+    // Q7 is QA's named split counterexample; Q8 a target-only pattern whose amount sits next to a prior year (S2-Build-Reader -11 shape);
+    // Q9 and Q10 separate rows, prior first and target first, read the target row either way; Q11 the same-segment target still reads (R6 shape)
+    Q7: () => { const r = read(W('<p>International 2026 fee A$40,000 annual; 2027 fee A$42,000 annual</p>'), { patterns: { fee: 'International 2026 fee A?\\$\\s?(?<amount>[0-9][0-9,]+) annual; (?<year>{year}) fee A?\\$\\s?[0-9][0-9,]+ annual' } }); return r.fee === null && r.fee_status === 'year_not_associated' },
+    Q8: () => { const r = read(W('<p>International 2026 fee A$40,000 per year. Indicative for {year}</p>'.replace('{year}', '2027')), { patterns: { fee: 'International[^\\n]{0,40}?A?\\$\\s?([0-9][0-9,]+)[^\\n]{0,40}?{year}' } }); return r.fee === null && r.fee_status === 'year_not_associated' },
+    Q9: () => { const r = read(W('<p>International 2026 fee A$40,000</p><p>International 2027 fee A$42,000</p>'), { patterns: { fee: 'International (?<year>2026|{year}) fee A?\\$\\s?(?<amount>[0-9][0-9,]+)' } }); return r.fee?.amount === 42000 && r.fee?.year === 2027 },
+    Q10: () => { const r = read(W('<p>International 2027 fee A$42,000</p><p>International 2026 fee A$40,000</p>'), { patterns: { fee: 'International (?<year>2026|{year}) fee A?\\$\\s?(?<amount>[0-9][0-9,]+)' } }); return r.fee?.amount === 42000 && r.fee?.year === 2027 },
+    Q11: () => { const r = read(W('<p>International 2026 fee A$40,000, 2027 fee A$42,000</p>'), { patterns: { fee: 'International[^\\n]{0,80}?{year} fee A?\\$\\s?([0-9][0-9,]+)' } }); return r.fee?.amount === 42000 && r.fee?.year === 2027 },
     Q6: () => { const r = read(W('<p>Starts 1 March 2028</p>'), { patterns: { intakes: [{ kind: 'dated', re: 'Starts\\s+(?<day>\\d{1,2})\\s+(?<month>[A-Z][a-z]+)\\s+(?<year>{year}|{next_year})' }] } }).intakes[0]; return r?.date === '2028-03-01' && r?.year === 2028 },
   }
   const failed = Object.entries(cases).filter(([, fn]) => { try { return !fn() } catch { return true } }).map(([k]) => k)
