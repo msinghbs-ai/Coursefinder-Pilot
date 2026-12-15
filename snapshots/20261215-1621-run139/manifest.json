@@ -1,0 +1,138 @@
+{
+  "captured_at": "2026-12-15T16:21:52.459Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 9068,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-02-00-aedt.png",
+      "route": "coverage",
+      "action": "02:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-coverage-bond-university-limited.png",
+      "route": "coverage",
+      "action": "Bond University Limited",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "05-coverage-reset.png",
+      "route": "coverage",
+      "action": "Reset",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1507,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "06-coverage-02-00-aedt.png",
+      "route": "coverage",
+      "action": "02:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "07-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "08-coverage-unsw-sydney.png",
+      "route": "coverage",
+      "action": "UNSW Sydney",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "09-coverage-ar-1.png",
+      "route": "coverage",
+      "action": "ar:1",
+      "clicked": false,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "10-coverage-ar-2.png",
+      "route": "coverage",
+      "action": "ar:2",
+      "clicked": false,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "11-coverage-ar-7.png",
+      "route": "coverage",
+      "action": "ar:7",
+      "clicked": false,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1504,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
