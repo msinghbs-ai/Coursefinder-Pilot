@@ -183,52 +183,77 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
 create or replace function security.admit_reprepare_stale_mapping_v1()
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
+-- s1959 A3 (amended for S3-Release-QA #2504, split active versions): the target is the active version OF THE KEY'S OWN MODULE, sent as an explicit
+-- mapping (the manifest then records that version). A key whose page was already sent to the reader under its module's active configuration
+-- (a later job with that version, or one with the same module block, listing the same evidence) is held without a new request, so the same stored
+-- page is never replayed twice for one module configuration and modules whose active versions differ never ping-pong.
 declare v_limit int := greatest(0, security.pipeline_num_v1('admit.reprepare_per_run', 100)::int);
         v_retry interval := make_interval(mins => security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)::int);
-        g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_refused int := 0;
+        g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_superseded int := 0; v_refused int := 0; v_map jsonb;
 begin
   if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
-  for g in
-    with jm as materialized (   -- one gate decision per provider, job and module
-      select d.provider_id, d.job_id, d.module,
-             security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok
-        from (select distinct i.provider_id, i.job_id,
-                     case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
-                from pipeline.admit_ready_items i
-               where i.state in ('ready', 'judged') and i.evidence_id is not null and i.job_id is not null) d
-    ), cand as (
-      select i.id, i.provider_id, i.reporting_year, i.evidence_id
-        from pipeline.admit_ready_items i
-        join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
-               and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
-       where i.state in ('ready', 'judged') and i.evidence_id is not null and not jm.ok
-         and security.engine_pick_ok_v1(i.provider_id)
-         and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
-         and coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity') < now() - v_retry
-       order by i.queued_at, i.id
-       limit v_limit
-    )
-    select c.provider_id, c.reporting_year, array_agg(c.id order by c.id) ids, array_agg(distinct c.evidence_id) ev
-      from cand c group by c.provider_id, c.reporting_year
+  create temporary table if not exists s1959_reprepare (id bigint, provider_id uuid, reporting_year int, evidence_id uuid, module text, target int, covered boolean) on commit drop;
+  truncate s1959_reprepare;
+  insert into s1959_reprepare
+  with jm as materialized (   -- one gate decision per provider, job and module
+    select d.provider_id, d.job_id, d.module, security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok
+      from (select distinct i.provider_id, i.job_id,
+                   case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
+              from pipeline.admit_ready_items i
+             where i.state in ('ready', 'judged') and i.evidence_id is not null and i.job_id is not null) d
+  ), cand as (
+    select i.id, i.provider_id, i.reporting_year, i.evidence_id, jm.module, coalesce(i.proof_at, i.queued_at) since
+      from pipeline.admit_ready_items i
+      join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
+             and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
+     where i.state in ('ready', 'judged') and i.evidence_id is not null and not jm.ok and jm.module is not null
+       and security.engine_pick_ok_v1(i.provider_id)
+       and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
+       and coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity') < now() - v_retry
+     order by i.queued_at, i.id
+     limit v_limit
+  )
+  select c.id, c.provider_id, c.reporting_year, c.evidence_id, c.module, s.active_version,
+         exists (select 1 from pipeline.reader_job_manifests m
+                  cross join lateral jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) map
+                  where m.route = 'fields_v1' and m.created_at >= c.since
+                    and map->>'provider_id' = c.provider_id::text and pg_input_is_valid(map->>'mapping_version', 'integer')
+                    and ((map->>'mapping_version')::int = s.active_version
+                         or security.mapping_module_digest_v1(c.provider_id, (map->>'mapping_version')::int, c.module)
+                            = security.mapping_module_digest_v1(c.provider_id, s.active_version, c.module))
+                    and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.evidence_id::text)))
+    from cand c join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;
+
+  -- already sent under the module's active configuration: hold, no new request
+  update pipeline.admit_ready_items i
+     set state = 'held', reason = 'MAPPING_STALE_SUPERSEDED', updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('superseded_at', now(), 'module', r.module, 'active_version', r.target)
+    from s1959_reprepare r where r.id = i.id and r.covered and i.state in ('ready', 'judged');
+  get diagnostics v_superseded = row_count;
+
+  for g in select r.provider_id, r.reporting_year, r.target, array_agg(r.id order by r.id) ids, array_agg(distinct r.evidence_id) ev
+             from s1959_reprepare r where not r.covered group by r.provider_id, r.reporting_year, r.target
   loop
     begin
-      v_res := public.svc_ondemand_submit_v1(g.provider_id, 'fields_v1', g.ev, null, null, g.reporting_year,
-                 'Engine-V74 A3 (s1959): stored pages re-read under the active mapping; keys read under a non-active version are held', null, null);
+      select v.mapping into v_map from pipeline.uni_adapter_mapping_versions v where v.provider_id = g.provider_id and v.version = g.target;
+      if v_map is null then raise exception 'active version % of this module has no mapping', g.target; end if;
+      v_res := public.svc_ondemand_submit_v1(g.provider_id, 'fields_v1', g.ev, null, jsonb_build_object('by_provider', jsonb_build_object(g.provider_id::text, v_map)),
+                 g.reporting_year, format('Engine-V74 A3 (s1959): stored pages re-read under the module''s active mapping v%s; keys read under a non-active version are held', g.target), null, null);
       update pipeline.admit_ready_items i
          set state = 'held', reason = 'MAPPING_STALE_REPREPARED', updated_at = now(),
-             settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepared_at', now(), 'reprepare_request', v_res)
+             settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepared_at', now(), 'active_version', g.target, 'reprepare_request', v_res)
        where i.id = any (g.ids) and i.state in ('ready', 'judged');
       v_held := v_held + cardinality(g.ids);
-      v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'keys', cardinality(g.ids), 'pages', cardinality(g.ev));
+      v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'version', g.target, 'keys', cardinality(g.ids), 'pages', cardinality(g.ev));
     exception when others then
       v_refused := v_refused + cardinality(g.ids);
       update pipeline.admit_ready_items i
          set settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepare_refused_at', now(), 'reprepare_refusal', left(sqlerrm, 200))
        where i.id = any (g.ids);
-      v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'keys', cardinality(g.ids), 'refused', left(sqlerrm, 200));
+      v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'version', g.target, 'keys', cardinality(g.ids), 'refused', left(sqlerrm, 200));
     end;
   end loop;
-  return jsonb_build_object('state', 'done', 'held', v_held, 'refused', v_refused, 'groups', v_out);
+  return jsonb_build_object('state', 'done', 'reprepared', v_held, 'superseded', v_superseded, 'refused', v_refused, 'groups', v_out);
 end $function$;
 comment on function security.admit_reprepare_stale_mapping_v1() is
   'CF-247 s1959 A3: keys read under a mapping version that is not the module''s active configuration are held (MAPPING_STALE_REPREPARED) and their stored pages re-read under the active mapping; bounded by admit.reprepare_per_run.';

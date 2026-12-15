@@ -41,3 +41,10 @@ test('A3: stale-mapping keys re-prepared from stored pages under the active mapp
   expect(M).toContain("values ('admit-reprepare-stale', 'select security.admit_reprepare_stale_mapping_v1()', md5('select security.admit_reprepare_stale_mapping_v1()'),")
   expect(M).not.toMatch(/cron\.schedule/)
 })
+
+test('A3 split active versions (S3-Release-QA #2504): the target is the key\'s own module active version, sent as an explicit mapping; a page already sent under that configuration is held, never replayed', () => {
+  expect(M).toContain("join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;")
+  expect(M).toContain("jsonb_build_object('by_provider', jsonb_build_object(g.provider_id::text, v_map))")
+  expect(M).toContain("set state = 'held', reason = 'MAPPING_STALE_SUPERSEDED'")
+  expect(M).toContain("and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.evidence_id::text)))")
+})
