@@ -1,0 +1,54 @@
+{
+  "captured_at": "2026-12-15T23:18:36.898Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 9915,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-ar-37875.png",
+      "route": "coverage",
+      "action": "ar:37875",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 2781,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-ar-19999.png",
+      "route": "coverage",
+      "action": "ar:19999",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 2525,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-coverage-ar-157.png",
+      "route": "coverage",
+      "action": "ar:157",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 2524,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
