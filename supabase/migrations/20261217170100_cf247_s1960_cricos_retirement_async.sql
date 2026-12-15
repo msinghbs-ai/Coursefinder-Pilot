@@ -85,8 +85,7 @@ create table pipeline.layer1_departure_approvals (
   result jsonb,
   updated_at timestamptz not null default now()
 );
-comment on table pipeline.layer1_departure_approvals is
-  'CF-247 s1960 Engine-CRICOSRetirementTimeout: Platform Admin approvals of held register departures, executed in the background by security.layer1_departures_worker_v1 (approved -> processing -> applied | failed).';
+comment on table pipeline.layer1_departure_approvals is 'CF-247 s1960 Engine-CRICOSRetirementTimeout: Platform Admin approvals of held register departures, executed in the background by security.layer1_departures_worker_v1 (approved -> processing -> applied | failed).';
 create unique index layer1_departure_approvals_one_open_per_source on pipeline.layer1_departure_approvals (source_id) where status in ('approved', 'processing');
 alter table pipeline.layer1_departure_approvals enable row level security;
 revoke all on pipeline.layer1_departure_approvals from anon, authenticated;

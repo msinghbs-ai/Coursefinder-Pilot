@@ -1,4 +1,4 @@
-// Guards: Engine-CRICOSRetirementTimeout (Platform Admin by name, 15 Dec 2026 13:33 AEDT): register retirement approval recorded at once and applied in the background, all or nothing; Platform Admin authorisation, audit, re-entry protection, before/after snapshots and idempotency kept; no global time-out raised; an older held plan is never approved.
+// Guards: Engine-CRICOSRetirementTimeout (Platform Admin by name, 15 Dec 2026 13:33 AEDT): register retirement approval recorded at once and applied in the background, all or nothing; the courses sync trigger compares by grouping, not a pair join; Platform Admin authorisation, audit, re-entry protection, before/after snapshots and idempotency kept; no global time-out raised; an older held plan is never approved.
 // CF-247 s1960. supabase/migrations/20261217170100_cf247_s1960_cricos_retirement_async.sql and src/ui-v1/Layer1RegisterView.jsx. Behaviour is shown on the disposable local rebuild and the rolled-back live rehearsal (admin evidence s1960); this spec holds the reviewed shape.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -53,4 +53,14 @@ test('Admin screen shows approved, processing, applied and failed, and refreshes
   for (const s of ['approved', 'processing', 'failed', 'held', 'applied']) expect(V).toContain(`data-departures="${s}"`)
   expect(V).toContain("pending=['approved','processing'].includes(d?.status)")
   expect(V).toContain("supabase.rpc('layer1_approve_departures',{p_run_id:run.id,p_reason:reason.trim()})")
+})
+
+test('sync trigger: the catalogue.courses comparison groups old and new rows by id; other branches unchanged', () => {
+  const t = fnBody('security.sync_priority_enqueue_v1')
+  expect(M).toContain("if v is distinct from '1108a434712fb0fce113af89ccc5962a' then raise exception 's1960: security.sync_priority_enqueue_v1")
+  expect(t).toContain("select n.id, md5((to_jsonb(n) - 'updated_at' - 'last_verified_at')::text) h from new_rows n")
+  expect(t).toContain('having count(*) = 2 and min(u.h) <> max(u.h);')
+  expect(t).not.toContain('from new_rows n join old_rows o on o.id = n.id')
+  expect(t).toContain('from new_rows n join old_rows o on o.course_id = n.course_id')
+  expect(t).toContain("raise warning 's1625 sync priority enqueue skipped (%): %', tg_table_name, sqlerrm;")
 })
