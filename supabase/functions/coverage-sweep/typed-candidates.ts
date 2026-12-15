@@ -13,7 +13,8 @@ export type TypedContext = { provider_id?: string; course_id?: string; evidence_
   mapping_id?: string; mapping_version?: number; mapping_digest?: string; reader_build?: string; target_year: number }
 // "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake,
 // and role "tuition" the only one whose amount may be a course fee: any other name (a deposit, another audience's price) is a hold that says which.
-export type TypedRules = { date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[] }
+// audience_patterns: role "international" is the only audience whose value may be offered.
+export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[] }
 export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: number; disposition: "candidate" | "hold"; holds: string[]; missing: string[]
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
@@ -47,17 +48,18 @@ const statesMonth = (quote: string, date: string) => new RegExp(`(?<![a-z])${MON
 // What the page says a printed date is. The header over the date's own table column decides, unless the row itself says otherwise. Without a proved column,
 // the words on the date's line decide: with several roles on it only the words between the dates either side count. With no role on the line, the nearest
 // line above that names one decides, but only for a line printing that one date: a row of several dates under a header needs its column.
-export const dateRole = (ctx: RowContext | null | undefined, rules: TypedRules) => printedRole(ctx, rules.date_role_patterns, A_DATE, false)
+export const dateRole = (ctx: RowContext | null | undefined, rules: TypedRules) => printedRole(ctx, rules.date_role_patterns, A_DATE, false, rules.audience_patterns)
 // What the page says a printed amount is for, by the same rule. A column headed only by a year ("2027") says nothing about that, so the row's own words decide,
 // then the nearest line above that names a role, whatever other years' amounts stand in the row.
-export const feeRole = (ctx: RowContext | null | undefined, rules: TypedRules) => printedRole(ctx, rules.fee_role_patterns, AN_AMOUNT, true)
-function printedRole(ctx: RowContext | null | undefined, patterns: unknown, others: RegExp, yearColumn: boolean): { role: string | null; basis: string | null } {
+export const feeRole = (ctx: RowContext | null | undefined, rules: TypedRules) => printedRole(ctx, rules.fee_role_patterns, AN_AMOUNT, true, rules.audience_patterns)
+function printedRole(ctx: RowContext | null | undefined, patterns: unknown, others: RegExp, yearColumn: boolean, audiences: unknown = []): { role: string | null; basis: string | null } {
   if (!Array.isArray(patterns) || !patterns.length) return { role: null, basis: "rule_missing" }
   if (!ctx) return { role: null, basis: null }
-  // a "neutral" entry names column headings that say nothing about the value ("Date"); it counts only when it is the whole heading
+  // a "neutral" entry names column headings that say nothing about the value ("Date"); it counts only when it is the whole heading,
+  // and so does a heading that only names an audience ("International"), which is judged on its own
   const all = named(patterns, true), rs = all.filter((x) => x.name !== NEUTRAL), on = hits(rs, ctx.line), roles = (h: { name: string }[]) => [...new Set(h.map((x) => x.name))]
   const byYear = yearColumn && ctx.column != null && !hits(rs, ctx.column).length && printedYears(ctx.column).length === 1
-  const plain = ctx.column != null && !hits(rs, ctx.column).length && hits(all.filter((x) => x.name === NEUTRAL), ctx.column.trim()).some((h) => h.from === 0 && h.to === ctx.column!.trim().length)
+  const plain = ctx.column != null && !hits(rs, ctx.column).length && hits([...all.filter((x) => x.name === NEUTRAL), ...named(audiences, true)], ctx.column.trim()).some((h) => h.from === 0 && h.to === ctx.column!.trim().length)
   if (ctx.column != null && !byYear && !plain) {
     const col = roles(hits(rs, ctx.column)), own = roles(on)
     if (!col.length) return { role: null, basis: "column" }
@@ -72,7 +74,7 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
     const lo = Math.max(0, ...dates.filter((d) => d.to <= ctx.at).map((d) => d.to)), hi = Math.min(ctx.line.length, ...dates.filter((d) => d.from >= end).map((d) => d.from))
     const own = roles(on.filter((h) => h.from >= lo && h.to <= hi))
     // "Start dates: 1 March 2027, 5 July 2027": a date with no word of its own shares the role of the one before it when only separators stand between
-    if (!own.length && prev && roles(on).length === 1 && LIST_GAP.test(gap)) return printedRole({ ...ctx, at: prev.from, length: prev.to - prev.from }, patterns, others, yearColumn)
+    if (!own.length && prev && roles(on).length === 1 && LIST_GAP.test(gap)) return printedRole({ ...ctx, at: prev.from, length: prev.to - prev.from }, patterns, others, yearColumn, audiences)
     return own.length === 1 ? { role: own[0], basis: "line" } : { role: "ambiguous", basis: "line" }
   }
   for (const line of ctx.before.split("\n").reverse()) {
@@ -84,6 +86,26 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
     return r.length === 1 && (byYear || !dates.length) && !spent && !below ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
   }
   return { role: null, basis: null }
+}
+
+// Whose value it is. A page that carries the international marker can still print a domestic section, so the marker alone proves nothing about one row
+// (S3-Build-Acquisition, 16 Dec 2026 02:12). The value's own line or column decides where it names an audience, else the nearest line above that does; the
+// nearest marked-up heading that names one must agree. Two different audiences named on neighbouring lines (a strip of tabs) say nothing.
+function audienceOf(text: string, ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
+  const list = rules.audience_patterns
+  if (!Array.isArray(list) || !list.length) return "rule_missing"
+  const rs = named(list, true), roles = (t: string) => [...new Set(hits(rs, t).map((x) => x.name))]
+  if (!roles(text).length) return pageIsOne ? "international" : null  // the page never names an audience: its own view (its address or markup) is all there is
+  if (!ctx) return null
+  // a column that names no audience leaves the row's own words to say
+  const own = printedRole({ ...ctx, before: "", after: "", column: ctx.column != null && roles(ctx.column).length ? ctx.column : undefined }, list, others, true).role
+  if (own === "ambiguous") return own
+  const above = text.slice(0, Math.max(0, text.lastIndexOf("\n", ctx.from - 1))).split("\n"), marked = (i: number) => !!ctx.headed?.includes(above[i].trim()), at1 = above.map((l, i) => roles(l).length ? i : -1).filter((i) => i >= 0)
+  const at = at1.at(-1) ?? -1, h = at1.filter(marked).at(-1) ?? -1
+  const near = at < 0 ? [] : [...new Set([...roles(above[at]), ...(at > 0 && !/[0-9]/.test(above[at - 1]) && marked(at) === marked(at - 1) ? roles(above[at - 1]) : [])])], head = h < 0 ? [] : roles(above[h])
+  if (own) return head.length === 1 && head[0] !== own ? "ambiguous" : own
+  const all = [...new Set([...near, ...head])]
+  return all.length > 1 ? "ambiguous" : all[0] ?? null
 }
 
 // Where a start applies, from the mapping's own intake_locations and the words on its line. A skipped location alone is out of scope; with a keep list,
@@ -154,8 +176,18 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     evidence: { evidence_id: ctx.evidence_id ?? null, source_sha256: ctx.source_sha256 ?? null, role: ctx.evidence_role ?? null, url: ctx.url ?? null, quote, line: rc?.line ?? null, before: rc?.before ?? null, column: rc?.column ?? null },
     mapping: { id: ctx.mapping_id ?? null, version: ctx.mapping_version ?? null, digest: ctx.mapping_digest ?? null },
     reader: { build: ctx.reader_build ?? null, text_prep: reading?.text_prep ?? null } })
+  const scoped = !!m?.page_view?.html_scope  // the reader read only the block the mapping selects by its markup
+  // the edition in the page's own address ("/2026/"), read as D74's url_path year source reads it: another year's page is not this year's evidence
+  const editions = [...String(ctx.url ?? "").split(/[?#]/)[0].matchAll(/\/(20[0-9]{2})(?=\/|$)/g)].map((x) => Number(x[1]))
+  const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
+    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(page.text, k, rules, others, c.audience === "international")))], role = seen.length === 1 ? seen[0] : "ambiguous"
+    if (c.audience !== "international" || role === "international" || (role === null && scoped)) return  // a page with no international view is held below, whatever its rows say
+    c.audience = "unproved"
+    if (role !== null) c.holds.push(`audience_${role}`)
+  }
   const done = (c: TypedCandidate): TypedCandidate => {
-    if (c.audience !== "international") c.holds.unshift("audience_unproved")
+    if (c.audience !== "international" && !c.holds.some((h) => h.startsWith("audience_"))) c.holds.unshift("audience_unproved")
+    if (editions.length && !editions.includes(target)) c.holds.unshift("page_edition_not_target")
     if (c.missing.length) c.holds.unshift("lineage_missing")  // a record that cannot name its evidence, mapping or build is never a candidate; missing says which
     return { ...c, disposition: c.holds.length ? "hold" : "candidate" }
   }
@@ -185,7 +217,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
       .filter((x) => Number(x[0].replace(/[, ]/g, "")) === Number(fee.amount)).map((x) => ({ k, at: k.from + x.index!, length: x[0].length })))
     const own = figures.map((f) => amountYear(page.text, f.k.from, f.k.from + f.k.length, f.at, f.at + f.length))
     // what the amount is for, read where the amount itself stands (a quote can begin lines above it); every place must agree
-    const seen = (figures.length ? figures.map((f) => placeAt(page.text, f.at, f.length, trs, headed)) : [null]).map((k) => feeRole(k, rules))
+    const stands = figures.length ? figures.map((f) => placeAt(page.text, f.at, f.length, trs, headed)) : [null], seen = stands.map((k) => feeRole(k, rules))
     const role = seen.every((k) => k.role === seen[0].role) ? seen[0] : { role: "ambiguous", basis: "several_places" }
     year(c, fee.year, quote, fee.year_basis, fee.year_quote, own.length > 0 && own.every((y) => y !== null))
     if (own.some((y) => y === "unclear") && !c.holds.includes("year_ambiguous")) c.holds.push("year_ambiguous")
@@ -195,6 +227,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? [...new Set(hits(named(rules.currency_patterns, false), quote).map((x) => x.name.toUpperCase()))] : null
     if (!basis) c.holds.push("basis_unproved")
     if (!cur) { if (c.observed_year.value === target) c.holds.push("currency_rule_missing") } else if (cur.length !== 1) c.holds.push(cur.length ? "currency_conflict" : "currency_unproved")
+    audience(c, stands, AN_AMOUNT)
     if (role.basis === "rule_missing") c.holds.push("fee_role_rule_missing")
     else if (role.role !== "tuition") c.holds.push(`fee_role_${role.role ?? "unproved"}`)
     c.value = { amount, currency: cur?.length === 1 ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }
@@ -216,6 +249,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     else if (x.kind === "month" && !statesMonth(quote, date)) c.holds.push("calendar_month_mismatch")  // Rule B: the calendar start falls in the month the page states
     else if (role.basis === "rule_missing") c.holds.push("date_role_rule_missing")
     else if (role.role !== "commencement") c.holds.push(`date_role_${role.role ?? "unproved"}`)
+    audience(c, at ?? [], A_DATE)
     if (campus.campus_scope === "out_of_scope" || campus.campus_scope === "unproved") c.holds.push(`campus_${campus.campus_scope}`)
     return done(c)
   })))

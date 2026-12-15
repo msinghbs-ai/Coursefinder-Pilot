@@ -9,6 +9,7 @@ export const view = { page_view: { marker: 'International' } }
 export const DATED = { ...view, patterns: { intakes: [{ kind: 'dated', re: DMY }] } }
 export const DATED_MDY = { ...view, patterns: { intakes: [{ kind: 'dated', re: MDY }] } }
 export const RULES = {
+  audience_patterns: ['international=international', 'domestic=domestic|commonwealth supported'],
   date_role_patterns: ['commencement=(?:classes|teaching|course)?[ ]?(?:starts?|commences?|start dates?)', 'application=applications?(?: (?:open|close|due))?', 'event=(?:upcoming )?events?|register now'],
   fee_role_patterns: ['tuition=international|tuition', 'domestic=domestic|commonwealth supported', 'deposit=deposits?'],
   currency_patterns: ['AUD=A[$]|AUD', 'NZD=NZ[$]|NZD'],

@@ -60,8 +60,8 @@ test('offshore campus: the line naming only a skipped location is held, its sibl
 })
 test('missing configuration holds with its own reason and never guesses', () => {
   const r = typed(PAGES.mixed, { ...DATED, patterns: { ...DATED.patterns, fee: FEE('{year}') }, fee: { period: 'annual' } }, { rules: {} })
-  expect(r.find((x) => x.field === 'fees').holds).toEqual(['currency_rule_missing', 'fee_role_rule_missing'])
-  expect(intake(r, '2027-07-05').holds).toEqual(['date_role_rule_missing'])
+  expect(r.find((x) => x.field === 'fees').holds).toEqual(['currency_rule_missing', 'audience_rule_missing', 'fee_role_rule_missing'])
+  expect(intake(r, '2027-07-05').holds).toEqual(['date_role_rule_missing', 'audience_rule_missing'])
 })
 test('mixed batch: valid siblings survive an invalid date, an event and a malformed record', () => {
   const m = { ...DATED, patterns: { ...DATED.patterns, fee: FEE('{year}') }, fee: { period: 'annual' } }
@@ -95,7 +95,7 @@ test('a fee is held unless the page prints its amount under its year: pairs, yea
     [`<p>${line}</p>`, 40000, line, ['year_conflict']], [`<p>${line}</p>`, 42000, line, []], [`<p>${line}</p>`, 42000, '2027 fee A$42,000', []],
     [table, 40000, 'International fee 2026 2027 Annual A$40,000', ['year_conflict']], [table, 40000, '2027 Annual A$40,000', ['year_conflict']], [table, 42000, '2027 Annual A$40,000 A$42,000', []],
     ['<p>International 2026 and 2027 tuition fees A$40,000</p>', 40000, 'International 2026 and 2027 tuition fees A$40,000', ['year_ambiguous']],
-    ['<p>Nothing here</p>', 40000, line, ['year_ambiguous', 'fee_role_unproved']],  // a quote that is not on the page: only its own years are left
+    ['<p>Nothing here</p>', 40000, line, ['audience_unproved', 'year_ambiguous', 'fee_role_unproved']],  // a quote that is not on the page: only its own years are left
   ]) expect([amount, quote, typed(page(html), FEES, { reading: feeRead(amount, quote) })[0].holds]).toEqual([amount, quote, holds])
 })
 // S3-Release-QA, 16 Dec 2026 01:19: a loose fee pattern reads a deposit or a domestic price as the international fee. The typed record says what the amount is for.
@@ -120,7 +120,7 @@ test('a fee is a candidate only when the page says the amount is tuition: a depo
     ['both prices on one line', '<p>2027: Domestic A$9,000 International A$42,000</p>', 42000, []], ['both prices on one line, the domestic one', '<p>2027: Domestic A$9,000 International A$42,000</p>', 9000, ['fee_role_ambiguous']],
   ]) {
     const p = page(html), quote = `A$${amount.toLocaleString('en-AU')}`
-    expect([name, typed(p, m, { reading: feeRead(amount, quote, { year_basis: 'mapping_year_context' }) })[0].holds]).toEqual([name, holds])
+    expect([name, typed(p, m, { reading: feeRead(amount, quote, { year_basis: 'mapping_year_context' }) })[0].holds.filter((h) => !h.startsWith('audience_'))]).toEqual([name, holds])
     for (const x of typed(p, m).filter((k) => k.value.amount === '9000')) expect([name, x.disposition]).toEqual([name, 'hold'])
   }
 })
@@ -144,6 +144,32 @@ test('a date under another date\'s line, or with its own label under it, never t
     ['<p>Classes start 1 March 2027</p><p>21 January 2027</p><p>Open day</p>', 'ambiguous'], ['<p>Classes start</p><p>1 March 2027</p><p>21 January 2027</p><p>Upcoming event</p>', 'ambiguous'],
     ['<h3>Classes start</h3><p>1 March 2027</p><h3>Applications close</h3><p>21 January 2027</p>', 'application'],
   ]) { const r = typed(page(html), DATED); expect(intake(r, '2027-03-01').disposition).toBe('candidate'); expect(intake(r, '2027-01-21').holds).toEqual([`date_role_${role}`]) }
+})
+// S3-Build-Acquisition, 16 Dec 2026 02:12: a page that carries the international marker, or an international data path, can still print a domestic section
+test('the audience is proved for each value, never by the page marker alone', () => {
+  const D = '<h2>Domestic students</h2><p>Tuition fee 2027: A$9,000</p><p>Classes start 21 January 2027</p>', I = '<h2>International students</h2><p>Tuition fee 2027: A$42,000</p><p>Classes start 5 July 2027</p>'
+  const m = { ...view, fee: { period: 'annual' }, patterns: { fee: 'Tuition fee {year}: A[$]([0-9,]+)', intakes: DATED.patterns.intakes } }, N = { ...RULES, fee_role_patterns: ['tuition=tuition'] }
+  const run = (html, amount, o = {}) => { const raw = page(html), f = { ...read(raw, m), international_view: true, fee_status: 'read', fee: { amount, quote: `Tuition fee 2027: A$${amount.toLocaleString('en-AU')}`, year: YEAR, year_basis: null, year_quote: null, period: 'annual' } }
+    return Object.fromEntries(typed(raw, o.m ?? m, { reading: f, rules: N, ctx: o.ctx }).map((x) => [x.value.date ?? x.value.amount, [x.audience, ...x.holds]])) }
+  const ok = ['international'], dom = ['unproved', 'audience_domestic']
+  expect(run(I, 42000)).toEqual({ 42000: ok, '2027-07-05': ok })
+  expect(run(D + I, 42000)).toEqual({ 42000: ok, '2027-01-21': ['unproved', 'audience_ambiguous'], '2027-07-05': ok })  // two headings' words side by side: held either way
+  expect(run(I + D, 9000)).toEqual({ 9000: dom, '2027-01-21': dom, '2027-07-05': ok })
+  // a sentence naming the other audience inside a section never turns the section round
+  expect(run(D.replace('<p>Tuition', '<p>International applicants should read the other tab.</p><p>Tuition'), 9000)[9000]).toEqual(['unproved', 'audience_ambiguous'])
+  // two tabs side by side say nothing about what stands under them
+  expect(run('<p>Domestic</p><p>International</p><p>Tuition fee 2027: A$9,000</p>', 9000)[9000]).toEqual(['unproved', 'audience_ambiguous'])
+  // another edition's address is never this year's evidence, whatever years the page prints
+  for (const [url, held] of [['https://uni.invalid/courses/data/2026/international/x', true], ['https://uni.invalid/courses/data/2027/international/x', false], ['https://uni.invalid/courses/x-2026', false]]) expect([url, run(I, 42000, { ctx: { url } })[42000]]).toEqual([url, held ? ['international', 'page_edition_not_target'] : ok])
+  // a page that never names an audience has only its own view to go by; one that names it elsewhere, but not over the value, is unproved
+  const bare = (body, scope) => { const raw = `<html><body><h1>Synthetic Course</h1>${body}</body></html>`, mm = scope ? { ...m, page_view: { ...m.page_view, html_scope: '.x' } } : m; return typed(raw, mm, { reading: { ...read(raw, m), international_view: true }, rules: N })[0].holds }
+  expect(bare('<p>Classes start 5 July 2027</p>')).toEqual([])
+  expect(bare('<p>Classes start 5 July 2027</p><p>International students: ask us</p>')).toEqual(['audience_unproved'])
+  expect(bare('<p>Classes start 5 July 2027</p><p>International students: ask us</p>', true)).toEqual([])
+  const cols = page('<table><tr><th></th><th>International</th><th>Domestic</th></tr><tr><td>Tuition fee 2027</td><td>A$42,000</td><td>A$9,000</td></tr></table>')
+  for (const [amount, holds] of [[42000, []], [9000, ['audience_domestic']]]) expect(typed(cols, m, { reading: feeRead(amount, `A$${amount.toLocaleString('en-AU')}`, { year_basis: 'mapping_year_context' }), rules: N })[0].holds).toEqual(holds)
+  // an "Item / Date" row keeps its own words when its column names no audience
+  expect(typed(page('<table><tr><th>Item</th><th>Date</th></tr><tr><td>Domestic classes start</td><td>1 March 2027</td></tr></table>'), DATED, { rules: { ...N, date_role_patterns: [...RULES.date_role_patterns, 'neutral=dates?'] } })[0].holds).toEqual(['audience_domestic'])
 })
 test('several dates on one line: the end of a range is never a start, and a plain list shares its label', () => {
   const holds = (html, rules = RULES) => Object.fromEntries(typed(page(html), DATED, { rules }).map((x) => [x.value.date, x.holds]))
