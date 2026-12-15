@@ -7,7 +7,9 @@
 -- only if its existing drivers and component are independently active. The replacement D74 route remains
 -- the integrator's responsibility. No data repair or function invocation at migration application.
 -- Source: 9d7b9903d baseline schema + all subsequent migration references; prosrc checks below
--- are repo-derived, not asserted as live checksums. Drift aborts, before changing any definition.
+-- are repo-derived prosrc bytes (not pg_get_functiondef headers), not asserted as live checksums.
+-- L2: a missing definition or different body raises before any definition changes; each replacement
+-- also requires exactly one occurrence of every anchor (zero or repeated = raise, never patch).
 
 do $guard$
 begin
@@ -174,6 +176,8 @@ end $fn$;
 -- No driver is enabled. No caller is added. If the previous route is independently active and
 -- catalogued as active, restrict the old provider-scoped insert to currently missing, unprotected keys;
 -- retain the existing unique-key ON CONFLICT DO NOTHING and bound it by the existing search cap.
+-- The old driver's pre-existing code-shape predicate stays unchanged; this does not add a new
+-- international consumer, expand the legacy driver, or replace the current D74 route.
 do $enqueue$
 declare d text := pg_get_functiondef('security.course_link_search_enqueue_v1(uuid)'::regprocedure);
   o text := $old$begin
@@ -193,10 +197,31 @@ declare d text := pg_get_functiondef('security.course_link_search_enqueue_v1(uui
   on conflict (course_id) do nothing;$old$;
   n2 text := $new$     and (p.course_id is null or p.status = 'mismatch' or (p.status = 'ambiguous' and p.read_status is not null))
      and nullif(btrim(c.course_url), '') is null
-     and exists (select from catalogue.course_registrations cr where cr.course_id = c.id
-                   and lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = upper(btrim(c.course_code))
-                   and cr.status = 'active' and (cr.valid_from is null or cr.valid_from <= current_date)
-                   and (cr.valid_to is null or cr.valid_to >= current_date))
+     -- L1: use the configured course-register identity for the provider's country, not a named scheme.
+     -- A matching code alone is not identity. Require the same current source/scheme on both sides;
+     -- if an activated source induction exists, it must agree. Missing or ambiguous identity holds.
+     and 1 = (select count(distinct (cr.source_id, rs.scheme))
+                from catalogue.course_registrations cr
+                join catalogue.providers pv on pv.id = c.provider_id and pv.lifecycle_status = 'active'
+                join ref.countries country on country.id = pv.country_id
+                join pipeline.sources src on src.id = cr.source_id and src.status = 'active'
+                     and src.country_id = pv.country_id and (src.provider_id is null or src.provider_id = pv.id)
+                join ref.registration_schemes rs on rs.scheme = lower(btrim(cr.scheme))
+                     and rs.kind = 'course_registration' and rs.country_code = country.iso_alpha2 and rs.status = 'active'
+                join catalogue.provider_registrations pr on pr.provider_id = pv.id and pr.source_id = src.id
+                     and lower(btrim(pr.registration_scheme)) = rs.scheme and pr.status = 'active'
+                     and (pr.valid_from is null or pr.valid_from <= current_date)
+                     and (pr.valid_to is null or pr.valid_to >= current_date)
+               where cr.course_id = c.id and cr.country_id = pv.country_id
+                 and nullif(btrim(cr.registration_code), '') is not null
+                 and upper(btrim(cr.registration_code)) = upper(btrim(c.course_code))
+                 and cr.status = 'active' and (cr.valid_from is null or cr.valid_from <= current_date)
+                 and (cr.valid_to is null or cr.valid_to >= current_date)
+                 and not exists (select from pipeline.layer1_source_inductions si
+                                  where si.source_id = src.id and si.status = 'activated'
+                                    and (si.country_code is distinct from country.iso_alpha2::text
+                                      or lower(btrim(si.payload->>'scheme')) is distinct from rs.scheme
+                                      or si.payload->>'scheme_kind' is distinct from rs.kind)))
      and not exists (select from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = c.id
                       and i.field_code in ('official_course_url', 'official_course_link', 'no_page_first_run') and i.status = 'pending')
      and not exists (select from security.provider_hidden_v1 h where h.provider_id = c.provider_id)
