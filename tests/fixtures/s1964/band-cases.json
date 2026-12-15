@@ -313,5 +313,12 @@
   "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nApplicants must meet the English requirement.",
   "want": "6/6/6/6",
   "why": "S3-Release-QA 06:19: a next line with no band score keeps the every-band value"
+ },
+ {
+  "id": "QA-N2",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\n\nWriting 7.0",
+  "want": "hold",
+  "why": "S2-English 06:47: an empty line between the block and the next-line Writing score is not a line of the page"
  }
 ]

@@ -35,15 +35,15 @@ function run(mode) {
   return out
 }
 
-test('no wrong value: the 35 IELTS sentences (S2-English 27, S2-Reader 4, S3-Release-QA 4), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
-  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(35)
+test('no wrong value: the 36 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(36)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(24)
-  expect(a.wanted).toBe(29)
-  expect(all.wanted).toBe(34)
+  expect(today.wanted).toBe(25)
+  expect(a.wanted).toBe(30)
+  expect(all.wanted).toBe(35)
 })
 
 test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
@@ -58,7 +58,7 @@ test('R-N5 must not pass: "minimum band score of N overall" is never every band 
 
 test('a band scored on the line straight after the block is never understated by an every-band value (QA3, QA12, and the built-in form QA2); a next line with no band score keeps it (QA9); a next line of another test is not read', () => {
   const byId = (id) => CASES.find((x) => x.id === id)
-  for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of ['QA-3', 'QA-12', 'QA-2']) expect(read(byId(id), snapshot(mode))).toBe('hold')
+  for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of ['QA-3', 'QA-12', 'QA-2', 'QA-N2']) expect(read(byId(id), snapshot(mode))).toBe('hold')
   expect(read(byId('QA-9'), snapshot('all'))).toBe('6/6/6/6')
   const snap = snapshot('all')
   for (const t of ['IELTS Academic overall 7.0 with no sub-band below 6.0\nTOEFL iBT 94 with Writing 22', 'IELTS Academic overall 7.0 with no sub-band below 6.0, TOEFL iBT 94\nWriting 22']) {
@@ -89,6 +89,10 @@ test('the migration: guarded on the reviewed bodies, the new rule key holds no v
   expect(MIG).toContain("'every', case when jsonb_typeof(security.reader_rule_v1(null, 'english', 'every_band_patterns', null)) = 'array'")
   expect((MIG.match(/'every', case when jsonb_typeof/g) || []).length).toBe(2)  // block rules and the proof snapshot
   expect(MIG).toContain("s1964: mixed bands are never one lowest band")
+  expect(MIG).toContain("while next_line <= coalesce(array_length(lines, 1), 0) and lines[next_line] !~ '\\S' loop next_line := next_line + 1; end loop;")
+  // PTE, TOEFL iBT and OET (S2-English 06:47, X1 to X4): the same rule in security.english_test_named_block_v1
+  expect(MIG).toContain("cont := split_part(cont, chr(10), 1) || chr(10) || split_part(regexp_replace(cont, '^[^\\n]*(\\n\\s*)?', ''), chr(10), 1);")
+  expect(MIG).toContain("    if cont ~* ('\\m' || comp || '[^0-9]{0,30}' || n || '|' || n || '\\s+(?:in|for)\\s+(?:the\\s+)?' || comp) then uniform := null; end if;")
   expect(MIG).toContain("cont := case when not tail_ended and next_line <= coalesce(array_length(lines, 1), 0) then lines[next_line] else '' end;")
   expect(MIG).toContain("       or cont ~* ('\\m' || comp || '[^0-9]{0,30}' || b || '|' || b || '\\s+(?:in|for)\\s+(?:the\\s+)?' || comp) then uniform := null; end if;")
   expect(MIG).toContain("perform security.d74_build_declare_v1('s1964 Engine-EnglishBandPhrases release: declares its own security.d74_* bodies; key kept', false);")

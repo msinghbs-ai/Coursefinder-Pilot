@@ -9,6 +9,7 @@
 -- mixed-band refusal (the two items S2-English listed as not covered), the rule key and the build-identity declaration.
 -- QA3/QA12 (S3-Release-QA 16 Dec 06:19): the one line straight after the block, up to the next test, continues it; a band scored there holds an
 -- every-band value (fail closed), so a next-line "Writing 7.0" is never understated as the every-band minimum.
+-- A line with no words is skipped first; PTE, TOEFL iBT and OET (security.english_test_named_block_v1) follow the same rule (S2-English 06:47).
 -- Replaces: security.ielts_block_rules_v1, security.ielts_named_block_v2, security.d74_proof_snapshot_v1 and security.d74_english_proofs_v2 (guarded text edits)
 -- Retires: nothing
 
@@ -58,6 +59,7 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := b
     if m is not null then tail := left(tail, strpos(tail, m[1]) - 1); end if;
     -- the one line straight after the block, up to the next test, continues it: a band scored there holds an every-band value (fail closed);
     -- only that line, and not when the block's own line already reached another test
+    while next_line <= coalesce(array_length(lines, 1), 0) and lines[next_line] !~ '\S' loop next_line := next_line + 1; end loop;  -- a line with no words is not a line of the page
     cont := case when not tail_ended and next_line <= coalesce(array_length(lines, 1), 0) then lines[next_line] else '' end;
     m := case when end_rx is null then null else regexp_match(cont, end_rx) end;
     if m is not null then cont := left(cont, strpos(cont, m[1]) - 1); end if;
@@ -85,8 +87,14 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    if unifo
     if uniform is not null then$b$);
 -- PTE, TOEFL iBT, OET
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$  pre text; lm text[]; lead_txt text;$a$, $b$  pre text; lm text[]; lead_txt text;
-  every text[]; named text[]; unread text[];  -- Engine-EnglishBandPhrases
+  every text[]; named text[]; unread text[]; cont text;  -- Engine-EnglishBandPhrases; cont: the rest of the block's line and the line straight after it
   not_subset constant text := '(?!\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking))';$b$);
+select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    win := btrim(win);$a$, $b$    -- the IELTS rule (QA3/QA12) for PTE, TOEFL iBT and OET: what follows the block on its line, and the line straight after, up to the next test
+    cont := substr(substr(t, pos, 500), length(win) + 1);
+    cont := split_part(cont, chr(10), 1) || chr(10) || split_part(regexp_replace(cont, '^[^\n]*(\n\s*)?', ''), chr(10), 1);
+    cut := regexp_instr(cont, nxt, 1, 1, 0, 'i');
+    if cut > 0 then cont := left(cont, cut - 1); end if;
+    win := btrim(win);$b$);
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$  if lab is null then return null; end if;$a$, $b$  if lab is null then return null; end if;
   select array_agg(x order by o) into every from jsonb_array_elements_text(security.ielts_block_rules_v1()->'every') with ordinality t(x, o);$b$);
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    for m in select regexp_matches(win, '\m' || comp || '(?:\s+(?:band|score|section|component))?\s*(?:[:=-]|of|at\s+least|minimum)?\s*' || n, 'gi') loop$a$, $b$    for m in select regexp_matches(win, '(?<![0-9]\s)\m(' || cnc || '(?:' || conn || cnc || ')+)\s*(?:bands?|scores?|sections?)?\s*(?:[:=-]|of|at\s+least|minimum)?\s*' || n || not_subset, 'gi') where conn is not null loop
@@ -102,7 +110,8 @@ select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    if
     if m is not null then uniform := m[1]::numeric; end if;
     select array_agg(distinct lower(x[1])) into named from regexp_matches(win, '\m' || comp || '\M', 'gi') x;
     select array_agg(x) into unread from unnest(named) x where not vals ? x;
-    if unread is not null and not (array_length(named, 1) = 4 and vals = '{}'::jsonb) then uniform := null; end if;$b$);
+    if unread is not null and not (array_length(named, 1) = 4 and vals = '{}'::jsonb) then uniform := null; end if;
+    if cont ~* ('\m' || comp || '[^0-9]{0,30}' || n || '|' || n || '\s+(?:in|for)\s+(?:the\s+)?' || comp) then uniform := null; end if;$b$);
 
 
 -- the proof snapshot carries the same every-band forms as security.ielts_block_rules_v1 (S2-English: not covered by the twin)

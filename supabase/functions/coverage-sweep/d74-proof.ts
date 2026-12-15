@@ -261,6 +261,7 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (endRx != null) { const tm = match(tail, endRx, false); if (tm) { tail = tail.slice(0, tail.indexOf(tm[1])); tailEnded = true } }
     // Engine-EnglishBandPhrases (QA3/QA12): the one line straight after the block, up to the next test, continues it; a band scored there holds an
     // every-band value (fail closed). Only that line: no wider search. Not when the block's own line already reached another test.
+    while (nextLine < lines.length && !/\S/.test(lines[nextLine])) nextLine++  // a line with no words is not a line of the page
     let cont = !tailEnded && nextLine < lines.length ? lines[nextLine] : ""
     if (endRx != null) { const cm = match(cont, endRx, false); if (cm) cont = cont.slice(0, cont.indexOf(cm[1])) }
     win = win.replace(/^[ ]+|[ ]+$/g, "")
