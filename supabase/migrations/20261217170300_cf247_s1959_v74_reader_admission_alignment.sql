@@ -189,12 +189,9 @@ as $function$
 -- page is never replayed twice for one module configuration and modules whose active versions differ never ping-pong.
 declare v_limit int := greatest(0, security.pipeline_num_v1('admit.reprepare_per_run', 100)::int);
         v_retry interval := make_interval(mins => security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)::int);
-        g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_superseded int := 0; v_refused int := 0; v_map jsonb;
+        g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_superseded int := 0; v_refused int := 0; v_map jsonb; v_cand jsonb;
 begin
   if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
-  create temporary table if not exists s1959_reprepare (id bigint, provider_id uuid, reporting_year int, evidence_id uuid, module text, target int, covered boolean) on commit drop;
-  truncate s1959_reprepare;
-  insert into s1959_reprepare
   with jm as materialized (   -- one gate decision per provider, job and module
     select d.provider_id, d.job_id, d.module, security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok
       from (select distinct i.provider_id, i.job_id,
@@ -213,26 +210,28 @@ begin
      order by i.queued_at, i.id
      limit v_limit
   )
-  select c.id, c.provider_id, c.reporting_year, c.evidence_id, c.module, s.active_version,
-         exists (select 1 from pipeline.reader_job_manifests m
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'provider_id', c.provider_id, 'reporting_year', c.reporting_year, 'evidence_id', c.evidence_id,
+                                         'module', c.module, 'target', s.active_version, 'covered', exists (select 1 from pipeline.reader_job_manifests m
                   cross join lateral jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) map
                   where m.route = 'fields_v1' and m.created_at >= c.since
                     and map->>'provider_id' = c.provider_id::text and pg_input_is_valid(map->>'mapping_version', 'integer')
                     and ((map->>'mapping_version')::int = s.active_version
                          or security.mapping_module_digest_v1(c.provider_id, (map->>'mapping_version')::int, c.module)
                             = security.mapping_module_digest_v1(c.provider_id, s.active_version, c.module))
-                    and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.evidence_id::text)))
+                    and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', c.evidence_id::text))))), '[]'::jsonb)
+    into v_cand
     from cand c join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;
 
   -- already sent under the module's active configuration: hold, no new request
   update pipeline.admit_ready_items i
      set state = 'held', reason = 'MAPPING_STALE_SUPERSEDED', updated_at = now(),
          settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('superseded_at', now(), 'module', r.module, 'active_version', r.target)
-    from s1959_reprepare r where r.id = i.id and r.covered and i.state in ('ready', 'judged');
+    from jsonb_to_recordset(v_cand) r(id bigint, module text, target int, covered boolean) where r.id = i.id and r.covered and i.state in ('ready', 'judged');
   get diagnostics v_superseded = row_count;
 
   for g in select r.provider_id, r.reporting_year, r.target, array_agg(r.id order by r.id) ids, array_agg(distinct r.evidence_id) ev
-             from s1959_reprepare r where not r.covered group by r.provider_id, r.reporting_year, r.target
+             from jsonb_to_recordset(v_cand) r(id bigint, provider_id uuid, reporting_year int, evidence_id uuid, target int, covered boolean)
+            where not r.covered group by r.provider_id, r.reporting_year, r.target
   loop
     begin
       select v.mapping into v_map from pipeline.uni_adapter_mapping_versions v where v.provider_id = g.provider_id and v.version = g.target;

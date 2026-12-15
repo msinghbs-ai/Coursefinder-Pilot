@@ -35,7 +35,7 @@ test('A3: stale-mapping keys re-prepared from stored pages under the active mapp
   expect(M).toContain("security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)")
   expect(M).toContain('and security.engine_pick_ok_v1(i.provider_id)')
   expect(M).toContain('and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null')
-  expect(M).toContain("public.svc_ondemand_submit_v1(g.provider_id, 'fields_v1', g.ev, null, null, g.reporting_year,")
+  expect(M).toContain("public.svc_ondemand_submit_v1(g.provider_id, 'fields_v1', g.ev, null, jsonb_build_object('by_provider'")
   expect(M).toContain("set state = 'held', reason = 'MAPPING_STALE_REPREPARED'")
   expect(M).toContain("'reprepare_refused_at', now()")
   expect(M).toContain("values ('admit-reprepare-stale', 'select security.admit_reprepare_stale_mapping_v1()', md5('select security.admit_reprepare_stale_mapping_v1()'),")
