@@ -20,7 +20,7 @@ declare
   v_existing text[]; v_wanted_keys text[] := '{}'::text[];
   v_parts text[]; v_matches text[]; v_add text[] := '{}'::text[];
   v_tpl text; v_prefix text; v_slug text; v_any text; v_rx text;
-  v_target text; v_position integer;
+  v_target text; v_position integer; v_query_start integer;
   v_actions jsonb;
 begin
   -- The caller must still prove the provider's own host; reject credentials
@@ -56,7 +56,12 @@ begin
       return jsonb_build_object('state','held','reason','MISSING_QUERY_DECLARATION','cache_status','unknown');
     end if;
     v_declared := replace(v_declared, '{year}', coalesce(p_year::text,''));
-    v_existing := string_to_array(split_part(v_base,'?',2),'&');
+    -- The first question mark starts the query. Later ones are value bytes,
+    -- not another delimiter; splitting on all of them can hide conflicts.
+    v_query_start := position('?' in v_base);
+    v_existing := case when v_query_start > 0
+      then string_to_array(substring(v_base from v_query_start+1),'&')
+      else '{}'::text[] end;
     foreach v_pair in array string_to_array(v_declared,'&') loop
       v_key := split_part(v_pair,'=',1);
       v_val := substring(v_pair from position('=' in v_pair) + 1);
@@ -90,8 +95,9 @@ begin
     end loop;
     v_target := v_base;
     if cardinality(v_add) > 0 then
-      v_target := v_base || case when right(v_base,1) in ('?','&') then ''
-                                when position('?' in v_base)>0 then '&' else '?' end
+      v_target := v_base || case when v_query_start = 0 then '?'
+                                when v_query_start = length(v_base) or right(v_base,1) = '&' then ''
+                                else '&' end
                  || array_to_string(v_add,'&');
     end if;
 

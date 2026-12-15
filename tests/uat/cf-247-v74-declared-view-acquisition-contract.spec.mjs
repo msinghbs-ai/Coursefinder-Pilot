@@ -38,7 +38,8 @@ test('no address is called a pinned cache hit; failed paths stay held', () => {
 
 // Separate executable contract model: do not equate these results with PL/pgSQL execution.
 function queryModel(url, declaration) {
-  const q = url.split('?')[1] ?? ''
+  const queryStart = url.indexOf('?')
+  const q = queryStart < 0 ? '' : url.slice(queryStart + 1)
   const raw = q ? q.split('&') : []
   const add = [], seen = new Set()
   for (const pair of declaration.replace(/^[?&]+/,'').split('&')) {
@@ -54,7 +55,8 @@ function queryModel(url, declaration) {
     } else if (!val) return null
     else add.push(pair)
   }
-  return add.length ? url + (url.includes('?') ? '&' : '?') + add.join('&') : url
+  const delimiter = queryStart < 0 ? '?' : (queryStart === url.length - 1 || url.endsWith('&')) ? '' : '&'
+  return add.length ? url + delimiter + add.join('&') : url
 }
 test('Griffith-style query, Monash-style existing suffix and Wollongong-style wildcard controls', () => {
   const u = 'https://example.invalid/courses/x'
@@ -123,4 +125,27 @@ test('QA regression: encoded path aliases cannot become prepared addresses', () 
   for (const url of [base,base+'/international',base+'?location=intl',
     base+'?other=%2e%2e',base+'?other=%2f%5c%25',base+'/file%2ename',
     base+'/edition-2027.1']) assert.equal(addressPathHeld(url),false,url)
+})
+
+test('query parsing retains all value bytes; query delimiter never alters the bound path', () => {
+  assert.match(code, /v_query_start := position\('\?' in v_base\)/)
+  assert.match(code, /substring\(v_base from v_query_start\+1\)/)
+  assert.doesNotMatch(code, /split_part\(v_base,'\?',2\)/)
+  assert.match(code, /case when v_query_start = 0 then '\?'/)
+  const u = 'https://example.invalid/courses/x'
+  // Legacy split_part(..., '?', 2) would see only location=intl, not the
+  // real conflicting value or the later conflicting key.
+  for (const bad of [u+'?location=intl?junk',u+'?other=x?&location=dom']) {
+    assert.equal(queryModel(bad,'location=intl'),null)
+    assert.notEqual(new URL(bad).searchParams.get('location'),'intl')
+  }
+  for (const base of [u, u+'&', u+'?', u+'?other=x?', u+'?other=x&']) {
+    const prepared = queryModel(base,'location=intl')
+    assert.ok(prepared,base)
+    assert.equal(new URL(prepared).pathname,new URL(base).pathname)
+    assert.deepEqual(new URL(prepared).searchParams.getAll('location'),['intl'])
+    assert.equal(queryModel(prepared,'location=intl'),prepared)
+  }
+  const healthy = u+'?other=x?&location=intl'
+  assert.equal(queryModel(healthy,'location=intl'),healthy)
 })
