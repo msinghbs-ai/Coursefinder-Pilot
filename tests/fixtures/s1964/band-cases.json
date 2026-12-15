@@ -320,5 +320,82 @@
   "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\n\nWriting 7.0",
   "want": "hold",
   "why": "S2-English 06:47: an empty line between the block and the next-line Writing score is not a line of the page"
+ },
+ {
+  "id": "QA-E0",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value; control: a genuine every-band minimum with nothing after it"
+ },
+ {
+  "id": "QA-E1",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nResults must be less than two years old\nWriting 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value; = N10: a band score two lines down, before the next test"
+ },
+ {
+  "id": "QA-E2",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\n7.0 or higher in Writing",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E3",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nWriting must be demonstrated at a minimum of 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E4",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with a minimum sub-band score of 6.0\n7.0 or above for Writing and Reading",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E5",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nWriting score: 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E6",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nPTE Academic 65 with Writing 65",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value; control: the next line is another test and is not read"
+ },
+ {
+  "id": "QA-E7",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\n\nWriting score: 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E8",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\n7.0 minimum for Writing",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E9",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nWriting should be no lower than a band of 7.0",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
+ },
+ {
+  "id": "QA-E10",
+  "test": "IELTS",
+  "text": "IELTS Academic overall 7.0 with no sub-band below 6.0\nFor Writing, a score of 7.0 is required",
+  "want": "hold",
+  "why": "S3-Release-QA 07:19 (#3036) suite E; COORD-S1 08:21: fail closed, the next line naming a band holds the every-band value"
  }
 ]

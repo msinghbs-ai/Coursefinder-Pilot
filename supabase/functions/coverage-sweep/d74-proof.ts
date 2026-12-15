@@ -262,8 +262,11 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     // Engine-EnglishBandPhrases (QA3/QA12): the one line straight after the block, up to the next test, continues it; a band scored there holds an
     // every-band value (fail closed). Only that line: no wider search. Not when the block's own line already reached another test.
     while (nextLine < lines.length && !/\S/.test(lines[nextLine])) nextLine++  // a line with no words is not a line of the page
-    let cont = !tailEnded && nextLine < lines.length ? lines[nextLine] : ""
-    if (endRx != null) { const cm = match(cont, endRx, false); if (cm) cont = cont.slice(0, cont.indexOf(cm[1])) }
+    let cont = !tailEnded && nextLine < lines.length ? lines[nextLine] : "", contEnded = false
+    if (endRx != null) { const cm = match(cont, endRx, false); if (cm) { cont = cont.slice(0, cont.indexOf(cm[1])); contEnded = true } }
+    // QA 07:19 (E1 to E10, N10): the rest of this window after that line, up to the next test, is a fence: a band scored there holds too
+    let after = !tailEnded && !contEnded && nextLine < lines.length ? lines.slice(nextLine + 1).join("\n") : ""
+    if (endRx != null) { const rm = match(after, endRx, false); if (rm) after = after.slice(0, after.indexOf(rm[1])) }
     win = win.replace(/^[ ]+|[ ]+$/g, "")
     let uniform: number | null = null
     const vals: Record<string, number> = {}
@@ -309,7 +312,9 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
     if (unread.length && !(named.size === 4 && Object.keys(vals).length === 0)) uniform = null
     const laterBand = "\\m" + COMP + "[^0-9]{0,30}" + B + "|" + B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP
-    if (test(laterBand, tail, true) || test(laterBand, cont, true)) uniform = null
+    // fail closed (COORD 08:21): the line straight after the block naming any band holds the every-band value, whatever the wording of its score
+    const bandOnLine = "\\m" + COMP + "\\M[^\\n]*" + B + "|" + B + "[^\\n]*\\m" + COMP + "\\M"  // a band and a band score on one line, in any wording
+    if (test(laterBand, tail, true) || test("\\m" + COMP + "\\M", cont, true) || test(bandOnLine, after, true)) uniform = null
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))

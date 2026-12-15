@@ -35,15 +35,15 @@ function run(mode) {
   return out
 }
 
-test('no wrong value: the 36 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
-  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(36)
+test('no wrong value: the 47 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4 and the suite E 11), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(47)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(25)
-  expect(a.wanted).toBe(30)
-  expect(all.wanted).toBe(35)
+  expect(today.wanted).toBe(34)
+  expect(a.wanted).toBe(39)
+  expect(all.wanted).toBe(46)
 })
 
 test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
@@ -69,6 +69,17 @@ test('a band scored on the line straight after the block is never understated by
   expect(ieltsNamedBlock('IELTS Academic overall 7.0 with no band below 6.0\n7.0 in writing', snap)?.complete).not.toBe(true)
 })
 
+test('fail closed (S3-Release-QA 07:19 suite E, COORD-S1 08:21): the next line with words naming any band holds the every-band value, whatever the wording of its score; a band score later in the window holds it too; a genuine every-band minimum (E0) and a next line of another test (E6) keep it', () => {
+  const byId = (id) => CASES.find((x) => x.id === id)
+  const held = ['QA-E1', 'QA-E2', 'QA-E3', 'QA-E4', 'QA-E5', 'QA-E7', 'QA-E8', 'QA-E9', 'QA-E10']
+  for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of held) expect(read(byId(id), snapshot(mode))).toBe('hold')
+  for (const id of ['QA-E0', 'QA-E6']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
+  const snap = snapshot('all')
+  for (const id of held) expect(ieltsNamedBlock(byId(id).text, snap)?.complete).not.toBe(true)
+  // a next line that names no band keeps the value (QA9, and a note about the results)
+  expect(ieltsNamedBlock('IELTS Academic overall 7.0 with no sub-band below 6.0\nResults must be less than two years old.', snap)?.complete).toBe(true)
+})
+
 test('a minimum for some bands is never every band; a band named with no score holds; mixed bands are never one lowest band', () => {
   const snap = snapshot('all')
   const writingOnly = ieltsNamedBlock('IELTS Academic overall 6.5 with no band below 6.0 in writing', snap)
@@ -91,10 +102,11 @@ test('the migration: guarded on the reviewed bodies, the new rule key holds no v
   expect(MIG).toContain("s1964: mixed bands are never one lowest band")
   expect(MIG).toContain("while next_line <= coalesce(array_length(lines, 1), 0) and lines[next_line] !~ '\\S' loop next_line := next_line + 1; end loop;")
   // PTE, TOEFL iBT and OET (S2-English 06:47, X1 to X4): the same rule in security.english_test_named_block_v1
-  expect(MIG).toContain("cont := split_part(cont, chr(10), 1) || chr(10) || split_part(regexp_replace(cont, '^[^\\n]*(\\n\\s*)?', ''), chr(10), 1);")
-  expect(MIG).toContain("    if cont ~* ('\\m' || comp || '[^0-9]{0,30}' || n || '|' || n || '\\s+(?:in|for)\\s+(?:the\\s+)?' || comp) then uniform := null; end if;")
+  expect(MIG).toContain("cont := regexp_replace(cont, '^[^\\n]*(\\n\\s*)?', '');  -- from the next line with words")
+  expect(MIG).toContain("       or nextp ~* ('\\m' || comp || '\\M')")
   expect(MIG).toContain("cont := case when not tail_ended and next_line <= coalesce(array_length(lines, 1), 0) then lines[next_line] else '' end;")
-  expect(MIG).toContain("       or cont ~* ('\\m' || comp || '[^0-9]{0,30}' || b || '|' || b || '\\s+(?:in|for)\\s+(?:the\\s+)?' || comp) then uniform := null; end if;")
+  expect(MIG).toContain("       or cont ~* ('\\m' || comp || '\\M')")
+  expect(MIG).toContain("       or after_win ~* ('\\m' || comp || '\\M[^\\n]*' || b || '|' || b || '[^\\n]*\\m' || comp || '\\M') then uniform := null; end if;")
   expect(MIG).toContain("perform security.d74_build_declare_v1('s1964 Engine-EnglishBandPhrases release: declares its own security.d74_* bodies; key kept', false);")
   expect(MIG).toContain("raise exception 's1964: build drift holds bodies this release did not change: %'")
   expect(MIG).toMatch(/^-- Replaces: .+/m)
