@@ -1,0 +1,116 @@
+{
+  "captured_at": "2026-12-15T20:16:55.924Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 8001,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-ar-42802.png",
+      "route": "coverage",
+      "action": "ar:42802",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 3030,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-ar-37875.png",
+      "route": "coverage",
+      "action": "ar:37875",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 2776,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-coverage-07-00-aedt.png",
+      "route": "coverage",
+      "action": "07:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "05-coverage-readers.png",
+      "route": "coverage",
+      "action": "Readers",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "06-coverage-all-countries.png",
+      "route": "coverage",
+      "action": "All countries",
+      "clicked": false,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "07-coverage-australia.png",
+      "route": "coverage",
+      "action": "Australia",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "08-platform-health.png",
+      "route": "platform-health",
+      "action": null,
+      "clicked": true,
+      "heading": "Platform health",
+      "settle_ms": 9856,
+      "height": 2876,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#platform-health",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "09-platform-health-queues.png",
+      "route": "platform-health",
+      "action": "Queues",
+      "clicked": true,
+      "heading": "Platform health",
+      "settle_ms": 11644,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#platform-health?tab=queues",
+      "diag": null,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 500 ()"
+      ]
+    }
+  ]
+}
