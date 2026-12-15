@@ -191,7 +191,7 @@ test('a label broken over two lines is never passed over: what it stands over is
   }
   // the same for what a date or an amount is
   const R2 = { ...RULES, date_role_patterns: ['commencement=classes start', 'application=applications close'], fee_role_patterns: ['tuition=tuition fee', 'deposit=acceptance deposit'] }
-  for (const label of ['<h3>Applications<br>close</h3>', '<p>Applications</p><p>close</p>']) { const r = typed(page(`<h3>Classes start</h3><p>1 March 2027</p>${label}<p>21 January 2027</p>`), DATED, { rules: R2 }); expect([label, intake(r, '2027-03-01').holds, intake(r, '2027-01-21').holds]).toEqual([label, [], ['date_role_ambiguous']]) }
+  for (const label of ['<h3>Applications<br>close</h3>', '<p>Applications</p><p>close</p>']) { const r = typed(page(`<h3>Classes start</h3><p>1 March 2027</p>${label}<p>21 January 2027</p>`), DATED, { rules: R2 }); expect([label, intake(r, '2027-03-01').holds, intake(r, '2027-01-21').holds]).toEqual([label, label.startsWith('<h3>') ? [] : ['date_role_ambiguous'], ['date_role_ambiguous']]) }  // a plain line after a value can be that value's own label
   const under = typed(page('<p>Classes start</p><p>21 January 2027</p><p>Applications</p><p>close</p>'), DATED, { rules: R2 }); expect(under[0].holds).toEqual(['date_role_ambiguous'])
   expect(typed(page('<h3>Tuition fee</h3><p>Acceptance</p><p>deposit</p><p>A$9,000 (2027)</p>'), FEES, { reading: feeRead(9000, 'A$9,000 (2027)'), rules: R2 })[0].holds).toEqual(['fee_role_ambiguous'])
 })
@@ -205,6 +205,21 @@ test('labels on a line of several dates stand on one side, and a half label neve
   // a heading is known by its place: the same words in a sentence under another heading are not one
   const D = '<h2>Domestic<br>students</h2><p>International</p><p>applicants: see the other tab</p>', I = '<h2>International</h2>', b = (d) => `<p>Classes start ${d} 2027</p>`
   expect(Object.fromEntries(typed(page(D + b('21 January') + I + b('5 July')), DATED).map((x) => [x.value.date, x.holds]))).toEqual({ '2027-01-21': ['audience_ambiguous'], '2027-07-05': [] })
+})
+test('labels met at random (typed-mixed-pages-check): order of broken labels, a label under its value, a mention above it', () => {
+  const N = { ...RULES, audience_patterns: ['international=international (?:students?|applicants?)|for international', 'domestic=domestic|commonwealth supported|australian citizens'], fee_role_patterns: ['tuition=tuition fees?', 'deposit=deposit'] }
+  const held = (html, amount) => typed(`<html><body><h1>Synthetic Course</h1>${html}</body></html>`, FEES, { reading: feeRead(amount, `A$${amount.toLocaleString('en-AU')}`, { year_basis: 'mapping_year_context' }), rules: N })[0].holds
+  // a broken domestic label is seen although a broken international one stands further down the page
+  expect(held('<p>For international applicants</p><p>Tuition fee A$23,100</p><p>Australian<br>citizens</p><p>Tuition fee A$32,900</p><p>For<br>international applicants</p><p>Tuition fee A$41,000</p>', 32900)).toEqual(['audience_ambiguous'])
+  // a sentence that mentions an audience does not overrule the label above it; a line that is only the label does
+  expect(held('<p>Domestic</p><p>International applicants: see the other tab</p><p>Tuition fee A$9,000</p>', 9000)).toEqual(['audience_ambiguous'])
+  expect(held('<p>Domestic</p><p>Ask us</p><p>International students</p><p>Tuition fee A$42,000</p>', 42000)).toEqual([])
+  // under a heading, a value whose own label stands under it
+  expect(held('<h2>International students</h2><h4>Tuition fee</h4><p>A$42,000</p><p>A$9,000</p><p>Deposit</p>', 9000)).toEqual(['fee_role_ambiguous'])
+  expect(held('<h2>International students</h2><h4>Tuition fee</h4><p>A$42,000</p><h4>Deposit</h4><p>A$9,000</p>', 42000)).toEqual([])
+  // a label that begins beside its value and ends on the next line
+  const d = typed(page('<p>Classes start</p><p>16 March 2027</p><p>13 November 2027 applications<br>close</p>'), DATED, { rules: { ...RULES, date_role_patterns: ['commencement=classes start', 'application=applications close'] } })
+  expect(intake(d, '2027-11-13').holds).toEqual(['date_role_ambiguous'])
 })
 test('several dates on one line: the end of a range is never a start, and a plain list shares its label', () => {
   const holds = (html, rules = RULES) => Object.fromEntries(typed(page(html), DATED, { rules }).map((x) => [x.value.date, x.holds]))
