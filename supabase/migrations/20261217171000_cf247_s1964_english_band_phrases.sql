@@ -41,10 +41,45 @@ end $f$;
 -- rules: the every-band forms, read once with the other block rules (security.d74_proof_snapshot_v1 needs the same line)
 select pg_temp.edit('security.ielts_block_rules_v1()', $a$    'conn', $a$, $b$    'every', case when jsonb_typeof(security.reader_rule_v1(null, 'english', 'every_band_patterns', null)) = 'array' then security.reader_rule_v1(null, 'english', 'every_band_patterns', null) else '[]'::jsonb end,
     'conn', $b$);
+-- Window fence (S3-Release-QA 10:19 B2 to B5; COORD-S1 10:41), shared by the IELTS reader and the PTE, TOEFL iBT and OET reader; twin of
+-- laterBandHolds in supabase/functions/coverage-sweep/d74-proof.ts. After a block's own minimum, the rest of its window is read up to the first clean
+-- boundary of another test: a test name not inside an open bracket on its line that prints a score in the same sentence. A test only mentioned is no
+-- boundary. A band named before that boundary holds an every-band value; so does the block's own test named again after it with a band. Structure
+-- only: no word list.
+create or replace function security.english_later_band_holds_v1(p_after text, p_end_rx text, p_self text, p_flags text default '')
+returns boolean language plpgsql immutable set search_path = '' as $fn$
+declare comp constant text := '(listening|reading|writing|speaking)'; n int := 0; idx int; g int; boundary int; seg text; sent text; e int; post text; k int;
+begin
+  p_after := coalesce(p_after, ''); boundary := length(p_after) + 1;
+  if p_end_rx is not null then
+    loop
+      n := n + 1;
+      idx := regexp_instr(p_after, p_end_rx, 1, n, 0, p_flags);
+      exit when idx = 0;
+      g := regexp_instr(p_after, p_end_rx, 1, n, 0, p_flags, 1);  -- the test name itself (group 1), when the rule has one
+      if g > 0 then idx := g; end if;
+      seg := regexp_replace(substr(p_after, 1, idx - 1), '^.*\n', '');  -- its line before it
+      sent := substr(p_after, idx, 40);
+      e := regexp_instr(sent, '\n|[.](\s|$)');
+      if e > 0 then sent := left(sent, e - 1); end if;
+      if length(seg) - length(replace(seg, '(', '')) <= length(seg) - length(replace(seg, ')', '')) and sent ~ '[0-9]' then
+        boundary := idx; exit; end if;
+    end loop;
+  end if;
+  if substr(p_after, 1, boundary - 1) ~* ('\m' || comp || '\M') then return true; end if;
+  if boundary > length(p_after) then return false; end if;
+  post := substr(p_after, boundary);
+  k := regexp_instr(post, '\m' || p_self || '\M');
+  return k > 0 and substr(post, k) ~* ('\m' || comp || '\M');
+end $fn$;
+revoke all on function security.english_later_band_holds_v1(text, text, text, text) from public, anon, authenticated;
+comment on function security.english_later_band_holds_v1(text, text, text, text) is 'CF-247 s1964 window fence: true when a band is named after an English test block''s own minimum before the next clean test boundary, or when the block''s own test is named again with a band after it (S3-Release-QA 10:19 B2 to B5; COORD-S1 10:41). Structure only.';
+
 -- IELTS
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$  skip_rx text; end_rx text;  --$a$, $b$  every text[]; tail text; named text[]; unread text[];  -- Engine-EnglishBandPhrases
   cont text; next_line int; tail_ended boolean;  -- QA3/QA12: the line straight after the block
   cont_ended boolean; after_win text;  -- QA 07:19: the rest of the window after that line, up to the next test
+  wrest text;  -- window fence: the rest of the 400-character window after the block's own minimum
   not_subset constant text := '(?!\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking))';  -- a value followed by "in <band>" belongs to the bands named there
   skip_rx text; end_rx text;  --$b$);
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$  conn := p_rules->>'conn';$a$, $b$  conn := p_rules->>'conn';
@@ -56,7 +91,8 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$        win 
       end loop;$a$, $b$        win := win || chr(10) || lines[i]; i := i + 1;
       end loop;
       next_line := i;$b$);
-select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := btrim(win);$a$, $b$    tail := substr(split_part(substr(rest, at, 400), chr(10), 1), length(win) + 1);
+select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := btrim(win);$a$, $b$    wrest := substr(substr(rest, at, 400), length(win) + 1);
+    tail := substr(split_part(substr(rest, at, 400), chr(10), 1), length(win) + 1);
     m := case when end_rx is null then null else regexp_match(tail, end_rx) end;
     tail_ended := m is not null;
     if m is not null then tail := left(tail, strpos(tail, m[1]) - 1); end if;
@@ -97,15 +133,18 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    if unifo
        or tail ~* ('\m' || comp || '\M')
        or after_win ~* ('\m' || comp || '\M')
        or cont ~* ('\m' || comp || '\M')
+       or security.english_later_band_holds_v1(wrest, end_rx, 'IELTS', '')
        or after_win ~* ('\m' || comp || '\M[^\n]*' || b || '|' || b || '[^\n]*\m' || comp || '\M') then uniform := null; end if;
     if uniform is not null then$b$);
 -- PTE, TOEFL iBT, OET
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$  pre text; lm text[]; lead_txt text;$a$, $b$  pre text; lm text[]; lead_txt text;
   every text[]; named text[]; unread text[]; cont text;  -- Engine-EnglishBandPhrases; cont: the rest of the block's line and the line straight after it
   tailp text; nextp text; afterp text;  -- QA 07:19: the block's line, the next line with words, the rest of the window
+  wrest text;  -- window fence
   not_subset constant text := '(?!\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking))';$b$);
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    win := btrim(win);$a$, $b$    -- the IELTS rule (QA3/QA12) for PTE, TOEFL iBT and OET: what follows the block on its line, and the line straight after, up to the next test
     cont := substr(substr(t, pos, 500), length(win) + 1);
+    wrest := cont;
     tailp := split_part(cont, chr(10), 1);
     cont := regexp_replace(cont, '^[^\n]*(\n\s*)?', '');  -- from the next line with words
     nextp := split_part(cont, chr(10), 1);
@@ -138,6 +177,7 @@ select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    if
        or tailp ~* ('\m' || comp || '\M')
        or afterp ~* ('\m' || comp || '\M')
        or nextp ~* ('\m' || comp || '\M')
+       or security.english_later_band_holds_v1(wrest, nxt, p_test, 'i')
        or afterp ~* ('\m' || comp || '\M[^\n]*' || n || '|' || n || '[^\n]*\m' || comp || '\M') then uniform := null; end if;$b$);
 
 

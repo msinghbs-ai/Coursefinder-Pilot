@@ -35,15 +35,15 @@ function run(mode) {
   return out
 }
 
-test('no wrong value: the 57 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11 and SR-7 10), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
-  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(57)
+test('no wrong value: the 65 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11, SR-7 10 and the boundary suite 8), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(65)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(42)
-  expect(a.wanted).toBe(47)
-  expect(all.wanted).toBe(56)
+  expect(today.wanted).toBe(47)
+  expect(a.wanted).toBe(52)
+  expect(all.wanted).toBe(64)
 })
 
 test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
@@ -84,6 +84,15 @@ test('SR-7 (S2-Reader #3094, S3-Release-QA 09:19): a band named later in the sam
   const byId = (id) => CASES.find((x) => x.id === id)
   for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of ['SR-7', 'SR-7b', 'SR-7c', 'SR-7d', 'SR-7e', 'SR-7f', 'SR-7g', 'SR-7j']) expect(read(byId(id), snapshot(mode))).toBe('hold')
   for (const id of ['SR-7h', 'SR-7i']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
+})
+
+test('window fence (S3-Release-QA 10:19 B2 to B5, COORD-S1 10:41): a test only mentioned (in brackets, or with no score in its sentence) is no boundary, so a band named after it holds; the block test named again with a band after a clean boundary holds; a clean boundary keeps the value', () => {
+  const byId = (id) => CASES.find((x) => x.id === id)
+  for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of ['QA-B2', 'QA-B3', 'QA-B4', 'QA-B5', 'QA-B8']) expect(read(byId(id), snapshot(mode))).toBe('hold')
+  for (const id of ['QA-B6', 'QA-Bc2', 'QA-Bc5']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
+  expect(MIG).toContain('create or replace function security.english_later_band_holds_v1(p_after text, p_end_rx text, p_self text, p_flags text default')
+  expect(MIG).toContain("       or security.english_later_band_holds_v1(wrest, end_rx, 'IELTS', '')")
+  expect(MIG).toContain("       or security.english_later_band_holds_v1(wrest, nxt, p_test, 'i')")
 })
 
 test('a minimum for some bands is never every band; a band named with no score holds; mixed bands are never one lowest band', () => {

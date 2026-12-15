@@ -467,5 +467,61 @@
   "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nResults are valid for two years.\nSpeaking requirements may differ.",
   "want": "hold",
   "why": "S2-Reader #3094 SR-7, S3-Release-QA 09:19: a band named later in the same test, before the next test, holds the every-band value; a band named two lines down with no score"
+ },
+ {
+  "id": "QA-B2",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. For IELTS applicants (rather than PTE), Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); the other test inside brackets"
+ },
+ {
+  "id": "QA-B3",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE is not accepted as a substitute. For IELTS, Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); the other test named with no score"
+ },
+ {
+  "id": "QA-B4",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nFor IELTS applicants (not PTE applicants), Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); the bracketed mention on the next line"
+ },
+ {
+  "id": "QA-B5",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nPTE Academic overall score 58.\nAdditional IELTS Writing requirements apply.",
+  "want": "hold",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); IELTS named again with a band after a clean PTE line"
+ },
+ {
+  "id": "QA-B8",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Except Writing, all bands 6.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary)"
+ },
+ {
+  "id": "QA-B6",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nPTE Academic overall score 58 with Writing 50.",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); control: a clean PTE line with its own Writing score"
+ },
+ {
+  "id": "QA-Bc2",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0., TOEFL iBT 94\nWriting 22",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); control: a TOEFL score after a comma is a clean boundary"
+ },
+ {
+  "id": "QA-Bc5",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nPTE Academic 58 (Writing 50)",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); control: the PTE band in brackets belongs to PTE"
  }
 ]
