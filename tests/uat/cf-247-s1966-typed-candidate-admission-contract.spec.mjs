@@ -1,4 +1,4 @@
-// Guards: CF-247 s1966 Engine-TypedCandidateAdmission (Programme Control #2983; COORD-S1 #2995, #3085; S3-Release-QA #3036, #3079; S3-Build-DataOps #3078): only direct proof may be admitted, every field asked for has an outcome, each field stands alone, and a rule list never switches a provider on.
+// Guards: CF-247 s1966 Engine-TypedCandidateAdmission (Programme Control #2983; COORD-S1 #2995, #3085; S3-Release-QA #3036, #3079, #3107; S3-Build-DataOps #3078, #3106): only direct proof may be admitted, every field asked for has an outcome, each field stands alone, and a rule list never switches a provider on.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { T } from '../fixtures/s1966/qa-cases.mjs'
@@ -7,7 +7,7 @@ import { CASES, buildSql } from '../fixtures/s1966/outcome-cases.mjs'
 const FILE = 'supabase/migrations/20261217171600_cf247_s1966_typed_candidate_admission_part1.sql', MIG = () => fs.readFileSync(FILE, 'utf8')
 
 test('reader: no page S3-Release-QA used against it gives direct proof, and the plain good pages still do', () => {
-  expect(T.length).toBeGreaterThan(50)
+  expect(T.length).toBeGreaterThan(75)
   for (const [name, records, right] of T) {
     const direct = records.filter((c) => c.proof.direct && !(name.startsWith('D12') && c.field === 'fees')).map((c) => c.field)
     expect([name, direct]).toEqual([name, right ? ['fees', 'intakes'] : []])
@@ -22,8 +22,10 @@ test('every field asked for has an outcome: the database test is the one these c
 })
 test('the outcome of a job starts from what was asked for, never from what came back', () => {
   const m = MIG(), f = m.slice(m.indexOf('function security.typed_job_outcomes_v1('), m.indexOf('revoke all on function security.typed_job_outcomes_v1'))
-  expect(f).toContain('from want w left join')
-  for (const w of ["'no_callback'", "'several_results'", "'callback_'", "'without_status'"]) expect(f).toContain(w)
+  expect(f).toContain('from want w\n')
+  // each target is found by its evidence, provider, course and year, and the live values must name all four (S3-Build-DataOps #3106)
+  for (const k of ["'provider_id' = w.p", "'course_id' = w.c", "'target_year' = w.y"]) expect(f).toContain(k)
+  for (const w of ["'live_absent'", "'live_ambiguous'", "'target_not_named'", "'no_callback'", "'several_results'", "'callback_'", "'without_status'"]) expect(f).toContain(w)
   expect(m).toContain('add column if not exists requested_fields jsonb')
 })
 test('the decision functions read no table, write nothing, and nobody but the platform may call them', () => {
@@ -33,6 +35,11 @@ test('the decision functions read no table, write nothing, and nobody but the pl
     expect([n, /\blanguage sql immutable\b/.test(f), /\b(from|join|into|update)\s+(pipeline|catalogue|public|ref)\./.test(f)]).toEqual([n, true, false])
   }
   expect((m.match(/^revoke all on function security\.typed_/gm) || []).length).toBe(4)
+})
+test('what may be written is the gate\'s own row with its place, never a bare value', () => {
+  const m = MIG(), f = m.slice(m.indexOf('create or replace function security.typed_fields_v1('), m.indexOf('revoke all on function security.typed_fields_v1'))
+  expect(f).toContain("jsonb_build_object('ordinal', g.ordinal, 'value', g.value, 'write_only', g.write_only)")
+  expect(f).toContain("'record_without_value'"); expect(f).toContain("'typed_result_absent'")
 })
 test('a rule list never switches a provider on', () => {
   const m = MIG(), f = m.slice(m.indexOf('create or replace function security.typed_settings_v1('))

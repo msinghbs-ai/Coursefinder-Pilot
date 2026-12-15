@@ -1,4 +1,4 @@
-// CF-247 s1966: S3-Release-QA's attack on the typed reader (Admin #3036 D and M5 cases, #3079 V4 cases) with close variants. SYNTHETIC pages: invented words and amounts; no stored page is
+// CF-247 s1966: S3-Release-QA's attack on the typed reader (Admin #3036 D and M5 cases, #3079 V4 cases, #3107 N cases) with close variants. SYNTHETIC pages: invented words and amounts; no stored page is
 // copied. Every list here stands for configuration. T: [name, records, right]: right = both values must be direct proof; otherwise none may be.
 import * as od from '../../../supabase/functions/coverage-sweep/ondemand.ts'
 import * as tc from '../../../supabase/functions/coverage-sweep/typed-candidates.ts'
@@ -19,6 +19,16 @@ for (const [n, l] of [['USD with an AUD mention after', 'USD $43,300 (AUD equiva
 for (const w of ['The following figures apply only to local residents.', 'Example figures are not applicable to this course.', 'Not available in 2027', 'Only students taking a different course qualify.']) add(`V4 between "${w}"`, `${I}<p>${w}</p>${F}${S}`)
 for (const w of ['These values were superseded.', 'For the preceding course only.']) { add(`V4 after "${w}"`, `${I}${F}${S}<p>${w}</p>`); add(`V4 after, in a list, "${w}"`, `${I}${F}${S}<ul><li>${w}</li></ul>`); add(`right: the same words under the next heading "${w}"`, `${I}${F}${S}<h2>Other</h2><p>${w}</p>`, true) }
 for (const a of ['hidden', 'aria-hidden="true"', 'style="display:none"']) { add(`V4 heading with ${a}`, `<h2 ${a}>International students</h2>${F}${S}`); add(`V4 parent with ${a}`, `<div ${a}>${I}</div>${F}${S}`); add(`V4 value with ${a}`, `${I}<div ${a}>${F}${S}</div>`) }
+// S3-Release-QA #3107 (N1 to N8) on Pilot #2271 fe32a5e48, and close variants
+const TH = (h) => `<table><tr><th ${h}>International students Tuition fee per year</th><th ${h}>International students Classes start</th></tr><tr><td>A$9,000</td><td>1 March ${Y}</td></tr></table>`
+for (const h of ['hidden', 'style=display:none', 'aria-hidden=true']) add(`N1 table headers with ${h}`, TH(h))
+add('N1 one hidden column beside them', `${I}<table><tr><th>Tuition fee ${Y} per year</th><th hidden>Classes start</th></tr><tr><td>A$9,000</td><td>1 March ${Y}</td></tr></table>`)
+for (const st of ['display:none', 'visibility:hidden', 'color:red;display:none']) { add(`N2 heading with an unquoted style ${st}`, `<h2 style=${st}>International students</h2>${F}${S}`); add(`N3 all inside an unquoted style ${st}`, `<div style=${st}>${I}${F}${S}</div>`) }
+for (const h of ['<h3>These values were superseded.</h3>', '<h3>Exceptions</h3><p>Only students taking a different course qualify.</p>', '<h4>Note</h4>', '<dl><dt>Note</dt><dd>Superseded</dd></dl>']) add(`N4 N5 under a lower heading ${h}`, `${I}${F}${S}${h}`)
+for (const e of ['section', 'article', 'form']) { add(`N6 right after a closed ${e}`, `<${e}>${I}${F}${S}</${e}><p>These values were superseded.</p>`); add(`N7 right after the ${e} inside`, `${I}<${e}>${F}${S}</${e}><p>These values were superseded.</p>`) }
+add('N8 another year beside a fee that prints none', `${I}<p>Fees 2026</p><p>Tuition fee: A$9,000 per year</p>`, false, { ...M, year_context: [{ source: 'text', re: '{year}' }], patterns: { fee: 'Tuition fee: A[$]([0-9,]+)' }, fee: { period: 'annual' } })
+add('right: a heading of the same level ends the block', `${I}${F}${S}<h2>Exceptions</h2><p>These values were superseded.</p>`, true)
+add('right: the page footer ends the block', `${I}${F}${S}<footer><p>Privacy and terms</p></footer>`, true)
 add('V4 heading in a comment', `<!-- ${I} -->${F}${S}`)
 for (const b of ['total', 'garbage', '']) add(`V4 fee basis "${b}" under a yearly label`, `${I}${F}`, false, { ...M, fee: { period: b } })
 add('V4-12 right: a domestic start beside them', `${I}${F}${S}<h2>Domestic students</h2><p>Classes start 5 July ${Y}</p>`, true)

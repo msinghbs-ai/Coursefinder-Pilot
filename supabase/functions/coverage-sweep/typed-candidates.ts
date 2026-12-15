@@ -20,7 +20,7 @@ export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: nu
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
   evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown>; proof: { audience: string | null; role: string | null; direct: boolean; words: string[] } }
 export type RowContext = { line: string; at: number; length: number; before: string; after?: string; afterMarked?: boolean; heads?: Span[]; column?: string; from: number; campuses?: string[] }
-type Span = { from: number; to: number }
+type Span = { from: number; to: number; level?: number }  // level: 1 to 6 for h1 to h6, 7 for any other heading element
 
 // course_id is kept when sent but not required: a job item names its evidence, and the database binds the evidence to its course
 const REQUIRED = ["provider_id", "evidence_id", "source_sha256", "evidence_role", "mapping_id", "mapping_version", "mapping_digest", "reader_build"] as const
@@ -223,8 +223,8 @@ const HEADING = /(<(h[1-6]|dt|legend|summary|caption)\b[^>]*>)([\s\S]*?)(<\/\2>)
 // The page's <section> and <article> elements are found the same way.
 // Links, buttons, tabs and choices are marked too: "International students" on one invites the reader elsewhere, and says nothing about the value beside it.
 // So is what the page's own markup hides (a hidden attribute, aria-hidden, an inline style, a comment): nobody is shown it. Hiding done in a stylesheet cannot be seen here.
-const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" ")), ASKS = new Set("a button label option select".split(" ")), EDGE = new Set("section article main aside nav header footer form".split(" "))
-const ASK_ROLE = /\brole\s*=\s*["']?(?:tab|button|switch|radio|link|option|menuitem)\b/i, HIDDEN = /(?:^|\s)hidden(?=[\s=/]|$)|\baria-hidden\s*=\s*["']?true\b|\bstyle\s*=\s*(?:"[^"]*|'[^']*)(?:display\s*:\s*none|visibility\s*:\s*hidden)/i
+const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" ")), ASKS = new Set("a button label option select".split(" ")), EDGE = new Set("main aside nav header footer".split(" "))  // EDGE: page furniture. A section or article is no limit: a note right after it can still turn its values round
+const ASK_ROLE = /\brole\s*=\s*["']?(?:tab|button|switch|radio|link|option|menuitem)\b/i, HIDDEN = /(?:^|\s)hidden(?=[\s=/]|$)|\baria-hidden\s*=\s*["']?true\b|\bstyle\s*=\s*(?:"[^"]*|'[^']*|[^\s"'>]*)(?:display\s*:\s*none|visibility\s*:\s*hidden)/i
 function marked(raw: string): string {
   const open: { tag: string; end: string }[] = []
   let out = "", at = 0
@@ -248,13 +248,14 @@ function marked(raw: string): string {
 }
 function layout(raw: string, text: string): { heads: Span[]; sections: Span[]; controls: Span[] | null; hidden: Span[]; edges: number[] } {
   const controls: Span[] = [], hidden: Span[] = [], edges: number[] = [], asked: number[] = [], hid: number[] = []
-  const t = prepareText(marked(String(raw || "")).replace(HEADING, (_m, a, _t, b, c) => `${a}\uE000${b}\uE001${c}`).replace(/<(?:section|article)\b[^>]*>/gi, (m) => `${m}\uE002`).replace(/<\/(?:section|article)>/gi, (m) => `\uE003${m}`)), out: Span[] = [], sections: Span[] = [], stack: number[] = []
+  const t = prepareText(marked(String(raw || "")).replace(HEADING, (_m, a, g, b, c) => `${a}\uE000${String.fromCharCode(0xE010 + (/^h[1-6]$/i.test(g) ? Number(g[1]) : 7))}${b}\uE001${c}`).replace(/<(?:section|article)\b[^>]*>/gi, (m) => `${m}\uE002`).replace(/<\/(?:section|article)>/gi, (m) => `\uE003${m}`)), out: Span[] = [], sections: Span[] = [], stack: number[] = []
   // the two texts are walked together by their printed characters: the brackets can only shift the spaces around them
-  let k = 0, open = -1, last = 0, same = true
+  let k = 0, open = -1, last = 0, same = true, level = 7
   for (let i = 0; i < t.length && same; i++) {
     const c = t[i]
     if (c === "\uE000") open = k
-    else if (c === "\uE001") { if (open >= 0 && last > open) { while (/\s/.test(text[open])) open++; out.push({ from: open, to: last }) } open = -1 }
+    else if (c >= "\uE011" && c <= "\uE017") level = c.charCodeAt(0) - 0xE010
+    else if (c === "\uE001") { if (open >= 0 && last > open) { while (/\s/.test(text[open])) open++; out.push({ from: open, to: last, level }) } open = -1 }
     else if (c === "\uE002") stack.push(k)
     else if (c === "\uE003") { let from = stack.pop() ?? last; if (last > from) { while (/\s/.test(text[from])) from++; sections.push({ from, to: last }) } }
     else if (c === "\uE004") asked.push(k)
@@ -321,16 +322,20 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     const list = known(), who = named(rules.audience_patterns, true), start = k.from - k.at, out = [...leftOver(list, k.line, k.campuses), ...(k.column != null ? leftOver(list, k.column) : [])]
     const end = start + k.line.length, inside = (l: Span[], from: number, to: number) => l.some((x) => x.from < to && x.to > from)
     const asks = (from: number, text: string) => hits(who, text).some((h) => inside(controls, from + h.from, from + h.to))
-    if (inside(hidden, start, end) || (a.said && inside(hidden, a.said.from, a.said.to))) out.push("(hidden)")
     if (asks(start, k.line)) out.push("(control)")
     if (a.said) {
       out.push(...leftOver(list, page.text.slice(a.said.from, a.said.to)))
       if (asks(a.said.from, page.text.slice(a.said.from, a.said.to))) out.push("(control)")
     }
-    // the value's block: from the heading that names its audience (else the nearest heading or page part before it) to the next heading or page part after it. Any line
-    // of it can turn the value round, before it ("These figures apply to local residents only.") or after it ("These values were superseded."), so each must be explained
-    const marks = heads.flatMap((x) => [x.from, x.to]), top = a.said ? a.said.to : Math.max(0, ...[...marks, ...edges].filter((x) => x <= start)), foot = Math.min(page.text.length, ...[...heads.map((x) => x.from), ...edges].filter((x) => x >= end))
+    // the value's block: from the heading that names its audience (else the nearest heading or page part before it) to the next heading of the same or a higher level, or the
+    // next page part. Any line of it can turn the value round, before it ("These figures apply to local residents only.") or after it ("These values were superseded."), also
+    // under a lower heading ("Exceptions"), so each must be explained; and nothing of it may be hidden (a table's hidden header names its columns to nobody)
+    const before = heads.filter((x) => x.from <= start), own = a.said ? before.find((x) => x.from <= a.said!.from && x.to >= a.said!.to) : before.at(-1), level = own?.level ?? 7
+    const top = a.said ? a.said.to : Math.max(0, ...before.map((x) => x.to <= start ? x.to : start), ...edges.filter((x) => x <= start)), foot = Math.min(page.text.length, ...heads.filter((x) => x.from >= end && (x.level ?? 7) <= level).map((x) => x.from), ...edges.filter((x) => x >= end))
     out.push(...leftOver(list, page.text.slice(top, Math.max(top, start)), k.campuses), ...leftOver(list, page.text.slice(end, Math.max(end, foot)), k.campuses))
+    if (inside(hidden, a.said ? a.said.from : top, Math.max(end, foot))) out.push("(hidden)")
+    // a value whose own line and column do not print the year cannot stand beside another year: which of them it belongs to is not shown
+    if (!printedYears(`${k.line}\n${k.column ?? ""}`).includes(target) && printedYears(page.text.slice(a.said ? a.said.from : top, Math.max(end, foot))).some((y) => y !== target)) out.push("(year)")
     return out
   }
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
