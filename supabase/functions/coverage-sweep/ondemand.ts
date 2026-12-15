@@ -248,6 +248,55 @@ export function readFee(text: string, m: Mapping, year: number): { amount: numbe
   if (!anchored(p)) return null  // C32
   return readFeeDetail(text, m, year).fee
 }
+// s1959 F: the year an amount belongs to, read from the page's own lines and not only from the matched text (a match can begin after the year of the
+// first column). The amount's row decides; without a year there, the nearest row above it that prints one. In either, one year is that year, and
+// as many years as the amount's row has figures pair in order. Anything else is unclear and never kept. null: no year is printed.
+const FIGURES = /\$\s?[0-9](?:[0-9, ]*[0-9])?(?:[.][0-9]+)?|(?<![0-9])[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])|(?<![0-9A-Za-z])[0-9]{5,6}(?![0-9A-Za-z])/g
+const PRINTED_YEAR = /(?<![0-9,.$])20[0-9]{2}(?![0-9]|,[0-9])/g
+const ROWS_UP = 40, ROWS_DOWN = 2  // fixed: how far one amount's heading, and a year printed under it, are looked for
+export function amountYear(text: string, matchFrom: number, matchTo: number, from: number, to: number): number | "unclear" | null {
+  const bracket = /^\s*[(\[]\s*(20[0-9]{2})\s*[)\]]/.exec(text.slice(to, to + 16))
+  if (bracket) return Number(bracket[1])
+  type Row = { from: number; to: number }
+  const all = (re: RegExp, r: Row) => [...text.slice(r.from, r.to).matchAll(re)].map((x) => ({ at: r.from + x.index!, t: x[0] }))
+  const years = (r: Row) => all(PRINTED_YEAR, r).map((x) => ({ at: x.at, y: Number(x.t) })), figures = (r: Row) => all(FIGURES, r)
+  const distinct = (ys: { y: number }[]) => new Set(ys.map((x) => x.y)).size
+  const lineAt = (at: number): Row => { const nl = text.indexOf("\n", at); return { from: at <= 0 ? 0 : text.lastIndexOf("\n", at - 1) + 1, to: nl < 0 ? text.length : nl } }
+  const up = (r: Row): Row | null => r.from > 0 ? lineAt(r.from - 1) : null, down = (r: Row): Row | null => r.to < text.length ? lineAt(r.to + 1) : null
+  // a page that prints each cell on its own line: neighbouring lines holding only a figure are one row, and so are neighbouring lines that print years
+  const bare = (r: Row) => { const f = figures(r); return f.length === 1 && !/[0-9]/.test(text.slice(r.from, r.to).replace(f[0].t, "")) && r.to - r.from - f[0].t.length <= 4 }
+  const row = { ...lineAt(from) }
+  if (bare(row)) {
+    for (let k = up(row), i = 0; k && bare(k) && i < ROWS_UP; k = up(k), i++) row.from = k.from
+    for (let k = down(row), i = 0; k && bare(k) && i < ROWS_UP; k = down(k), i++) row.to = k.to
+  }
+  const figs = figures(row), n = Math.max(1, figs.length), nth = Math.max(0, figs.filter((x) => x.at <= from).length - 1)
+  // one amount under several years is always unclear (T1), and so is a row with a cell missing
+  const pick = (ys: { y: number }[]): number | "unclear" => distinct(ys) === 1 ? ys[0].y : n > 1 && ys.length === n ? ys[nth].y : "unclear"
+  let head: Row | null = null, first = ""
+  for (let k = up(row), i = 0; k && i < ROWS_UP; k = up(k), i++) {
+    if (!head && years(k).length) {
+      head = { ...k }
+      if (!figures(k).length) for (let q = up(k); q && years(q).length && !figures(q).length && i < ROWS_UP; q = up(q), i++) { head.from = q.from; k = q }
+    }
+    const f = figures(k)[0]?.at, y = years(k)[0]?.at
+    if (f !== undefined || y !== undefined) first = y === undefined || (f !== undefined && f < y) ? "figure" : "year"
+  }
+  const own = years(row)
+  if (own.length) {
+    const y = pick(own)
+    return y !== "unclear" && n > 1 && distinct(own) === 1 && head && distinct(years(head)) > 1 ? "unclear" : y
+  }
+  // a year printed under the amount, before any other figure
+  const under: number[] = []
+  for (let k = down(row), i = 0; k && i < ROWS_DOWN && !figures(k).length; k = down(k), i++) under.push(...years(k).map((x) => x.y))
+  const after = years({ from: to, to: Math.max(to, matchTo) }).map((x) => x.y)
+  if (!head) return after.length ? (new Set([...after, ...under]).size === 1 ? after[0] : "unclear") : null
+  const y = pick(years(head))
+  if (head.to < matchFrom) return !after.length ? null : y !== "unclear" && after.every((k) => k === y) ? y : "unclear"  // a year above the match can only contradict
+  // amount first, its year under it: the year above belongs to the amount before
+  return y !== "unclear" && first === "figure" && under.some((k) => k !== y) ? "unclear" : y
+}
 // reader fix (a): the same read, saying why there is no fee; amount_unparsed when the pattern found a figure that no amount form reads
 export type FeeDetailStatus = "read" | "no_match" | "amount_unparsed" | "pattern_year_not_target" | "year_not_associated"
 export function readFeeDetail(text: string, m: Mapping, year: number, from = 0, tries = 0): { fee: { amount: number; quote: string; index: number; matched_year?: number } | null; status: FeeDetailStatus } {
@@ -282,24 +331,9 @@ export function readFeeDetail(text: string, m: Mapping, year: number, from = 0, 
   const pyi = patternYearInfo(p, year)
   const valueYear = matchedYear ?? pyi.year
   const span = (r.groups?.amount != null ? r.indices?.groups?.amount : r.indices?.[1]) ?? null
-  let assoc: number | null = null
-  if (span) {
-    let before: number | null = null, after: number | null = null
-    for (const y of r[0].matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)) {
-      const at = r.index + y.index!
-      if (at >= span[0] && at < span[1]) continue  // never a digit run inside the amount
-      if (at < span[0]) before = Number(y[0]); else if (after === null) after = Number(y[0])
-    }
-    assoc = before ?? after
-    // two years printed with no figure between them before the amount (year columns, "2026 and 2027") never say which one it belongs to; a year in
-    // brackets straight after the amount is the amount's own
-    const lead = scope.slice(r.index, span[0]).split(/(?<![0-9])[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])|\$\s?[0-9]+/).pop() ?? ""
-    const lone = new Set([...lead.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)].map((y) => Number(y[0])))
-    const own = /^\s*[(\[]\s*(20[0-9]{2})\s*[)\]]/.exec(scope.slice(span[1], span[1] + 12))
-    if (own) assoc = Number(own[1]); else if (lone.size > 1) assoc = 0  // fixed: 0 is no year, so the match is refused as year_not_associated
-  }
+  const own = span ? amountYear(text, r0.index + r.index, r0.index + r.index + r[0].length, r0.index + span[0], r0.index + span[1]) : null
   const notTarget = valueYear !== null && valueYear !== year
-  const notAssociated = !notTarget && assoc !== null && assoc !== (valueYear ?? year)
+  const notAssociated = !notTarget && own !== null && own !== (valueYear ?? year)
   if (notTarget || notAssociated) {
     const reason = notTarget ? "pattern_year_not_target" as const : "year_not_associated" as const
     if (tries >= 50) return { fee: null, status: reason }  // fixed: a fire guard on one page's matches
