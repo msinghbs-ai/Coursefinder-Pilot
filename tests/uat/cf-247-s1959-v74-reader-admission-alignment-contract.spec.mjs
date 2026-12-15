@@ -20,9 +20,11 @@ test('A1: the write gate and dispatch accept only the active version or the same
   expect(M).toContain('-- s1959: active only')
 })
 
-test('A2: the five single-module writers pass their module; the all-module rule stays the fallback', () => {
+test('A2: the five single-module writers pass their module; a named module needs its own pointer (S3-Release-QA 18:35); only a null module uses the all-module rule', () => {
   expect(M).toContain('create or replace function security.d74_job_mapping_qualified_v1(p_provider uuid, p_job uuid, p_module text)')
-  expect(M).toContain('else security.d74_job_mapping_qualified_v1(p_provider, p_job)')
+  expect(M).toContain('when p_module is null then security.d74_job_mapping_qualified_v1(p_provider, p_job)')
+  expect(M).toContain('else exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p_provider and s.module = p_module)')
+  expect(M).not.toContain('else security.d74_job_mapping_qualified_v1(p_provider, p_job)')
   for (const call of ["security.d74_job_mapping_qualified_v1(p_provider,p_job,''fees'')", "security.d74_job_mapping_qualified_v1(p_provider,p_job,''intakes'')",
     "security.d74_job_mapping_qualified_v1(p_provider,p_job,''english'')", "security.d74_job_mapping_qualified_v1(uni.pid, cand.jid, ''intakes'')"])
     expect(M).toContain(call)
@@ -72,7 +74,21 @@ test('A3 coverage (S3-Release-QA 17:22): no time window; exact page and hash; fe
 
 test('retired or inactive courses (CRICOS R4): their ready or judged keys are held COURSE_INACTIVE and never requeued or re-prepared', () => {
   expect(M).toContain("set state = 'held', reason = 'COURSE_INACTIVE'")
-  expect((M.match(/and not exists \(select 1 from catalogue\.courses c where c\.id = i\.course_id and c\.lifecycle_status <> 'active'\)/g) || []).length).toBe(2)
+  expect((M.match(/and not exists \(select 1 from catalogue\.courses c where c\.id = i\.course_id and c\.lifecycle_status <> 'active'\)/g) || []).length).toBe(3)
+})
+
+test('S3-Release-QA 18:35: unpinned pages never covered or sent; an in-flight predecessor that fails is reopened; row-lock re-checks; one budget per run', () => {
+  expect(M).toContain("join pipeline.evidence_artifacts e on e.id = p_evidence and e.content_hash is not null")
+  expect(M).not.toContain("else jsonb_build_object('evidence_id', p_evidence::text) end")
+  expect(M).toContain("set state = 'held', reason = 'EVIDENCE_UNPINNED'")
+  expect(M).toContain("jsonb_build_object('covered', 'done', 'covered_done_at', now())")
+  expect(M).toContain("reason = case when i.state = 'held' then 'REPREPARE_PENDING' else i.reason end")
+  expect(M).toContain("-- re-checked on the locked row: a key settled meanwhile, or a course made active again, is left alone")
+  expect(M).toContain('v_limit := v_limit - v_inactive;')
+  const fx = fs.readFileSync('tests/fixtures/s1959/qa-1835-findings.sql', 'utf8')
+  for (const c of ['missing pointer', 'unpinned', 'FAILED', 'one budget per run']) expect(fx).toContain(c)
+  const sh = fs.readFileSync('tests/fixtures/s1959/qa-1835-concurrent-settlement.sh', 'utf8')
+  expect(sh).toContain('WRITTEN_BY_WRITER')
 })
 
 test('E: presence wake and NO_WRITER_ROW recheck are bounded and durable (columns, once per input revision); containment settings still stop them', () => {

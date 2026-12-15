@@ -98,8 +98,9 @@ end $rb$;
 -- CF-247 s1961: Engine-V74-ReaderAdmissionAlignment A2 (Platform Admin by name, 15 Dec 2026): the D74 write gate checks the module a writer writes.
 -- s1959 (A1) made the gate accept a job only when, for EVERY mapping module of its provider, the job's manifest version is the module's active
 -- version or carries the same module block (digest). A fee write was therefore refused when only the provider's English or intake block had moved.
--- A2: security.d74_job_mapping_qualified_v1(provider, job, module) checks the named module only (active version or the same block). When the
--- provider has no state for that module, or the module is null, it keeps the A1 all-module rule. Single-module writers pass their module:
+-- A2: security.d74_job_mapping_qualified_v1(provider, job, module) checks the named module only (active version or the same block). A named module
+-- needs its own explicitly active pointer: when the provider has none for that module the job is not writable, whatever other modules hold
+-- (S3-Release-QA 15 Dec 18:35, missing-pointer fallback). Only a null module keeps the A1 all-module rule. Single-module writers pass their module:
 --   d74_fee_batch_v1 -> fees; d74_intake_batch_v1, d74_intake_candidates_v1, admit_intake_candidates_v1 -> intakes; d74_english_batch_v1 -> english.
 -- Writers that span modules (deadline, duration, the extra and field candidates, field_check_reader_record_v1) keep the all-module A1 rule.
 -- Drafts and qualified-only versions are still never accepted. No catalogue value, setting or consumer object changes.
@@ -125,13 +126,13 @@ create or replace function security.d74_job_mapping_qualified_v1(p_provider uuid
  returns boolean language sql stable security definer set search_path to ''
 as $function$
   select case
-    when p_module is not null and exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p_provider and s.module = p_module)
-      then security.d74_job_mapping_active_v1(p_provider, p_job, p_module)
-    else security.d74_job_mapping_qualified_v1(p_provider, p_job)
+    when p_module is null then security.d74_job_mapping_qualified_v1(p_provider, p_job)
+    else exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p_provider and s.module = p_module)
+         and security.d74_job_mapping_active_v1(p_provider, p_job, p_module)
   end
 $function$;
 comment on function security.d74_job_mapping_qualified_v1(uuid, uuid, text) is
-  'CF-247 s1961 (A2): the D74 write gate for one mapping module: the job''s manifest version is the module''s active version or carries the same module block; with no state for the module (or a null module) the all-module rule of s1959 applies.';
+  'CF-247 s1961 (A2): the D74 write gate for one mapping module: the job''s manifest version is the module''s active version or carries the same module block; a named module with no active pointer is never writable; only a null module uses the all-module rule of s1959.';
 revoke all on function security.d74_job_mapping_qualified_v1(uuid, uuid, text) from public, anon, authenticated;
 
 do $edit$
@@ -193,14 +194,12 @@ as $function$
     from pipeline.reader_job_manifests m
     join pipeline.reader_jobs j on j.id = m.job_id
     cross join lateral jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) map
-    left join pipeline.evidence_artifacts e on e.id = p_evidence
+    join pipeline.evidence_artifacts e on e.id = p_evidence and e.content_hash is not null  -- an unpinned page (no content hash) is never covered
    where m.route = 'fields_v1' and m.fee_year = p_year
      and map->>'provider_id' = p_provider::text and pg_input_is_valid(map->>'mapping_version', 'integer')
      and ((map->>'mapping_version')::int = p_target
           or security.mapping_module_digest_v1(p_provider, (map->>'mapping_version')::int, p_module) = security.mapping_module_digest_v1(p_provider, p_target, p_module))
-     and m.items @> jsonb_build_array(case when e.content_hash is not null
-                                           then jsonb_build_object('evidence_id', p_evidence::text, 'sha256', e.content_hash)
-                                           else jsonb_build_object('evidence_id', p_evidence::text) end)
+     and m.items @> jsonb_build_array(jsonb_build_object('evidence_id', p_evidence::text, 'sha256', e.content_hash))
      and (j.state in ('open', 'running')
           or (j.state = 'done' and exists (select 1 from pipeline.reader_job_item_results r
                                             where r.job_id = m.job_id and r.evidence_id = p_evidence and r.status = 'ok')))
@@ -212,62 +211,92 @@ revoke all on function security.admit_reprepare_covered_v1(uuid, text, integer, 
 create or replace function security.admit_reprepare_stale_mapping_v1()
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
--- s1959 A3. A key read under a version that is not its module's active configuration is never written. Per key: if its stored page was already
--- sent for the same year under the module's active configuration (in flight, or done with an ok result), it is held MAPPING_STALE_SUPERSEDED and
--- nothing is sent. Otherwise its page is sent with the module's active version as an explicit mapping; afterwards the key is held
--- MAPPING_STALE_REPREPARED only if that page is now covered (a job was created, or a correct in-flight job exists). A key whose page was not
--- dispatched (deduplicated against an in-flight job of another configuration, nothing to read, or a refusal) stays as it is, records the
--- attempt and waits admit.reprepare_retry_minutes; after admit.reprepare_max_attempts it is held REPREPARE_EXHAUSTED.
+-- s1959 A3. A key read under a version that is not its module's active configuration is never written. Per key:
+--  * its stored page has no content hash: held EVIDENCE_UNPINNED, nothing is sent (an unpinned page is never re-read or counted as covered);
+--  * its page (same evidence id and content hash) was already sent for the same year under the module's active configuration and that job is done
+--    with an ok result for it, or in flight: held MAPPING_STALE_SUPERSEDED, nothing is sent;
+--  * otherwise its page is sent with the module's active version as an explicit mapping; afterwards the key is held MAPPING_STALE_REPREPARED only
+--    if that page is now covered. A key whose page was not dispatched records the attempt and waits admit.reprepare_retry_minutes; after
+--    admit.reprepare_max_attempts it is held REPREPARE_EXHAUSTED.
+-- A key held while its covering job was in flight is looked at again (S3-Release-QA 15 Dec 18:35): when that job finishes done with an ok result
+-- the hold becomes final (covered 'done'); when it failed, stopped, was refused or finished with no ok result for the page, the key is reopened
+-- (held REPREPARE_PENDING) and goes through the steps above again (it is never left superseded by a job that did not read it).
+-- Every update re-checks the key's state under its row lock, so a key settled meanwhile by the writer is never overwritten.
 declare v_limit int := greatest(0, security.pipeline_num_v1('admit.reprepare_per_run', 100)::int);
         v_retry interval := make_interval(mins => security.pipeline_num_v1('admit.reprepare_retry_minutes', 60)::int);
         v_max int := greatest(1, security.pipeline_num_v1('admit.reprepare_max_attempts', 3)::int);
         g record; v_res jsonb; v_out jsonb := '[]'::jsonb; v_held int := 0; v_superseded int := 0; v_waiting int := 0; v_exhausted int := 0;
-        v_map jsonb; v_cand jsonb; v_err text; v_h int; v_w int;
+        v_unpinned int := 0; v_final int := 0; v_map jsonb; v_cand jsonb; v_err text; v_h int; v_w int;
 begin
   if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
-  with jm as materialized (
+  with src as materialized (
+    select i.* from pipeline.admit_ready_items i
+     where i.evidence_id is not null and i.job_id is not null
+       and (i.state in ('ready', 'judged')
+            or (i.state = 'held' and (i.reason = 'REPREPARE_PENDING' or (i.reason in ('MAPPING_STALE_SUPERSEDED', 'MAPPING_STALE_REPREPARED') and i.settle_detail->>'covered' = 'in_flight'))))
+  ), jm as materialized (
     select d.provider_id, d.job_id, d.module, security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok
-      from (select distinct i.provider_id, i.job_id,
-                   case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
-              from pipeline.admit_ready_items i
-             where i.state in ('ready', 'judged') and i.evidence_id is not null and i.job_id is not null) d
+      from (select distinct s.provider_id, s.job_id,
+                   case s.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
+              from src s) d
   ), cand as (
-    select i.id, i.provider_id, i.reporting_year, i.evidence_id, jm.module,
-           coalesce((i.settle_detail->>'reprepare_attempts')::int, 0) attempts
-      from pipeline.admit_ready_items i
+    select i.id, i.state, i.provider_id, i.reporting_year, i.evidence_id, jm.module,
+           coalesce((i.settle_detail->>'reprepare_attempts')::int, 0) attempts,
+           exists (select 1 from pipeline.evidence_artifacts e where e.id = i.evidence_id and e.content_hash is not null) pinned
+      from src i
       join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
              and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
-     where i.state in ('ready', 'judged') and i.evidence_id is not null and not jm.ok and jm.module is not null
+     where not jm.ok and jm.module is not null
        and not exists (select 1 from catalogue.courses c where c.id = i.course_id and c.lifecycle_status <> 'active')
        and security.engine_pick_ok_v1(i.provider_id)
        and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
        and coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity') < now() - v_retry
-     order by i.queued_at, i.id
+     order by i.updated_at nulls first, i.id
      limit v_limit
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'provider_id', c.provider_id, 'reporting_year', c.reporting_year, 'evidence_id', c.evidence_id,
-                                               'module', c.module, 'target', s.active_version, 'attempts', c.attempts,
-                                               'covered', security.admit_reprepare_covered_v1(c.provider_id, c.module, s.active_version, c.reporting_year, c.evidence_id))), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'state', c.state, 'provider_id', c.provider_id, 'reporting_year', c.reporting_year,
+                                               'evidence_id', c.evidence_id, 'module', c.module, 'target', s.active_version, 'attempts', c.attempts,
+                                               'pinned', c.pinned,
+                                               'covered', case when c.pinned then security.admit_reprepare_covered_v1(c.provider_id, c.module, s.active_version, c.reporting_year, c.evidence_id) end)), '[]'::jsonb)
     into v_cand
     from cand c join pipeline.mapping_module_state s on s.provider_id = c.provider_id and s.module = c.module;
+
+  -- the key's state is re-read under the row lock in every update below (a key settled meanwhile is left alone)
+  -- no content hash: hold, nothing sent
+  update pipeline.admit_ready_items i
+     set state = 'held', reason = 'EVIDENCE_UNPINNED', updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('held_at', now(), 'previous', i.state || '/' || coalesce(i.reason, ''))
+    from jsonb_to_recordset(v_cand) r(id bigint, pinned boolean) where r.id = i.id and not r.pinned and i.state in ('ready', 'judged');
+  get diagnostics v_unpinned = row_count;
 
   -- already sent under the module's active configuration: hold, nothing sent
   update pipeline.admit_ready_items i
      set state = 'held', reason = 'MAPPING_STALE_SUPERSEDED', updated_at = now(),
          settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('superseded_at', now(), 'module', r.module, 'active_version', r.target, 'covered', r.covered)
-    from jsonb_to_recordset(v_cand) r(id bigint, module text, target int, covered text) where r.id = i.id and r.covered is not null and i.state in ('ready', 'judged');
+    from jsonb_to_recordset(v_cand) r(id bigint, module text, target int, covered text) where r.id = i.id and r.covered is not null and (i.state in ('ready', 'judged') or (i.state = 'held' and i.reason = 'REPREPARE_PENDING'));
   get diagnostics v_superseded = row_count;
+
+  -- a hold whose covering job was in flight: final once done; still in flight, looked at again later
+  update pipeline.admit_ready_items i
+     set updated_at = now(),
+         settle_detail = i.settle_detail || case when r.covered = 'done' then jsonb_build_object('covered', 'done', 'covered_done_at', now()) else '{}'::jsonb end
+    from jsonb_to_recordset(v_cand) r(id bigint, state text, covered text)
+   where r.id = i.id and r.state = 'held' and r.covered is not null and i.state = 'held' and i.reason in ('MAPPING_STALE_SUPERSEDED', 'MAPPING_STALE_REPREPARED')
+     and i.settle_detail->>'covered' = 'in_flight';
+  get diagnostics v_final = row_count;
 
   -- attempts used up: hold
   update pipeline.admit_ready_items i
      set state = 'held', reason = 'REPREPARE_EXHAUSTED', updated_at = now(),
          settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('exhausted_at', now(), 'active_version', r.target)
-    from jsonb_to_recordset(v_cand) r(id bigint, target int, attempts int, covered text) where r.id = i.id and r.covered is null and r.attempts >= v_max and i.state in ('ready', 'judged');
+    from jsonb_to_recordset(v_cand) r(id bigint, target int, attempts int, covered text, pinned boolean)
+   where r.id = i.id and r.pinned and r.covered is null and r.attempts >= v_max
+     and (i.state in ('ready', 'judged') or (i.state = 'held' and (i.reason = 'REPREPARE_PENDING' or (i.reason in ('MAPPING_STALE_SUPERSEDED', 'MAPPING_STALE_REPREPARED') and i.settle_detail->>'covered' = 'in_flight'))));
   get diagnostics v_exhausted = row_count;
 
   for g in select r.provider_id, r.reporting_year, r.target, r.module, array_agg(r.id order by r.id) ids, array_agg(distinct r.evidence_id) ev
-             from jsonb_to_recordset(v_cand) r(id bigint, provider_id uuid, reporting_year int, evidence_id uuid, module text, target int, attempts int, covered text)
-            where r.covered is null and r.attempts < v_max group by r.provider_id, r.reporting_year, r.target, r.module
+             from jsonb_to_recordset(v_cand) r(id bigint, provider_id uuid, reporting_year int, evidence_id uuid, module text, target int, attempts int, covered text, pinned boolean)
+            where r.pinned and r.covered is null and r.attempts < v_max group by r.provider_id, r.reporting_year, r.target, r.module
   loop
     v_res := null; v_err := null;
     begin
@@ -281,28 +310,37 @@ begin
     -- the outcome is read from the manifests, not from the response: only a page now covered under the active configuration holds its key
     with k as (
       select i.id, security.admit_reprepare_covered_v1(g.provider_id, g.module, g.target, g.reporting_year, i.evidence_id) cov
-        from pipeline.admit_ready_items i where i.id = any (g.ids) and i.state in ('ready', 'judged')
+        from pipeline.admit_ready_items i where i.id = any (g.ids)
     ), held as (
       update pipeline.admit_ready_items i
          set state = 'held', reason = 'MAPPING_STALE_REPREPARED', updated_at = now(),
              settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('reprepared_at', now(), 'active_version', g.target, 'covered', k.cov,
                                                                                          'reprepare_request', v_res)
-        from k where k.id = i.id and k.cov is not null returning i.id
+        from k where k.id = i.id and k.cov is not null
+         and (i.state in ('ready', 'judged') or (i.state = 'held' and (i.reason = 'REPREPARE_PENDING' or (i.reason in ('MAPPING_STALE_SUPERSEDED', 'MAPPING_STALE_REPREPARED') and i.settle_detail->>'covered' = 'in_flight'))))
+      returning i.id
     ), waiting as (
       update pipeline.admit_ready_items i
          set updated_at = now(),
+             -- a reopened hold (its covering job did not read the page) waits as a re-preparation, never as a final supersession
+             state = case when i.state = 'held' then 'held' else i.state end,
+             reason = case when i.state = 'held' then 'REPREPARE_PENDING' else i.reason end,
              settle_detail = coalesce(i.settle_detail, '{}'::jsonb)
                              || jsonb_build_object('reprepare_refused_at', now(),
                                                    'reprepare_attempts', coalesce((i.settle_detail->>'reprepare_attempts')::int, 0) + 1,
+                                                   'covered', null,
                                                    'reprepare_refusal', coalesce(v_err, 'NOT_DISPATCHED: ' || left(coalesce(v_res::text, 'no response'), 160)))
-        from k where k.id = i.id and k.cov is null returning i.id
+        from k where k.id = i.id and k.cov is null
+         and (i.state in ('ready', 'judged') or (i.state = 'held' and (i.reason = 'REPREPARE_PENDING' or (i.reason in ('MAPPING_STALE_SUPERSEDED', 'MAPPING_STALE_REPREPARED') and i.settle_detail->>'covered' = 'in_flight'))))
+      returning i.id
     )
     select (select count(*) from held), (select count(*) from waiting) into v_h, v_w;
     v_held := v_held + v_h; v_waiting := v_waiting + v_w;
     v_out := v_out || jsonb_build_object('provider_id', g.provider_id, 'year', g.reporting_year, 'module', g.module, 'version', g.target,
                                          'keys', cardinality(g.ids), 'pages', cardinality(g.ev), 'reprepared', v_h, 'waiting', v_w, 'error', v_err);
   end loop;
-  return jsonb_build_object('state', 'done', 'reprepared', v_held, 'superseded', v_superseded, 'waiting', v_waiting, 'exhausted', v_exhausted, 'groups', v_out);
+  return jsonb_build_object('state', 'done', 'reprepared', v_held, 'superseded', v_superseded, 'waiting', v_waiting, 'exhausted', v_exhausted,
+                            'unpinned', v_unpinned, 'in_flight_rechecked', v_final, 'groups', v_out);
 end $function$;
 comment on function security.admit_reprepare_stale_mapping_v1() is
   'CF-247 s1959 A3: keys read under a mapping version that is not the module''s active configuration are held (MAPPING_STALE_REPREPARED) and their stored pages re-read under the active mapping; bounded by admit.reprepare_per_run.';
@@ -323,8 +361,9 @@ end $rb3$;
 -- ================= D: stranded judged keys (NO_ROW_OFFERED) =================
 -- Keys judged NO_ROW_OFFERED before s1955 (Engine-NoDecisionRequeue: "no decision is never judged") were never offered again. D sends them back
 -- through the current fast path in bounded batches: a key whose job passes its module gate (A1/A2) returns to ready, where today's rules decide
--- it (a decision, a bounded new offer, or a hold with a reason). A key read under a non-active version is left to A3. A key of a provider with no
--- explicitly active mapping is held NO_ACTIVE_MAPPING. Paused providers and D74 write stops are untouched. Bounded by admit.judged_requeue_per_run.
+-- it (a decision, a bounded new offer, or a hold with a reason). A key read under a non-active version is left to A3. A key whose module has no
+-- explicitly active pointer (or, for a field with no module, whose provider has none) is held NO_ACTIVE_MAPPING. Keys of inactive courses are held
+-- COURSE_INACTIVE first; both steps share one budget per run, and every update re-checks the key under its row lock. Paused providers and D74 write stops are untouched. Bounded by admit.judged_requeue_per_run.
 -- Run by the existing rollup dispatcher (group A, every 10 minutes); no new cron job.
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
@@ -342,12 +381,21 @@ begin
      set state = 'held', reason = 'COURSE_INACTIVE', updated_at = now(),
          settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('held_at', now(), 'previous', i.state || '/' || coalesce(i.reason, ''))
    where i.id in (select k.id from pipeline.admit_ready_items k join catalogue.courses c on c.id = k.course_id
-                   where k.state in ('ready', 'judged') and c.lifecycle_status <> 'active' order by k.id limit v_limit);
+                   where k.state in ('ready', 'judged') and c.lifecycle_status <> 'active' order by k.id limit v_limit)
+     -- re-checked on the locked row: a key settled meanwhile, or a course made active again, is left alone
+     and i.state in ('ready', 'judged')
+     and exists (select 1 from catalogue.courses c where c.id = i.course_id and c.lifecycle_status <> 'active');
   get diagnostics v_inactive = row_count;
+  -- one budget per run: the inactive sweep and the requeue together never exceed admit.judged_requeue_per_run
+  v_limit := v_limit - v_inactive;
+  if v_limit <= 0 then
+    return jsonb_build_object('state', 'done', 'requeued', 0, 'held_no_active_mapping', 0, 'held_course_inactive', v_inactive);
+  end if;
   with jm as materialized (
     select d.provider_id, d.job_id, d.module,
            security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok,
-           exists (select 1 from pipeline.mapping_module_state s where s.provider_id = d.provider_id) has_state
+           -- a named module needs its own pointer (A2); a field with no module uses any pointer of the provider
+           exists (select 1 from pipeline.mapping_module_state s where s.provider_id = d.provider_id and (d.module is null or s.module = d.module)) has_state
       from (select distinct i.provider_id, i.job_id,
                    case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end module
               from pipeline.admit_ready_items i where i.state = 'judged' and i.reason = 'NO_ROW_OFFERED' and i.job_id is not null) d
@@ -367,13 +415,14 @@ begin
      set state = 'ready', reason = 'REQUEUED_JUDGED_LEGACY', run_id = null, next_at = now(), updated_at = now(),
          settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('requeued_at', now(), 'previous', 'judged/NO_ROW_OFFERED')
     from jsonb_to_recordset(v_cand) r(id bigint, ok boolean, has_state boolean)
-   where r.id = i.id and r.ok and i.state = 'judged';
+   where r.id = i.id and r.ok and i.state = 'judged' and i.reason = 'NO_ROW_OFFERED'
+     and not exists (select 1 from catalogue.courses c where c.id = i.course_id and c.lifecycle_status <> 'active');
   get diagnostics v_ready = row_count;
   update pipeline.admit_ready_items i
      set state = 'held', reason = 'NO_ACTIVE_MAPPING', updated_at = now(),
          settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('held_at', now(), 'previous', 'judged/NO_ROW_OFFERED')
     from jsonb_to_recordset(v_cand) r(id bigint, ok boolean, has_state boolean)
-   where r.id = i.id and not r.ok and not r.has_state and i.state = 'judged';
+   where r.id = i.id and not r.ok and not r.has_state and i.state = 'judged' and i.reason = 'NO_ROW_OFFERED';
   get diagnostics v_held = row_count;
   return jsonb_build_object('state', 'done', 'requeued', v_ready, 'held_no_active_mapping', v_held, 'held_course_inactive', v_inactive);
 end $function$;

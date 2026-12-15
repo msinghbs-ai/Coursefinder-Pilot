@@ -17,7 +17,7 @@ begin
   insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
   values (v_job, p_route, '{}', 'stub', 'stub',
           jsonb_build_array(jsonb_build_object('provider_id', p_provider, 'mapping_version', (select v.version from pipeline.uni_adapter_mapping_versions v where v.provider_id = p_provider and v.mapping = v_mp order by v.version desc limit 1))),
-          (select jsonb_agg(jsonb_build_object('evidence_id', e::text)) from unnest(p_evidence) e), cardinality(p_evidence), p_fee_year, clock_timestamp());
+          (select jsonb_agg(jsonb_build_object('evidence_id', e::text, 'sha256', (select a.content_hash from pipeline.evidence_artifacts a where a.id = e))) from unnest(p_evidence) e), cardinality(p_evidence), p_fee_year, clock_timestamp());
   return jsonb_build_object('jobs', jsonb_build_array(v_job));
 end $f$;
 -- an ok read of one page by one job (reader_job_item_results is a view over these two tables)
@@ -32,9 +32,10 @@ insert into pipeline.mapping_module_state(provider_id, module, active_version) s
 update pipeline.engine_provider_controls set paused = false where provider_id = (select pid from t);
 -- page P1: the A1 default job v902 ran at t0 (done, ok) and is OLDER than every key below (chronology case)
 create temp table j0 as select gen_random_uuid() job, gen_random_uuid() ev;
+insert into pipeline.evidence_artifacts(id, evidence_type, content_hash) select ev, 'source_snapshot', md5(ev::text) from j0;  -- a pinned stored page
 insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason, created_at) select job, 'fields_v1', 'stub', 0, 1, 'done', 'stub', 'fixture', now() - interval '3 hours' from j0;
 insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
-select j0.job, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', t.pid, 'mapping_version', 902)), jsonb_build_array(jsonb_build_object('evidence_id', j0.ev::text)), 1, 2027, now() - interval '3 hours' from t, j0;
+select j0.job, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', t.pid, 'mapping_version', 902)), jsonb_build_array(jsonb_build_object('evidence_id', j0.ev::text, 'sha256', md5(j0.ev::text))), 1, 2027, now() - interval '3 hours' from t, j0;
 select public.s1959_ok(job, ev) from j0;
 insert into pipeline.admit_ready_items(provider_id, job_id, field, reporting_year, evidence_id, source, source_row_id, state, queued_at, proof_at)
 select t.pid, j0.job, f, 2027, j0.ev, 'candidate', 900000001 + (f = 'intakes')::int, 'ready', now() - interval '170 minutes', now() - interval '170 minutes' from t, j0, unnest(array['fees','intakes']) f;
@@ -51,9 +52,10 @@ select 'jobs for the provider (expect 2: v902 original, one v901)', count(*) fro
 select 'pass 3 (no replay)', security.admit_reprepare_stale_mapping_v1() - 'groups';
 -- page P2: an older v901 job FAILED, and a v901 job exists only for 2026: neither covers the 2027 fee key, so it is sent
 create temp table j2 as select gen_random_uuid() job902, gen_random_uuid() jobfail, gen_random_uuid() job2026, gen_random_uuid() ev;
+insert into pipeline.evidence_artifacts(id, evidence_type, content_hash) select ev, 'source_snapshot', md5(ev::text) from j2;
 insert into pipeline.reader_jobs(id, route, reader_version, slot, items_total, state, requested_by, reason) select x, 'fields_v1', 'stub', 0, 1, st, 'stub', 'fixture' from j2, lateral (values (job902, 'done'), (jobfail, 'failed'), (job2026, 'done')) v(x, st);
 insert into pipeline.reader_job_manifests(job_id, route, domains, reader_version, settings_json_sha256, mappings, items, items_count, fee_year, created_at)
-select x, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', t.pid, 'mapping_version', ver)), jsonb_build_array(jsonb_build_object('evidence_id', j2.ev::text)), 1, yr, now() - interval '2 hours'
+select x, 'fields_v1', '{}', 'stub', 'stub', jsonb_build_array(jsonb_build_object('provider_id', t.pid, 'mapping_version', ver)), jsonb_build_array(jsonb_build_object('evidence_id', j2.ev::text, 'sha256', md5(j2.ev::text))), 1, yr, now() - interval '2 hours'
   from t, j2, lateral (values (job902, 902, 2027), (jobfail, 901, 2027), (job2026, 901, 2026)) v(x, ver, yr);
 select public.s1959_ok(x, j2.ev) from j2, lateral (values (job902), (job2026)) v(x);
 insert into pipeline.admit_ready_items(provider_id, job_id, field, reporting_year, evidence_id, source, source_row_id, state, queued_at, proof_at)
