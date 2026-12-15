@@ -5,7 +5,7 @@
 //   - A rule that is missing or cannot be read exactly is a hold of its own, never a guess.
 //   - Each record is judged alone, so a bad one never removes a valid sibling.
 import { pgRegex } from "./d74-proof.ts"
-import { amountYear, prepareText } from "./ondemand.ts"
+import { amountYear, dataPathMatches, prepareText } from "./ondemand.ts"
 import { calendarDate } from "./ondemand-calendar.ts"
 
 export const TYPED_CANDIDATE_V = "typed-candidate-v1"
@@ -14,12 +14,12 @@ export type TypedContext = { provider_id?: string; course_id?: string; evidence_
 // "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake,
 // and role "tuition" the only one whose amount may be a course fee: any other name (a deposit, another audience's price) is a hold that says which.
 // audience_patterns: role "international" is the only audience whose value may be offered.
-export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[] }
+export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[]; period_patterns?: string[] }
 export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: number; disposition: "candidate" | "hold"; holds: string[]; missing: string[]
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
-  evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown> }
-export type RowContext = { line: string; at: number; length: number; before: string; after?: string; afterMarked?: boolean; heads?: Span[]; column?: string; from: number }
+  evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown>; proof: { audience: string | null; role: string | null; direct: boolean; words: string[] } }
+export type RowContext = { line: string; at: number; length: number; before: string; after?: string; afterMarked?: boolean; heads?: Span[]; column?: string; from: number; campuses?: string[] }
 type Span = { from: number; to: number }
 
 // course_id is kept when sent but not required: a job item names its evidence, and the database binds the evidence to its course
@@ -107,7 +107,7 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
     // another role, the line above decides only if it is a marked-up heading and the line below is plainly not this value's label: the next heading, or a
     // line with a value of its own
     const spent = !byYear && line.search(new RegExp(others.source, "i")) >= 0, below = [...roles(hits(rs, under[0])), ...(/[0-9]/.test(under[0]) ? [] : roles(hits(rs, under[1] ?? ""))), ...roles(brokenLabels(rs, ctx.after ?? ""))].some((x) => x !== r[0]) && !(marked && (ctx.afterMarked || under[0].search(new RegExp(others.source, "i")) >= 0))
-    return r.length === 1 && (byYear || !dates.length) && !spent && !below && (marked || !labelled) ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
+    return r.length === 1 && (byYear || !dates.length) && !spent && !below && (marked || !labelled) ? { role: r[0], basis: marked ? "heading" : "label" } : { role: "ambiguous", basis: "heading" }
   }
   return { role: null, basis: null }
 }
@@ -116,11 +116,11 @@ function printedRole(ctx: RowContext | null | undefined, patterns: unknown, othe
 // (S3-Build-Acquisition, 16 Dec 2026 02:12). The value's own line or column decides where it names an audience, else the nearest line above that does; the
 // nearest marked-up heading that names one must agree. Two different audiences named on neighbouring lines (a strip of tabs) say nothing.
 // The page's lines are read for audience words once, however many values the page prints.
-type AudienceLine = { to: number; only: boolean; closes: number; roles: string[]; broken: string[]; brokenHeading: boolean; marked: boolean; digit: boolean }
+type AudienceLine = { to: number; text: string; only: boolean; closes: number; roles: string[]; broken: string[]; brokenHeading: boolean; marked: boolean; digit: boolean }
 function audienceLines(text: string, rules: TypedRules, heads: Span[], sections: Span[]): AudienceLine[] {
   const rs = named(rules.audience_patterns, true)
   // a section that prints a date or an amount of its own has used its labels: they say nothing about what stands after it
-  const spent = sections.filter((k) => [A_DATE, AN_AMOUNT].some((re) => text.slice(k.from, k.to).search(new RegExp(re.source, "i")) >= 0))
+  const spent = sections.filter((k) => [A_DATE, AN_AMOUNT].some((re) => text.slice(k.from, k.to).replace(/\n/g, " ").search(new RegExp(re.source, "i")) >= 0))
   const broken = brokenLabels(rs, text).map((h) => ({ ...h, whole: heads.some((k) => k.from <= h.from && k.to >= h.to) })).sort((x, y) => x.from - y.from)  // whole: one marked-up heading
   let at = 0, b = 0
   return text.split("\n").map((l) => {
@@ -131,7 +131,7 @@ function audienceLines(text: string, rules: TypedRules, heads: Span[], sections:
     const said = hits(rs, l).sort((x, y) => x.from - y.from)
     let end = 0  // only: nothing but the label's own words stands on the line
     const only = said.every((h) => { const gap = l.slice(end, h.from); end = Math.max(end, h.to); return !/[\p{L}\p{N}]/u.test(gap) }) && !/[\p{L}\p{N}]/u.test(l.slice(end))
-    return { to, only, closes: Math.min(Infinity, ...(said.length || on.length ? spent.filter((k) => k.from <= to && k.to > from).map((k) => k.to) : [])), broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(said.map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
+    return { to, text: l, only, closes: Math.min(Infinity, ...(said.length || on.length ? spent.filter((k) => k.from <= to && k.to > from).map((k) => k.to) : [])), broken: on.map((h) => h.name), brokenHeading: on.some((h) => h.whole), roles: [...new Set(said.map((x) => x.name))], marked: !!l.trim() && heads.some((k) => k.from <= from && k.to >= to), digit: /[0-9]/.test(l) }
   })
 }
 function lineAt(page: AudienceLine[], at: number): number {
@@ -139,33 +139,46 @@ function lineAt(page: AudienceLine[], at: number): number {
   while (lo < hi) { const mid = (lo + hi) >> 1; if (page[mid].to > at) hi = mid; else lo = mid + 1 }
   return lo
 }
-function audienceOf(lines: () => AudienceLine[], ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean): string | null {
+type Proved = { role: string | null; basis: string | null; said?: Span }  // said: where the words that name the audience stand, when a heading names it
+// Direct proof leaves no word over: on the value's line, its column and the heading that names its audience, every word must be one the university's own lists name
+// (who, what for, currency, or "neutral": words that say nothing). "International students" explains itself; "per unit", "Not available to", "rankings" or
+// "Application" beside a known word does not, and nobody has to think of it beforehand. What is left over is reported, so a list's owner sees what to add.
+const DAY_NAME = /[a-z]+day,?\s+(?=[0-9])/gi, MONTH_NAME = /(?<!\p{L})(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}(?!\p{L})/giu
+function leftOver(rules: Named[], text: string, places: string[] = []): string[] {
+  let t = text
+  for (const p of places) if (p.trim()) t = t.split(p).join("\u0001".repeat(p.length))  // the campus the record names is explained by the record
+  t = t.replace(DAY_NAME, (m) => " ".repeat(m.length))
+  for (const h of hits(rules, t)) t = t.slice(0, h.from) + "\u0001".repeat(h.to - h.from) + t.slice(h.to)
+  return [...t.replace(new RegExp(A_DATE.source, "gi"), " ").replace(MONTH_NAME, " ").matchAll(/[\p{L}\u0001]*\p{L}[\p{L}\u0001]*|[?*†‡§]/gu)].map((m) => m[0].replace(/\u0001+/g, "~"))
+}
+function audienceOf(lines: () => AudienceLine[], ctx: RowContext | null, rules: TypedRules, others: RegExp, pageIsOne: boolean, declared: boolean): Proved {
   const list = rules.audience_patterns
-  if (!Array.isArray(list) || !list.length) return "rule_missing"
+  if (!Array.isArray(list) || !list.length) return { role: "rule_missing", basis: null }
   const page = lines(), rs = named(list, true), roles = (t: string) => [...new Set(hits(rs, t).map((x) => x.name))]
-  if (!page.some((l) => l.roles.length || l.broken.length)) return pageIsOne ? "international" : null  // the page never names an audience: its own view (its address or markup) is all there is
-  if (!ctx) return null
+  if (!page.some((l) => l.roles.length || l.broken.length)) return { role: pageIsOne ? "international" : null, basis: declared ? "view" : "page" }  // the page never names an audience: its own view is all there is; declared: the mapping names that view by its address or markup, not by a word
+  if (!ctx) return { role: null, basis: null }
   // a column that names no audience leaves the row's own words to say
-  const own = printedRole({ ...ctx, before: "", after: "", column: ctx.column != null && roles(ctx.column).length ? ctx.column : undefined }, list, others, true).role
-  if (own === "ambiguous") return own
+  const own = printedRole({ ...ctx, before: "", after: "", column: ctx.column != null && roles(ctx.column).length ? ctx.column : undefined }, list, others, true).role, unclear = { role: "ambiguous", basis: null }
+  if (own === "ambiguous") return unclear
   const near: string[] = []
-  let head: string[] = [], sure = false
+  let head: string[] = [], said: Span | undefined, sure = false, first = true  // first: no other line naming an audience stands between the heading and the value
   const own1 = lineAt(page, ctx.from)
-  if (page[own1]?.broken.some((x) => x !== own)) return "ambiguous"
+  if (page[own1]?.broken.some((x) => x !== own)) return unclear
   for (let i = own1 - 1; i >= 0 && !head.length; i--) {
     const l = page[i], up = page[i - 1]
-    if (l.closes <= ctx.from) { if (own || sure) continue; return null }
-    if (l.brokenHeading || (l.broken.length && !sure && !own)) return "ambiguous"
+    if (first && (l.roles.length || l.broken.length) && !l.marked) first = false
+    if (l.closes <= ctx.from) { if (own || sure) continue; return { role: null, basis: null } }
+    if (l.brokenHeading || (l.broken.length && !sure && !own)) return unclear
     if (!l.roles.length) continue
     // a line that is nothing but the label decides; a sentence that only mentions an audience ("International applicants: see the other tab") does not
     // overrule the label above it, so both must agree
     if (!sure) for (const x of up && !up.digit && up.marked === l.marked ? [...l.roles, ...up.roles] : l.roles) if (!near.includes(x)) near.push(x)
     sure ||= l.only || l.marked
-    if (l.marked) head = l.roles
+    if (l.marked) { head = l.roles; said = { from: l.to - l.text.length, to: l.to } }
   }
-  if (own) return head.length === 1 && head[0] !== own ? "ambiguous" : own
+  if (own) return head.length === 1 && head[0] !== own ? unclear : { role: own, basis: "own" }
   const all = [...new Set([...near, ...head])]
-  return all.length > 1 ? "ambiguous" : all[0] ?? null
+  return all.length > 1 ? unclear : { role: all[0] ?? null, basis: head.length && first ? "heading" : sure ? "label" : "mention", said }
 }
 
 // Where a start applies, from the mapping's own intake_locations and the words on its line. A skipped location alone is out of scope; with a keep list,
@@ -174,6 +187,7 @@ export function campusScope(campus: string, line: string, m: any): { campuses: s
   const text = `${campus} ${line}`.toLowerCase(), esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const on = (l: unknown) => (Array.isArray(l) ? l.map(String) : []).filter((x) => x.trim() && new RegExp(`(?<![\\p{L}\\p{N}])${esc(x.toLowerCase())}(?![\\p{L}\\p{N}])`, "u").test(text))
   const keep = on(m?.intake_locations?.keep), skip = on(m?.intake_locations?.skip)
+  if (keep.some((x) => skip.includes(x))) return { campuses: [], campus_scope: "unproved" }  // the mapping both keeps and skips this place
   if (keep.length) return { campuses: keep, campus_scope: "in_scope" }
   if (skip.length) return { campuses: skip, campus_scope: "out_of_scope" }
   if (m?.intake_locations?.keep?.length) return { campuses: campus ? [campus] : [], campus_scope: "unproved" }
@@ -207,8 +221,34 @@ function placeAt(text: string, at: number, length: number, rows: ReturnType<type
 // and not by its words (the same words can stand in a sentence elsewhere). If the texts differ, every line with a heading's words counts.
 const HEADING = /(<(h[1-6]|dt|legend|summary|caption)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi
 // The page's <section> and <article> elements are found the same way.
-function layout(raw: string, text: string): { heads: Span[]; sections: Span[] } {
-  const t = prepareText(String(raw || "").replace(HEADING, (_m, a, _t, b, c) => `${a}\uE000${b}\uE001${c}`).replace(/<(?:section|article)\b[^>]*>/gi, (m) => `${m}\uE002`).replace(/<\/(?:section|article)>/gi, (m) => `\uE003${m}`)), out: Span[] = [], sections: Span[] = [], stack: number[] = []
+// Links, buttons, tabs and choices are marked too: "International students" on one invites the reader elsewhere, and says nothing about the value beside it.
+// So is what the page's own markup hides (a hidden attribute, aria-hidden, an inline style, a comment): nobody is shown it. Hiding done in a stylesheet cannot be seen here.
+const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" ")), ASKS = new Set("a button label option select".split(" ")), EDGE = new Set("section article main aside nav header footer form".split(" "))
+const ASK_ROLE = /\brole\s*=\s*["']?(?:tab|button|switch|radio|link|option|menuitem)\b/i, HIDDEN = /(?:^|\s)hidden(?=[\s=/]|$)|\baria-hidden\s*=\s*["']?true\b|\bstyle\s*=\s*(?:"[^"]*|'[^']*)(?:display\s*:\s*none|visibility\s*:\s*hidden)/i
+function marked(raw: string): string {
+  const open: { tag: string; end: string }[] = []
+  let out = "", at = 0
+  for (const x of raw.matchAll(/<!--[\s\S]*?-->|<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>|<(\/?)([a-z][a-z0-9-]*)((?:\s+(?:"[^"]*"|'[^']*'|[^"'>])*)?)\/?>/gi)) {
+    out += raw.slice(at, x.index!); at = x.index! + x[0].length
+    if (!x[3]) { out += x[0].startsWith("<!--") ? `\uE006${x[0]}\uE007` : x[0]; continue }
+    const tag = x[3].toLowerCase()
+    if (x[2]) {  // a closing tag closes everything still open inside it
+      const k = open.map((o) => o.tag).lastIndexOf(tag)
+      if (k >= 0) for (const o of open.splice(k).reverse()) out += o.end
+      out += (EDGE.has(tag) ? "\uE008" : "") + x[0]
+      continue
+    }
+    const asks = ASKS.has(tag) || ASK_ROLE.test(x[4]), hid = HIDDEN.test(x[4])
+    out += x[0] + (EDGE.has(tag) ? "\uE008" : "")
+    if (VOID.has(tag) || /\/>$/.test(x[0])) continue
+    out += (asks ? "\uE004" : "") + (hid ? "\uE006" : "")
+    open.push({ tag, end: (hid ? "\uE007" : "") + (asks ? "\uE005" : "") })
+  }
+  return out + raw.slice(at) + open.reverse().map((o) => o.end).join("")
+}
+function layout(raw: string, text: string): { heads: Span[]; sections: Span[]; controls: Span[] | null; hidden: Span[]; edges: number[] } {
+  const controls: Span[] = [], hidden: Span[] = [], edges: number[] = [], asked: number[] = [], hid: number[] = []
+  const t = prepareText(marked(String(raw || "")).replace(HEADING, (_m, a, _t, b, c) => `${a}\uE000${b}\uE001${c}`).replace(/<(?:section|article)\b[^>]*>/gi, (m) => `${m}\uE002`).replace(/<\/(?:section|article)>/gi, (m) => `\uE003${m}`)), out: Span[] = [], sections: Span[] = [], stack: number[] = []
   // the two texts are walked together by their printed characters: the brackets can only shift the spaces around them
   let k = 0, open = -1, last = 0, same = true
   for (let i = 0; i < t.length && same; i++) {
@@ -217,14 +257,19 @@ function layout(raw: string, text: string): { heads: Span[]; sections: Span[] } 
     else if (c === "\uE001") { if (open >= 0 && last > open) { while (/\s/.test(text[open])) open++; out.push({ from: open, to: last }) } open = -1 }
     else if (c === "\uE002") stack.push(k)
     else if (c === "\uE003") { let from = stack.pop() ?? last; if (last > from) { while (/\s/.test(text[from])) from++; sections.push({ from, to: last }) } }
+    else if (c === "\uE004") asked.push(k)
+    else if (c === "\uE005") { const from = asked.pop() ?? last; if (last > from) controls.push({ from, to: last }) }
+    else if (c === "\uE006") hid.push(k)
+    else if (c === "\uE007") { const from = hid.pop() ?? last; if (last > from) hidden.push({ from, to: last }) }
+    else if (c === "\uE008") edges.push(k)
     else if (!/\s/.test(c)) { while (k < text.length && /\s/.test(text[k])) k++; same = text[k] === c; last = ++k }
   }
-  if (same && !text.slice(k).trim()) return { heads: out, sections }
+  if (same && !text.slice(k).trim()) return { heads: out, sections, controls, hidden, edges }
   out.length = 0
   const words = new Set([...String(raw || "").matchAll(HEADING)].map((x) => prepareText(x[3]).replace(/\s+/g, " ").trim()).filter(Boolean))
   let at = 0
   for (const l of text.split("\n")) { if (words.has(l.trim())) out.push({ from: at, to: at + l.length }); at += l.length + 1 }
-  return { heads: out, sections: [] }
+  return { heads: out, sections: [], controls: null, hidden: [], edges: [] }  // where the controls stand is not known, so nothing on this page is direct proof
 }
 // every plain table row of the page as the one line prepareText makes of it, with the header printed over each cell. Only a table whose header row and
 // row have the same number of cells, none of them merged or nested, proves a column; any other row is left without one.
@@ -247,9 +292,12 @@ function tableRows(raw: string): Map<string, { from: number; to: number; head: s
   return out
 }
 
+// the currencies a quote names. A sign that begins inside a word is another currency's ("CA$29,000" is not "A$"), also where the quote itself begins there
+const currencies = (rules: Named[], leads: string[], quote: string) => [...new Set(leads.flatMap((lead) => hits(rules, lead + quote).filter((h) => h.to > lead.length && !/\p{L}/u.test((lead + quote).slice(Math.max(0, h.from - 1), h.from))))
+  .map((h) => h.name.toUpperCase()))]
 export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: TypedRules = {}, page: { text: string; raw: string } = { text: "", raw: "" }): TypedCandidate[] {
   let read: AudienceLine[] | null = null
-  const trs = tableRows(page.raw), { heads, sections } = layout(page.raw, page.text), lines = () => read ??= audienceLines(page.text, rules, heads, sections), places = (quote: string) => placesOf(quote, page.text, trs, heads)
+  const trs = tableRows(page.raw), { heads, sections, controls, hidden, edges } = layout(page.raw, page.text), lines = () => read ??= audienceLines(page.text, rules, heads, sections), places = (quote: string) => placesOf(quote, page.text, trs, heads)
   const target = Number(ctx.target_year), missing = REQUIRED.filter((k) => ctx[k] == null || ctx[k] === "")
   const base = (field: "fees" | "intakes", ordinal: number, quote: string | null, rc: RowContext | null): TypedCandidate => ({
     v: TYPED_CANDIDATE_V, field, ordinal, disposition: "hold", holds: [], missing: [...missing],
@@ -257,15 +305,38 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     audience: reading?.international_view === true ? "international" : "unproved", target_year: target, observed_year: { value: null, basis: null, quote: null }, value: {},
     evidence: { evidence_id: ctx.evidence_id ?? null, source_sha256: ctx.source_sha256 ?? null, role: ctx.evidence_role ?? null, url: ctx.url ?? null, quote, line: rc?.line ?? null, before: rc?.before ?? null, column: rc?.column ?? null },
     mapping: { id: ctx.mapping_id ?? null, version: ctx.mapping_version ?? null, digest: ctx.mapping_digest ?? null },
-    reader: { build: ctx.reader_build ?? null, text_prep: reading?.text_prep ?? null } })
+    reader: { build: ctx.reader_build ?? null, text_prep: reading?.text_prep ?? null }, proof: { audience: null, role: null, direct: false, words: [] } })
   // html_scope: the reader read the fee only from the block the mapping selects by its markup. Intakes are read from the whole page, so the block
   // proves nothing about a date, and neither does the page's international view, which then rests on that block alone (S3-Build-Acquisition, 03:12)
   const scoped = !!m?.page_view?.html_scope
+  // a view found by a word on the page ("International" in a course title is enough) is never direct proof; the data address the mapping declares is
+  const served = m?.page_view?.type === "data_path" && dataPathMatches(ctx.url, m)
   // the editions the page's own address names, as a path segment ("/2026/") or a whole query value ("year=2026"): one that is not the target year holds
   const plain = (t: string) => { try { return decodeURIComponent(t) } catch { return t } }, address = String(ctx.url ?? "").split("#")[0], ask = address.indexOf("?")
   const route = plain(ask < 0 ? address : address.slice(0, ask)), query = ask < 0 ? "" : address.slice(ask + 1).split("&").map(plain).join("&"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
+  // every word that would have to be explained before this value is direct proof
+  const known = () => [rules.audience_patterns, rules.fee_role_patterns, rules.date_role_patterns, rules.period_patterns].flatMap((l) => named(l, true)).concat(named(rules.currency_patterns, false))
+  const unexplained = (k: RowContext | null, a: Proved): string[] => {
+    if (!k || !controls) return ["(layout)"]
+    const list = known(), who = named(rules.audience_patterns, true), start = k.from - k.at, out = [...leftOver(list, k.line, k.campuses), ...(k.column != null ? leftOver(list, k.column) : [])]
+    const end = start + k.line.length, inside = (l: Span[], from: number, to: number) => l.some((x) => x.from < to && x.to > from)
+    const asks = (from: number, text: string) => hits(who, text).some((h) => inside(controls, from + h.from, from + h.to))
+    if (inside(hidden, start, end) || (a.said && inside(hidden, a.said.from, a.said.to))) out.push("(hidden)")
+    if (asks(start, k.line)) out.push("(control)")
+    if (a.said) {
+      out.push(...leftOver(list, page.text.slice(a.said.from, a.said.to)))
+      if (asks(a.said.from, page.text.slice(a.said.from, a.said.to))) out.push("(control)")
+    }
+    // the value's block: from the heading that names its audience (else the nearest heading or page part before it) to the next heading or page part after it. Any line
+    // of it can turn the value round, before it ("These figures apply to local residents only.") or after it ("These values were superseded."), so each must be explained
+    const marks = heads.flatMap((x) => [x.from, x.to]), top = a.said ? a.said.to : Math.max(0, ...[...marks, ...edges].filter((x) => x <= start)), foot = Math.min(page.text.length, ...[...heads.map((x) => x.from), ...edges].filter((x) => x >= end))
+    out.push(...leftOver(list, page.text.slice(top, Math.max(top, start)), k.campuses), ...leftOver(list, page.text.slice(end, Math.max(end, foot)), k.campuses))
+    return out
+  }
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
-    const seen = [...new Set((at.length ? at : [null]).map((k) => audienceOf(lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"))))], role = seen.length === 1 ? seen[0] : "ambiguous"
+    const all = (at.length ? at : [null]).map((k) => audienceOf(lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"), (scoped && c.field === "fees") || served)), seen = [...new Set(all.map((k) => k.role))], role = seen.length === 1 ? seen[0] : "ambiguous"
+    c.proof.audience = [...new Set(all.map((k) => String(k.basis)))].join("+")
+    c.proof.words = all.flatMap((k, i) => unexplained(at[i] ?? null, k)).filter((w, i, l) => l.indexOf(w) === i).slice(0, 12)  // fixed: a short list is enough to see what is missing
     if (c.audience !== "international" || role === "international" || (role === null && scoped && c.field === "fees")) return  // a page with no international view is held below, whatever its rows say
     c.audience = "unproved"
     if (role !== null) c.holds.push(`audience_${role}`)
@@ -274,7 +345,12 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     if (c.audience !== "international" && !c.holds.some((h) => h.startsWith("audience_"))) c.holds.unshift("audience_unproved")
     if (editions.some((y) => y !== target)) c.holds.unshift("page_edition_not_target")
     if (c.missing.length) c.holds.unshift("lineage_missing")  // a record that cannot name its evidence, mapping or build is never a candidate; missing says which
-    return { ...c, disposition: c.holds.length ? "hold" : "candidate" }
+    // direct: a candidate whose audience is named on its own line or column, by the nearest heading with nothing between, or by no one on the page but a view
+    // the mapping declares (its address or markup), and whose meaning is named on its own line or column (or comes from the official calendar), with no word left over. Any other candidate rests on a line near it: that is
+    // enough to report, never enough to admit (Engine-TypedCandidateAdmission)
+    c.proof.role = String(c.value.fee_role_basis ?? c.value.date_role_basis ?? "") || null
+    const direct = !c.holds.length && !c.proof.words.length && ["own", "heading", "view"].includes(String(c.proof.audience)) && ["line", "column", "official_calendar"].includes(String(c.proof.role))
+    return { ...c, proof: { ...c.proof, direct }, disposition: c.holds.length ? "hold" : "candidate" }
   }
   const guarded = (field: "fees" | "intakes", ordinal: number, fn: () => TypedCandidate): TypedCandidate => {
     try { return fn() } catch (e) { return { ...base(field, ordinal, null, null), holds: [e instanceof RuleNotPortable ? "rule_not_portable" : "record_malformed"] } }
@@ -309,13 +385,22 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     if (own.some((y) => typeof y === "number" && y !== Number(fee.year)) && !c.holds.includes("year_conflict")) c.holds.push("year_conflict")
     const amount = String(fee.amount ?? ""), basis = fee.period ?? reading.fee_period ?? null
     if (!/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(amount)) c.holds.push("amount_malformed")
-    const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? [...new Set(hits(named(rules.currency_patterns, false), quote).map((x) => x.name.toUpperCase()))] : null
+    const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? currencies(named(rules.currency_patterns, false), at?.length ? at.map((k) => page.text.slice(Math.max(0, k.from - 1), k.from)) : [""], quote) : null
+    // a code in capitals printed against the amount itself that the currency list does not name is another currency, whatever the rest of the quote mentions (S3-Release-QA M5)
+    const foreign = figures.some((f) => {
+      const w = /(?<![\p{L}])([A-Z]{2,4})\s*\$?\s*$/u.exec(page.text.slice(Math.max(0, f.at - 8), f.at)), z = /^\s*([A-Z]{3})(?![\p{L}])/u.exec(page.text.slice(f.at + f.length, f.at + f.length + 6))
+      return [w?.[1], z?.[1]].some((x) => x && !hits(known(), x).some((h) => h.from === 0 && h.to === x.length))
+    })
     if (!basis) c.holds.push("basis_unproved")
-    if (!cur) { if (c.observed_year.value === target) c.holds.push("currency_rule_missing") } else if (cur.length !== 1) c.holds.push(cur.length ? "currency_conflict" : "currency_unproved")
+    if (!cur) { if (c.observed_year.value === target) c.holds.push("currency_rule_missing") } else if (cur.length !== 1 || foreign) c.holds.push(cur.length ? "currency_conflict" : "currency_unproved")
     audience(c, stands, AN_AMOUNT)
+    // the basis is proved where the amount stands: exactly one basis named on its line or column, and it is the one the reading gives (year and
+    // annual are one family, as security.fee_basis_family_v1 has it). The words come from fees.basis_patterns (sent as annual=...) and fees.period_patterns
+    const per = stands.map((k) => k ? [...new Set(hits(named(rules.period_patterns, true), `${k.line}\n${k.column ?? ""}`).map((h) => h.name))] : [])
+    if (!per.every((x) => x.length === 1 && x[0] === String(basis ?? "").toLowerCase().replace(/^year$/, "annual"))) c.proof.words.push("(basis)")
     if (role.basis === "rule_missing") c.holds.push("fee_role_rule_missing")
     else if (role.role !== "tuition") c.holds.push(`fee_role_${role.role ?? "unproved"}`)
-    c.value = { amount, currency: cur?.length === 1 ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }
+    c.value = { amount, currency: cur?.length === 1 && !foreign ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }
     return done(c)
   }))
   const rows: any[] = Array.isArray(reading?.intakes) ? reading.intakes : []
@@ -334,7 +419,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     else if (x.kind === "month" && !statesMonth(quote, date)) c.holds.push("calendar_month_mismatch")  // Rule B: the calendar start falls in the month the page states
     else if (role.basis === "rule_missing") c.holds.push("date_role_rule_missing")
     else if (role.role !== "commencement") c.holds.push(`date_role_${role.role ?? "unproved"}`)
-    audience(c, at ?? [], A_DATE)
+    audience(c, (at ?? []).map((k) => ({ ...k, campuses: [...campus.campuses.flatMap((n) => [n, n.toLowerCase(), n.toUpperCase()])] })), A_DATE)
     if (campus.campus_scope === "out_of_scope" || campus.campus_scope === "unproved") c.holds.push(`campus_${campus.campus_scope}`)
     return done(c)
   })))
