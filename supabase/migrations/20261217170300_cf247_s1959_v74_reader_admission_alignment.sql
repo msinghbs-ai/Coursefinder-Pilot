@@ -513,3 +513,49 @@ begin
     raise exception 's1959 E read-back: the tick does not carry the durable presence and recheck steps';
   end if;
 end $rbe$;
+
+-- ================= F (SQL twin): a quote that prints another year never borrows the target year =================
+-- S2-Reader's correction (patch b9917527…, carried by S2-Build-Reader into coverage-sweep/d74-proof.ts, slot 3): a fee or intake quote that prints
+-- a year (20xx), but not the target year, is never proved for the target year from another source (the address or the page). The SQL proofs
+-- (security.d74_fee_proofs_v2; the borrowed-year branch of security.d74_intake_proofs_v1) take the same rule in this release, so the reader and
+-- the write gate agree (the equivalence report shows no difference). Generic: no year, provider or pattern is written in.
+create or replace function security.d74_quote_other_year_only_v1(p_quote text, p_year integer)
+ returns boolean language sql immutable set search_path to ''
+as $function$
+  select p_quote is not null and p_quote ~ '(^|[^0-9])20[0-9]{2}([^0-9]|$)' and p_quote !~ ('(^|[^0-9])' || p_year::text || '([^0-9]|$)')
+$function$;
+comment on function security.d74_quote_other_year_only_v1(text, integer) is
+  'CF-247 s1959 F: true when a quote prints a year but not the target year; such a quote never borrows the target year from another source (SQL twin of the reader rule in d74-proof.ts).';
+
+do $editf$
+declare r record; v text; v_src text; v_n int;
+begin
+  for r in select * from (values
+      ('security.d74_fee_proofs_v2', '8f0c4a56a5626152eef5f2237237e0ce',
+       $o$        or security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources,f.quote,f.source_url,f.printed) is null then 'TARGET_YEAR_UNPROVED'$o$,
+       $n$        or security.d74_quote_other_year_only_v1(f.quote,p_year)  -- s1959 F: a quote printing another year never borrows the target year
+        or security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources,f.quote,f.source_url,f.printed) is null then 'TARGET_YEAR_UNPROVED'$n$),
+      ('security.d74_intake_proofs_v1', 'dc0709ebf7b0c5db5a834b5c5b22bc85',
+       $o$             or (security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources-'quote',r.fact->>'quote',r.source_url,r.printed) is not null$o$,
+       $n$             or (not security.d74_quote_other_year_only_v1(r.fact->>'quote',p_year)  -- s1959 F: a quote printing another year never borrows the target year
+                 and security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources-'quote',r.fact->>'quote',r.source_url,r.printed) is not null$n$)) x(fn, want, old_text, new_text) loop
+    select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')), pg_get_functiondef(oid) into v, v_src from pg_proc where proname = split_part(r.fn, '.', 2) and pronamespace = 'security'::regnamespace;
+    if v is distinct from r.want then raise exception 's1959 F: % is not the reviewed body (%)', r.fn, v; end if;
+    v_n := (length(v_src) - length(replace(v_src, r.old_text, ''))) / length(r.old_text);
+    if v_n <> 1 then raise exception 's1959 F: % year check found % times, expected once', r.fn, v_n; end if;
+    execute replace(v_src, r.old_text, r.new_text);
+  end loop;
+end $editf$;
+
+do $rbf$
+declare y int := extract(year from now() at time zone 'Australia/Melbourne')::int + 1;  -- fixed: read-back probes use the coming year, not a literal
+begin
+  if position('d74_quote_other_year_only_v1(f.quote,p_year)' in (select prosrc from pg_proc where proname = 'd74_fee_proofs_v2' and pronamespace = 'security'::regnamespace)) = 0
+     or position('not security.d74_quote_other_year_only_v1(r.fact->>''quote'',p_year)' in (select prosrc from pg_proc where proname = 'd74_intake_proofs_v1' and pronamespace = 'security'::regnamespace)) = 0
+     or security.d74_quote_other_year_only_v1(format('fee %s: 1', y - 1), y) is not true
+     or security.d74_quote_other_year_only_v1(format('fee %s: 1 (%s: 1)', y, y - 1), y) is not false
+     or security.d74_quote_other_year_only_v1('fee: 1', y) is not false
+     or security.d74_quote_other_year_only_v1(format('code %s1 fee 1', y - 1), y) is not false then
+    raise exception 's1959 F read-back failed';
+  end if;
+end $rbf$;

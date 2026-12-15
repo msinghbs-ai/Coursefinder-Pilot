@@ -87,3 +87,12 @@ test('E: presence wake and NO_WRITER_ROW recheck are bounded and durable (column
   const fx = fs.readFileSync('tests/fixtures/s1959/e-presence-recheck-acceptance.sql', 'utf8')
   for (const c of ['condition 2', 'condition 1 and 3', 'condition 7']) expect(fx).toContain(c)
 })
+
+test('F SQL twin: a fee or intake quote printing another year never borrows the target year (same rule as the reader)', () => {
+  expect(M).toContain("create or replace function security.d74_quote_other_year_only_v1(p_quote text, p_year integer)")
+  expect(M).toContain("('security.d74_fee_proofs_v2', '8f0c4a56a5626152eef5f2237237e0ce',")
+  expect(M).toContain("('security.d74_intake_proofs_v1', 'dc0709ebf7b0c5db5a834b5c5b22bc85',")
+  expect(M).toContain("or security.d74_quote_other_year_only_v1(format('fee %s: 1', y - 1), y) is not true")
+  const f = M.slice(M.indexOf('-- ================= F (SQL twin)'))
+  expect(f).not.toMatch(/\b20[0-9]{2}\b/)
+})
