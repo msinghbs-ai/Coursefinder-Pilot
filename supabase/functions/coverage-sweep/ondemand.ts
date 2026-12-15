@@ -152,6 +152,15 @@ export function yearize(pattern: string, year: number): string {
 export function anchored(pattern: string | undefined): boolean {
   return !!pattern && /\{year\}|\{next_year\}|20[0-9]{2}/.test(pattern)
 }
+// s1959 F (S2-Reader correction, PC-AU-S2-20261215-S2-READER): the year a pattern reads. {year} is the target year, {next_year} the next one, otherwise the
+// year the pattern prints. A value is labelled with the year its own pattern reads, never with the run's target year by default.
+export function patternYear(pattern: string | undefined, year: number): number | null {
+  if (!pattern) return null
+  if (pattern.includes("{year}")) return year
+  if (pattern.includes("{next_year}")) return year + 1
+  const lit = /(?<![0-9])20[0-9]{2}(?![0-9])/.exec(pattern)
+  return lit ? Number(lit[0]) : null
+}
 // s1583: a mapping's pattern is data; one that does not compile is reported (bad_pattern), never a crash of the whole item
 export function rx(pattern: string | undefined | null, flags = "i"): RegExp | null {
   if (!pattern) return null
@@ -455,7 +464,7 @@ export function readIntakesV2(text: string, m: Mapping, year: number, url?: stri
       if (campus && skip.has(campus.toLowerCase())) continue
       if (campus && keep.size && !keep.has(campus.toLowerCase())) continue
       const inherited = p.kind === "session" || p.kind === "month"  // D11: the year comes from the page's own year_context
-      const y = inherited ? py!.year : Number(g.year ?? year)
+      const y = inherited ? py!.year : g.year != null ? Number(g.year) : (patternYear(p.re, year) ?? year)  // s1959 F: the pattern's own year
       if (y !== year && y !== year + 1) continue  // C32: only the anchored years
       let period = (p.period ?? (g.period ? `${g.period}${g.num ? " " + g.num : ""}` : `${r[1] ?? ""} ${r[2] ?? ""}`)).replace(/\s+/g, " ").trim()
       let date: string | null = null
@@ -534,11 +543,15 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
   const range = hasFee && (sect ? sect.status === "fee_range" : feeRangeRefused(feeText, m, year))
   const feeRead = sect ? (sect.fee ? { fee: sect.fee, status: "read" as const } : sect.status === "amount_unparsed" ? { fee: null, status: "amount_unparsed" as const } : null)
                        : hasFee && intl && !range ? readFeeDetail(feeText, m, year) : null  // reader fix (a): amount_unparsed is reported
-  let fee: any = feeRead?.fee ? { ...feeRead.fee, year } : null
+  // s1959 F (S2-Reader correction): a fee pattern that reads another year (a printed 2026, or {next_year} alone) is never labelled the target
+  // year. A pattern that names no year keeps the target year; D74's year sources must still prove it.
+  const feePatternYear = hasFee && !badFee ? patternYear(m.patterns!.fee, year) : null
+  const feeOtherYear = feePatternYear !== null && feePatternYear !== year
+  let fee: any = feeRead?.fee && !feeOtherYear ? { ...feeRead.fee, year } : null
   // s1808 (COORD-20261208-428): a mapping that asks for it reads its intake patterns over the page's schema.org course data too
   const intakes = readIntakesV2(m.json_ld?.course_instances === true ? text + courseInstanceBlock(raw) : text, m, year, url)
   // s1581: say why nothing was read (silent no-op lesson): a missing pattern is never an empty answer
-  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : range ? "fee_range" : fee ? "read" : sect ? (sect.status === "read" ? "no_match" : sect.status)
+  let feeStatus = !hasFee ? "no_fee_pattern" : badFee ? "bad_pattern" : feeOtherYear ? "pattern_year_not_target" : range ? "fee_range" : fee ? "read" : sect ? (sect.status === "read" ? "no_match" : sect.status)
                   : !intl ? "not_international_view" : feeRead?.status === "amount_unparsed" ? "amount_unparsed" : "no_match"
   if (!hasFee && m.fee?.year_from_page) {  // s1588 (D13): the fee takes the page's own year
     const pf = readFeePageYear(feeText, url, m, year)

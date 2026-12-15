@@ -2,6 +2,7 @@
 // CF-247 s1959. supabase/migrations/20261217170300_cf247_s1959_v74_reader_admission_alignment.sql. Behaviour is shown on the disposable local rebuilds (admin evidence s1959); this spec holds the reviewed shape.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
+import { pathToFileURL } from 'node:url'
 
 const M = fs.readFileSync('supabase/migrations/20261217170300_cf247_s1959_v74_reader_admission_alignment.sql', 'utf8')
 
@@ -122,4 +123,46 @@ test('S3-Release-QA 19:25: every page sent counts as an attempt (bounded recover
   expect(M).toContain("and j.reader_build is not distinct from (select b.reader_build from pipeline.reader_jobs b")
   const fx = fs.readFileSync('tests/fixtures/s1959/qa-1835-findings.sql', 'utf8')
   for (const c of ['T15 round 3 (expect exhausted 1', 'T11 page read on build-1 only (expect null)', 'T16 tick 1 (expect reprepared 1, held_no_active_mapping 2)']) expect(fx).toContain(c)
+})
+
+// F reader half and proof mirror (Programme Control #2589: S1-Build carries S2-Reader's correction, patch b9917527, into this PR).
+// The 13 cases are S2-Reader's stale-year regression (current code 6/13); R8 and R9 guard the year-less pattern and the SQL twin.
+const odm = () => import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+const prf = () => import(pathToFileURL('supabase/functions/coverage-sweep/d74-proof.ts').href)
+const Y = 2027
+const W = (b) => `<html><body><h1>Synthetic Course 2027 guide</h1>${b}</body></html>`
+const FEE = (yr) => `International[^\\n]{0,80}?${yr}[^\\n]{0,40}?A?\\$\\s?([0-9][0-9,]+)`
+const DATED = (yr, grp = false) => `Starts\\s+(?<day>\\d{1,2})\\s+(?<month>[A-Z][a-z]+)\\s+${grp ? `(?<year>${yr})` : yr}`
+const snap = (ys, eds = []) => ({ fees: { year_sources: ys, allowed_periods: ['annual'], amount_forms: [] }, calendar_editions: eds })
+const icase = (quote, text) => ({ f: { international_view: true, intakes: [{ period: '1 March', campus: '', date: '2027-03-01', year: 2027, kind: 'dated', quote }] }, text,
+  s: { intakes: { date_formats: ['FMDD FMMonth YYYY'], year_sources: ['quote', 'page_heading'] } } })
+
+test('F reader: S2-Reader 13-case stale-year regression, plus a year-less fee pattern and the SQL twin', async () => {
+  const { readFields, prepareText } = await odm()
+  const { feeChecks, intakeChecks } = await prf()
+  const read = (raw, m) => readFields(prepareText(raw), { page_view: { marker: 'international' }, ...m }, Y, null, raw)
+  const fee26 = () => { const raw = W('<p>International 2026 fee A$40,000</p>'); return { t: prepareText(raw), f: { fee: { amount: 40000, quote: 'International 2026 fee A$40,000', year: 2027 }, international_view: true } } }
+  const cases = {
+    R1: () => read(W('<p>International 2027 fee A$42,000</p>'), { patterns: { fee: FEE('{year}') } }).fee?.amount === 42000,
+    R2: () => read(W('<p>International 2027 fee A$42,000</p>'), { patterns: { fee: FEE('2027') } }).fee?.year === 2027,
+    R3: () => read(W('<p>Starts 1 March 2027</p>'), { patterns: { intakes: [{ kind: 'dated', re: DATED('{year}', true) }] } }).intakes[0]?.date === '2027-03-01',
+    R4: () => read(W('<p>Starts 1 March 2027</p>'), { patterns: { intakes: [{ kind: 'dated', re: DATED('2027') }] } }).intakes[0]?.date === '2027-03-01',
+    R5: () => { const r = read(W('<p>Starts 1 March 2028</p>'), { patterns: { intakes: [{ kind: 'dated', re: DATED('{next_year}') }] } }).intakes[0]; return r?.date === '2028-03-01' && r?.year === 2028 },
+    R6: () => { const raw = W('<p>International 2026 fee A$40,000, 2027 fee A$42,000</p>'); const t = prepareText(raw); const f = readFields(t, { page_view: { marker: 'international' }, patterns: { fee: 'International[^\\n]{0,80}?{year} fee A?\\$\\s?([0-9][0-9,]+)' } }, Y, null, raw); return f.fee?.amount === 42000 && feeChecks(f, t, null, Y, snap(['quote']))?.checks?.target_year === true },
+    R7: () => intakeChecks(icase('Starts 1 March', 'Synthetic Course 2027 guide\nStarts 1 March').f, 'Synthetic Course 2027 guide\nStarts 1 March', null, Y, icase().s)?.rows?.[0]?.checks?.date_in_quote === true,
+    N1: () => { const r = read(W('<p>International 2026 fee A$40,000</p>'), { patterns: { fee: FEE('2026') } }); return r.fee === null && r.fee_status === 'pattern_year_not_target' },
+    N2: () => read(W('<p>Starts 1 March 2026</p>'), { patterns: { intakes: [{ kind: 'dated', re: DATED('2026') }] } }).intakes.length === 0,
+    N3: () => { const { t, f } = fee26(); return feeChecks(f, t, null, Y, snap(['quote', 'page_heading']))?.checks?.target_year === false },
+    N4: () => { const { t, f } = fee26(); return feeChecks(f, t, null, Y, snap(['quote', 'calendar_edition'], [2027]))?.checks?.target_year === false },
+    N5: () => read(W('<p>International 2028 fee A$45,000</p>'), { patterns: { fee: FEE('{next_year}') } }).fee === null,
+    N6: () => intakeChecks(icase('Starts 1 March 2026').f, 'Synthetic Course 2027 guide\nStarts 1 March 2026', null, Y, icase().s)?.rows?.[0]?.checks?.date_in_quote === false,
+    // R8: a fee pattern naming no year is unchanged by the correction (an unanchored fee pattern is not read: no_fee_pattern, as before)
+    R8: () => read(W('<p>International fee A$42,000</p>'), { patterns: { fee: 'International fee A?\\$\\s?([0-9][0-9,]+)' } }).fee_status === 'no_fee_pattern',
+  }
+  const failed = Object.entries(cases).filter(([, fn]) => { try { return !fn() } catch { return true } }).map(([k]) => k)
+  expect(failed, 'failed cases').toEqual([])
+  // R9: the proof mirror uses the SQL twin's exact rule (security.d74_quote_other_year_only_v1)
+  expect(M).toContain("select p_quote is not null and p_quote ~ '(^|[^0-9])20[0-9]{2}([^0-9]|$)' and p_quote !~ ('(^|[^0-9])' || p_year::text || '([^0-9]|$)')")
+  const P = fs.readFileSync('supabase/functions/coverage-sweep/d74-proof.ts', 'utf8')
+  expect((P.match(/\/\(\^\|\[\^0-9\]\)20\[0-9\]\{2\}\(\[\^0-9\]\|\$\)\/s\.test\(quote\) && !new RegExp\(`\(\^\|\[\^0-9\]\)\$\{year\}\(\[\^0-9\]\|\$\)`, "s"\)\.test\(quote\)/g) || []).length).toBe(2)
 })
