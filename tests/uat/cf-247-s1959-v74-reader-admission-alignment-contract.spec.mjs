@@ -69,3 +69,8 @@ test('A3 coverage (S3-Release-QA 17:22): no time window; exact page and hash; fe
   const fx = fs.readFileSync('tests/fixtures/s1959/qa-split-active-version-case.sql', 'utf8')
   for (const c of ['chronology', 'FAILED', 'only for 2026', 'already_queued', 'REPREPARE_EXHAUSTED']) expect(fx).toContain(c)
 })
+
+test('retired or inactive courses (CRICOS R4): their ready or judged keys are held COURSE_INACTIVE and never requeued or re-prepared', () => {
+  expect(M).toContain("set state = 'held', reason = 'COURSE_INACTIVE'")
+  expect((M.match(/and not exists \(select 1 from catalogue\.courses c where c\.id = i\.course_id and c\.lifecycle_status <> 'active'\)/g) || []).length).toBe(2)
+})

@@ -238,6 +238,7 @@ begin
       join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
              and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
      where i.state in ('ready', 'judged') and i.evidence_id is not null and not jm.ok and jm.module is not null
+       and not exists (select 1 from catalogue.courses c where c.id = i.course_id and c.lifecycle_status <> 'active')
        and security.engine_pick_ok_v1(i.provider_id)
        and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
        and coalesce((i.settle_detail->>'reprepare_refused_at')::timestamptz, '-infinity') < now() - v_retry
@@ -333,9 +334,16 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
 create or replace function security.admit_judged_requeue_v1()
  returns jsonb language plpgsql security definer set search_path to ''
 as $function$
-declare v_limit int := greatest(0, security.pipeline_num_v1('admit.judged_requeue_per_run', 200)::int); v_ready int := 0; v_held int := 0; v_cand jsonb;
+declare v_limit int := greatest(0, security.pipeline_num_v1('admit.judged_requeue_per_run', 200)::int); v_ready int := 0; v_held int := 0; v_cand jsonb; v_inactive int := 0;
 begin
   if v_limit = 0 then return jsonb_build_object('state', 'off'); end if;
+  -- a key of a course that is no longer active (retired from the register, withdrawn) is never offered: hold it COURSE_INACTIVE (bounded)
+  update pipeline.admit_ready_items i
+     set state = 'held', reason = 'COURSE_INACTIVE', updated_at = now(),
+         settle_detail = coalesce(i.settle_detail, '{}'::jsonb) || jsonb_build_object('held_at', now(), 'previous', i.state || '/' || coalesce(i.reason, ''))
+   where i.id in (select k.id from pipeline.admit_ready_items k join catalogue.courses c on c.id = k.course_id
+                   where k.state in ('ready', 'judged') and c.lifecycle_status <> 'active' order by k.id limit v_limit);
+  get diagnostics v_inactive = row_count;
   with jm as materialized (
     select d.provider_id, d.job_id, d.module,
            security.d74_job_mapping_qualified_v1(d.provider_id, d.job_id, d.module) ok,
@@ -350,6 +358,7 @@ begin
             join jm on jm.provider_id = i.provider_id and jm.job_id = i.job_id
                    and jm.module is not distinct from (case i.field when 'fees' then 'fees' when 'intakes' then 'intakes' when 'english' then 'english' end)
            where i.state = 'judged' and i.reason = 'NO_ROW_OFFERED' and (jm.ok or not jm.has_state)
+             and not exists (select 1 from catalogue.courses c where c.id = i.course_id and c.lifecycle_status <> 'active')
              and security.engine_pick_ok_v1(i.provider_id)
              and security.d74_write_stop_v1(i.provider_id, i.field, i.reporting_year) is null
            order by i.checked_at nulls first, i.id
@@ -366,7 +375,7 @@ begin
     from jsonb_to_recordset(v_cand) r(id bigint, ok boolean, has_state boolean)
    where r.id = i.id and not r.ok and not r.has_state and i.state = 'judged';
   get diagnostics v_held = row_count;
-  return jsonb_build_object('state', 'done', 'requeued', v_ready, 'held_no_active_mapping', v_held);
+  return jsonb_build_object('state', 'done', 'requeued', v_ready, 'held_no_active_mapping', v_held, 'held_course_inactive', v_inactive);
 end $function$;
 comment on function security.admit_judged_requeue_v1() is
   'CF-247 s1959 D: keys judged NO_ROW_OFFERED before the no-decision rule return to the fast path (gate-passing) or are held NO_ACTIVE_MAPPING; stale-mapping keys are left to A3; bounded by admit.judged_requeue_per_run.';
