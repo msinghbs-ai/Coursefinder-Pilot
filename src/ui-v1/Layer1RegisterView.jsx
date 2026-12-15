@@ -114,10 +114,15 @@ export function runProgress(source,r,now=Date.now()){
 }
 const PlanLine=({plan})=>plan?<div className="ui-l1v2-live-facts ui-l1v2-plan"><span>Register <b>{n(plan.register_total)}</b></span><span><b>{n(plan.new)}</b> new</span><span><b>{n(plan.changed)}</b> changed</span><span><b>{n(plan.unchanged)}</b> unchanged</span><span><b>{n(plan.departed)}</b> departed</span></div>:null
 // Decision 155 step 6: departures are retired at the end of a run; a large departure waits for a Platform Admin.
+// s1960: approval is recorded at once and the retirement is applied in the background (approved -> processing -> applied | failed).
 function Departures({run,rank,onRefresh}){
- const d=run?.result?.departures,[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const d=run?.result?.departures,[busy,setBusy]=useState(false),[error,setError]=useState(''),pending=['approved','processing'].includes(d?.status)
+ useEffect(()=>{if(!pending)return;const t=setInterval(()=>{onRefresh?.()},15000);return()=>clearInterval(t)},[pending,onRefresh])
  if(!d)return null
  const approve=async()=>{const reason=window.prompt(`Approve retiring ${d.to_retire} courses that left the register? Enter a reason (at least 5 characters).`);if(!reason||reason.trim().length<5)return;setBusy(true);setError('');try{const{error:e}=await supabase.rpc('layer1_approve_departures',{p_run_id:run.id,p_reason:reason.trim()});if(e)throw e;await onRefresh?.()}catch(e){setError(errorText(e)||'Approval failed')}finally{setBusy(false)}}
+ if(d.status==='approved')return <div className="ui-l1v2-live-facts ui-l1v2-plan" role="status" aria-live="polite" data-departures="approved"><Clock3/><span>Retirement approved {d.approved_at?`at ${fmtTime(d.approved_at)}`:''}. It starts in the background within a minute; you can close this page.</span></div>
+ if(d.status==='processing')return <div className="ui-l1v2-live-facts ui-l1v2-plan" role="status" aria-live="polite" data-departures="processing"><Activity/><span>Retiring {n(d.to_retire)} courses in the background{d.started_at?` (started ${fmtTime(d.started_at)})`:''}. All of them are retired together, or none are.</span></div>
+ if(d.status==='failed')return <div className="ui-l1v2-live-warn" role="alert" data-departures="failed"><AlertTriangle/><span>The approved retirement did not complete, and nothing was retired.{d.error&&<small>{d.error}</small>}{rank>=6&&<button className="ui-l1-secondary" onClick={approve} disabled={busy}>{busy?'Approving…':'Approve again'}</button>}{error&&<small>{error}</small>}</span></div>
  if(d.status==='held')return <div className="ui-l1v2-live-warn" data-departures="held"><AlertTriangle/><span>{d.message||`${n(d.to_retire)} courses left the register and need approval before they are retired.`}{rank>=6&&<button className="ui-l1-secondary" onClick={approve} disabled={busy}>{busy?'Approving…':'Approve retirement'}</button>}{error&&<small>{error}</small>}</span></div>
  if(!Number(d.retired)&&!Number(d.reactivated)&&!Number(d.providers_to_review))return null
  return <div className="ui-l1v2-live-facts ui-l1v2-plan" data-departures="applied"><span><b>{n(d.retired)}</b> retired</span><span><b>{n(d.reactivated)}</b> reactivated</span>{Number(d.providers_to_review)>0&&<span><b>{n(d.providers_to_review)}</b> providers to review (closure or merger)</span>}</div>

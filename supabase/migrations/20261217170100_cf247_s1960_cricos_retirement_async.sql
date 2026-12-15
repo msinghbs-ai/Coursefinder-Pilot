@@ -13,8 +13,11 @@
 --    approver) inside one subtransaction (all or nothing; before/after consumer snapshots, retirements, registrations, provider departures,
 --    search refresh), then applied with its result, or failed with the error and the plan back to held. One run at a time (row lock, skip locked).
 --    The job's session time-out is the setting layer1.departures_apply_timeout_ms (that job only); no global, role or database time-out changes.
+-- 4. security.sync_priority_enqueue_v1 (statement trigger on catalogue.courses): the old/new comparison groups the rows by id in place of a join.
+--    Measured live (rolled back): the retirement's verification update of 22,114 courses ran past 4 minutes in this trigger, on a join plan made
+--    for the earlier small statements of the same routine; every other step took under 6 s. Same rows enqueued; other branches unchanged.
 -- No course is retired by this migration. No catalogue value, consumer object or spend changes. The 17 Nov plan is untouched.
--- Replaces: security.admin_layer1_approve_departures_v1 (synchronous finish inside the request)
+-- Replaces: security.admin_layer1_approve_departures_v1 (synchronous finish inside the request); the catalogue.courses join in security.sync_priority_enqueue_v1
 -- Retires: synchronous retirement inside the authenticated approval request
 set local lock_timeout = '5s';  -- fixed: lock wait for the function replace
 
@@ -25,7 +28,48 @@ begin
   if v is distinct from 'b60ee0763bfcb1e2263ae3176334d4db' then raise exception 's1960: security.admin_layer1_approve_departures_v1 is not the reviewed synchronous body (%)', v; end if;
   select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.layer1_plan_finish_v1(uuid,boolean,uuid)'::regprocedure;
   if v is distinct from '1ef1c4afec46d8f1d9c1954b379b7742' then raise exception 's1960: security.layer1_plan_finish_v1 is not the reviewed body (%)', v; end if;
+  select md5(regexp_replace(prosrc, '^--[^\n]*(\n|$)', '', 'gn')) into v from pg_proc where oid = 'security.sync_priority_enqueue_v1()'::regprocedure;
+  if v is distinct from '1108a434712fb0fce113af89ccc5962a' then raise exception 's1960: security.sync_priority_enqueue_v1 is not the reviewed body (%)', v; end if;
 end $guard$;
+
+create or replace function security.sync_priority_enqueue_v1()
+ returns trigger language plpgsql security definer set search_path to ''
+as $function$
+-- s1625: statement-level, append-only; never fails the write that fired it
+-- s1960: the catalogue.courses comparison groups the old and new rows by id (one hash or sort pass) in place of a join whose cached plan could loop over every
+--        pair: a 22,114-row verification update ran for over 4 minutes on a plan made for a small statement. Same rows are enqueued.
+begin
+  begin
+    if tg_table_schema = 'pipeline' and tg_table_name = 'admin_control_events' then
+      insert into pipeline.sync_priority_events (course_id, lane, reason)
+      select distinct (n.detail->>'course_id')::uuid, 0, left('receipt:' || coalesce(n.action, ''), 120)
+        from new_rows n
+       where (n.detail->>'contract' = 'pilot_write_v1' or n.action = 'pilot_write_v1') and n.detail->>'course_id' ~ '^[0-9a-f-]{36}$';
+    elsif tg_table_schema = 'catalogue' and tg_table_name = 'courses' then
+      insert into pipeline.sync_priority_events (course_id, lane, reason)
+      select u.id, 1, 'catalogue'
+        from (select n.id, md5((to_jsonb(n) - 'updated_at' - 'last_verified_at')::text) h from new_rows n
+              union all
+              select o.id, md5((to_jsonb(o) - 'updated_at' - 'last_verified_at')::text) h from old_rows o) u
+       group by u.id
+      having count(*) = 2 and min(u.h) <> max(u.h);
+    elsif tg_table_schema = 'search' and tg_table_name = 'course_documents' and tg_op = 'INSERT' then
+      insert into pipeline.sync_priority_events (course_id, lane, reason) select n.course_id, 1, 'projection_added' from new_rows n where n.course_id is not null;
+    elsif tg_table_schema = 'search' and tg_table_name = 'course_documents' and tg_op = 'UPDATE' then
+      insert into pipeline.sync_priority_events (course_id, lane, reason)
+      select n.course_id, 1, 'projection_changed'
+        from new_rows n join old_rows o on o.course_id = n.course_id
+       where (to_jsonb(n) - 'updated_at' - 'generated_at' - 'source_updated_at' - 'catalogue_generation' - 'search_tsv')
+             is distinct from (to_jsonb(o) - 'updated_at' - 'generated_at' - 'source_updated_at' - 'catalogue_generation' - 'search_tsv');
+    elsif tg_table_schema = 'search' and tg_table_name = 'course_documents' and tg_op = 'DELETE' then
+      insert into pipeline.sync_priority_events (course_id, lane, reason) select o.course_id, 1, 'projection_removed' from old_rows o where o.course_id is not null;
+    end if;
+  exception when others then
+    raise warning 's1625 sync priority enqueue skipped (%): %', tg_table_name, sqlerrm;
+  end;
+  return null;
+end $function$;
+
 
 create table pipeline.layer1_departure_approvals (
   run_id uuid primary key references pipeline.layer1_run_plans(run_id),
