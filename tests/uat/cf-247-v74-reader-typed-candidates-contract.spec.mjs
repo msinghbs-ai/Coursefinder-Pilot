@@ -60,7 +60,7 @@ test('offshore campus: the line naming only a skipped location is held, its sibl
 })
 test('missing configuration holds with its own reason and never guesses', () => {
   const r = typed(PAGES.mixed, { ...DATED, patterns: { ...DATED.patterns, fee: FEE('{year}') }, fee: { period: 'annual' } }, { rules: {} })
-  expect(r.find((x) => x.field === 'fees').holds).toEqual(['currency_rule_missing'])
+  expect(r.find((x) => x.field === 'fees').holds).toEqual(['currency_rule_missing', 'fee_role_rule_missing'])
   expect(intake(r, '2027-07-05').holds).toEqual(['date_role_rule_missing'])
 })
 test('mixed batch: valid siblings survive an invalid date, an event and a malformed record', () => {
@@ -95,8 +95,34 @@ test('a fee is held unless the page prints its amount under its year: pairs, yea
     [`<p>${line}</p>`, 40000, line, ['year_conflict']], [`<p>${line}</p>`, 42000, line, []], [`<p>${line}</p>`, 42000, '2027 fee A$42,000', []],
     [table, 40000, 'International fee 2026 2027 Annual A$40,000', ['year_conflict']], [table, 40000, '2027 Annual A$40,000', ['year_conflict']], [table, 42000, '2027 Annual A$40,000 A$42,000', []],
     ['<p>International 2026 and 2027 tuition fees A$40,000</p>', 40000, 'International 2026 and 2027 tuition fees A$40,000', ['year_ambiguous']],
-    ['<p>Nothing here</p>', 40000, line, ['year_ambiguous']],  // a quote that is not on the page: only its own years are left
+    ['<p>Nothing here</p>', 40000, line, ['year_ambiguous', 'fee_role_unproved']],  // a quote that is not on the page: only its own years are left
   ]) expect([amount, quote, typed(page(html), FEES, { reading: feeRead(amount, quote) })[0].holds]).toEqual([amount, quote, holds])
+})
+// S3-Release-QA, 16 Dec 2026 01:19: a loose fee pattern reads a deposit or a domestic price as the international fee. The typed record says what the amount is for.
+test('a fee is a candidate only when the page says the amount is tuition: a deposit, a domestic price or an unnamed amount is held', () => {
+  const m = { ...view, fee: { period: 'annual' }, patterns: { fee: 'International students[\\s\\S]{0,200}?A\\$\\s?([0-9,]+)[\\s\\S]{0,40}?{year}' } }, row = (t, c) => `<tr>${c.map((x) => `<${t}>${x}</${t}>`).join('')}</tr>`
+  const tab = (h, ...rs) => `<table>${row('th', h)}${rs.map((x) => row('td', x)).join('')}</table>`
+  for (const [name, html, amount, holds] of [
+    ['deposit on its line', '<p>Deposit A$9,000 (2027)</p><p>Tuition fee A$42,000 (2027)</p>', 9000, ['fee_role_deposit']],
+    ['deposit under its heading', '<h2>Deposit</h2><p>A$9,000 (2027)</p>', 9000, ['fee_role_deposit']],
+    ['domestic on its line', '<p>Domestic A$9,000 (2027)</p>', 9000, ['fee_role_domestic']],
+    ['domestic column', tab(['Fee', 'Domestic', 'International'], ['Annual 2027', 'A$9,000', 'A$42,000']), 9000, ['fee_role_domestic']],
+    ['domestic column, row says tuition', tab(['Fee', 'Domestic', 'International'], ['Tuition 2027', 'A$9,000', 'A$42,000']), 9000, ['fee_role_ambiguous']],
+    ['a column that names no role', tab(['Fee', 'Bond', 'International'], ['Tuition 2027', 'A$9,000', 'A$42,000']), 9000, ['fee_role_unproved']],
+    ['its label under it', '<p>Tuition fee</p><p>A$9,000</p><p>Deposit 2027</p>', 9000, ['fee_role_ambiguous']], ['under a line that has its own amount', '<p>Tuition fee A$42,000</p><p>A$9,000 (2027)</p>', 9000, ['fee_role_ambiguous']],
+    ['headings mark what is under them', '<h3>Tuition fee</h3><p>A$42,000 (2027)</p><h3>Deposit</h3><p>A$9,000 (2027)</p>', 42000, []],
+    ['two roles, one amount', '<p>Domestic and international A$9,000 (2027)</p>', 9000, ['fee_role_ambiguous']],
+    ['amount before its label', '<p>A$42,000 tuition, A$9,000 deposit (2027)</p>', 9000, ['fee_role_ambiguous']],
+    ['tuition on its line', '<p>Deposit A$9,000</p><p>Tuition fee A$42,000 (2027)</p>', 42000, []],
+    ['international column', tab(['Fee', 'Domestic', 'International'], ['Annual 2027', 'A$9,000', 'A$42,000']), 42000, []],
+    ['year column, role in the row', tab(['Fee', '2026', '2027'], ['International', 'A$40,000', 'A$42,000'], ['Domestic', 'A$8,000', 'A$9,000']), 42000, []],
+    ['year column, domestic row', tab(['Fee', '2026', '2027'], ['International', 'A$40,000', 'A$42,000'], ['Domestic', 'A$8,000', 'A$9,000']), 9000, ['fee_role_domestic']],
+    ['both prices on one line', '<p>2027: Domestic A$9,000 International A$42,000</p>', 42000, []], ['both prices on one line, the domestic one', '<p>2027: Domestic A$9,000 International A$42,000</p>', 9000, ['fee_role_ambiguous']],
+  ]) {
+    const p = page(html), quote = `A$${amount.toLocaleString('en-AU')}`
+    expect([name, typed(p, m, { reading: feeRead(amount, quote, { year_basis: 'mapping_year_context' }) })[0].holds]).toEqual([name, holds])
+    for (const x of typed(p, m).filter((k) => k.value.amount === '9000')) expect([name, x.disposition]).toEqual([name, 'hold'])
+  }
 })
 test('a year in brackets straight after an amount is its own, whatever year stands before it', () => {
   const p = page('<p>International 2027 guide: A$40,000 (2026), A$42,000 (2027)</p>')
@@ -112,6 +138,12 @@ test('through the real reader, a mixed-year page never gives a candidate with th
     'International[^\\n]{0,30}?A?\\$\\s?([0-9][0-9,]+) annual; {year} fee A?\\$\\s?[0-9][0-9,]+ annual',
   ]) { const r = typed(p, m(fee)); expect(r.length).toBe(1); expect(r[0].disposition).toBe('hold') }
   expect(typed(p, m('{year} fee A?\\$\\s?([0-9][0-9,]+) annual'))[0]).toMatchObject({ disposition: 'candidate', value: { amount: '42000' } })
+})
+test('a date under another date\'s line, or with its own label under it, never takes the start role from above', () => {
+  for (const [html, role] of [
+    ['<p>Classes start 1 March 2027</p><p>21 January 2027</p><p>Open day</p>', 'ambiguous'], ['<p>Classes start</p><p>1 March 2027</p><p>21 January 2027</p><p>Upcoming event</p>', 'ambiguous'],
+    ['<h3>Classes start</h3><p>1 March 2027</p><h3>Applications close</h3><p>21 January 2027</p>', 'application'],
+  ]) { const r = typed(page(html), DATED); expect(intake(r, '2027-03-01').disposition).toBe('candidate'); expect(intake(r, '2027-01-21').holds).toEqual([`date_role_${role}`]) }
 })
 test('a date printed in several places keeps a role only when every place agrees', () => {
   const start = '<p>Classes start 1 March 2027</p>', event = '<h2>Upcoming events</h2><p>1 March 2027</p>'

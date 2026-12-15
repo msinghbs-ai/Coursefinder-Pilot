@@ -11,13 +11,14 @@ import { calendarDate } from "./ondemand-calendar.ts"
 export const TYPED_CANDIDATE_V = "typed-candidate-v1"
 export type TypedContext = { provider_id?: string; course_id?: string; evidence_id?: string; source_sha256?: string; evidence_role?: string; url?: string | null
   mapping_id?: string; mapping_version?: number; mapping_digest?: string; reader_build?: string; target_year: number }
-// "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake.
-export type TypedRules = { date_role_patterns?: string[]; currency_patterns?: string[] }
+// "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake,
+// and role "tuition" the only one whose amount may be a course fee: any other name (a deposit, another audience's price) is a hold that says which.
+export type TypedRules = { date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[] }
 export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: number; disposition: "candidate" | "hold"; holds: string[]; missing: string[]
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
   evidence: Record<string, unknown>; mapping: Record<string, unknown>; reader: Record<string, unknown> }
-export type RowContext = { line: string; at: number; length: number; before: string; column?: string; from: number }
+export type RowContext = { line: string; at: number; length: number; before: string; after?: string; headed?: string[]; column?: string; from: number }
 
 // course_id is kept when sent but not required: a job item names its evidence, and the database binds the evidence to its course
 const REQUIRED = ["provider_id", "evidence_id", "source_sha256", "evidence_role", "mapping_id", "mapping_version", "mapping_digest", "reader_build"] as const
@@ -34,6 +35,8 @@ const hits = (rules: Named[], text: string) => rules.flatMap((r) => [...text.mat
 const printedYears = (t: string) => [...new Set([...t.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)].map((m) => Number(m[0])))]
 // a printed day and month (with or without its year), or an ISO date: where one date's words end and the next date's begin
 const A_DATE = /(?<![0-9])[0-9]{1,2}(?:st|nd|rd|th)?[ -](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? [0-9]{1,2}(?![0-9])|(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])/gi
+// a printed amount of money: a dollar figure, or a figure with a thousands separator
+const AN_AMOUNT = /\$\s?[0-9](?:[0-9, ]*[0-9])?(?:[.][0-9]+)?|(?<![0-9])[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])(?:[.][0-9]+)?/g
 
 const MONTH_STEMS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 const statesMonth = (quote: string, date: string) => new RegExp(`(?<![a-z])${MONTH_STEMS[Number(date.slice(5, 7)) - 1]}(?:[a-z]{0,6})(?![a-z])`, "i").test(quote)
@@ -41,16 +44,21 @@ const statesMonth = (quote: string, date: string) => new RegExp(`(?<![a-z])${MON
 // What the page says a printed date is. The header over the date's own table column decides, unless the row itself says otherwise. Without a proved column,
 // the words on the date's line decide: with several roles on it only the words between the dates either side count. With no role on the line, the nearest
 // line above that names one decides, but only for a line printing that one date: a row of several dates under a header needs its column.
-export function dateRole(ctx: RowContext | null | undefined, rules: TypedRules): { role: string | null; basis: string | null } {
-  if (!Array.isArray(rules.date_role_patterns) || !rules.date_role_patterns.length) return { role: null, basis: "rule_missing" }
+export const dateRole = (ctx: RowContext | null | undefined, rules: TypedRules) => printedRole(ctx, rules.date_role_patterns, A_DATE, false)
+// What the page says a printed amount is for, by the same rule. A column headed only by a year ("2027") says nothing about that, so the row's own words decide,
+// then the nearest line above that names a role, whatever other years' amounts stand in the row.
+export const feeRole = (ctx: RowContext | null | undefined, rules: TypedRules) => printedRole(ctx, rules.fee_role_patterns, AN_AMOUNT, true)
+function printedRole(ctx: RowContext | null | undefined, patterns: unknown, others: RegExp, yearColumn: boolean): { role: string | null; basis: string | null } {
+  if (!Array.isArray(patterns) || !patterns.length) return { role: null, basis: "rule_missing" }
   if (!ctx) return { role: null, basis: null }
-  const rs = named(rules.date_role_patterns, true), on = hits(rs, ctx.line), roles = (h: { name: string }[]) => [...new Set(h.map((x) => x.name))]
-  if (ctx.column != null) {
+  const rs = named(patterns, true), on = hits(rs, ctx.line), roles = (h: { name: string }[]) => [...new Set(h.map((x) => x.name))]
+  const byYear = yearColumn && ctx.column != null && !hits(rs, ctx.column).length && printedYears(ctx.column).length === 1
+  if (ctx.column != null && !byYear) {
     const col = roles(hits(rs, ctx.column)), own = roles(on)
     if (!col.length) return { role: null, basis: "column" }
     return col.length === 1 && own.every((x) => x === col[0]) ? { role: col[0], basis: "column" } : { role: "ambiguous", basis: "column" }
   }
-  const end = ctx.at + ctx.length, dates = [...ctx.line.matchAll(A_DATE)].map((m) => ({ from: m.index!, to: m.index! + m[0].length })).filter((d) => d.to <= ctx.at || d.from >= end)
+  const end = ctx.at + ctx.length, dates = [...ctx.line.matchAll(others)].map((m) => ({ from: m.index!, to: m.index! + m[0].length })).filter((d) => d.to <= ctx.at || d.from >= end)
   if (roles(on).length === 1) return { role: on[0].name, basis: "line" }
   if (on.length) {
     const lo = Math.max(0, ...dates.filter((d) => d.to <= ctx.at).map((d) => d.to)), hi = Math.min(ctx.line.length, ...dates.filter((d) => d.from >= end).map((d) => d.from))
@@ -59,7 +67,11 @@ export function dateRole(ctx: RowContext | null | undefined, rules: TypedRules):
   }
   for (const line of ctx.before.split("\n").reverse()) {
     const r = roles(hits(rs, line))
-    if (r.length) return r.length === 1 && !dates.length ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
+    if (!r.length) continue
+    // a line that prints a date or amount of its own names that one, not the next; and a label can stand under its value, so when the line below names
+    // another role, the line above decides only if the page marks it up as a heading
+    const spent = !byYear && line.search(new RegExp(others.source, "i")) >= 0, below = roles(hits(rs, ctx.after ?? "")).some((x) => x !== r[0]) && !ctx.headed?.includes(line.trim())
+    return r.length === 1 && (byYear || !dates.length) && !spent && !below ? { role: r[0], basis: "heading" } : { role: "ambiguous", basis: "heading" }
   }
   return { role: null, basis: null }
 }
@@ -80,21 +92,27 @@ export function campusScope(campus: string, line: string, m: any): { campuses: s
 // header over its cell. The reader keeps a quote, not a position, so every place counts: a role is proved only when all of them agree.
 const CONTEXT_CHARS = 400  // fixed: evidence kept with one record
 const PLACES = 20  // fixed: a fire guard on one quote's places; a quote printed more often than this proves no role
-export function placesOf(quote: string, text: string, rows: ReturnType<typeof tableRows>): RowContext[] | null {
+export function placesOf(quote: string, text: string, rows: ReturnType<typeof tableRows>, headed: string[] = []): RowContext[] | null {
   const q = quote.trim(), out: RowContext[] = []
   if (!q) return []
   for (const x of text.matchAll(new RegExp(q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+"), "g"))) {
     if (out.length === PLACES) return null
     if (/[0-9]/.test(q[0]) && /[0-9]/.test(text[x.index! - 1] ?? "") || /[0-9]$/.test(q) && /[0-9]/.test(text[x.index! + x[0].length] ?? "")) continue  // "1 March 2027" is not printed in "21 March 2027"
-    const from = text.lastIndexOf("\n", x.index! - 1) + 1, nl = text.indexOf("\n", x.index! + x[0].length), to = nl < 0 ? text.length : nl
-    const lo = Math.max(from, x.index! - CONTEXT_CHARS), hi = Math.min(to, x.index! + x[0].length + CONTEXT_CHARS)
-    const c: RowContext = { line: text.slice(lo, hi), at: x.index! - lo, length: x[0].length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)), from: x.index! }
-    const heads = (rows.get(c.line) || []).map((cells) => cells.find((k) => k.from <= c.at && k.to >= c.at + c.length)?.head ?? null)
-    if (heads.length && heads[0] !== null && heads.every((h) => h === heads[0])) c.column = heads[0]  // the same row under two different headers proves no column
-    out.push(c)
+    out.push(placeAt(text, x.index!, x[0].length, rows, headed))
   }
   return out
 }
+function placeAt(text: string, at: number, length: number, rows: ReturnType<typeof tableRows>, headed: string[] = []): RowContext {
+  const from = text.lastIndexOf("\n", at - 1) + 1, nl = text.indexOf("\n", at + length), to = nl < 0 ? text.length : nl
+  const lo = Math.max(from, at - CONTEXT_CHARS), hi = Math.min(to, at + length + CONTEXT_CHARS)
+  const c: RowContext = { line: text.slice(lo, hi), at: at - lo, length, before: text.slice(Math.max(0, from - CONTEXT_CHARS), Math.max(0, from - 1)), from: at, headed,
+    after: text.slice(to + 1, to + 1 + CONTEXT_CHARS).split("\n").find((l) => l.trim()) ?? "" }
+  const heads = (rows.get(c.line) || []).map((cells) => cells.find((k) => k.from <= c.at && k.to >= c.at + c.length)?.head ?? null)
+  if (heads.length && heads[0] !== null && heads.every((h) => h === heads[0])) c.column = heads[0]  // the same row under two different headers proves no column
+  return c
+}
+// the lines the page marks up as headings
+const headings = (raw: string) => [...String(raw || "").matchAll(/<(h[1-6]|dt|legend|summary|caption)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map((x) => prepareText(x[2]).replace(/\s+/g, " ").trim()).filter(Boolean)
 // every plain table row of the page as the one line prepareText makes of it, with the header printed over each cell. Only a table whose header row and
 // row have the same number of cells, none of them merged or nested, proves a column; any other row is left without one.
 function tableRows(raw: string): Map<string, { from: number; to: number; head: string }[][]> {
@@ -117,7 +135,7 @@ function tableRows(raw: string): Map<string, { from: number; to: number; head: s
 }
 
 export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: TypedRules = {}, page: { text: string; raw: string } = { text: "", raw: "" }): TypedCandidate[] {
-  const trs = tableRows(page.raw), places = (quote: string) => placesOf(quote, page.text, trs)
+  const trs = tableRows(page.raw), headed = headings(page.raw), places = (quote: string) => placesOf(quote, page.text, trs, headed)
   const target = Number(ctx.target_year), missing = REQUIRED.filter((k) => ctx[k] == null || ctx[k] === "")
   const base = (field: "fees" | "intakes", ordinal: number, quote: string | null, rc: RowContext | null): TypedCandidate => ({
     v: TYPED_CANDIDATE_V, field, ordinal, disposition: "hold", holds: [], missing: [...missing],
@@ -153,8 +171,12 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     const quote = String(fee.quote ?? ""), at = places(quote), c = base("fees", 1, quote, at?.[0] ?? null)
     // the reader's own rule (s1959 F) says which year the page prints this amount under, at every place the quote stands; a quote that is not found on the
     // page is judged by the years it prints itself
-    const own = (at ?? []).flatMap((k) => [...page.text.slice(k.from, k.from + k.length).matchAll(/[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])(?:[.][0-9]+)?|[0-9]+(?:[.][0-9]+)?/g)]
-      .filter((x) => Number(x[0].replace(/[, ]/g, "")) === Number(fee.amount)).map((x) => amountYear(page.text, k.from, k.from + k.length, k.from + x.index!, k.from + x.index! + x[0].length)))
+    const figures = (at ?? []).flatMap((k) => [...page.text.slice(k.from, k.from + k.length).matchAll(/[0-9]{1,3}(?:[, ][0-9]{3})+(?![0-9])(?:[.][0-9]+)?|[0-9]+(?:[.][0-9]+)?/g)]
+      .filter((x) => Number(x[0].replace(/[, ]/g, "")) === Number(fee.amount)).map((x) => ({ k, at: k.from + x.index!, length: x[0].length })))
+    const own = figures.map((f) => amountYear(page.text, f.k.from, f.k.from + f.k.length, f.at, f.at + f.length))
+    // what the amount is for, read where the amount itself stands (a quote can begin lines above it); every place must agree
+    const seen = (figures.length ? figures.map((f) => placeAt(page.text, f.at, f.length, trs, headed)) : [null]).map((k) => feeRole(k, rules))
+    const role = seen.every((k) => k.role === seen[0].role) ? seen[0] : { role: "ambiguous", basis: "several_places" }
     year(c, fee.year, quote, fee.year_basis, fee.year_quote, own.length > 0 && own.every((y) => y !== null))
     if (own.some((y) => y === "unclear") && !c.holds.includes("year_ambiguous")) c.holds.push("year_ambiguous")
     if (own.some((y) => typeof y === "number" && y !== Number(fee.year)) && !c.holds.includes("year_conflict")) c.holds.push("year_conflict")
@@ -163,7 +185,9 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     const cur = Array.isArray(rules.currency_patterns) && rules.currency_patterns.length ? [...new Set(hits(named(rules.currency_patterns, false), quote).map((x) => x.name.toUpperCase()))] : null
     if (!basis) c.holds.push("basis_unproved")
     if (!cur) { if (c.observed_year.value === target) c.holds.push("currency_rule_missing") } else if (cur.length !== 1) c.holds.push(cur.length ? "currency_conflict" : "currency_unproved")
-    c.value = { amount, currency: cur?.length === 1 ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null }
+    if (role.basis === "rule_missing") c.holds.push("fee_role_rule_missing")
+    else if (role.role !== "tuition") c.holds.push(`fee_role_${role.role ?? "unproved"}`)
+    c.value = { amount, currency: cur?.length === 1 ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }
     return done(c)
   }))
   const rows: any[] = Array.isArray(reading?.intakes) ? reading.intakes : []

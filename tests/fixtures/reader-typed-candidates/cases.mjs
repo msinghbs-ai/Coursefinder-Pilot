@@ -10,6 +10,7 @@ export const DATED = { ...view, patterns: { intakes: [{ kind: 'dated', re: DMY }
 export const DATED_MDY = { ...view, patterns: { intakes: [{ kind: 'dated', re: MDY }] } }
 export const RULES = {
   date_role_patterns: ['commencement=(?:classes|teaching|course)?[ ]?(?:starts?|commences?|start dates?)', 'application=applications?(?: (?:open|close|due))?', 'event=(?:upcoming )?events?|register now'],
+  fee_role_patterns: ['tuition=international|tuition', 'domestic=domestic|commonwealth supported', 'deposit=deposits?'],
   currency_patterns: ['AUD=A[$]|AUD', 'NZD=NZ[$]|NZD'],
 }
 export const CTX = { provider_id: 'p-1', course_id: 'c-1', evidence_id: 'e-1', source_sha256: 'a'.repeat(64), evidence_role: 'course_page', mapping_id: 'm-1', mapping_version: 7, mapping_digest: 'd-1', reader_build: 'b-1', target_year: YEAR }
