@@ -208,16 +208,13 @@ export function otherPeriodWording(s: ProofSnapshot, quote: string | null, perio
 // amount on the page. They are inside the quote; or before it, with no amount and no sentence end between, and not closing an earlier amount's clause;
 // or after it in the same clause, with no amount of their own. Anything else is unproved. Positions are the same in both folded texts.
 const CLAUSE_END = /\u0001|[.!?](?= |\u0001|$)|[;:|]/, SENTENCE_END = /[.!?](?= |\u0001|$)|;/
-// s1967 (SS-Programme-Control #3317, F12 rows): a label on an earlier line is this fee's own only as a heading (nothing else on its line) or as a
-// common table header; a row of its own ("Course B | Fees per year" above "Course A | ... A$30,000") is another row's label: its other text starts
-// with the same first word as the fee's own line. Twin: the same test in security.d74_period_quote_owned_v1
-function peerRow(marked: string, ps: number, pe: number, qs: number, gap: string): boolean {
+// s1967 (SS-Programme-Control #3317, #3323, F12 rows): a label on an earlier line is this fee's own only as a heading. A label line that is a table row
+// (it prints a cell separator "|") may be another row's label ("Arts | Fees per year" above "Science | ... A$30,000"); ownership is unclear, so it
+// proves nothing (fail closed). Twin: the same test in security.d74_period_quote_owned_v1
+function peerRow(marked: string, ps: number, pe: number, _qs: number, gap: string): boolean {
   if (!gap.includes("\u0001")) return false
-  const lab = (marked.slice(0, ps).replace(/^[^]*\u0001/, "") + " " + marked.slice(pe).replace(/\u0001[^]*$/, "")).trim()
-  if (!/[a-z0-9]/.test(lab)) return false  // a heading: the label alone on its line
-  const own = marked.slice(0, qs).replace(/^[^]*\u0001/, "")
-  const w1 = (lab.match(/[a-z0-9]+/) || [""])[0], w2 = (own.match(/[a-z0-9]+/) || [""])[0]
-  return w1 !== "" && w1 === w2
+  const line = marked.slice(0, ps).replace(/^[^]*\u0001/, "") + marked.slice(ps, pe) + marked.slice(pe).replace(/\u0001[^]*$/, "")
+  return line.includes("|")
 }
 export function periodQuoteOwned(page: string | null | undefined, quote: string | null, periodQuote: string | null, audRx: string | null | undefined): boolean {
   const marked = String(page ?? "").replace(/,/g, "").replace(/[ \t\r\f\v]*\n[ \t\n\r\f\v]*/g, "\u0001").replace(/[ \t\r\f\v]+/g, " ").toLowerCase()

@@ -141,7 +141,7 @@ declare
   v_clause text := chr(1) || '|[.!?](?= |' || chr(1) || '|$)|[;:|]';
   v_sentence text := '[.!?](?= |' || chr(1) || '|$)|;';
   w constant int := 200;  -- fixed: the reader's own label window (periodByLabel)
-  qs int; qe int; ps int; pe int; v_at int; v_gap text; v_parts text[]; n int := 0; v_lab text; v_own text; v_peer boolean;
+  qs int; qe int; ps int; pe int; v_at int; v_gap text; v_parts text[]; n int := 0; v_lab text; v_peer boolean;
 begin
   if q = '' or p = '' then return false; end if;
   qs := strpos(v_flat, q);
@@ -157,12 +157,10 @@ begin
       if pe <= qs then
         v_gap := substr(v_marked, pe, qs - pe);
         v_parts := regexp_split_to_array(substr(v_marked, greatest(1, ps - w), ps - greatest(1, ps - w)), v_clause);
-        -- #3317 F12 rows: across a line end the label is a heading (alone on its line) or a common header, never a row of its own whose text starts
-        -- with the same first word as the fee's own line (twin: peerRow)
-        v_lab := btrim(regexp_replace(substr(v_marked, 1, ps - 1), '^.*' || chr(1), '') || ' ' || regexp_replace(substr(v_marked, pe), chr(1) || '.*$', ''));
-        v_own := regexp_replace(substr(v_marked, 1, qs - 1), '^.*' || chr(1), '');
-        v_peer := strpos(v_gap, chr(1)) > 0 and v_lab ~ '[a-z0-9]' and coalesce(substring(v_lab from '[a-z0-9]+'), '') <> ''
-                  and substring(v_lab from '[a-z0-9]+') = coalesce(substring(v_own from '[a-z0-9]+'), '');
+        -- #3317, #3323 F12 rows: across a line end the label is this fee's own only as a heading; a label line that is a table row (it prints "|")
+        -- may be another row's label, so it proves nothing (fail closed). Twin: peerRow
+        v_lab := regexp_replace(substr(v_marked, 1, ps - 1), '^.*' || chr(1), '') || substr(v_marked, ps, pe - ps) || regexp_replace(substr(v_marked, pe), chr(1) || '.*$', '');
+        v_peer := strpos(v_gap, chr(1)) > 0 and strpos(v_lab, '|') > 0;
         if v_gap !~* v_amount and v_gap !~ v_sentence and v_parts[cardinality(v_parts)] !~* v_amount and not v_peer then return true; end if;
       else
         v_gap := substr(v_marked, qe, ps - qe);

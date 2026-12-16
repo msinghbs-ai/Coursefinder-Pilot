@@ -128,7 +128,7 @@ test('a period is proved by words the page prints for this fee: never by an inve
   // F10 (S3-Release-QA 14:19): the period quote must be scoped to this fee's own amount; another course's 'first year fee' on the same line proves nothing
   expect(proved(BARE, 'first year', `Course A: ${BARE}. Course B: first year fee A$25,000.`, 'first_year')).toBe(false)
   expect(proved(BARE, 'first year', `Course A: ${BARE}.\nCourse B: first year fee A$25,000.`, 'first_year')).toBe(false)
-  expect(proved(BARE, 'Indicative first year fee', `Course | Indicative first year fee\nA | ${BARE}`, 'first_year')).toBe(true)  // a table header: no amount after it on its line
+  expect(proved(BARE, 'Indicative first year fee', `Course | Indicative first year fee\nA | ${BARE}`, 'first_year')).toBe(false)  // #3323: a table row above is not this fee's heading (fail closed)
   expect(MIG).toContain("security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx)")
 })
 
@@ -138,7 +138,7 @@ test('period words prove a period only when they belong to this fee\'s own amoun
   for (const page of [`Course A: ${q}. Course B: first year fee A$25,000.`, `Course A: ${q}\nCourse B: first year fee A$25,000`, `Course B: first year fee A$25,000. Course A: ${q}`,
     `Course B: A$25,000 first year. Course A: ${q}`, `Course B: A$25,000 (first year) Course A: ${q}`, `Course B first year fee 25 000\nCourse A ${q}`, `${q} and first year fee A$25,000`,
     `Course B first year fee: contact us. Course A: ${q}`, `${q}\nFirst year units are listed below`, `First year${' x'.repeat(150)}\n${q}`]) expect(proved(page), page.slice(0, 80)).toBe(false)
-  for (const page of [`First year: ${q}`, `First year fee\nCourse A: ${q}`, `Course | First year\nA | ${q}`, `${q} (first year)`, `${q} (first year), A$90,000 (total)`, `${q} for the first year`, `${q}\nFirst year: ${q}`])
+  for (const page of [`First year: ${q}`, `First year fee\nCourse A: ${q}`, `${q} (first year)`, `${q} (first year), A$90,000 (total)`, `${q} for the first year`, `${q}\nFirst year: ${q}`])
     expect(proved(page), page.slice(0, 80)).toBe(true)
   expect(proved('2027 first year tuition fee A$30,000', '2027 first year tuition fee A$30,000')).toBe(true)
   // F12: the annual family asks the same of its period quote
@@ -151,4 +151,8 @@ test('period words prove a period only when they belong to this fee\'s own amoun
   // SS-Programme-Control #3317: a period label on another course's own row above this fee's row proves nothing; a heading and a common header do
   expect(annual(`Course B | Fees per year\nCourse A | ${q}`)).toBe(false)
   expect(proved(`Course B | First year\nCourse A | ${q}`)).toBe(false)
+  // #3323: a different first word changes nothing; a table row above is not this fee's heading (fail closed), the common header too
+  expect(annual(`Arts | Fees per year\nScience | ${q}`)).toBe(false)
+  expect(proved(`Arts | First year\nScience | ${q}`)).toBe(false)
+  expect(proved(`Course | First year\nA | ${q}`)).toBe(false)
 })
