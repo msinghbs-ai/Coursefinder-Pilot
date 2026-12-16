@@ -8,7 +8,13 @@
 --   re-queued at most reader.slot_busy_requeues_max times (setting, G2). The old job stays failed with its receipt (no row is changed or deleted but
 --   its dispatch row's last_answer, which names the new job). The edge function calls it on a gateway 409 only (public.svc_reader_job_slot_busy_v1).
 -- Not changed: the queue, the tick, the gate, the container, the writers; no new cron, job, queue or spend (the items are stored pages).
--- Replaces: nothing (new functions; the edge function ondemand-reader-callback v1.5.4 calls them).
+-- (c) The edge-call harvest (security.edge_invocations_harvest_v1) counted every 2xx answer whose body says "ok": false as a failed call. A status
+--   probe's answer (it carries "proof") and a slot-busy answer (it carries "slot_busy") are normal answers, not failures: they are now 'completed'.
+--   COORD #3276: 288 of the 366 "failed" calls in 24 h were such probe answers. Telemetry only; nothing else in the harvest changes.
+-- (b) One outcome row per receipt: the hourly re-validation chain (prior_outcome_id) is by design; counts read pipeline.pilot_write_outcomes_latest_v1
+--   (one row per receipt). No validator function is changed (its fingerprint, and so every qualification and proof, stays as it is).
+-- Replaces: security.edge_invocations_harvest_v1(integer) (live md5 6edf9b5861e2edf85c69221cff9b1ba0; one guarded text edit). New functions below;
+--   the edge function ondemand-reader-callback v1.5.4 calls them.
 -- Retires: nothing.
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason) values
@@ -62,9 +68,20 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
   ('function', 'security.reader_job_slot_busy_v1', 'L2 read', 'Reader', 'A slot-busy (409) reader dispatch goes back to the existing dispatch queue as a new job', 'active', '{}'::text[], 's1971 ECB-1', 'Platform Admin by name 16 Dec 2026 14:25')
 on conflict do nothing;
 
+do $h$
+declare d text := replace(pg_get_functiondef('security.edge_invocations_harvest_v1(integer)'::regprocedure), chr(13), '');
+        s_old constant text := $o$when r.got and r.status_code between 200 and 299 and r.content !~* '"ok"\s*:\s*false' then 'completed'$o$;
+        s_new constant text := $n$when r.got and r.status_code between 200 and 299 and (r.content !~* '"ok"\s*:\s*false' or r.content ~ '"(proof|slot_busy)"\s*:') then 'completed'  -- s1971 ECB-1: a status probe's answer or a slot-busy answer is not a failure$n$;
+begin
+  if md5(pg_get_functiondef('security.edge_invocations_harvest_v1(integer)'::regprocedure)) <> '6edf9b5861e2edf85c69221cff9b1ba0' then raise exception 's1971: security.edge_invocations_harvest_v1 is not the reviewed body'; end if;
+  if (length(d) - length(replace(d, s_old, ''))) / length(s_old) <> 1 then raise exception 's1971: harvest anchor not found once'; end if;
+  execute replace(d, s_old, s_new);
+end $h$;
+
 -- read-back
 do $rb$
 begin
   if to_regprocedure('security.reader_job_slot_busy_v1(uuid)') is null or to_regprocedure('public.svc_reader_job_slot_busy_v1(uuid)') is null then raise exception 's1971 read-back: functions'; end if;
   if not exists (select 1 from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'reader.slot_busy_requeues_max') then raise exception 's1971 read-back: setting'; end if;
+  if pg_get_functiondef('security.edge_invocations_harvest_v1(integer)'::regprocedure) !~ 's1971 ECB-1: a status probe' then raise exception 's1971 read-back: harvest'; end if;
 end $rb$;
