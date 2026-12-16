@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217172300_cf247_s1975_ecb4_course_monitor_scoped_read.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217172900_cf247_s1975_ecb4_course_monitor_scoped_read.sql', 'utf8')
 const FIX = fs.readFileSync('tests/fixtures/s1975/course-monitor-scope-sql-test.sql', 'utf8')
 
 test('the receipt reads one link: derived from the reviewed scope text, guarded, read back against the whole set', () => {
