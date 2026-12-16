@@ -1,5 +1,5 @@
 -- CF-247 s1973 Engine-ContainerExecutionBoundary, slice ECB-1 (d74-verified-intakes; Platform Admin approval by name, 16 Dec 2026 14:25 AEDT; 16:03 P0
--- Container First; COORD-S1 #3319). Migration version taken above every reservation (172600); COORD-S1 to record it.
+-- Container First; COORD-S1 #3319). Migration version 20261217173300, above #2272 (172800) and the open ECB pull requests (172900 to 173200); COORD-S1 to record it.
 -- What (measured live 16 Dec 16:30, read only): security.admit_intakes_tick_v2 runs every minute. In 24 h it ran 717 times; 637 runs found no candidate
 --   and still took 19.1 s each (12,151 database seconds); the 80 runs with work took 22.8 s. The cost is the candidate search
 --   security.admit_intake_candidates_v1: 17.5 s and about 358,000 buffer reads for an empty answer (EXPLAIN ANALYZE), every minute.

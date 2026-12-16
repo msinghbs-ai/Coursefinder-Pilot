@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217172700_cf247_s1973_ecb1_intake_candidate_rest.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217173300_cf247_s1973_ecb1_intake_candidate_rest.sql', 'utf8')
 const CODE = MIG.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 
 test('ECB-1 intakes: an empty search rests until its inputs may have changed; guarded; a setting; read-backs first; build drift stays 0', () => {
@@ -12,4 +12,13 @@ test('ECB-1 intakes: an empty search rests until its inputs may have changed; gu
   expect(CODE).toContain("if (select count(*) from security.d74_build_drift_v1()) <> 0 then raise exception")
   expect(MIG).toMatch(/'d74\.intake_empty_rescan_minutes', [\s\S]*'number', to_jsonb\(10\), 1, 120, 'minutes'/)
   expect(CODE).not.toMatch(/admit_intake_candidates_v1\(integer|cron\.schedule|delete from|insert into pipeline\.(d74|reader)/i)
+})
+
+test('the rest is executed: rested, four ways to wake, other routes and fields do not wake it, read-backs still run (SS-Programme-Control #3333, #3336)', () => {
+  const FIX = fs.readFileSync('tests/fixtures/s1973/intake-rest-sql-test.sql', 'utf8')
+  expect((FIX.match(/insert into s1973_out values \(\d/g) || []).length).toBe(8)
+  for (const s of ["an empty search a minute ago, nothing changed: rested", "a rested answer still carries the read-backs", "a reader job finished since: searched",
+                   "an intake batch written since: searched", "an intake judgement written since: searched", "the rest ran out (setting + 1 minute): searched",
+                   "the last search found work: searched", "another route''s job or another field''s batch: still rested"]) expect(FIX).toContain(s)
+  expect(FIX).toContain('rollback;')
 })
