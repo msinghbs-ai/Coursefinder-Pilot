@@ -99,13 +99,15 @@ export function CourseCorrelated({data,rank=0}){
         <div data-cb-entry><small className="cb-label">Academic entry</small>{!er.done?<small>Loading…</small>:!entry.length?<Empty id="entry">{STUDENT_ONLY_EMPTY_ENTRY}</Empty>:
             <><ul className="cb-list">{entry.slice(0,3).map(r=><li key={r.id} data-vis={STUDENT_FACING_ENTRY.has(String(r.status))?undefined:'unapproved_entry'}><span>{kindLabel(r.kind)}</span><b>{r.min_entry_score!=null?`${r.min_entry_score} (${r.min_entry_score_basis})`:r.description}</b>
               {r.quote&&<small className="cb-int" data-vis="raw_quote">“{decodeEntities(r.quote)}”</small>}{r.status==='proposed'&&<small className="cb-int" data-vis="layer4_queue_state">waiting in Layer 4</small>}</li>)}</ul>
+              {entry.length>3&&<small className="cb-sub" data-cb-entry-more={entry.length-3}>and {entry.length-3} more in the course's entry requirements</small>}
               {!entry.some(r=>STUDENT_FACING_ENTRY.has(String(r.status)))&&<p className="cb-empty" data-student-only data-cb-empty="entry-approved">{STUDENT_ONLY_EMPTY_ENTRY}</p>}</>}</div>
         {uwA.done&&!uwA.err&&<p className="cb-sub" data-cb-entry-university={Number(uwA.data?.total||0)}>{Number(uwA.data?.total||0)>0
           ?<>University-wide entry table: <b>{fmtNumber(Number(uwA.data.total))}</b> active row{Number(uwA.data.total)===1?'':'s'} for students' countries of prior education. They apply to this course unless a course rule above overrides them.</>
           :'No university-wide entry table is active for this university.'}
           {uwP.done&&!uwP.err&&Number(uwP.data?.total||0)>0&&<small className="cb-int" data-vis="layer4_queue_state" data-cb-entry-university-proposed={Number(uwP.data.total)}> {fmtNumber(Number(uwP.data.total))} waiting in Layer 4</small>}
           {' '}<a className="cf-link" href={`#entry-requirements?provider=${providerId}`}>Open the table</a></p>}
-        {uwA.done&&!uwA.err&&!entry.some(r=>STUDENT_FACING_ENTRY.has(String(r.status)))&&<UniversityEntryForCountry providerId={providerId} courseId={courseId} hasTable={Number(uwA.data?.total||0)>0}/>}
+        {/* s1968 (Engine-AER53 C, UI-AERCountryGlobalVisibility): the country and Global panels show whether or not the course has its own rows */}
+        {uwA.done&&!uwA.err&&<UniversityEntryForCountry providerId={providerId} courseId={courseId} hasTable={Number(uwA.data?.total||0)>0} courseRows={entry.some(r=>STUDENT_FACING_ENTRY.has(String(r.status)))}/>}
       </Card>
     </div>
   </section>}
@@ -115,20 +117,24 @@ export function CourseCorrelated({data,rank=0}){
 // active university-wide rows for that country (admin_aer matrix_list), the same rows the Provider entry matrix shows.
 // s1799 (COORD-413): the chosen country also shows the university's global qualifications (IB, Cambridge, Pearson, AP and others) that
 // apply to it; a university with only global rows still offers the country list (the countries with any active entry row, from the read).
-function UniversityEntryForCountry({providerId,courseId=null,hasTable=true}){
+function UniversityEntryForCountry({providerId,courseId=null,hasTable=true,courseRows=false}){
   const[cc,setCc]=useState(''),opts=useRead(()=>rpc('admin_aer',{p_action:'options',p_args:{provider_id:providerId}}),[providerId],!!providerId)
   const rows=useRead(()=>rpc('admin_aer',{p_action:'matrix_list',p_args:{provider_id:providerId,scope:'university',status:'active',country:cc,page_size:5}}),[providerId,cc],!!(providerId&&cc&&hasTable))
   const own=orderAerCountries(opts.data?.countries||[])
-  const gq=useRead(()=>rpc('admin_aer_global_qualifications_v1',{p_provider:providerId,p_country:null,p_course:courseId||null}),[providerId,courseId],!!providerId&&opts.done&&!own.length)
-  const countries=own.length?own:orderAerCountries(gq.data?.countries||[])
+  // s1968 (Engine-AER53 C): the global qualifications are read whether or not the university has country rows, and their countries join the list,
+  // so a country reached only through them (India, Nepal) is offered beside the countries with rows of their own
+  const gq=useRead(()=>rpc('admin_aer_global_qualifications_v1',{p_provider:providerId,p_country:null,p_course:courseId||null}),[providerId,courseId],!!providerId&&opts.done)
+  const ownCodes=new Set(own.map(c=>c.code)),countries=orderAerCountries([...own,...(gq.data?.countries||[]).filter(c=>!ownCodes.has(c.code))])
   if(opts.done&&!own.length&&(gq.done&&(gq.err||!(gq.data?.rows||[]).length||!countries.length)))return null
   if(opts.done&&opts.err&&!countries.length)return null
   const min=r=>r.min_grade||(r.min_value!=null?String(Number(r.min_value)):'')
   return <div className="cb-entry-country" data-cb-entry-country>
+    {courseRows&&<small className="cb-sub" data-cb-entry-country-with-course>The course's own rules above apply as well; only a course override replaces the university's rows.</small>}
     <label><small className="cb-label">University requirement for a student from</small>
       <select className="fv-input" value={cc} onChange={e=>setCc(e.target.value)} aria-label="Student's education country" data-cb-entry-country-pick><option value="">Choose a country…</option>{countries.map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
     {cc&&hasTable&&(!rows.done?<small>Loading…</small>:rows.err?<small className="cb-empty">Could not read the table.</small>:!(rows.data?.rows||[]).length?<p className="cb-empty" data-cb-entry-country-none>The university's table has no active row for this country. Contact the university.</p>:
-      <ul className="cb-list" data-cb-entry-country-rows>{(rows.data.rows||[]).map(r=><li key={r.id}><span>{r.qualification||r.level_name||'Any qualification'}</span><b>{min(r)||'Case by case'}{r.scale?` (${String(r.scale).replace(/_/g,' ')})`:''}</b></li>)}</ul>)}
+      <><ul className="cb-list" data-cb-entry-country-rows>{(rows.data.rows||[]).map(r=><li key={r.id}><span>{r.qualification||r.level_name||'Any qualification'}</span><b>{min(r)||'Case by case'}{r.scale?` (${String(r.scale).replace(/_/g,' ')})`:''}</b></li>)}</ul>
+      {Number(rows.data?.total||0)>(rows.data.rows||[]).length&&<small className="cb-sub" data-cb-entry-country-more={Number(rows.data.total)-(rows.data.rows||[]).length}>and {Number(rows.data.total)-(rows.data.rows||[]).length} more · <a className="cf-link" href={`#entry-requirements?provider=${providerId}`}>Open the table</a></small>}</>)}
     {cc&&<GlobalQualifications providerId={providerId} courseId={courseId} country={cc}/>}
   </div>}
 

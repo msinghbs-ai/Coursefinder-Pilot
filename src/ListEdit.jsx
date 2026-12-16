@@ -15,7 +15,7 @@ import{plainError}from'./lib/errors'
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const UNITS=['weeks','months','years']
 // v2.15.130: tuition, intakes and English in the list (migration 20261001140000_cf247_list_edit_course_facts).
-const BASIS=[['annual','per year'],['per_semester','per semester'],['per_trimester','per trimester'],['total_indicative','whole course']]
+const BASIS=[['annual','per year'],['first_year','first year'],['per_semester','per semester'],['per_trimester','per trimester'],['total_indicative','whole course']]  // s1967: a first-year fee keeps its basis when saved
 const basisOf=b=>b==='indicative_annual'?'annual':(BASIS.some(x=>x[0]===b)?b:'annual')
 const money=n=>n==null||n===''?'':fmtMoney(Number(n),'AUD',{decimals:0})
 const tuitionText=t=>t&&t.amount!=null?`${money(t.amount)} ${BASIS.find(x=>x[0]===basisOf(t.basis))?.[1]||''}${t.fee_year?` · ${t.fee_year}`:''}`:''
