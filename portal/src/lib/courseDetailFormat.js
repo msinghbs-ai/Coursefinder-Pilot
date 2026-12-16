@@ -17,7 +17,7 @@ const sentence = s => { const t = words(s); return t ? t.charAt(0).toUpperCase()
 // s1355: a registered fee is labelled with the course's own register (CRICOS, NZQA, MTCU ... from `regulator.label`), never a fixed one. With no register the label says "registered" only.
 export const feeLabel = (f, regulator) => {
   const reg = regulator && regulator.label ? ` (${regulator.label})` : ''
-  if (f.fee_type === 'provider_current_tuition') return /total/i.test(f.basis || '') ? 'Tuition for the whole course (provider, indicative)' : 'Tuition per year (provider)'
+  if (f.fee_type === 'provider_current_tuition') return /total/i.test(f.basis || '') ? 'Tuition for the whole course (provider, indicative)' : FIRST_YEAR.test(f.basis || '') ? 'Tuition for the first year (provider)' : 'Tuition per year (provider)'
   if (f.fee_type === 'tuition') return `Registered tuition for the whole course${reg}`
   if (f.fee_type === 'non_tuition') return `Non-tuition fees for the whole course${reg}`
   if (f.fee_type === 'estimated_total_course_cost') return `Estimated total course cost${reg}`
@@ -173,12 +173,23 @@ export function groupByScope(lines) {
 // multiplied or divided: a fee printed per semester is shown per semester.
 const YEARLY = /^(annual|indicative_annual|current indicative annual international tuition|per_year|year|yearly|per annum)$/i
 const WHOLE = /total|whole|^(per_)?course$/i
+// s1967 Engine-FirstYearFeeBasis (D-CQU-2): a first-year fee is shown for the first year, never per year, and never multiplied into a total
+export const FIRST_YEAR = /^first[_ ]year$/i
+// s1967 (COORD-S1 12:21): the amount a saved course or a proposal shows. A yearly fee gives its per_year amount; a first-year fee (per_year
+// empty) gives its amount, marked firstYear, so it is labelled "first year" and never multiplied into a course total.
+export const feeAmountShown = f => {
+  if (!f) return null
+  if (Number(f.per_year) > 0) return { amount: Number(f.per_year), firstYear: false }
+  if (FIRST_YEAR.test(String(f.basis || '')) && Number(f.amount) > 0) return { amount: Number(f.amount), firstYear: true }
+  return null
+}
 const periodWords = v => words(v).toLowerCase().replace(/^per\s+/, '')
 export function feePeriodText(f) {
   if (!f) return ''
   const phrase = String(f.printed_period_phrase || '').trim()
   if (phrase) return phrase
   const p = String(f.printed_period || '').trim() || String(f.basis || '').trim()
+  if (FIRST_YEAR.test(p)) return 'for the first year'
   if (!p || YEARLY.test(p)) return 'per year'
   if (WHOLE.test(p)) return 'for the whole course'
   return `per ${periodWords(p)}`
