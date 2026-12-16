@@ -15,7 +15,7 @@ import { htmlToText } from "../coverage-sweep/extract.ts";
 import { stripHiddenContent } from "../coverage-sweep/untrusted.ts";
 import { signAll, type SignStore } from "./sign.ts";
 
-const VERSION = "ondemand-reader-callback-v1.5.3";  // v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.4";  // v1.5.4 (s1971 ECB-1): a gateway 409 re-queues the dispatch as a new job through the existing queue; v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -168,6 +168,13 @@ Deno.serve(async (req) => {
       const r = await fetch(base.replace(/\/$/, "") + "/jobs", { method: "POST", body: manifest, headers: { "content-type": "application/json", "x-ss-request-id": g.job_id,
         "x-ss-ts": String(ts), "x-ss-slot": g.slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
       if (!r.ok) await c.rpc("svc_reader_job_finish_v1", { p_job: g.job_id, p_ok: false, p_wall_ms: 0, p_physical_stopped: true });
+      // s1971 (ECB-1): a 409 is "no free slot" (or another reader build): the dispatch goes back to the existing dispatch queue as a new job, so its pages
+      // are read later; the failed job keeps its receipt. It is not a failure of this call.
+      if (r.status === 409) {
+        const { data: rq, error: re } = await c.rpc("svc_reader_job_slot_busy_v1", { p_job: g.job_id });
+        if (re) console.error(JSON.stringify({ at: "SLOT_BUSY_REQUEUE", job: g.job_id, code: (re as any).code ?? null }));
+        return j({ ok: false, slot_busy: true, requeued: rq ?? null, job_id: g.job_id, slot: g.slot, items: signed.length, gateway: r.status, workerVersion: VERSION }, 200);
+      }
       return j({ ok: r.ok, job_id: g.job_id, slot: g.slot, items: signed.length, unsigned: unsigned.length, gateway: r.status, workerVersion: VERSION }, r.ok ? 202 : 502);
     }
     // a callback from the container's Durable Object
