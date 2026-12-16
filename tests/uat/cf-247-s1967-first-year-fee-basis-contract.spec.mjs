@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { feeChecks, basisFamily, otherPeriodWording } from '../../supabase/functions/coverage-sweep/d74-proof.ts'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217171700_cf247_s1967_engine_first_year_fee_basis.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217172800_cf247_s1967_engine_first_year_fee_basis.sql', 'utf8')
 const CSV = fs.readFileSync('tests/fixtures/s1967/PC-V74-FIRST-YEAR-24.csv', 'utf8').trim().split('\n').slice(1).map((l) => l.match(/"([^"]*)"/g).map((x) => x.slice(1, -1)))
 const SQL24 = fs.readFileSync('tests/fixtures/s1967/first-year-24-sql-test.sql', 'utf8')
 const SQL6 = fs.readFileSync('tests/fixtures/s1967/supersede-6-sql-test.sql', 'utf8')
