@@ -146,7 +146,7 @@ begin
       return jsonb_build_object('state','held','reason','UNSUPPORTED_URL_SUFFIX','cache_status','unknown');
     end if;
     v_target := v_host || case when right(v_path,length(v_declared))=v_declared then v_path else v_path||v_declared end;
-  elsif case when jsonb_typeof(v_actions) = 'array' then jsonb_array_length(v_actions)>0 else false end then
+  elsif (case when jsonb_typeof(v_actions) = 'array' then jsonb_array_length(v_actions)>0 else false end) then
     -- Explicit action-only declaration; no new action or capture is created.
     v_target := v_base;
   else
