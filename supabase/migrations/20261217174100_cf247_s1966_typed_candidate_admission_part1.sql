@@ -14,7 +14,7 @@
 -- G1: no job. G2: no operational value. G3: no consumer object. No catalogue value; no row of any course is read or changed.
 -- Replaces: nothing
 -- Retires: nothing
-set local lock_timeout = '5s';  -- fixed: lock wait for the added column
+set local lock_timeout = '2s';  -- fixed: each lock try for the added column waits at most this long
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
   ('all', 'audience_patterns', 'Who a value is for', 'Entries "international=words" or "domestic=words" (PostgreSQL regular expressions, case ignored, \y for a word edge). Only a value proved international may be offered. Write the whole label, for example "international students".', 'regex_list', null, 1, 'patterns', 'typed-candidates.ts', true, 101, 'CF-247 s1966'),
@@ -24,7 +24,20 @@ insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind,
   ('all', 'note_patterns', 'Words that turn values round', 'Entries "note=words" (PostgreSQL regular expressions, case ignored, \y for a word edge): words that, anywhere on a page outside a value''s own block, can say that its values no longer hold or are for someone else, for example a correction or a superseded notice. A page that prints one gives no direct proof. With no list nothing is direct proof.', 'regex_list', null, 1, 'patterns', 'typed-candidates.ts', true, 105, 'CF-247 s1966')
 on conflict (field, rule_key) do nothing;
 
-alter table pipeline.reader_job_manifests add column if not exists requested_fields jsonb;
+-- the manifests table is written by every reader submit: take its lock in short tries rather than one long wait (the 17 Dec dry run timed out once)
+do $lock$
+declare i int;
+begin
+  for i in 1 .. 20 loop  -- fixed: lock tries, each bounded by lock_timeout
+    begin
+      alter table pipeline.reader_job_manifests add column if not exists requested_fields jsonb;
+      return;
+    exception when lock_not_available then
+      perform pg_sleep(0.5);  -- fixed: pause between lock tries
+    end;
+  end loop;
+  raise exception 's1966: pipeline.reader_job_manifests stayed locked; nothing changed';
+end $lock$;
 comment on column pipeline.reader_job_manifests.requested_fields is 'CF-247 s1966: the typed fields the job was asked to read, as [{"job_id", "evidence_id", "variant", "provider_id", "course_id", "target_year", "fields": [...]}]; null for a job that asked for none. An outcome is owed for each.';
 
 create or replace function security.typed_gate_v1(p_output jsonb, p_live jsonb)
