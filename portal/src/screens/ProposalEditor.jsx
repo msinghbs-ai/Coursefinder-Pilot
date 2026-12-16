@@ -11,7 +11,7 @@ import { money, durationText, durationInYears, dateText, initials, stateShort, N
 import { Pill, LoadState, MarketOptions, PinCountry } from '../components/ui.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 import { ProviderLogo } from '../components/ProviderLogo.jsx'
-import { nextIntakeShown } from '../lib/courseDetailFormat.js'  // s1802
+import { nextIntakeShown, feeAmountShown } from '../lib/courseDetailFormat.js'  // s1802; s1967
 
 // Proposal builder (Mockups 11 and 12). The database owns versions, the course snapshots and the live comparison; this screen
 // only edits the choices and shows what the database says. Limits and the soft-lock window arrive with the proposal (G2).
@@ -62,7 +62,9 @@ function Field({ label, hint, children, wide }) {
 
 function CourseRow({ c, n, count, changes, limits, onWhy, onMove, onRemove }) {
   const s = c.snapshot || {}
-  const per = s.fee && Number(s.fee.per_year) > 0 ? money(s.fee.per_year, s.fee.currency) : null
+  const shown = feeAmountShown(s.fee)  // s1967: a first-year fee is shown for the first year, with no course total
+  const per = shown && !shown.firstYear ? money(shown.amount, s.fee.currency) : null
+  const firstYear = shown && shown.firstYear ? money(shown.amount, s.fee.currency) : null
   const years = durationInYears(s.duration_value, s.duration_unit)
   const total = per && years ? money(Math.round(Number(s.fee.per_year) * years), s.fee.currency) : null
   const place = [stateShort(s.state_code), s.city].filter(Boolean).join(' · ')
@@ -86,7 +88,7 @@ function CourseRow({ c, n, count, changes, limits, onWhy, onMove, onRemove }) {
       <div className="cells">
         <div className="cell"><span className="cell-k">Campus</span><span className="cell-v">{place || NOT_RECORDED}</span></div>
         <div className="cell"><span className="cell-k">Length</span><span className="cell-v">{durationText(s.duration_value, s.duration_unit)}</span></div>
-        <div className="cell"><span className="cell-k">Tuition per year</span><span className="cell-v">{per || NOT_RECORDED}</span>{total && <small className="muted">about {total} in total</small>}</div>
+        <div className="cell"><span className="cell-k">Tuition per year</span><span className="cell-v">{per || (firstYear ? `${firstYear} (first year)` : NOT_RECORDED)}</span>{total && <small className="muted">about {total} in total</small>}</div>
         <div className="cell"><span className="cell-k">Next intake</span><span className="cell-v">{nextIntakeShown(intake) || NOT_RECORDED}</span>
           {intake?.status && <Pill tone={INTAKE_TONE[intake.status] || 'grey'}>{intake.status_label || intake.status}</Pill>}
         </div>

@@ -9,16 +9,19 @@
 --   3. Family: security.fee_basis_family_v1 gives first_year its own family, so it is never compared with, superseded by or superseding an
 --      annual fee (FEE_BASIS_CONFLICT holds it beside a live annual row).
 --   4. Level check: security.d74_fee_level_reason_v2 checks a first-year fee against the annual band (a first year is one year of study).
---   5. Portal: portal.primary_fee_v1 returns a first-year fee with basis first_year and no per_year amount, only when no annual or indicative
---      annual fee is held for a later or the same year; a budget search never counts it as yearly.
---   6. Admin readers: security.course_fee_selected_v1 (Admin course detail) and security.fee_plausibility_row_v1 (write validator) accept and name
---      first_year.
+--   5. Portal: portal.primary_fee_v1 returns a first-year fee with basis first_year and no per_year amount, only when the course holds no
+--      annual or indicative annual option of any year (COORD-S1 12:21, the same rule as Admin); a budget search never counts it as yearly.
+--   6. Admin readers: security.course_fee_selected_v1 (Admin course detail) shows a first-year fee only when the course has no active annual or
+--      indicative annual fee (S2-Build-Reader #3208, COORD-S1 12:21); security.fee_plausibility_row_v1 (write validator) accepts and names it.
+--   6a. Previous-year supersession: security.course_previous_year_supersede_v1 (s1764) retires an older fee only for a new fee of the same basis
+--      family, so a 2027 first-year fee never retires a 2026 annual one (S2-Build-Reader #3208, COORD-S1 12:21). A whole-course, semester or
+--      other non-annual 2027 fee no longer retires a 2026 annual fee either (accepted by COORD-S1; checked by S3-Release-QA).
 --   7. Configuration (fees.allowed_periods, fees.period_patterns, fees.basis_patterns and the mappings) is set by its owner after release (Rule 0).
 -- Existing rows are not rewritten: no active row holds first_year today, and equal-amount rows stored as annual are listed for a governed
 -- correction of named rows (FE5). Frozen consumer API (G3): no frozen Website or Zoho body (v2, edge or api schema) is edited here.
 -- Replaces: security.fee_annualise_v1, security.fee_basis_family_v1, security.d74_fee_level_reason_v2, security.d74_fee_period_proved_v1,
---   security.d74_fee_proofs_v2, security.d74_proof_snapshot_v1 (fees period list), portal.primary_fee_v1, security.course_fee_selected_v1 and
---   security.fee_plausibility_row_v1 (guarded text edits)
+--   security.d74_fee_proofs_v2, security.d74_proof_snapshot_v1 (fees period list), portal.primary_fee_v1, security.course_fee_selected_v1,
+--   security.fee_plausibility_row_v1 and security.course_previous_year_supersede_v1 (guarded text edits)
 -- Retires: nothing
 
 do $guard$
@@ -31,6 +34,7 @@ begin
   if md5(pg_get_functiondef('portal.primary_fee_v1(jsonb,numeric,text)'::regprocedure)) <> 'f186be4d9743000fead1eb555e4f943c' then raise exception 's1967: portal.primary_fee_v1 is not the reviewed body'; end if;
   if md5(pg_get_functiondef('security.course_fee_selected_v1(uuid,text,integer)'::regprocedure)) <> '380bb0e266618ba53fb43904023a08fc' then raise exception 's1967: security.course_fee_selected_v1 is not the reviewed body'; end if;
   if md5(pg_get_functiondef('security.fee_plausibility_row_v1(uuid)'::regprocedure)) <> 'bcde738736877ab6acb036982c35a457' then raise exception 's1967: security.fee_plausibility_row_v1 is not the reviewed body'; end if;
+  if md5(pg_get_functiondef('security.course_previous_year_supersede_v1(uuid[])'::regprocedure)) <> '62a3bed33daa33ba8b8287f8c0e522c0' then raise exception 's1967: security.course_previous_year_supersede_v1 is not the reviewed body'; end if;
   -- security.d74_proof_snapshot_v1 is also edited by s1964 (#2269): it is guarded by its anchor (found exactly once), not by its whole body
   if exists (select from security.d74_build_drift_v1()) then raise exception 's1967: build drift is not empty before this release'; end if;
 end $guard$;
@@ -134,6 +138,11 @@ create or replace function portal.primary_fee_v1(p_options jsonb, p_amount numer
        from jsonb_array_elements(case when jsonb_typeof(p_options) = 'array' then p_options else '[]'::jsonb end) o
       where o->>'basis' in ('annual', 'indicative_annual', 'current indicative annual international tuition', 'first_year')
         and (o->>'amount') ~ '^[0-9]+(\.[0-9]+)?$' and (o->>'amount')::numeric > 0
+        -- s1967 (COORD-S1 12:21): a first-year fee only when the course holds no annual or indicative annual option of any year (as Admin)
+        and (o->>'basis' <> 'first_year' or not exists (
+              select from jsonb_array_elements(case when jsonb_typeof(p_options) = 'array' then p_options else '[]'::jsonb end) y
+               where y->>'basis' in ('annual', 'indicative_annual', 'current indicative annual international tuition')
+                 and (y->>'amount') ~ '^[0-9]+(\.[0-9]+)?$' and (y->>'amount')::numeric > 0))
       -- s1624: the latest fee year first (as the website and Zoho choose it); within a year an exact yearly fee, then an indicative yearly fee,
       -- then (s1967, D-CQU-2) a first-year fee, shown as first_year with no per_year amount; then the most recently checked
       order by case when o->>'fee_year' ~ '^[0-9]{4}$' then (o->>'fee_year')::int end desc nulls last,
@@ -146,7 +155,10 @@ $function$;
 -- 6. Admin readers
 select pg_temp.edit('security.course_fee_selected_v1(uuid,text,integer)',
 $a$and f.basis in ('annual', 'indicative_annual') and f.amount > 0;$a$,
-$b$and f.basis in ('annual', 'indicative_annual', 'first_year') and f.amount > 0;  -- s1967: a first-year fee is shown and named$b$);
+$b$and f.amount > 0 and (f.basis in ('annual', 'indicative_annual')
+       -- s1967 (S2-Build-Reader #3208, COORD-S1 12:21): a first-year fee is shown and named only when the course has no active annual or indicative annual fee
+       or f.basis = 'first_year' and not exists (select from catalogue.course_fees y where y.course_id = f.course_id and y.status = 'active' and y.fee_type = f.fee_type
+            and coalesce(y.audience, p_audience) = p_audience and y.basis in ('annual', 'indicative_annual') and y.amount > 0));$b$);
 select pg_temp.edit('security.course_fee_selected_v1(uuid,text,integer)',
 $a$'kind', case when basis = 'annual' then 'provider_published' else 'calculated_equivalent' end,$a$,
 $b$'kind', case when basis = 'annual' then 'provider_published' when basis = 'first_year' then 'first_year' else 'calculated_equivalent' end,$b$);
@@ -156,6 +168,20 @@ $b$  if l.basis in ('annual', 'indicative_annual', 'total_indicative', 'first_ye
 select pg_temp.edit('security.fee_plausibility_row_v1(uuid)',
 $a$  if l.basis in ('annual', 'indicative_annual') then$a$,
 $b$  if l.basis in ('annual', 'indicative_annual', 'first_year') then  -- s1967: a first-year fee is checked as one year$b$);
+
+-- 6a. previous-year supersession by basis family (S2-Build-Reader #3208; COORD-S1 12:21): both places that match an older fee to a new one
+select pg_temp.edit('security.course_previous_year_supersede_v1(uuid[])',
+$a$n.audience is not distinct from f.audience
+                   and n.status = 'active' and n.fee_year = v_year);$a$,
+$b$n.audience is not distinct from f.audience
+                   and security.fee_basis_family_v1(n.basis) is not distinct from security.fee_basis_family_v1(f.basis)  -- s1967: same basis family only
+                   and n.status = 'active' and n.fee_year = v_year);$b$);
+select pg_temp.edit('security.course_previous_year_supersede_v1(uuid[])',
+$a$n.audience is not distinct from f.audience
+                     and n.status = 'active' and n.fee_year = v_year)$a$,
+$b$n.audience is not distinct from f.audience
+                     and security.fee_basis_family_v1(n.basis) is not distinct from security.fee_basis_family_v1(f.basis)  -- s1967: same basis family only
+                     and n.status = 'active' and n.fee_year = v_year)$b$);
 
 -- build identity: declare this release's own security.d74_* bodies (key kept); refuse any other drift
 do $declare$
@@ -181,4 +207,9 @@ begin
      '{"per_year": null, "amount": 30000, "currency": "AUD", "year": 2027, "basis": "first_year"}'::jsonb then raise exception 's1967 read-back: portal shows a first-year fee as yearly'; end if;
   if portal.primary_fee_v1('[{"basis":"first_year","amount":30000,"fee_year":"2027"},{"basis":"annual","amount":45000,"fee_year":"2027"}]'::jsonb, null, 'AUD')->>'basis' is distinct from 'annual' then
     raise exception 's1967 read-back: a first-year fee is shown in place of an annual fee of the same year'; end if;
+  if portal.primary_fee_v1('[{"basis":"first_year","amount":30000,"fee_year":"2027"},{"basis":"annual","amount":45000,"fee_year":"2026"}]'::jsonb, null, 'AUD')->>'basis' is distinct from 'annual' then
+    raise exception 's1967 read-back: a 2027 first-year fee is shown in place of a 2026 annual fee'; end if;
+  if (select (length(d) - length(replace(d, 'fee_basis_family_v1(n.basis) is not distinct from security.fee_basis_family_v1(f.basis)', ''))) / length('fee_basis_family_v1(n.basis) is not distinct from security.fee_basis_family_v1(f.basis)')
+        from pg_get_functiondef('security.course_previous_year_supersede_v1(uuid[])'::regprocedure) d) <> 2
+    then raise exception 's1967 read-back: the previous-year rule does not compare basis families in both places'; end if;
 end $rb$;

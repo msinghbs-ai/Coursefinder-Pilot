@@ -175,6 +175,14 @@ const YEARLY = /^(annual|indicative_annual|current indicative annual internation
 const WHOLE = /total|whole|^(per_)?course$/i
 // s1967 Engine-FirstYearFeeBasis (D-CQU-2): a first-year fee is shown for the first year, never per year, and never multiplied into a total
 export const FIRST_YEAR = /^first[_ ]year$/i
+// s1967 (COORD-S1 12:21): the amount a saved course or a proposal shows. A yearly fee gives its per_year amount; a first-year fee (per_year
+// empty) gives its amount, marked firstYear, so it is labelled "first year" and never multiplied into a course total.
+export const feeAmountShown = f => {
+  if (!f) return null
+  if (Number(f.per_year) > 0) return { amount: Number(f.per_year), firstYear: false }
+  if (FIRST_YEAR.test(String(f.basis || '')) && Number(f.amount) > 0) return { amount: Number(f.amount), firstYear: true }
+  return null
+}
 const periodWords = v => words(v).toLowerCase().replace(/^per\s+/, '')
 export function feePeriodText(f) {
   if (!f) return ''

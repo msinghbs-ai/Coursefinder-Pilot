@@ -6,6 +6,7 @@ import { feeChecks, basisFamily, otherPeriodWording } from '../../supabase/funct
 const MIG = fs.readFileSync('supabase/migrations/20261217171700_cf247_s1967_engine_first_year_fee_basis.sql', 'utf8')
 const CSV = fs.readFileSync('tests/fixtures/s1967/PC-V74-FIRST-YEAR-24.csv', 'utf8').trim().split('\n').slice(1).map((l) => l.match(/"([^"]*)"/g).map((x) => x.slice(1, -1)))
 const SQL24 = fs.readFileSync('tests/fixtures/s1967/first-year-24-sql-test.sql', 'utf8')
+const SQL6 = fs.readFileSync('tests/fixtures/s1967/supersede-6-sql-test.sql', 'utf8')
 
 function direct(line, period, uni, plat) {
   const all = [...new Set([...uni, ...plat])]
@@ -40,7 +41,7 @@ test('first_year is its own family; an annual reading of first-year wording is u
 
 test('the migration: every body guarded, the writer keeps first_year, its own family, the annual band for its level, the platform wording beside the university, the portal never yearly, build declared, no catalogue value', () => {
   for (const md5 of ['24ce6ac532349396b0efa3fe90559d2a', '76596989722f694cc2205b8b76189da1', 'eb04adaa46ea644cfcda3fa19d6cac45', '64a8e3bef9513cb10b25583532c48b9d',
-    'd99f71d8b770c4b453e590c45f162435', 'f186be4d9743000fead1eb555e4f943c', '380bb0e266618ba53fb43904023a08fc', 'bcde738736877ab6acb036982c35a457']) expect(MIG).toContain(`<> '${md5}' then raise exception`)
+    'd99f71d8b770c4b453e590c45f162435', 'f186be4d9743000fead1eb555e4f943c', '380bb0e266618ba53fb43904023a08fc', 'bcde738736877ab6acb036982c35a457', '62a3bed33daa33ba8b8287f8c0e522c0']) expect(MIG).toContain(`<> '${md5}' then raise exception`)
   expect(MIG).toContain("return jsonb_build_object('amount', p_amount, 'basis', 'first_year', 'rule', 'first_year');")
   expect(MIG).toContain("$b$'per_year', 'indicative_annual',  -- s1967: first_year is its own family (D-CQU-2)$b$")
   expect(MIG).toContain("in ('annual', 'first_year') then security.d74_fee_level_reason_v1(p_course, p_amount)")
@@ -75,4 +76,41 @@ test('portal and Admin: a first-year fee reads "for the first year", is its own 
   const listEdit = fs.readFileSync('src/ListEdit.jsx', 'utf8'), inbox = fs.readFileSync('src/Layer4Inbox.jsx', 'utf8')
   expect(listEdit).toContain("['first_year','first year']")
   expect(inbox).toContain("first_year:'first year'")
+})
+
+test('S2-Build-Reader #3208 and COORD-S1 12:21: a first-year fee never retires an annual one (both previous-year comparisons check the basis family); Admin and the portal show a first-year fee only when the course has no annual or indicative annual fee', () => {
+  const fam = 'and security.fee_basis_family_v1(n.basis) is not distinct from security.fee_basis_family_v1(f.basis)  -- s1967: same basis family only'
+  expect(MIG.split(fam).length - 1).toBe(2)
+  expect(MIG).toContain("select pg_temp.edit('security.course_previous_year_supersede_v1(uuid[])',")
+  expect(MIG).toContain("or f.basis = 'first_year' and not exists (select from catalogue.course_fees y where y.course_id = f.course_id and y.status = 'active' and y.fee_type = f.fee_type")
+  expect(MIG).toContain("and (o->>'basis' <> 'first_year' or not exists (")
+  expect(MIG).toContain("s1967 read-back: a 2027 first-year fee is shown in place of a 2026 annual fee")
+  expect(MIG).toContain("s1967 read-back: the previous-year rule does not compare basis families in both places")
+  // the six cases run against the real bodies in one rolled-back transaction
+  expect(SQL6).toMatch(/^begin;$/m)
+  expect(SQL6).toMatch(/^rollback;$/m)
+  expect(SQL6).toContain('set local session_replication_role = replica;')
+  expect((SQL6.match(/^ \(\d, '/gm) || []).length).toBe(6)
+  expect(SQL6).toContain('perform security.course_previous_year_supersede_v1(array[c]);')
+  expect(SQL6).toContain("s := security.course_fee_selected_v1(c, 'international', null) -> 'annual_tuition';")
+  expect(SQL6).toContain("(1, 'annual 2026, then first-year 2027 arrives', '[[2026,45000,\"annual\"],[2027,30000,\"first_year\"]]', '2026 annual, 2027 first_year', '2026 annual')")
+})
+
+test('saved courses and proposals (COORD-S1 12:21): a first-year fee shows its amount labelled "first year", never per year, and is never multiplied into a total', async () => {
+  const fmt = await import('../../portal/src/lib/courseDetailFormat.js')
+  expect(fmt.feeAmountShown({ per_year: 45000, amount: 45000, basis: 'annual' })).toEqual({ amount: 45000, firstYear: false })
+  expect(fmt.feeAmountShown({ per_year: null, amount: 30000, basis: 'first_year' })).toEqual({ amount: 30000, firstYear: true })
+  expect(fmt.feeAmountShown({ per_year: null, amount: 30000, basis: 'semester' })).toBe(null)
+  expect(fmt.feeAmountShown(null)).toBe(null)
+  const { sheetCourse } = await import('../../portal/src/lib/proposals.js')
+  const fy = sheetCourse({ course_id: 'c', snapshot: { title: 'T', fee: { per_year: null, amount: 30000, basis: 'first_year', currency: 'AUD', year: 2027 }, duration_value: 3, duration_unit: 'years' } }, 0)
+  expect(fy.tuition).toContain('for the first year, 2027 fee')
+  expect(fy.tuition).not.toContain('a year')
+  expect(fy.tuitionTotal).toBe(null)
+  const yr = sheetCourse({ course_id: 'c', snapshot: { title: 'T', fee: { per_year: 45000, amount: 45000, basis: 'annual', currency: 'AUD', year: 2027 }, duration_value: 3, duration_unit: 'years' } }, 0)
+  expect(yr.tuition).toContain('a year, 2027 fee')
+  expect(yr.tuitionTotal).toContain('in total')
+  const saved = fs.readFileSync('portal/src/screens/Saved.jsx', 'utf8'), editor = fs.readFileSync('portal/src/screens/ProposalEditor.jsx', 'utf8')
+  expect(saved).toContain("if (shown.firstYear) return { year: [money(shown.amount, f.currency), f.year ? `first year · ${f.year} fee` : `first year · ${FEE_YEAR_NOT_STATED}`], total: [NOT_RECORDED, 'First-year fee only'] }")
+  expect(editor).toContain("{per || (firstYear ? `${firstYear} (first year)` : NOT_RECORDED)}")
 })
