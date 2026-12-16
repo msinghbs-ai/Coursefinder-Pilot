@@ -167,7 +167,7 @@ export function amountFormsRx(amount: string, forms: string[] | undefined): stri
     .map((f) => esc(f.split("{trim}").join(trimG).split("{whole}").join(wholeG).split("{cents2}").join(cents)).split(SEP).join("[   ]?"))
   return parts.length ? `(?:${parts.join("|")})(?![0-9.])` : null
 }
-const ANNUAL = ["annual", "year", "per_year", "indicative_annual", "first_year", "current indicative annual international tuition"]
+const ANNUAL = ["annual", "year", "per_year", "indicative_annual", "current indicative annual international tuition"]  // s1967: first_year is its own family
 const TOTAL = ["total", "course", "total_indicative"]
 export function basisFamily(b: string | null | undefined): string | null {
   const x = String(b ?? "").trim().toLowerCase()
@@ -180,6 +180,21 @@ function periodProved(s: ProofSnapshot, period: string, quote: string | null, pe
   for (const x of s.fees?.period_patterns || []) {
     const at = x.indexOf("=")
     if (at < 1 || x.slice(0, at).trim().toLowerCase() !== v || x.slice(at + 1).trim() === "") continue
+    const p = `\\m(${x.slice(at + 1)})\\M`, r = pgRegex(p, true)
+    if (r === null) { if (compiles(x.slice(at + 1))) throw new NotPortable(p); continue }
+    if (r.test(text)) return true
+  }
+  return false
+}
+
+// s1967 Engine-FirstYearFeeBasis step 1, twin of security.d74_fee_other_period_v1: the quote or period quote prints the wording of a period outside
+// the annual family (an entry "period=pattern" of fees.period_patterns: the snapshot carries the university's entries beside the platform's)
+export function otherPeriodWording(s: ProofSnapshot, quote: string | null, periodQuote: string | null): boolean {
+  const text = `${quote ?? ""} ${periodQuote ?? ""}`
+  for (const x of s.fees?.period_patterns || []) {
+    const at = x.indexOf("=")
+    if (at < 1 || x.slice(at + 1).trim() === "") continue
+    if (basisFamily(x.slice(0, at).trim().toLowerCase()) === "annual") continue
     const p = `\\m(${x.slice(at + 1)})\\M`, r = pgRegex(p, true)
     if (r === null) { if (compiles(x.slice(at + 1))) throw new NotPortable(p); continue }
     if (r.test(text)) return true
@@ -212,7 +227,8 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
     const aud = amount != null && Number(amount) > 0 && !foreign && f.aud_rx != null && forms != null && quote != null && !!test(f.aud_rx + forms, qNoComma, true)
     const fam = basisFamily(period)
     const basis = fam === "annual"
-      ? (quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq))
+      ? !otherPeriodWording(s, quote, pq)  // s1967 step 1: an annual reading of another period's wording is unproved
+        && ((quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq)))
       : periodProved(s, period, quote, pq)
     return { ...base, portable: true, year_source: ys,
       checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
