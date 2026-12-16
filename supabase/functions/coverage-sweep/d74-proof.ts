@@ -174,8 +174,10 @@ export function basisFamily(b: string | null | undefined): string | null {
   return ANNUAL.includes(x) ? "annual" : TOTAL.includes(x) ? "total" : x === "" ? null : x
 }
 // security.d74_fee_period_proved_v1: an entry "period=pattern" of fees.period_patterns matches the quote or the period quote
+// s1967 (S3-Release-QA #3218 F8): a dash is a dash and a space a space, whichever character the page prints ("first\u2013year"). Twin: security.d74_plain_marks_v1
+const plainMarks = (t: string) => t.replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u00A0\u2007\u2009\u202F]/g, " ")
 function periodProved(s: ProofSnapshot, period: string, quote: string | null, periodQuote: string | null): boolean {
-  const v = period.trim().toLowerCase(), text = `${quote ?? ""} ${periodQuote ?? ""}`
+  const v = period.trim().toLowerCase(), text = plainMarks(`${quote ?? ""} ${periodQuote ?? ""}`)
   if (v === "") return false
   for (const x of s.fees?.period_patterns || []) {
     const at = x.indexOf("=")
@@ -190,7 +192,7 @@ function periodProved(s: ProofSnapshot, period: string, quote: string | null, pe
 // s1967 Engine-FirstYearFeeBasis step 1, twin of security.d74_fee_other_period_v1: the quote or period quote prints the wording of a period outside
 // the annual family (an entry "period=pattern" of fees.period_patterns: the snapshot carries the university's entries beside the platform's)
 export function otherPeriodWording(s: ProofSnapshot, quote: string | null, periodQuote: string | null): boolean {
-  const text = `${quote ?? ""} ${periodQuote ?? ""}`
+  const text = plainMarks(`${quote ?? ""} ${periodQuote ?? ""}`)
   for (const x of s.fees?.period_patterns || []) {
     const at = x.indexOf("=")
     if (at < 1 || x.slice(at + 1).trim() === "") continue
@@ -229,7 +231,8 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
     const basis = fam === "annual"
       ? !otherPeriodWording(s, quote, pq)  // s1967 step 1: an annual reading of another period's wording is unproved
         && ((quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq)))
-      : periodProved(s, period, quote, pq)
+      // s1967 (#3218 F2, F3): a period quote proves the period only when the page prints it (as the annual family asks) and the fee's own quote does not name a yearly fee
+      : periodProved(s, period, quote, pq != null && printedOn(printed, pq) && !(quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) ? pq : null)
     return { ...base, portable: true, year_source: ys,
       checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
                 target_year: String(fee.year ?? "") === String(year) && ys !== null, year_disclaimer: disclaimer,

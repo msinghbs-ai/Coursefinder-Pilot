@@ -114,3 +114,16 @@ test('saved courses and proposals (COORD-S1 12:21): a first-year fee shows its a
   expect(saved).toContain("if (shown.firstYear) return { year: [money(shown.amount, f.currency), f.year ? `first year · ${f.year} fee` : `first year · ${FEE_YEAR_NOT_STATED}`], total: [NOT_RECORDED, 'First-year fee only'] }")
   expect(editor).toContain("{per || (firstYear ? `${firstYear} (first year)` : NOT_RECORDED)}")
 })
+
+test('a period is proved by words the page prints for this fee: never by an invented period quote, another fee\'s words, or against its own yearly label; any dash or space character counts (S3-Release-QA #3218 F2, F3, F8)', () => {
+  const s = { fees: { period_patterns: ['first_year=first[- ]year|1st[- ]year|year (?:1|one)', 'semester=per semester'], basis_rx: '\\m(annual|per year)\\M', allowed_periods: ['year', 'annual', 'first_year', 'semester'], aud_rx: 'A\\$\\s?', year_sources: ['quote'] } }
+  const proved = (quote, period_quote, page, period) => feeChecks({ fee: { amount: '30000', quote, period, period_quote, year: 2027 } }, page, 'https://u.invalid/c', 2027, s).checks.basis_proved
+  const EACH = '2027 annual tuition fee A$30,000', BARE = '2027 tuition fee A$30,000'
+  expect(proved(EACH, 'first year', EACH, 'first_year')).toBe(false)
+  expect(proved(BARE, 'first year', BARE, 'first_year')).toBe(false)  // not printed
+  expect(proved(EACH, 'first year fee A$25,000', `${EACH}\nAnother course\nfirst year fee A$25,000`, 'first_year')).toBe(false)
+  expect(proved(BARE, 'Indicative first year fee', `Indicative first year fee\n${BARE}`, 'first_year')).toBe(true)
+  expect(proved(`${BARE} per semester`, null, `${BARE} per semester`, 'semester')).toBe(true)
+  for (const d of ['-', ' ', '–', '‑', ' ']) { const q = `2027 first${d}year tuition fee A$30,000`; expect([d, proved(q, null, q, 'first_year')]).toEqual([d, true]); const a = `2027 first${d}year annual fee A$30,000`; expect([d, proved(a, null, a, 'annual')]).toEqual([d, false]) }
+  expect(MIG).toContain("security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and not coalesce(f.quote ~* cfg.basis_rx,false) then f.fee_period_quote end)")
+})

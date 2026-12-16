@@ -68,6 +68,16 @@ $a$  select case when coalesce(security.fee_basis_family_v1(p_period), 'annual')
 $b$  -- s1967: a first-year fee is the size of one year of study: the annual band
   select case when coalesce(security.fee_basis_family_v1(p_period), 'annual') in ('annual', 'first_year') then security.d74_fee_level_reason_v1(p_course, p_amount)$b$);
 
+-- 1. proof: a dash is a dash and a space a space, whichever character the page prints ("first\2013year"; S3-Release-QA #3218 F8)
+create function security.d74_plain_marks_v1(p_text text) returns text language sql immutable set search_path = '' as $fn$
+  select translate(p_text, U&'\2010\2011\2012\2013\2014\2015\2212\00A0\2007\2009\202F', '-------    ')
+$fn$;
+revoke all on function security.d74_plain_marks_v1(text) from public, anon, authenticated;
+comment on function security.d74_plain_marks_v1(text) is 'CF-247 s1967: a fee quote with every dash and space character in its plain form, for the period wording. Twin: plainMarks in d74-proof.ts.';
+select pg_temp.edit('security.d74_fee_period_proved_v1(uuid,text,text,text)',
+$a$v_text text := coalesce(p_quote, '') || ' ' || coalesce(p_period_quote, '');$a$,
+$b$v_text text := security.d74_plain_marks_v1(coalesce(p_quote, '') || ' ' || coalesce(p_period_quote, ''));$b$);
+
 -- 1. proof: the platform's period wording beside the university's
 select pg_temp.edit('security.d74_fee_period_proved_v1(uuid,text,text,text)',
 $a$  for x in select e from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'fees', 'period_patterns', null)) = 'array'
@@ -87,7 +97,7 @@ returns boolean language plpgsql stable security definer set search_path = '' as
 -- s1967 Engine-FirstYearFeeBasis step 1: true when the fee's quote or period quote prints the wording of a period outside the annual family
 -- (an entry "period=pattern" of fees.period_patterns, the university's and the platform's). An annual reading of such a quote is unproved:
 -- a mapping that says year on a first-year page closes here, with no word in code. A pattern that does not compile proves nothing.
-declare x text; v_text text := coalesce(p_quote, '') || ' ' || coalesce(p_period_quote, ''); v_name text;
+declare x text; v_text text := security.d74_plain_marks_v1(coalesce(p_quote, '') || ' ' || coalesce(p_period_quote, '')); v_name text;
 begin
   for x in select e from jsonb_array_elements_text(case when jsonb_typeof(security.reader_rule_v1(p_provider, 'fees', 'period_patterns', null)) = 'array'
                                                         then security.reader_rule_v1(p_provider, 'fees', 'period_patterns', null) else '[]'::jsonb end) e
@@ -115,6 +125,12 @@ $b$      -- s1967 Engine-FirstYearFeeBasis step 1: an annual reading whose quote
       when security.fee_basis_family_v1(f.fee_period_read) is not distinct from 'annual'
         and security.d74_fee_other_period_v1(p_provider,f.quote,f.fee_period_quote) then 'FEE_BASIS_UNPROVED'
       -- PR-A A5: the annual family is proved by fees.basis_patterns; any other printed period by its own fees.period_patterns wording$b$);
+
+-- a period quote proves a period outside the annual family only when the page prints it (as the annual family asks) and the fee's own quote does not name a yearly fee (#3218 F2, F3)
+select pg_temp.edit('security.d74_fee_proofs_v2(uuid,uuid,integer)',
+$a$security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,f.fee_period_quote)$a$,
+$b$security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,
+          case when coalesce(security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and not coalesce(f.quote ~* cfg.basis_rx,false) then f.fee_period_quote end)$b$);
 
 -- the proof snapshot (TS twin): the platform's period wording beside the university's
 select pg_temp.edit('security.d74_proof_snapshot_v1(uuid,integer,jsonb)',
@@ -188,7 +204,7 @@ do $declare$
 declare v_unexpected text;
 begin
   select string_agg(fn, ', ' order by fn) into v_unexpected from security.d74_build_drift_v1()
-   where fn not like 'd74_fee_level_reason_v2(%' and fn not like 'd74_fee_period_proved_v1(%' and fn not like 'd74_fee_other_period_v1(%'
+   where fn not like 'd74_fee_level_reason_v2(%' and fn not like 'd74_fee_period_proved_v1(%' and fn not like 'd74_fee_other_period_v1(%' and fn not like 'd74_plain_marks_v1(%'
      and fn not like 'd74_fee_proofs_v2(%' and fn not like 'd74_proof_snapshot_v1(%'
      and fn <> '#validator';  -- security.fee_plausibility_row_v1 is part of the write validator: its fingerprint changes with step 6
   if v_unexpected is not null then raise exception 's1967: build drift holds bodies this release did not change: %', v_unexpected; end if;
