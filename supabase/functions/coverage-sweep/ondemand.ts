@@ -506,6 +506,10 @@ export function readIelts(text: string): { overall: number; lowest_band: number 
       const nb = new RegExp(`(?:no (?:band|individual band|sub-?score|component)[^0-9]{0,30}(?:less|lower|below)(?: than)?|with no band below|(?:minimum|at least) ${BAND} in (?:each|all|every) (?:band|component|sub-?test)|(?:section|band|component|sub-?test|skill)s?\\s+(?:minimum|min\\.?)\\s*[:=\\-–—]?|each (?:band|component|sub-?test)[^0-9]{0,20}|in each (?:band|component)[^0-9]{0,10}|minimum band scores? of)\\s*${BAND}?`, "i").exec(win)
       const vals = Object.values(bands)
       lowest = nb ? Number(nb[1] ?? nb[2]) : vals.length === 4 ? Math.min(...vals) : null
+      // Engine-EnglishBandPhrases: "no band below 6.5 in writing" is not a rule for every band; a band named with no score read for it leaves the lowest band unread
+      const named = new Set([...win.matchAll(/\b(listening|reading|writing|speaking)\b/gi)].map((x) => x[1].toLowerCase()))
+      if (nb && (/^\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking)\b/i.test(win.slice(nb.index + nb[0].length))
+        || ([...named].some((k) => !(k in bands)) && !(named.size === 4 && vals.length === 0)))) lowest = null
       if (lowest !== null && !Number.isFinite(lowest)) lowest = null
     }
     if (!(overall! >= 4 && overall! <= 9) || (lowest !== null && lowest > overall!)) continue
