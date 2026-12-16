@@ -1,0 +1,68 @@
+{
+  "captured_at": "2026-12-16T02:14:08.804Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 10620,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-12-00-aedt.png",
+      "route": "coverage",
+      "action": "12:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-platform-health.png",
+      "route": "platform-health",
+      "action": null,
+      "clicked": true,
+      "heading": "Platform health",
+      "settle_ms": 9368,
+      "height": 2876,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#platform-health",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "05-platform-health-queues.png",
+      "route": "platform-health",
+      "action": "Queues",
+      "clicked": true,
+      "heading": "Platform health",
+      "settle_ms": 11167,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#platform-health?tab=queues",
+      "diag": null,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 500 ()"
+      ]
+    }
+  ]
+}
