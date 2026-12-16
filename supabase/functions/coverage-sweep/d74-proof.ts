@@ -12,7 +12,8 @@
 export const D74_PROOF_VERSION = "d74-proof-v2"  // PR J part 2: intakes, closing dates, durations
 
 export type ProofSnapshot = {
-  v?: number; year?: number; rules_sha?: string; page_heading_chars?: number; calendar_editions?: number[]; year_context?: unknown[]
+  v?: number; year?: number; rules_sha?: string; field_shas?: Record<string, string>  // ECB: security.d74_field_shas_v1, one fingerprint a field
+  page_heading_chars?: number; calendar_editions?: number[]; year_context?: unknown[]
   domestic_view_patterns?: string[]; registrations?: Record<string, string[]>
   fees?: { allowed_periods?: string[]; basis_rx?: string | null; aud_rx?: string | null; foreign_rx?: string | null; year_sources?: string[]
            year_disclaimer_patterns?: string[]; amount_forms?: string[]; period_patterns?: string[] }
@@ -529,7 +530,7 @@ export function printedIdentity(fields: any, s: ProofSnapshot): { basis: "cricos
 export function d74Proof(fields: any, printed: string | null, url: string | null, s: ProofSnapshot | null | undefined) {
   if (!s || typeof s !== "object" || !Number(s.year)) return null
   const year = Number(s.year)
-  return { version: D74_PROOF_VERSION, rules_sha: s.rules_sha ?? null, year,
+  return { version: D74_PROOF_VERSION, rules_sha: s.rules_sha ?? null, ...(s.field_shas ? { field_shas: s.field_shas } : {}), year,
     identity: printedIdentity(fields, s),
     rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s),
            // PR J part 2: only when the snapshot carries the part 2 rules
