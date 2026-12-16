@@ -17,8 +17,14 @@ test('ECB-1 intakes: an empty search rests until its inputs may have changed; gu
 test('the rest is executed: rested, four ways to wake, other routes and fields do not wake it, read-backs still run (SS-Programme-Control #3333, #3336)', () => {
   const FIX = fs.readFileSync('tests/fixtures/s1973/intake-rest-sql-test.sql', 'utf8')
   expect((FIX.match(/insert into s1973_out values \(\d/g) || []).length).toBe(8)
-  for (const s of ["an empty search a minute ago, nothing changed: rested", "a rested answer still carries the read-backs", "a reader job finished since: searched",
+  for (const s of ["an empty search a minute ago, nothing changed: rested", "while rested, the pending intake batch is still read back (its id in checked)", "a reader job finished since: searched",
                    "an intake batch written since: searched", "an intake judgement written since: searched", "the rest ran out (setting + 1 minute): searched",
                    "the last search found work: searched", "another route''s job or another field''s batch: still rested"]) expect(FIX).toContain(s)
   expect(FIX).toContain('rollback;')
+})
+
+test('a searched answer is the search itself, never an early busy or held return (SS-Programme-Control #3340)', () => {
+  const FIX = fs.readFileSync('tests/fixtures/s1973/intake-rest-sql-test.sql', 'utf8')
+  expect((FIX.match(/r \? 'jobs' and not r \? 'rested' and not r \? 'busy' and not r \? 'status'/g) || []).length).toBe(5)
+  expect(FIX).toContain("exists (select 1 from jsonb_array_elements(r->'checked') c where c->>'batch' = pb::text)")
 })
