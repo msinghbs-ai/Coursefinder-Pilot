@@ -167,13 +167,19 @@ Deno.serve(async (req) => {
       const sig = await hmac(key, ["POST", "/jobs", g.job_id, String(ts), g.slot, bodySha].join("\n"));
       const r = await fetch(base.replace(/\/$/, "") + "/jobs", { method: "POST", body: manifest, headers: { "content-type": "application/json", "x-ss-request-id": g.job_id,
         "x-ss-ts": String(ts), "x-ss-slot": g.slot, "x-ss-body-sha256": bodySha, "x-ss-signature": sig } });
-      if (!r.ok) await c.rpc("svc_reader_job_finish_v1", { p_job: g.job_id, p_ok: false, p_wall_ms: 0, p_physical_stopped: true });
+      if (!r.ok) {
+        const { error: fe } = await c.rpc("svc_reader_job_finish_v1", { p_job: g.job_id, p_ok: false, p_wall_ms: 0, p_physical_stopped: true });
+        // s1971 (ECB-1): a failed settlement is a failure of this call, visible and recoverable, never answered as success
+        if (fe) { console.error(JSON.stringify({ at: "FINISH", job: g.job_id, code: (fe as any).code ?? null })); return j({ ok: false, error: "FINISH_FAILED", code: (fe as any).code ?? null, job_id: g.job_id, gateway: r.status, workerVersion: VERSION }, 500) }
+      }
       // s1971 (ECB-1): a 409 is "no free slot" (or another reader build): the dispatch goes back to the existing dispatch queue as a new job, so its pages
-      // are read later; the failed job keeps its receipt. It is not a failure of this call.
+      // are read later; the failed job keeps its receipt. Only a confirmed re-queue is answered 200; a failed one keeps a failure status (S3-Release-QA,
+      // SS-Programme-Control #3315): an error 502, the re-queue limit reached 429 (a terminal hold), any other refusal 502.
       if (r.status === 409) {
         const { data: rq, error: re } = await c.rpc("svc_reader_job_slot_busy_v1", { p_job: g.job_id });
-        if (re) console.error(JSON.stringify({ at: "SLOT_BUSY_REQUEUE", job: g.job_id, code: (re as any).code ?? null }));
-        return j({ ok: false, slot_busy: true, requeued: rq ?? null, job_id: g.job_id, slot: g.slot, items: signed.length, gateway: r.status, workerVersion: VERSION }, 200);
+        if (re) { console.error(JSON.stringify({ at: "SLOT_BUSY_REQUEUE", job: g.job_id, code: (re as any).code ?? null })); return j({ ok: false, slot_busy: true, error: "SLOT_BUSY_REQUEUE_FAILED", code: (re as any).code ?? null, job_id: g.job_id, gateway: r.status, workerVersion: VERSION }, 502) }
+        if (rq?.ok === true) return j({ ok: false, slot_busy: true, slot_busy_requeued: true, requeued: rq, job_id: g.job_id, slot: g.slot, items: signed.length, gateway: r.status, workerVersion: VERSION }, 200);
+        return j({ ok: false, slot_busy: true, error: rq?.code === "REQUEUE_LIMIT" ? "SLOT_BUSY_EXHAUSTED" : "SLOT_BUSY_REQUEUE_REFUSED", requeued: rq ?? null, job_id: g.job_id, gateway: r.status, workerVersion: VERSION }, rq?.code === "REQUEUE_LIMIT" ? 429 : 502);
       }
       return j({ ok: r.ok, job_id: g.job_id, slot: g.slot, items: signed.length, unsigned: unsigned.length, gateway: r.status, workerVersion: VERSION }, r.ok ? 202 : 502);
     }

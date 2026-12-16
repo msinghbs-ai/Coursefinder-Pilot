@@ -10,22 +10,32 @@ test('ECB-1: a slot-busy dispatch goes back to the existing queue as a new job, 
   expect(CODE).toContain("if q.last_answer ? 'slot_busy_requeued_as' then return")
   expect(CODE).toContain("security.pipeline_num_v1('reader.slot_busy_requeues_max', 20)")
   expect(CODE).toContain("insert into pipeline.reader_dispatch_queue (job_id, body)")
+  // every column copied, typed requested_fields re-pointed at the new job (SS-Programme-Control #3318); no fixed column list
+  expect(CODE).toContain("select (jsonb_populate_record(null::pipeline.reader_job_manifests, v_m || jsonb_build_object('job_id', v_new, 'created_at', now()))).*;")
+  expect(CODE).toContain("then e || jsonb_build_object('job_id', v_new) else e end")
+  expect(CODE).not.toContain('insert into pipeline.reader_job_manifests (job_id, route')
+  const FIX = fs.readFileSync('tests/fixtures/s1971/slot-busy-requeue-sql-test.sql', 'utf8')
+  expect((FIX.match(/insert into s1971_out values \(\d/g) || []).length).toBe(7)
+  expect(FIX).toContain("'[{\"job_id\":\"' || j1 || '\",\"evidence_id\":\"00000000-0000-4000-8000-0000000000e1\",\"variant\":\"international\",\"fields\":[\"fees\",\"intakes\"],\"target_year\":2027}]'")
   expect(CODE).toContain("q.body || jsonb_build_object('job_id', v_new, 'slot_busy_retry_of', p_job, 'slot_busy_retries', v_n)")
   expect(CODE).toContain("j.state = 'failed'")
   expect(CODE).not.toMatch(/\bdelete\b|\bdrop\b|cron\.schedule|create table/i)
   expect(MIG).toMatch(/'number', to_jsonb\(20\), 0, 100, 'times'/)
 })
 
-test('ECB-1, the edge function: only a gateway 409 re-queues; it is answered 200 with slot_busy, not counted as a failed call', () => {
+test('ECB-1, the edge function: only a gateway 409 re-queues; only a confirmed re-queue is answered 200; an error, a refusal or the limit keeps a failure status; a failed settlement is a failure', () => {
   expect(EDGE).toContain('const VERSION = "ondemand-reader-callback-v1.5.4";')
   expect(EDGE).toContain('if (r.status === 409) {')
   expect(EDGE).toContain('await c.rpc("svc_reader_job_slot_busy_v1", { p_job: g.job_id })')
-  expect(EDGE).toContain('return j({ ok: false, slot_busy: true, requeued: rq ?? null, job_id: g.job_id, slot: g.slot, items: signed.length, gateway: r.status, workerVersion: VERSION }, 200);')
+  expect(EDGE).toContain('if (rq?.ok === true) return j({ ok: false, slot_busy: true, slot_busy_requeued: true, requeued: rq,')
+  expect(EDGE).toContain('error: "SLOT_BUSY_REQUEUE_FAILED"')
+  expect(EDGE).toContain('rq?.code === "REQUEUE_LIMIT" ? 429 : 502);')
+  expect(EDGE).toContain('return j({ ok: false, error: "FINISH_FAILED"')
 })
 
 test('ECB-1 (c): the edge-call harvest counts a status probe answer or a slot-busy answer as completed, not failed; guarded on the reviewed body; no validator function touched (b)', () => {
   expect(MIG).toContain("<> '6edf9b5861e2edf85c69221cff9b1ba0' then raise exception")
-  expect(MIG).toContain(`(r.content !~* '"ok"\\s*:\\s*false' or r.content ~ '"(proof|slot_busy)"\\s*:') then 'completed'`)
+  expect(MIG).toContain(`(r.content !~* '"ok"\\s*:\\s*false' or r.content ~ '"proof"\\s*:\\s*\\{' or r.content ~ '"slot_busy_requeued"\\s*:\\s*true') then 'completed'`)
   expect(CODE).not.toMatch(/pilot_write_validat/)
 })
 

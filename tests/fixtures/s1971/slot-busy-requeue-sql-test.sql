@@ -1,0 +1,51 @@
+-- CF-247 s1971 ECB-1 (SS-Programme-Control #3315, #3318): a slot-busy requeue against the real function. A typed job (fee + intake, when the
+-- requested_fields column of s1966 exists) is re-queued once; the new manifest carries every column of the old one (requested_fields included) with
+-- only the job id and time changed; a second call does not duplicate; a missing dispatch, a job not failed and the limit are refusals, never success.
+-- Triggers off (replica role); rolled back; every row must say ok = true.
+begin;
+set local session_replication_role = replica;
+create temp table s1971_out(n int, label text, ok boolean, detail text) on commit drop;
+do $t$
+declare j1 uuid := gen_random_uuid(); j2 uuid := gen_random_uuid(); j3 uuid := gen_random_uuid(); r jsonb; r2 jsonb; v_new uuid; typed boolean;
+        old_m jsonb; new_m jsonb;
+begin
+  typed := exists (select 1 from pg_attribute where attrelid = 'pipeline.reader_job_manifests'::regclass and attname = 'requested_fields' and not attisdropped);
+  insert into pipeline.reader_jobs (id, route, reader_version, settings_sha256, slot, items_total, state, requested_by, reason)
+  values (j1, 'fields_v1', 'fields-v1', 'x', 'reader-01', 2, 'failed', 'ondemand-submit', 's1971 test'),
+         (j3, 'fields_v1', 'fields-v1', 'x', 'reader-01', 1, 'running', 'ondemand-submit', 's1971 test');
+  insert into pipeline.reader_submissions (job_id, route, items, reader_version, requested_by, reason) values (j1, 'fields_v1', 2, 'fields-v1', 'ondemand-submit', 's1971 test');
+  insert into pipeline.reader_job_manifests (job_id, route, domains, reader_version, items, items_count, settings_json_sha256)
+  values (j1, 'fields_v1', '{}', 'fields-v1', '[{"evidence_id":"00000000-0000-4000-8000-0000000000e1","sha256":"a"},{"evidence_id":"00000000-0000-4000-8000-0000000000e2","sha256":"b"}]', 2, 'x');
+  if typed then
+    execute format($u$update pipeline.reader_job_manifests set requested_fields = %L::jsonb where job_id = %L$u$,
+      '[{"job_id":"' || j1 || '","evidence_id":"00000000-0000-4000-8000-0000000000e1","variant":"international","fields":["fees","intakes"],"target_year":2027}]', j1);
+  end if;
+  insert into pipeline.reader_dispatch_queue (job_id, body, state) values (j1, jsonb_build_object('action', 'dispatch', 'job_id', j1, 'route', 'fields_v1'), 'opened'),
+                                                                         (j3, jsonb_build_object('action', 'dispatch', 'job_id', j3, 'route', 'fields_v1'), 'opened');
+  r := security.reader_job_slot_busy_v1(j1); v_new := (r->>'job')::uuid;
+  insert into s1971_out values (1, 'requeued once as a new job', (r->>'ok')::boolean and v_new is not null and v_new <> j1, r::text);
+  r2 := security.reader_job_slot_busy_v1(j1);
+  insert into s1971_out values (2, 'a second call (lost answer, retry) does not duplicate', (r2->>'ok')::boolean and r2->>'already' = v_new::text
+    and (select count(*) from pipeline.reader_dispatch_queue where body->>'slot_busy_retry_of' = j1::text) = 1, r2::text);
+  select to_jsonb(m) - 'job_id' - 'created_at' into old_m from pipeline.reader_job_manifests m where job_id = j1;
+  select to_jsonb(m) - 'job_id' - 'created_at' into new_m from pipeline.reader_job_manifests m where job_id = v_new;
+  insert into s1971_out values (3, 'the new manifest carries every column (typed requested_fields: ' || typed || ')',
+    new_m is not null and (old_m - 'requested_fields') = (new_m - 'requested_fields')
+    and (not typed or ((select jsonb_agg(e - 'job_id') from jsonb_array_elements(old_m->'requested_fields') e) = (select jsonb_agg(e - 'job_id') from jsonb_array_elements(new_m->'requested_fields') e)
+                       and not exists (select 1 from jsonb_array_elements(new_m->'requested_fields') e where e->>'job_id' is distinct from v_new::text))),
+    coalesce(new_m->>'requested_fields', 'no column'));
+  insert into s1971_out values (4, 'the new dispatch is queued with lineage', exists (select 1 from pipeline.reader_dispatch_queue where job_id = v_new and state = 'queued'
+    and body->>'job_id' = v_new::text and body->>'slot_busy_retry_of' = j1::text and body->>'slot_busy_retries' = '1'), null);
+  r := security.reader_job_slot_busy_v1(j2);
+  insert into s1971_out values (5, 'no dispatch: refused, not success', r->>'ok' = 'false' and r->>'code' = 'NO_DISPATCH', r::text);
+  r := security.reader_job_slot_busy_v1(j3);
+  insert into s1971_out values (6, 'a job not failed: refused, not success', r->>'ok' = 'false' and r->>'code' = 'JOB_NOT_FAILED', r::text);
+  insert into pipeline.reader_jobs (id, route, reader_version, settings_sha256, slot, items_total, state, requested_by, reason)
+  values (v_new, 'fields_v1', 'fields-v1', 'x', 'reader-02', 2, 'failed', 'ondemand-submit', 's1971 test');  -- the re-queued job opened and was refused again
+  update pipeline.reader_dispatch_queue set body = body || jsonb_build_object('slot_busy_retries', 20) where job_id = v_new;
+  r := security.reader_job_slot_busy_v1(v_new);
+  insert into s1971_out values (7, 'the limit reached: a terminal refusal, not success', r->>'ok' = 'false' and r->>'code' = 'REQUEUE_LIMIT', r::text);
+end $t$;
+select n, label, ok, detail from s1971_out order by n;
+select count(*) filter (where ok) passed, count(*) total from s1971_out;
+rollback;

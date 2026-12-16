@@ -9,7 +9,8 @@
 --   its dispatch row's last_answer, which names the new job). The edge function calls it on a gateway 409 only (public.svc_reader_job_slot_busy_v1).
 -- Not changed: the queue, the tick, the gate, the container, the writers; no new cron, job, queue or spend (the items are stored pages).
 -- (c) The edge-call harvest (security.edge_invocations_harvest_v1) counted every 2xx answer whose body says "ok": false as a failed call. A status
---   probe's answer (it carries "proof") and a slot-busy answer (it carries "slot_busy") are normal answers, not failures: they are now 'completed'.
+--   probe's answer that carries its proof object, and a slot-busy dispatch the queue took again ("slot_busy_requeued": true), are normal answers, not
+--   failures: they are now 'completed'. A failed re-queue is answered with a failure status by the edge function and stays 'failed'.
 --   COORD #3276: 288 of the 366 "failed" calls in 24 h were such probe answers. Telemetry only; nothing else in the harvest changes.
 -- (b) One outcome row per receipt: the hourly re-validation chain (prior_outcome_id) is by design; counts read pipeline.pilot_write_outcomes_latest_v1
 --   (one row per receipt). No validator function is changed (its fingerprint, and so every qualification and proof, stays as it is).
@@ -26,7 +27,7 @@ on conflict (toolset_key, key) do nothing;
 
 create function security.reader_job_slot_busy_v1(p_job uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
-declare q pipeline.reader_dispatch_queue%rowtype; v_new uuid; v_n int; v_max int := security.pipeline_num_v1('reader.slot_busy_requeues_max', 20)::int;
+declare q pipeline.reader_dispatch_queue%rowtype; v_new uuid; v_n int; v_m jsonb; v_max int := security.pipeline_num_v1('reader.slot_busy_requeues_max', 20)::int;
 begin
   select * into q from pipeline.reader_dispatch_queue where job_id = p_job for update;
   if q.job_id is null then return jsonb_build_object('ok', false, 'code', 'NO_DISPATCH'); end if;
@@ -38,13 +39,24 @@ begin
     return jsonb_build_object('ok', false, 'code', 'REQUEUE_LIMIT', 'retries', v_n - 1);
   end if;
   v_new := gen_random_uuid();
-  insert into pipeline.reader_submissions (job_id, provider_ids, route, pilot_tag, items, reader_version, requested_by, reason)
-  select v_new, s.provider_ids, s.route, s.pilot_tag, s.items, s.reader_version, s.requested_by, s.reason from pipeline.reader_submissions s where s.job_id = p_job;
-  insert into pipeline.reader_job_manifests (job_id, route, domains, pilot_tag, reader_version, fee_year, mappings, year_context, calendar_refs, items, items_count, settings_json_sha256)
-  select v_new, m.route, m.domains, m.pilot_tag, m.reader_version, m.fee_year, m.mappings, m.year_context, m.calendar_refs, m.items, m.items_count, m.settings_json_sha256
-    from pipeline.reader_job_manifests m where m.job_id = p_job;
-  insert into pipeline.reader_item_inputs (job_id, evidence_id, route, evidence_sha256, input_sha256, reused_from_job)
-  select v_new, i.evidence_id, i.route, i.evidence_sha256, i.input_sha256, i.reused_from_job from pipeline.reader_item_inputs i where i.job_id = p_job
+  -- every column of the earlier job's submission, manifest and item inputs is copied (no fixed column list: a column added later, such as typed
+  -- requested_fields, is carried as it is); only the job id (and the row's own time) changes
+  insert into pipeline.reader_submissions
+  select (jsonb_populate_record(null::pipeline.reader_submissions, to_jsonb(s) || jsonb_build_object('job_id', v_new, 'submitted_at', now()))).*
+    from pipeline.reader_submissions s where s.job_id = p_job;
+  select to_jsonb(m) into v_m from pipeline.reader_job_manifests m where m.job_id = p_job;
+  if v_m is not null then
+    -- typed field intent (s1966 requested_fields, when present): each entry keeps its evidence, variant, course, year and fields and names the new job
+    if jsonb_typeof(v_m->'requested_fields') = 'array' then
+      v_m := jsonb_set(v_m, '{requested_fields}', coalesce((select jsonb_agg(case when jsonb_typeof(e) = 'object' then e || jsonb_build_object('job_id', v_new) else e end order by o)
+                                                             from jsonb_array_elements(v_m->'requested_fields') with ordinality t(e, o)), '[]'::jsonb));
+    end if;
+    insert into pipeline.reader_job_manifests
+    select (jsonb_populate_record(null::pipeline.reader_job_manifests, v_m || jsonb_build_object('job_id', v_new, 'created_at', now()))).*;
+  end if;
+  insert into pipeline.reader_item_inputs
+  select (jsonb_populate_record(null::pipeline.reader_item_inputs, to_jsonb(i) || jsonb_build_object('job_id', v_new, 'recorded_at', now()))).*
+    from pipeline.reader_item_inputs i where i.job_id = p_job
   on conflict (job_id, evidence_id) do nothing;
   insert into pipeline.reader_dispatch_queue (job_id, body)
   values (v_new, q.body || jsonb_build_object('job_id', v_new, 'slot_busy_retry_of', p_job, 'slot_busy_retries', v_n));
@@ -71,7 +83,7 @@ on conflict do nothing;
 do $h$
 declare d text := replace(pg_get_functiondef('security.edge_invocations_harvest_v1(integer)'::regprocedure), chr(13), '');
         s_old constant text := $o$when r.got and r.status_code between 200 and 299 and r.content !~* '"ok"\s*:\s*false' then 'completed'$o$;
-        s_new constant text := $n$when r.got and r.status_code between 200 and 299 and (r.content !~* '"ok"\s*:\s*false' or r.content ~ '"(proof|slot_busy)"\s*:') then 'completed'  -- s1971 ECB-1: a status probe's answer or a slot-busy answer is not a failure$n$;
+        s_new constant text := $n$when r.got and r.status_code between 200 and 299 and (r.content !~* '"ok"\s*:\s*false' or r.content ~ '"proof"\s*:\s*\{' or r.content ~ '"slot_busy_requeued"\s*:\s*true') then 'completed'  -- s1971 ECB-1: a status probe's answer (with its proof) or a slot-busy dispatch queued again is not a failure$n$;
 begin
   if md5(pg_get_functiondef('security.edge_invocations_harvest_v1(integer)'::regprocedure)) <> '6edf9b5861e2edf85c69221cff9b1ba0' then raise exception 's1971: security.edge_invocations_harvest_v1 is not the reviewed body'; end if;
   if (length(d) - length(replace(d, s_old, ''))) / length(s_old) <> 1 then raise exception 's1971: harvest anchor not found once'; end if;
