@@ -259,7 +259,9 @@ export function laterBandHolds(after: string, endRx: string | null, self: string
   const k = post.search(re)
   return k >= 0 && test(band, post.slice(k), true) === true
 }
-export const SCORE_AFTER_NAME = /^(?:\s+(?:[A-Z][A-Za-z]*|i[A-Z]+))*(?:\s+overall(?:\s+band)?(?:\s+(?:minimum|min[.]?))?(?:\s+(?:band\s+)?score)?(?:\s+(?:of|is))?)?\s*:?\s*(?:[0-9]{2,3}|[0-9][.][05])(?![0-9.])/
+// score shape (S3-Release-QA 13:19 S1 to S4, S10): the score ends its clause or leads into the test's own terms ("with", "and", a band name, a
+// bracket or a comma); a number that runs on into a unit, a count, a range or a negation ("12 months", "58 applicants", "10–90", "58 is not") is no score
+export const SCORE_AFTER_NAME = /^(?:\s+(?:[A-Z][A-Za-z]*|i[A-Z]+))*(?:\s+overall(?:\s+band)?(?:\s+(?:minimum|min[.]?))?(?:\s+(?:band\s+)?score)?(?:\s+(?:of|is))?)?\s*:?\s*(?:[0-9]{2,3}|[0-9][.][05])(?![0-9.])(?=\s*(?:$|[.,;:()/]|\[|\]|(?:with|and|or|overall|minimum|min|in|across|no|plus|each|per|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)(?![A-Za-z])))/
 
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null

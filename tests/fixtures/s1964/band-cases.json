@@ -600,5 +600,40 @@
   "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page.",
   "want": "6/6/6/6",
   "why": "S3-Release-QA 11:19 B7 (COORD-S1 11:41: hold beyond the window): a band named after the 400-character window, before another test's clean boundary, holds; control: no band named past the window"
+ },
+ {
+  "id": "QA-S1",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE 12 months validity is required. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 13:19 score shape: a number after another test's name that runs on into a unit, a count, a range or a negation is no score, so the band named after it holds"
+ },
+ {
+  "id": "QA-S2",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE Applicants 12 months after graduation are excluded. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 13:19 score shape: a number after another test's name that runs on into a unit, a count, a range or a negation is no score, so the band named after it holds"
+ },
+ {
+  "id": "QA-S3",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE 58 is not accepted. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 13:19 score shape: a number after another test's name that runs on into a unit, a count, a range or a negation is no score, so the band named after it holds"
+ },
+ {
+  "id": "QA-S4",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE Academic 58 applicants were assessed. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 13:19 score shape: a number after another test's name that runs on into a unit, a count, a range or a negation is no score, so the band named after it holds"
+ },
+ {
+  "id": "QA-S10",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE Score Range 10–90. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 13:19 score shape: a number after another test's name that runs on into a unit, a count, a range or a negation is no score, so the band named after it holds"
  }
 ]
