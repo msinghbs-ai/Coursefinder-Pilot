@@ -1,10 +1,13 @@
 -- CF-247 s1974 Engine-ContainerExecutionBoundary: per-field proof fingerprint (Platform Admin approval by name, 16 Dec 2026 14:25 AEDT; 16:03 P0
 -- Container First item 6: "Complete typed candidate admission and field-level fingerprint corrections before re-proving the 18,453 parked records";
 -- COORD-S1 #3319). Fragment by S2-Build-Reader (#3310, ecb-field-fingerprint.sql md5 ab38669333d8cc7882e17b765eb69312, reader patch cb3dfafe),
--- integrated by S1-Build as given with this header, the reason catalogue row and the build declaration (as s1959) added.
+-- integrated by S1-Build as given with this header, the reason catalogue row and the build declaration (as s1959) added; and (SS-Programme-Control
+-- #3336) fee and English proofs fail closed when the module has no explicitly active version, as the module writers already require (s1961).
 -- Version 20261217173000: above every reservation (172900 is proposed for #2271); COORD-S1 to record it.
--- Read only before release (16 Dec 17:10): the new mapping_not_active hold applies to 159 recent fee proofs (7 jobs, 4 universities); every other
---   recent fee and English proof is on its active mapping or its module has no active version.
+-- Read only before release (16 Dec 17:10): the new mapping_not_active hold applies to 159 recent fee proofs (7 jobs, 4 universities) read on another
+--   version. With the fail-closed rule it also holds every fee or English proof of a university whose module has no explicitly active version: of the 352
+--   universities with a fields_v1 job in the last 7 days (16 Dec 18:40), fees are active for 31 and English for 1. Their module writers already refuse
+--   them (s1961); the bulk path now gives the same answer.
 -- Nothing re-proves the parked rows: rules_sha is unchanged, so this release by itself makes no stored proof stale; a proof made before field
 --   fingerprints keeps the whole-snapshot fingerprint.
 -- Replaces: security.d74_proof_snapshot_v1, security.d74_candidate_capture_tg_v1, security.d74_job_rules_v1, security.d74_proof_source_v1,
@@ -87,6 +90,12 @@ $b$  cur := k->>'rules_sha';  -- ECB: the field's own fingerprint (a proof made 
   if exists (select from pipeline.mapping_module_state st where st.provider_id = p_provider and st.active_version is not null
                and st.module = case p_field when 'fees' then 'fees' when 'english' then 'english' when 'duration' then null else 'intakes' end
                and not coalesce(security.d74_job_mapping_active_v1(p_provider, p_job, st.module), false))
+    then return 'mapping_not_active'; end if;
+  -- s1974 (SS-Programme-Control #3336): the bulk modules fail closed. A fee or English proof needs the module's explicitly active version, read by the
+  -- job (s1961, as the module writers): a module with no row, or a row with no active version, is a hold, never a fall-through to equivalence
+  if p_field in ('fees', 'english') and not (exists (select from pipeline.mapping_module_state st where st.provider_id = p_provider and st.module = p_field
+                                                       and st.active_version is not null)
+                                          and coalesce(security.d74_job_mapping_active_v1(p_provider, p_job, p_field), false))
     then return 'mapping_not_active'; end if;$b$, 1);
 
 select pg_temp.ecb_fp_edit('security.d74_container_pages_v1(uuid,uuid,text,integer)',
@@ -118,7 +127,7 @@ $b$         and r.recorded_at >= now() - v_days * interval '1 day'
        order by r.recorded_at desc limit 1) prior on true;$b$, 1);
 
 insert into pipeline.admission_reason_catalogue (reason, stage, class, owner, explanation, retry_condition) values
- ('mapping_not_active', 'proof', 'policy_hold', 'S1-Build', 'Bulk path: the job read a mapping version that is not the field module''s active configuration; its proof is not admitted.',
+ ('mapping_not_active', 'proof', 'policy_hold', 'S1-Build', 'Bulk path: the job did not read the field module''s explicitly active configuration (a different version, or the module has no active version); its proof is not admitted.',
   'the field module''s active configuration read by a new job')
 on conflict (reason) do nothing;
 
