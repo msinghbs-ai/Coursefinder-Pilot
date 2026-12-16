@@ -15,11 +15,13 @@ test('ECB-1: a slot-busy dispatch goes back to the existing queue as a new job, 
   expect(CODE).toContain("then e || jsonb_build_object('job_id', v_new) else e end")
   expect(CODE).not.toContain('insert into pipeline.reader_job_manifests (job_id, route')
   const FIX = fs.readFileSync('tests/fixtures/s1971/slot-busy-requeue-sql-test.sql', 'utf8')
-  expect((FIX.match(/insert into s1971_out values \(\d/g) || []).length).toBe(10)
+  expect((FIX.match(/insert into s1971_out values \(\d/g) || []).length).toBe(13)
   expect(FIX).toContain("'[{\"job_id\":\"' || j1 || '\",\"evidence_id\":\"00000000-0000-4000-8000-0000000000e1\",\"variant\":\"international\",\"fields\":[\"fees\",\"intakes\"],\"target_year\":2027},'")
   // SS-Programme-Control #3336: a sibling item, both items' inputs and the sibling's existing outcome
-  for (const s of ["both items requested: two entries, each re-pointed to the new job", "both items'' inputs copied to the new job, evidence and input hashes unchanged",
-                   "the sibling''s existing outcome under the old job is kept unchanged (item row and result)"]) expect(FIX).toContain(s)
+  for (const s of ["all three items requested: three entries, each re-pointed to the new job", "every item''s inputs copied to the new job, evidence and input hashes unchanged",
+                   "the sibling''s existing outcome under the old job is kept unchanged (item row and result)",
+                   "the failed sibling''s outcome under the old job is kept: item failed, result failed with its error",
+                   "the failed sibling''s field intent and input follow to the new job", "after the lost-answer retry: one new job only, the failed sibling once in it, no result under the new job"]) expect(FIX).toContain(s)
   expect(CODE).toContain("q.body || jsonb_build_object('job_id', v_new, 'slot_busy_retry_of', p_job, 'slot_busy_retries', v_n)")
   expect(CODE).toContain("j.state = 'failed'")
   expect(CODE).not.toMatch(/\bdelete\b|\bdrop\b|cron\.schedule|create table/i)
