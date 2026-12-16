@@ -39,6 +39,8 @@ import { htmlTableGrid } from "./entry-html-table.ts";
 import { entryCellCountryIndex, entryCellLabel, entryCellMinimum, entryCellQualification } from "./entry-cells.ts";
 
 export const AER_TABLE_MAP_READER = "aer-table-map-v1";
+export type AerColumnScale = "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank";
+const COLUMN_SCALES: AerColumnScale[] = ["percentage", "points", "aggregate", "gpa", "letter", "rank"];
 
 export type AerTableMapping = {
   reader?: string; shape: "label_by_level" | "band_ladder" | "heading_panels" | "pdf_rows" | "heading_section";
@@ -49,8 +51,13 @@ export type AerTableMapping = {
   panel_heading?: string;                                                // heading_panels: the words after the country in a panel heading ("Entry Requirements")
   table?: { index?: number; header_contains?: string[]; all?: boolean }; // which table: its position on the page, or words its header row prints; all: every match
   label_column?: number;                                                 // label_by_level: the column that names the country, board or qualification
-  levels?: { header_contains: string; study_level: string; qualification_code?: string }[];  // label_by_level / pdf_rows: which columns, the study level of each, and
-                                                                         // (s1803) the international qualification a column is, when it is one
+  levels?: { header_contains: string; study_level: string; qualification_code?: string; band?: string; value_scale?: AerColumnScale; scale_words?: string }[];
+                                                                         // label_by_level / pdf_rows: which columns, the study level of each, and
+                                                                         // (s1803) the international qualification a column is, when it is one;
+                                                                         // s1968 (Engine-AER53 D): band, a label_by_level column that is a discipline group: its
+                                                                         // rows carry that band and are served only to a course that prints it (never as a
+                                                                         // university-wide minimum); (E) value_scale with scale_words, the unit the column's
+                                                                         // header prints for a bare score: used only when the header prints those words
   international_in_country?: boolean;                                    // s1803: an international qualification printed under a country is that qualification's row
   country?: { from: "url_slug" | "fixed" | "section" | "column"; code?: string; header?: string };  // band_ladder: the page's country; pdf_rows: section or column
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
@@ -136,6 +143,11 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!Array.isArray(x.levels) || !x.levels.length) return "label_by_level needs levels";
     if (x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "every level needs header_contains and study_level";
     if (x.label_column != null && !(Number.isInteger(x.label_column) && x.label_column >= 0 && x.label_column < 20)) return "label_column is a column number";  // fixed: a table width bound
+    // s1968 (Engine-AER53 D, E): a discipline-group column and a column header's unit (as security.aer_table_mapping_save_v1)
+    if (x.levels.some((l) => l.band != null && (typeof l.band !== "string" || !l.band.trim() || l.band.trim().length > 40))) return "a level's band is 1 to 40 characters";  // fixed: mapping shape bounds
+    if (x.levels.some((l) => (l.value_scale != null || l.scale_words != null)
+        && (!COLUMN_SCALES.includes(l.value_scale as AerColumnScale) || typeof l.scale_words !== "string" || l.scale_words.trim().length < 2 || l.scale_words.trim().length > 40)))
+      return "a level's value_scale needs scale_words (2 to 40 characters printed in its header)";  // fixed: mapping shape bounds
     return null;
   }
   if (x.shape === "band_ladder") {
@@ -399,15 +411,19 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
         const line = add(`${labelHead}: ${label} | ${colHead}: ${piece}`);
         if (skipText(m, piece)) { out.dropped.push(skipped(label, line)); continue }  // s1836, s1847
         if (CONTACT.test(piece)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
-        const min = entryCellMinimum(piece);
+        // s1968 (Engine-AER53 E): a bare score takes the unit its column header prints (value_scale, only when the header prints scale_words); never invented
+        const headerScale = !entryCellMinimum(piece) && c.value_scale && c.scale_words && low(colHead).includes(low(c.scale_words)) && /^\s*\d{1,3}(?:\.\d{1,2})?\s*$/.test(piece)
+          ? { grade: piece.trim(), value: Number(piece), scale: c.value_scale } : null;
+        const min = entryCellMinimum(piece) || headerScale;
         if (pieces.length > 1 && !min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
         const cell0 = cell; { const cell = piece;
         const row0 = {
           country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: c.study_level,
           qualification_name: lab.kind === "qualification" ? label : pieceQualification(m, cell).slice(0, 200),  // s1847
           min_grade: (min?.grade ?? cell).slice(0, 200), min_value: min?.value ?? null, grade_scale: min ? min.scale : "none",
-          benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
+          benchmark_band: c.band ? c.band.trim() : null, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
           conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, column: colHead, ...(pieces.length > 1 ? { cell_piece: `${pieces.indexOf(piece) + 1} of ${pieces.length}` } : {}),
+                        ...(c.band ? { discipline_group: c.band.trim() } : {}), ...(headerScale ? { scale_from: "column_header" } : {}),  // s1968 D, E
                         ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
           quote: line.slice(0, 300) };
         // s1803: a qualification column (this cell is that qualification's minimum for the row's country), or a line under a country naming one
