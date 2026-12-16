@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217171500_cf247_s1965_writer_shared_page_classification.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217174400_cf247_s1965_writer_shared_page_classification.sql', 'utf8')
 const CASE = fs.readFileSync('tests/fixtures/s1965/classify-test.sql', 'utf8')
 
 test('the migration edits only the reviewed settlement body, and only its current-row label', () => {
