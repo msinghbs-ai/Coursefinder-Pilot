@@ -233,6 +233,98 @@ test('a section that prints values keeps its audience to itself (S3-Build-Acquis
   expect(run(`<section><h2>International students</h2><p>Dates and fees</p></section><section>${start('5 July')}</section>`)).toEqual({ '2027-07-05': [] })
   expect(run(`<section><h2>International students</h2><section>${start('1 March')}</section><section>${start('5 July')}</section></section>`)).toEqual({ '2027-03-01': [], '2027-07-05': [] })
 })
+// Engine-TypedCandidateAdmission (offline preparation): only direct proof may ever be admitted; every other candidate is for the report
+test('first-year and annual fees are never mixed, whichever wording a setting counts as annual (Programme Control D-CQU-2)', () => {
+  const ALL = ['first_year=first[- ]year|1st[- ]year|year (?:1|one)']  // the platform's own wording
+  const run = (line, period, period_patterns, fee_role_patterns = ['tuition=tuition fee', 'neutral=indicative|first[- ]year|annual|per year'], first_year_patterns = ALL) => {
+    const raw = `<html><body><h1>Synthetic Course</h1><h2>International students</h2><p>${line}</p></body></html>`
+    const c = typed(raw, { ...view, fee: { period }, patterns: {} }, { reading: feeRead(30000, 'A$30,000', { period, year_basis: 'quote', year_quote: '2027' }), rules: { ...RULES, audience_patterns: ['international=international students', 'domestic=domestic'], fee_role_patterns, currency_patterns: ['AUD=A[$]'], period_patterns, first_year_patterns, note_patterns: ['note=superseded'] } }).find((x) => x.field === 'fees')
+    return [c.proof.direct, c.value.basis, c.proof.words]
+  }
+  const FIRST = '2027 indicative first-year tuition fee A$30,000', EACH = '2027 annual tuition fee A$30,000', BOTH = '2027 annual first-year tuition fee A$30,000', NONE = '2027 tuition fee A$30,000'
+  const own = ['first_year=first[- ]year', 'annual=annual|per year'], mixed = ['first_year=first[- ]year', 'annual=first[- ]year|annual|per year']
+  expect(run(FIRST, 'first_year', own)).toEqual([true, 'first_year', []]); expect(run(EACH, 'annual', own)).toEqual([true, 'annual', []]); expect(run(EACH, 'year', own)[0]).toBe(true)
+  for (const [line, period] of [[FIRST, 'annual'], [FIRST, 'year'], [EACH, 'first_year'], [BOTH, 'annual'], [BOTH, 'first_year'], [NONE, 'annual'], [NONE, 'first_year']]) expect([line, period, run(line, period, own)[0]]).toEqual([line, period, false])
+  for (const period of ['annual', 'year', 'first_year']) expect([period, run(FIRST, period, mixed)[0]]).toEqual([period, false])  // a setting that counts "first year" as annual proves neither
+  for (const period of ['annual', 'year']) {
+    expect(run(EACH, period, ['annual=first[- ]year|annual'])[0]).toBe(true); expect(run(FIRST, period, ['annual=first[- ]year|annual'])[0]).toBe(false)
+    expect(run(EACH, period, own, undefined, [])).toEqual([false, period, ['(first_year_rule)']])  // no platform wording: nothing is direct, whatever the university's lists name
+  }
+  expect(run(FIRST, 'annual', ['annual=first[- ]year|annual'], ['tuition=tuition fee', 'first_year=first[- ]year'])[0]).toBe(false)  // as a fee meaning it is held
+  // Programme Control #3177: 24 cases where a university's lists claim or miss part of the wording. None is direct for a wrong basis; with the wording in its own list all 24 are right
+  const WRONG = ['annual=first[- ]year|1st[- ]year|year 1|annual|per year', 'first_year=year one'], RIGHT = ['first_year=first[- ]year|1st[- ]year|year 1', 'annual=annual|per year']
+  for (const said of ['first-year', 'first year', '1st year', '1st-year', 'year 1', 'annual', 'per year']) for (const period of ['annual', 'year', 'first_year']) {
+    const line = `2027 ${said} tuition fee A$30,000`, yearly = said === 'annual' || said === 'per year', ok = yearly === (period !== 'first_year')
+    expect([said, period, run(line, period, RIGHT)[0]]).toEqual([said, period, ok])
+    expect([said, period, run(line, period, WRONG)[0]]).toEqual([said, period, ok && yearly])
+  }
+  expect(run(FIRST, 'annual', ['annual=first[- ]year|annual', 'first_year=year 1'])[0]).toBe(false)
+  expect(run('2027 year 1 tuition fee A$30,000', 'year', ['annual=year 1|annual', 'first_year=first[- ]year'])[0]).toBe(false)
+  expect(run('2027 1st year tuition fee A$30,000', 'annual', ['annual=1st year|annual', 'first_year=first[- ]year'])[0]).toBe(false)
+})
+
+test('direct proof: the audience and the meaning are named where the value stands; nearness, a mention or a negation is never enough', () => {
+  const m = { ...view, fee: { period: 'annual' }, patterns: {} }, N = { ...RULES, audience_patterns: ['international=international(?: students?)?', 'domestic=domestic(?: students?)?|commonwealth supported'], fee_role_patterns: ['tuition=tuition fees?', 'deposit=deposit'], first_year_patterns: ['first_year=first[- ]year|1st[- ]year|year (?:1|one)'], period_patterns: ['annual=per year', 'semester=per semester'], note_patterns: ['note=superseded|withdrawn|no longer (?:valid|current|apply)|correction|example only|not (?:yet )?(?:current|valid|final|confirmed)|(?:above|below|preceding|previous|following) (?:fees?|dates?|amounts?|values?|figures?|prices?|course)|(?:fees?|dates?|amounts?|values?|figures?|prices?) (?:above|below)'] }
+  const run = (html, ctx = {}) => { const raw = `<html><body><h1>Synthetic Course</h1>${html}</body></html>`, c = typed(raw, m, { reading: feeRead(42000, 'A$42,000', { year_basis: 'mapping_year_context' }), rules: N, ctx })[0]; return [c.disposition, c.proof.direct, c.proof.audience, c.proof.role] }
+  const F = '<p>Tuition fee per year A$42,000</p>'
+  for (const [name, html, want] of [
+    ['heading, label on the line', `<h2>International students</h2>${F}`, ['candidate', true, 'heading', 'line']], ['both on the line', '<p>International students tuition fee per year: A$42,000</p>', ['candidate', true, 'own', 'line']],
+    ['column', '<table><tr><th></th><th>International</th><th>Domestic</th></tr><tr><td>Tuition fee per year</td><td>A$42,000</td><td>A$9,000</td></tr></table>', ['candidate', true, 'own', 'line']], ['the page names no audience', F, ['candidate', false, 'page', 'line']],
+    ['one word, alone in a heading', `<h2>International</h2>${F}`, ['candidate', true, 'heading', 'line']], ['one word inside another heading', `<h2>International rankings</h2>${F}`, ['candidate', false, 'heading', 'line']], ['one word beside its value', '<table><tr><th></th><th>Tuition fee per year</th></tr><tr><td>International</td><td>A$42,000</td></tr></table>', ['candidate', true, 'own', 'column']],
+    ['one word inside a course name on the line', '<p>International Business tuition fee: A$42,000</p>', ['candidate', false, 'own', 'line']], ['a word of the heading no list names', `<h2>International students fees 2027</h2>${F}`, ['candidate', false, 'heading', 'line']],
+    ['a plain line above', `<p>International students</p>${F}`, ['candidate', false, 'label', 'line']], ['a mention between heading and value', `<h2>International students</h2><p>International students welcome</p>${F}`, ['candidate', false, 'label', 'line']],
+    ['the meaning only from a heading', '<h2>International students</h2><h3>Tuition fee</h3><p>A$42,000 per year</p>', ['candidate', false, 'heading', 'heading']],
+    ['a negated heading', `<h2>Not available to international students</h2>${F}`, ['candidate', false, 'heading', 'line']], ['a negated line', '<p>Tuition fee for non international students: A$42,000</p>', ['candidate', false, 'own', 'line']],
+    ['domestic', `<h2>Domestic students</h2>${F}`, ['hold', false, 'heading', 'line']],
+  ]) expect([name, run(html)]).toEqual([name, want])
+  expect(run(`<h2>International students</h2>${F}`, { mapping_digest: null }).slice(0, 2)).toEqual(['hold', false])
+})
+test('a page that names no audience is direct proof only through a view the mapping declares, never through a word such as a course title', () => {
+  const raw = '<html><body><h1>Master of International Business</h1><div id="fees"><p>Tuition fee 2027: A$42,000 per year</p></div></body></html>', full = { ...RULES, audience_patterns: ['international=international students', 'domestic=domestic students'], fee_role_patterns: ['tuition=tuition fee'], first_year_patterns: ['first_year=first[- ]year|1st[- ]year|year (?:1|one)'], period_patterns: ['annual=per year'], note_patterns: ['note=superseded|withdrawn|no longer (?:valid|current|apply)|correction|example only|not (?:yet )?(?:current|valid|final|confirmed)|(?:above|below|preceding|previous|following) (?:fees?|dates?|amounts?|values?|figures?|prices?|course)|(?:fees?|dates?|amounts?|values?|figures?|prices?) (?:above|below)'] }
+  const run = (page_view, url) => { const c = typed(raw, { page_view, fee: { period: 'annual' }, patterns: { fee: 'Tuition fee {year}: A[$]([0-9,]+)' } }, { rules: full, ctx: { url } })[0]; return [c.disposition, c.proof.direct, c.proof.audience] }
+  const data = { type: 'data_path', template: '/data/{year}/intl/{slug}' }
+  expect(run({ marker: 'International' }, 'https://u.invalid/c')).toEqual(['candidate', false, 'page'])
+  expect(run({ type: 'intl_url' }, 'https://u.invalid/c')).toEqual(['candidate', false, 'page'])
+  expect(run(data, 'https://u.invalid/data/2027/intl/mib')).toEqual(['candidate', true, 'view'])
+  for (const u of ['https://u.invalid/data/2027/dom/mib', 'https://u.invalid/c', null]) expect([u, run({ ...data, marker: 'International' }, u)[1]]).toEqual([u, false])
+})
+test('direct proof leaves no word over, names what is left, and never rests on a link or a button', () => {
+  const m = { ...view, fee: { period: 'annual' }, patterns: {} }, who = ['international=international students?', 'domestic=domestic students?|commonwealth supported']
+  const run = (html, fees = ['tuition=tuition fees?']) => { const raw = `<html><body><h1>Synthetic Course</h1>${html}</body></html>`, c = typed(raw, m, { reading: feeRead(42000, 'A$42,000', { year_basis: 'mapping_year_context' }), rules: { ...RULES, audience_patterns: who, fee_role_patterns: fees, first_year_patterns: ['first_year=first[- ]year|1st[- ]year|year (?:1|one)'], period_patterns: ['annual=per year', 'semester=per semester'], note_patterns: ['note=superseded|withdrawn|no longer (?:valid|current|apply)|correction|example only|not (?:yet )?(?:current|valid|final|confirmed)|(?:above|below|preceding|previous|following) (?:fees?|dates?|amounts?|values?|figures?|prices?|course)|(?:fees?|dates?|amounts?|values?|figures?|prices?) (?:above|below)'] } })[0]; return [c.proof.direct, c.proof.words] }
+  const H = '<h2>International students</h2>', F = '<p>Tuition fee per year: A$42,000</p>'
+  expect(run(H + F)).toEqual([true, []])
+  for (const [html, words] of [[`${H}<p>Tuition fee per unit, per year: A$42,000</p>`, ['per', 'unit']], [`${H}<p>Tuition fee scholarship per year: A$42,000</p>`, ['scholarship']], [`<h2>International students fees 2027</h2>${F}`, ['fees']], [`<h2>Are you an international student?</h2>${F}`, ['Are', 'you', 'an', '?']],
+    [`${H}<h3>Humanitarian visa holders</h3>${F}`, ['Humanitarian', 'visa', 'holders']], [`${H}<p>Humanitarian visa holders</p>${F}`, ['Humanitarian', 'visa', 'holders']], [`<h2>International studentship</h2>${F}`, ['~hip']]]) expect([html, ...run(html)]).toEqual([html, false, words])
+  // S3-Release-QA D2 to D7 and D13 (Admin #3036), and close variants: a heading that turns, a sentence under it, a note after the value or on the next line
+  for (const h of ['Unavailable to international students', 'International students are ineligible', 'International students are excluded', 'International students*', 'International students?']) expect([h, run(`<h2>${h}</h2>${F}`)[0]]).toEqual([h, false])
+  for (const x of ['These figures apply to local residents only', 'These figures apply to local residents only.', 'Humanitarian visa holders are assessed separately.']) expect([x, run(`${H}<p>${x}</p>${F}`)[0]]).toEqual([x, false])
+  for (const x of [' (example only)', ' (superseded)', '*', '<br>(example only)', '<br>* example only', '<br>for local residents only']) expect([x, run(`${H}<p>Tuition fee per year: A$42,000${x}</p>`)[0]]).toEqual([x, false])
+  // S3-Release-QA V4-1 to V4-11 (Admin #3079): any line of the value's block, before or after it, and labels the page hides
+  for (const x of ['The following figures apply only to local residents.', 'Example figures are not applicable to this course.', 'Not available in 2027', 'Only students taking a different course qualify.']) expect([x, run(`${H}<p>${x}</p>${F}`)[0]]).toEqual([x, false])
+  for (const x of ['These values were superseded.', 'For the preceding course only.']) { expect([x, run(`${H}${F}<p>${x}</p>`)[0]]).toEqual([x, false]); expect([x, run(`${H}${F}<h2>About</h2><p>${x}</p>`)]).toEqual([x, [false, ['(note)']]]); expect([x, run(`<section>${H}${F}</section><p>${x}</p>`)[0]]).toEqual([x, false]); expect([x, run(`<main>${H}${F}</main><p>${x}</p>`)[0]]).toEqual([x, false]) }
+  for (const a of ['hidden', 'aria-hidden="true"', 'style="display: none"', "style='color:red;visibility:hidden'"]) for (const h of [`<h2 ${a}>International students</h2>${F}`, `<div ${a}><div>x</div>${H}${F}</div>`]) expect([h, run(h)[1].includes('(hidden)')]).toEqual([h, true])
+  expect(run(`<!-- ${H} -->${F}`)[0]).toBe(false)
+  expect(run(`<div class="hidden-xs" data-hidden="no">${H}${F}</div>`)).toEqual([true, []])
+  // the fee's basis is proved where the amount stands
+  for (const [x, w] of [['Tuition fee: A$42,000', ['(basis)']], ['Tuition fee per semester: A$42,000', ['(basis)']], ['Tuition fee per year, per semester: A$42,000', ['(basis)']]]) expect([x, ...run(`${H}<p>${x}</p>`)]).toEqual([x, false, w])
+  expect(run(`<h2>International students fees 2027</h2>${F}`, ['tuition=tuition fees?', 'neutral=fees?'])).toEqual([true, []])
+  for (const x of ['<h3><button>International students</button></h3>', '<h3><a href="?i=1">International students</a></h3>', '<h3><span role="switch">International students</span></h3>', '<a href="?i=1">International students</a>']) expect([x, ...run(x + F)]).toEqual([x, false, ['(control)']])
+  expect(run(`<details open><summary>International students</summary>${F}</details>`)).toEqual([true, []]); expect(run(`<details><summary>International students</summary>${F}</details>`)).toEqual([false, ['(hidden)']])
+})
+test('a campus the mapping both keeps and skips is unproved; a campus the record names needs no list entry', () => {
+  const run = (keep, skip) => { const c = intake(typed(page('<p>Classes start 1 March 2027 North</p>'), { ...DATED, intake_locations: { keep, skip } }), '2027-03-01'); return [c.value.campus_scope, c.holds.includes('campus_unproved'), c.proof.words.includes('North')] }
+  expect(run(['North'], ['North'])).toEqual(['unproved', true, true])
+  expect(run(['North'], ['South'])).toEqual(['in_scope', false, false])
+})
+test('a currency sign that begins inside a word is another currency, also when the quote begins there', () => {
+  const run = (printed, quote, sign = 'AUD=AUD|A[$]') => { const c = typed(page(`<p>Tuition fee ${printed}</p>`), { ...view, fee: { period: 'annual' }, patterns: {} }, { reading: feeRead(29000, quote, { year_basis: 'mapping_year_context' }), rules: { ...RULES, currency_patterns: [sign] } })[0]; return [c.value.currency, c.holds.filter((h) => h.startsWith('currency'))] }
+  for (const [p, q] of [['A$29,000', 'A$29,000'], ['AUD$29,000', 'AUD$29,000'], ['AUD 29,000', 'AUD 29,000'], ['29,000AUD', '29,000AUD'], ['A$29,000', 'Tuition fee A$29,000']]) expect([p, ...run(p, q)]).toEqual([p, 'AUD', []])
+  for (const [p, q] of [['CA$29,000', 'CA$29,000'], ['USA$29,000', 'Tuition fee USA$29,000'], ['CA$29,000', 'A$29,000'], ['CAD$29,000', 'CAD$29,000']]) expect([p, ...run(p, q)]).toEqual([p, null, ['currency_unproved']])
+  expect(run('US$29,000', '$29,000', 'AUD=[$]')).toEqual([null, ['currency_unproved']])
+  // the code printed against the amount decides, not one mentioned elsewhere in the quote
+  for (const p of ['USD $29,000 (AUD equivalent shown separately)', 'CAD $29,000 (AUD)', '$29,000 USD, not AUD']) expect([p, ...run(p, p)]).toEqual([p, null, ['currency_conflict']])
+  for (const p of ['AUD $29,000', '$29,000 AUD', 'FEE AUD $29,000']) expect([p, ...run(p, p)]).toEqual([p, 'AUD', []])
+})
 test('several dates on one line: the end of a range is never a start, and a plain list shares its label', () => {
   const holds = (html, rules = RULES) => Object.fromEntries(typed(page(html), DATED, { rules }).map((x) => [x.value.date, x.holds]))
   for (const join of ['to', '-', '–', 'until', 'to Friday']) expect([join, holds(`<p>Classes start 1 March 2027 ${join} 5 June 2027</p>`)]).toEqual([join, { '2027-03-01': [], '2027-06-05': ['date_role_ambiguous'] }])
