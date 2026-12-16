@@ -1,16 +1,16 @@
-// CF-247 s1966: what each field of a job must come to, from what was asked for (S3-Build-DataOps #3078, Programme Control #3045, S3-Release-QA #3036 and #3079, S3-Build-DataOps #3106 and #3141). Real reader output of SYNTHETIC
+// CF-247 s1966: what each field of a job must come to, from what was asked for (S3-Build-DataOps #3078, Programme Control #3045, S3-Release-QA #3036 and #3079, S3-Build-DataOps #3106, #3141 and #3215). Real reader output of SYNTHETIC
 // pages. buildSql() writes typed-outcomes-test.sql, which runs against the platform's own functions inside one rolled-back transaction; the spec fails when the two differ.
 import { createHash } from 'node:crypto'
 import * as od from '../../../supabase/functions/coverage-sweep/ondemand.ts'
 import * as tc from '../../../supabase/functions/coverage-sweep/typed-candidates.ts'
 const M = { page_view: { marker: 'International' }, fee: { period: 'annual' }, patterns: { fee: '(?:Tuition|Total) fee {year}: A[$]([0-9,]+)', intakes: [{ kind: 'dated', re: '(?<day>\\d{1,2})\\s+(?<month>[A-Z][a-z]+)\\s+(?<year>{year})' }] } }
-const R = { audience_patterns: ['international=international students', 'domestic=domestic students'], fee_role_patterns: ['tuition=tuition fee', 'total=total fee'], date_role_patterns: ['commencement=classes start', 'event=open day'], currency_patterns: ['AUD=A[$]'], first_year_patterns: ['first_year=first[- ]year|1st[- ]year|year (?:1|one)'], period_patterns: ['annual=per year'], note_patterns: ['note=superseded|withdrawn|no longer (?:valid|current|apply)|correction|(?:above|preceding|previous) (?:fees?|dates?|values?|figures?|course)'] }
+const R = { audience_patterns: ['international=international students', 'domestic=domestic students'], fee_role_patterns: ['tuition=tuition fee', 'total=total fee'], date_role_patterns: ['commencement=classes start', 'event=open day'], currency_patterns: ['AUD=A[$]'], first_year_patterns: ['first_year=first[- ]year|1st[- ]year|year (?:1|one)'], period_patterns: ['annual=per year'], note_patterns: ['note=superseded|withdrawn|no longer (?:valid|current|apply)|correction|example only|not (?:yet )?(?:current|valid|final|confirmed)|(?:above|below|preceding|previous|following) (?:fees?|dates?|amounts?|values?|figures?|prices?|course)|(?:fees?|dates?|amounts?|values?|figures?|prices?) (?:above|below)'] }
 const url = 'https://uni.invalid/courses/x', sha = (h) => createHash('sha256').update(h).digest('hex'), pg = (b) => `<html><body><h1>Synthetic Course</h1><h2>International students</h2>${b}</body></html>`
 const read = (h) => { const t = od.prepareText(h), f = od.readFields(t, M, 2027, url, h); return { ok: true, fee: f.fee ?? null, fee_status: f.fee_status, fee_period: f.fee_period ?? null, intakes: f.intakes, intake_status: f.intake_status, typed_candidates: tc.typedCandidates(f, M, { provider_id: 'p1', evidence_id: 'e1', source_sha256: sha(h), url, evidence_role: 'course_page', mapping_id: 'm1', mapping_version: 1, mapping_digest: 'd1', reader_build: 'b1', target_year: 2027 }, R, { text: t, raw: h }) } }
 const live = (h, o = {}) => ({ provider_id: 'p1', course_id: 'c1', bound_course_id: 'c1', evidence_id: 'e1', evidence_role: 'course_page', sha256: sha(h), url, variant: null, mapping_id: 'm1', mapping_version: 1, mapping_digest: 'd1', reader_build: 'b1', target_year: 2027, audience: 'international', currency: 'AUD', fee_basis: 'annual', evidence_roles: ['course_page', 'fee_schedule'], fee_bases: ['annual', 'year'], campuses: ['North'], unstated_campus: 'allow', stops: [], ...o })
 const FEE = '<p>Tuition fee 2027: A$42,000 per year</p>', START = '<p>Classes start 1 March 2027</p>', EVENT = '<p>Open day 21 January 2027</p>', TOTAL = '<p>Total fee 2027: A$126,000</p>'
 const ok = (b, o = {}, l = {}) => ({ results: [{ job_id: 'j1', evidence_id: 'e1', status: 'ok', output: { ...read(pg(b)), ...o } }], live: [live(pg(b), l)] }), both = ok(FEE + START)
-const campus = (raw, names) => { const o = read(pg(FEE + START)); return ok(FEE + START, { intakes: o.intakes.map((x) => ({ ...x, campus: raw })), typed_candidates: o.typed_candidates.map((x) => x.field === 'intakes' ? { ...x, value: { ...x.value, campus_scope: 'printed', campuses: names } } : x) }) }
+const campus = (raw, names, l = {}) => { const o = read(pg(FEE + START)); return ok(FEE + START, { intakes: o.intakes.map((x) => ({ ...x, campus: raw })), typed_candidates: o.typed_candidates.map((x) => x.field === 'intakes' ? { ...x, value: { ...x.value, campus_scope: 'printed', campuses: names } } : x) }, l) }
 // [name, {results, live}, fees outcome, intakes outcome, a reason that must be among them]
 export const CASES = [
   ['both proved', both, 'admit', 'admit', null],
@@ -26,7 +26,10 @@ export const CASES = [
   ...[null, 1, 'x', {}, { field: 'english', ordinal: 1 }, { field: 'fees' }].map((m) => [`no value and a list with a damaged member ${JSON.stringify(m)}`, ok('<p>Welcome</p>', { typed_candidates: [m] }), m?.field === 'fees' ? 'held' : 'not_read', 'not_read', 'typed_record_damaged']),
   ['a damaged member never stops a good value, and is said', ok(FEE + START, { typed_candidates: [...read(pg(FEE + START)).typed_candidates, null] }), 'admit', 'admit', 'typed_record_damaged'],
   ['the reading names another campus than the record', campus('South', ['North']), 'admit', 'held', 'campus_not_proved'],
-  ['the reading names the same campus in other words', campus('North Campus', ['North']), 'admit', 'admit', null],
+  ['the reading names the same campus', campus(' north ', ['North']), 'admit', 'admit', null],
+  ['the same campus in a spelling the live values name', campus('North Campus', ['North'], { campus_names: { 'north campus': 'North' } }), 'admit', 'admit', null],
+  ...['North Campus', 'Northwest', 'Northbridge', 'South (not North)'].map((w) => [`a campus whose words only contain the name: ${w}`, campus(w, ['North']), 'admit', 'held', 'campus_not_proved']),
+  ...[[], 'North', null].map((w) => [`a damaged list of campus spellings ${JSON.stringify(w)}`, campus('North Campus', ['North'], { campus_names: w }), 'admit', 'held', 'campus_not_proved']),
   ['an ok callback with no field status', ok(FEE + START, { fee_status: null, intake_status: null }), 'held', 'held', 'field_not_read'],
   ['an older container: no typed list', ok(FEE + START, { typed_candidates: undefined }), 'held', 'held', 'typed_result_absent'],
   ['a failed envelope with good values', ok(FEE + START, { ok: false }), 'held', 'held', 'result_not_ok'],
@@ -70,6 +73,8 @@ select t.go as go, t.go->0->>'ordinal' = '1' and t.go->0->'write_only'->>'course
 select t.variant, t.field, t.outcome, t.reasons, t.outcome = 'not_read' and t.go = '[]'::jsonb as ok
   from security.typed_job_outcomes_v1(${q([undefined, null, {}, [], 'fees'].map((fields, n) => ({ ...INTENT[0], variant: `v${n}`, fields })).concat([null]))}::jsonb, ${q(both.results)}::jsonb, ${q(both.live)}::jsonb) t;
 select count(*) as rows, count(*) = 6 as ok from security.typed_job_outcomes_v1(${q([undefined, null, {}, [], 'fees'].map((fields, n) => ({ ...INTENT[0], variant: `v${n}`, fields })).concat([null]))}::jsonb, '[]', '[]') t;
+-- what was asked for is not a list: one recorded gap, never nothing
+${[{}, 'x', null].map((x) => `select count(*) as rows, count(*) = 1 and bool_and(t.outcome = 'not_read' and t.reasons = array['target_not_named']) as ok from security.typed_job_outcomes_v1(${x === null ? 'null' : q(x)}::jsonb, ${q(both.results)}::jsonb, ${q(both.live)}::jsonb) t;`).join('\n')}
 select t.variant, t.outcome, t.outcome = case when t.variant is null then 'admit' else 'held' end as ok
   from security.typed_job_outcomes_v1(${q([{ ...INTENT[0], fields: ['fees'] }, { ...INTENT[0], variant: 'tab:a', fields: ['fees'] }])}::jsonb, ${q(both.results)}::jsonb, ${q([both.live[0], { ...both.live[0], variant: 'tab:a' }])}::jsonb) t;
 rollback;
