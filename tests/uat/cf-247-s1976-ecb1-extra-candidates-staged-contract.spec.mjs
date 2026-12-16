@@ -22,3 +22,11 @@ test('the tick is unchanged and nothing is recorded complete by this change; the
   expect(MIG).toMatch(/security\.d74_build_declare_v1\('s1976 [^']+', false\)/)
   expect(MIG).not.toMatch(/cron\.(schedule|alter_job)\s*\(/)
 })
+
+test('the fixture compares the live search with the new one, with duration eligible, a completed job and a university without patterns (SS-Programme-Control #3340)', () => {
+  const FIX = fs.readFileSync('tests/fixtures/s1976/extra-candidates-equivalence-sql-test.sql', 'utf8')
+  expect(FIX).toContain('create function pg_temp.s1976_old_candidates(')
+  for (const s of ['as found: the same rows in the same order', 'with duration patterns: duration rows are eligible', 'with duration patterns: the same rows in the same order',
+                   'a completed job is no longer offered, alike', 'without its duration patterns a university has no duration row, alike']) expect(FIX).toContain(s)
+  expect(FIX).toContain('rollback;')
+})
