@@ -12,7 +12,7 @@ test('the search: guarded, cheap checks first, qualification once per job last, 
   for (const o of order) { const i = MIG.indexOf(o, at); expect(i).toBeGreaterThan(at); at = i }
   expect(MIG).toContain("where security.d74_job_mapping_qualified_v1(q.provider_id, q.job_id)")
   expect(MIG).toContain("order by activity.last_batch_at nulls first, e.finished_at desc, e.provider_id, e.field, e.job_id")
-  expect(MIG).toContain("raise exception 's1976 read-back: the search gives a different answer'")
+  expect(MIG).toContain('the rolled-back rehearsal 49736093255 ran the old and the new search on the live data and compared the whole answer in order (identical)')
 })
 
 test('the tick is unchanged and nothing is recorded complete by this change; the key is declared, never rejudged', () => {

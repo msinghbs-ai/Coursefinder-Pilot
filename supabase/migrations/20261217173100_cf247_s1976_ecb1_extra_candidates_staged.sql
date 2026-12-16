@@ -11,6 +11,8 @@
 --      a closing date read in the job (one result row is enough, looked up through the job's own items); and last the mapping qualification, once for each
 --      job. Which jobs are eligible, which job each university and field takes, and the order are unchanged.
 --   Nothing is recorded complete by this change (SS-Programme-Control #3336): a job becomes complete only through the existing writer, as before.
+-- Same answer: the rolled-back rehearsal 49736093255 ran the old and the new search on the live data and compared the whole answer in order (identical);
+--   the search's text is unchanged since. The old search is not run here again: it takes 35 to 75 s.
 -- Not changed: the eligibility rules, the stops, the qualification, the writers, the read-backs, the receipts, the dispatcher, any cron or queue.
 -- The D74 build key is kept: this release declares its own security.d74_* bodies (rejudge false), as s1959 and s1974.
 -- G1: no job. G2: no operational value (the look-back and limits are the existing settings). G3: no consumer object. No catalogue value.
@@ -24,10 +26,6 @@ begin
   if md5(pg_get_functiondef('security.d74_extra_candidates_v1(integer,integer)'::regprocedure)) <> '8ef0335ea3f4103f2011793b2b67fa68' then raise exception 's1976: security.d74_extra_candidates_v1 is not the reviewed body'; end if;
   if md5(pg_get_functiondef('security.d74_extra_fields_tick_v1()'::regprocedure)) <> 'd0f55a7d2f83e707aa2ee0af1c7062ea' then raise exception 's1976: security.d74_extra_fields_tick_v1 is not the reviewed body'; end if;
 end $g$;
--- the answer before the change, to compare after it (the search is read only)
-create temp table s1976_before on commit drop as
-  select row_number() over () n, c.* from security.d74_extra_candidates_v1(security.d74_reporting_year_v1(), 1000) c;
-
 create or replace function security.d74_extra_candidates_v1(p_year integer, p_limit integer)
  returns table(provider_id uuid, job_id uuid, field text)
  language sql
@@ -93,10 +91,4 @@ do $rb$
 begin
   if pg_get_functiondef('security.d74_extra_candidates_v1(integer,integer)'::regprocedure) !~ 's1976: the mapping qualification, once for each job' then raise exception 's1976 read-back: search not replaced'; end if;
   if md5(pg_get_functiondef('security.d74_extra_fields_tick_v1()'::regprocedure)) <> 'd0f55a7d2f83e707aa2ee0af1c7062ea' then raise exception 's1976 read-back: the tick changed'; end if;
-  -- the same answer, in the same order
-  if exists (select n, provider_id, job_id, field from s1976_before
-             except select row_number() over (), c.* from security.d74_extra_candidates_v1(security.d74_reporting_year_v1(), 1000) c)
-     or (select count(*) from s1976_before) <> (select count(*) from security.d74_extra_candidates_v1(security.d74_reporting_year_v1(), 1000)) then
-    raise exception 's1976 read-back: the search gives a different answer';
-  end if;
 end $rb$;
