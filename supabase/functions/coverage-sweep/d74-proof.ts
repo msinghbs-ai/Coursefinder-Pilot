@@ -19,7 +19,7 @@ export type ProofSnapshot = {
   english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
   ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null
-                  lead?: string | null; owner_rx?: string | null }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
+                  lead?: string | null; owner_rx?: string | null; every?: string[] }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
   duration?: { patterns?: string[]; unit_words?: string[] }
@@ -228,7 +228,42 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
 // ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
 // D74 fixes (11 Dec 2026, approved by name 07:10): a band score may end a sentence ("no band less than 6.0."), as security.ielts_named_block_v2
 const B = "([4-9](?:[.][05])?)(?!\\.?[0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+// Engine-EnglishBandPhrases: a value followed by "in <band>" belongs to the bands named there, never to every band
+const NOT_SUBSET = "(?!\\s+(?:in|for)\\s+(?:the\\s+)?" + CNC + ")"
 const num = (x: string) => Number(x)
+// Engine-EnglishBandPhrases, window fence (S3-Release-QA 10:19 B2 to B5; COORD-S1 10:41): after the block's own minimum, the rest of its window is read
+// up to the first clean boundary of another test: a test name that is not inside an open bracket on its line and that prints a score in the same
+// sentence. A test only mentioned ("rather than PTE", "PTE is not accepted") is no boundary. A band named before that boundary holds an every-band
+// value; so does the block's own test named again after it with a band (re-entry). Structure only: no word list.
+export function laterBandHolds(after: string, endRx: string | null, self: string): boolean {
+  const band = "\\m" + COMP + "\\M"
+  let boundary = after.length
+  if (endRx != null) {
+    const r = pgRegex(endRx, false, true); if (!r) throw new NotPortable(endRx)
+    r.lastIndex = 0
+    for (let m = r.exec(after); m; m = r.exec(after)) {
+      const name = m[1] ?? m[0], idx = m.index + m[0].indexOf(name)
+      // digit fence (S3-Release-QA 11:19 D1 to D10): inside a round or square bracket opened anywhere earlier in the window, a test name is only mentioned
+      const pre = after.slice(0, idx), cnt = (c: string) => pre.split(c).length - 1
+      const open = cnt("(") > cnt(")") || cnt("[") > cnt("]")
+      // the test's own score straight after its name, in the same sentence: capitalised qualifiers ("Academic", "iBT"), an optional "overall ... score",
+      // then a two- or three-digit score or a band; a year, a footnote, a count or a bracket after the name is not a score
+      let sent = after.slice(idx + name.length); const e = sent.search(/\n|[.](?:\s|$)/); if (e >= 0) sent = sent.slice(0, e)
+      if (!open && SCORE_AFTER_NAME.test(sent)) { boundary = idx; break }
+      if (m[0] === "") r.lastIndex++
+    }
+  }
+  if (test(band, after.slice(0, boundary), true)) return true
+  if (boundary >= after.length) return false
+  const post = after.slice(boundary), re = pgRegex("\\m" + self + "\\M", false); if (!re) throw new NotPortable(self)
+  const k = post.search(re)
+  return k >= 0 && test(band, post.slice(k), true) === true
+}
+// score shape (S3-Release-QA 13:19 S1 to S4, S10; 14:19 H1 to H6): the score ends its sentence or clause, or leads straight into the test's own terms
+// ("with", "overall", "minimum", a band name, optionally after a comma or an opening bracket); anything else after the number ("12 months", "58 applicants",
+// "10–90", "58 is not", "58 per cent", "58 and 59", "58 in 2027", "58/90", "58 (applicants", "58, not") is no score: no inference
+export const SCORE_AFTER_NAME = /^(?:\s+(?:[A-Z][A-Za-z]*|i[A-Z]+))*(?:\s+overall(?:\s+band)?(?:\s+(?:minimum|min[.]?))?(?:\s+(?:band\s+)?score)?(?:\s+(?:of|is))?)?\s*:?\s*(?:[0-9]{2,3}|[0-9][.][05])(?![0-9.])(?=\s*(?:$|[.;]|(?:[,(]\s*)?(?:with|overall|minimum|min|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)(?![A-Za-z])))/
+
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
   const lead = g.lead ?? null, owner = g.owner_rx ?? null  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
@@ -238,19 +273,36 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (j < 0) break
     at = j + 1
     let win = rest.substr(j, 400)
+    const full = win
     if (skip != null && test("^IELTS[- ]?" + skip, win, true)) continue
     const lines = win.split("\n"); win = lines[0]
+    let nextLine = 1  // Engine-EnglishBandPhrases (QA3/QA12): the first line the block did not take
     if (test("^IELTS\\s+(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[0], true)) {
       let i = 1
       while (i <= lines.length - 2 && test("^\\s*(?:IELTS\\s+)?(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[i], true)) {
         win += "\n" + lines[i]; i++
       }
+      nextLine = i
     }
     let m = endRx == null ? null : match(win.slice(5), endRx, false)
     if (m) { const k = win.slice(5).indexOf(m[1]); win = win.slice(0, 5 + k) }
     if (win.includes(";")) win = win.slice(0, win.indexOf(";"))
     m = match(win, "^(.*?[.])\\s+[A-Z]", false)
     if (m) win = m[1]
+    // the same line after the cut, up to the next test: a band given its own score there is not covered by this block's every-band value
+    // window fence: everything after the block's own minimum, to the end of the text (B7, S3-Release-QA 11:19; COORD-S1 11:41): a band named past the
+    // 400-character window, before the next clean boundary of another test, holds the every-band value too (fail closed)
+    const windowRest = rest.slice(j + win.length)
+    let tail = full.split("\n")[0].slice(win.length), tailEnded = false
+    if (endRx != null) { const tm = match(tail, endRx, false); if (tm) { tail = tail.slice(0, tail.indexOf(tm[1])); tailEnded = true } }
+    // Engine-EnglishBandPhrases (QA3/QA12): the one line straight after the block, up to the next test, continues it; a band scored there holds an
+    // every-band value (fail closed). Only that line: no wider search. Not when the block's own line already reached another test.
+    while (nextLine < lines.length && !/\S/.test(lines[nextLine])) nextLine++  // a line with no words is not a line of the page
+    let cont = !tailEnded && nextLine < lines.length ? lines[nextLine] : "", contEnded = false
+    if (endRx != null) { const cm = match(cont, endRx, false); if (cm) { cont = cont.slice(0, cont.indexOf(cm[1])); contEnded = true } }
+    // QA 07:19 (E1 to E10, N10): the rest of this window after that line, up to the next test, is a fence: a band scored there holds too
+    let after = !tailEnded && !contEnded && nextLine < lines.length ? lines.slice(nextLine + 1).join("\n") : ""
+    if (endRx != null) { const rm = match(after, endRx, false); if (rm) after = after.slice(0, after.indexOf(rm[1])) }
     win = win.replace(/^[ ]+|[ ]+$/g, "")
     let uniform: number | null = null
     const vals: Record<string, number> = {}
@@ -272,8 +324,10 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     }
     if (!m) continue
     const overall = num(m[1])
-    m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|\\m(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B, true)
+    m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|\\m(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B + NOT_SUBSET, true)
     if (!m) m = match(win, B + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?!\\s+of)", true)
+    // the forms named by the reader rule english.every_band_patterns ({n} is the score); no row: the forms above only
+    if (!m) for (const p of g.every || []) { m = match(win, p.split("{n}").join(B + NOT_SUBSET), true); if (m) break }
     if (m) uniform = num(m[1])
     if (conn != null) for (const gp of groups) {
       for (const mm of matchAll(win, gp.split("{n}").join(B) + "(" + CNC + "(?:" + conn + CNC + ")+)", true)) {
@@ -281,9 +335,26 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
       }
     }
     for (const mm of matchAll(win, B + "\\s+in\\s+the\\s+" + COMP + "\\s+(?:component|band|section|sub-?test|skill)", true)) vals[mm[2].toLowerCase()] = num(mm[1])
-    for (const mm of matchAll(win, "\\m" + COMP + "\\s*(?:band|score|section)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B, true)) {
+    for (const mm of matchAll(win, B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP, true)) if (!(mm[2].toLowerCase() in vals)) vals[mm[2].toLowerCase()] = num(mm[1])
+    if (conn != null) for (const mm of matchAll(win, "(?<![0-9]\\s)\\m(" + CNC + "(?:" + conn + CNC + ")+)\\s*(?:bands?|scores?|sections?)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B + NOT_SUBSET, true)) {
+      const last = mm.length - 1
+      for (const c of matchAll(mm[1], COMP, true)) if (!(c[1].toLowerCase() in vals)) vals[c[1].toLowerCase()] = num(mm[last])
+    }
+    for (const mm of matchAll(win, "\\m" + COMP + "\\s*(?:band|score|section)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B + NOT_SUBSET, true)) {
       if (!(mm[1].toLowerCase() in vals)) vals[mm[1].toLowerCase()] = num(mm[2])
     }
+    // an every-band value fills a band only when the block gives no other band its own words: a band named with no score read for it holds the block
+    // (all four named with one value is the every-band rule spelt out); a band scored on the same line after the block holds it too
+    const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
+    if (unread.length && !(named.size === 4 && Object.keys(vals).length === 0)) uniform = null
+    const laterBand = "\\m" + COMP + "[^0-9]{0,30}" + B + "|" + B + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP
+    // fail closed (COORD 08:21): the line straight after the block naming any band holds the every-band value, whatever the wording of its score
+    const bandOnLine = "\\m" + COMP + "\\M[^\\n]*" + B + "|" + B + "[^\\n]*\\m" + COMP + "\\M"  // a band and a band score on one line, in any wording
+    // SR-7 (S2-Reader #3094, S3-Release-QA 09:19): a band named anywhere later in the same test, on the block's own line or below, before the next
+    // test, holds it too, with or without a score ("Additional requirements apply for Writing.")
+    const bandWord = "\\m" + COMP + "\\M"
+    if (test(laterBand, tail, true) || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandOnLine, after, true) || test(bandWord, after, true)) uniform = null
+    if (laterBandHolds(windowRest, endRx, "IELTS")) uniform = null  // window fence (QA 10:19 B2 to B5)
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))
@@ -308,6 +379,7 @@ export function englishChecks(fields: any, printed: string | null, url: string |
     const block = ieltsNamedBlock(printed, s) as any
     const ie = fields?.ielts
     const readerOk = ie && typeof ie === "object" && !Array.isArray(ie) && /^[0-9]([.][05])?$/.test(String(ie.overall ?? "")) && /^[0-9]([.][05])?$/.test(String(ie.lowest_band ?? ""))
+      && !Object.values(ie.bands || {}).some((x) => Number(x) !== Number(ie.lowest_band))  // mixed bands are never written as the lowest one
     const source = block?.complete === true ? "block" : readerOk ? "reader" : (block != null || (ie && typeof ie === "object" && !Array.isArray(ie))) ? "incomplete" : null
     if (source === null) return null
     const quote: string | null = source === "block" ? String(block.quote) : source === "reader" ? (ie.quote == null ? null : String(ie.quote)) : (block?.quote ?? ie?.quote ?? null)
