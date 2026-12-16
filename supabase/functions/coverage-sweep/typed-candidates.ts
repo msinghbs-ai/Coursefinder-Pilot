@@ -14,7 +14,7 @@ export type TypedContext = { provider_id?: string; course_id?: string; evidence_
 // "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake,
 // and role "tuition" the only one whose amount may be a course fee: any other name (a deposit, another audience's price) is a hold that says which.
 // audience_patterns: role "international" is the only audience whose value may be offered.
-export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[]; period_patterns?: string[] }
+export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[]; period_patterns?: string[]; note_patterns?: string[] }
 export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: number; disposition: "candidate" | "hold"; holds: string[]; missing: string[]
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
@@ -222,9 +222,18 @@ function placeAt(text: string, at: number, length: number, rows: ReturnType<type
 const HEADING = /(<(h[1-6]|dt|legend|summary|caption)\b[^>]*>)([\s\S]*?)(<\/\2>)/gi
 // The page's <section> and <article> elements are found the same way.
 // Links, buttons, tabs and choices are marked too: "International students" on one invites the reader elsewhere, and says nothing about the value beside it.
-// So is what the page's own markup hides (a hidden attribute, aria-hidden, an inline style, a comment): nobody is shown it. Hiding done in a stylesheet cannot be seen here.
+// So is what the page's own markup hides (a hidden attribute, aria-hidden, an inline style, a closed details or dialog, a comment): nobody is shown it. Hiding done in a stylesheet cannot be seen here.
 const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" ")), ASKS = new Set("a button label option select".split(" ")), EDGE = new Set("main aside nav header footer".split(" "))  // EDGE: page furniture. A section or article is no limit: a note right after it can still turn its values round
-const ASK_ROLE = /\brole\s*=\s*["']?(?:tab|button|switch|radio|link|option|menuitem)\b/i, HIDDEN = /(?:^|\s)hidden(?=[\s=/]|$)|\baria-hidden\s*=\s*["']?true\b|\bstyle\s*=\s*(?:"[^"]*|'[^']*|[^\s"'>]*)(?:display\s*:\s*none|visibility\s*:\s*hidden)/i
+const ASK_ROLE = /\brole\s*=\s*["']?(?:tab|button|switch|radio|link|option|menuitem)\b/i
+// An attribute is read as a browser reads it: character references decoded, CSS comments gone. One that still holds a reference or a CSS escape is not understood, so it hides.
+const UNSHOWN = /display:none|(?:^|[;"'=\s])visibility:(?:hidden|collapse)|content-visibility:hidden|opacity:0(?![.]?0*[1-9])|font-size:0(?![.]?0*[1-9])/i
+const decoded = (t: string) => t.replace(/&#x([0-9a-f]+);?/gi, (_m, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0xffff))).replace(/&#([0-9]+);?/g, (_m, n) => String.fromCodePoint(Math.min(Number(n), 0xffff)))
+function hides(tag: string, attrs: string): boolean {
+  const t = decoded(attrs), style = /(?:^|\s)style\s*=\s*("[^"]*"?|'[^']*'?|[^\s>]+)/i.exec(attrs), css = style ? decoded(style[1]).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "").replace(/\s+/g, "") : ""
+  if (/(?:^|\s)(?:hidden|popover)(?=[\s=/]|$)/i.test(attrs) || /(?:^|\s)aria-hidden\s*=\s*["']?\s*true\b/i.test(t) || /(?:^|\s)aria-hidden\s*=\s*["']?[^"'\s]*&/i.test(t)) return true
+  if ((tag === "details" || tag === "dialog") && !/(?:^|\s)open(?=[\s=/]|$)/i.test(attrs)) return true  // closed: what it holds is not on show
+  return UNSHOWN.test(css) || /[&\\]/.test(css)
+}
 function marked(raw: string): string {
   const open: { tag: string; end: string }[] = []
   let out = "", at = 0
@@ -238,7 +247,7 @@ function marked(raw: string): string {
       out += (EDGE.has(tag) ? "\uE008" : "") + x[0]
       continue
     }
-    const asks = ASKS.has(tag) || ASK_ROLE.test(x[4]), hid = HIDDEN.test(x[4])
+    const asks = ASKS.has(tag) || ASK_ROLE.test(x[4]), hid = hides(tag, x[4])
     out += x[0] + (EDGE.has(tag) ? "\uE008" : "")
     if (VOID.has(tag) || /\/>$/.test(x[0])) continue
     out += (asks ? "\uE004" : "") + (hid ? "\uE006" : "")
@@ -317,7 +326,7 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   const route = plain(ask < 0 ? address : address.slice(0, ask)), query = ask < 0 ? "" : address.slice(ask + 1).split("&").map(plain).join("&"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
   // every word that would have to be explained before this value is direct proof
   const known = () => [rules.audience_patterns, rules.fee_role_patterns, rules.date_role_patterns, rules.period_patterns].flatMap((l) => named(l, true)).concat(named(rules.currency_patterns, false))
-  const unexplained = (k: RowContext | null, a: Proved): string[] => {
+  const unexplained = (k: RowContext | null, a: Proved, dated: boolean): string[] => {
     if (!k || !controls) return ["(layout)"]
     const list = known(), who = named(rules.audience_patterns, true), start = k.from - k.at, out = [...leftOver(list, k.line, k.campuses), ...(k.column != null ? leftOver(list, k.column) : [])]
     const end = start + k.line.length, inside = (l: Span[], from: number, to: number) => l.some((x) => x.from < to && x.to > from)
@@ -335,13 +344,20 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     out.push(...leftOver(list, page.text.slice(top, Math.max(top, start)), k.campuses), ...leftOver(list, page.text.slice(end, Math.max(end, foot)), k.campuses))
     if (inside(hidden, a.said ? a.said.from : top, Math.max(end, foot))) out.push("(hidden)")
     // a value whose own line and column do not print the year cannot stand beside another year: which of them it belongs to is not shown
+    // and a date cannot share its line or column with another year, unless that year belongs to another whole date ("Classes start 1 March 2027 / 2026"); a fee's year is proved by the reader
+    const bare = `${k.line}\n${k.column ?? ""}`.replace(new RegExp(`(?:${A_DATE.source})(?:,?\\s*20[0-9]{2})?`, "gi"), " ")
+    if (dated && printedYears(bare).some((y) => y !== target)) out.push("(year)")
+    // a note anywhere else on the page can turn values round ("Correction to the above fees and dates"): the words that do are configuration, and without the list nothing is direct
+    const notes = named(rules.note_patterns, true), from = a.said ? a.said.from : top
+    if (!notes.length) out.push("(note_rule)")
+    else if (hits(notes, page.text.slice(0, from)).length || hits(notes, page.text.slice(Math.max(end, foot))).length) out.push("(note)")
     if (!printedYears(`${k.line}\n${k.column ?? ""}`).includes(target) && printedYears(page.text.slice(a.said ? a.said.from : top, Math.max(end, foot))).some((y) => y !== target)) out.push("(year)")
     return out
   }
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
     const all = (at.length ? at : [null]).map((k) => audienceOf(lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"), (scoped && c.field === "fees") || served)), seen = [...new Set(all.map((k) => k.role))], role = seen.length === 1 ? seen[0] : "ambiguous"
     c.proof.audience = [...new Set(all.map((k) => String(k.basis)))].join("+")
-    c.proof.words = all.flatMap((k, i) => unexplained(at[i] ?? null, k)).filter((w, i, l) => l.indexOf(w) === i).slice(0, 12)  // fixed: a short list is enough to see what is missing
+    c.proof.words = all.flatMap((k, i) => unexplained(at[i] ?? null, k, c.field === "intakes")).filter((w, i, l) => l.indexOf(w) === i).slice(0, 12)  // fixed: a short list is enough to see what is missing
     if (c.audience !== "international" || role === "international" || (role === null && scoped && c.field === "fees")) return  // a page with no international view is held below, whatever its rows say
     c.audience = "unproved"
     if (role !== null) c.holds.push(`audience_${role}`)
@@ -403,6 +419,8 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     // annual are one family, as security.fee_basis_family_v1 has it). The words come from fees.basis_patterns (sent as annual=...) and fees.period_patterns
     const per = stands.map((k) => k ? [...new Set(hits(named(rules.period_patterns, true), `${k.line}\n${k.column ?? ""}`).map((h) => h.name))] : [])
     if (!per.every((x) => x.length === 1 && x[0] === String(basis ?? "").toLowerCase().replace(/^year$/, "annual"))) c.proof.words.push("(basis)")
+    // a first-year fee is never an annual one (Programme Control D-CQU-2), and some settings count its wording as annual: until a list names first_year, as a basis or as a fee meaning, no fee is direct
+    if (![...named(rules.period_patterns, true), ...named(rules.fee_role_patterns, true)].some((n) => n.name === "first_year")) c.proof.words.push("(first_year_rule)")
     if (role.basis === "rule_missing") c.holds.push("fee_role_rule_missing")
     else if (role.role !== "tuition") c.holds.push(`fee_role_${role.role ?? "unproved"}`)
     c.value = { amount, currency: cur?.length === 1 && !foreign ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }
