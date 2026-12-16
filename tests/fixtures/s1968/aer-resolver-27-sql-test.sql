@@ -32,13 +32,18 @@ insert into s1968_case values
  (24, 'Country-specific prerequisite', 'NP', '[{"q":"NEB 2.6 GPA4","cc":"NP"}]', '[{"kind":"subject_prerequisite","text":"Maths required","cc":"NP"}]', 'Maths required + NEB 2.6 GPA4'),
  (25, 'Country-specific isolation', 'IN', '[{"q":"CBSE 60 percent","cc":"IN"}]', '[{"kind":"subject_prerequisite","text":"Maths required","cc":"NP"}]', 'CBSE 60 percent'),
  (26, 'Course matrix plus prerequisite', 'IN', '[{"q":"CBSE 60 percent","cc":"IN","course":true}]', '[{"kind":"subject_prerequisite","text":"Maths required"}]', 'CBSE 60 percent + Maths required'),
- (27, 'Band plus prerequisite', 'NP', '[{"q":"NEB 2.6 GPA4","cc":"NP","band":"B1"}]', '[{"kind":"subject_prerequisite","text":"Maths required"},{"kind":"other","text":"Band carrier","band":"B1"}]', 'Maths required + NEB 2.6 GPA4');
-create temp table s1968_out(n int, label text, cc text, got text, want text, rule text, ok boolean) on commit drop;
+ (27, 'Band plus prerequisite', 'NP', '[{"q":"NEB 2.6 GPA4","cc":"NP","band":"B1"}]', '[{"kind":"subject_prerequisite","text":"Maths required"},{"kind":"other","text":"Band carrier","band":"B1"}]', 'Maths required + NEB 2.6 GPA4'),
+ -- QA #3262 (S3-Release-QA 13:19): a domestic course row never hides the international provider minimum below it
+ (28, 'Domestic course row, international minimum', 'IN', '[{"q":"CBSE 60 percent","cc":"IN","course":true,"audience":"domestic"},{"q":"CBSE 70 percent","cc":"IN"}]', '[{"kind":"subject_prerequisite","text":"Maths required"}]', 'CBSE 70 percent + Maths required'),
+ (29, 'Mixed audience course rows', 'IN', '[{"q":"CBSE 60 percent","cc":"IN","course":true,"audience":"domestic"},{"q":"CBSE 65 percent","cc":"IN","course":true}]', '[]', 'CBSE 65 percent');
+create temp table s1968_out(n int, label text, cc text, got text, want text, rule text, ok boolean, web text, web_ok boolean) on commit drop;
 do $t$
-declare c record; r record; x jsonb; res jsonb; got text; v_other uuid; v_ev uuid := gen_random_uuid();
+declare c record; r record; x jsonb; res jsonb; got text; v_other uuid; v_ev uuid := gen_random_uuid(); w jsonb; web text;
 begin
-  select co.id, co.provider_id, co.study_level_id into c from catalogue.courses co join ref.study_levels l on l.id = co.study_level_id
-   where security.entry_label_levels_v1('Bachelor') @> array[co.study_level_id] order by co.id limit 1;
+  -- a Bachelor course the Website serves (QA #3262: the Website v3 answer is checked on every case too)
+  select co.id, co.provider_id, co.study_level_id, d.course_stable_key into c from catalogue.courses co join ref.study_levels l on l.id = co.study_level_id
+    join search.course_documents d on d.course_id = co.id and d.course_stable_key is not null
+   where security.entry_label_levels_v1('Bachelor') @> array[co.study_level_id] and public.website_v2_course(d.course_stable_key, 'IN') ? 'item' order by co.id limit 1;
   select id into v_other from ref.study_levels where id <> c.study_level_id and not (security.entry_label_levels_v1('Bachelor') @> array[id]) order by id limit 1;
   for r in select * from s1968_case order by n loop
     delete from catalogue.provider_entry_matrix where provider_id = c.provider_id;
@@ -62,9 +67,12 @@ begin
     res := security.entry_resolve_v3(c.id, r.cc);
     select coalesce(string_agg(t, ' + ' order by t), 'No rows') into got
       from (select coalesce(z->>'qualification', z->>'text') t from jsonb_array_elements(coalesce(res->'rows', '[]'::jsonb)) z) s;
-    insert into s1968_out values (r.n, r.label, r.cc, got, r.want, res->>'rule', got = r.want);
+    w := public.website_v3_course(c.course_stable_key, r.cc) #> '{item,entry,resolution}';
+    select coalesce(string_agg(t, ' + ' order by t), 'No rows') into web
+      from (select coalesce(z->>'qualification', z->>'text') t from jsonb_array_elements(coalesce(w->'rows', '[]'::jsonb)) z) s;
+    insert into s1968_out values (r.n, r.label, r.cc, got, r.want, res->>'rule', got = r.want, web, web = r.want);
   end loop;
 end $t$;
-select n, label, cc, got, want, rule, ok from s1968_out order by n;
-select count(*) filter (where ok) passed, count(*) total from s1968_out;
+select n, label, cc, got, want, rule, ok, web, web_ok from s1968_out order by n;
+select count(*) filter (where ok) passed, count(*) filter (where web_ok) website_passed, count(*) total from s1968_out;
 rollback;

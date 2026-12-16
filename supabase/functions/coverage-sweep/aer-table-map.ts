@@ -34,7 +34,7 @@
 //                   header-less table of the document instead of holding the whole document. A printed header is matched to a mapped header with
 //                   its spacing ignored ("C ountry" is "Country"). The names are the university's mapping rows; this code holds none.
 import type { EntryCountryRef, EntryQualification } from "./entry.ts";
-import { entryQualificationCode } from "./entry.ts";
+import { entryIncludesWhole, entryQualificationCode } from "./entry.ts";
 import { htmlTableGrid } from "./entry-html-table.ts";
 import { entryCellCountryIndex, entryCellLabel, entryCellMinimum, entryCellQualification } from "./entry-cells.ts";
 
@@ -197,7 +197,7 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
   const idx = entryCellCountryIndex(refs, aliases), aud = m.audience || "international", L = String(text || "").split("\n");
   const proven = new Set([...L.map((l) => l.trim()), ...(forms || []).map((f) => String(f).trim())]), used: string[] = [];
   // PR-A A3: a printed header matches with its spacing set aside ("C ountry" is "Country"); the words compared are the mapping's
-  const has = (h: string, want: unknown) => { const w = low(want).replace(/\s+/g, ""); return low(h).replace(/\s+/g, "").includes(w) };
+  const has = (h: string, want: unknown) => { const w = low(want).replace(/\s+/g, ""); return entryIncludesWhole(low(h).replace(/\s+/g, ""), w) };  // s1968: "Group 1" is not "Group 10"
   let header: string[] = [], section = "", lines = 0;
   const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
   const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "", qcode: string | null = null) => {
@@ -351,7 +351,7 @@ function pickTables(html: string, m: AerTableMapping): { index: number; grid: st
 function headerRow(grid: string[][], need: string[]): number {
   for (let r = 0; r < Math.min(grid.length, 4); r++) {  // fixed: a header is in the first rows of a table
     const cells = grid[r].map(low);
-    if (need.every((n) => cells.some((c) => c.includes(low(n))))) return r;
+    if (need.every((n) => cells.some((c) => entryIncludesWhole(c, low(n))))) return r;  // s1968
   }
   return -1;
 }
@@ -395,8 +395,9 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
     const hr = headerRow(t.grid, m.levels!.map((l) => l.header_contains));
     if (hr < 0) { out.reason = "the header row does not name every mapped level"; continue }
     const head = t.grid[hr], lc = m.label_column ?? 0, labelHead = clean(head[lc]) || "Country";
-    const cols = m.levels!.map((l) => ({ ...l, col: head.findIndex((c, j) => j !== lc && low(c).includes(low(l.header_contains))) }));
+    const cols = m.levels!.map((l) => ({ ...l, col: head.findIndex((c, j) => j !== lc && entryIncludesWhole(low(c), low(l.header_contains))) }));  // s1968: whole numbers
     if (cols.some((c) => c.col < 0)) { out.reason = "a mapped level has no column"; continue }
+    if (cols.some((c) => c.band && !entryIncludesWhole(low(head[c.col]).replace(/\s+/g, ""), low(c.band).replace(/\s+/g, "")))) { out.reason = "a mapped band is not printed in its column header"; continue }  // s1968 (QA #3262)
     for (let r = hr + 1; r < t.grid.length; r++) {
       const row = t.grid[r], label = clean(row[lc]);
       if (!label || row.every((c, j) => j === lc || !clean(c))) continue;
@@ -435,7 +436,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
   } else {
     const hr = headerRow(t.grid, [m.band_header!, m.value_header!]);
     if (hr < 0) { out.reason = "the header row does not name the rank and score columns"; continue }
-    const head = t.grid[hr], bc = head.findIndex((c) => low(c).includes(low(m.band_header))), vc = head.findIndex((c, j) => j !== bc && low(c).includes(low(m.value_header)));
+    const head = t.grid[hr], bc = head.findIndex((c) => entryIncludesWhole(low(c), low(m.band_header))), vc = head.findIndex((c, j) => j !== bc && entryIncludesWhole(low(c), low(m.value_header)));
     if (bc < 0 || vc < 0) { out.reason = "the rank or score column is missing"; continue }
     const cc = m.country!.from === "fixed" ? String(m.country!.code) : aerCountryFromSlug(url, idx);
     if (!cc) { out.reason = "the page address names no country"; return out }

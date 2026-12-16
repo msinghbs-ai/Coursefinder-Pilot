@@ -25,7 +25,8 @@ test('A and B, the migration: guarded on the live bodies; v3 composes; Website v
   expect(MIG).toContain("z || jsonb_build_object('context', true)")
   expect(MIG).toContain("and coalesce(x.description, '') !~* v_empty")
   expect(MIG).toContain("coalesce(m.audience, 'international') in ('international', 'all')")
-  expect(MIG).toContain("elsif v #>> '{item,entry,resolution,step}' in ('2', '3', '4') and (v_res->>'composed')::boolean is true")
+  expect(MIG).toContain("if v_res is distinct from (v #> '{item,entry,resolution}') and not (v #>> '{item,entry,resolution,step}' = '5' and v_res->>'step' = '5') then")  // QA #3262: Website v3 serves v3
+  expect(MIG).toContain("and coalesce(m.audience, 'international') in ('international', 'all')  -- s1968: audience before precedence")  // QA #3262
   expect(MIG).not.toMatch(/create or replace function security\.entry_resolve_v1\b/)
   expect(MIG).not.toMatch(/create or replace function public\.(website|zoho)_v2_|website_edge_|zoho_edge_|\bapi\./)  // G3
   expect(MIG).toMatch(/^-- Replaces: .+/m)
@@ -38,7 +39,8 @@ test("A, Programme Control's 27 scenarios run against the real resolver in one r
   expect(SQL27).toMatch(/^begin;$/m)
   expect(SQL27).toMatch(/^rollback;$/m)
   expect(SQL27).toContain('set local session_replication_role = replica;')
-  expect((SQL27.match(/^ \(\s?\d{1,2}, '/gm) || []).length).toBe(27)
+  expect((SQL27.match(/^ \(\s?\d{1,2}, '/gm) || []).length).toBe(29)  // the 27 scenarios and QA #3262's two
+  expect(SQL27).toContain("w := public.website_v3_course(c.course_stable_key, r.cc) #> '{item,entry,resolution}';")
   expect(SQL27).toContain('res := security.entry_resolve_v3(c.id, r.cc);')
   for (const want of ["'CBSE 60 percent + Maths required'", "'Maths required + NEB 2.6 GPA4'", "'CBSE 60 percent + Degree required'", "'CBSE 60 percent + Course threshold'"]) expect(SQL27).toContain(want)
   expect(SQL27).toContain("(19, 'No prerequisite is not a requirement', 'IN', '[]', '[{\"kind\":\"subject_prerequisite\",\"text\":\"None\"}]', 'No rows')")
@@ -79,4 +81,19 @@ console.log(JSON.stringify({ rows: m.answer.rows.map((r: any) => [r.study_level,
   expect(got.rows).toEqual([['Bachelor', 3.4, 'gpa', 'column_header'], ['Master', null, 'none', null]])  // Master's header prints no "GPA": no unit
   expect(got.bad).toBe("a level's value_scale needs scale_words (2 to 40 characters printed in its header)")
   expect(MIG).toContain("raise exception 'INVALID_INPUT: a label_by_level level''s band is 1 to 40 characters; its value_scale needs scale_words (2 to 40 characters printed in its header)'")
+})
+
+test('N1 (QA #3262), a group column is matched whole: "Group 1" is never read from "Group 10", in either header order, and the gate refuses a band its quote or column does not print', () => {
+  const got = run('s1968n1', `const html = "<table><tr><th>Country</th><th>Group 10</th><th>Group 1</th></tr><tr><td>India</td><td>90%</td><td>60%</td></tr></table>";
+const mp = { shape: "label_by_level", label_column: 0, levels: [1, 10].map((g) => ({ header_contains: "Group " + g, study_level: "Bachelor", band: "Group " + g })) };
+const m = aerTableMapRead(html, "https://x.edu.au/entry", mp as any, refs as any, []);
+const wrong = { rows: [{ country_code: "IN", country_name: "India", study_level: "Bachelor", qualification_name: "", min_grade: "90%", min_value: 90, grade_scale: "percentage",
+  benchmark_band: "Group 1", course_name: null, confidence: 0.9, conditions: { column: "Group 10", discipline_group: "Group 1" }, quote: "Country: India | Group 10: 90%" }] };
+const g = entryMatrixParsed(wrong, "Country: India | Group 10: 90%", Object.assign([], { forms: [] }) as any, {});
+const g2 = entryMatrixParsed({ rows: [{ ...wrong.rows[0], quote: "Country: India | Group 10: 90% | Group 1: 60%" }] }, "Country: India | Group 10: 90% | Group 1: 60%", Object.assign([], { forms: [] }) as any, {});
+console.log(JSON.stringify({ rows: m.answer.rows.map((r: any) => [r.benchmark_band, r.min_value, r.conditions.column]),
+  gate: g.dropped.map((d: any) => d.reason), gate2: g2.dropped.map((d: any) => d.reason) }));`)
+  expect(got.rows).toEqual([['Group 1', 60, 'Group 1'], ['Group 10', 90, 'Group 10']])
+  expect(got.gate).toEqual(['band_not_in_quote'])
+  expect(got.gate2).toEqual(['band_not_in_column'])
 })
