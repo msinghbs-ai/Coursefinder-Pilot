@@ -1,4 +1,4 @@
-// Guards: CF-247 s1976 Engine-ContainerExecutionBoundary ECB-1 (Platform Admin approval by name, 16 Dec 2026 14:25 AEDT; 16:03 item 3; COORD-S1 #3319 ECB-1 remainder): the deadline and duration candidate search gives the same answer in a cheaper order, a done job with no closing date read is recorded complete for deadlines, and the D74 build key is kept
+// Guards: CF-247 s1976 Engine-ContainerExecutionBoundary ECB-1 (Platform Admin approval by name, 16 Dec 2026 14:25 AEDT; 16:03 item 3; COORD-S1 #3319 ECB-1 remainder): the deadline and duration candidate search gives the same answer in a cheaper order, the tick and completion are unchanged, and the D74 build key is kept
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
@@ -15,10 +15,10 @@ test('the search: guarded, cheap checks first, qualification once per job last, 
   expect(MIG).toContain("raise exception 's1976 read-back: the search gives a different answer'")
 })
 
-test('the tick: a done job with no closing date read is complete for deadlines; the key is declared, never rejudged', () => {
-  expect(MIG).toContain("insert into pipeline.d74_extra_job_completion(provider_id, job_id, field, reporting_year)")
-  expect(MIG).toContain("and not exists (select from (select 1 from pipeline.reader_job_item_results r where r.job_id = j.id and r.status = 'ok'")
-  expect(MIG).toContain("where fn not like 'd74_extra_candidates_v1(%' and fn not like 'd74_extra_fields_tick_v1(%';")
+test('the tick is unchanged and nothing is recorded complete by this change; the key is declared, never rejudged', () => {
+  expect(MIG).not.toMatch(/insert into pipeline\.d74_extra_job_completion/)
+  expect(MIG).toContain("raise exception 's1976 read-back: the tick changed'")
+  expect(MIG).toContain("where fn not like 'd74_extra_candidates_v1(%';")
   expect(MIG).toMatch(/security\.d74_build_declare_v1\('s1976 [^']+', false\)/)
   expect(MIG).not.toMatch(/cron\.(schedule|alter_job)\s*\(/)
 })

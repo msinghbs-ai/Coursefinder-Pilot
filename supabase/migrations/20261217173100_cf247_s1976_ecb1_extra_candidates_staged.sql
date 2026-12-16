@@ -10,13 +10,12 @@
 --   1. The candidate search checks, in order: the university-level stops once for each university and field; the jobs not yet completed for the field;
 --      a closing date read in the job (one result row is enough, looked up through the job's own items); and last the mapping qualification, once for each
 --      job. Which jobs are eligible, which job each university and field takes, and the order are unchanged.
---   2. A done job in which the reader read no closing date has nothing for the deadline writer: the tick records it complete for deadlines, as the deadline
---      writer itself does when it finds no structured rows (NO_STRUCTURED_DEADLINE_ROWS), so it is not checked again. The read of a done job does not change.
+--   Nothing is recorded complete by this change (SS-Programme-Control #3336): a job becomes complete only through the existing writer, as before.
 -- Not changed: the eligibility rules, the stops, the qualification, the writers, the read-backs, the receipts, the dispatcher, any cron or queue.
 -- The D74 build key is kept: this release declares its own security.d74_* bodies (rejudge false), as s1959 and s1974.
 -- G1: no job. G2: no operational value (the look-back and limits are the existing settings). G3: no consumer object. No catalogue value.
--- Replaces: security.d74_extra_candidates_v1(integer, integer) (live md5 8ef0335ea3f4103f2011793b2b67fa68) and one guarded text edit of
---   security.d74_extra_fields_tick_v1() (live md5 d0f55a7d2f83e707aa2ee0af1c7062ea)
+-- Replaces: security.d74_extra_candidates_v1(integer, integer) (live md5 8ef0335ea3f4103f2011793b2b67fa68); security.d74_extra_fields_tick_v1() is
+--   not changed (its live md5 d0f55a7d2f83e707aa2ee0af1c7062ea is checked so the measured tick is the reviewed one)
 -- Retires: nothing
 set local lock_timeout = '5s';  -- fixed: lock wait for the replaced functions
 
@@ -76,41 +75,15 @@ as $function$
 $function$;
 revoke all on function security.d74_extra_candidates_v1(integer, integer) from public, anon, authenticated;
 
--- 2. the tick records a done job with no closing date read as complete for deadlines, before the search
-do $e$
-declare d text := replace(pg_get_functiondef('security.d74_extra_fields_tick_v1()'::regprocedure), chr(13), '');
-        s_old constant text := $o$  for work in select * from security.d74_extra_candidates_v1(reporting_year,$o$;
-        s_new constant text := $n$  -- s1976 ECB-1: a done fields_v1 job of the look-back in which the reader read no closing date has nothing for the deadline writer; it is
-  -- recorded complete for deadlines, as the writer records NO_STRUCTURED_DEADLINE_ROWS, so the search does not read it again
-  declare s1976_year integer := reporting_year;
-  begin
-  insert into pipeline.d74_extra_job_completion(provider_id, job_id, field, reporting_year)
-  select distinct p.id, j.id, 'deadline', s1976_year
-    from pipeline.reader_job_manifests m join pipeline.reader_jobs j on j.id = m.job_id
-    cross join lateral jsonb_array_elements(m.mappings) map
-    join catalogue.providers p on p.id = case when pg_input_is_valid(map->>'provider_id', 'uuid') then (map->>'provider_id')::uuid end
-   where j.state = 'done' and j.route = 'fields_v1' and m.fee_year = s1976_year
-     and coalesce(j.finished_at, j.created_at) >= now() - make_interval(days => security.pipeline_num_v1('d74.intake_lookback_days', 7)::integer)
-     and not exists (select from pipeline.d74_extra_job_completion c where (c.provider_id, c.job_id, c.field, c.reporting_year) = (p.id, j.id, 'deadline', s1976_year))
-     and not exists (select from (select 1 from pipeline.reader_job_item_results r where r.job_id = j.id and r.status = 'ok'
-                                    and jsonb_typeof(r.output->'closing_date') = 'object' limit 1) hit)
-  on conflict do nothing;
-  end;
-  for work in select * from security.d74_extra_candidates_v1(reporting_year,$n$;
-begin
-  if (length(d) - length(replace(d, s_old, ''))) / length(s_old) <> 1 then raise exception 's1976: tick anchor not found once'; end if;
-  execute replace(d, s_old, s_new);
-end $e$;
-
 -- declare this release's own security.d74_* bodies (as s1959 and s1974): the build key is kept (rejudge false); refuses if the drift holds any other body
 do $declare$
 declare v_unexpected text;
 begin
   select string_agg(fn, ', ' order by fn) into v_unexpected from security.d74_build_drift_v1()
-   where fn not like 'd74_extra_candidates_v1(%' and fn not like 'd74_extra_fields_tick_v1(%';
+   where fn not like 'd74_extra_candidates_v1(%';
   if v_unexpected is not null then raise exception 's1976: build drift holds bodies this release did not change: %', v_unexpected; end if;
   if exists (select from security.d74_build_drift_v1()) then
-    perform security.d74_build_declare_v1('s1976 ECB-1 extra-field candidate search in a cheaper order; no-closing-date jobs recorded complete (same answer); key kept', false);
+    perform security.d74_build_declare_v1('s1976 ECB-1 extra-field candidate search in a cheaper order (same answer); key kept', false);
   end if;
   if exists (select from security.d74_build_drift_v1()) then raise exception 's1976 read-back: build drift is not empty after the declaration'; end if;
 end $declare$;
@@ -119,7 +92,7 @@ end $declare$;
 do $rb$
 begin
   if pg_get_functiondef('security.d74_extra_candidates_v1(integer,integer)'::regprocedure) !~ 's1976: the mapping qualification, once for each job' then raise exception 's1976 read-back: search not replaced'; end if;
-  if pg_get_functiondef('security.d74_extra_fields_tick_v1()'::regprocedure) !~ 's1976 ECB-1' then raise exception 's1976 read-back: tick not changed'; end if;
+  if md5(pg_get_functiondef('security.d74_extra_fields_tick_v1()'::regprocedure)) <> 'd0f55a7d2f83e707aa2ee0af1c7062ea' then raise exception 's1976 read-back: the tick changed'; end if;
   -- the same answer, in the same order
   if exists (select n, provider_id, job_id, field from s1976_before
              except select row_number() over (), c.* from security.d74_extra_candidates_v1(security.d74_reporting_year_v1(), 1000) c)
