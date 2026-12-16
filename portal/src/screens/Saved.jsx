@@ -4,7 +4,7 @@ import { basket } from '../lib/basket.js'
 import { durationText, durationInYears, money, dateText, initials, placeText, NOT_RECORDED } from '../lib/format.js'
 import { PageHead, StudyInBar, LoadState, Pill, ViewToggle, RegBadge, ProviderLine } from '../components/ui.jsx'
 import { usePortal } from '../lib/portal.jsx'
-import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, lowestAnnualFee, nextIntakeShown, FEE_YEAR_NOT_STATED } from '../lib/courseDetailFormat.js'
+import { lengthOrBlank, primaryFeeAmount, primaryFeeNote, lowestAnnualFee, nextIntakeShown, FEE_YEAR_NOT_STATED, feeAmountShown } from '../lib/courseDetailFormat.js'
 import { CourseRow, ListHead } from '../components/CourseRow.jsx'
 import { DetailDrawer } from '../components/DetailDrawer.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
@@ -19,11 +19,13 @@ import { useCourseNotes } from '../lib/courseNotes.js'
 const DELIVERY = { on_campus: 'On campus', online: 'Online', blended: 'Blended', on_campus_and_online: 'On campus and online' }
 
 // s1222: the one annual tuition fee (portal.primary_fee_v1) where the list returns it, otherwise the stored fee.
-const feeOf = c => (c.primary_fee && Number(c.primary_fee.per_year) ? c.primary_fee : c.fee)
+// s1967: a first-year fee (no per_year amount) is shown with its amount, labelled "first year", with no course total.
+const feeOf = c => (c.primary_fee && feeAmountShown(c.primary_fee) ? c.primary_fee : c.fee)
 
 function feeCells(c) {
-  const f = feeOf(c)
-  if (!f || !Number(f.per_year)) return { year: [NOT_RECORDED, 'Ask the provider'], total: [NOT_RECORDED, null] }
+  const f = feeOf(c), shown = feeAmountShown(f)
+  if (!shown) return { year: [NOT_RECORDED, 'Ask the provider'], total: [NOT_RECORDED, null] }
+  if (shown.firstYear) return { year: [money(shown.amount, f.currency), f.year ? `first year · ${f.year} fee` : `first year · ${FEE_YEAR_NOT_STATED}`], total: [NOT_RECORDED, 'First-year fee only'] }
   const per = money(f.per_year, f.currency)
   const years = durationInYears(c.duration_value, c.duration_unit)
   const total = years ? money(Math.round(Number(f.per_year) * years), f.currency) : null

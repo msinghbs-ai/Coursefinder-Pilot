@@ -104,7 +104,7 @@ export function CourseEntryRequirements({courseId,onError}){
       <p className="sd-desc"><strong>{OUTCOME[res.outcome]||res.outcome}</strong> <small>({RULE[res.rule]||res.rule}{res.band?` · band ${res.band}`:''})</small></p>
       {res.note&&<p className="sd-desc"><small>{res.note}</small></p>}
       {(res.rows||[]).length>0&&<div className="cf-table-wrap"><table className="cf-table"><thead><tr><th>Qualification</th><th>Level</th><th>Minimum</th><th>Scale</th><th>Quote</th><th>As at</th></tr></thead>
-        <tbody>{res.rows.map((r,i)=><tr key={i}><td>{r.qualification||r.text}</td><td>{r.study_level||'—'}</td><td>{r.min_grade||r.min_score||<em>case by case</em>}</td><td>{r.scale||r.min_score_basis||'—'}</td><td><small>“{r.quote}”</small></td><td>{fmtDate(r.as_at)}</td></tr>)}</tbody></table></div>}
+        <tbody>{res.rows.map((r,i)=><tr key={i} data-entry-row-context={r.context?'course':undefined}><td>{r.qualification||r.text}{r.context&&<small> · course rule</small>/* s1968: a course row carried beside the minimum */}</td><td>{r.study_level||'—'}</td><td>{r.min_grade||r.min_score||<em>case by case</em>}</td><td>{r.scale||r.min_score_basis||'—'}</td><td><small>“{r.quote}”</small></td><td>{fmtDate(r.as_at)}</td></tr>)}</tbody></table></div>}
     </div>}
     {d.can_read&&<details className="arn-advanced" data-course-entry-read-advanced><summary>Advanced: one direct read of this course’s stored page</summary>
       <div className="sd-actions" data-course-entry-read><ReasonAction label="Read from the stored page" confirm="Read once" testid="course-entry-read" disabled={busy} onDo={read}/></div></details>}

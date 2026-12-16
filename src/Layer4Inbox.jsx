@@ -419,7 +419,7 @@ export const outcomeText=r=>{const o=r?.outcome||{},rows=o.rows||{}
 export const isFeeCheck=it=>it?.kind==='course_link'&&it?.detail?.field_code==='provider_current_tuition_validation'
 const FEE_CHECK={use:{label:'Admit this fee',returns:'The proposed fee becomes the course\'s international tuition fee (a person\'s decision, recorded with the stored copy)'},
   keep:{label:'Do not admit this fee',returns:'Closed; the proposed fee is not admitted and the course keeps what it holds'}}
-const BASIS={annual:'a year',indicative_annual:'a year (indicative)',per_year_explicit:'a year'}
+const BASIS={annual:'a year',indicative_annual:'a year (indicative)',per_year_explicit:'a year',first_year:'first year'}  // s1967
 // the fee as the reader proposed it: amount, currency, basis, fee year and audience; a missing year is said, never guessed
 export const feeText=v=>{if(!v||typeof v!=='object'||v.amount==null||v.amount==='')return'—'
   const cur=v.currency_code||v.currency||'',amt=Number(v.amount)

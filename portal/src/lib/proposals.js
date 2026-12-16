@@ -2,7 +2,7 @@ import { displayZone, instantText, zoneDay } from './time.js'  // s1471 S6a
 // Student proposals: pure helpers (no browser, network or database code), so a spec can run them directly.
 // The contract these helpers expect is in the portal design document ("Release 2 contract: student proposals").
 import { money, durationText, durationInYears, dateText, NOT_RECORDED } from './format.js'
-import { nextIntakeShown } from './courseDetailFormat.js'  // s1802
+import { nextIntakeShown, feeAmountShown } from './courseDetailFormat.js'  // s1802; s1967
 
 // What the student sheet prints when the platform holds nothing (design: anything not recorded prints this).
 export const CONFIRM = 'Confirm with the provider'
@@ -183,7 +183,9 @@ const confirm = v => (v === null || v === undefined || v === '' || v === NOT_REC
 export function sheetCourse(c, n) {
   const s = c.snapshot || {}
   const f = s.fee
-  const per = f && Number(f.per_year) > 0 ? money(f.per_year, f.currency) : null
+  const shown = feeAmountShown(f)  // s1967: a first-year fee is shown for the first year, with no course total
+  const per = shown && !shown.firstYear ? money(shown.amount, f.currency) : null
+  const firstYear = shown && shown.firstYear ? money(shown.amount, f.currency) : null
   const years = durationInYears(s.duration_value, s.duration_unit)
   const total = per && years ? money(Math.round(Number(f.per_year) * years), f.currency) : null
   const place = [s.city, s.state_code ? String(s.state_code).replace(/^[A-Z]{2}-/, '') : ''].filter(Boolean).join(', ')
@@ -195,7 +197,7 @@ export function sheetCourse(c, n) {
     n: n + 1, courseId: c.course_id,
     title: s.title || CONFIRM, provider: confirm(s.provider_name), campus: confirm(place),
     length: length === NOT_RECORDED ? CONFIRM : [length, mode ? mode.toLowerCase() : ''].filter(Boolean).join(', '),
-    tuition: per ? `${per} a year${Number(f.year) > 0 ? `, ${f.year} fee` : ''}` : CONFIRM,  // s1845 (D-FB-1): the year printed with the amount
+    tuition: per ? `${per} a year${Number(f.year) > 0 ? `, ${f.year} fee` : ''}` : firstYear ? `${firstYear} for the first year${Number(f.year) > 0 ? `, ${f.year} fee` : ''}` : CONFIRM,  // s1845 (D-FB-1): the year printed with the amount
     tuitionTotal: per && total ? `about ${total} in total` : null,
     nextIntake: confirm(intake), startDate: i?.start_date || null,
     entry: confirm(s.entry?.text), english: confirm(s.english?.text), scholarship: confirm(s.scholarship?.text),
