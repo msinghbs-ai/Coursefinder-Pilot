@@ -97,3 +97,18 @@ console.log(JSON.stringify({ rows: m.answer.rows.map((r: any) => [r.benchmark_ba
   expect(got.gate).toEqual(['band_not_in_quote'])
   expect(got.gate2).toEqual(['band_not_in_column'])
 })
+
+test('N2 to N6 (QA 14:19): a level matching two columns, two levels on one column, a score above its "out of", a header that says more than its minimum, and scale words inside another word never give a value or a unit', () => {
+  const got = run('s1968n2', `const T = (h: string[], c: string[]) => "<table><tr>" + h.map((x) => "<th>" + x + "</th>").join("") + "</tr><tr>" + c.map((x) => "<td>" + x + "</td>").join("") + "</tr></table>";
+const rd = (html: string, levels: any[]) => { const m = aerTableMapRead(html, "https://x.edu.au/entry", { shape: "label_by_level", label_column: 0, levels } as any, refs as any, []); return { reason: m.reason, rows: m.answer.rows.map((r: any) => [r.study_level, r.min_value, r.grade_scale]) } };
+console.log(JSON.stringify({
+  n2: rd(T(["Country", "Group 1 CBSE", "Group 1 other boards"], ["India", "75%", "85%"]), [{ header_contains: "Group 1", study_level: "Bachelor", band: "Group 1" }]),
+  n3: rd(T(["Country", "Group 1 GPA", "Percentile"], ["India", "3.4", "88"]), [{ header_contains: "Group 1", study_level: "Bachelor" }, { header_contains: "GPA", study_level: "Master" }]),
+  n4: rd(T(["Country", "Bachelor (GPA out of 4)"], ["Nepal", "7.5"]), [{ header_contains: "Bachelor", study_level: "Bachelor", value_scale: "gpa", scale_words: "GPA" }]),
+  n5: rd(T(["Country", "Bachelor GPA not used; percentage"], ["Nepal", "75"]), [{ header_contains: "Bachelor", study_level: "Bachelor", value_scale: "gpa", scale_words: "GPA" }]),
+  n6: rd(T(["Country", "Bachelor (GPA)"], ["Nepal", "3.2"]), [{ header_contains: "Bachelor", study_level: "Bachelor", value_scale: "gpa", scale_words: "PA" }]),
+  n7: rd(T(["Country", "Bachelor average GPA of admitted cohort"], ["Nepal", "3.4"]), [{ header_contains: "Bachelor", study_level: "Bachelor", value_scale: "gpa", scale_words: "GPA" }]) }));`)
+  expect(got.n2).toEqual({ reason: 'a mapped level matches more than one column', rows: [] })
+  expect(got.n3).toEqual({ reason: 'two mapped levels read the same column', rows: [] })
+  for (const k of ['n4', 'n5', 'n6', 'n7']) expect(got[k].rows).toEqual([['Bachelor', null, 'none']])  // printed as is, no unit, no value
+})

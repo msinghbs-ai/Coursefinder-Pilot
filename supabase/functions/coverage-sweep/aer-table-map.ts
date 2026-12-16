@@ -347,6 +347,19 @@ function pickTables(html: string, m: AerTableMapping): { index: number; grid: st
   return out;
 }
 
+// s1968 (QA 14:19 N4 to N6): a column header gives a bare score its unit only when it is plainly that column's minimum: the scale words printed as a
+// whole word, nothing else in the header but the level's own words, "minimum" and "out of N", and the score within N. Anything more ("not used",
+// "average ... of admitted cohort", another unit) leaves the score as printed, with no unit: never inferred
+const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function headerNamesScale(head: string, levelWords: string, scaleWords: string, piece: string): boolean {
+  const h = low(head).replace(/\s+/g, " "), sw = low(scaleWords).trim(), lw = low(levelWords).trim();
+  if (!sw || !new RegExp(`(^|[^a-z0-9])${reEsc(sw)}($|[^a-z0-9])`).test(h)) return false;
+  const outOf = /\bout of\s+(\d{1,3}(?:\.\d{1,2})?)\b/.exec(h);
+  if (outOf && Number(piece) > Number(outOf[1])) return false;
+  const rest = h.split(sw).join(" ").split(lw).join(" ").replace(/\bout of\s+\d{1,3}(?:\.\d{1,2})?\b/g, " ").replace(/\b(?:minimum|min)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  return rest === "";
+}
+
 // the header row: the first row whose cells name every mapped column (label_by_level) or both mapped columns (band_ladder)
 function headerRow(grid: string[][], need: string[]): number {
   for (let r = 0; r < Math.min(grid.length, 4); r++) {  // fixed: a header is in the first rows of a table
@@ -397,6 +410,9 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
     const head = t.grid[hr], lc = m.label_column ?? 0, labelHead = clean(head[lc]) || "Country";
     const cols = m.levels!.map((l) => ({ ...l, col: head.findIndex((c, j) => j !== lc && entryIncludesWhole(low(c), low(l.header_contains))) }));  // s1968: whole numbers
     if (cols.some((c) => c.col < 0)) { out.reason = "a mapped level has no column"; continue }
+    // s1968 (QA 14:19 N2, N3): a mapped level reads one column only, and no two mapped levels read the same column (never a silent first match)
+    if (m.levels!.some((l) => head.filter((c, j) => j !== lc && entryIncludesWhole(low(c), low(l.header_contains))).length > 1)) { out.reason = "a mapped level matches more than one column"; continue }
+    if (new Set(cols.map((c) => c.col)).size !== cols.length) { out.reason = "two mapped levels read the same column"; continue }
     if (cols.some((c) => c.band && !entryIncludesWhole(low(head[c.col]).replace(/\s+/g, ""), low(c.band).replace(/\s+/g, "")))) { out.reason = "a mapped band is not printed in its column header"; continue }  // s1968 (QA #3262)
     for (let r = hr + 1; r < t.grid.length; r++) {
       const row = t.grid[r], label = clean(row[lc]);
@@ -413,7 +429,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
         if (skipText(m, piece)) { out.dropped.push(skipped(label, line)); continue }  // s1836, s1847
         if (CONTACT.test(piece)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
         // s1968 (Engine-AER53 E): a bare score takes the unit its column header prints (value_scale, only when the header prints scale_words); never invented
-        const headerScale = !entryCellMinimum(piece) && c.value_scale && c.scale_words && low(colHead).includes(low(c.scale_words)) && /^\s*\d{1,3}(?:\.\d{1,2})?\s*$/.test(piece)
+        const headerScale = !entryCellMinimum(piece) && c.value_scale && c.scale_words && headerNamesScale(colHead, c.header_contains, c.scale_words, piece) && /^\s*\d{1,3}(?:\.\d{1,2})?\s*$/.test(piece)
           ? { grade: piece.trim(), value: Number(piece), scale: c.value_scale } : null;
         const min = entryCellMinimum(piece) || headerScale;
         if (pieces.length > 1 && !min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
