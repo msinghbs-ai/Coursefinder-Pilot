@@ -34,11 +34,13 @@
 //                   header-less table of the document instead of holding the whole document. A printed header is matched to a mapped header with
 //                   its spacing ignored ("C ountry" is "Country"). The names are the university's mapping rows; this code holds none.
 import type { EntryCountryRef, EntryQualification } from "./entry.ts";
-import { entryQualificationCode } from "./entry.ts";
+import { entryIncludesWhole, entryQualificationCode } from "./entry.ts";
 import { htmlTableGrid } from "./entry-html-table.ts";
 import { entryCellCountryIndex, entryCellLabel, entryCellMinimum, entryCellQualification } from "./entry-cells.ts";
 
 export const AER_TABLE_MAP_READER = "aer-table-map-v1";
+export type AerColumnScale = "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank";
+const COLUMN_SCALES: AerColumnScale[] = ["percentage", "points", "aggregate", "gpa", "letter", "rank"];
 
 export type AerTableMapping = {
   reader?: string; shape: "label_by_level" | "band_ladder" | "heading_panels" | "pdf_rows" | "heading_section";
@@ -49,8 +51,13 @@ export type AerTableMapping = {
   panel_heading?: string;                                                // heading_panels: the words after the country in a panel heading ("Entry Requirements")
   table?: { index?: number; header_contains?: string[]; all?: boolean }; // which table: its position on the page, or words its header row prints; all: every match
   label_column?: number;                                                 // label_by_level: the column that names the country, board or qualification
-  levels?: { header_contains: string; study_level: string; qualification_code?: string }[];  // label_by_level / pdf_rows: which columns, the study level of each, and
-                                                                         // (s1803) the international qualification a column is, when it is one
+  levels?: { header_contains: string; study_level: string; qualification_code?: string; band?: string; value_scale?: AerColumnScale; scale_words?: string }[];
+                                                                         // label_by_level / pdf_rows: which columns, the study level of each, and
+                                                                         // (s1803) the international qualification a column is, when it is one;
+                                                                         // s1968 (Engine-AER53 D): band, a label_by_level column that is a discipline group: its
+                                                                         // rows carry that band and are served only to a course that prints it (never as a
+                                                                         // university-wide minimum); (E) value_scale with scale_words, the unit the column's
+                                                                         // header prints for a bare score: used only when the header prints those words
   international_in_country?: boolean;                                    // s1803: an international qualification printed under a country is that qualification's row
   country?: { from: "url_slug" | "fixed" | "section" | "column"; code?: string; header?: string };  // band_ladder: the page's country; pdf_rows: section or column
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
@@ -136,6 +143,11 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!Array.isArray(x.levels) || !x.levels.length) return "label_by_level needs levels";
     if (x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "every level needs header_contains and study_level";
     if (x.label_column != null && !(Number.isInteger(x.label_column) && x.label_column >= 0 && x.label_column < 20)) return "label_column is a column number";  // fixed: a table width bound
+    // s1968 (Engine-AER53 D, E): a discipline-group column and a column header's unit (as security.aer_table_mapping_save_v1)
+    if (x.levels.some((l) => l.band != null && (typeof l.band !== "string" || !l.band.trim() || l.band.trim().length > 40))) return "a level's band is 1 to 40 characters";  // fixed: mapping shape bounds
+    if (x.levels.some((l) => (l.value_scale != null || l.scale_words != null)
+        && (!COLUMN_SCALES.includes(l.value_scale as AerColumnScale) || typeof l.scale_words !== "string" || l.scale_words.trim().length < 2 || l.scale_words.trim().length > 40)))
+      return "a level's value_scale needs scale_words (2 to 40 characters printed in its header)";  // fixed: mapping shape bounds
     return null;
   }
   if (x.shape === "band_ladder") {
@@ -185,7 +197,7 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
   const idx = entryCellCountryIndex(refs, aliases), aud = m.audience || "international", L = String(text || "").split("\n");
   const proven = new Set([...L.map((l) => l.trim()), ...(forms || []).map((f) => String(f).trim())]), used: string[] = [];
   // PR-A A3: a printed header matches with its spacing set aside ("C ountry" is "Country"); the words compared are the mapping's
-  const has = (h: string, want: unknown) => { const w = low(want).replace(/\s+/g, ""); return low(h).replace(/\s+/g, "").includes(w) };
+  const has = (h: string, want: unknown) => { const w = low(want).replace(/\s+/g, ""); return entryIncludesWhole(low(h).replace(/\s+/g, ""), w) };  // s1968: "Group 1" is not "Group 10"
   let header: string[] = [], section = "", lines = 0;
   const level = (v: string) => m.levels!.find((l) => has(v, l.header_contains));
   const push = (label: string, studyLevel: string, levelLabel: string, req: string, qual: string, minText: string, quote: string, words = "", qcode: string | null = null) => {
@@ -335,11 +347,24 @@ function pickTables(html: string, m: AerTableMapping): { index: number; grid: st
   return out;
 }
 
+// s1968 (QA 14:19 N4 to N6): a column header gives a bare score its unit only when it is plainly that column's minimum: the scale words printed as a
+// whole word, nothing else in the header but the level's own words, "minimum" and "out of N", and the score within N. Anything more ("not used",
+// "average ... of admitted cohort", another unit) leaves the score as printed, with no unit: never inferred
+const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function headerNamesScale(head: string, levelWords: string, scaleWords: string, piece: string): boolean {
+  const h = low(head).replace(/\s+/g, " "), sw = low(scaleWords).trim(), lw = low(levelWords).trim();
+  if (!sw || !new RegExp(`(^|[^a-z0-9])${reEsc(sw)}($|[^a-z0-9])`).test(h)) return false;
+  const outOf = /\bout of\s+(\d{1,3}(?:\.\d{1,2})?)\b/.exec(h);
+  if (outOf && Number(piece) > Number(outOf[1])) return false;
+  const rest = h.split(sw).join(" ").split(lw).join(" ").replace(/\bout of\s+\d{1,3}(?:\.\d{1,2})?\b/g, " ").replace(/\b(?:minimum|min)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  return rest === "";
+}
+
 // the header row: the first row whose cells name every mapped column (label_by_level) or both mapped columns (band_ladder)
 function headerRow(grid: string[][], need: string[]): number {
   for (let r = 0; r < Math.min(grid.length, 4); r++) {  // fixed: a header is in the first rows of a table
     const cells = grid[r].map(low);
-    if (need.every((n) => cells.some((c) => c.includes(low(n))))) return r;
+    if (need.every((n) => cells.some((c) => entryIncludesWhole(c, low(n))))) return r;  // s1968
   }
   return -1;
 }
@@ -383,8 +408,12 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
     const hr = headerRow(t.grid, m.levels!.map((l) => l.header_contains));
     if (hr < 0) { out.reason = "the header row does not name every mapped level"; continue }
     const head = t.grid[hr], lc = m.label_column ?? 0, labelHead = clean(head[lc]) || "Country";
-    const cols = m.levels!.map((l) => ({ ...l, col: head.findIndex((c, j) => j !== lc && low(c).includes(low(l.header_contains))) }));
+    const cols = m.levels!.map((l) => ({ ...l, col: head.findIndex((c, j) => j !== lc && entryIncludesWhole(low(c), low(l.header_contains))) }));  // s1968: whole numbers
     if (cols.some((c) => c.col < 0)) { out.reason = "a mapped level has no column"; continue }
+    // s1968 (QA 14:19 N2, N3): a mapped level reads one column only, and no two mapped levels read the same column (never a silent first match)
+    if (m.levels!.some((l) => head.filter((c, j) => j !== lc && entryIncludesWhole(low(c), low(l.header_contains))).length > 1)) { out.reason = "a mapped level matches more than one column"; continue }
+    if (new Set(cols.map((c) => c.col)).size !== cols.length) { out.reason = "two mapped levels read the same column"; continue }
+    if (cols.some((c) => c.band && !entryIncludesWhole(low(head[c.col]).replace(/\s+/g, ""), low(c.band).replace(/\s+/g, "")))) { out.reason = "a mapped band is not printed in its column header"; continue }  // s1968 (QA #3262)
     for (let r = hr + 1; r < t.grid.length; r++) {
       const row = t.grid[r], label = clean(row[lc]);
       if (!label || row.every((c, j) => j === lc || !clean(c))) continue;
@@ -399,15 +428,19 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
         const line = add(`${labelHead}: ${label} | ${colHead}: ${piece}`);
         if (skipText(m, piece)) { out.dropped.push(skipped(label, line)); continue }  // s1836, s1847
         if (CONTACT.test(piece)) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
-        const min = entryCellMinimum(piece);
+        // s1968 (Engine-AER53 E): a bare score takes the unit its column header prints (value_scale, only when the header prints scale_words); never invented
+        const headerScale = !entryCellMinimum(piece) && c.value_scale && c.scale_words && headerNamesScale(colHead, c.header_contains, c.scale_words, piece) && /^\s*\d{1,3}(?:\.\d{1,2})?\s*$/.test(piece)
+          ? { grade: piece.trim(), value: Number(piece), scale: c.value_scale } : null;
+        const min = entryCellMinimum(piece) || headerScale;
         if (pieces.length > 1 && !min) { out.dropped.push({ reason: "no_minimum_published", country: label, quote: line.slice(0, 300) }); continue }
         const cell0 = cell; { const cell = piece;
         const row0 = {
           country_code: lab.country ?? "", country_name: lab.kind === "qualification" ? "" : label, study_level: c.study_level,
           qualification_name: lab.kind === "qualification" ? label : pieceQualification(m, cell).slice(0, 200),  // s1847
           min_grade: (min?.grade ?? cell).slice(0, 200), min_value: min?.value ?? null, grade_scale: min ? min.scale : "none",
-          benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
+          benchmark_band: c.band ? c.band.trim() : null, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
           conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, column: colHead, ...(pieces.length > 1 ? { cell_piece: `${pieces.indexOf(piece) + 1} of ${pieces.length}` } : {}),
+                        ...(c.band ? { discipline_group: c.band.trim() } : {}), ...(headerScale ? { scale_from: "column_header" } : {}),  // s1968 D, E
                         ...(lab.kind === "qualification" && lab.qualification ? { qualification_code: lab.qualification } : {}) },
           quote: line.slice(0, 300) };
         // s1803: a qualification column (this cell is that qualification's minimum for the row's country), or a line under a country naming one
@@ -419,7 +452,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
   } else {
     const hr = headerRow(t.grid, [m.band_header!, m.value_header!]);
     if (hr < 0) { out.reason = "the header row does not name the rank and score columns"; continue }
-    const head = t.grid[hr], bc = head.findIndex((c) => low(c).includes(low(m.band_header))), vc = head.findIndex((c, j) => j !== bc && low(c).includes(low(m.value_header)));
+    const head = t.grid[hr], bc = head.findIndex((c) => entryIncludesWhole(low(c), low(m.band_header))), vc = head.findIndex((c, j) => j !== bc && entryIncludesWhole(low(c), low(m.value_header)));
     if (bc < 0 || vc < 0) { out.reason = "the rank or score column is missing"; continue }
     const cc = m.country!.from === "fixed" ? String(m.country!.code) : aerCountryFromSlug(url, idx);
     if (!cc) { out.reason = "the page address names no country"; return out }
