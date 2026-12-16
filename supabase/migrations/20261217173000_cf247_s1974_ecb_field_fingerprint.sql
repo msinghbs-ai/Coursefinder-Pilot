@@ -138,7 +138,9 @@ begin
   select string_agg(fn, ', ' order by fn) into v_unexpected from security.d74_build_drift_v1()
    where fn not like 'd74_proof_snapshot_v1(%' and fn not like 'd74_candidate_capture_tg_v1(%' and fn not like 'd74_job_rules_v1(%'
      and fn not like 'd74_proof_source_v1(%' and fn not like 'd74_container_pages_v1(%' and fn not like 'd74_proof_compare_tick_v1(%'
-     and fn not like 'd74_field_shas_v1(%' and fn not like 'd74_current_shas_v1(%';
+     and fn not like 'd74_field_shas_v1(%' and fn not like 'd74_current_shas_v1(%'
+     -- s1975 (#2280, live 16 Dec 19:50) added security.d74_course_monitor_scope_v1 without declaring it; this declaration takes it in (key kept)
+     and fn not like 'd74_course_monitor_scope_v1(%';
   if v_unexpected is not null then raise exception 's1974: build drift holds bodies this release did not change: %', v_unexpected; end if;
   if exists (select from security.d74_build_drift_v1()) then
     perform security.d74_build_declare_v1('s1974 ECB per-field proof fingerprint (S2-Build-Reader #3310): declares its own security.d74_* bodies; key kept', false);

@@ -15,5 +15,6 @@ test('field fingerprint: one per field, the legacy fingerprint still accepted, t
   expect(MIG).toContain("('mapping_not_active', 'proof', 'policy_hold', 'S1-Build',")
   expect(MIG).toContain("perform security.d74_build_declare_v1('s1974 ECB per-field proof fingerprint (S2-Build-Reader #3310): declares its own security.d74_* bodies; key kept', false);")
   expect(MIG).toContain("if exists (select from security.d74_build_drift_v1()) then raise exception 's1974 read-back: build drift is not empty after the declaration'; end if;")
+  expect(MIG).toContain("and fn not like 'd74_course_monitor_scope_v1(%';")
   expect(TS).toContain('return { version: D74_PROOF_VERSION, rules_sha: s.rules_sha ?? null, ...(s.field_shas ? { field_shas: s.field_shas } : {}), year,')
 })
