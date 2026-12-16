@@ -1,13 +1,14 @@
 -- CF-247 s1971 ECB-1 (SS-Programme-Control #3315, #3318): a slot-busy requeue against the real function. A typed job (fee + intake, when the
 -- requested_fields column of s1966 exists) is re-queued once; the new manifest carries every column of the old one (requested_fields included) with
--- only the job id and time changed; a second call does not duplicate; a missing dispatch, a job not failed and the limit are refusals, never success.
+-- only the job id and time changed; both items' requested fields and inputs follow, and a sibling's existing outcome under the old job is kept
+-- (SS-Programme-Control #3336); a second call does not duplicate; a missing dispatch, a job not failed and the limit are refusals, never success.
 -- Triggers off (replica role); rolled back; every row must say ok = true.
 begin;
 set local session_replication_role = replica;
 create temp table s1971_out(n int, label text, ok boolean, detail text) on commit drop;
 do $t$
 declare j1 uuid := gen_random_uuid(); j2 uuid := gen_random_uuid(); j3 uuid := gen_random_uuid(); r jsonb; r2 jsonb; v_new uuid; typed boolean;
-        old_m jsonb; new_m jsonb;
+        old_m jsonb; new_m jsonb; sib_before jsonb;
 begin
   typed := exists (select 1 from pg_attribute where attrelid = 'pipeline.reader_job_manifests'::regclass and attname = 'requested_fields' and not attisdropped);
   insert into pipeline.reader_jobs (id, route, reader_version, settings_sha256, slot, items_total, state, requested_by, reason)
@@ -18,8 +19,17 @@ begin
   values (j1, 'fields_v1', '{}', 'fields-v1', '[{"evidence_id":"00000000-0000-4000-8000-0000000000e1","sha256":"a"},{"evidence_id":"00000000-0000-4000-8000-0000000000e2","sha256":"b"}]', 2, 'x');
   if typed then
     execute format($u$update pipeline.reader_job_manifests set requested_fields = %L::jsonb where job_id = %L$u$,
-      '[{"job_id":"' || j1 || '","evidence_id":"00000000-0000-4000-8000-0000000000e1","variant":"international","fields":["fees","intakes"],"target_year":2027}]', j1);
+      '[{"job_id":"' || j1 || '","evidence_id":"00000000-0000-4000-8000-0000000000e1","variant":"international","fields":["fees","intakes"],"target_year":2027},'
+      || '{"job_id":"' || j1 || '","evidence_id":"00000000-0000-4000-8000-0000000000e2","variant":null,"fields":["fees"],"target_year":2027}]', j1);
   end if;
+  -- SS-Programme-Control #3336: both items' inputs, and a sibling (e2) with a legitimate outcome already recorded under the old job
+  insert into pipeline.reader_item_inputs (job_id, evidence_id, route, evidence_sha256, input_sha256)
+  values (j1, '00000000-0000-4000-8000-0000000000e1', 'fields_v1', repeat('a', 64), repeat('c', 64)), (j1, '00000000-0000-4000-8000-0000000000e2', 'fields_v1', repeat('b', 64), repeat('d', 64));
+  insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, evidence_sha256)
+  values ('00000000-0000-4000-8000-0000000000e2', 'fields_v1', 'fields-v1-s1971', j1, 'ok', '{"ok": true, "fee_status": "read"}', repeat('b', 64));
+  insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status, receipt, fenced)
+  values (j1, '00000000-0000-4000-8000-0000000000e2', 'fields_v1', 'fields-v1-s1971', 'new', 'ok', 'result', true);
+  select jsonb_agg(to_jsonb(i) order by i.evidence_id) into sib_before from pipeline.reader_job_items i where i.job_id = j1;
   insert into pipeline.reader_dispatch_queue (job_id, body, state) values (j1, jsonb_build_object('action', 'dispatch', 'job_id', j1, 'route', 'fields_v1'), 'opened'),
                                                                          (j3, jsonb_build_object('action', 'dispatch', 'job_id', j3, 'route', 'fields_v1'), 'opened');
   r := security.reader_job_slot_busy_v1(j1); v_new := (r->>'job')::uuid;
@@ -36,6 +46,19 @@ begin
     coalesce(new_m->>'requested_fields', 'no column'));
   insert into s1971_out values (4, 'the new dispatch is queued with lineage', exists (select 1 from pipeline.reader_dispatch_queue where job_id = v_new and state = 'queued'
     and body->>'job_id' = v_new::text and body->>'slot_busy_retry_of' = j1::text and body->>'slot_busy_retries' = '1'), null);
+  insert into s1971_out values (8, 'both items requested: two entries, each re-pointed to the new job (typed: ' || typed || ')',
+    not typed or (jsonb_array_length(new_m->'requested_fields') = 2
+      and (select count(*) from jsonb_array_elements(new_m->'requested_fields') e where e->>'job_id' = v_new::text) = 2
+      and (select jsonb_agg(e->'fields' order by e->>'evidence_id') from jsonb_array_elements(new_m->'requested_fields') e) = '[["fees","intakes"],["fees"]]'::jsonb),
+    coalesce(new_m->>'requested_fields', 'no column'));
+  insert into s1971_out values (9, 'both items'' inputs copied to the new job, evidence and input hashes unchanged',
+    (select jsonb_agg(jsonb_build_array(evidence_id, evidence_sha256, input_sha256) order by evidence_id) from pipeline.reader_item_inputs where job_id = v_new)
+      = (select jsonb_agg(jsonb_build_array(evidence_id, evidence_sha256, input_sha256) order by evidence_id) from pipeline.reader_item_inputs where job_id = j1),
+    (select count(*)::text from pipeline.reader_item_inputs where job_id = v_new));
+  insert into s1971_out values (10, 'the sibling''s existing outcome under the old job is kept unchanged (item row and result)',
+    (select jsonb_agg(to_jsonb(i) order by i.evidence_id) from pipeline.reader_job_items i where i.job_id = j1) = sib_before
+      and exists (select 1 from pipeline.reader_job_results r where r.job_id = j1 and r.evidence_id = '00000000-0000-4000-8000-0000000000e2' and r.status = 'ok'),
+    null);
   r := security.reader_job_slot_busy_v1(j2);
   insert into s1971_out values (5, 'no dispatch: refused, not success', r->>'ok' = 'false' and r->>'code' = 'NO_DISPATCH', r::text);
   r := security.reader_job_slot_busy_v1(j3);
