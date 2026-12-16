@@ -15,7 +15,7 @@ import { htmlToText } from "../coverage-sweep/extract.ts";
 import { stripHiddenContent } from "../coverage-sweep/untrusted.ts";
 import { signAll, type SignStore } from "./sign.ts";
 
-const VERSION = "ondemand-reader-callback-v1.5.4";  // v1.5.4 (s1971 ECB-1): a gateway 409 re-queues the dispatch as a new job through the existing queue; v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.5";  // v1.5.5 (s1977 ECB-1, COORD-S1 #3354): a 409 is re-queued only when the gateway says SLOT_BUSY; BUILD_MISMATCH and any other refusal are a terminal failure; v1.5.4 (s1971 ECB-1): a gateway 409 re-queues the dispatch as a new job through the existing queue; v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
@@ -175,6 +175,11 @@ Deno.serve(async (req) => {
       // s1971 (ECB-1): a 409 is "no free slot" (or another reader build): the dispatch goes back to the existing dispatch queue as a new job, so its pages
       // are read later; the failed job keeps its receipt. Only a confirmed re-queue is answered 200; a failed one keeps a failure status (S3-Release-QA,
       // SS-Programme-Control #3315): an error 502, the re-queue limit reached 429 (a terminal hold), any other refusal 502.
+      // s1977 (COORD-S1 #3354): only the gateway's SLOT_BUSY is re-queued. BUILD_MISMATCH (the job pins another reader build) and any other refusal
+      // are a terminal failure of this job, kept with its receipt; a retry would be refused the same way
+      const refusal = r.status === 409 ? String((await r.clone().json().catch(() => ({})))?.error || "") : ""
+      if (r.status === 409 && refusal !== "SLOT_BUSY")
+        return j({ ok: false, error: refusal === "BUILD_MISMATCH" ? "BUILD_MISMATCH" : "GATEWAY_REFUSED", gateway_error: refusal || null, terminal: true, job_id: g.job_id, gateway: r.status, workerVersion: VERSION }, 409);
       if (r.status === 409) {
         const { data: rq, error: re } = await c.rpc("svc_reader_job_slot_busy_v1", { p_job: g.job_id });
         if (re) { console.error(JSON.stringify({ at: "SLOT_BUSY_REQUEUE", job: g.job_id, code: (re as any).code ?? null })); return j({ ok: false, slot_busy: true, error: "SLOT_BUSY_REQUEUE_FAILED", code: (re as any).code ?? null, job_id: g.job_id, gateway: r.status, workerVersion: VERSION }, 502) }
