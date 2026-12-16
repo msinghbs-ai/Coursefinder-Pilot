@@ -43,6 +43,7 @@ test('what may be written is the gate\'s own row with its place, never a bare va
 })
 test('a rule list never switches a provider on', () => {
   const m = MIG(), f = m.slice(m.indexOf('create or replace function security.typed_settings_v1('))
+  expect(f).toContain("security.reader_rule_v1(null, 'fees', 'period_patterns', null)")  // the platform's first-year wording is read beside a university's own lists (Programme Control #3177)
   expect(f).toContain("select 'this university and field are not switched on' where p_switched_on is distinct from true")
   expect(f).toContain("is a shared list, not the university''s own")
 })

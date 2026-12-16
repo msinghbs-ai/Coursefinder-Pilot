@@ -14,7 +14,7 @@ export type TypedContext = { provider_id?: string; course_id?: string; evidence_
 // "name=pattern" entries, as fees.period_patterns (PostgreSQL regular expressions, case ignored). Role "commencement" is the only role that may date an intake,
 // and role "tuition" the only one whose amount may be a course fee: any other name (a deposit, another audience's price) is a hold that says which.
 // audience_patterns: role "international" is the only audience whose value may be offered.
-export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[]; period_patterns?: string[]; note_patterns?: string[] }
+export type TypedRules = { audience_patterns?: string[]; date_role_patterns?: string[]; fee_role_patterns?: string[]; currency_patterns?: string[]; period_patterns?: string[]; first_year_patterns?: string[]; note_patterns?: string[] }
 export type TypedCandidate = { v: string; field: "fees" | "intakes"; ordinal: number; disposition: "candidate" | "hold"; holds: string[]; missing: string[]
   identity: { provider_id: string | null; course_id: string | null; printed_codes: string[] }; audience: "international" | "unproved"
   target_year: number; observed_year: { value: number | null; basis: string | null; quote: string | null }; value: Record<string, unknown>
@@ -417,10 +417,12 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     audience(c, stands, AN_AMOUNT)
     // the basis is proved where the amount stands: exactly one basis named on its line or column, and it is the one the reading gives (year and
     // annual are one family, as security.fee_basis_family_v1 has it). The words come from fees.basis_patterns (sent as annual=...) and fees.period_patterns
-    const per = stands.map((k) => k ? [...new Set(hits(named(rules.period_patterns, true), `${k.line}\n${k.column ?? ""}`).map((h) => h.name))] : [])
+    const first = named(rules.first_year_patterns, true).filter((n) => n.name === "first_year")
+    const per = stands.map((k) => k ? [...new Set(hits([...named(rules.period_patterns, true), ...first], `${k.line}\n${k.column ?? ""}`).map((h) => h.name))] : [])
     if (!per.every((x) => x.length === 1 && x[0] === String(basis ?? "").toLowerCase().replace(/^year$/, "annual"))) c.proof.words.push("(basis)")
-    // a first-year fee is never an annual one (Programme Control D-CQU-2), and some settings count its wording as annual: until a list names first_year, as a basis or as a fee meaning, no fee is direct
-    if (![...named(rules.period_patterns, true), ...named(rules.fee_role_patterns, true)].some((n) => n.name === "first_year")) c.proof.words.push("(first_year_rule)")
+    // a first-year fee is never an annual one (Programme Control D-CQU-2), and a university's own lists may count its wording as annual or name only part of it:
+    // the platform's own first-year wording is read beside them, so no university list can narrow it. Without that wording no fee is direct
+    if (!first.length) c.proof.words.push("(first_year_rule)")
     if (role.basis === "rule_missing") c.holds.push("fee_role_rule_missing")
     else if (role.role !== "tuition") c.holds.push(`fee_role_${role.role ?? "unproved"}`)
     c.value = { amount, currency: cur?.length === 1 && !foreign ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }
