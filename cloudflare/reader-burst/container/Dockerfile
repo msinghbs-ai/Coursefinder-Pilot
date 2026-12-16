@@ -13,6 +13,8 @@ COPY supabase/functions/coverage-sweep/page-meta.ts supabase/functions/coverage-
 COPY supabase/functions/coverage-sweep/page-text.ts ./reader/
 # PR J (Platform Admin approval by name 10 Dec 2026 15:33): the page-local D74 checks, byte for byte
 COPY supabase/functions/coverage-sweep/d74-proof.ts ./reader/
+# Engine-V74-ReaderNormalisation: typed records with their holds (typed-candidate-v1), byte for byte
+COPY supabase/functions/coverage-sweep/typed-candidates.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 RUN deno cache --allow-import server.ts && chown -R deno:deno /app
 USER deno
