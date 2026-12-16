@@ -1,0 +1,150 @@
+{
+  "captured_at": "2026-12-16T02:23:15.985Z",
+  "base_url": "https://coursefinder-pilot.techm.workers.dev",
+  "screens": [
+    {
+      "file": "01-coverage.png",
+      "route": "coverage",
+      "action": null,
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 10089,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "02-coverage-12-00-aedt.png",
+      "route": "coverage",
+      "action": "12:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1512,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "03-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "04-coverage-university-of-wollongong.png",
+      "route": "coverage",
+      "action": "University of Wollongong",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "05-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "06-coverage-close.png",
+      "route": "coverage",
+      "action": "Close",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "07-coverage-reset.png",
+      "route": "coverage",
+      "action": "Reset",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "08-coverage-12-00-aedt.png",
+      "route": "coverage",
+      "action": "12:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "09-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "10-coverage-swinburne-university-of-technology.png",
+      "route": "coverage",
+      "action": "Swinburne University of Technology",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1505,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "11-coverage-12-00-aedt.png",
+      "route": "coverage",
+      "action": "12:00 AEDT",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    },
+    {
+      "file": "12-coverage-details.png",
+      "route": "coverage",
+      "action": "Details",
+      "clicked": true,
+      "heading": "Coverage & completeness",
+      "settle_ms": 1506,
+      "height": 14000,
+      "url": "https://coursefinder-pilot.techm.workers.dev/#coverage",
+      "diag": null,
+      "console_errors": []
+    }
+  ]
+}
