@@ -119,22 +119,6 @@ export function printedOn(page: string | null | undefined, words: string | null 
   return w !== "" && fold(String(page ?? "")).includes(fold(w))
 }
 // security.d74_domestic_course_url_v2: a domestic view by the provider's (else the global) domestic page address patterns
-// s1967 (S3-Release-QA 14:19 F10), twin of security.d74_period_scoped_v1: a period quote belongs to this fee only where the page prints it on a line
-// whose first amount after it (if any) is this fee's amount; "first year fee A$25,000" printed for another course never proves this fee's period
-export function periodScoped(page: string | null | undefined, pq: string | null | undefined, audRx: string | null | undefined, forms: string | null): boolean {
-  const w = fold(String(pq ?? "").trim())
-  if (w === "" || audRx == null || forms == null) return false
-  const anyAmt = pgRegex(`${audRx}[0-9]`, true), mine = pgRegex(`^(${audRx})${forms}`, true)
-  if (!anyAmt || !mine) throw new NotPortable(String(audRx))
-  for (const line of String(page ?? "").split(/\n/)) {
-    const l = fold(line)
-    for (let i = l.indexOf(w); i >= 0; i = l.indexOf(w, i + 1)) {
-      const rest = l.slice(i + w.length), m = anyAmt.exec(rest)
-      if (!m || mine.test(rest.slice(m.index))) return true
-    }
-  }
-  return false
-}
 export function domesticView(url: string | null | undefined, s: ProofSnapshot): boolean {
   const u = String(url ?? "").split("#")[0]
   return (s.domestic_view_patterns || []).some((x) => x.trim() !== "" && !!test(x, u, true))
@@ -220,6 +204,33 @@ export function otherPeriodWording(s: ProofSnapshot, quote: string | null, perio
   return false
 }
 
+// s1967 (S3-Release-QA #3291 F10), twin of security.d74_period_quote_owned_v1: the period words belong to this fee's own amount, not to another
+// amount on the page. They are inside the quote; or before it, with no amount and no sentence end between, and not closing an earlier amount's clause;
+// or after it in the same clause, with no amount of their own. Anything else is unproved. Positions are the same in both folded texts.
+const CLAUSE_END = /\u0001|[.!?](?= |\u0001|$)|[;:|]/, SENTENCE_END = /[.!?](?= |\u0001|$)|;/
+export function periodQuoteOwned(page: string | null | undefined, quote: string | null, periodQuote: string | null, audRx: string | null | undefined): boolean {
+  const marked = String(page ?? "").replace(/,/g, "").replace(/[ \t\r\f\v]*\n[ \t\n\r\f\v]*/g, "\u0001").replace(/[ \t\r\f\v]+/g, " ").toLowerCase()
+  const flat = marked.replace(/\u0001/g, " "), q = fold(String(quote ?? "").trim()), p = fold(String(periodQuote ?? "").trim())
+  if (q === "" || p === "") return false
+  const amount = rx((audRx ? "(" + audRx + ")[0-9]|" : "") + "[$] ?[0-9]|(^|[^0-9a-z])[0-9]{5,}([^0-9a-z]|$)|(^|[^0-9])[0-9]{1,3} [0-9]{3}([^0-9]|$)", true)
+  const has = (t: string) => amount.test(t), W = 200  // fixed: the reader's own label window (periodByLabel)
+  for (let qs = flat.indexOf(q), n = 0; qs >= 0 && n < 50; qs = flat.indexOf(q, qs + 1), n++) {  // fixed: bound on repeats of one quote
+    const qe = qs + q.length
+    for (let ps = flat.indexOf(p, Math.max(0, qs - W - p.length)); ps >= 0 && ps <= qe + W; ps = flat.indexOf(p, ps + 1)) {
+      const pe = ps + p.length
+      if (pe > qs && ps < qe) return true
+      if (pe <= qs) {
+        const gap = marked.slice(pe, qs), head = marked.slice(Math.max(0, ps - W), ps).split(new RegExp(CLAUSE_END.source, "g")).at(-1) ?? ""
+        if (!has(gap) && !SENTENCE_END.test(gap) && !has(head)) return true
+      } else {
+        const gap = marked.slice(qe, ps), tail = marked.slice(pe, pe + W).split(new RegExp(CLAUSE_END.source + "|[)]"))[0]
+        if (!has(gap) && !CLAUSE_END.test(gap) && !has(tail)) return true
+      }
+    }
+  }
+  return false
+}
+
 export type FeeChecks = { field: "fees"; portable: boolean; why?: string; amount: string | null; quote: string | null; period: string; year_source: string | null
   checks: { domestic_view: boolean; international_view: boolean; target_year: boolean; year_disclaimer: boolean; quote_on_page: boolean; aud_value: boolean
             period_allowed: boolean; basis_proved: boolean }; quote_start: number | null }
@@ -246,11 +257,9 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
     const fam = basisFamily(period)
     const basis = fam === "annual"
       ? !otherPeriodWording(s, quote, pq)  // s1967 step 1: an annual reading of another period's wording is unproved
-        && ((quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq)))
-      // s1967 (#3218 F2, F3): a period quote proves the period only when the page prints it (as the annual family asks) and the fee's own quote does not name a yearly fee
-      // s1967 (14:19 F10): and only where the page prints it scoped to this fee's own amount
-      : periodProved(s, period, quote, pq != null && printedOn(printed, pq) && !(quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true))
-          && periodScoped(printed, pq, f.aud_rx, forms ?? (amount ? esc(amount.replace(/[.]0+$/, "")) : null)) ? pq : null)  // with no amount_forms rule: the plain amount
+        && ((quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq) && periodQuoteOwned(printed, quote, pq, f.aud_rx)))  // #3291 F12: this fee's own words here too
+      // s1967 (#3218 F2, F3; #3291 F10): a period quote proves the period only when it belongs to this fee's own amount on the page and the fee's own quote does not name a yearly fee
+      : periodProved(s, period, quote, pq != null && printedOn(printed, pq) && periodQuoteOwned(printed, quote, pq, f.aud_rx) && !(quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) ? pq : null)
     return { ...base, portable: true, year_source: ys,
       checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
                 target_year: String(fee.year ?? "") === String(year) && ys !== null, year_disclaimer: disclaimer,

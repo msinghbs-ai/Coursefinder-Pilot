@@ -129,5 +129,23 @@ test('a period is proved by words the page prints for this fee: never by an inve
   expect(proved(BARE, 'first year', `Course A: ${BARE}. Course B: first year fee A$25,000.`, 'first_year')).toBe(false)
   expect(proved(BARE, 'first year', `Course A: ${BARE}.\nCourse B: first year fee A$25,000.`, 'first_year')).toBe(false)
   expect(proved(BARE, 'Indicative first year fee', `Course | Indicative first year fee\nA | ${BARE}`, 'first_year')).toBe(true)  // a table header: no amount after it on its line
-  expect(MIG).toContain("and security.d74_period_scoped_v1(f.printed,f.fee_period_quote,cfg.aud_rx,security.fee_amount_forms_rx_v1(f.amount,p_provider)) then f.fee_period_quote end)")
+  expect(MIG).toContain("security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx)")
+})
+
+test('period words prove a period only when they belong to this fee\'s own amount: another course\'s or amount\'s label never does (S3-Release-QA #3291 F10)', () => {
+  const q = '2027 tuition fee A$30,000', s = { fees: { period_patterns: ['first_year=first[- ]year'], basis_rx: '\\m(annual|per year)\\M', allowed_periods: ['first_year'], aud_rx: '(A?[$][[:space:]]*)', amount_forms: ['{trim}'], year_sources: ['quote'] } }
+  const proved = (page, quote = q) => feeChecks({ fee: { amount: '30000', quote, period: 'first_year', period_quote: 'first year', year: 2027 } }, page, 'https://u.invalid/c', 2027, s).checks.basis_proved
+  for (const page of [`Course A: ${q}. Course B: first year fee A$25,000.`, `Course A: ${q}\nCourse B: first year fee A$25,000`, `Course B: first year fee A$25,000. Course A: ${q}`,
+    `Course B: A$25,000 first year. Course A: ${q}`, `Course B: A$25,000 (first year) Course A: ${q}`, `Course B first year fee 25 000\nCourse A ${q}`, `${q} and first year fee A$25,000`,
+    `Course B first year fee: contact us. Course A: ${q}`, `${q}\nFirst year units are listed below`, `First year${' x'.repeat(150)}\n${q}`]) expect(proved(page), page.slice(0, 80)).toBe(false)
+  for (const page of [`First year: ${q}`, `First year fee\nCourse A: ${q}`, `Course | First year\nA | ${q}`, `${q} (first year)`, `${q} (first year), A$90,000 (total)`, `${q} for the first year`, `${q}\nFirst year: ${q}`])
+    expect(proved(page), page.slice(0, 80)).toBe(true)
+  expect(proved('2027 first year tuition fee A$30,000', '2027 first year tuition fee A$30,000')).toBe(true)
+  // F12: the annual family asks the same of its period quote
+  const annual = (page) => feeChecks({ fee: { amount: '30000', quote: q, period: 'year', period_quote: 'per year', year: 2027 } }, page, 'https://u.invalid/c', 2027, { fees: { ...s.fees, allowed_periods: ['year'] } }).checks.basis_proved
+  expect(annual(`Course A: ${q}. Course B: A$25,000 per year.`)).toBe(false)
+  expect(annual(`Course B: fee per year A$25,000\nCourse A: ${q}`)).toBe(false)
+  for (const page of [`${q} per year`, `Fees per year\n${q}`, `${q} (per year)`]) expect(annual(page), page).toBe(true)
+  expect(MIG).toContain("and security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx),false)$b$);")
+  expect(MIG).toContain('create function security.d74_period_quote_owned_v1(p_page text, p_quote text, p_period_quote text, p_aud_rx text)')
 })

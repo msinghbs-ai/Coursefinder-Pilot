@@ -126,37 +126,66 @@ $b$      -- s1967 Engine-FirstYearFeeBasis step 1: an annual reading whose quote
         and security.d74_fee_other_period_v1(p_provider,f.quote,f.fee_period_quote) then 'FEE_BASIS_UNPROVED'
       -- PR-A A5: the annual family is proved by fees.basis_patterns; any other printed period by its own fees.period_patterns wording$b$);
 
--- (14:19 F10) a period quote belongs to this fee only where the page prints it on a line whose first amount after it (if any) is this fee's amount.
--- Twin: periodScoped in d74-proof.ts. Text folded as security.gdam_printed_v1 folds it.
-create function security.d74_period_scoped_v1(p_page text, p_pq text, p_aud_rx text, p_forms text) returns boolean
-language plpgsql immutable set search_path = '' as $fn$
-declare w text := lower(regexp_replace(replace(btrim(coalesce(p_pq, '')), ',', ''), '\s+', ' ', 'g')); l text; rest text; i int; k int; a int;
+create function security.d74_period_quote_owned_v1(p_page text, p_quote text, p_period_quote text, p_aud_rx text)
+returns boolean language plpgsql immutable set search_path = '' as $fn$
+-- s1967 (S3-Release-QA #3291 F10): the period words belong to this fee's own amount, not to another amount on the page. They are inside the quote;
+-- or before it, with no amount and no sentence end between, and not closing an earlier amount's clause; or after it in the same clause, with no
+-- amount of their own. Anything else is unproved. chr(1) marks a line end; positions are the same in both folded texts. Twin: periodQuoteOwned.
+declare
+  v_marked text := lower(regexp_replace(regexp_replace(replace(coalesce(p_page, ''), ',', ''), '[ \t\r\f\v]*\n[ \t\n\r\f\v]*', chr(1), 'g'), '[ \t\r\f\v]+', ' ', 'g'));
+  v_flat text := replace(v_marked, chr(1), ' ');
+  q text := lower(regexp_replace(replace(btrim(coalesce(p_quote, ''), E' \t\n\r\f\v'), ',', ''), '[ \t\n\r\f\v]+', ' ', 'g'));
+  p text := lower(regexp_replace(replace(btrim(coalesce(p_period_quote, ''), E' \t\n\r\f\v'), ',', ''), '[ \t\n\r\f\v]+', ' ', 'g'));
+  v_amount text := case when p_aud_rx is null then '' else '(' || p_aud_rx || ')[0-9]|' end
+    || '[$] ?[0-9]|(^|[^0-9a-z])[0-9]{5,}([^0-9a-z]|$)|(^|[^0-9])[0-9]{1,3} [0-9]{3}([^0-9]|$)';
+  v_clause text := chr(1) || '|[.!?](?= |' || chr(1) || '|$)|[;:|]';
+  v_sentence text := '[.!?](?= |' || chr(1) || '|$)|;';
+  w constant int := 200;  -- fixed: the reader's own label window (periodByLabel)
+  qs int; qe int; ps int; pe int; v_at int; v_gap text; v_parts text[]; n int := 0;
 begin
-  if w = '' or p_aud_rx is null or p_forms is null then return false; end if;
-  foreach l in array regexp_split_to_array(coalesce(p_page, ''), '\n') loop
-    l := lower(regexp_replace(replace(l, ',', ''), '\s+', ' ', 'g'));
-    k := 0;
+  if q = '' or p = '' then return false; end if;
+  qs := strpos(v_flat, q);
+  while qs > 0 and n < 50 loop  -- fixed: bound on repeats of one quote
+    qe := qs + length(q);  -- the character after the quote
+    v_at := greatest(1, qs - w - length(p));
     loop
-      i := strpos(substr(l, k + 1), w);
-      exit when i = 0;
-      k := k + i;
-      rest := substr(l, k + length(w));
-      a := regexp_instr(rest, p_aud_rx || '[0-9]', 1, 1, 0, 'i');
-      if a = 0 or substr(rest, a) ~* ('^(' || p_aud_rx || ')' || p_forms) then return true; end if;
+      ps := strpos(substr(v_flat, v_at), p);
+      exit when ps = 0;
+      ps := v_at + ps - 1; pe := ps + length(p);
+      exit when ps > qe + w;
+      if pe > qs and ps < qe then return true; end if;
+      if pe <= qs then
+        v_gap := substr(v_marked, pe, qs - pe);
+        v_parts := regexp_split_to_array(substr(v_marked, greatest(1, ps - w), ps - greatest(1, ps - w)), v_clause);
+        if v_gap !~* v_amount and v_gap !~ v_sentence and v_parts[cardinality(v_parts)] !~* v_amount then return true; end if;
+      else
+        v_gap := substr(v_marked, qe, ps - qe);
+        v_parts := regexp_split_to_array(substr(v_marked, pe, w), v_clause || '|[)]');
+        if v_gap !~* v_amount and v_gap !~ v_clause and v_parts[1] !~* v_amount then return true; end if;
+      end if;
+      v_at := ps + 1;
     end loop;
+    n := n + 1;
+    ps := strpos(substr(v_flat, qs + 1), q);
+    qs := case when ps = 0 then 0 else qs + ps end;
   end loop;
   return false;
 end $fn$;
-revoke all on function security.d74_period_scoped_v1(text, text, text, text) from public, anon, authenticated;
-comment on function security.d74_period_scoped_v1(text, text, text, text) is 'CF-247 s1967 (S3-Release-QA 14:19 F10): a fee period quote is scoped to this fee: printed on a line whose first amount after it, if any, is this fee''s amount. Twin: periodScoped in d74-proof.ts.';
+revoke all on function security.d74_period_quote_owned_v1(text, text, text, text) from public, anon, authenticated;
+comment on function security.d74_period_quote_owned_v1(text, text, text, text) is 'CF-247 s1967: true when the period words printed beside a fee belong to that fee''s own amount (page, quote, period words, Australian dollar marker). Twin: periodQuoteOwned in d74-proof.ts.';
 
--- a period quote proves a period outside the annual family only when the page prints it (as the annual family asks), scoped to this fee's own amount
--- (F10), and the fee's own quote does not name a yearly fee (#3218 F2, F3)
+-- a period quote proves a period outside the annual family only when it belongs to this fee's own amount on the page (#3291 F10) and the fee's own quote does not name a yearly fee (#3218 F2, F3)
 select pg_temp.edit('security.d74_fee_proofs_v2(uuid,uuid,integer)',
 $a$security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,f.fee_period_quote)$a$,
 $b$security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,
-          case when coalesce(security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and not coalesce(f.quote ~* cfg.basis_rx,false)
-                and security.d74_period_scoped_v1(f.printed,f.fee_period_quote,cfg.aud_rx,security.fee_amount_forms_rx_v1(f.amount,p_provider)) then f.fee_period_quote end)$b$);
+          case when coalesce(security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx)
+            and not coalesce(f.quote ~* cfg.basis_rx,false) then f.fee_period_quote end)$b$);
+
+-- and an annual fee takes its basis from a period quote only when those words belong to its own amount (#3291 F12)
+select pg_temp.edit('security.d74_fee_proofs_v2(uuid,uuid,integer)',
+$a$coalesce(f.fee_period_quote ~* cfg.basis_rx and security.gdam_printed_v1(f.printed,f.fee_period_quote),false)$a$,
+$b$coalesce(f.fee_period_quote ~* cfg.basis_rx and security.gdam_printed_v1(f.printed,f.fee_period_quote)
+          and security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx),false)$b$);
 
 -- the proof snapshot (TS twin): the platform's period wording beside the university's
 select pg_temp.edit('security.d74_proof_snapshot_v1(uuid,integer,jsonb)',
@@ -230,7 +259,7 @@ do $declare$
 declare v_unexpected text;
 begin
   select string_agg(fn, ', ' order by fn) into v_unexpected from security.d74_build_drift_v1()
-   where fn not like 'd74_fee_level_reason_v2(%' and fn not like 'd74_fee_period_proved_v1(%' and fn not like 'd74_fee_other_period_v1(%' and fn not like 'd74_plain_marks_v1(%' and fn not like 'd74_period_scoped_v1(%'
+   where fn not like 'd74_fee_level_reason_v2(%' and fn not like 'd74_fee_period_proved_v1(%' and fn not like 'd74_fee_other_period_v1(%' and fn not like 'd74_plain_marks_v1(%' and fn not like 'd74_period_quote_owned_v1(%'
      and fn not like 'd74_fee_proofs_v2(%' and fn not like 'd74_proof_snapshot_v1(%'
      and fn <> '#validator';  -- security.fee_plausibility_row_v1 is part of the write validator: its fingerprint changes with step 6
   if v_unexpected is not null then raise exception 's1967: build drift holds bodies this release did not change: %', v_unexpected; end if;
