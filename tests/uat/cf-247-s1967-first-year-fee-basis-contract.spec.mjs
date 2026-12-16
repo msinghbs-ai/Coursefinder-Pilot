@@ -148,4 +148,7 @@ test('period words prove a period only when they belong to this fee\'s own amoun
   for (const page of [`${q} per year`, `Fees per year\n${q}`, `${q} (per year)`]) expect(annual(page), page).toBe(true)
   expect(MIG).toContain("and security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx),false)$b$);")
   expect(MIG).toContain('create function security.d74_period_quote_owned_v1(p_page text, p_quote text, p_period_quote text, p_aud_rx text)')
+  // SS-Programme-Control #3317: a period label on another course's own row above this fee's row proves nothing; a heading and a common header do
+  expect(annual(`Course B | Fees per year\nCourse A | ${q}`)).toBe(false)
+  expect(proved(`Course B | First year\nCourse A | ${q}`)).toBe(false)
 })
