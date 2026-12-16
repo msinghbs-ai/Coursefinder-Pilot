@@ -51,8 +51,8 @@ returns boolean language plpgsql immutable set search_path = '' as $fn$
 declare comp constant text := '(listening|reading|writing|speaking)';
         -- digit fence (S3-Release-QA 11:19 D1 to D10): the test's own score straight after its name, in the same sentence: capitalised qualifiers
         -- ("Academic", "iBT"), an optional "overall ... score", then a two- or three-digit score or a band; twin of SCORE_AFTER_NAME in d74-proof.ts
-        -- score shape (S3-Release-QA 13:19 S1 to S4, S10): the score ends its clause or leads into the test's own terms; a unit, count, range or negation is no score
-        score_after_name constant text := '^(\s+([A-Z][A-Za-z]*|i[A-Z]+))*(\s+overall(\s+band)?(\s+(minimum|min[.]?))?(\s+(band\s+)?score)?(\s+(of|is))?)?\s*:?\s*([0-9]{2,3}|[0-9][.][05])(?![0-9.])(?=\s*($|[.,;:()/]|\[|\]|(with|and|or|overall|minimum|min|in|across|no|plus|each|per|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)([^A-Za-z]|$)))';
+        -- score shape (S3-Release-QA 13:19 S1 to S4, S10; 14:19 H1 to H6): the score ends its sentence or clause, or leads straight into the test's own terms; nothing else
+        score_after_name constant text := '^(\s+([A-Z][A-Za-z]*|i[A-Z]+))*(\s+overall(\s+band)?(\s+(minimum|min[.]?))?(\s+(band\s+)?score)?(\s+(of|is))?)?\s*:?\s*([0-9]{2,3}|[0-9][.][05])(?![0-9.])(?=\s*($|[.;]|([,(]\s*)?(with|overall|minimum|min|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)([^A-Za-z]|$)))';
         n int := 0; idx int; g int; nm text; boundary int; pre text; sent text; e int; post text; k int;
 begin
   p_after := coalesce(p_after, ''); boundary := length(p_after) + 1;

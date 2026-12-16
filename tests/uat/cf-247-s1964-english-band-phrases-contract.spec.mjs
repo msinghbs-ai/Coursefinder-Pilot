@@ -35,15 +35,15 @@ function run(mode) {
   return out
 }
 
-test('no wrong value: the 76 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11, SR-7 10, the boundary suite 8, the digit fence 8, B7 3 and the score shape 5), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
-  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(81)
+test('no wrong value: the 76 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11, SR-7 10, the boundary suite 8, the digit fence 8, B7 3 and the score shape 11), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(87)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(59)
-  expect(a.wanted).toBe(64)
-  expect(all.wanted).toBe(80)
+  expect(today.wanted).toBe(65)
+  expect(a.wanted).toBe(70)
+  expect(all.wanted).toBe(86)
 })
 
 test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
@@ -153,7 +153,7 @@ test('the migration: guarded on the reviewed bodies, the new rule key holds no v
 
 test('score shape (S3-Release-QA 13:19 S1 to S4, S10): a number after another test name that runs on into a unit, a count, a range or a negation is no score, so the band after it holds; the scored controls keep the value', () => {
   const byId = (id) => CASES.find((x) => x.id === id)
-  for (const id of ['QA-S1', 'QA-S2', 'QA-S3', 'QA-S4', 'QA-S10']) for (const mode of ['today', 'A', 'all']) expect(read(byId(id), snapshot(mode))).toBe('hold')
+  for (const id of ['QA-S1', 'QA-S2', 'QA-S3', 'QA-S4', 'QA-S10', 'QA-H1', 'QA-H2', 'QA-H3', 'QA-H4', 'QA-H5', 'QA-H6']) for (const mode of ['today', 'A', 'all']) expect(read(byId(id), snapshot(mode))).toBe('hold')
   for (const id of ['QA-D7', 'QA-D8', 'QA-B6', 'QA-Bc2', 'QA-Bc5', 'SR-7i', 'QA-E6']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
-  expect(MIG).toContain("(?=\\s*($|[.,;:()/]|\\[|\\]|(with|and|or|overall|minimum|min|in|across|no|plus|each|per|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)([^A-Za-z]|$)))';")
+  expect(MIG).toContain("(?=\\s*($|[.;]|([,(]\\s*)?(with|overall|minimum|min|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)([^A-Za-z]|$)))';")
 })
