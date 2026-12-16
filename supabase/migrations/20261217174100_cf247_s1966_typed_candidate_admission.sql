@@ -12,7 +12,7 @@
 --    one is a recorded gap. pipeline.reader_job_manifests.requested_fields keeps what was asked for (null: an older job, which asks for nothing here).
 -- 5. security.typed_settings_v1(...): the typed settings of one provider for one job, or why it is not ready. Rule lists never switch a provider on.
 -- G1: no job. G2: no operational value. G3: no consumer object. No catalogue value; no row of any course is read or changed.
--- Replaces (part 2): security.reader_job_admit_fees_v1 (live md5 a77351dc4ba2c2c1865fe88c0617b5a1), security.reader_job_admit_intakes_v1 (live md5
+-- Replaces: security.reader_job_admit_fees_v1 (live md5 a77351dc4ba2c2c1865fe88c0617b5a1), security.reader_job_admit_intakes_v1 (live md5
 --   681110f99dbbf59c3b139b5dc03e4aa5), public.svc_ondemand_submit_v1 (live md5 de82b196fc3e0d1f8cb33982fdc4336b): guarded text edits only.
 -- Retires: nothing
 set local lock_timeout = '2s';  -- fixed: each lock try for the added column waits at most this long
