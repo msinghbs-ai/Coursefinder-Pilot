@@ -34,7 +34,7 @@ test('the decision functions read no table, write nothing, and nobody but the pl
     const f = m.slice(m.indexOf(`create or replace function security.${n}(`), m.indexOf(`revoke all on function security.${n}(`))
     expect([n, /\blanguage sql immutable\b/.test(f), /\b(from|join|into|update)\s+(pipeline|catalogue|public|ref)\./.test(f)]).toEqual([n, true, false])
   }
-  expect((m.match(/^revoke all on function security\.typed_/gm) || []).length).toBe(4)
+  expect((m.match(/^revoke all on function security\.typed_/gm) || []).length).toBe(11)  // part 1: 4; part 2: 7 (one migration since 17 Dec)
 })
 test('what may be written is the gate\'s own row with its place, never a bare value', () => {
   const m = MIG(), f = m.slice(m.indexOf('create or replace function security.typed_fields_v1('), m.indexOf('revoke all on function security.typed_fields_v1'))
@@ -49,7 +49,7 @@ test('a rule list never switches a provider on', () => {
 })
 test('housekeeping: Replaces and Retires lines, no job, nothing dropped or deleted, no catalogue value', () => {
   const m = MIG()
-  expect(m).toMatch(/^-- Replaces: nothing$/m); expect(m).toMatch(/^-- Retires: nothing$/m)
+  expect(m).toMatch(/^-- Replaces: security\.reader_job_admit_fees_v1 \(live md5 /m); expect(m).toMatch(/^-- Retires: nothing$/m)
   expect(m).not.toMatch(/\bdrop\s+(table|function|view|column|index|schema)\b|\bdelete\s+from\b|cron\.schedule/i)
   expect(m).not.toMatch(/https?:\/\/|\b\d{6}[A-Z]\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i)
 })
