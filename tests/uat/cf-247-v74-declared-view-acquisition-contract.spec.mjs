@@ -5,7 +5,7 @@
 import { test } from '@playwright/test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-const path = 'supabase/migrations/20261217170600_cf247_v74_declared_view_acquisition.sql'
+const path = 'supabase/migrations/20261217174500_cf247_v74_declared_view_acquisition.sql'
 const migration = fs.readFileSync(path, 'utf8')
 const code = migration.split('\n').filter(x => !x.trimStart().startsWith('--')).join('\n')
 
