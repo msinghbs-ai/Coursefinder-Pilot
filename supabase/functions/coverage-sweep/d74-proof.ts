@@ -242,11 +242,14 @@ export function laterBandHolds(after: string, endRx: string | null, self: string
     const r = pgRegex(endRx, false, true); if (!r) throw new NotPortable(endRx)
     r.lastIndex = 0
     for (let m = r.exec(after); m; m = r.exec(after)) {
-      const idx = m.index + m[0].indexOf(m[1] ?? m[0])
-      const seg = after.slice(after.lastIndexOf("\n", idx - 1) + 1, idx)
-      const open = (seg.match(/[(]/g) || []).length > (seg.match(/[)]/g) || []).length
-      let sent = after.slice(idx, idx + 40); const e = sent.search(/\n|[.](?:\s|$)/); if (e >= 0) sent = sent.slice(0, e)
-      if (!open && /[0-9]/.test(sent)) { boundary = idx; break }
+      const name = m[1] ?? m[0], idx = m.index + m[0].indexOf(name)
+      // digit fence (S3-Release-QA 11:19 D1 to D10): inside a round or square bracket opened anywhere earlier in the window, a test name is only mentioned
+      const pre = after.slice(0, idx), cnt = (c: string) => pre.split(c).length - 1
+      const open = cnt("(") > cnt(")") || cnt("[") > cnt("]")
+      // the test's own score straight after its name, in the same sentence: capitalised qualifiers ("Academic", "iBT"), an optional "overall ... score",
+      // then a two- or three-digit score or a band; a year, a footnote, a count or a bracket after the name is not a score
+      let sent = after.slice(idx + name.length); const e = sent.search(/\n|[.](?:\s|$)/); if (e >= 0) sent = sent.slice(0, e)
+      if (!open && SCORE_AFTER_NAME.test(sent)) { boundary = idx; break }
       if (m[0] === "") r.lastIndex++
     }
   }
@@ -256,6 +259,7 @@ export function laterBandHolds(after: string, endRx: string | null, self: string
   const k = post.search(re)
   return k >= 0 && test(band, post.slice(k), true) === true
 }
+export const SCORE_AFTER_NAME = /^(?:\s+(?:[A-Z][A-Za-z]*|i[A-Z]+))*(?:\s+overall(?:\s+band)?(?:\s+(?:minimum|min[.]?))?(?:\s+(?:band\s+)?score)?(?:\s+(?:of|is))?)?\s*:?\s*(?:[0-9]{2,3}|[0-9][.][05])(?![0-9.])/
 
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null

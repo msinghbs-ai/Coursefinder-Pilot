@@ -41,14 +41,18 @@ end $f$;
 -- rules: the every-band forms, read once with the other block rules (security.d74_proof_snapshot_v1 needs the same line)
 select pg_temp.edit('security.ielts_block_rules_v1()', $a$    'conn', $a$, $b$    'every', case when jsonb_typeof(security.reader_rule_v1(null, 'english', 'every_band_patterns', null)) = 'array' then security.reader_rule_v1(null, 'english', 'every_band_patterns', null) else '[]'::jsonb end,
     'conn', $b$);
--- Window fence (S3-Release-QA 10:19 B2 to B5; COORD-S1 10:41), shared by the IELTS reader and the PTE, TOEFL iBT and OET reader; twin of
+-- Window fence (S3-Release-QA 10:19 B2 to B5, 11:19 D1 to D10; COORD-S1 10:41), shared by the IELTS reader and the PTE, TOEFL iBT and OET reader; twin of
 -- laterBandHolds in supabase/functions/coverage-sweep/d74-proof.ts. After a block's own minimum, the rest of its window is read up to the first clean
 -- boundary of another test: a test name not inside an open bracket on its line that prints a score in the same sentence. A test only mentioned is no
 -- boundary. A band named before that boundary holds an every-band value; so does the block's own test named again after it with a band. Structure
 -- only: no word list.
 create or replace function security.english_later_band_holds_v1(p_after text, p_end_rx text, p_self text, p_flags text default '')
 returns boolean language plpgsql immutable set search_path = '' as $fn$
-declare comp constant text := '(listening|reading|writing|speaking)'; n int := 0; idx int; g int; boundary int; seg text; sent text; e int; post text; k int;
+declare comp constant text := '(listening|reading|writing|speaking)';
+        -- digit fence (S3-Release-QA 11:19 D1 to D10): the test's own score straight after its name, in the same sentence: capitalised qualifiers
+        -- ("Academic", "iBT"), an optional "overall ... score", then a two- or three-digit score or a band; twin of SCORE_AFTER_NAME in d74-proof.ts
+        score_after_name constant text := '^(\s+([A-Z][A-Za-z]*|i[A-Z]+))*(\s+overall(\s+band)?(\s+(minimum|min[.]?))?(\s+(band\s+)?score)?(\s+(of|is))?)?\s*:?\s*([0-9]{2,3}|[0-9][.][05])(?![0-9.])';
+        n int := 0; idx int; g int; nm text; boundary int; pre text; sent text; e int; post text; k int;
 begin
   p_after := coalesce(p_after, ''); boundary := length(p_after) + 1;
   if p_end_rx is not null then
@@ -56,13 +60,17 @@ begin
       n := n + 1;
       idx := regexp_instr(p_after, p_end_rx, 1, n, 0, p_flags);
       exit when idx = 0;
+      nm := regexp_substr(p_after, p_end_rx, 1, n, p_flags);
       g := regexp_instr(p_after, p_end_rx, 1, n, 0, p_flags, 1);  -- the test name itself (group 1), when the rule has one
-      if g > 0 then idx := g; end if;
-      seg := regexp_replace(substr(p_after, 1, idx - 1), '^.*\n', '');  -- its line before it
-      sent := substr(p_after, idx, 40);
+      if g > 0 then idx := g; nm := regexp_substr(p_after, p_end_rx, 1, n, p_flags, 1); end if;
+      -- inside a round or square bracket opened anywhere earlier in the window, a test name is only mentioned
+      pre := substr(p_after, 1, idx - 1);
+      sent := substr(p_after, idx + length(nm));
       e := regexp_instr(sent, '\n|[.](\s|$)');
       if e > 0 then sent := left(sent, e - 1); end if;
-      if length(seg) - length(replace(seg, '(', '')) <= length(seg) - length(replace(seg, ')', '')) and sent ~ '[0-9]' then
+      if length(pre) - length(replace(pre, '(', '')) <= length(pre) - length(replace(pre, ')', ''))
+         and length(pre) - length(replace(pre, '[', '')) <= length(pre) - length(replace(pre, ']', ''))
+         and sent ~ score_after_name then
         boundary := idx; exit; end if;
     end loop;
   end if;

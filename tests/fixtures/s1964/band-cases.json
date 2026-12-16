@@ -523,5 +523,61 @@
   "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nPTE Academic 58 (Writing 50)",
   "want": "6/6/6/6",
   "why": "S3-Release-QA 10:19 boundary suite; COORD-S1 10:41: the window fence reads past a test only mentioned (not a clean boundary); control: the PTE band in brackets belongs to PTE"
+ },
+ {
+  "id": "QA-D1",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE is not accepted for 2027 applicants. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score"
+ },
+ {
+  "id": "QA-D2",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE results older than 2 years are excluded. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score"
+ },
+ {
+  "id": "QA-D3",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE [1] is not an accepted substitute. Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score"
+ },
+ {
+  "id": "QA-D4",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. For applicants [not PTE applicants 2027], Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score; square brackets"
+ },
+ {
+  "id": "QA-D5",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. For applicants (rather than\nPTE applicants 2027), Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score; a bracket opened on the line before"
+ },
+ {
+  "id": "QA-D10",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE (2027 entry) not accepted: Writing must be 7.0.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score"
+ },
+ {
+  "id": "QA-D7",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. PTE Academic overall score 58 with Writing 50.",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score; control: a scored PTE sentence"
+ },
+ {
+  "id": "QA-D8",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nPTE Academic 65 with no communicative skill below 58. Writing 60.",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score; control: a scored PTE stanza"
  }
 ]
