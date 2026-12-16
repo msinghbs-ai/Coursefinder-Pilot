@@ -33,7 +33,11 @@ function named(list: unknown, wordStart: boolean): Named[] {
     return { name: s.slice(0, at).trim().toLowerCase(), re }
   })
 }
-const hits = (rules: Named[], text: string) => rules.flatMap((r) => [...text.matchAll(new RegExp(r.re.source, r.re.flags))].filter((m) => m[0]).map((m) => ({ name: r.name, from: m.index!, to: m.index! + m[0].length })))
+// A dash is a dash and a space a space, whichever character prints it: a rule reads the page's own characters and their plain forms ("first\u2013year" is "first-year")
+const plain = (t: string) => t.replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, " ")
+const UNSEEN = /[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g  // characters that print nothing: they can split a word no rule then finds
+const hits = (rules: Named[], text: string) => { const own = found(rules, text), t = plain(text); return t === text ? own : own.concat(found(rules, t).filter((h) => !own.some((o) => o.name === h.name && o.from === h.from && o.to === h.to))) }
+const found = (rules: Named[], text: string) => rules.flatMap((r) => [...text.matchAll(new RegExp(r.re.source, r.re.flags))].filter((m) => m[0]).map((m) => ({ name: r.name, from: m.index!, to: m.index! + m[0].length })))
 // A label broken over two lines ("Commonwealth" / "supported") matches its rule only across the break. It is printed, so it is never passed over, but
 // which value it belongs to is not proved: whatever it stands over is ambiguous (S3-Release-QA AF-1). A label complete on one of the lines is not broken.
 const brokenLabels = (rules: Named[], text: string) => hits(rules, text.replace(/\n/g, " ")).filter((h) => {
@@ -226,13 +230,17 @@ const HEADING = /(<(h[1-6]|dt|legend|summary|caption)\b[^>]*>)([\s\S]*?)(<\/\2>)
 const VOID = new Set("area base br col embed hr img input link meta param source track wbr".split(" ")), ASKS = new Set("a button label option select".split(" ")), EDGE = new Set("main aside nav header footer".split(" "))  // EDGE: page furniture. A section or article is no limit: a note right after it can still turn its values round
 const ASK_ROLE = /\brole\s*=\s*["']?(?:tab|button|switch|radio|link|option|menuitem)\b/i
 // An attribute is read as a browser reads it: character references decoded, CSS comments gone. One that still holds a reference or a CSS escape is not understood, so it hides.
-const UNSHOWN = /display:none|(?:^|[;"'=\s])visibility:(?:hidden|collapse)|content-visibility:hidden|opacity:0(?![.]?0*[1-9])|font-size:0(?![.]?0*[1-9])/i
+const UNSHOWN = /display:none|(?:^|[;"'=\s])visibility:(?:hidden|collapse)|content-visibility:hidden|opacity:0(?![.]?0*[1-9])|font-size:0(?![.]?0*[1-9])|line-through/i
+// The elements whose content a browser shows as ordinary text. Anything else (a frame, a canvas, an object or a media player with content for when it cannot play, a raw-text box,
+// struck-out text, an element of the page's own making) may show it otherwise or not at all, so nothing inside it is direct proof.
+const SHOWN = new Set(("html body main article section nav aside header footer hgroup search div p h1 h2 h3 h4 h5 h6 address blockquote center figure figcaption ul ol li menu dl dt dd table caption colgroup thead tbody tfoot tr th td " +
+  "form fieldset legend label button details summary dialog a abbr acronym b bdi bdo big cite code data dfn em font i ins kbd mark pre q ruby rb rt rp samp small span strong sub sup time tt u var picture").split(" "))
 const decoded = (t: string) => t.replace(/&#x([0-9a-f]+);?/gi, (_m, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0xffff))).replace(/&#([0-9]+);?/g, (_m, n) => String.fromCodePoint(Math.min(Number(n), 0xffff)))
 function hides(tag: string, attrs: string): boolean {
   const t = decoded(attrs), style = /(?:^|\s)style\s*=\s*("[^"]*"?|'[^']*'?|[^\s>]+)/i.exec(attrs), css = style ? decoded(style[1]).replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "").replace(/\s+/g, "") : ""
   if (/(?:^|\s)(?:hidden|popover)(?=[\s=/]|$)/i.test(attrs) || /(?:^|\s)aria-hidden\s*=\s*["']?\s*true\b/i.test(t) || /(?:^|\s)aria-hidden\s*=\s*["']?[^"'\s]*&/i.test(t)) return true
   if ((tag === "details" || tag === "dialog") && !/(?:^|\s)open(?=[\s=/]|$)/i.test(attrs)) return true  // closed: what it holds is not on show
-  return UNSHOWN.test(css) || /[&\\]/.test(css)
+  return UNSHOWN.test(css) || /[&\\]/.test(css) || (!SHOWN.has(tag) && !VOID.has(tag))
 }
 function marked(raw: string): string {
   const open: { tag: string; end: string }[] = []
@@ -326,7 +334,8 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
   const route = plain(ask < 0 ? address : address.slice(0, ask)), query = ask < 0 ? "" : address.slice(ask + 1).split("&").map(plain).join("&"), editions = [...route.matchAll(/\/(20[0-9]{2})(?=\/|$)/g), ...query.matchAll(/=(20[0-9]{2})(?=&|$)/g)].map((x) => Number(x[1]))
   // every word that would have to be explained before this value is direct proof
   const known = () => [rules.audience_patterns, rules.fee_role_patterns, rules.date_role_patterns, rules.period_patterns].flatMap((l) => named(l, true)).concat(named(rules.currency_patterns, false))
-  const unexplained = (k: RowContext | null, a: Proved, dated: boolean): string[] => {
+  const first = () => named(rules.first_year_patterns, true).filter((n) => n.name === "first_year")
+  const unexplained = (k: RowContext | null, a: Proved, dated: boolean, amount: string | null): string[] => {
     if (!k || !controls) return ["(layout)"]
     const list = known(), who = named(rules.audience_patterns, true), start = k.from - k.at, out = [...leftOver(list, k.line, k.campuses), ...(k.column != null ? leftOver(list, k.column) : [])]
     const end = start + k.line.length, inside = (l: Span[], from: number, to: number) => l.some((x) => x.from < to && x.to > from)
@@ -340,6 +349,11 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     // next page part. Any line of it can turn the value round, before it ("These figures apply to local residents only.") or after it ("These values were superseded."), also
     // under a lower heading ("Exceptions"), so each must be explained; and nothing of it may be hidden (a table's hidden header names its columns to nobody)
     const before = heads.filter((x) => x.from <= start), own = a.said ? before.find((x) => x.from <= a.said!.from && x.to >= a.said!.to) : before.at(-1), level = own?.level ?? 7
+    // the headings it stands under: the nearest one when the line itself names the audience, then each higher one up to the page's title. They speak for everything below
+    // them ("Example only", "Previous students", "2026 fees"), so each must be explained too, and none may be hidden
+    const over: Span[] = []
+    for (let i = before.length - 1, l = a.said ? level : 8; i >= 0 && l > 1; i--) if ((before[i].level ?? 7) < l && before[i] !== (a.said ? own : null) && before[i].to <= start) { l = before[i].level ?? 7; if (l > 1) over.push(before[i]) }
+    for (const h of over) { out.push(...leftOver(list, page.text.slice(h.from, h.to))); if (inside(hidden, h.from, h.to)) out.push("(hidden)") }
     const top = a.said ? a.said.to : Math.max(0, ...before.map((x) => x.to <= start ? x.to : start), ...edges.filter((x) => x <= start)), foot = Math.min(page.text.length, ...heads.filter((x) => x.from >= end && (x.level ?? 7) <= level).map((x) => x.from), ...edges.filter((x) => x >= end))
     out.push(...leftOver(list, page.text.slice(top, Math.max(top, start)), k.campuses), ...leftOver(list, page.text.slice(end, Math.max(end, foot)), k.campuses))
     if (inside(hidden, a.said ? a.said.from : top, Math.max(end, foot))) out.push("(hidden)")
@@ -348,16 +362,19 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     const bare = `${k.line}\n${k.column ?? ""}`.replace(new RegExp(`(?:${A_DATE.source})(?:,?\\s*20[0-9]{2})?`, "gi"), " ")
     if (dated && printedYears(bare).some((y) => y !== target)) out.push("(year)")
     // a note anywhere else on the page can turn values round ("Correction to the above fees and dates"): the words that do are configuration, and without the list nothing is direct
-    const notes = named(rules.note_patterns, true), from = a.said ? a.said.from : top
+    const notes = named(rules.note_patterns, true), from = a.said ? a.said.from : top, all = page.text.slice(from, Math.max(end, foot)), heard = [all, ...over.map((h) => page.text.slice(h.from, h.to))].join("\n")
+    // first-year wording anywhere over or beside a fee that is not read as first-year leaves open what the amount covers
+    if (amount && amount !== "first_year" && hits(first(), heard).length) out.push("(basis)")
+    if (heard.search(UNSEEN) >= 0) out.push("(hidden)")  // a character that prints nothing
     if (!notes.length) out.push("(note_rule)")
-    else if (hits(notes, page.text.slice(0, from)).length || hits(notes, page.text.slice(Math.max(end, foot))).length) out.push("(note)")
-    if (!printedYears(`${k.line}\n${k.column ?? ""}`).includes(target) && printedYears(page.text.slice(a.said ? a.said.from : top, Math.max(end, foot))).some((y) => y !== target)) out.push("(year)")
+    else if ([page.text.slice(0, from), page.text.slice(Math.max(end, foot))].some((t) => hits(notes, t.replace(UNSEEN, "")).length)) out.push("(note)")
+    if (!printedYears(`${k.line}\n${k.column ?? ""}`).includes(target) && printedYears(heard).some((y) => y !== target)) out.push("(year)")
     return out
   }
   const audience = (c: TypedCandidate, at: (RowContext | null)[], others: RegExp) => {
     const all = (at.length ? at : [null]).map((k) => audienceOf(lines, k, rules, others, c.audience === "international" && !(scoped && c.field === "intakes"), (scoped && c.field === "fees") || served)), seen = [...new Set(all.map((k) => k.role))], role = seen.length === 1 ? seen[0] : "ambiguous"
     c.proof.audience = [...new Set(all.map((k) => String(k.basis)))].join("+")
-    c.proof.words = all.flatMap((k, i) => unexplained(at[i] ?? null, k, c.field === "intakes")).filter((w, i, l) => l.indexOf(w) === i).slice(0, 12)  // fixed: a short list is enough to see what is missing
+    c.proof.words = all.flatMap((k, i) => unexplained(at[i] ?? null, k, c.field === "intakes", c.field === "fees" ? String(reading?.fee?.period ?? reading?.fee_period ?? "unknown").toLowerCase() : null)).filter((w, i, l) => l.indexOf(w) === i).slice(0, 12)  // fixed: a short list is enough to see what is missing
     if (c.audience !== "international" || role === "international" || (role === null && scoped && c.field === "fees")) return  // a page with no international view is held below, whatever its rows say
     c.audience = "unproved"
     if (role !== null) c.holds.push(`audience_${role}`)
@@ -417,12 +434,11 @@ export function typedCandidates(reading: any, m: any, ctx: TypedContext, rules: 
     audience(c, stands, AN_AMOUNT)
     // the basis is proved where the amount stands: exactly one basis named on its line or column, and it is the one the reading gives (year and
     // annual are one family, as security.fee_basis_family_v1 has it). The words come from fees.basis_patterns (sent as annual=...) and fees.period_patterns
-    const first = named(rules.first_year_patterns, true).filter((n) => n.name === "first_year")
-    const per = stands.map((k) => k ? [...new Set(hits([...named(rules.period_patterns, true), ...first], `${k.line}\n${k.column ?? ""}`).map((h) => h.name))] : [])
+    const per = stands.map((k) => k ? [...new Set(hits([...named(rules.period_patterns, true), ...first()], `${k.line}\n${k.column ?? ""}`).map((h) => h.name))] : [])
     if (!per.every((x) => x.length === 1 && x[0] === String(basis ?? "").toLowerCase().replace(/^year$/, "annual"))) c.proof.words.push("(basis)")
     // a first-year fee is never an annual one (Programme Control D-CQU-2), and a university's own lists may count its wording as annual or name only part of it:
     // the platform's own first-year wording is read beside them, so no university list can narrow it. Without that wording no fee is direct
-    if (!first.length) c.proof.words.push("(first_year_rule)")
+    if (!first().length) c.proof.words.push("(first_year_rule)")
     if (role.basis === "rule_missing") c.holds.push("fee_role_rule_missing")
     else if (role.role !== "tuition") c.holds.push(`fee_role_${role.role ?? "unproved"}`)
     c.value = { amount, currency: cur?.length === 1 && !foreign ? cur[0] : null, basis, basis_quote: fee.period_quote ?? null, fee_role: role.role, fee_role_basis: role.basis }

@@ -1,4 +1,4 @@
-// Guards: CF-247 s1966 Engine-TypedCandidateAdmission (Programme Control #2983; COORD-S1 #2995, #3085; S3-Release-QA #3036, #3079, #3107, #3145; S3-Build-DataOps #3078, #3106, #3141): only direct proof may be admitted, every field asked for has an outcome, each field stands alone, and a rule list never switches a provider on.
+// Guards: CF-247 s1966 Engine-TypedCandidateAdmission (Programme Control #2983; COORD-S1 #2995, #3085; S3-Release-QA #3036, #3079, #3107, #3145, #3218; S3-Build-DataOps #3078, #3106, #3141): only direct proof may be admitted, every field asked for has an outcome, each field stands alone, and a rule list never switches a provider on.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { T } from '../fixtures/s1966/qa-cases.mjs'
@@ -7,7 +7,7 @@ import { CASES, buildSql } from '../fixtures/s1966/outcome-cases.mjs'
 const FILE = 'supabase/migrations/20261217171600_cf247_s1966_typed_candidate_admission_part1.sql', MIG = () => fs.readFileSync(FILE, 'utf8')
 
 test('reader: no page S3-Release-QA used against it gives direct proof, and the plain good pages still do', () => {
-  expect(T.length).toBeGreaterThan(110)
+  expect(T.length).toBeGreaterThan(170)
   for (const [name, records, right] of T) {
     const direct = records.filter((c) => c.proof.direct && !(name.startsWith('D12') && c.field === 'fees')).map((c) => c.field)
     expect([name, direct]).toEqual([name, right ? ['fees', 'intakes'] : []])

@@ -6,7 +6,7 @@
 -- 2. security.typed_gate_v1(output, live): yes or the reasons, for each value of one reader result. It reads only its arguments, so proof, admission and replay ask the same question.
 --    live is read from the database by the caller each time: provider_id, course_id, bound_course_id, evidence_id, evidence_role, sha256, url, variant, mapping_id, mapping_version,
 --    mapping_digest, reader_build, target_year, audience, currency, fee_basis, evidence_roles and fee_bases (the
---    ones the platform accepts), campuses, unstated_campus, stops. A missing one is a hold. write_only is all a writer may write.
+--    ones the platform accepts), campuses, campus_names (other spellings, optional), unstated_campus, stops. A missing one is a hold. write_only is all a writer may write.
 -- 3. security.typed_fields_v1(output, live, fields): one row for each field asked for: admit, held, no_candidate or not_read. Each field stands alone.
 -- 4. security.typed_job_outcomes_v1(intended, results, live, ...): the same for a whole job, from what was asked for and not from what came back, so an item with no callback or a failed
 --    one is a recorded gap. pipeline.reader_job_manifests.requested_fields keeps what was asked for (null: an older job, which asks for nothing here).
@@ -82,8 +82,9 @@ returns table(field text, ordinal int, value text, ok boolean, reasons text[], w
       || coalesce((select array_agg('live_' || s order by s) from jsonb_array_elements_text(case when jsonb_typeof(p_live->'stops') = 'array' then p_live->'stops' else '["stops_unknown"]'::jsonb end) s), '{}') w
     from one o cross join lateral (select case when jsonb_typeof(o.x#>'{value,campuses}') = 'array' and jsonb_typeof(p_live->'campuses') = 'array'
       then o.x#>'{value,campuses}' <@ (p_live->'campuses') and o.x#>'{value,campuses}' <> '[]'::jsonb
-        -- a campus the reading itself names must be one the record names ("North Campus" is North; South is not)
-        and (nullif(btrim(o.i->>'campus'), '') is null or exists (select 1 from jsonb_array_elements_text(o.x#>'{value,campuses}') k where btrim(k) <> '' and strpos(lower(o.i->>'campus'), lower(btrim(k))) > 0)) else false end ok) named  -- a damaged list is never an error, only a hold
+        -- a campus the reading itself names must be one the record names, word for word or through a spelling the live values name (campus_names: {"north campus": "North"}).
+        -- A name found inside other words proves nothing ("Northwest", "South (not North)")
+        and (nullif(btrim(o.i->>'campus'), '') is null or exists (select 1 from jsonb_array_elements_text(o.x#>'{value,campuses}') k where btrim(k) <> '' and lower(btrim(k)) in (lower(btrim(o.i->>'campus')), lower(btrim(p_live->'campus_names'->>lower(btrim(o.i->>'campus'))))))) else false end ok) named  -- a damaged list is never an error, only a hold
   )
   select f, n, v, cardinality(w) = 0, w, case when cardinality(w) = 0 then case f when 'fees' then jsonb_build_object('course_id', p_live->>'course_id', 'amount', x#>'{value,amount}', 'currency', x#>'{value,currency}', 'basis', x#>'{value,basis}', 'year', x->'target_year', 'audience', x->'audience', 'evidence_id', x#>'{evidence,evidence_id}')
     else jsonb_build_object('course_id', p_live->>'course_id', 'date', x#>'{value,date}', 'period', x#>'{value,period}', 'campuses', x#>'{value,campuses}', 'year', x->'target_year', 'audience', x->'audience', 'evidence_id', x#>'{evidence,evidence_id}') end end
@@ -128,7 +129,7 @@ returns table(job_id text, evidence_id text, variant text, provider_id text, cou
   -- p_live: [live], each naming its evidence_id, variant (null when the address alone names the page), provider_id, course_id and target_year. One page can serve several courses: each target is judged with its own live values, found by all of these.
   -- It starts from what was asked for: nothing asked for can disappear. Two results, or two sets of live values, say nothing certain.
   with want as (
-    select distinct i.x->>'job_id' j, i.x->>'evidence_id' e, i.x->>'variant' v, i.x->>'provider_id' p, i.x->>'course_id' c, i.x->>'target_year' y, f.f from jsonb_array_elements(case when jsonb_typeof(p_intended) = 'array' then p_intended else '[]'::jsonb end) i(x)
+    select distinct i.x->>'job_id' j, i.x->>'evidence_id' e, i.x->>'variant' v, i.x->>'provider_id' p, i.x->>'course_id' c, i.x->>'target_year' y, f.f from jsonb_array_elements(case when jsonb_typeof(p_intended) = 'array' then p_intended else '[null]'::jsonb end) i(x)  -- not a list: one recorded gap (target_not_named), never nothing
      left join lateral jsonb_array_elements_text(case when jsonb_typeof(i.x->'fields') = 'array' then i.x->'fields' else '[]'::jsonb end) f(f) on true
   ), got as (
     select w.*, r.n, r.x r, l.n ln, l.x l from want w
