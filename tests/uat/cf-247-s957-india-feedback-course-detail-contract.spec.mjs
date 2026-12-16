@@ -31,7 +31,8 @@ test('REQ-98: the course detail carries provider_website and shows both links at
 test('REQ-93: a course with no entry rule of its own reads the university requirement for a chosen student country', () => {
   const c = src('CorrelatedBlade.jsx')
   // s1799 (COORD-413): the block also shows when the university has only global qualifications, and passes the course for them
-  expect(c).toContain('<UniversityEntryForCountry providerId={providerId} courseId={courseId} hasTable={Number(uwA.data?.total||0)>0}/>')
+  // s1968 (Engine-AER53 C): the block mounts whether or not the course has its own rows, and says so when it has
+  expect(c).toContain('<UniversityEntryForCountry providerId={providerId} courseId={courseId} hasTable={Number(uwA.data?.total||0)>0} courseRows={entry.some(r=>STUDENT_FACING_ENTRY.has(String(r.status)))}/>')
   expect(c).toContain("rpc('admin_aer',{p_action:'matrix_list',p_args:{provider_id:providerId,scope:'university',status:'active',country:cc,page_size:5}})")
   expect(c).toContain('orderAerCountries(opts.data?.countries||[])')
   expect(c).toContain('aria-label="Student\'s education country"')

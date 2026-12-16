@@ -478,24 +478,31 @@ jobs:
           fi
 
       - name: Publish deployed UAT commit statuses
-        if: always()
+        # CI-DeployedUATStatusCancellation: a cancelled or unresolved-tier run retains its real
+        # workflow conclusion; it must not invent an empty-tier commit status.
+        if: ${{ always() && !cancelled() && steps.tier.outcome == 'success' }}
         shell: bash
         env:
           DESKTOP_OUTCOME: ${{ steps.desktop_uat.outcome }}
           MOBILE_OUTCOME: ${{ steps.mobile_uat.outcome }}
           UAT_TIER: ${{ steps.tier.outputs.tier }}
+          TARGETED_MOBILE: ${{ steps.suites.outputs.mobile }}
         run: |
+          case "$UAT_TIER" in
+            targeted|integration|acceptance) ;;
+            *) echo "::error::Cannot publish deployed UAT status: unresolved or invalid tier" >&2; exit 1 ;;
+          esac
           if [ "$DESKTOP_OUTCOME" = "success" ]; then desktop_state=success; else desktop_state=failure; fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
             -f state="$desktop_state" \
             -f context="coursefinder/deployed-uat/${UAT_TIER}/chromium-desktop" \
-            -f description="${UAT_TIER} deployed desktop UAT ${DESKTOP_OUTCOME}" \
+            -f description="${UAT_TIER} deployed desktop UAT ${DESKTOP_OUTCOME:-not_run}" \
             -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          if [ "$UAT_TIER" != "targeted" ]; then
+          if [ "$UAT_TIER" != "targeted" ] || [ "$TARGETED_MOBILE" = "true" ]; then
             if [ "$MOBILE_OUTCOME" = "success" ]; then mobile_state=success; else mobile_state=failure; fi
             gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
               -f state="$mobile_state" \
               -f context="coursefinder/deployed-uat/${UAT_TIER}/chromium-mobile" \
-              -f description="${UAT_TIER} deployed mobile UAT ${MOBILE_OUTCOME}" \
+              -f description="${UAT_TIER} deployed mobile UAT ${MOBILE_OUTCOME:-not_run}" \
               -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           fi

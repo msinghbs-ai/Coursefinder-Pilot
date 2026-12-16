@@ -198,6 +198,23 @@ const head0 = (c: string | undefined) => String(c || "").trim();
 
 // letters and digits compared, case and spacing ignored, so words split by markup ("S enior", NMIT 25 Oct byte-check) still match
 const flat = (s: string) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "");
+// s1968 (QA #3262): "Group 1" is not inside "Group 10". A match that ends (or starts) on a digit must not run on into another digit
+export function entryIncludesWhole(hay: string, needle: string): boolean {
+  const h = String(hay || ""), n = String(needle || "");
+  if (!n) return true;
+  const D = /[0-9]/, endD = D.test(n[n.length - 1]), startD = D.test(n[0]);
+  for (let i = h.indexOf(n); i >= 0; i = h.indexOf(n, i + 1)) {
+    if (endD && D.test(h[i + n.length] || "")) continue;
+    if (startD && i > 0 && D.test(h[i - 1])) continue;
+    return true;
+  }
+  return false;
+}
+// s1968: words and numbers kept apart ("Group 1: 60%" is "group 1 60", never "group160"), so a whole band can be found in a quote or a header
+export const entrySoft = (s: unknown) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/([a-z])([0-9])|([0-9])([a-z])/g, "$1$3 $2$4")
+  .replace(/[^a-z0-9]+/g, " ").trim();
+const bandIn = (hay: unknown, band: unknown) => /[0-9]/.test(String(band ?? ""))
+  ? entryIncludesWhole(` ${entrySoft(hay)} `, entrySoft(band)) : flat(String(hay ?? "")).includes(flat(String(band ?? "")));  // a band with no number: as before
 const ENGLISH_TEST = /\b(ielts|toefl|pte|duolingo|cambridge english|oet)\b/i;
 
 // v0.59.5 (workstream C interface request, UWA China rows): a dropped entry keeps the value, grade and scale the model gave, so a read that lost
@@ -369,15 +386,18 @@ export function entryMatrixParsed(a: any, page: string, bandLines: EntryLineSet 
     const grade = x?.min_grade == null ? null : String(x.min_grade).trim() || null;
     if (grade && !flat(quote).includes(flat(grade))) { d("grade_not_in_quote"); continue }
     const Q = flat(quote), given0 = entryBandNumber(x?.benchmark_band == null ? null : String(x.benchmark_band).trim() || null, opts.bandLabelWords);
-    const given = given0 && !Q.includes(flat(given0)) && !NA_BAND.test(given0) ? (headerBand(given0, Q, bandLines.heads || []) ?? given0) : given0;
-    const published = [...new Set(bandLines.filter((l) => l.band && flat(l.band) && Q.includes(flat(l.band)) && (flat(l.line).includes(Q) || Q.includes(flat(l.line))))
+    const given = given0 && !bandIn(quote, given0) && !NA_BAND.test(given0) ? (headerBand(given0, Q, bandLines.heads || []) ?? given0) : given0;
+    const published = [...new Set(bandLines.filter((l) => l.band && flat(l.band) && bandIn(quote, l.band) && (flat(l.line).includes(Q) || Q.includes(flat(l.line))))
       .map((l) => String(l.band)))];
     if (published.length > 1) { d("band_ambiguous"); continue }
     // v0.48.4 (D1, 27 Oct 2026): a band given as the page's own "Not applicable" (or a dash) is no band when the quoted line prints none in
     // its band column; on a line that prints a band it is a missing band. The quote keeps the source text either way.
     const givenNA = !!given && NA_BAND.test(given);
     if (published.length === 1 && (!given || givenNA)) { d("band_missing"); continue }
-    if (given && !givenNA && !Q.includes(flat(given))) { d("band_not_in_quote"); continue }
+    if (given && !givenNA && !bandIn(quote, given)) { d("band_not_in_quote"); continue }  // s1968: whole band, "Group 1" never inside "Group 10"
+    // s1968 (QA #3262): a mapped column's row carries the band its column header prints; a band whose header is another column is not this row's
+    const col0 = typeof x?.conditions?.column === "string" ? x.conditions.column : "";
+    if (given && !givenNA && col0 && x?.conditions?.discipline_group != null && !bandIn(col0, given)) { d("band_not_in_column"); continue }
     if (given && !givenNA && published.length === 1 && flat(given) !== flat(published[0])) { d("band_mismatch"); continue }
     const band = published.length === 1 ? published[0] : (givenNA ? null : given);
     if (qcode) {
