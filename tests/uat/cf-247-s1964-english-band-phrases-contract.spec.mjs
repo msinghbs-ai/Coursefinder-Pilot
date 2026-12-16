@@ -35,15 +35,15 @@ function run(mode) {
   return out
 }
 
-test('no wrong value: the 73 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11, SR-7 10, the boundary suite 8 and the digit fence 8), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
-  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(73)
+test('no wrong value: the 76 IELTS sentences (S2-English 27 and 1, S2-Reader 4, S3-Release-QA 4, the suite E 11, SR-7 10, the boundary suite 8, the digit fence 8 and B7 3), with settings as today, with settings A, and with A and the save E B set (every_band_patterns)', () => {
+  expect(CASES.filter((x) => x.test === 'IELTS').length).toBe(76)
   const today = run('today'), a = run('A'), all = run('all')
   expect(today.wrong).toEqual([])
   expect(a.wrong).toEqual([])
   expect(all.wrong).toEqual([])
-  expect(today.wanted).toBe(53)
-  expect(a.wanted).toBe(58)
-  expect(all.wanted).toBe(72)
+  expect(today.wanted).toBe(54)
+  expect(a.wanted).toBe(59)
+  expect(all.wanted).toBe(75)
 })
 
 test('R-N5 must not pass: "minimum band score of N overall" is never every band with the save E B set; the superseded B set reads it wrong, so the case guards the values; R-N1b is a known gap that is held, never a value', () => {
@@ -100,6 +100,17 @@ test('digit fence (S3-Release-QA 11:19 D1 to D10): a year, a count, a footnote o
   for (const mode of ['today', 'A', 'all', 'superseded']) for (const id of ['QA-D1', 'QA-D2', 'QA-D3', 'QA-D4', 'QA-D5', 'QA-D10']) expect(read(byId(id), snapshot(mode))).toBe('hold')
   for (const id of ['QA-D7', 'QA-D8']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
   expect(MIG).toContain("score_after_name constant text := '^(\\s+([A-Z][A-Za-z]*|i[A-Z]+))*")
+})
+
+test('B7 (S3-Release-QA 11:19; COORD-S1 11:41): the window fence reads to the end of the text, so a band named past the 400-character window, before another test\'s clean boundary, holds; a scored PTE stanza past the window and a text naming no band past it keep the value', () => {
+  const byId = (id) => CASES.find((x) => x.id === id)
+  for (const mode of ['today', 'A', 'all', 'superseded']) expect(read(byId('QA-B7'), snapshot(mode))).toBe('hold')
+  expect(byId('QA-B7').text.indexOf('Writing')).toBeGreaterThan(400)
+  for (const id of ['QA-B7c', 'QA-B7d']) expect(read(byId(id), snapshot('all'))).toBe('6/6/6/6')
+  const src = fs.readFileSync('supabase/functions/coverage-sweep/d74-proof.ts', 'utf8'), mig = MIG
+  expect(src).toContain('const windowRest = rest.slice(j + win.length)')
+  expect(mig).toContain('wrest := substr(rest, at + length(win));')
+  expect(mig).toContain('wrest := substr(t, pos + length(win));')
 })
 
 test('a minimum for some bands is never every band; a band named with no score holds; mixed bands are never one lowest band', () => {

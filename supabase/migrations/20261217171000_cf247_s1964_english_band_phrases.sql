@@ -87,7 +87,7 @@ comment on function security.english_later_band_holds_v1(text, text, text, text)
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$  skip_rx text; end_rx text;  --$a$, $b$  every text[]; tail text; named text[]; unread text[];  -- Engine-EnglishBandPhrases
   cont text; next_line int; tail_ended boolean;  -- QA3/QA12: the line straight after the block
   cont_ended boolean; after_win text;  -- QA 07:19: the rest of the window after that line, up to the next test
-  wrest text;  -- window fence: the rest of the 400-character window after the block's own minimum
+  wrest text;  -- window fence: the rest of the text after the block's own minimum (B7)
   not_subset constant text := '(?!\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking))';  -- a value followed by "in <band>" belongs to the bands named there
   skip_rx text; end_rx text;  --$b$);
 select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$  conn := p_rules->>'conn';$a$, $b$  conn := p_rules->>'conn';
@@ -99,7 +99,7 @@ select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$        win 
       end loop;$a$, $b$        win := win || chr(10) || lines[i]; i := i + 1;
       end loop;
       next_line := i;$b$);
-select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := btrim(win);$a$, $b$    wrest := substr(substr(rest, at, 400), length(win) + 1);
+select pg_temp.edit('security.ielts_named_block_v2(text,jsonb)', $a$    win := btrim(win);$a$, $b$    wrest := substr(rest, at + length(win));  -- window fence to the end of the text (B7): a band past the window, before the next clean boundary, holds
     tail := substr(split_part(substr(rest, at, 400), chr(10), 1), length(win) + 1);
     m := case when end_rx is null then null else regexp_match(tail, end_rx) end;
     tail_ended := m is not null;
@@ -152,7 +152,7 @@ select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$  pre 
   not_subset constant text := '(?!\s+(?:in|for)\s+(?:the\s+)?(?:listening|reading|writing|speaking))';$b$);
 select pg_temp.edit('security.english_test_named_block_v1(text,text)', $a$    win := btrim(win);$a$, $b$    -- the IELTS rule (QA3/QA12) for PTE, TOEFL iBT and OET: what follows the block on its line, and the line straight after, up to the next test
     cont := substr(substr(t, pos, 500), length(win) + 1);
-    wrest := cont;
+    wrest := substr(t, pos + length(win));  -- window fence to the end of the text (B7)
     tailp := split_part(cont, chr(10), 1);
     cont := regexp_replace(cont, '^[^\n]*(\n\s*)?', '');  -- from the next line with words
     nextp := split_part(cont, chr(10), 1);

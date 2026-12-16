@@ -287,7 +287,9 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     m = match(win, "^(.*?[.])\\s+[A-Z]", false)
     if (m) win = m[1]
     // the same line after the cut, up to the next test: a band given its own score there is not covered by this block's every-band value
-    const windowRest = full.slice(win.length)  // window fence: the rest of this 400-character window after the block's own minimum
+    // window fence: everything after the block's own minimum, to the end of the text (B7, S3-Release-QA 11:19; COORD-S1 11:41): a band named past the
+    // 400-character window, before the next clean boundary of another test, holds the every-band value too (fail closed)
+    const windowRest = rest.slice(j + win.length)
     let tail = full.split("\n")[0].slice(win.length), tailEnded = false
     if (endRx != null) { const tm = match(tail, endRx, false); if (tm) { tail = tail.slice(0, tail.indexOf(tm[1])); tailEnded = true } }
     // Engine-EnglishBandPhrases (QA3/QA12): the one line straight after the block, up to the next test, continues it; a band scored there holds an

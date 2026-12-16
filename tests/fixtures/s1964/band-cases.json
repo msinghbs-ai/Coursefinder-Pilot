@@ -579,5 +579,26 @@
   "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0.\nPTE Academic 65 with no communicative skill below 58. Writing 60.",
   "want": "6/6/6/6",
   "why": "S3-Release-QA 11:19 digit fence: a year, a count, a footnote or a bracket after another test name is not that test's score; control: a scored PTE stanza"
+ },
+ {
+  "id": "QA-B7",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Additional IELTS Writing requirements apply.",
+  "want": "hold",
+  "why": "S3-Release-QA 11:19 B7 (COORD-S1 11:41: hold beyond the window): a band named after the 400-character window, before another test's clean boundary, holds"
+ },
+ {
+  "id": "QA-B7c",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page.\nPTE Academic 58 with no communicative skill below 50. Writing 60.",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 11:19 B7 (COORD-S1 11:41: hold beyond the window): a band named after the 400-character window, before another test's clean boundary, holds; control: a scored PTE stanza past the window is a clean boundary"
+ },
+ {
+  "id": "QA-B7d",
+  "test": "IELTS",
+  "text": "IELTS (Academic) overall score of 6.5 with no sub-band below 6.0. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page. Applicants should read the full admission information on the course page.",
+  "want": "6/6/6/6",
+  "why": "S3-Release-QA 11:19 B7 (COORD-S1 11:41: hold beyond the window): a band named after the 400-character window, before another test's clean boundary, holds; control: no band named past the window"
  }
 ]
