@@ -168,7 +168,9 @@ returns jsonb language sql stable security definer set search_path = '' as $fn$
   select jsonb_build_object('ready', not exists (select 1 from stop), 'reasons', coalesce((select jsonb_agg(s.why order by s.why) from stop s), '[]'::jsonb),
     'sources', (select jsonb_object_agg(g.list, g.src) from got g),
     'settings', case when not exists (select 1 from stop) then jsonb_build_object('rules', (select jsonb_object_agg(g.list, g.v) from got g) || jsonb_build_object('period_patterns',  -- the two fee basis rules the D74 fee proof already uses: no new key
-        (select coalesce(jsonb_agg('annual=' || b.x), '[]'::jsonb) from jsonb_array_elements_text(coalesce(security.reader_rule_v1(p_provider, 'fees', 'basis_patterns', null), '[]'::jsonb)) b(x)) || coalesce(security.reader_rule_v1(p_provider, 'fees', 'period_patterns', null), '[]'::jsonb)),
+        (select coalesce(jsonb_agg('annual=' || b.x), '[]'::jsonb) from jsonb_array_elements_text(coalesce(security.reader_rule_v1(p_provider, 'fees', 'basis_patterns', null), '[]'::jsonb)) b(x)) || coalesce(security.reader_rule_v1(p_provider, 'fees', 'period_patterns', null), '[]'::jsonb),
+        -- the platform's first-year wording (the first_year= entries of the global fees.period_patterns), beside the university's own lists and never replaced by them
+        'first_year_patterns', (select coalesce(jsonb_agg(y.x), '[]'::jsonb) from jsonb_array_elements_text(coalesce(security.reader_rule_v1(null, 'fees', 'period_patterns', null), '[]'::jsonb)) y(x) where lower(btrim(split_part(y.x, '=', 1))) = 'first_year')),
       'context', jsonb_build_object('mapping_id', p_mapping_id, 'mapping_version', p_version, 'mapping_digest', encode(sha256(convert_to(p_stored::text, 'UTF8')), 'hex'), 'evidence_role', p_evidence_role)) end)
 $fn$;
 revoke all on function security.typed_settings_v1(uuid, text, int, jsonb, jsonb, text, boolean) from public, anon, authenticated;
