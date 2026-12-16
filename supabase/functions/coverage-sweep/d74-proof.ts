@@ -119,6 +119,22 @@ export function printedOn(page: string | null | undefined, words: string | null 
   return w !== "" && fold(String(page ?? "")).includes(fold(w))
 }
 // security.d74_domestic_course_url_v2: a domestic view by the provider's (else the global) domestic page address patterns
+// s1967 (S3-Release-QA 14:19 F10), twin of security.d74_period_scoped_v1: a period quote belongs to this fee only where the page prints it on a line
+// whose first amount after it (if any) is this fee's amount; "first year fee A$25,000" printed for another course never proves this fee's period
+export function periodScoped(page: string | null | undefined, pq: string | null | undefined, audRx: string | null | undefined, forms: string | null): boolean {
+  const w = fold(String(pq ?? "").trim())
+  if (w === "" || audRx == null || forms == null) return false
+  const anyAmt = pgRegex(`${audRx}[0-9]`, true), mine = pgRegex(`^(${audRx})${forms}`, true)
+  if (!anyAmt || !mine) throw new NotPortable(String(audRx))
+  for (const line of String(page ?? "").split(/\n/)) {
+    const l = fold(line)
+    for (let i = l.indexOf(w); i >= 0; i = l.indexOf(w, i + 1)) {
+      const rest = l.slice(i + w.length), m = anyAmt.exec(rest)
+      if (!m || mine.test(rest.slice(m.index))) return true
+    }
+  }
+  return false
+}
 export function domesticView(url: string | null | undefined, s: ProofSnapshot): boolean {
   const u = String(url ?? "").split("#")[0]
   return (s.domestic_view_patterns || []).some((x) => x.trim() !== "" && !!test(x, u, true))
@@ -232,7 +248,9 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
       ? !otherPeriodWording(s, quote, pq)  // s1967 step 1: an annual reading of another period's wording is unproved
         && ((quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq)))
       // s1967 (#3218 F2, F3): a period quote proves the period only when the page prints it (as the annual family asks) and the fee's own quote does not name a yearly fee
-      : periodProved(s, period, quote, pq != null && printedOn(printed, pq) && !(quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) ? pq : null)
+      // s1967 (14:19 F10): and only where the page prints it scoped to this fee's own amount
+      : periodProved(s, period, quote, pq != null && printedOn(printed, pq) && !(quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true))
+          && periodScoped(printed, pq, f.aud_rx, forms ?? (amount ? esc(amount.replace(/[.]0+$/, "")) : null)) ? pq : null)  // with no amount_forms rule: the plain amount
     return { ...base, portable: true, year_source: ys,
       checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
                 target_year: String(fee.year ?? "") === String(year) && ys !== null, year_disclaimer: disclaimer,

@@ -126,11 +126,37 @@ $b$      -- s1967 Engine-FirstYearFeeBasis step 1: an annual reading whose quote
         and security.d74_fee_other_period_v1(p_provider,f.quote,f.fee_period_quote) then 'FEE_BASIS_UNPROVED'
       -- PR-A A5: the annual family is proved by fees.basis_patterns; any other printed period by its own fees.period_patterns wording$b$);
 
--- a period quote proves a period outside the annual family only when the page prints it (as the annual family asks) and the fee's own quote does not name a yearly fee (#3218 F2, F3)
+-- (14:19 F10) a period quote belongs to this fee only where the page prints it on a line whose first amount after it (if any) is this fee's amount.
+-- Twin: periodScoped in d74-proof.ts. Text folded as security.gdam_printed_v1 folds it.
+create function security.d74_period_scoped_v1(p_page text, p_pq text, p_aud_rx text, p_forms text) returns boolean
+language plpgsql immutable set search_path = '' as $fn$
+declare w text := lower(regexp_replace(replace(btrim(coalesce(p_pq, '')), ',', ''), '\s+', ' ', 'g')); l text; rest text; i int; k int; a int;
+begin
+  if w = '' or p_aud_rx is null or p_forms is null then return false; end if;
+  foreach l in array regexp_split_to_array(coalesce(p_page, ''), '\n') loop
+    l := lower(regexp_replace(replace(l, ',', ''), '\s+', ' ', 'g'));
+    k := 0;
+    loop
+      i := strpos(substr(l, k + 1), w);
+      exit when i = 0;
+      k := k + i;
+      rest := substr(l, k + length(w));
+      a := regexp_instr(rest, p_aud_rx || '[0-9]', 1, 1, 0, 'i');
+      if a = 0 or substr(rest, a) ~* ('^(' || p_aud_rx || ')' || p_forms) then return true; end if;
+    end loop;
+  end loop;
+  return false;
+end $fn$;
+revoke all on function security.d74_period_scoped_v1(text, text, text, text) from public, anon, authenticated;
+comment on function security.d74_period_scoped_v1(text, text, text, text) is 'CF-247 s1967 (S3-Release-QA 14:19 F10): a fee period quote is scoped to this fee: printed on a line whose first amount after it, if any, is this fee''s amount. Twin: periodScoped in d74-proof.ts.';
+
+-- a period quote proves a period outside the annual family only when the page prints it (as the annual family asks), scoped to this fee's own amount
+-- (F10), and the fee's own quote does not name a yearly fee (#3218 F2, F3)
 select pg_temp.edit('security.d74_fee_proofs_v2(uuid,uuid,integer)',
 $a$security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,f.fee_period_quote)$a$,
 $b$security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,
-          case when coalesce(security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and not coalesce(f.quote ~* cfg.basis_rx,false) then f.fee_period_quote end)$b$);
+          case when coalesce(security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and not coalesce(f.quote ~* cfg.basis_rx,false)
+                and security.d74_period_scoped_v1(f.printed,f.fee_period_quote,cfg.aud_rx,security.fee_amount_forms_rx_v1(f.amount,p_provider)) then f.fee_period_quote end)$b$);
 
 -- the proof snapshot (TS twin): the platform's period wording beside the university's
 select pg_temp.edit('security.d74_proof_snapshot_v1(uuid,integer,jsonb)',
@@ -204,7 +230,7 @@ do $declare$
 declare v_unexpected text;
 begin
   select string_agg(fn, ', ' order by fn) into v_unexpected from security.d74_build_drift_v1()
-   where fn not like 'd74_fee_level_reason_v2(%' and fn not like 'd74_fee_period_proved_v1(%' and fn not like 'd74_fee_other_period_v1(%' and fn not like 'd74_plain_marks_v1(%'
+   where fn not like 'd74_fee_level_reason_v2(%' and fn not like 'd74_fee_period_proved_v1(%' and fn not like 'd74_fee_other_period_v1(%' and fn not like 'd74_plain_marks_v1(%' and fn not like 'd74_period_scoped_v1(%'
      and fn not like 'd74_fee_proofs_v2(%' and fn not like 'd74_proof_snapshot_v1(%'
      and fn <> '#validator';  -- security.fee_plausibility_row_v1 is part of the write validator: its fingerprint changes with step 6
   if v_unexpected is not null then raise exception 's1967: build drift holds bodies this release did not change: %', v_unexpected; end if;

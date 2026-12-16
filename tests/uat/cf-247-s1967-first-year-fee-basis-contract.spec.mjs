@@ -125,5 +125,9 @@ test('a period is proved by words the page prints for this fee: never by an inve
   expect(proved(BARE, 'Indicative first year fee', `Indicative first year fee\n${BARE}`, 'first_year')).toBe(true)
   expect(proved(`${BARE} per semester`, null, `${BARE} per semester`, 'semester')).toBe(true)
   for (const d of ['-', ' ', '–', '‑', ' ']) { const q = `2027 first${d}year tuition fee A$30,000`; expect([d, proved(q, null, q, 'first_year')]).toEqual([d, true]); const a = `2027 first${d}year annual fee A$30,000`; expect([d, proved(a, null, a, 'annual')]).toEqual([d, false]) }
-  expect(MIG).toContain("security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and not coalesce(f.quote ~* cfg.basis_rx,false) then f.fee_period_quote end)")
+  // F10 (S3-Release-QA 14:19): the period quote must be scoped to this fee's own amount; another course's 'first year fee' on the same line proves nothing
+  expect(proved(BARE, 'first year', `Course A: ${BARE}. Course B: first year fee A$25,000.`, 'first_year')).toBe(false)
+  expect(proved(BARE, 'first year', `Course A: ${BARE}.\nCourse B: first year fee A$25,000.`, 'first_year')).toBe(false)
+  expect(proved(BARE, 'Indicative first year fee', `Course | Indicative first year fee\nA | ${BARE}`, 'first_year')).toBe(true)  // a table header: no amount after it on its line
+  expect(MIG).toContain("and security.d74_period_scoped_v1(f.printed,f.fee_period_quote,cfg.aud_rx,security.fee_amount_forms_rx_v1(f.amount,p_provider)) then f.fee_period_quote end)")
 })
