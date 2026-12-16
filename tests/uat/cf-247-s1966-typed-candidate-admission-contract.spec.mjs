@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { T } from '../fixtures/s1966/qa-cases.mjs'
 import { CASES, buildSql } from '../fixtures/s1966/outcome-cases.mjs'
 
-const FILE = 'supabase/migrations/20261217174100_cf247_s1966_typed_candidate_admission_part1.sql', MIG = () => fs.readFileSync(FILE, 'utf8')
+const FILE = 'supabase/migrations/20261217174100_cf247_s1966_typed_candidate_admission.sql', MIG = () => fs.readFileSync(FILE, 'utf8')
 
 test('reader: no page S3-Release-QA used against it gives direct proof, and the plain good pages still do', () => {
   expect(T.length).toBeGreaterThan(170)
@@ -55,7 +55,7 @@ test('housekeeping: Replaces and Retires lines, no job, nothing dropped or delet
 })
 
 // Part 2 (Platform Admin 17 Dec 2026 07:32 item 2; COORD-S1 #3354 §3): live values, recorded outcomes, and admission only through the existing writers
-const FILE2 = 'supabase/migrations/20261217174200_cf247_s1966_typed_candidate_admission_part2.sql', MIG2 = () => fs.readFileSync(FILE2, 'utf8')
+const FILE2 = 'supabase/migrations/20261217174100_cf247_s1966_typed_candidate_admission.sql', MIG2 = () => fs.readFileSync(FILE2, 'utf8')
 test('part 2: guarded edits of the two existing writers and the submit; nothing switched on; no writer of its own', () => {
   const m = MIG2(), code = m.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
   expect(m).toContain("<> 'a77351dc4ba2c2c1865fe88c0617b5a1' then raise exception")
