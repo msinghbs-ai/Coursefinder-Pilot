@@ -167,15 +167,17 @@ export function amountFormsRx(amount: string, forms: string[] | undefined): stri
     .map((f) => esc(f.split("{trim}").join(trimG).split("{whole}").join(wholeG).split("{cents2}").join(cents)).split(SEP).join("[   ]?"))
   return parts.length ? `(?:${parts.join("|")})(?![0-9.])` : null
 }
-const ANNUAL = ["annual", "year", "per_year", "indicative_annual", "first_year", "current indicative annual international tuition"]
+const ANNUAL = ["annual", "year", "per_year", "indicative_annual", "current indicative annual international tuition"]  // s1967: first_year is its own family
 const TOTAL = ["total", "course", "total_indicative"]
 export function basisFamily(b: string | null | undefined): string | null {
   const x = String(b ?? "").trim().toLowerCase()
   return ANNUAL.includes(x) ? "annual" : TOTAL.includes(x) ? "total" : x === "" ? null : x
 }
 // security.d74_fee_period_proved_v1: an entry "period=pattern" of fees.period_patterns matches the quote or the period quote
+// s1967 (S3-Release-QA #3218 F8): a dash is a dash and a space a space, whichever character the page prints ("first\u2013year"). Twin: security.d74_plain_marks_v1
+const plainMarks = (t: string) => t.replace(/[\u2010-\u2015\u2212]/g, "-").replace(/[\u00A0\u2007\u2009\u202F]/g, " ")
 function periodProved(s: ProofSnapshot, period: string, quote: string | null, periodQuote: string | null): boolean {
-  const v = period.trim().toLowerCase(), text = `${quote ?? ""} ${periodQuote ?? ""}`
+  const v = period.trim().toLowerCase(), text = plainMarks(`${quote ?? ""} ${periodQuote ?? ""}`)
   if (v === "") return false
   for (const x of s.fees?.period_patterns || []) {
     const at = x.indexOf("=")
@@ -183,6 +185,56 @@ function periodProved(s: ProofSnapshot, period: string, quote: string | null, pe
     const p = `\\m(${x.slice(at + 1)})\\M`, r = pgRegex(p, true)
     if (r === null) { if (compiles(x.slice(at + 1))) throw new NotPortable(p); continue }
     if (r.test(text)) return true
+  }
+  return false
+}
+
+// s1967 Engine-FirstYearFeeBasis step 1, twin of security.d74_fee_other_period_v1: the quote or period quote prints the wording of a period outside
+// the annual family (an entry "period=pattern" of fees.period_patterns: the snapshot carries the university's entries beside the platform's)
+export function otherPeriodWording(s: ProofSnapshot, quote: string | null, periodQuote: string | null): boolean {
+  const text = plainMarks(`${quote ?? ""} ${periodQuote ?? ""}`)
+  for (const x of s.fees?.period_patterns || []) {
+    const at = x.indexOf("=")
+    if (at < 1 || x.slice(at + 1).trim() === "") continue
+    if (basisFamily(x.slice(0, at).trim().toLowerCase()) === "annual") continue
+    const p = `\\m(${x.slice(at + 1)})\\M`, r = pgRegex(p, true)
+    if (r === null) { if (compiles(x.slice(at + 1))) throw new NotPortable(p); continue }
+    if (r.test(text)) return true
+  }
+  return false
+}
+
+// s1967 (S3-Release-QA #3291 F10), twin of security.d74_period_quote_owned_v1: the period words belong to this fee's own amount, not to another
+// amount on the page. They are inside the quote; or before it, with no amount and no sentence end between, and not closing an earlier amount's clause;
+// or after it in the same clause, with no amount of their own. Anything else is unproved. Positions are the same in both folded texts.
+const CLAUSE_END = /\u0001|[.!?](?= |\u0001|$)|[;:|]/, SENTENCE_END = /[.!?](?= |\u0001|$)|;/
+// s1967 (SS-Programme-Control #3317, #3323, F12 rows): a label on an earlier line is this fee's own only as a heading. A label line that is a table row
+// (it prints a cell separator "|") may be another row's label ("Arts | Fees per year" above "Science | ... A$30,000"); ownership is unclear, so it
+// proves nothing (fail closed). Twin: the same test in security.d74_period_quote_owned_v1
+function peerRow(marked: string, ps: number, pe: number, _qs: number, gap: string): boolean {
+  if (!gap.includes("\u0001")) return false
+  const line = marked.slice(0, ps).replace(/^[^]*\u0001/, "") + marked.slice(ps, pe) + marked.slice(pe).replace(/\u0001[^]*$/, "")
+  return line.includes("|")
+}
+export function periodQuoteOwned(page: string | null | undefined, quote: string | null, periodQuote: string | null, audRx: string | null | undefined): boolean {
+  const marked = String(page ?? "").replace(/,/g, "").replace(/[ \t\r\f\v]*\n[ \t\n\r\f\v]*/g, "\u0001").replace(/[ \t\r\f\v]+/g, " ").toLowerCase()
+  const flat = marked.replace(/\u0001/g, " "), q = fold(String(quote ?? "").trim()), p = fold(String(periodQuote ?? "").trim())
+  if (q === "" || p === "") return false
+  const amount = rx((audRx ? "(" + audRx + ")[0-9]|" : "") + "[$] ?[0-9]|(^|[^0-9a-z])[0-9]{5,}([^0-9a-z]|$)|(^|[^0-9])[0-9]{1,3} [0-9]{3}([^0-9]|$)", true)
+  const has = (t: string) => amount.test(t), W = 200  // fixed: the reader's own label window (periodByLabel)
+  for (let qs = flat.indexOf(q), n = 0; qs >= 0 && n < 50; qs = flat.indexOf(q, qs + 1), n++) {  // fixed: bound on repeats of one quote
+    const qe = qs + q.length
+    for (let ps = flat.indexOf(p, Math.max(0, qs - W - p.length)); ps >= 0 && ps <= qe + W; ps = flat.indexOf(p, ps + 1)) {
+      const pe = ps + p.length
+      if (pe > qs && ps < qe) return true
+      if (pe <= qs) {
+        const gap = marked.slice(pe, qs), head = marked.slice(Math.max(0, ps - W), ps).split(new RegExp(CLAUSE_END.source, "g")).at(-1) ?? ""
+        if (!has(gap) && !SENTENCE_END.test(gap) && !has(head) && !peerRow(marked, ps, pe, qs, gap)) return true
+      } else {
+        const gap = marked.slice(qe, ps), tail = marked.slice(pe, pe + W).split(new RegExp(CLAUSE_END.source + "|[)]"))[0]
+        if (!has(gap) && !CLAUSE_END.test(gap) && !has(tail)) return true
+      }
+    }
   }
   return false
 }
@@ -212,8 +264,10 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
     const aud = amount != null && Number(amount) > 0 && !foreign && f.aud_rx != null && forms != null && quote != null && !!test(f.aud_rx + forms, qNoComma, true)
     const fam = basisFamily(period)
     const basis = fam === "annual"
-      ? (quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq))
-      : periodProved(s, period, quote, pq)
+      ? !otherPeriodWording(s, quote, pq)  // s1967 step 1: an annual reading of another period's wording is unproved
+        && ((quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) || (pq != null && f.basis_rx != null && !!test(f.basis_rx, pq, true) && printedOn(printed, pq) && periodQuoteOwned(printed, quote, pq, f.aud_rx)))  // #3291 F12: this fee's own words here too
+      // s1967 (#3218 F2, F3; #3291 F10): a period quote proves the period only when it belongs to this fee's own amount on the page and the fee's own quote does not name a yearly fee
+      : periodProved(s, period, quote, pq != null && printedOn(printed, pq) && periodQuoteOwned(printed, quote, pq, f.aud_rx) && !(quote != null && f.basis_rx != null && !!test(f.basis_rx, quote, true)) ? pq : null)
     return { ...base, portable: true, year_source: ys,
       checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true,
                 target_year: String(fee.year ?? "") === String(year) && ys !== null, year_disclaimer: disclaimer,
