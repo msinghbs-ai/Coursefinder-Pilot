@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { migrationPath } from './support/migration-files.mjs'
 
-const sql = fs.readFileSync(migrationPath('20261217170400_cf247_v74_link_state_reconciliation.sql'), 'utf8')
+const sql = fs.readFileSync(migrationPath('20261217174300_cf247_v74_link_state_reconciliation.sql'), 'utf8')
 const baseline = fs.readFileSync('supabase/live-capture/baseline/schema.sql', 'utf8')
 const hash = s => crypto.createHash('md5').update(s).digest('hex')
 const sourceBody = name => {
