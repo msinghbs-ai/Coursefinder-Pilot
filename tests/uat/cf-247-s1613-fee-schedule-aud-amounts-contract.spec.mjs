@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { transformSync } from 'esbuild'
 
 const E = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 const { markdownRows } = await import(pathToFileURL('supabase/functions/fee-schedule-etl/md-rows.ts').href)
@@ -10,14 +11,12 @@ const { markdownRows } = await import(pathToFileURL('supabase/functions/fee-sche
 // the ETL's own parser and amount pattern, taken from the source so the test reads what ships
 function parser() {
   // PR-B B1: the amount cell form is the reader rule fees.schedule_amount_cell_patterns; this is today's value (COORD sets it as the global row)
-  const fee = ['', '/^(?:A|AU|AUD)?\\s?\\$\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})(?:\\.00)?(?:\\s*\\/\\s*(?:year|yr|annum))?$/i']
-  const code = E.match(/^const CODE_CELL = (\/.*\/);$/m)
-  const m = E.match(/function parseRows\(rows: string\[\], rules: ReadRules\) \{[\s\S]*?\n\}\n/)
-  expect(fee && code && m).toBeTruthy()
-  const body = m[0].replace(/^function parseRows\(rows: string\[\], rules: ReadRules\) \{/, '').replace(/\n\}\n$/, '')
-    .replace(/const out: [^=]+= \[\];/, 'const out = [];').replace(/const rejected: string\[\] = \[\];/, 'const rejected = [];').replace(/\(c: string\)/g, '(c)')
-  const rules = `{ cells: [${fee[1]}], range: [12000, 150000], exclude: [/english for academic|general english|elicos|english language/i] }`
-  return new Function('rows', `const CODE_CELL = ${code[1]}; const rules = ${rules};` + body)
+  // s2010: the shipped parser with its code-cell helpers, compiled from the source (types removed by esbuild)
+  const src = E.slice(E.indexOf('const CODE_CELL'), E.indexOf('// s1602 (Platform Admin 4 Dec 10:51, item 3)')).replace(/export function/g, 'function')
+  expect(src).toContain('function parseRows(rows: string[], rules: ReadRules)')
+  const rules = { cells: [/^(?:A|AU|AUD)?\s?\$\s?(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.00)?(?:\s*\/\s*(?:year|yr|annum))?$/i], range: [12000, 150000], exclude: [/english for academic|general english|elicos|english language/i] }
+  const parse = new Function(transformSync(src, { loader: 'ts' }).code + '\nreturn parseRows')()
+  return (rows) => parse(rows, rules)
 }
 
 test('Deakin guide rows: "AUD $46,800" is the amount; the trailing IELTS column is not', () => {
