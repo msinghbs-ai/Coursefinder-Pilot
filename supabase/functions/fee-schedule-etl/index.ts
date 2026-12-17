@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.18";  // CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.19";  // CF-247 s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -77,8 +77,17 @@ function htmlTextLines(html: string): string[] {
     .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line.length > 2);
 }
 
-export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">): string | null {
+// CF-247 s2000 Engine-FeeScheduleHeadingRules (Platform Admin approval by name, 17 Dec 2026 23:13): the audience may also be proved by the document's own
+// opening section (the rows before its first table row) matching the university's fees.schedule_document_audience_patterns; the year (only the target
+// year), the fee word and the period are still proved by the table's own heading
+export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean {
+  if (!patterns.length) return false;
+  const first = rows.findIndex((r) => r.split(" | ").some((c) => CODE_CELL.test(c.trim())));
+  return rows.slice(0, first < 0 ? rows.length : first).some((r) => patterns.some((p) => p.test(r)));
+}
+export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = []): string | null {
   const year = String(schedule.fee_year);
+  const docAudience = documentAudienceProved(rows, documentAudience);  // s2000
   if (!/^\d{4}$/.test(year)) return null;
   const unit = schedule.fee_period || "year";
   const period = unit === "year" ? /\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\b/i
@@ -96,7 +105,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
       if (candidate.length > 400) break;
       const yearsShown: readonly string[] = candidate.match(years) ?? [];
       if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-        /\binternational\b/i.test(candidate) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
+        (/\binternational\b/i.test(candidate) || docAudience) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
     }
   }
   return null;
@@ -113,16 +122,18 @@ async function englishTables(c: any): Promise<Record<string, EnglishTable>> {
 const CODE_CELL = /^\d{6}[0-9A-Z]$/;
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
-export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[] };
+export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[] };
 async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRules> {
   const get = async (key: string) => {
     const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
     if (error) throw Error(`reader rule fees.${key}: ${error.message}`);
     return data?.value;
   };
-  const [cells, range, exclude] = [await get("schedule_amount_cell_patterns"), await get("schedule_amount_range"), await get("schedule_exclude_title_patterns")];
+  const [cells, range, exclude, docAud] = [await get("schedule_amount_cell_patterns"), await get("schedule_amount_range"), await get("schedule_exclude_title_patterns"),
+    await get("schedule_document_audience_patterns")];  // s2000
   const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
-  const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude) };
+  const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude),
+    docAudience: rx(docAud) };
   if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
   if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
   return r;
@@ -367,10 +378,11 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
-      const parsedAll = scheduleRules(parseRows(pageRows, await scheduleReadRules(c, sc.provider_cricos)), sc);
+      const readRules = await scheduleReadRules(c, sc.provider_cricos);
+      const parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
-      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc) : null;
+      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || []) : null;  // s2000
       const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;  // v7.2 close item 3
       if (retainedOnly && !yearContext) {
         return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
