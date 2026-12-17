@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.21";  // CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.22";  // CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -138,6 +138,17 @@ async function englishTables(c: any): Promise<Record<string, EnglishTable>> {
   return (data && typeof data === "object") ? data as Record<string, EnglishTable> : {};
 }
 const CODE_CELL = /^\d{6}[0-9A-Z]$/;
+// CF-247 s2010 Engine-FeeScheduleMultiCodeCell (Platform Admin approval by name, 18 Dec 2026 08:09): a cell made only of course codes separated by commas
+// is one row per code, each with that row's own amount and the schedule's printed period (never annualised). A code from such a cell that is printed
+// anywhere else in the schedule, or a cell that holds two or more codes beside any other text, is held (identity), never guessed.
+const MULTI_CODE_CELL = /^\d{6}[0-9A-Z](?:\s*,\s*\d{6}[0-9A-Z])+$/;
+const ANY_CODE = /\b\d{6}[0-9A-Z]\b/g;
+export function cellCodes(c: string): { codes: string[]; multi: boolean; mixed: boolean } {
+  const v = c.trim();
+  if (CODE_CELL.test(v)) return { codes: [v], multi: false, mixed: false };
+  if (MULTI_CODE_CELL.test(v)) return { codes: v.split(",").map((x) => x.trim()), multi: true, mixed: false };
+  return { codes: [], multi: false, mixed: (v.match(ANY_CODE) ?? []).length >= 2 };
+}
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
 export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[] };
@@ -159,12 +170,16 @@ async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRu
 }
 function parseRows(rows: string[], rules: ReadRules) {
   const FEE_CELL = { test: (c: string) => rules.cells.some((r) => r.test(c)) };
-  const out: { course_cricos: string; title: string; amount: number; raw: string }[] = [];
+  const out: { course_cricos: string; title: string; amount: number; raw: string; multi?: boolean }[] = [];
   const rejected: string[] = [];
-  const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !CODE_CELL.test(c) && !FEE_CELL.test(c);
+  const held: { codes: string[]; reason: string }[] = [];  // s2010
+  const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !CODE_CELL.test(c) && !MULTI_CODE_CELL.test(c) && !FEE_CELL.test(c);
   for (const raw of rows) {
     const cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean);
-    const idx = cells.map((c, i) => (CODE_CELL.test(c) ? i : -1)).filter((i) => i >= 0);
+    // s2010: a cell holding two or more codes beside other text is held, never read
+    const mixed = cells.filter((c) => cellCodes(c).mixed);
+    if (mixed.length) { held.push({ codes: mixed.flatMap((c) => c.match(ANY_CODE) ?? []), reason: "MULTI_CODE_CELL_WITH_TEXT" }); rejected.push(raw); continue; }
+    const idx = cells.map((c, i) => (cellCodes(c).codes.length ? i : -1)).filter((i) => i >= 0);
     if (idx.length === 0) continue;
     let segStart = 0;
     for (let k = 0; k < idx.length; k++) {
@@ -175,18 +190,23 @@ function parseRows(rows: string[], rules: ReadRules) {
       if (!(amount >= rules.range[0] && amount <= rules.range[1])) { rejected.push(raw); segStart = feeAt + 1; continue; }
       const title = cells.slice(segStart, feeAt).find(isTitle) || "";
       if (rules.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push(raw); segStart = feeAt + 1; continue; }
-      out.push({ course_cricos: cells[idx[k]], title, amount, raw });
+      const cc = cellCodes(cells[idx[k]]);  // s2010: one row per code of a code-only cell, each with this row's amount
+      for (const code of cc.codes) out.push({ course_cricos: code, title, amount, raw, ...(cc.multi ? { multi: true } : {}) });
       segStart = feeAt + 1;
     }
   }
-  return { rows: out, rejected };
+  // s2010: a code read from a multi-code cell must be printed on that one row only
+  const printed = (code: string) => rows.filter((r) => (r.match(ANY_CODE) ?? []).includes(code)).length;
+  const conflict = new Set(out.filter((r) => r.multi && printed(r.course_cricos) !== 1).map((r) => r.course_cricos));
+  if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
+  return { rows: out.filter((r) => !conflict.has(r.course_cricos)), rejected, held };
 }
 // s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
 //   - PR-A A5 (9 Dec 2026): a fee per session, semester or trimester is kept as printed, with the registration's own fee_period (no conversion);
 //   - a row printing a range of fees ("$40,000 - $48,000") is skipped (VU 064447F): it is not one fee;
 //   - a code listed more than once with different fees is skipped entirely: research areas under one code (Wollongong 092064M) or a code
 //     printed twice with two fees (the WSU 041109C pattern) are held for a person, never guessed.
-export function scheduleRules(p: { rows: { course_cricos: string; title: string; amount: number; raw: string }[]; rejected: string[] },
+export function scheduleRules(p: { rows: { course_cricos: string; title: string; amount: number; raw: string }[]; rejected: string[]; held?: { codes: string[]; reason: string }[] },
                               sc: { fee_period?: string; periods_per_year?: number }) {
   const RANGE = /\$?\s?\d{1,3}(,\d{3})+(\.\d+)?\s*(-|–|—|to)\s*\$?\s?\d{1,3}(,\d{3})+/i;
   const period = sc.fee_period || "year";  // PR-A A5: the printed period; the amount is never converted
@@ -198,7 +218,7 @@ export function scheduleRules(p: { rows: { course_cricos: string; title: string;
   rows = rows.filter((r) => !differing.includes(r.course_cricos));
   const seen = new Set<string>();
   rows = rows.filter((r) => { if (seen.has(r.course_cricos)) return false; seen.add(r.course_cricos); return true });  // one row per code
-  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing }, period };
+  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing, held_identity: p.held ?? [] }, period };  // s2010: held_identity
 }
 const j = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const t = (v: unknown) => String(v ?? "").trim();

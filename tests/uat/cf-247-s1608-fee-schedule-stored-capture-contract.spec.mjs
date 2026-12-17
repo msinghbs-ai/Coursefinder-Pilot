@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { transformSync } from 'esbuild'
 
 const { markdownRows } = await import(pathToFileURL('supabase/functions/fee-schedule-etl/md-rows.ts').href)
 const E = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
@@ -11,15 +12,14 @@ const S = fs.readFileSync('scripts/fee-schedule-run.mjs', 'utf8')
 const W = fs.readFileSync('.github/workflows/fee-schedule-run.yml', 'utf8')
 
 function parseRows() {
-  const m = E.match(/function parseRows\(rows: string\[\], rules: ReadRules\) \{[\s\S]*?\n\}\n/)
-  expect(m).toBeTruthy()
-  const body = m[0].replace(/^function parseRows\(rows: string\[\], rules: ReadRules\) \{/, '').replace(/\n\}\n$/, '')
-    .replace(/const out: [^=]+= \[\];/, 'const out = [];').replace(/const rejected: string\[\] = \[\];/, 'const rejected = [];').replace(/\(c: string\)/g, '(c)')
-  const CODE_CELL = /^\d{6}[0-9A-Z]$/
+  // s2010: the shipped parser with its code-cell helpers, compiled from the source (types removed by esbuild)
+  const src = E.slice(E.indexOf('const CODE_CELL'), E.indexOf('// s1602 (Platform Admin 4 Dec 10:51, item 3)')).replace(/export function/g, 'function')
+  expect(src).toContain('function parseRows(rows: string[], rules: ReadRules)')
   const FEE_CELL = /^(?:A|AU)?\$\s?(\d{1,3}(?:,\d{3})+|\d{4,6})(?:\.00)?(?:\s*\/\s*(?:year|yr|annum))?$/i
   // PR-B B1: the amount cells, range and excluded titles are reader rules; the test passes today's values
   const rules = { cells: [FEE_CELL], range: [12000, 150000], exclude: [/english for academic|general english|elicos|english language/i] }
-  return (rows) => new Function('CODE_CELL', 'rows', 'rules', body)(CODE_CELL, rows, rules)
+  const parse = new Function(transformSync(src, { loader: 'ts' }).code + '\nreturn parseRows')()
+  return (rows) => parse(rows, rules)
 }
 
 // rows as the pilot's stored captures print them (QUT and Federation, 3 Dec 2026)
