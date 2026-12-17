@@ -238,10 +238,12 @@ export class ReaderContainer extends DurableObject<Env> {
       const u8 = new Uint8Array(bytes); let bin = "";
       for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode(...u8.subarray(i, i + 32768));  // fixed: chunked, so a large capture never overflows the stack
       const b64 = btoa(bin);
+      // s1987: the university's own sites whose links a page reading keeps (settings.link_hosts, keyed by provider; reader rule all.page_links)
+      const linkOpts = it.provider_id && m.settings?.link_hosts?.[it.provider_id] ? { link_hosts: m.settings.link_hosts[it.provider_id] } : {};
       if (m.route === "page_text_v1") {
         // s1628 (COORD-20261205-067 (2a)): page-text-v1 takes the job's text options (settings.page_text) and the page's own address for its links
         r = await port.fetch("http://reader/page-text-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
-          body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, capture: b64 }) });
+          body: JSON.stringify({ url: it.page_url || null, opts: { ...(m.settings?.page_text || {}), ...linkOpts }, capture: b64 }) });
       } else if (m.route === "page_meta_v1" || m.route === "description_v1") {
         // s1592 (D26, D21): page-meta-v1 takes the item's university mapping (patterns.codes); description-v1 its description block and the
         // course or provider context the job snapshot carries (settings.ctx_by_evidence)
@@ -264,10 +266,10 @@ export class ReaderContainer extends DurableObject<Env> {
         // s1577 (DR-1): a job may carry one mapping per university (settings.mappings, keyed by the item's provider_id)
         body: JSON.stringify({ mapping: (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {}, fee_year: m.settings?.fee_year, campuses: m.settings?.campuses || [], url: it.page_url || null,
           // PR J: the job's D74 proof snapshot for the item's university (settings.proof, keyed by provider), and the page-text options it is proved on
-          ...(m.route === "fields_v1" && it.provider_id && m.settings?.proof?.[it.provider_id] ? { proof: m.settings.proof[it.provider_id], page_text: m.settings?.proof_page_text || {} } : {}),
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.proof?.[it.provider_id] ? { proof: m.settings.proof[it.provider_id], page_text: { ...(m.settings?.proof_page_text || {}), ...linkOpts } } : {}),
           // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): every fields_v1 item also returns its prepared page text, made with the same options as
           // page_text_v1 (settings.proof_page_text), so qualification and D74 proof check quotes against the text of this same read
-          ...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),
+          ...(m.route === "fields_v1" ? { prepared: true, page_text: { ...(m.settings?.proof_page_text || {}), ...linkOpts } } : {}),
           // Engine-V74-ReaderNormalisation: a job that carries typed settings for the item's university gets typed records beside the reading; what the gateway
           // knows itself (the evidence, the university, the running build) is never taken from the settings
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed: { rules: m.settings.typed[it.provider_id].rules || {},

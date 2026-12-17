@@ -125,7 +125,14 @@ export function hostOf(u: string | null | undefined): string | null {
   try { return new URL(String(u || "")).hostname.toLowerCase().replace(/^www\./, "") } catch { return null }
 }
 
-export function readPageMeta(raw: string, pageUrl: string | null | undefined, m: { patterns?: { codes?: CodePattern[] }; meta?: { names?: string[] }; body?: BodyOptions } = {}): PageMeta {
+// CF-247 s1987 (Engine-PageTextUniversityLinks): a link is kept when it is on the page's own host, or on one of the job's link hosts (or a subdomain of
+// one). The hosts come only from the job's settings (reader rule all.page_links); with none, the links are exactly the same-host links.
+export function keepsLink(host: string | null, abs: string, linkHosts?: string[]): boolean {
+  const h = hostOf(abs)
+  return !!host && !!h && (h === host || (Array.isArray(linkHosts) && linkHosts.some((x) => { const w = String(x || "").toLowerCase().replace(/^www\./, ""); return !!w && (h === w || h.endsWith("." + w)) })))
+}
+
+export function readPageMeta(raw: string, pageUrl: string | null | undefined, m: { patterns?: { codes?: CodePattern[] }; meta?: { names?: string[] }; body?: BodyOptions; link_hosts?: string[] } = {}): PageMeta {
   const page = String(raw || "")
   const host = hostOf(pageUrl)
   const t = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(page)
@@ -155,7 +162,7 @@ export function readPageMeta(raw: string, pageUrl: string | null | undefined, m:
     if (!href0) continue
     let abs: string
     try { abs = new URL(dec(href0[2] ?? href0[3] ?? ""), pageUrl || undefined).toString().replace(/#.*$/, "") } catch { continue }
-    if (!/^https?:/i.test(abs) || !host || hostOf(abs) !== host || seenHref.has(abs)) continue
+    if (!/^https?:/i.test(abs) || !keepsLink(host, abs, m.link_hosts) || seenHref.has(abs)) continue
     seenHref.add(abs); total++
     if (links.length < MAX_LINKS) links.push({ href: abs, text: flat(a[2]).slice(0, 160), offset: a.index! })
   }
