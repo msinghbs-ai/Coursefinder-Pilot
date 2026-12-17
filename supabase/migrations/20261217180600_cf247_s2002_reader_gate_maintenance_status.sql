@@ -14,6 +14,7 @@
 --      rule layers (provider and global counts) and the last time the gap controller checked the scope. Bounded to the cohort, indexed.
 --   6. public.admin_reader_gate_maintenance_v1(cohort, provider, field, year): Pipeline Operator role or above; the same read for the Admin screen.
 --      A failure of the summary never hides a scoped read: a provider-scoped call reads only that provider.
+--   6b. public.admin_reader_gate_maintenance_members_v1(cohort): the cohorts and members alone, so a failed summary never hides a university.
 --   7. Index gap_controller_state (provider_id, attribute, reporting_year) so the per-provider reads stay indexed.
 -- Replaces: nothing. Retires: nothing.
 -- G1: no job. G2: no operational value (the year default is the existing d74.intake_reporting_year_ahead setting). G3: no consumer object.
@@ -223,8 +224,24 @@ end $f$;
 revoke all on function public.admin_reader_gate_maintenance_v1(text, uuid, text, integer) from public, anon;
 grant execute on function public.admin_reader_gate_maintenance_v1(text, uuid, text, integer) to authenticated;
 
+create or replace function public.admin_reader_gate_maintenance_members_v1(p_cohort text default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $f$
+-- CF-247 s2002: the cohorts and one cohort's members alone (no aggregate), so the screen can always pick a university and read it on its own,
+-- even when the whole-cohort summary fails (Pipeline Operator role or above, checked on the server)
+begin
+  if coalesce(security.current_role_rank(), 0) < 4 and coalesce(auth.role(), '') <> 'service_role' and current_user <> 'postgres' then
+    raise exception 'INVALID_INPUT: reader and gate maintenance needs the Pipeline Operator role or above' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'cohorts', coalesce((select jsonb_agg(jsonb_build_object('cohort', c.cohort, 'members', c.n) order by c.cohort)
+                           from (select m.cohort, count(*) n from pipeline.maintenance_cohorts m where m.state = 'active' group by 1) c), '[]'::jsonb),
+    'members', coalesce((select jsonb_agg(to_jsonb(r) order by r.code) from security.maintenance_cohort_resolve_v1(p_cohort) r), '[]'::jsonb));
+end $f$;
+revoke all on function public.admin_reader_gate_maintenance_members_v1(text) from public, anon;
+grant execute on function public.admin_reader_gate_maintenance_members_v1(text) to authenticated;
+
 do $rb$
 begin
+  if to_regproc('public.admin_reader_gate_maintenance_members_v1') is null then raise exception 's2002 read-back: members route'; end if;
   if to_regclass('pipeline.maintenance_cohorts') is null or to_regclass('pipeline.maintenance_failure_classes') is null then raise exception 's2002 read-back: tables'; end if;
   if (select count(*) from pipeline.maintenance_failure_classes) < 40 then raise exception 's2002 read-back: classes'; end if;
   if to_regproc('public.admin_reader_gate_maintenance_v1') is null then raise exception 's2002 read-back: route'; end if;

@@ -30,6 +30,7 @@ test('s2002: every course-level field has a state; the Admin read is server-chec
   expect(CODE).toContain("from pipeline.field_register f where f.active and f.level = 'course'")
   expect(CODE).toContain("when a.keys is null then 'no_record'")
   expect(CODE).toContain("security.current_role_rank(), 0) < 4")
+  expect(CODE).toContain('create or replace function public.admin_reader_gate_maintenance_members_v1(p_cohort text default null)')
   expect(CODE).toContain('create index if not exists gap_controller_state_provider_idx on pipeline.gap_controller_state (provider_id, attribute, reporting_year)')
   expect(CODE).toContain("security.pipeline_num_v1('d74.intake_reporting_year_ahead', 1)")
   const fx = fs.readFileSync('tests/fixtures/s2002/maintenance-status-sql-test.sql', 'utf8')
