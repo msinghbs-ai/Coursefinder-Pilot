@@ -15,7 +15,7 @@ import { AWARD_TIMEOUT_MS, readAward } from "./award.ts";  // PR B: route schola
 import { UNIFINDER_TIMEOUT_MS, authorItem } from "./unifinder.ts";  // PR I: route unifinder_v1 (stored page texts, model gateway)
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
-  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string;
+  READER_CALLBACK_URL?: string; READER_CALLBACK_KEY?: string; JOB_CHUNK_MS?: string; READER_BUILD?: string; READER_CODE?: string;
   MODEL_GATEWAY?: { fetch: (u: string, i?: RequestInit) => Promise<Response> } };  // s1605: service binding to studysearch-model-gateway (holds the model key)
 // s1575 (D8, Platform Admin 3 Dec 2026 14:36): asynchronous batch jobs. POST /jobs (signed manifest: job id, route, reader version, settings snapshot,
 // items with evidence id, content SHA-256 and a short-lived read-only signed storage URL for that one object) starts a job in the slot's Durable Object,
@@ -58,6 +58,19 @@ export function cleanText(v: unknown): unknown {
 // it is replaced before the next item or request, never in the middle of one, so every result's reader_build names the image that read it.
 export function staleContainer(running: boolean, recordedBuild: string | null | undefined, wantBuild: string): boolean {
   return running && (recordedBuild ?? null) !== wantBuild
+}
+// CF-247 s2008 Engine-ReaderGateMaintenance MAINT-05 (PC-V743-AU53-03 hold): the image is compared, never assumed. The deploy builds the image once
+// and passes the code hash it reports (READER_CODE); a container answers only when its own /health code equals that expected hash. An unset,
+// unknown or different hash refuses (fail closed), and the result names the build and code the slot recorded for the container that read it.
+export function imageMatches(expectedCode: unknown, actualCode: unknown): boolean {
+  const e = String(expectedCode ?? ""), a = String(actualCode ?? "");
+  return /^[0-9a-f]{16}$/.test(e) && e === a;
+}
+// s2008: a job resumed by an alarm runs only on the build it started under (or the build it pins); after a deploy it is stopped, never read on
+export function resumeAllowed(manifest: { reader_version?: unknown; started_build?: unknown } | null | undefined, build: string): boolean {
+  const pin = pinnedBuild(manifest?.reader_version), started = String(manifest?.started_build ?? "");
+  if (pin && pin !== build) return false;
+  return started === "" ? !!pin && pin === build : started === build;
 }
 export function pinnedBuild(readerVersion: unknown): string | null {
   const m = String(readerVersion || "").match(/@([0-9a-f]{12})$/);
@@ -120,6 +133,11 @@ export class ReaderContainer extends DurableObject<Env> {
     });
   }
 
+  private slotRecord(): { build: string; code: string } | null {
+    const row = this.ctx.storage.sql.exec("select build, code from slot_build where k = 'container'").toArray()[0] as any;
+    return row ? { build: String(row.build), code: String(row.code ?? "") } : null;
+  }
+
   private recordedBuild(): string | null {
     const row = this.ctx.storage.sql.exec("select build from slot_build where k = 'container'").toArray()[0] as any;
     return row ? String(row.build) : null;
@@ -131,13 +149,21 @@ export class ReaderContainer extends DurableObject<Env> {
     if (!c || !staleContainer(c.running, this.recordedBuild(), String(this.env.READER_BUILD || "unknown"))) return;
     try { await c.destroy("reader build changed (s1999)") } catch { /* already stopped */ }
     for (let i = 0; i < STOP_TRIES && c.running; i++) await new Promise((r) => setTimeout(r, 500));  // fixed: wait for the old container to stop
+    // s2008: a container that did not stop keeps its record and nothing is read on it (fail closed)
+    if (c.running) throw new Error("CONTAINER_NOT_REPLACED");
     this.ctx.storage.sql.exec("delete from slot_build where k = 'container'");
     this.starting = null;
   }
 
   private async ready(idleMs: number): Promise<void> {
     const c = this.ctx.container!;
-    const fresh = !c.running;
+    const fresh = !c.running, want = String(this.env.READER_BUILD || "unknown");
+    // s2008: a running container is used only when this slot recorded it under this build with the expected image code
+    if (!fresh) {
+      const sb = this.slotRecord();
+      if (!sb || sb.build !== want) throw new Error("CONTAINER_BUILD_UNBOUND");
+      if (!imageMatches(this.env.READER_CODE, sb.code)) throw new Error("IMAGE_CODE_MISMATCH");
+    }
     if (fresh) c.start({ image: c.images.reader, instance: "standard-3", enableInternet: false } as any);
     await c.setInactivityTimeout(idleMs);
     for (let i = 0; i < READY_TRIES; i++) {
@@ -145,10 +171,15 @@ export class ReaderContainer extends DurableObject<Env> {
         const r = await c.getTcpPort(PORT).fetch("http://reader/health");
         if (r.ok) {
           // s1999: a container this slot started is recorded with the build that started it and the code hash the image reports
-          if (fresh || this.recordedBuild() === null) {
+          // s2008: only a container this slot started is recorded, and only when its image code equals the expected one; otherwise it is stopped
+          if (fresh) {
             const h: any = await r.json().catch(() => ({}));
+            if (!imageMatches(this.env.READER_CODE, h?.code)) {
+              try { await c.destroy("image code mismatch (s2008)") } catch { /* already stopped */ }
+              throw new Error("IMAGE_CODE_MISMATCH");
+            }
             this.ctx.storage.sql.exec("insert into slot_build (k, build, code, at) values ('container', ?, ?, ?) on conflict (k) do update set build = excluded.build, code = excluded.code, at = excluded.at",
-              String(this.env.READER_BUILD || "unknown"), String(h?.code || "unknown"), Date.now());
+              want, String(h.code), Date.now());
           }
           return;
         }
@@ -202,6 +233,7 @@ export class ReaderContainer extends DurableObject<Env> {
     if (this.ctx.storage.sql.exec("select 1 from jobs where state = 'running'").toArray().length) return refuse(409, "SLOT_BUSY", rid);
     const pin = pinnedBuild(m.reader_version);
     if (pin && pin !== String(this.env.READER_BUILD || "")) return refuse(409, "BUILD_MISMATCH", rid);  // s1600: the job runs only on the build it pins
+    m.started_build = String(this.env.READER_BUILD || "");  // s2008: a resumed job is bound to the build it started under
     this.ctx.storage.sql.exec("insert into jobs (id, manifest, state, started) values (?, ?, 'running', ?)", m.job_id, JSON.stringify(m), Date.now());
     m.items.forEach((_: unknown, i: number) => this.ctx.storage.sql.exec("insert into items (job, idx, state) values (?, ?, 'due')", m.job_id, i));
     await this.ctx.storage.setAlarm(Date.now() + 100);
@@ -226,11 +258,16 @@ export class ReaderContainer extends DurableObject<Env> {
     const c = Object.fromEntries(this.ctx.storage.sql.exec("select state, count(*) n from items where job = ? group by state", id).toArray().map((r: any) => [r.state, r.n]));
     const sb: any = this.ctx.storage.sql.exec("select build, code, at from slot_build where k = 'container'").toArray()[0] ?? null;  // s1999
     return Response.json({ ok: true, job_id: id, state: j[0].state, active_ms: j[0].active_ms, items: c,
-      container: sb ? { build: sb.build, code: sb.code, started_at: sb.at } : null, worker_build: String(this.env.READER_BUILD || "unknown") });
+      container: sb ? { build: sb.build, code: sb.code, started_at: sb.at } : null, worker_build: String(this.env.READER_BUILD || "unknown"), expected_code: String(this.env.READER_CODE || "unset") });
   }
 
   // s1586: every result names the evidence's content sha256 and the reader build, the parts of its identity the container knows
   private ident(it: any): { sha256: string; reader_build: string } { return { sha256: String(it.sha256 || ""), reader_build: String(this.env.READER_BUILD || "unknown") } }
+  // s2008: a result read by the container names the build and image code the slot recorded for that container, not the Worker's own setting
+  private containerIdent(it: any): { sha256: string; reader_build: string; reader_code: string } {
+    const sb = this.slotRecord();
+    return { sha256: String(it.sha256 || ""), reader_build: sb ? sb.build : "unbound", reader_code: sb ? sb.code : "unbound" };
+  }
 
   private async readItem(m: any, it: any): Promise<{ evidence_id: string; status: string; output?: unknown; error?: string; wall_ms: number; sha256?: string; reader_build?: string }> {
     const t0 = Date.now();
@@ -311,18 +348,24 @@ export class ReaderContainer extends DurableObject<Env> {
           // Engine-V74-ReaderNormalisation: a job that carries typed settings for the item's university gets typed records beside the reading; what the gateway
           // knows itself (the evidence, the university, the running build) is never taken from the settings
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed: { rules: m.settings.typed[it.provider_id].rules || {},
-            context: { ...(m.settings.typed[it.provider_id].context || {}), provider_id: it.provider_id, evidence_id: it.evidence_id, reader_build: this.ident(it).reader_build } } } : {}),
+            context: { ...(m.settings.typed[it.provider_id].context || {}), provider_id: it.provider_id, evidence_id: it.evidence_id, reader_build: this.containerIdent(it).reader_build } } } : {}),
           capture: b64 }) });
       }
     }
     const o: any = await r.json().catch(() => ({ ok: false, error: "BAD_JSON" }));
-    return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0, ...this.ident(it) };
+    return { evidence_id: it.evidence_id, status: r.ok && o.ok ? "ok" : (r.status === 400 || r.status === 415 ? "refused" : "failed"), output: r.ok ? o : undefined, error: r.ok ? undefined : String(o?.error || r.status), wall_ms: Date.now() - t0, ...this.containerIdent(it) };
   }
 
   async alarm(): Promise<void> {
     const j: any = this.ctx.storage.sql.exec("select id, manifest, active_ms from jobs where state = 'running' limit 1").toArray()[0];
     if (!j) return;
     const m = JSON.parse(j.manifest), t0 = Date.now(), chunk = Number(this.env.JOB_CHUNK_MS || 25000);
+    // s2008: after a deploy a resumed job is stopped before any item is read; the platform sees BUILD_MISMATCH and re-dispatches what is left
+    if (!resumeAllowed(m, String(this.env.READER_BUILD || ""))) {
+      this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id);
+      await this.callback("finish", j.id, { ok: false, wall_ms: j.active_ms, physical_stopped: true, error: "BUILD_MISMATCH" }, claimOf(m.claim)).catch(() => null);
+      return;
+    }
     try {
       const hb = await this.callback("heartbeat", j.id, {}, claimOf(m.claim));
       if (hb?.stop) { this.ctx.storage.sql.exec("update jobs set state = 'stopped' where id = ?", j.id); await this.callback("finish", j.id, { ok: false, wall_ms: j.active_ms, physical_stopped: true }, claimOf(m.claim)).catch(() => null); return }
