@@ -17,7 +17,7 @@ test('s2008: the image code is compared, fail closed', () => {
 })
 
 test('s2008: a resumed job runs only on the build it started under or pins', () => {
-  const resumeAllowed = load('export function resumeAllowed(', 'async function hmac(', 'resumeAllowed')
+  const resumeAllowed = load('export function pinnedBuild(', 'async function hmac(', 'resumeAllowed')
   expect(resumeAllowed({ started_build: 'ac30cc2eddfd' }, 'ac30cc2eddfd')).toBe(true)
   expect(resumeAllowed({ started_build: 'ac30cc2eddfd' }, 'b1b2b3b4b5b6')).toBe(false)
   expect(resumeAllowed({ reader_version: 'fields-v1@ac30cc2eddfd' }, 'ac30cc2eddfd')).toBe(true)
