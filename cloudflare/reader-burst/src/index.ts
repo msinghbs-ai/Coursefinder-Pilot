@@ -59,6 +59,10 @@ export function cleanText(v: unknown): unknown {
 export function staleContainer(running: boolean, recordedBuild: string | null | undefined, wantBuild: string): boolean {
   return running && (recordedBuild ?? null) !== wantBuild
 }
+export function pinnedBuild(readerVersion: unknown): string | null {
+  const m = String(readerVersion || "").match(/@([0-9a-f]{12})$/);
+  return m ? m[1] : null;
+}
 // CF-247 s2008 Engine-ReaderGateMaintenance MAINT-05 (PC-V743-AU53-03 hold): the image is compared, never assumed. The deploy builds the image once
 // and passes the code hash it reports (READER_CODE); a container answers only when its own /health code equals that expected hash. An unset,
 // unknown or different hash refuses (fail closed), and the result names the build and code the slot recorded for the container that read it.
@@ -71,10 +75,6 @@ export function resumeAllowed(manifest: { reader_version?: unknown; started_buil
   const pin = pinnedBuild(manifest?.reader_version), started = String(manifest?.started_build ?? "");
   if (pin && pin !== build) return false;
   return started === "" ? !!pin && pin === build : started === build;
-}
-export function pinnedBuild(readerVersion: unknown): string | null {
-  const m = String(readerVersion || "").match(/@([0-9a-f]{12})$/);
-  return m ? m[1] : null;
 }
 
 async function hmac(key: string, msg: string): Promise<string> {
