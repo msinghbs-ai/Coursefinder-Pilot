@@ -202,6 +202,8 @@ begin
     into v_rows
     from prov cross join fld left join agg a on a.provider_id = prov.provider_id and a.attribute = fld.field;
   return jsonb_build_object('cohort', p_cohort, 'year', v_year, 'members', v_members,
+    'cohorts', coalesce((select jsonb_agg(jsonb_build_object('cohort', c.cohort, 'members', c.n) order by c.cohort)
+                           from (select m.cohort, count(*) n from pipeline.maintenance_cohorts m where m.state = 'active' group by 1) c), '[]'::jsonb),
     'members_total', jsonb_array_length(v_members),
     'members_matched', (select count(*) from jsonb_array_elements(v_members) m where m->>'match_state' = 'matched'),
     'rows', v_rows,
