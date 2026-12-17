@@ -8,18 +8,18 @@ const fn = ETL.slice(ETL.indexOf('export function documentAudienceLine'), ETL.in
 test('s2005: own-audience heading first; the document line only as fallback, carried in the context', () => {
   expect(fn).toContain('const own = heading(true);\n  if (own) return own;')
   expect(fn).toContain('const audienceLine = documentAudienceLine(rows, documentAudience);')
-  expect(fn).toContain('return table ? `${audienceLine}\\n${table}` : null;')
+  expect(fn).toContain('return `${audienceLine}\\n${table}`;')
   expect(fn).toContain('(!needAudience || /\\binternational\\b/i.test(candidate)) && /\\b(tuition|fees?)\\b/i.test(candidate) && period.test(candidate)')
   expect(fn).toContain('yearsShown.includes(year) && yearsShown.every((shown) => shown === year)')
-  expect(ETL).toContain('retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [])')
-  expect(ETL).toContain('const VERSION = "fee-schedule-etl-v0.9.20";')
+  expect(ETL).toContain('retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [])')
+  expect(ETL).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[01]";/)
   expect(ETL).not.toMatch(/international enrolments/i)
 })
 
 test('s2005: the behaviour on a document whose last table states its audience only in the title', async () => {
   const src = fn.replace(/export function/g, 'function')
     .replace(/\((rows): string\[\], (patterns): RegExp\[\]\): (string \| null|boolean)/g, '($1, $2)')
-    .replace('(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = []): string | null', '(rows, schedule, documentAudience = [])')
+    .replace(/\(rows: string\[\], schedule: Pick<Schedule, "fee_year" \| "fee_period">, documentAudience: RegExp\[\] = \[\],\s*otherAudience: RegExp\[\] = \[\]\): string \| null/, '(rows, schedule, documentAudience = [], otherAudience = [])')
     .replace('(needAudience: boolean): string | null =>', '(needAudience) =>').replace('const yearsShown: readonly string[]', 'const yearsShown')
   const lead = 'const CODE_CELL = /^\\d{6}[0-9A-Z]$/;\n'
   const mod = await import('data:text/javascript,' + encodeURIComponent(lead + src + '\nexport { retainedScheduleYearContext }'))

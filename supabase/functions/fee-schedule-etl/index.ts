@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.20";  // CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.21";  // CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -88,7 +88,8 @@ export function documentAudienceLine(rows: string[], patterns: RegExp[]): string
 export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean {
   return documentAudienceLine(rows, patterns) !== null;
 }
-export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = []): string | null {
+export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = [],
+                                            otherAudience: RegExp[] = []): string | null {
   const year = String(schedule.fee_year);
   if (!/^\d{4}$/.test(year)) return null;
   const unit = schedule.fee_period || "year";
@@ -107,6 +108,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
         const candidate = rows.slice(start, start + width).join("\n").trim();
         if (candidate.length > 400) break;
         const yearsShown: readonly string[] = candidate.match(years) ?? [];
+        if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
           (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
       }
@@ -119,8 +121,12 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   if (own) return own;
   const audienceLine = documentAudienceLine(rows, documentAudience);
   if (!audienceLine) return null;
+  // CF-247 s2007: a document audience line printing another year never proves this year's table
+  if ((audienceLine.match(years) ?? []).some((shown) => shown !== year)) return null;
   const table = heading(false);
-  return table ? `${audienceLine}\n${table}` : null;
+  // CF-247 s2007: the table's own heading decides first: one naming another audience (fees.schedule_other_audience_patterns) is held
+  if (!table || otherAudience.some((p) => p.test(table))) return null;
+  return `${audienceLine}\n${table}`;
 }
 
 // PR-B B1 (CF-247, COORD-20261209-020): the English language tables a university publishes are rows of pipeline.english_table_registrations,
@@ -134,7 +140,7 @@ async function englishTables(c: any): Promise<Record<string, EnglishTable>> {
 const CODE_CELL = /^\d{6}[0-9A-Z]$/;
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
-export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[] };
+export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[] };
 async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRules> {
   const get = async (key: string) => {
     const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
@@ -143,9 +149,10 @@ async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRu
   };
   const [cells, range, exclude, docAud] = [await get("schedule_amount_cell_patterns"), await get("schedule_amount_range"), await get("schedule_exclude_title_patterns"),
     await get("schedule_document_audience_patterns")];  // s2000
+  const otherAud = await get("schedule_other_audience_patterns");  // s2007
   const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
   const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude),
-    docAudience: rx(docAud) };
+    docAudience: rx(docAud), otherAudience: rx(otherAud) };
   if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
   if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
   return r;
@@ -394,7 +401,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
-      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || []) : null;  // s2000
+      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || []) : null;  // s2000
       const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;  // v7.2 close item 3
       if (retainedOnly && !yearContext) {
         return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
