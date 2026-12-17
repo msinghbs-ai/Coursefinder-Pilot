@@ -1,4 +1,4 @@
-// CF-247 s2003 UI-ReaderGateMaintenance, part 1 (v7.4.3, Platform Admin approval by name, admin #3498): Layer 2/3 › Reader & gate maintenance.
+// CF-247 s2003 UI-ReaderGateMaintenance, part 1 (v7.4.3, Platform Admin approval by name, admin PR 3498): Layer 2/3 › Reader & gate maintenance.
 // One view across a maintenance cohort (for example the AU53 board): each university's course-level fields for the reporting year, the first failed
 // stage of every open key by category, who owns it, whether a configuration draft could address it, the active module version, the rule layers and
 // when the gap controller last checked it. Reads public.admin_reader_gate_maintenance_v1 (Pipeline Operator role or above, checked on the server).
