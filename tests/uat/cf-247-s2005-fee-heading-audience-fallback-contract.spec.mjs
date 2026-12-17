@@ -12,7 +12,7 @@ test('s2005: own-audience heading first; the document line only as fallback, car
   expect(fn).toContain('(!needAudience || /\\binternational\\b/i.test(candidate)) && /\\b(tuition|fees?)\\b/i.test(candidate) && period.test(candidate)')
   expect(fn).toContain('yearsShown.includes(year) && yearsShown.every((shown) => shown === year)')
   expect(ETL).toContain('retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [])')
-  expect(ETL).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[0-2]";/)
+  expect(ETL).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[0-9]";/)
   expect(ETL).not.toMatch(/international enrolments/i)
 })
 

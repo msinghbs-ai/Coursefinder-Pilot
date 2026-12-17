@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.22";  // CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.23";  // CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -101,6 +101,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
     : null;
   if (!period) return null;
   const years = /\b20[0-9]{2}\b/g;
+  let headingStart = -1;  // CF-247 s2012: where the chosen heading starts, for the contiguous block check
   const heading = (needAudience: boolean): string | null => {
     for (let start = 0; start < rows.length; start++) {
       // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
@@ -110,7 +111,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
         const yearsShown: readonly string[] = candidate.match(years) ?? [];
         if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
+          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) { headingStart = start; return candidate; }
       }
     }
     return null;
@@ -126,6 +127,10 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   const table = heading(false);
   // CF-247 s2007: the table's own heading decides first: one naming another audience (fees.schedule_other_audience_patterns) is held
   if (!table || otherAudience.some((p) => p.test(table))) return null;
+  // CF-247 s2012 (PC-V743-AU53-15): the heading block is contiguous; a narrower window never hides a conflict printed just above it. The two lines
+  // before the chosen heading must not name another audience or print another year.
+  const above = rows.slice(Math.max(0, headingStart - 2), Math.max(0, headingStart)).join("\n");
+  if (otherAudience.some((p) => p.test(above)) || (above.match(years) ?? []).some((shown) => shown !== year)) return null;
   return `${audienceLine}\n${table}`;
 }
 
@@ -201,6 +206,37 @@ function parseRows(rows: string[], rules: ReadRules) {
   if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
   return { rows: out.filter((r) => !conflict.has(r.course_cricos)), rejected, held };
 }
+// CF-247 s2012 Engine-FeeScheduleScopedQualification (Platform Admin approval by name, 18 Dec 2026 09:00): typed row provenance. Every row read must sit
+// in the contiguous block of the one heading that proved the year: the heading is printed exactly once, each row follows it, and no line in between
+// names another audience (fees.schedule_other_audience_patterns) or prints another year. Anything else fails closed.
+export function tableBlockProvenance(rows: string[], yearContext: string | null, rowRaws: string[], feeYear: number, otherAudience: RegExp[] = []):
+    { ok: boolean; table: string | null; reason?: string } {
+  if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
+  const lines = yearContext.split("\n");
+  const year = String(feeYear), years = /\b20[0-9]{2}\b/g;
+  // the table heading is the last one to three lines of the proof (an audience line may come first)
+  let at = -1, width = 0;
+  for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
+    const want = lines.slice(lines.length - w).join("\n").trim();
+    const hits: number[] = [];
+    for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
+    if (hits.length > 1) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
+    if (hits.length === 1) { at = hits[0]; width = w; }
+  }
+  if (at < 0) return { ok: false, table: null, reason: "TABLE_HEADING_NOT_FOUND" };
+  const table = rows.slice(at, at + width).join("\n").trim();
+  for (const raw of rowRaws) {
+    const idx: number[] = [];
+    rows.forEach((r, i) => { if (r === raw) idx.push(i) });
+    if (idx.length !== 1) return { ok: false, table, reason: "ROW_LINE_NOT_UNIQUE" };
+    if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
+    const between = rows.slice(at + width, idx[0]).join("\n");
+    if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
+    if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
+  }
+  return { ok: true, table };
+}
+
 // s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
 //   - PR-A A5 (9 Dec 2026): a fee per session, semester or trimester is kept as printed, with the registration's own fee_period (no conversion);
 //   - a row printing a range of fees ("$40,000 - $48,000") is skipped (VU 064447F): it is not one fee;
@@ -436,9 +472,15 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const parked = only ? parsedAll.rows.filter((r) => !only.has(r.course_cricos)).map((r) => r.course_cricos) : [];
       if (registerSource) {
         if (!capture) throw Error("Registration requires verified stored bytes");
+        // CF-247 s2012: a scoped registration (listed codes) carries typed row provenance; the database inherits a qualification only with it
+        const prov = sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || []) : null;
+        if (prov && !prov.ok) {
+          return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROW_PROVENANCE_UNPROVED", provenance: prov, schedule: t(body.schedule),
+            sha256: capture.content_hash, workerVersion: VERSION }, 422);
+        }
         const { data: registration, error } = await c.rpc("svc_fee_schedule_source_register_v1", {
           p_schedule: t(body.schedule), p_config: reg[t(body.schedule)], p_evidence: capture.evidence_id,
-          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => row),
+          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => (prov ? { ...row, table_block: prov.table, table_block_proved: true } : row)),
         });
         if (error) throw Error(error.message);
         return j({ ok: registration?.registered === true, mode, registration,
