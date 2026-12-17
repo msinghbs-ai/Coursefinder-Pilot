@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.19";  // CF-247 s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.20";  // CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -80,14 +80,16 @@ function htmlTextLines(html: string): string[] {
 // CF-247 s2000 Engine-FeeScheduleHeadingRules (Platform Admin approval by name, 17 Dec 2026 23:13): the audience may also be proved by the document's own
 // opening section (the rows before its first table row) matching the university's fees.schedule_document_audience_patterns; the year (only the target
 // year), the fee word and the period are still proved by the table's own heading
-export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean {
-  if (!patterns.length) return false;
+export function documentAudienceLine(rows: string[], patterns: RegExp[]): string | null {
+  if (!patterns.length) return null;
   const first = rows.findIndex((r) => r.split(" | ").some((c) => CODE_CELL.test(c.trim())));
-  return rows.slice(0, first < 0 ? rows.length : first).some((r) => patterns.some((p) => p.test(r)));
+  return rows.slice(0, first < 0 ? rows.length : first).find((r) => patterns.some((p) => p.test(r)))?.trim() || null;
+}
+export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean {
+  return documentAudienceLine(rows, patterns) !== null;
 }
 export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = []): string | null {
   const year = String(schedule.fee_year);
-  const docAudience = documentAudienceProved(rows, documentAudience);  // s2000
   if (!/^\d{4}$/.test(year)) return null;
   const unit = schedule.fee_period || "year";
   const period = unit === "year" ? /\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\b/i
@@ -98,17 +100,27 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
     : null;
   if (!period) return null;
   const years = /\b20[0-9]{2}\b/g;
-  for (let start = 0; start < rows.length; start++) {
-    // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
-    for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
-      const candidate = rows.slice(start, start + width).join("\n").trim();
-      if (candidate.length > 400) break;
-      const yearsShown: readonly string[] = candidate.match(years) ?? [];
-      if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-        (/\binternational\b/i.test(candidate) || docAudience) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
+  const heading = (needAudience: boolean): string | null => {
+    for (let start = 0; start < rows.length; start++) {
+      // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
+      for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
+        const candidate = rows.slice(start, start + width).join("\n").trim();
+        if (candidate.length > 400) break;
+        const yearsShown: readonly string[] = candidate.match(years) ?? [];
+        if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
+          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) return candidate;
+      }
     }
-  }
-  return null;
+    return null;
+  };
+  // CF-247 s2005: a heading that states the audience itself is always preferred (exactly as before s2000). Only when none qualifies does the
+  // document's own audience line (fees.schedule_document_audience_patterns) prove it, and then the receipt carries that line with the heading.
+  const own = heading(true);
+  if (own) return own;
+  const audienceLine = documentAudienceLine(rows, documentAudience);
+  if (!audienceLine) return null;
+  const table = heading(false);
+  return table ? `${audienceLine}\n${table}` : null;
 }
 
 // PR-B B1 (CF-247, COORD-20261209-020): the English language tables a university publishes are rows of pipeline.english_table_registrations,
