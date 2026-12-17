@@ -84,10 +84,16 @@ jobs:
           # s1586: the reader build (this commit) is given to the Worker; every job result carries it as part of its identity
           # CF-247 s1927 (part F, lesson L3): when Cloudflare says the container settings were not fully applied, the same deploy is run again, up to
           # READER_DEPLOY_RETRIES times (repository variable, default 1); still not applied after that fails the run
+          # CF-247 s2008 (MAINT-05): the image is built here first from the same Dockerfile and context, and the code hash it reports becomes the
+          # expected READER_CODE; the Worker serves a container only when that container's /health code equals it (fail closed)
+          docker build --platform linux/amd64 -q -f container/Dockerfile -t ss-reader-verify ../.. >/dev/null
+          rcode=$(docker run --rm --platform linux/amd64 --entrypoint cat ss-reader-verify /app/code.sha | tr -d '[:space:]')
+          echo "$rcode" | grep -qE '^[0-9a-f]{16}$' || { echo "::error::the built image reports no code hash"; exit 1; }
+          echo "- Expected image code (READER_CODE): $rcode" | tee -a "$GITHUB_STEP_SUMMARY"
           tries=$(( ${READER_DEPLOY_RETRIES:-1} + 1 )); n=0
           while :; do
             n=$((n + 1))
-            npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc --var "READER_BUILD:${GITHUB_SHA:0:12}" 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25
+            npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc --var "READER_BUILD:${GITHUB_SHA:0:12}" --var "READER_CODE:$rcode" 2>&1 | tee /tmp/deploy.log | grep -vi "token" | tail -25
             if grep -qi "not fully applied" /tmp/deploy.log; then
               if [ "$n" -lt "$tries" ]; then echo "::warning::container settings not fully applied; deploying again ($n of $tries)"; continue; fi
               echo "::error::container settings still not fully applied after $n deploys"; exit 1

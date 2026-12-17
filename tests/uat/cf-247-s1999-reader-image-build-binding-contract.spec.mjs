@@ -23,7 +23,7 @@ test('s1999: replaced only at item and request boundaries; recorded at start; at
   expect(W.match(/await this\.bindBuild\(\)/g).length).toBe(2)
   expect(W).toContain('await c.destroy("reader build changed (s1999)")')
   expect(W).toContain("create table if not exists slot_build (k text primary key, build text not null, code text, at integer not null)")
-  expect(W).toContain("String(this.env.READER_BUILD || \"unknown\"), String(h?.code || \"unknown\"), Date.now()")
+  expect(W).toContain("want, String(h.code), Date.now()")  // s2008: recorded only after the image code is compared
   expect(W).toMatch(/const STOP_TRIES = \d+;\s+\/\/ fixed:/)
   expect(W).toContain('container: sb ? { build: sb.build, code: sb.code, started_at: sb.at } : null, worker_build:')
   expect(S).toContain('return out(200, { ok: true, method: PDF_METHOD, code: CODE_SHA })')
