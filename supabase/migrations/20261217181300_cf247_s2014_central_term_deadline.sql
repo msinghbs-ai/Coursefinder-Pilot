@@ -17,6 +17,35 @@
 -- No catalogue value, job, schedule or spend.
 -- Replaces: security.d74_deadline_proofs_pick_v1(uuid, uuid, integer) (824175a9c2af89e23cc5989a49c1a222, guarded edit)
 -- Retires: nothing
+-- Configuration keys (text lists "role=value", in order; the central pages are regular expressions)
+insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
+  ('intakes', 'course_section_layout', 'Course page: international section layout',
+   'Per university, one "role=value" per line: open, close, identity, table, stop, deny, separator, term, non_target and twelve month (short names, in calendar order). The course''s own international section that proves its terms and starts.',
+   'text_list', null, 1, 'roles', 'D74 deadline central join (s2014)', true, 61, 'CF-247 s2014'),
+  ('intakes', 'central_term_layout', 'Central key dates page: layout',
+   'Per university, one "role=value" per line: separator, deadline_label, start_label, term, twelve month_full (full names, in calendar order) and exclude_title (regular expressions of programmes the page lists with other dates).',
+   'text_list', null, 1, 'roles', 'D74 deadline central join (s2014)', true, 62, 'CF-247 s2014'),
+  ('intakes', 'central_term_pages', 'Central key dates page: addresses',
+   'Per university: regular expressions of the university''s own central key dates page(s).', 'regex_list', null, 1, 'patterns', 'D74 deadline central join (s2014)', true, 63, 'CF-247 s2014')
+on conflict (field, rule_key) do nothing;
+
+create or replace function security.reader_layout_v1(p_list jsonb)
+returns jsonb language sql immutable set search_path = '' as $f$
+  -- CF-247 s2014: a "role=value" text list as a layout object (single roles keep the first value; list roles keep every value in order)
+  with e as (select btrim(split_part(x, '=', 1)) r, substr(x, strpos(x, '=') + 1) v, o
+               from jsonb_array_elements_text(case when jsonb_typeof(p_list) = 'array' then p_list else '[]'::jsonb end) with ordinality t(x, o)
+              where strpos(x, '=') > 1)
+  select coalesce(jsonb_object_agg(k, val), '{}'::jsonb) from (
+    select r k, to_jsonb((array_agg(v order by o))[1]) val from e where r in ('open', 'close', 'identity', 'table', 'separator', 'deadline_label', 'start_label') group by r
+    union all
+    select case r when 'term' then 'terms' when 'month' then 'months' when 'month_full' then 'months_full' when 'non_target' then 'nonTarget'
+                  when 'exclude_title' then 'exclude_title_patterns' else r end, jsonb_agg(v order by o)
+      from e where r in ('stop', 'deny', 'term', 'month', 'month_full', 'non_target', 'exclude_title') group by r
+    union all
+    select 'separators', jsonb_agg(v order by o) from e where r = 'separator' having count(*) > 0) z
+$f$;
+comment on function security.reader_layout_v1(jsonb) is 'CF-247 s2014: a reader-rule text list of "role=value" lines as a layout object.';
+
 create or replace function security.course_section_term_proof_v1(p_text text, p_layout jsonb, p_code text, p_terms text[], p_start date)
 returns jsonb language plpgsql immutable set search_path = '' as $f$
 -- CF-247 s2014: section-proof.mjs (Admin #3556) in the database; pure, no lookups
@@ -121,12 +150,12 @@ create or replace function security.d74_deadline_central_proofs_v1(p_provider uu
 returns table(evidence_id uuid, row_number bigint, course_id uuid, intake_id uuid, deadline date, quote text, sha256 text, reason text)
 language plpgsql stable security definer set search_path = '' as $f$
 -- CF-247 s2014: deadline-join.mjs (Admin #3546) in D74: course section proof plus central term date; configuration only
-declare v_sec jsonb := security.reader_rule_v1(p_provider, 'intakes', 'course_section_layout', null);
-  v_cen jsonb := security.reader_rule_v1(p_provider, 'intakes', 'central_term_layout', null);
+declare v_sec jsonb := security.reader_layout_v1(security.reader_rule_v1(p_provider, 'intakes', 'course_section_layout', '[]'::jsonb));
+  v_cen jsonb := security.reader_layout_v1(security.reader_rule_v1(p_provider, 'intakes', 'central_term_layout', '[]'::jsonb));
   v_pages jsonb := security.reader_rule_v1(p_provider, 'intakes', 'central_term_pages', '[]'::jsonb);
   v_ev uuid; v_hash text; v_text text; v_today date := (now() at time zone 'Australia/Melbourne')::date;
 begin
-  if jsonb_typeof(v_sec) is distinct from 'object' or jsonb_typeof(v_cen) is distinct from 'object' or jsonb_typeof(v_pages) is distinct from 'array'
+  if v_sec = '{}'::jsonb or v_cen = '{}'::jsonb or jsonb_typeof(v_pages) is distinct from 'array'
      or jsonb_array_length(v_pages) = 0 then return; end if;
   select e.id, e.content_hash, t.output->>'text' into v_ev, v_hash, v_text
     from pipeline.evidence_artifacts e
