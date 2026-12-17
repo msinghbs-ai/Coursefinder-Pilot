@@ -23,6 +23,8 @@ export type ProofSnapshot = {
                   lead?: string | null; owner_rx?: string | null; every?: string[] }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
+  // CF-247 s1996 Engine-IntakeScopedDeadline: present only where the university configures its application-round phrases
+  deadline?: { due_phrases?: string[]; audience_markers?: string[] }
   duration?: { patterns?: string[]; unit_words?: string[] }
 }
 
@@ -550,6 +552,49 @@ export function deadlineChecks(fields: any, printed: string | null, url: string 
     return { field: "deadline" as const, portable: false, why: String((e as Error).message).slice(0, 200), date: null, quote: null, checks: {} }
   }
 }
+// CF-247 s1996 Engine-IntakeScopedDeadline (Platform Admin approval, PC #3471): every application-round clause that names its own intake, read as one
+// row: "<label> (<intake month> [year] [word]) [qualifier] <due phrase>[:] <day> <month> <year>". The intake year must be printed exactly once, before
+// the label, between the label and the brackets or inside them; a clause with no intake year, or two different ones, is not read. A qualifier between
+// the brackets and the due phrase (an audience such as a domestic fee type) is kept only when it matches the university's audience markers. The due
+// phrases and the markers are reader rules (security.d74_proof_snapshot_v1 'deadline'); the month names are the calendar's own. A deadline is never
+// chosen by the nearest start: the row carries its intake, and D74 binds it to that intake only (security.d74_deadline_proofs_from_candidates_v1).
+const SD_MONTH_FULL = "January|February|March|April|May|June|July|August|September|October|November|December"
+const SD_MONTH_ANY = SD_MONTH_FULL + "|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec"
+const SD_MONTH_NO: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 }
+export function scopedDeadlineRows(printed: string | null, url: string | null, year: number, s: ProofSnapshot) {
+  const due = (s.deadline?.due_phrases || []).map((p) => pgRegex(p, true)).filter((r): r is RegExp => r !== null)
+  if (!due.length || printed == null) return []
+  const ok = (s.deadline?.audience_markers || []).map((p) => pgRegex(p, true)).filter((r): r is RegExp => r !== null)
+  const re = new RegExp(`(?:(20[0-9]{2})[ \\t]+)?([A-Za-z][A-Za-z\\- ]{0,30}?)(?:[ \\t]+(20[0-9]{2}))?[ \\t]*\\([ \\t]*(${SD_MONTH_ANY})\\.?(?:[ \\t]+(20[0-9]{2}))?(?:[ \\t]+[A-Za-z]+)?[ \\t]*\\)` +
+    `([^\\n()]{0,80}?)(?:${due.map((r) => r.source).join("|")})[ \\t]*:?[ \\t]*([0-9]{1,2})[ \\t]+(${SD_MONTH_FULL})[ \\t]+(20[0-9]{2})`, "gi")
+  const rows: { ordinal: number; fact: Record<string, unknown>; checks: Record<string, boolean> }[] = []
+  for (const m of printed.matchAll(re)) {
+    const years = new Set([m[1], m[3], m[5]].filter((y): y is string => !!y).map(Number))
+    if (years.size !== 1) continue  // no intake year printed, or two different years
+    const qualifier = (m[6] || "").replace(/^[\s\-\u2013\u2014:,]+|[\s\-\u2013\u2014:,]+$/g, "")
+    if (qualifier !== "" && !ok.some((r) => r.test(qualifier))) continue  // an audience the university's markers do not name
+    const intake_month = SD_MONTH_NO[m[4].slice(0, 3).toLowerCase()], mo = SD_MONTH_NO[m[8].slice(0, 3).toLowerCase()]
+    const date = validDate(`${m[9]}-${String(mo).padStart(2, "0")}-${String(Number(m[7])).padStart(2, "0")}`)
+    const quote = m[0].replace(/[ \t\n\r\f\v]+/g, " ").trim().slice(0, 240)
+    rows.push({ ordinal: rows.length + 2, fact: { date, quote, intake_month, intake_year: [...years][0], label: m[2].trim(), qualifier: qualifier || null },
+      checks: { read_date: date !== null, quote_on_page: printedOn(printed, quote), date_in_quote: date !== null && dateInQuote(s, date, quote, year, url, printed, false) } })
+  }
+  return rows
+}
+// the closing-date proof row; where the university configures scoped deadlines, it carries the scoped rows and its own date is never bound by nearest start
+export function deadlineProof(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot) {
+  const base = deadlineChecks(fields, printed, url, year, s)
+  if (!s.deadline) return base
+  try {
+    const rows = scopedDeadlineRows(printed, url, year, s)
+    if (!base && !rows.length) return null
+    return { ...(base ?? { field: "deadline" as const, portable: true, date: null, quote: null, legacy: false,
+                           checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true } }),
+             checks: { ...(base?.checks ?? { domestic_view: domesticView(url, s), international_view: fields?.international_view === true }), scoped_config: true }, rows }
+  } catch (e) {
+    return { field: "deadline" as const, portable: false, why: String((e as Error).message).slice(0, 200), date: null, quote: null, checks: { scoped_config: true }, rows: [] }
+  }
+}
 // security.d74_duration_proofs_v1: every match of the university's duration patterns in the stored text; one value and unit, or ambiguous
 export function durationChecks(printed: string | null, url: string | null, s: ProofSnapshot) {
   const pats = Array.isArray(s.duration?.patterns) ? s.duration!.patterns! : []
@@ -588,6 +633,6 @@ export function d74Proof(fields: any, printed: string | null, url: string | null
     identity: printedIdentity(fields, s),
     rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s),
            // PR J part 2: only when the snapshot carries the part 2 rules
-           ...(s.intakes ? [intakeChecks(fields, printed, url, year, s), deadlineChecks(fields, printed, url, year, s)] : []),
+           ...(s.intakes ? [intakeChecks(fields, printed, url, year, s), deadlineProof(fields, printed, url, year, s)] : []),
            ...(s.duration ? [durationChecks(printed, url, s)] : [])].filter((x) => x !== null) }
 }
