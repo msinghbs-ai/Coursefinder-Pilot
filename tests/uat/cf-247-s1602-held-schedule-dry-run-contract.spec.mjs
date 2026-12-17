@@ -39,7 +39,7 @@ test('ranges, codes with differing fees and repeated codes are skipped; per-sess
 test('a held registration is dry-run only; apply keeps the active-only register', () => {
   expect(E).toContain('await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: mode === "dry_run" })')
   expect(E).toContain('if (mode === "apply" && sc.held) throw Error("held registration: dry run only')
-  expect(E).toContain('const parsedAll = scheduleRules(parseRows(')
+  expect(E).toMatch(/(const|let) parsedAll = scheduleRules\(parseRows\(/)  // s2013: a listed-code read narrows it
   expect(M).toContain("where r.state = 'active' or (p_include_held and r.state = 'held')")
   expect(M).toContain("'held', case when r.state = 'held' then true end")
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)

@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.23";  // CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.24";  // CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -82,7 +82,8 @@ function htmlTextLines(html: string): string[] {
 // year), the fee word and the period are still proved by the table's own heading
 export function documentAudienceLine(rows: string[], patterns: RegExp[]): string | null {
   if (!patterns.length) return null;
-  const first = rows.findIndex((r) => r.split(" | ").some((c) => CODE_CELL.test(c.trim())));
+  // CF-247 s2013: a multi-code cell starts the table too, so an audience line printed below data is never the document's opening
+  const first = rows.findIndex((r) => r.split(" | ").some((c) => CODE_CELL.test(c.trim()) || /^\d{6}[0-9A-Z](?:\s*,\s*\d{6}[0-9A-Z])+$/.test(c.trim())));
   return rows.slice(0, first < 0 ? rows.length : first).find((r) => patterns.some((p) => p.test(r)))?.trim() || null;
 }
 export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean {
@@ -109,6 +110,8 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
         const candidate = rows.slice(start, start + width).join("\n").trim();
         if (candidate.length > 400) break;
         const yearsShown: readonly string[] = candidate.match(years) ?? [];
+        // CF-247 s2013: a heading window never spans a data row (a course code or an amount)
+        if (rows.slice(start, start + width).some((line) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line))) break;
         if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
           (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) { headingStart = start; return candidate; }
@@ -201,7 +204,8 @@ function parseRows(rows: string[], rules: ReadRules) {
     }
   }
   // s2010: a code read from a multi-code cell must be printed on that one row only
-  const printed = (code: string) => rows.filter((r) => (r.match(ANY_CODE) ?? []).includes(code)).length;
+  // CF-247 s2013: literal occurrences, not rows: a code repeated in one cell or in another cell of the same row is held too
+  const printed = (code: string) => rows.reduce((n, r) => n + (r.match(ANY_CODE) ?? []).filter((x) => x === code).length, 0);
   const conflict = new Set(out.filter((r) => r.multi && printed(r.course_cricos) !== 1).map((r) => r.course_cricos));
   if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
   return { rows: out.filter((r) => !conflict.has(r.course_cricos)), rejected, held };
@@ -235,6 +239,43 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
   }
   return { ok: true, table };
+}
+
+// CF-247 s2013 Engine-FeeScheduleMultiCodeCell / Engine-FeeScheduleScopedQualification (PC-V743-AU53-18, fee-table-scope.mjs): a listed-code schedule
+// reads only the table block of the heading that proved its year. The block starts at that heading (printed exactly once) and ends before the first
+// later non-data line that opens another table (a numbered table caption, or a fee heading stating a period) or names another audience or year. A
+// header line naming another audience, year or period holds the read. Inside the block each listed code must be printed exactly once; others are held.
+const SCOPE_DATA = /\b\d{6}[0-9A-Z]\b|\$\s?\d/;
+const SCOPE_NEXT = /\btable\s+\d+\b|\b(?:tuition|fees?)\b.*\bper\s+(?:year|annum|eftsl|semester|trimester|term|session)\b/i;
+const SCOPE_UNIT = /\bper\s+(?:semester|trimester|term|session|year|annum|eftsl)\b|\bannual(?:ly)?\b/gi;
+export function scheduleTableScope(rows: string[], yearContext: string | null, sc: { codes?: string[]; fee_year: number; fee_period?: string },
+                                   otherAudience: RegExp[] = []): { hold: string | null; rows: string[]; excluded: string[]; table?: string } {
+  const fail = (hold: string) => ({ hold, rows: [] as string[], excluded: [] as string[] });
+  if (!yearContext || !sc.codes?.length) return fail("scope");
+  const lines = yearContext.split("\n"), year = String(sc.fee_year);
+  let at = -1, width = 0;
+  for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
+    const want = lines.slice(lines.length - w).join("\n").trim();
+    const hits: number[] = [];
+    for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
+    if (hits.length > 1) return fail("heading_not_unique");
+    if (hits.length === 1) { at = hits[0]; width = w; }
+  }
+  if (at < 0) return fail("heading_not_found");
+  const otherYear = (t: string) => (t.match(/\b20[0-9]{2}\b/g) ?? []).some((y) => y !== year);
+  const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
+  const first = rows.findIndex((r, i) => i >= at + width && SCOPE_DATA.test(r));
+  if (first < 0) return fail("no_rows");
+  const header = rows.slice(at, first);
+  if (header.some(bad)) return fail("conflicting_heading");
+  const unit = (u: string) => u.toLowerCase().replace(/^per\s+/, "").replace(/^(annum|eftsl|annually|annual)$/, "year");
+  if ((header.join("\n").match(SCOPE_UNIT) ?? []).some((u) => unit(u) !== (sc.fee_period || "year"))) return fail("period");
+  let end = first;
+  while (end < rows.length && (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end])))) end++;
+  const block = rows.slice(at, end);
+  const counts = new Map<string, number>();
+  for (const line of block) for (const c of line.match(ANY_CODE) ?? []) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return { hold: null, rows: block, excluded: sc.codes.filter((c) => counts.get(c) !== 1), table: rows.slice(at, at + width).join("\n") };
 }
 
 // s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
@@ -454,10 +495,21 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
       const readRules = await scheduleReadRules(c, sc.provider_cricos);
-      const parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
+      let parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
       const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || []) : null;  // s2000
+      // CF-247 s2013: a listed-code schedule read from its stored copy reads only the proven table block (one PDF row stream; other forms are held)
+      if (retainedOnly && sc.codes?.length && yearContext) {
+        const scope = headingRows === pageRows ? scheduleTableScope(pageRows, yearContext, sc, readRules.otherAudience || []) : { hold: "format", rows: [], excluded: [] };
+        if (scope.hold) {
+          return j({ ok: false, mode, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", scope: scope.hold, schedule: t(body.schedule),
+            sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+        }
+        const inScope = scheduleRules(parseRows(scope.rows, readRules), sc);
+        parsedAll = { ...inScope, rows: inScope.rows.filter((r) => !scope.excluded.includes(r.course_cricos)),
+          skipped: { ...inScope.skipped, held_identity: [...(inScope.skipped.held_identity || []), ...(scope.excluded.length ? [{ codes: scope.excluded, reason: "CODE_NOT_UNIQUE_IN_TABLE" }] : [])] } };
+      }
       const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;  // v7.2 close item 3
       if (retainedOnly && !yearContext) {
         return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
