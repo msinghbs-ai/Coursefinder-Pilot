@@ -16,6 +16,8 @@ COPY supabase/functions/coverage-sweep/d74-proof.ts ./reader/
 # Engine-V74-ReaderNormalisation: typed records with their holds (typed-candidate-v1), byte for byte
 COPY supabase/functions/coverage-sweep/typed-candidates.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
+# CF-247 s1999 Engine-ReaderImageBuildBinding: the image records the hash of its own reader code; /health reports it
+RUN cat server.ts reader/*.ts | sha256sum | cut -c1-16 > code.sha
 RUN deno cache --allow-import server.ts && chown -R deno:deno /app
 USER deno
 EXPOSE 8080

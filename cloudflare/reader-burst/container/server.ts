@@ -60,9 +60,12 @@ function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>, opts: Pdf
   return { pages, t };
 }
 
+// CF-247 s1999 Engine-ReaderImageBuildBinding: the hash of this image's reader code, written when the image is built (Dockerfile)
+const CODE_SHA = (() => { try { return Deno.readTextFileSync("/app/code.sha").trim() } catch { return "unknown" } })();
+
 Deno.serve({ port: 8080 }, async (req) => {
   const url = new URL(req.url);
-  if (req.method === "GET" && url.pathname === "/health") return out(200, { ok: true, method: PDF_METHOD });
+  if (req.method === "GET" && url.pathname === "/health") return out(200, { ok: true, method: PDF_METHOD, code: CODE_SHA });  // s1999: the image's own code hash
   // s1571 (OnDemand engine, domain ondemand): /fields-v1 reads one stored page capture (gzip HTML or markdown) with a university's mapping and returns
   // the fee, CRICOS code and intakes the mapping's year-anchored patterns find. Body: {"mapping": {...}, "fee_year": 2027, "capture": "<base64 gzip>"};
   // x-ss-source-sha256 is the SHA-256 of the inflated capture. It fetches nothing and writes nothing.

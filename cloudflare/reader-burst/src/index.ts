@@ -26,6 +26,7 @@ type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_B
 const PORT = 8080;            // fixed: the container's internal server port
 const DELIVERY_TRIES = 20;    // fixed (s1586): a result callback is retried this many times (5 s apart) before the item is reported lost; a delivery guard
 const READY_TRIES = 30;       // fixed: readiness polls after start (each 1 s), a start guard, not an operational value
+const STOP_TRIES = 20;        // fixed: polls (each 0.5 s) for a replaced container to stop (s1999), a stop guard, not an operational value
 // s1640 (COORD-20261205-121 (2)): a model call that has not answered in this time is abandoned and recorded as MODEL_TIMEOUT. Answers take 5 to 25 s;
 // on 5 Dec stalled answers came back after 50 to 191 s with 1 to 24 tokens (UNREADABLE_ANSWER) and held the job past its claim lease
 const MODEL_TIMEOUT_MS = 60000;  // fixed: an API time-out (G2 keeps these in code)
@@ -52,6 +53,12 @@ export function cleanText(v: unknown): unknown {
 }
 // s1600 (item 0): a job may pin the reader build it was qualified on. The submit's reader version carries it after "@" (for example
 // "fields-v1@f04bad379a1b"); a gateway running another build refuses the job (BUILD_MISMATCH) before any item is read.
+// CF-247 s1999 Engine-ReaderImageBuildBinding (Platform Admin approval by name, 17 Dec 2026 23:13): a slot's container is the image of the deployment
+// that started it, and a deploy does not stop a running container. A container started under another build, or with no recorded build, is stale:
+// it is replaced before the next item or request, never in the middle of one, so every result's reader_build names the image that read it.
+export function staleContainer(running: boolean, recordedBuild: string | null | undefined, wantBuild: string): boolean {
+  return running && (recordedBuild ?? null) !== wantBuild
+}
 export function pinnedBuild(readerVersion: unknown): string | null {
   const m = String(readerVersion || "").match(/@([0-9a-f]{12})$/);
   return m ? m[1] : null;
@@ -108,15 +115,44 @@ export class ReaderContainer extends DurableObject<Env> {
       // s1575: the job checkpoint lives here (instance state of this slot only); the platform record is pipeline.reader_jobs and reader_job_results
       ctx.storage.sql.exec("create table if not exists jobs (id text primary key, manifest text not null, state text not null, started integer not null, active_ms integer not null default 0)");
       ctx.storage.sql.exec("create table if not exists items (job text not null, idx integer not null, state text not null, tries integer not null default 0, primary key (job, idx))");
+      // s1999: the build (and the image's own code hash) the slot's running container was started under
+      ctx.storage.sql.exec("create table if not exists slot_build (k text primary key, build text not null, code text, at integer not null)");
     });
+  }
+
+  private recordedBuild(): string | null {
+    const row = this.ctx.storage.sql.exec("select build from slot_build where k = 'container'").toArray()[0] as any;
+    return row ? String(row.build) : null;
+  }
+
+  // s1999: replace a container that another build started (or that no record names) before the next item or request; in-flight work is never cut
+  private async bindBuild(): Promise<void> {
+    const c = this.ctx.container;
+    if (!c || !staleContainer(c.running, this.recordedBuild(), String(this.env.READER_BUILD || "unknown"))) return;
+    try { await c.destroy("reader build changed (s1999)") } catch { /* already stopped */ }
+    for (let i = 0; i < STOP_TRIES && c.running; i++) await new Promise((r) => setTimeout(r, 500));  // fixed: wait for the old container to stop
+    this.ctx.storage.sql.exec("delete from slot_build where k = 'container'");
+    this.starting = null;
   }
 
   private async ready(idleMs: number): Promise<void> {
     const c = this.ctx.container!;
-    if (!c.running) c.start({ image: c.images.reader, instance: "standard-3", enableInternet: false } as any);
+    const fresh = !c.running;
+    if (fresh) c.start({ image: c.images.reader, instance: "standard-3", enableInternet: false } as any);
     await c.setInactivityTimeout(idleMs);
     for (let i = 0; i < READY_TRIES; i++) {
-      try { const r = await c.getTcpPort(PORT).fetch("http://reader/health"); if (r.ok) return } catch { /* not listening yet */ }
+      try {
+        const r = await c.getTcpPort(PORT).fetch("http://reader/health");
+        if (r.ok) {
+          // s1999: a container this slot started is recorded with the build that started it and the code hash the image reports
+          if (fresh || this.recordedBuild() === null) {
+            const h: any = await r.json().catch(() => ({}));
+            this.ctx.storage.sql.exec("insert into slot_build (k, build, code, at) values ('container', ?, ?, ?) on conflict (k) do update set build = excluded.build, code = excluded.code, at = excluded.at",
+              String(this.env.READER_BUILD || "unknown"), String(h?.code || "unknown"), Date.now());
+          }
+          return;
+        }
+      } catch { /* not listening yet */ }
       await new Promise((r) => setTimeout(r, 1000));
     }
     throw new Error("CONTAINER_NOT_READY");
@@ -131,6 +167,7 @@ export class ReaderContainer extends DurableObject<Env> {
     this.ctx.storage.sql.exec("delete from seen where at < ?", Date.now() - 86_400_000);  // fixed: replay ids kept one day, instance state only
     this.busy = true;
     try {
+      await this.bindBuild();  // s1999
       this.starting ??= this.ready(idleMs).finally(() => { this.starting = null });
       await this.starting;
       const r = await this.ctx.container!.getTcpPort(PORT).fetch("http://reader" + (route === "/fields-v1" ? "/fields-v1" : "/process"), {
@@ -187,7 +224,9 @@ export class ReaderContainer extends DurableObject<Env> {
     const j = this.ctx.storage.sql.exec("select state, started, active_ms from jobs where id = ?", id).toArray();
     if (!j.length) return refuse(404, "NOT_FOUND");
     const c = Object.fromEntries(this.ctx.storage.sql.exec("select state, count(*) n from items where job = ? group by state", id).toArray().map((r: any) => [r.state, r.n]));
-    return Response.json({ ok: true, job_id: id, state: j[0].state, active_ms: j[0].active_ms, items: c });
+    const sb: any = this.ctx.storage.sql.exec("select build, code, at from slot_build where k = 'container'").toArray()[0] ?? null;  // s1999
+    return Response.json({ ok: true, job_id: id, state: j[0].state, active_ms: j[0].active_ms, items: c,
+      container: sb ? { build: sb.build, code: sb.code, started_at: sb.at } : null, worker_build: String(this.env.READER_BUILD || "unknown") });
   }
 
   // s1586: every result names the evidence's content sha256 and the reader build, the parts of its identity the container knows
@@ -228,6 +267,7 @@ export class ReaderContainer extends DurableObject<Env> {
     const src = await fetch(String(it.url));  // the one signed read-only object; the URL expires on its own
     if (!src.ok) return { evidence_id: it.evidence_id, status: "failed", error: `SOURCE_HTTP_${src.status}`, wall_ms: Date.now() - t0, ...this.ident(it) };
     const bytes = await src.arrayBuffer();
+    await this.bindBuild();  // s1999: between items, never inside one
     this.starting ??= this.ready(Number(this.env.IDLE_MS)).finally(() => { this.starting = null });
     await this.starting;
     const port = this.ctx.container!.getTcpPort(PORT);
