@@ -6,8 +6,10 @@ import { transformSync } from 'esbuild'
 const MIG = fs.readFileSync('supabase/migrations/20261217181200_cf247_s2012_fee_schedule_scoped_qualification.sql', 'utf8')
 const CODE = MIG.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 const S = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
-const load = () => new Function('const CODE_CELL = /^\\d{6}[0-9A-Z]$/;\n' + transformSync(S.slice(S.indexOf('export function documentAudienceLine'),
-  S.indexOf('// PR-B B1 (CF-247, COORD-20261209-020): the English language tables')).replace(/export function/g, 'function'), { loader: 'ts' }).code
+const slice = (a, b) => S.slice(S.indexOf(a), S.indexOf(b)).replace(/export function/g, 'function')
+const load = () => new Function('const CODE_CELL = /^\\d{6}[0-9A-Z]$/;\n' + transformSync(
+  slice('export function documentAudienceLine', '// PR-B B1 (CF-247, COORD-20261209-020): the English language tables')
+  + slice('// CF-247 s2012 Engine-FeeScheduleScopedQualification', '// s1602 (Platform Admin 4 Dec 10:51, item 3)'), { loader: 'ts' }).code
   + '\nreturn { retainedScheduleYearContext, tableBlockProvenance }')()
 const aud = [/tuition fee tables\W+international enrolments/i], other = [/\bdomestic\b/i]
 const sem = { fee_year: 2027, fee_period: 'semester' }

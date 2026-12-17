@@ -134,37 +134,6 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   return `${audienceLine}\n${table}`;
 }
 
-// CF-247 s2012 Engine-FeeScheduleScopedQualification (Platform Admin approval by name, 18 Dec 2026 09:00): typed row provenance. Every row read must sit
-// in the contiguous block of the one heading that proved the year: the heading is printed exactly once, each row follows it, and no line in between
-// names another audience (fees.schedule_other_audience_patterns) or prints another year. Anything else fails closed.
-export function tableBlockProvenance(rows: string[], yearContext: string | null, rowRaws: string[], feeYear: number, otherAudience: RegExp[] = []):
-    { ok: boolean; table: string | null; reason?: string } {
-  if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
-  const lines = yearContext.split("\n");
-  const year = String(feeYear), years = /\b20[0-9]{2}\b/g;
-  // the table heading is the last one to three lines of the proof (an audience line may come first)
-  let at = -1, width = 0;
-  for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
-    const want = lines.slice(lines.length - w).join("\n").trim();
-    const hits: number[] = [];
-    for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
-    if (hits.length > 1) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
-    if (hits.length === 1) { at = hits[0]; width = w; }
-  }
-  if (at < 0) return { ok: false, table: null, reason: "TABLE_HEADING_NOT_FOUND" };
-  const table = rows.slice(at, at + width).join("\n").trim();
-  for (const raw of rowRaws) {
-    const idx: number[] = [];
-    rows.forEach((r, i) => { if (r === raw) idx.push(i) });
-    if (idx.length !== 1) return { ok: false, table, reason: "ROW_LINE_NOT_UNIQUE" };
-    if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
-    const between = rows.slice(at + width, idx[0]).join("\n");
-    if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
-    if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
-  }
-  return { ok: true, table };
-}
-
 // PR-B B1 (CF-247, COORD-20261209-020): the English language tables a university publishes are rows of pipeline.english_table_registrations,
 // read per request (svc_english_table_registrations_v1); none is written here
 type EnglishTable = { provider_cricos: string; table1: string; table3: string; label: string };
@@ -237,6 +206,37 @@ function parseRows(rows: string[], rules: ReadRules) {
   if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
   return { rows: out.filter((r) => !conflict.has(r.course_cricos)), rejected, held };
 }
+// CF-247 s2012 Engine-FeeScheduleScopedQualification (Platform Admin approval by name, 18 Dec 2026 09:00): typed row provenance. Every row read must sit
+// in the contiguous block of the one heading that proved the year: the heading is printed exactly once, each row follows it, and no line in between
+// names another audience (fees.schedule_other_audience_patterns) or prints another year. Anything else fails closed.
+export function tableBlockProvenance(rows: string[], yearContext: string | null, rowRaws: string[], feeYear: number, otherAudience: RegExp[] = []):
+    { ok: boolean; table: string | null; reason?: string } {
+  if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
+  const lines = yearContext.split("\n");
+  const year = String(feeYear), years = /\b20[0-9]{2}\b/g;
+  // the table heading is the last one to three lines of the proof (an audience line may come first)
+  let at = -1, width = 0;
+  for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
+    const want = lines.slice(lines.length - w).join("\n").trim();
+    const hits: number[] = [];
+    for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
+    if (hits.length > 1) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
+    if (hits.length === 1) { at = hits[0]; width = w; }
+  }
+  if (at < 0) return { ok: false, table: null, reason: "TABLE_HEADING_NOT_FOUND" };
+  const table = rows.slice(at, at + width).join("\n").trim();
+  for (const raw of rowRaws) {
+    const idx: number[] = [];
+    rows.forEach((r, i) => { if (r === raw) idx.push(i) });
+    if (idx.length !== 1) return { ok: false, table, reason: "ROW_LINE_NOT_UNIQUE" };
+    if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
+    const between = rows.slice(at + width, idx[0]).join("\n");
+    if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
+    if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
+  }
+  return { ok: true, table };
+}
+
 // s1602 (Platform Admin 4 Dec 10:51, item 3): rules applied to every parsed schedule before preview or apply.
 //   - PR-A A5 (9 Dec 2026): a fee per session, semester or trimester is kept as printed, with the registration's own fee_period (no conversion);
 //   - a row printing a range of fees ("$40,000 - $48,000") is skipped (VU 064447F): it is not one fee;
@@ -480,8 +480,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         }
         const { data: registration, error } = await c.rpc("svc_fee_schedule_source_register_v1", {
           p_schedule: t(body.schedule), p_config: reg[t(body.schedule)], p_evidence: capture.evidence_id,
-          p_sha256: capture.content_hash,
-          p_rows: parsed.rows.map(({ raw, ...row }) => (prov ? { ...row, table_block: prov.table, table_block_proved: true } : row)),
+          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => (prov ? { ...row, table_block: prov.table, table_block_proved: true } : row)),
         });
         if (error) throw Error(error.message);
         return j({ ok: registration?.registered === true, mode, registration,
