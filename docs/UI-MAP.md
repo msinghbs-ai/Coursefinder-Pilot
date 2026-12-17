@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 22 pages · 60 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 243 folds · 46 drawers and dialogs · 6 old addresses.
+**Counts:** 22 pages · 61 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 243 folds · 46 drawers and dialogs · 6 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -391,7 +391,7 @@ Page key `layer1` · opens for Curator and above · no tabs
 
 ### Layer 2/3 Build & enrich — `#layer-2-discovery`
 
-Page key `layer2` · opens for Curator and above · 8 tabs
+Page key `layer2` · opens for Curator and above · 9 tabs
 
 #### Layer 2/3 Build & enrich › Operations — `#layer-2-discovery`
 
@@ -511,6 +511,12 @@ Tab key `scholarships` · Pipeline Operator and above
 - **Screen:** `ScholarshipLayer` (ScholarshipLayer.jsx), `ScholarshipSettings` (ScholarshipCoverage.jsx)
 - **Folds:**
   - Settings and jobs (details) — ScholarshipCoverage.jsx
+
+#### Layer 2/3 Build & enrich › Reader & gate maintenance — `#layer-2-discovery?tab=maintenance`
+
+Tab key `maintenance` · Pipeline Operator and above
+
+- **Screen:** `ReaderGateMaintenance` (ReaderGateMaintenance.jsx)
 
 ### Layer 4 Review — `#layer-4-review`
 

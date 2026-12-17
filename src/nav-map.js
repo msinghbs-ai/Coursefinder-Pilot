@@ -99,6 +99,8 @@ export const PAGES = {
     { key: 'sources', label: 'Course sources', min: 3 },
     { key: 'flags', label: 'Flags', min: 3 },
     { key: 'scholarships', label: 'Scholarships', min: 4 },
+    // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin PR 3498): one view across a maintenance cohort, field by field
+    { key: 'maintenance', label: 'Reader & gate maintenance', min: 4 },
   ] },
   // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation retired. University adapters (Layer 2) admit intakes,
   // English requirements and fees, so the AI check is no longer needed; its old addresses open Layer 2 › Adapters.

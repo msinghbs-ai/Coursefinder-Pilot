@@ -14,7 +14,7 @@ const go = (addr) => { const [a, q] = addr.split('?'); const r = resolveTarget(a
 const read = (p) => fs.readFileSync(p, 'utf8')
 
 test('menu: Layer 2/3 in the approved order with its roles; Coverage keeps Courses and Attributes', () => {
-  expect(PAGES.layer2.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['operations:3', 'universities:3', 'enrich:3', 'plan:3', 'builder:5', 'sources:3', 'flags:3', 'scholarships:4'])
+  expect(PAGES.layer2.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['operations:3', 'universities:3', 'enrich:3', 'plan:3', 'builder:5', 'sources:3', 'flags:3', 'scholarships:4', 'maintenance:4'])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
   expect(PAGES.coverage.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['courses:1', 'attributes:1'])
 })
 

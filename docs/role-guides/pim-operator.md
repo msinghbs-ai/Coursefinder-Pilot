@@ -29,7 +29,7 @@ Manage records: add and archive providers and courses, approve fee rules, build 
 - **Layer 1 Register**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**
-- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Adapter builder, Course sources, Flags, Scholarships
+- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Adapter builder, Course sources, Flags, Scholarships, Reader & gate maintenance
 - **Layer 4 Review**: Inbox
 - **Human Edits & Periodic Audit**: My Human Edits
 - **Platform health**: Health checks, Queues & yield, Integration queue, Country & category completeness

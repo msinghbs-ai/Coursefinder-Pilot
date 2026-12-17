@@ -31,7 +31,7 @@ Own the platform: approve and publish, activate sources, set limits and settings
 - **Layer 1 Register**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**
-- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Adapter builder, Course sources, Flags, Scholarships
+- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Adapter builder, Course sources, Flags, Scholarships, Reader & gate maintenance
 - **Layer 4 Review**: Inbox
 - **Human Edits & Periodic Audit**: My Human Edits, All Human Edits (Admin Governance)
 - **Platform health**: Health checks, Queues & yield, Integration queue, Storage & retention, Country & category completeness
