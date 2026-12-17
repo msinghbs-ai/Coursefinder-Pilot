@@ -15,7 +15,7 @@ test('the container prepares the page once, proves on it, and returns it with th
 })
 
 test('the gateway asks every fields_v1 item for its prepared page with the page_text_v1 options', () => {
-  expect(w).toContain('...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),')
+  expect(w).toContain('...(m.route === "fields_v1" ? { prepared: true, page_text: { ...(m.settings?.proof_page_text || {}), ...linkOpts } } : {}),')
 })
 
 test('the database records it once as page_text_v1 and keeps only its hash on the reading; no D74 function', () => {

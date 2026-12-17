@@ -7,10 +7,10 @@
 // has its # to ### headings and [text](address) links read here. Options come with the job (settings.page_text, filled from pipeline settings by
 // svc_ondemand_submit_v1): max_chars caps the text returned (its full length is reported), codes replaces the default CRICOS pattern.
 import { courseInstanceBlock, JSON_LD_V1, prepareText, TEXT_PREP } from "./ondemand.ts";
-import { DEFAULT_CODES, hostOf, readPageMeta, type CodePattern } from "./page-meta.ts";
+import { DEFAULT_CODES, hostOf, keepsLink, readPageMeta, type CodePattern } from "./page-meta.ts";
 
 export const PAGE_TEXT_V1 = "page-text-v1"
-export type PageTextOptions = { max_chars?: number; codes?: CodePattern[] }
+export type PageTextOptions = { max_chars?: number; codes?: CodePattern[]; link_hosts?: string[] }  // s1983: link_hosts, the university's own sites whose links are kept too
 export type PageText = {
   reader: string
   text_prep: string
@@ -34,8 +34,8 @@ export function isMarkdown(raw: string): boolean {
   return !/<(html|body|head|div|p|a|h[1-6]|table|ul|li|span|meta|title)\b/i.test(s)
 }
 
-// markdown captures: # to ### headings, [text](address) links on the page's own host, codes from the prepared text
-function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) {
+// markdown captures: # to ### headings, [text](address) links on the page's own host (and the job's link hosts), codes from the prepared text
+function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[], linkHosts?: string[]) {
   const host = hostOf(pageUrl)
   const headings = [...raw.matchAll(/^(#{1,3})[ \t]+(.+?)[ \t#]*$/gm)].map((m) => ({ text: m[2].replace(/\*\*/g, "").trim(), level: m[1].length })).filter((h) => h.text)
   const title = headings.find((h) => h.level === 1)?.text ?? null
@@ -45,7 +45,7 @@ function readMarkdown(raw: string, pageUrl: string | null, pats: CodePattern[]) 
   for (const m of raw.matchAll(/(?<!!)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
     let abs: string
     try { abs = new URL(m[2], pageUrl || undefined).toString().replace(/#.*$/, "") } catch { continue }
-    if (!/^https?:/i.test(abs) || !host || hostOf(abs) !== host || seen.has(abs)) continue
+    if (!/^https?:/i.test(abs) || !keepsLink(host, abs, linkHosts) || seen.has(abs)) continue
     seen.add(abs); total++
     if (links.length < MAX_LINKS) links.push({ href: abs, text: m[1].replace(/\*\*/g, "").replace(/\s+/g, " ").trim().slice(0, 160) })
   }
@@ -75,10 +75,10 @@ export function readPageText(raw: string, pageUrl: string | null | undefined, o:
   const max = Number.isFinite(Number(o.max_chars)) && Number(o.max_chars) > 0 ? Math.floor(Number(o.max_chars)) : full.length
   const base = { reader: PAGE_TEXT_V1, text_prep: TEXT_PREP, json_ld: ld ? JSON_LD_V1 : null, text: full.slice(0, max), text_chars: full.length, text_truncated: full.length > max }
   if (isMarkdown(page)) {
-    const md = readMarkdown(page, pageUrl ?? null, pats)
+    const md = readMarkdown(page, pageUrl ?? null, pats, o.link_hosts)
     return { ...base, format: "markdown", title: md.title, headings: md.headings, links: md.links, links_total: md.total, host: md.host, codes: md.codes, codes_status: md.status }
   }
-  const meta = readPageMeta(page, pageUrl, { patterns: { codes: pats } })
+  const meta = readPageMeta(page, pageUrl, { patterns: { codes: pats }, link_hosts: o.link_hosts })
   return { ...base, format: "html", title: meta.title?.text ?? (meta.h1[0]?.text ?? null), headings: meta.headings,
            links: meta.links.map((l) => ({ href: l.href, text: l.text })), links_total: meta.links_total, host: meta.host,
            codes: meta.codes.map((c) => ({ code: c.code, kind: c.kind, quote: c.quote })), codes_status: meta.codes_status }
