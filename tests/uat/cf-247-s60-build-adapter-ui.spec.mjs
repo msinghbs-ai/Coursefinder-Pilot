@@ -30,7 +30,7 @@ async function setup(page, rank = 6) {
 
 test('Build adapter is step 0 of the Adapter builder and a Universities row action (SS-020 step 4); the Adapter builder stays', () => {
   const keys = PAGES.layer2.tabs.map(t => t.key)
-  expect(keys).toEqual(['operations', 'universities', 'enrich', 'plan', 'builder', 'sources', 'flags', 'scholarships'] /* SS-020 step 4 (Decision 269) */ /* v2.15.306: Enrichment plan */) // v2.15.301: Flags; v2.15.300: Layer 2/3; the builder opens from a university row
+  expect(keys).toEqual(['operations', 'universities', 'enrich', 'plan', 'builder', 'sources', 'flags', 'scholarships', 'maintenance'] /* SS-020 step 4 (Decision 269) */ /* v2.15.306: Enrichment plan */) // v2.15.301: Flags; v2.15.300: Layer 2/3; the builder opens from a university row
   // SS-020 step 4: Build adapter is no longer a tab: a Build row action on Universities, step 0 of the Adapter builder; its address opens Universities
   expect(PAGES.layer2.tabs.find(t => t.key === 'build')).toBeUndefined()
 })
