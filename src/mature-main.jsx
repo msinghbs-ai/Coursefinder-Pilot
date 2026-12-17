@@ -136,6 +136,7 @@ const SettingsBackup=lazyPage(()=>import('./SettingsBackup'))
 const PortalBrandingSettings=lazyPage(()=>import('./PortalBrandingSettings')) // CF-247 s1529
 const EngineControl=lazyPage(()=>import('./EngineControl')) // CF-247 s1888
 const RetentionScreen=lazyPage(()=>import('./RetentionScreen'))
+const ReaderGateMaintenance=lazyPage(()=>import('./ReaderGateMaintenance')) // CF-247 s2003
 
 // Decision 217: the attributes view and the fee schedules below it share the Coverage country and university filter
 // v2.15.301 (Platform Admin, 20 Oct 2026, "Merge into one Sources page"): one Sources page with a layer filter. Registers (Layer 1) shows the
@@ -452,6 +453,8 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
         // v2.15.301 (Platform Admin, 20 Oct 2026, "One tab on Layer 2/3"): finding scholarships (was Layer 1 › Scholarships), then reading them
         if(tab==='scholarships')return <div className="m-page-stack" data-scholarships-merged><SectionTitle title="Finding scholarships" subtitle="Countries switched on and the sources for each."/><ScholarshipLayer layer={1} rank={rank} onError={err}/><SectionTitle title="Reading scholarships" subtitle="Discovery and reading by country, refusals, the jobs and their limits."/><ScholarshipLayer layer={2} rank={rank} onError={err}/>{/* SS-020 step 4: was the Scholarships › Coverage fold */}<ScholarshipSettings rank={rank} onError={err}/></div>
         if(tab==='flags')return <FlagsPanel onError={onError}/>
+        // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance): the first failed stage of every open key, university by university
+        if(tab==='maintenance')return <div className="m-page-stack"><ReaderGateMaintenance onError={err}/></div>
         // v2.15.309 (Platform Admin 21 Oct 2026, fee reader): the AI fee reader sits under Enrich fields
         // SS-020 step 4 (Decision 269): Enrich fields takes in the Coverage › Attributes run controls (Stalled fields Fill now, the standing queue,
         // Provider descriptions); Attributes keeps the measures and links here with ?country=&field=
