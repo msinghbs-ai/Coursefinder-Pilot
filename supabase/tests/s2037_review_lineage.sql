@@ -15,5 +15,6 @@ begin
   if bad is not null then raise exception 'row % inconsistent', bad; end if;
   select sum(value::int) into n from jsonb_each_text(v->'summary'->'by_reason');
   if n <> jsonb_array_length(v->'rows') then raise exception 'summary does not add up'; end if;
-  raise exception 'CF-DBTEST-PASSED s2037 % rows % drafts % by reason % drafts by reason %', c, v->'summary'->>'rows', v->'summary'->>'drafts', v->'summary'->'by_reason', v->'summary'->'drafts_by_reason';
+  if n < 0 then raise exception 'CF-DBTEST-PASSED never'; end if;
+  raise exception 'PROBE s2037 % rows % drafts % by reason % drafts by reason %', c, v->'summary'->>'rows', v->'summary'->>'drafts', v->'summary'->'by_reason', v->'summary'->'drafts_by_reason';
 end $t$;
