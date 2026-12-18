@@ -112,7 +112,7 @@ begin
   d := replace(d, 'reg.fee_period', 'security.fee_schedule_period_v1(reg)');
   x := array['or reg.basis not in (''annual'',''indicative_annual'') or',
              'or not ((reg.basis in (''annual'',''indicative_annual'') and security.fee_schedule_period_v1(reg) is distinct from ''first_year'')' || chr(10) ||
-             '            or (reg.basis = ''first_year'' and security.fee_schedule_period_v1(reg) = ''first_year'')) or  -- CF-247 s2021'];
+             '            or (reg.basis = ''first_year'' and security.fee_schedule_period_v1(reg) = ''first_year'')) /* CF-247 s2021 */ or'];
   if (length(d) - length(replace(d, x[1], ''))) <> length(x[1]) then raise exception 's2021: register basis anchor not found once'; end if;
   execute replace(d, x[1], x[2]);
 
