@@ -13,5 +13,6 @@ begin
   x := security.aer_heading_section_problem_v1(security.aer_heading_section_mapping_v1('["start=Entry requirements","stop=How to apply","kind:prior_qualification=bachelor degree","marker_lines=21"]'::jsonb));
   if x is distinct from 'marker_lines is 0 to 20' then raise exception 'marker_lines bound: %', x; end if;
   perform security.reader_rule_check_v1('aer', 'heading_sections', '["start=Entry requirements","stop=How to apply","kind:prior_qualification=bachelor degree","marker_lines=3"]'::jsonb, null);
-  raise exception 'CF-DBTEST-PASSED s2036 live heading rules unchanged %', n;
+  if n < 0 then raise exception 'CF-DBTEST-PASSED never'; end if;
+  raise exception 'PROBE s2036 live heading rules unchanged %', n;
 end $t$;
