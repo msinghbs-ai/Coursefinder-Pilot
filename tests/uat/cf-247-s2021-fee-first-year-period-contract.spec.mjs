@@ -47,5 +47,5 @@ test('s2021: the database side pairs basis and period, re-reads the pattern and 
   expect(MIG).toContain('first-year fee as printed (never annualised; CF-247 s2021)')
   expect(MIG).toContain('security.fee_basis_family_v1(security.fee_schedule_period_v1(parent)) is distinct from')
   expect(MIG.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')).not.toMatch(/drop |delete from|cron\.schedule|https?:\/\/|00026A|Sydney/i)
-  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.27";/)
+  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[7-9]";/)
 })

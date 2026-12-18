@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.27";  // CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.28";  // CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -199,8 +199,51 @@ export function periodPatternMap(v: unknown): Record<string, RegExp[]> {
   }
   return out;
 }
-async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRules> {
+// CF-247 s2031 Engine-FeeSchedulePreviewOverlay: the fee reader rules a preview may override for one request (never stored)
+const OVERLAY_RULE_KEYS = ["schedule_amount_cell_patterns", "schedule_amount_range", "schedule_exclude_title_patterns",
+  "schedule_document_audience_patterns", "schedule_other_audience_patterns", "period_patterns"];
+// CF-247 s2031: a candidate registration has the register's own shape (svc_fee_schedule_registrations_v2), under a new key; it is never stored
+const OVERLAY_REGISTRATION_KEYS = ["schedule_key", "provider_cricos", "url", "fee_year", "basis", "fee_period", "periods_per_year", "label", "format",
+  "header", "bareAmounts", "amountHeader", "codes"];
+export function overlayProblem(body: any, schedules: Record<string, Schedule>): string | null {
+  if (body.retained_only !== true || !t(body.storage_path) || !/^[a-f0-9]{64}$/.test(t(body.expected_sha256))) return "OVERLAY_NEEDS_RETAINED_COPY";
+  if (body.codes !== undefined || body.apply !== undefined || body.commit !== undefined || body.token !== undefined) return "OVERLAY_MIXED_MODE";
+  const base = schedules[t(body.schedule)];
+  if (!base) return "OVERLAY_UNKNOWN_SCHEDULE";
+  const rules = body.rules ?? {};
+  if (typeof rules !== "object" || Array.isArray(rules)) return "OVERLAY_RULES_NOT_AN_OBJECT";
+  for (const [k, v] of Object.entries(rules)) {
+    if (!OVERLAY_RULE_KEYS.includes(k)) return "OVERLAY_RULE_NOT_ALLOWED";
+    if (!Array.isArray(v) || !(v as unknown[]).every((x) => typeof x === "string" || typeof x === "number")) return "OVERLAY_RULE_VALUE_INVALID";
+  }
+  const r = body.registration;
+  if (r !== undefined) {
+    if (typeof r !== "object" || Array.isArray(r) || r === null) return "OVERLAY_REGISTRATION_INVALID";
+    if (Object.keys(r).some((k) => !OVERLAY_REGISTRATION_KEYS.includes(k))) return "OVERLAY_REGISTRATION_FIELD_NOT_ALLOWED";
+    if (!t(r.schedule_key) || schedules[t(r.schedule_key)]) return "OVERLAY_REGISTRATION_IDENTITY_TAKEN";
+    if (t(r.url) !== base.url || t(r.provider_cricos) !== base.provider_cricos || Number(r.fee_year) !== base.fee_year) return "OVERLAY_REGISTRATION_NOT_THE_SAME_DOCUMENT";
+    // a candidate registration previews named keys only, each inside the parent's own scope when the parent lists codes
+    if (!Array.isArray(r.codes) || !r.codes.length || !r.codes.every((x: unknown) => CODE_CELL.test(t(x)))) return "OVERLAY_SCOPE_NOT_LISTED";
+    if (base.codes && r.codes.some((x: unknown) => !base.codes!.includes(t(x)))) return "OVERLAY_SCOPE_OUTSIDE_PARENT";
+  }
+  if (!Object.keys(rules).length && r === undefined) return "OVERLAY_EMPTY";
+  return null;
+}
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return "[" + v.map(canonicalJson).join(",") + "]";
+  if (v && typeof v === "object") return "{" + Object.keys(v as object).sort().map((k) => JSON.stringify(k) + ":" + canonicalJson((v as any)[k])).join(",") + "}";
+  return JSON.stringify(v ?? null);
+}
+async function sha256Hex(s: string): Promise<string> {
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+export function overlaySchedule(r: any): Schedule {
+  const { schedule_key, ...cfg } = r;
+  return schedulesFrom({ [t(schedule_key)]: cfg })[t(schedule_key)];
+}
+async function scheduleReadRules(c: any, providerCricos: string, overlay?: Record<string, unknown>): Promise<ReadRules> {
   const get = async (key: string) => {
+    if (overlay && Object.prototype.hasOwnProperty.call(overlay, key)) return overlay[key];  // CF-247 s2031: request-scoped candidate rule
     const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
     if (error) throw Error(`reader rule fees.${key}: ${error.message}`);
     return data?.value;
@@ -413,6 +456,10 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
     if (!ok) return j({ error: "valid one-time Pilot nonce required", workerVersion: VERSION }, 401);
     const body = await req.json().catch(() => ({}));
     const mode = t(body.mode || "inspect");
+    // CF-247 s2031: candidate rules, a candidate registration or a parent digest belong to preview_overlay only; any other mode carrying them is refused
+    if (mode !== "preview_overlay" && (body.rules !== undefined || body.registration !== undefined || body.expected_parent_digest !== undefined)) {
+      return j({ ok: false, mode, reason: "OVERLAY_MIXED_MODE", workerVersion: VERSION }, 422);
+    }
     // s1570; s1602: a dry run also sees held registrations (flagged held), so a registration can be qualified before it is made active; apply never does.
     // PR-A A9: every mode reads svc_fee_schedule_registrations_v2 (active only unless a dry run), the register the source registration compares with
     const { data: reg, error: re } = await c.rpc("svc_fee_schedule_registrations_v2", { p_include_held: mode === "dry_run" });
@@ -441,8 +488,20 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (ce) throw Error(ce.message);
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, url: rr.url || sc.url, sha256: sha, bytes: b.length, pages, storage_path: path, capture: cap, workerVersion: VERSION });
     }
-    if (mode === "dry_run" || mode === "apply" || mode === "register_source") {
-      const sc = SCHEDULES[t(body.schedule)];
+    if (mode === "dry_run" || mode === "apply" || mode === "register_source" || mode === "preview_overlay") {
+      // CF-247 s2031: a preview overlay is checked first and never reaches a write (no registration, apply, upload or enqueue)
+      const overlayMode = mode === "preview_overlay";
+      let overlayDigest = "", parentDigest = "";
+      if (overlayMode) {
+        const problem = overlayProblem(body, SCHEDULES);
+        parentDigest = SCHEDULES[t(body.schedule)] ? await sha256Hex(canonicalJson(reg[t(body.schedule)])) : "";
+        if (!problem && t(body.expected_parent_digest) !== parentDigest) {
+          return j({ ok: false, mode, reason: "OVERLAY_PARENT_CHANGED", parent_digest: parentDigest, workerVersion: VERSION }, 409);
+        }
+        if (problem) return j({ ok: false, mode, reason: problem, parent_digest: parentDigest || undefined, workerVersion: VERSION }, 422);
+        overlayDigest = await sha256Hex(canonicalJson({ parent: parentDigest, rules: body.rules ?? {}, registration: body.registration ?? null, sha256: t(body.expected_sha256) }));
+      }
+      const sc = overlayMode && body.registration ? overlaySchedule(body.registration) : SCHEDULES[t(body.schedule)];
       if (!sc) throw Error("unknown schedule; registered: " + Object.keys(SCHEDULES).join(", "));
       if (sc.captureOnly) throw Error("capture only: no extraction is registered for this schedule; use mode capture");
       if (mode === "apply" && sc.held) throw Error("held registration: dry run only until it is qualified and made active");
@@ -541,7 +600,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
-      const readRules = await scheduleReadRules(c, sc.provider_cricos);
+      const readRules = await scheduleReadRules(c, sc.provider_cricos, overlayMode ? (body.rules ?? {}) : undefined);
       let parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
@@ -592,6 +651,14 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
         p_rows: parsed.rows.map(({ raw, ...x }) => x) });
       if (error) throw Error(error.message);
+      if (overlayMode) {
+        // CF-247 s2031: the existing read and the existing read-only (STABLE) catalogue comparison; nothing registered, applied, stored or enqueued
+        const prov = sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || []) : null;
+        return j({ ok: true, mode, writes: 0, overlay_digest: overlayDigest, parent: { schedule: t(body.schedule), digest: parentDigest },
+          candidate: body.registration ? t(body.registration.schedule_key) : null, provider_cricos: sc.provider_cricos, fee_year: sc.fee_year,
+          sha256: capture?.content_hash, evidence_id: capture?.evidence_id, year_context: yearContext, amount_header: sc.amountHeader ? amountHeader : undefined,
+          parsedRows: parsed.rows.length, rows: parsed.rows.map(({ raw, ...x }) => x), skipped: parsedAll.skipped, parked, provenance: prov, preview, workerVersion: VERSION });
+      }
       if (mode === "apply") {
         if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused");
         // s1608: a stored capture is itself the evidence (its own path and recorded sha-256); a direct read is stored as before
@@ -690,7 +757,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       return j({ ok: true, mode, table: t(body.table), label: et.label, sha256: { table1: d1.sha, table3: d3.sha }, parse, preview, workerVersion: VERSION });
     }
-    if (mode !== "inspect") throw Error("supported modes: inspect, capture, dry_run, apply, elp_dry_run, elp_apply, check_documents");
+    if (mode !== "inspect") throw Error("supported modes: inspect, capture, dry_run, apply, preview_overlay, elp_dry_run, elp_apply, check_documents");
     const u = new URL(t(body.url));
     if (!t(body.provider_cricos)) throw Error("inspect needs provider_cricos: an address is read only on that provider's own site");
     if (!(await ownSite(c, t(body.provider_cricos), u))) throw Error("address must be https on the provider's own site");

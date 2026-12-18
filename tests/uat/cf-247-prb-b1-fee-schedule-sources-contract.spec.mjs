@@ -22,7 +22,7 @@ test('every read address is checked against the provider own site; inspect must 
 test('amount cells, range and excluded titles come from the reader rules of the schedule provider; no rule row reads nothing', () => {
   for (const k of ['schedule_amount_cell_patterns', 'schedule_amount_range', 'schedule_exclude_title_patterns']) expect(w).toContain(`get("${k}")`)
   expect(w).toContain('nothing read")')
-  expect(w).toContain('const readRules = await scheduleReadRules(c, sc.provider_cricos);')  // s2000: read once, also for the document-title audience
+  expect(w).toContain('const readRules = await scheduleReadRules(c, sc.provider_cricos, overlayMode ? (body.rules ?? {}) : undefined);')  // s2000: read once, also for the document-title audience; s2031: a preview overlay may override fee rules for its own request
   expect(w).toContain('parseRows(pageRows, readRules)')
 })
 
