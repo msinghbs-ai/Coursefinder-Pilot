@@ -7,7 +7,7 @@ test('s2042: digest read with the rules, compared at apply, written on the recei
   for (const s of ["r.rule_key like 'schedule\\_%' or r.rule_key = 'period_patterns'", "'FEE_RULES_DIGEST_MISSING'", "'FEE_RULES_CHANGED_SINCE_READ'",
                    "'rules_digest',v_rules_digest", "if md <> 'a3f78a896e4ed846b36199b9667f3501'"]) expect(M).toContain(s)
   expect(E).toContain('svc_fee_schedule_rules_digest_v1')
-  expect(E).toContain('rules_digest: rulesDigest?.digest ?? null')
+  expect(E).toContain('.map((x) => ({ ...x, rules_digest: rulesDigest?.digest ?? null }))')
   expect(E.indexOf('svc_fee_schedule_rules_digest_v1')).toBeLessThan(E.indexOf('const readRules = await scheduleReadRules'))
   expect(E).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.29"/)
 })

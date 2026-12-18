@@ -679,7 +679,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         const verified = !!(retainedOnly && capture);
         const rowsOut = verified
           // v7.2 close item 3: each row carries the amount column header printed on this same stored document, when the registration declares one
-          ? parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}), rules_digest: rulesDigest?.digest ?? null }))  // CF-247 s2042
+          ? parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) })).map((x) => ({ ...x, rules_digest: rulesDigest?.digest ?? null }))  // CF-247 s2042
           : parsed.rows.map(({ raw, ...x }) => x);
         const chunks = applyChunks(rowsOut, chunkRows);
         const parts: any[] = [];
