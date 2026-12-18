@@ -15,6 +15,7 @@
 // CF-247 s2050 (PC-V743-ACCEPT-2352): every service field row is shown, including the intakes and deadline rows of one shared module draft, with the fields
 // that draft serves; the totals count field rows and distinct drafts; a shared or conflicting draft is never selectable. With a field picked, the
 // all-fields review is read too, so a draft shared with another field stays unselectable in the filtered view.
+// CF-247 s2053 (PC-V743-ACCEPT-0023): that review must match the filtered one's scope; a filtered row is selectable only when it lists the same draft.
 import React,{useEffect,useMemo,useRef,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{reviewSelection}from'./lib/review-selection'
@@ -58,8 +59,10 @@ export default function ReaderGateMaintenance({onError}){
     try{const r=await rpc('admin_reader_gate_review_v1',{p_cohort:c,p_provider:p||null,p_field:f||null,p_year:null})
       // CF-247 s2050: with a field picked, the all-fields review names every field of each draft (a failed read leaves the filtered view unselectable)
       let all=null
+      // CF-247 s2053: the all-fields review must be for the same cohort, university and year as the filtered one; its full rows are kept by review ID
       if(f){try{const a=await rpc('admin_reader_gate_review_v1',{p_cohort:c,p_provider:p||null,p_field:null,p_year:null})
-        all=new Map();for(const x of a?.rows||[]){if(!all.has(x.id))all.set(x.id,[]);all.get(x.id).push(x.field)}}catch{all=null}}
+        if(a?.scope?.cohort===r?.scope?.cohort&&(a?.scope?.provider||'')===(r?.scope?.provider||'')&&a?.scope?.year===r?.scope?.year&&Array.isArray(a?.rows)){
+          all=new Map();for(const x of a.rows){if(!all.has(x.id))all.set(x.id,[]);all.get(x.id).push(x)}}}catch{all=null}}
       if(my===pseq.current){setPanel(r?{...r,scope:{...r.scope,seq:my}}:null);setSharedFields(all)}}
     catch(e){if(my===pseq.current){setPanel(null);setPanelErr(e?.message||'The review could not be read.')}}
     finally{if(my===pseq.current)setPanelBusy(false)}
@@ -70,7 +73,7 @@ export default function ReaderGateMaintenance({onError}){
     return reviewSelection({d,members,scope,panel,now:Date.now(),selected:picked,busy:busy||panelBusy,error:panelErr||err||null,sharedFields})},[panel,d,members,picked,busy,panelBusy,panelErr,err,cohort,provider,field,sharedFields])
   // CF-247 s2050: summary rows with no review row (no draft) are not review rows; every review row the service returned is shown
   const reviewRows=(review?.rows||[]).filter(x=>(panel?.rows||[]).some(y=>y.provider_id===x.row.provider_id&&y.field===x.row.field))
-  const draftFields=id=>[...new Set([...(panel?.rows||[]).filter(y=>y.id===id).map(y=>y.field),...((sharedFields&&sharedFields.get(id))||[])])].sort()
+  const draftFields=id=>[...new Set([...(panel?.rows||[]).filter(y=>y.id===id).map(y=>y.field),...((sharedFields&&sharedFields.get(id))||[]).map(y=>y?.field)].filter(Boolean))].sort()
   const serviceRows=(panel?.rows||[]).length,distinctDrafts=new Set((panel?.rows||[]).map(y=>y.id)).size
   const notShown=serviceRows-reviewRows.length
   const activate=async()=>{setActMsg('')
