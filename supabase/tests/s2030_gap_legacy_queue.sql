@@ -5,7 +5,11 @@ begin
   select count(*) into n_legacy_before from pipeline.gap_controller_state s where s.action = 'queue_read' and s.executed ? 'queued' and not (s.executed ? 'receipt') and s.resolved_at is null;
   -- make one legacy pair the next due pair (rolled back): oldest check time
   select * into st from pipeline.gap_controller_state s where s.action = 'queue_read' and s.executed ? 'queued' and not (s.executed ? 'receipt') and s.resolved_at is null
-   and s.reporting_year = security.d74_reporting_year_v1() order by s.checked_at limit 1;
+   and s.reporting_year = security.d74_reporting_year_v1()
+   and exists (select from pipeline.course_completeness cc join catalogue.courses co on co.id = cc.course_id and co.lifecycle_status = 'active' and co.open_to_international
+                join pipeline.closure_fields f on f.attribute = s.attribute and f.active
+               where cc.course_id = s.course_id and s.attribute = any (cc.missing))
+   order by s.provider_id, s.course_id, s.attribute limit 1;
   if st.course_id is null then raise exception 'CF-DBTEST-PASSED s2030 (no legacy marker on live data)'; end if;
   update pipeline.gap_controller_state set checked_at = '2000-01-01' where (course_id, attribute, reporting_year) = (st.course_id, st.attribute, st.reporting_year);
   -- the recheck rotation resumes after its cursor: place the cursor just before this pair (rolled back)
