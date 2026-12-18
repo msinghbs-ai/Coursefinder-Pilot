@@ -1,10 +1,10 @@
 -- CF-247 s2033 Engine-DeliveryFieldReader (Platform Admin approval by name, 18 Dec 2026, PC-V743-AU53-23, Admin #3664)
 -- Course delivery mode becomes a D74 batch field beside duration, read only through configuration and written only through the existing
 -- UniAdmit dispatcher (security.d74_extra_fields_tick_v1) with pilot_write_v1 receipts, validation and publication:
---   * delivery.delivery_patterns (Extraction Rule): regular expressions over the stored page text of the course's official page; group 1 is the
+--   * all.delivery_patterns (Extraction Rule): regular expressions over the stored page text of the course's official page; group 1 is the
 --     printed mode label. No rule, no reading: the field is off for every university until a rule is set (default off).
---   * delivery.delivery_mode_words (Acceptance Rule): "printed words=mode" pairs; the mode must be one the catalogue already uses for courses.
---   * delivery.delivery_exclude_patterns (Acceptance Rule): a matched quote that also matches one of these (an application link, a promotion)
+--   * all.delivery_mode_words (Acceptance Rule): "printed words=mode" pairs; the mode must be one the catalogue already uses for courses.
+--   * all.delivery_exclude_patterns (Acceptance Rule): a matched quote that also matches one of these (an application link, a promotion)
 --     is not delivery evidence.
 -- Protected Checks are unchanged and run first: the stored copy by its hash, the international view, the official course binding, manual locks and
 -- first fill only. A page whose mapped labels name more than one mode (for example campuses that disagree) is held, an unmapped label is held,
@@ -14,13 +14,13 @@
 -- Retires: nothing
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
-  ('delivery', 'delivery_patterns', 'Delivery patterns',
+  ('all', 'delivery_patterns', 'Delivery patterns',
    'Regular expressions over the stored page text of the course''s official page; group 1 is the printed delivery label (any other group is (?:...)). No pattern, no reading.',
    'regex_list', null, 0, 'patterns', 'security.d74_delivery_proofs_v1', true, 93, 'CF-247 s2033'),
-  ('delivery', 'delivery_mode_words', 'Delivery mode words',
+  ('all', 'delivery_mode_words', 'Delivery mode words',
    '"printed words=mode" pairs: the printed label a delivery pattern reads, and the course delivery mode it means (a mode the catalogue already uses).',
    'text_list', null, 0, 'pairs', 'security.d74_delivery_proofs_v1', true, 94, 'CF-247 s2033'),
-  ('delivery', 'delivery_exclude_patterns', 'Delivery exclusions',
+  ('all', 'delivery_exclude_patterns', 'Delivery exclusions',
    'Regular expressions: a matched delivery quote that also matches one of these (an application link, a promotion) is not delivery evidence.',
    'regex_list', null, 0, 'patterns', 'security.d74_delivery_proofs_v1', true, 95, 'CF-247 s2033')
 on conflict (field, rule_key) do nothing;
@@ -37,12 +37,12 @@ returns table(evidence_id uuid, row_number bigint, course_id uuid, delivery_mode
 language sql stable security definer set search_path to '' as $f$
   -- CF-247 s2033: one proof row per stored official course page that a configured delivery pattern reads
   with cfg as materialized (
-    select case when jsonb_typeof(security.reader_rule_v1(p_provider, 'delivery', 'delivery_patterns', null)) = 'array'
-                then security.reader_rule_v1(p_provider, 'delivery', 'delivery_patterns', null) else '[]'::jsonb end pats,
-           case when jsonb_typeof(security.reader_rule_v1(p_provider, 'delivery', 'delivery_mode_words', null)) = 'array'
-                then security.reader_rule_v1(p_provider, 'delivery', 'delivery_mode_words', null) else '[]'::jsonb end words,
-           case when jsonb_typeof(security.reader_rule_v1(p_provider, 'delivery', 'delivery_exclude_patterns', null)) = 'array'
-                then security.reader_rule_v1(p_provider, 'delivery', 'delivery_exclude_patterns', null) else '[]'::jsonb end excl
+    select case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null)) = 'array'
+                then security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null) else '[]'::jsonb end pats,
+           case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_mode_words', null)) = 'array'
+                then security.reader_rule_v1(p_provider, 'all', 'delivery_mode_words', null) else '[]'::jsonb end words,
+           case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null)) = 'array'
+                then security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null) else '[]'::jsonb end excl
   ), vocab as materialized (
     select distinct c.delivery_mode mode from catalogue.courses c where nullif(btrim(c.delivery_mode), '') is not null
   ), pages as (
@@ -171,8 +171,8 @@ begin
   d := replace(d, $o$cross join (values ('deadline'), ('duration')) f(field)$o$, $o$cross join (values ('deadline'), ('duration'), ('delivery')) f(field)$o$);
   d := replace(d, $o$     where o.field = 'duration'$o$, $o$     where o.field in ('duration', 'delivery')  /* CF-247 s2033: read from stored page text, like duration */$o$);
   d := replace(d, $o$             else jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'duration_patterns', null)) = 'array'$o$,
-    $o$             when 'delivery' then jsonb_typeof(security.reader_rule_v1(u.provider_id, 'delivery', 'delivery_patterns', null)) = 'array'  /* CF-247 s2033: off until a delivery pattern is set */
-                  and jsonb_array_length(security.reader_rule_v1(u.provider_id, 'delivery', 'delivery_patterns', null)) > 0
+    $o$             when 'delivery' then jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'delivery_patterns', null)) = 'array'  /* CF-247 s2033: off until a delivery pattern is set */
+                  and jsonb_array_length(security.reader_rule_v1(u.provider_id, 'all', 'delivery_patterns', null)) > 0
              else jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'duration_patterns', null)) = 'array'$o$);
   execute d;
 

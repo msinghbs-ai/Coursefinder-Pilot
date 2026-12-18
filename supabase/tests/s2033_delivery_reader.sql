@@ -19,12 +19,12 @@ begin
   select min(c.delivery_mode), max(c.delivery_mode) into m1, m2 from catalogue.courses c where nullif(btrim(c.delivery_mode), '') is not null;
 
   -- default off: no pattern, no rows
-  delete from pipeline.reader_rules where field = 'delivery';
+  delete from pipeline.reader_rules where field = 'all' and rule_key like 'delivery\_%';
   select count(*) into n from security.d74_delivery_proofs_v1(pr, jb, yr);
   if n <> 0 then raise exception 'rows without a pattern: %', n; end if;
 
   insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
-  values ('provider', pr, 'delivery', 'delivery_patterns', jsonb_build_array('Delivery mode: ([^\n]+)'), 'active', 's2033 test');
+  values ('provider', pr, 'all', 'delivery_patterns', jsonb_build_array('Delivery mode: ([^\n]+)'), 'active', 's2033 test');
   -- no words: every page held as unknown
   select count(*), count(*) filter (where reason <> 'DELIVERY_WORDS_UNKNOWN' and reason not in ('RETAINED_HASH_MISMATCH', 'DOMESTIC_VIEW_SELECTED', 'OFFICIAL_COURSE_BINDING_MISSING'))
     into n, n2 from security.d74_delivery_proofs_v1(pr, jb, yr);
@@ -32,7 +32,7 @@ begin
 
   -- mapped: the label means one catalogue mode; the reason is a protected outcome or a verified row with that mode
   insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
-  select 'provider', pr, 'delivery', 'delivery_mode_words', jsonb_agg(distinct lower(btrim(x)) || '=' || m1), 'active', 's2033 test'
+  select 'provider', pr, 'all', 'delivery_mode_words', jsonb_agg(distinct lower(btrim(x)) || '=' || m1), 'active', 's2033 test'
     from (select substring(pg.printed from 'Delivery mode: ([^\n]+)') x from security.d74_course_pages_v1(pr, jb) pg where pg.printed ~ 'Delivery mode: [^\n]+') z;
   for r in select * from security.d74_delivery_proofs_v1(pr, jb, yr) loop
     if r.reason in ('ROW_VERIFIED', 'FIELD_ALREADY_FILLED', 'CAMPUS_MODE_DISAGREES', 'MANUAL_LOCK') and r.delivery_mode is distinct from m1 then
@@ -46,20 +46,20 @@ begin
 
   -- two modes on one page: held
   if m1 <> m2 then
-    update pipeline.reader_rules set value = value || jsonb_build_array('(?:Delivery )(mode): ') where provider_id = pr and field = 'delivery' and rule_key = 'delivery_patterns';
-    update pipeline.reader_rules set value = value || jsonb_build_array('mode=' || m2) where provider_id = pr and field = 'delivery' and rule_key = 'delivery_mode_words';
+    update pipeline.reader_rules set value = value || jsonb_build_array('(?:Delivery )(mode): ') where provider_id = pr and field = 'all' and rule_key = 'delivery_patterns';
+    update pipeline.reader_rules set value = value || jsonb_build_array('mode=' || m2) where provider_id = pr and field = 'all' and rule_key = 'delivery_mode_words';
     select string_agg(reason, ',') into bad from security.d74_delivery_proofs_v1(pr, jb, yr)
      where reason not in ('DELIVERY_AMBIGUOUS', 'RETAINED_HASH_MISMATCH', 'DOMESTIC_VIEW_SELECTED', 'OFFICIAL_COURSE_BINDING_MISSING');
     if bad is not null then raise exception 'two modes not held: %', bad; end if;
-    update pipeline.reader_rules set value = jsonb_build_array('Delivery mode: ([^\n]+)') where provider_id = pr and field = 'delivery' and rule_key = 'delivery_patterns';
+    update pipeline.reader_rules set value = jsonb_build_array('Delivery mode: ([^\n]+)') where provider_id = pr and field = 'all' and rule_key = 'delivery_patterns';
   end if;
 
   -- an excluded quote is not evidence
   insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
-  values ('provider', pr, 'delivery', 'delivery_exclude_patterns', jsonb_build_array('Delivery mode'), 'active', 's2033 test');
+  values ('provider', pr, 'all', 'delivery_exclude_patterns', jsonb_build_array('Delivery mode'), 'active', 's2033 test');
   select count(*) into n from security.d74_delivery_proofs_v1(pr, jb, yr);
   if n <> 0 then raise exception 'excluded quotes still read: %', n; end if;
-  delete from pipeline.reader_rules where provider_id = pr and field = 'delivery' and rule_key = 'delivery_exclude_patterns';
+  delete from pipeline.reader_rules where provider_id = pr and field = 'all' and rule_key = 'delivery_exclude_patterns';
 
   -- the dispatcher and batch: compile, run, and write only a first fill with its receipt
   perform * from security.d74_extra_candidates_v1(yr, 5);
