@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261217183000_cf247_s2033_delivery_field_reader.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261217183300_cf247_s2033_delivery_field_reader.sql', 'utf8')
 const code = M.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 const P = fs.readFileSync('supabase/functions/coverage-sweep/d74-proof.ts', 'utf8')
 const DOCKER = fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')
@@ -51,7 +51,7 @@ test('s2033: the database keeps bounded protected checks and the governed writer
   expect(M).toContain("'contract','pilot_write_v1'")
   expect(M).toContain("'{\"container_only\": true}'::jsonb")
   expect(M).toContain("if k->>'reader_build' is distinct from security.reader_build_intended_v1()->>'build' then return 'reader_build_not_intended'; end if;")
-  expect(M).toContain('create table if not exists pipeline.d74_container_rows (like pipeline.d74_proved_rows including defaults);')
+  expect(M).toContain('create table if not exists pipeline.d74_container_rows (like pipeline.d74_proved_rows including defaults including identity);')
   expect(M).toContain("$o$join pipeline.d74_container_rows cand on$o$")
   expect(M).toContain("b0.state = 'done' and not exists (select from pipeline.d74_row_dispositions d0 where d0.batch_id = b0.id)")
   expect(M).not.toContain("'NO_STRUCTURED_DURATION_ROWS', 'NO_STRUCTURED_DELIVERY_ROWS'")  // d74_extra_job_completion holds deadline and duration only

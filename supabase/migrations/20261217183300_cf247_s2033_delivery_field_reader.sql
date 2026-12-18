@@ -20,7 +20,7 @@
 -- Replaces: nothing
 -- Retires: nothing
 
-create table if not exists pipeline.d74_container_rows (like pipeline.d74_proved_rows including defaults);
+create table if not exists pipeline.d74_container_rows (like pipeline.d74_proved_rows including defaults including identity);
 alter table pipeline.d74_container_rows add constraint d74_container_rows_pkey primary key (id);
 alter table pipeline.d74_container_rows add constraint d74_container_rows_one unique (evidence_id, route, reader_version, field, ordinal);
 alter table pipeline.d74_container_rows add constraint d74_container_rows_field_check check (field = any (array['delivery']));
