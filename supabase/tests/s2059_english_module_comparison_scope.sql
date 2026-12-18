@@ -1,14 +1,14 @@
 -- CF-247 s2059: rolled back. Acceptance of Engine-EnglishModuleComparisonScope on live data:
 --   (a) UNE (v27, job bfc22740) and other universities re-compare: in-route cases and out_of_route reported, coverage over in-route only;
 --   (b) a wrong overall still disagrees (the comparison itself is unchanged) and a module with in-route disagreement cannot pass;
---   (c) Charles Sturt (v13, job e375f92b) is unchanged: 3 cases, 3 compared, 3 agreed, passed;
+--   (c) Charles Sturt (v12 draft, job e375f92b) is unchanged: 3 cases, 3 compared, 3 agreed, passed;
 --   (d) nothing is activated: mapping_module_state is unchanged by any qualification.
 do $t$
 declare r jsonb; s0 text; s1 text; msg text := ''; x record;
 begin
   select md5(string_agg(provider_id::text || module || coalesce(active_version::text, '-'), ',' order by provider_id, module)) into s0 from pipeline.mapping_module_state;
   -- (c)
-  r := security.engine_module_qualify_v1('f34fae5e-b5b9-4c82-a6ca-44bf0803020e', 13, 'e375f92b-e507-4c63-a648-477ed64b2d2b', 'english', 's2059 test');
+  r := security.engine_module_qualify_v1('f34fae5e-b5b9-4c82-a6ca-44bf0803020e', 12, 'e375f92b-e507-4c63-a648-477ed64b2d2b', 'english', 's2059 test');
   if (r ->> 'cases')::int <> 3 or (r ->> 'compared')::int <> 3 or (r ->> 'agreed')::int <> 3 or r -> 'passed' <> 'true'::jsonb or (r ->> 'out_of_route')::int <> 0 then
     raise exception '(c) Charles Sturt changed: %', r - 'details'; end if;
   -- (a)
