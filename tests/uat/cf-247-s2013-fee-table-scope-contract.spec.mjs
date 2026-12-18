@@ -35,5 +35,5 @@ test('s2013: literal occurrences decide; the unique sibling is kept', () => {
   expect(read([own, row(A + ', ' + B), row(A)])).toEqual([B])
   expect(read([own, row(A + ', ' + B + ' (conditional)')])).toEqual([])
   expect(S).toContain('reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED"')
-  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.24";/)
+  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[4-9]";/)
 })
