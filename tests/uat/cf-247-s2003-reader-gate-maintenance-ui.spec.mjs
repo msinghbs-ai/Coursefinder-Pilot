@@ -61,9 +61,9 @@ test.describe('Reader & gate maintenance', () => {
     expect(calls.some(b => b.p_provider === P2)).toBe(true)
   })
 
-  test('the screen only reads: it calls no setter', async () => {
+  test('the screen only reads: it calls no setter (the one write is the s2032 grouped review activation)', async () => {
     const fs = await import('node:fs')
-    const src = fs.readFileSync('src/ReaderGateMaintenance.jsx', 'utf8')
+    const src = fs.readFileSync('src/ReaderGateMaintenance.jsx', 'utf8').replace(/admin_reader_gate_review_activate_v1/g, '')
     expect(src).not.toMatch(/reader_rule_set|_set_v1|_apply_v1|_activate|_approve/)
   })
 })
