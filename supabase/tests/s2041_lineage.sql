@@ -17,8 +17,8 @@ begin
   -- no module qualification yet: not reviewable
   r := (select x from jsonb_array_elements(security.reader_gate_review_v1('AU53', pr, null, null)->'rows') x where x->>'module' = m limit 1);
   if coalesce((r->>'reviewable')::boolean, false) then raise exception 'reviewable without a qualification'; end if;
-  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_by)
-  values (pr, nv, m, 'test', img, 'x', '{"passed": true}', 'reviewer@test');
+  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, job_id, reader_build, settings_sha256, result, saved_by)
+  select pr, nv, m, 'test', q0.job_id, img, 'x', '{"passed": true}', 'reviewer@test' from pipeline.mapping_module_qualifications q0 order by q0.saved_at desc limit 1;
   r := (select x from jsonb_array_elements(security.reader_gate_review_v1('AU53', pr, null, null)->'rows') x where x->>'module' = m limit 1);
   c := r->>'blocking';
   if c is not null and c not in ('legacy_adapter_admits_field', 'paused', 'rules_changed_since_qualification') then raise exception 'qualified current draft blocked by %', c; end if;
