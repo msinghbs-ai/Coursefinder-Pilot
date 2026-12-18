@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.25";  // CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.26";  // CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -234,7 +234,9 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     rows.forEach((r, i) => { if (r === raw) idx.push(i) });
     if (idx.length !== 1) return { ok: false, table, reason: "ROW_LINE_NOT_UNIQUE" };
     if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
-    const between = rows.slice(at + width, idx[0]).join("\n");
+    // CF-247 s2020 (PC-ACCEPT-1116): the boundary is checked on the structural lines between the heading and the row; other data rows (a code or an
+    // amount, held or not by the selection) are never read as headings
+    const between = rows.slice(at + width, idx[0]).filter((line) => !/\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line)).join("\n");
     if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
     if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
   }
