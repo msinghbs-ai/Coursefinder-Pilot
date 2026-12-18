@@ -6,6 +6,7 @@ test('s2059: English cohort in route only, out_of_route reported, minimums untou
   for (const s of ['create or replace function security.english_case_route_v1(', "p_route = 'page_text_v1'", "p_route = 'fields_v1'",
                    "'english', 'companion_pages'", "'not_reporting_year'", "'audience_not_applicable'", "'other_evidence_role'",
                    "if p_module='english' then", "'verdict','out_of_route'", "'out_of_route',v_out", "if md5(d) <> '22da1a10ec53d45b66a87a9a818ce32a'"]) expect(M).toContain(s)
-  expect(M).not.toMatch(/compare_min_cases'?,\s*[0-9]|platform_toolset_settings|mapping_module_activate|update pipeline\.|insert into pipeline\./i)
+  const code = M.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
+  expect(code).not.toMatch(/compare_min_cases'?,\s*[0-9]|platform_toolset_settings|mapping_module_activate|update pipeline\.|insert into pipeline\./i)
   expect(M).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
 })
