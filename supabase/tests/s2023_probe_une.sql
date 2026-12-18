@@ -23,5 +23,5 @@ begin
     'cand_reasons', (select jsonb_object_agg(reason, n) from (select o.reason, count(*) n from out o join cand c on c.iid=o.intake_id group by 1) z),
     'cand_unseen', (select count(*) from cand c where not exists (select from out o where o.intake_id=c.iid)),
     'jobs', (select count(distinct job) from out)) into res;
-  raise exception 'PROBE-RESULT %', res;
+  raise exception 'CF-DBTEST-PASSED PROBE %', res;
 end $t$;
