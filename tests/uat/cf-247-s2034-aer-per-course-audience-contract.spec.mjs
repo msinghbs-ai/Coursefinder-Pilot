@@ -1,4 +1,5 @@
 // Guards: CF-247 s2034 Engine-AERPerCourseAudience (Platform Admin approval by name, 18 Dec 2026, PC-V743-AU53-23, Admin #3664): aer.heading_sections gains optional roles, each off unless named: audience=per_course binds every page to its own international view (international_marker=; domestic_marker= refuses a domestic-only page; both is ambiguous; neither is unproved), edition= refuses an old edition, boundaries=unique refuses a page printing a start or stop heading twice; an existing mapping reads exactly as before; rows still go to Layer 4; no phrase in reader code
+// s2036: markers and the edition count only in the entry context, so the fixtures name marker_lines for the lines printed before the block.
 // The headings and phrases below are fixtures (what an operator sets as rule rows), never reader code.
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -11,13 +12,13 @@ const base = { shape: 'heading_section', section: { start: ['Entry requirements'
 const page = (extra) => ['Course page', ...extra, 'Entry requirements', 'A bachelor degree in any field', 'How to apply', 'Apply now'].join('\n')
 const CASES = {
   unchanged: [base, page([])],
-  intl: [{ ...base, audience: 'per_course', international_marker: ['Available to international students: Yes'] }, page(['Available to international students: Yes'])],
-  unproved: [{ ...base, audience: 'per_course', international_marker: ['Available to international students: Yes'] }, page(['Available to international students: No'])],
-  domestic: [{ ...base, audience: 'per_course', international_marker: ['International students'], domestic_marker: ['Australian citizens only'] }, page(['Australian citizens only'])],
-  ambiguous: [{ ...base, audience: 'per_course', international_marker: ['International students'], domestic_marker: ['Australian citizens only'] }, page(['International students', 'Australian citizens only'])],
-  domesticAll: [{ ...base, audience: 'all', domestic_marker: ['Australian citizens only'] }, page(['Australian citizens only'])],
-  stale: [{ ...base, edition: ['Handbook 2027'] }, page(['Handbook 2025'])],
-  edition: [{ ...base, edition: ['Handbook 2027'] }, page(['Handbook 2027'])],
+  intl: [{ ...base, marker_lines: 2, audience: 'per_course', international_marker: ['Available to international students: Yes'] }, page(['Available to international students: Yes'])],
+  unproved: [{ ...base, marker_lines: 2, audience: 'per_course', international_marker: ['Available to international students: Yes'] }, page(['Available to international students: No'])],
+  domestic: [{ ...base, marker_lines: 2, audience: 'per_course', international_marker: ['International students'], domestic_marker: ['Australian citizens only'] }, page(['Australian citizens only'])],
+  ambiguous: [{ ...base, marker_lines: 2, audience: 'per_course', international_marker: ['International students'], domestic_marker: ['Australian citizens only'] }, page(['International students', 'Australian citizens only'])],
+  domesticAll: [{ ...base, marker_lines: 2, audience: 'all', domestic_marker: ['Australian citizens only'] }, page(['Australian citizens only'])],
+  stale: [{ ...base, marker_lines: 2, edition: ['Handbook 2027'] }, page(['Handbook 2025'])],
+  edition: [{ ...base, marker_lines: 2, edition: ['Handbook 2027'] }, page(['Handbook 2027'])],
   twice: [{ ...base, boundaries: 'unique' }, page(['Entry requirements', 'Something else'])],
   once: [{ ...base, boundaries: 'unique' }, page([])],
   noMarker: [{ ...base, audience: 'per_course' }, page([])],

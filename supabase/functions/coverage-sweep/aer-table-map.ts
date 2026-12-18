@@ -67,6 +67,7 @@ export type AerTableMapping = {
   domestic_marker?: string[];                                            // CF-247 s2034: a line holding one makes the page domestic-only (refused)
   edition?: string[];                                                    // CF-247 s2034: the page must print one (the edition the rule is for); otherwise stale
   boundaries?: "unique";                                                 // CF-247 s2034: a start or stop heading printed as a whole line more than once refuses the page
+  marker_lines?: number;                                                 // CF-247 s2036: the lines before an entry block that count as its context (markers and edition); default 0
   split_labelled_sentences?: boolean;                                   // s1836: label_by_level also splits a cell where a sentence ends and the next opens "Label:",
                                                                          // only when each part prints its own minimum (CDU "...75% ... subjects. Other State Boards: Minimum 65% ...")
   skip_text_contains?: string[];                                         // s1836: a row label, cell, piece or panel line holding any of these words is not a qualification
@@ -184,6 +185,7 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (x.domestic_marker != null && !phrases(x.domestic_marker, 1)) return "domestic_marker is a list of 1 to 20 phrases";
     if (x.edition != null && !phrases(x.edition, 1)) return "edition is a list of 1 to 20 phrases";
     if (x.boundaries != null && x.boundaries !== "unique") return "boundaries is unique";
+    if (x.marker_lines != null && !(Number.isInteger(x.marker_lines) && x.marker_lines >= 0 && x.marker_lines <= 20)) return "marker_lines is 0 to 20";  // fixed: mapping shape bounds
     return null;
   }
   if (x.shape === "pdf_rows") {
@@ -520,20 +522,31 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
   const starts = new Set(sc.start.map(sectionKey)), prefixes = (sc.start_prefix || []).map(sectionKey), stops = sc.stop.map(sectionKey);
   const ors = new Set((sc.connectors?.or || []).map(sectionKey)), ands = new Set((sc.connectors?.and || []).map(sectionKey));
   const lines = String(text || "").split(/\n+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
-  // CF-247 s2034 Engine-AERPerCourseAudience: page-level proofs, each off unless the university's rule names it; a refused page gives no row
+  // CF-247 s2034 Engine-AERPerCourseAudience, corrected by s2036 (PC-V743-ACCEPT-1812): page-level proofs, each off unless the university's rule names
+  // it; a refused page gives no row. Starts and stops are found with the parser's own predicates (a start heading or start prefix opens, a stop heading
+  // or its prefix closes). Markers and the edition count only in the entry block's own context (its lines, and marker_lines lines before its start),
+  // never in navigation, footers or another offering's text elsewhere on the page.
   const refuse = (reason: string) => { out.reason = reason; out.stats = { blocks: 0, rows: 0, dropped: 0, lines: lines.length }; return out };
-  const holds = (ws: string[] | undefined) => (ws || []).length > 0 && lines.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
-  if ((m.edition || []).length && !holds(m.edition)) return refuse("edition_unproved");
-  if (m.boundaries === "unique") {
-    const startLines = lines.filter((l) => starts.has(sectionKey(l))).length, stopLines = lines.filter((l) => stops.includes(sectionKey(l))).length;
-    if (startLines > 1 || stopLines > 1) return refuse("section_boundaries_ambiguous");
+  const isStart = (k: string) => starts.has(k) || prefixes.some((p) => k.startsWith(p));
+  const isStop = (k: string) => stops.some((w) => k === w || k.startsWith(w));
+  const ranges: { from: number; to: number }[] = [];
+  for (let i = 0, open = -1; i <= lines.length; i++) {
+    const k = i < lines.length ? sectionKey(lines[i]) : "";
+    if (open < 0) { if (i < lines.length && isStart(k)) open = i; continue }
+    if (i === lines.length || isStop(k)) { ranges.push({ from: open, to: i }); open = -1 }
   }
+  const before = Math.max(0, Math.min(20, Number(m.marker_lines ?? 0) || 0));  // fixed: mapping shape bounds
+  const context = ranges.flatMap((r) => lines.slice(Math.max(0, r.from - before), r.to));
+  const holds = (ws: string[] | undefined) => (ws || []).length > 0 && context.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
+  if (m.boundaries === "unique" && (ranges.length > 1 || lines.filter((l) => starts.has(sectionKey(l))).length > 1
+                                   || lines.filter((l) => isStop(sectionKey(l))).length > 1)) return refuse("section_boundaries_ambiguous");
+  if ((m.edition || []).length && !holds(m.edition)) return refuse("edition_unproved");
   if (aud === "per_course") {
     const intl = holds(m.international_marker), dom = holds(m.domestic_marker);
     if (intl && dom) return refuse("audience_ambiguous");
     if (dom) return refuse("audience_domestic_only");
     if (!intl) return refuse("audience_unproved");
-    aud = "international";  // proved on this page for this course
+    aud = "international";  // proved in this course's own entry context
   } else if (holds(m.domestic_marker)) return refuse("audience_domestic_only");
   const seen = new Set<string>(), used: string[] = [];
   let open = false, n = 0, pathway: string | null = null, joiner: "or" | "and" | null = null, blocks = 0;
