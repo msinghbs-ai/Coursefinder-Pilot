@@ -38,7 +38,7 @@ begin
   if md <> 'd65f0816b20946f9aae85993f708a3e0' then raise exception 's2049: small_provider_read_stage_v1 changed (md5 %)', md; end if;
   select count(*) into n from unnest(array[a1, a2, a3, a4, a5, a6]) a(x) where (length(d) - length(replace(d, a.x, ''))) / length(a.x) = 1;
   if n <> 6 then raise exception 's2049: anchors found once: % of 6', n; end if;
-  d := replace(d, a1, $o$declare r pipeline.university_runs; intended text; batch record; v_running text; v_defer boolean;  -- CF-247 s2049$o$);
+  d := replace(d, a1, $o$declare r pipeline.university_runs; intended text; batch record; v_running text; v_defer boolean; /* CF-247 s2049 */$o$);
   d := replace(d, a2, a2 || $o$
  -- CF-247 s2049 Engine-StreamBBuildPrecheck: nothing is submitted while the pinned build is not the running one; the reads wait in the queue
  v_running:=security.reader_build_running_v1(); v_defer:=v_running is distinct from intended;$o$);
