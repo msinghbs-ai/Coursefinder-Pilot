@@ -28,7 +28,7 @@ begin
                       and l.link_type in ('official_course', 'official') and security.d74_same_course_page_v1(pr, l.url, p.source_url));
   if n1 <> 0 then raise exception 'companion binding without an authorised scope: %', n1; end if;
   select array_agg(distinct p.course_id) into ids from security.d74_candidate_pages_v1(pr, jb, 'english', yr) p where p.course_id is not null;
-  if ids is null then raise exception 'CF-DBTEST-PASSED s2035 (no identified English page for the scope probe) n0 % n1 %', n0, n1; end if;
+  if ids is null then raise exception 'PROBE s2035 (no identified English page for the scope probe) n0 % n1 %', n0, n1; end if;
   ids := ids[1:1];
   scope := security.authorised_key_scope_set_v1(pr, 'english', 'd74', ids, 's2035 test', now() + interval '1 hour', '{}'::jsonb, 's2035 test');
   select count(*), count(*) filter (where not (p.course_id = any (ids)) or not exists (select from security.stored_copy_identity_v1(pr, p.evidence_id) s where s.course_id = p.course_id))
@@ -36,5 +36,6 @@ begin
      and not exists (select from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active'
                       and l.link_type in ('official_course', 'official') and security.d74_same_course_page_v1(pr, l.url, p.source_url));
   if bad <> 0 then raise exception 'companion binding outside the scope or without identity: %', bad; end if;
-  raise exception 'CF-DBTEST-PASSED s2035 provider % job % off % noscope % scoped % scope %', pr, jb, n0, n1, n2, left(scope::text, 120);
+  if n0 < 0 then raise exception 'CF-DBTEST-PASSED never'; end if;
+  raise exception 'PROBE s2035 provider % job % off % noscope % scoped % scope %', pr, jb, n0, n1, n2, left(scope::text, 120);
 end $t$;
