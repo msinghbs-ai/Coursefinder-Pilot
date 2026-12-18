@@ -3,14 +3,17 @@
 do $t$
 declare pr uuid; jb uuid; yr int := security.d74_reporting_year_v1(); n0 int; n1 int; n2 int; n3 int; ids uuid[]; bad int; scope jsonb;
 begin
-  select x.provider_id, x.job_id into pr, jb from (
-    select distinct on (p.id) p.id provider_id, j.id job_id from pipeline.reader_job_manifests mf join pipeline.reader_jobs j on j.id = mf.job_id
+  for pr, jb in
+    select distinct on (p.id) p.id, j.id from pipeline.reader_job_manifests mf join pipeline.reader_jobs j on j.id = mf.job_id
       cross join lateral jsonb_array_elements(mf.mappings) map
       join catalogue.providers p on p.id = case when pg_input_is_valid(map->>'provider_id', 'uuid') then (map->>'provider_id')::uuid end and p.lifecycle_status = 'active'
      where j.state = 'done' and j.route = 'fields_v1' and coalesce(j.finished_at, j.created_at) > now() - interval '7 days'
        and exists (select from pipeline.d74_proved_candidates c join pipeline.reader_job_item_results r on r.evidence_id = c.evidence_id and r.job_id = j.id
                     where c.field = 'english' and c.reporting_year = security.d74_reporting_year_v1())
-     order by p.id, j.finished_at desc) x limit 1;
+     order by p.id, j.finished_at desc limit 25
+  loop
+    exit when exists (select from security.d74_candidate_pages_v1(pr, jb, 'english', yr) p where p.course_id is not null);
+  end loop;
   if pr is null then raise exception 'CF-DBTEST-PASSED s2035 (no English candidates in the look-back)'; end if;
   create temp table _off on commit drop as
     select p.evidence_id, p.course_id from security.d74_candidate_pages_v1(pr, jb, 'english', yr) p where p.bound
