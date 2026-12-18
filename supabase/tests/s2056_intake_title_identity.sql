@@ -9,7 +9,7 @@ declare r record; bad text; n int := 0; m int := 0;
   cur uuid := '982fb12f-41ed-4358-9d1b-d7422b3089dd'; cev uuid := 'b8c54084-b872-47be-a784-2cbcb8a3b78f';
   curl text := 'https://www.curtin.edu.au/study/offering/course-pg-graduate-diploma-in-occupational-health-and-safety--gd-ochlsf/?region=int';
 begin
-  if md5(pg_get_functiondef('security.d74_course_pages_v1(uuid,uuid)'::regprocedure)) is distinct from (select manifest->>'d74_course_pages_v1(p_provider uuid, p_job uuid)' from pipeline.d74_build_identity where active) then
+  if (select md5(prosrc) from pg_proc where oid = 'security.d74_course_pages_v1(uuid,uuid)'::regprocedure) is distinct from (select manifest->>'d74_course_pages_v1(p_provider uuid, p_job uuid)' from pipeline.d74_build_identity where active) then
     raise exception '(4) the shared page resolver changed'; end if;
   -- (1) and (2): both paths, row by row, on the three active-mapping controls
   for r in select * from (values ('eb6217e4-3ffb-45d3-bcae-b51032ec672c'::uuid, null::uuid), ('f120abc4-2b2e-4036-a980-bf7894f66bc8'::uuid, null), ('b2806f7b-bc50-41d0-b29f-03fa28f45827'::uuid, cur)) v(job, prov) loop
