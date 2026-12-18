@@ -36,7 +36,7 @@ test('the reader proves the header from the stored document itself (one line, or
   expect(f(['Year fee (OTHER)'], 'Year fee (CUR)/1.0 unit')).toBeNull()
   expect(f(['x'], '')).toBeNull()
   expect(ETL).toContain('import { scheduleHeaderPrinted } from "./header.ts";')
-  expect(ETL).toContain('const amountHeader = sc.amountHeader ? scheduleHeaderPrinted([...headingRows, ...pageRows], sc.amountHeader) : null;')
+  expect(ETL).toContain('const amountHeader = sc.amountHeader ? scheduleHeaderPrinted(scopeHeader ?? [...headingRows, ...pageRows], sc.amountHeader) : null;')  // s2017: the proven table's own header lines when the list is scoped
   // s1880 (PR C): the verified rows are built once and sent in chunks; each row still carries the header
   expect(ETL).toContain('? parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw, ...(amountHeader ? { amount_header: amountHeader } : {}) }))')
   expect(Number(ETL.match(/const VERSION = "fee-schedule-etl-v0\.9\.(\d+)";/)?.[1])).toBeGreaterThanOrEqual(17)
