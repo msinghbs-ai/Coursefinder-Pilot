@@ -51,8 +51,13 @@ test('s2033: the database keeps bounded protected checks and the governed writer
   expect(M).toContain("'contract','pilot_write_v1'")
   expect(M).toContain("'{\"container_only\": true}'::jsonb")
   expect(M).toContain("if k->>'reader_build' is distinct from security.reader_build_intended_v1()->>'build' then return 'reader_build_not_intended'; end if;")
+  expect(M).toContain('create table if not exists pipeline.d74_container_rows (like pipeline.d74_proved_rows including defaults);')
+  expect(M).toContain("$o$join pipeline.d74_container_rows cand on$o$")
+  expect(M).toContain("b0.state = 'done' and not exists (select from pipeline.d74_row_dispositions d0 where d0.batch_id = b0.id)")
+  expect(M).not.toContain("'NO_STRUCTURED_DURATION_ROWS', 'NO_STRUCTURED_DELIVERY_ROWS'")  // d74_extra_job_completion holds deadline and duration only
   for (const md of ['33194ad98029a624760ae5f964b36ffb', '9df41db66f0aea71e4dc14d5b980949d', 'ce1a450391ef71e1828ddd87d7f14df8', 'c699d520162d7c860dcb204912cd8c39',
-                    '7f8e407436746f6043ee4113cbd4c943', 'f96cd0639a4ecd7f0874e6c9c1a46085', 'c7bc2eecba125c3e7d94c8c800bfd149']) expect(M).toContain(`'${md}'`)
+                    '7f8e407436746f6043ee4113cbd4c943', 'f96cd0639a4ecd7f0874e6c9c1a46085', 'c7bc2eecba125c3e7d94c8c800bfd149',
+                    'cf6cfbf66d55923571eeb87da0007f4f', '50e6480873608f500b606c9e6d7ed8f3']) expect(M).toContain(`'${md}'`)
   expect(code).not.toMatch(/course_campuses\s+set|insert into catalogue\.course_campuses|on_campus|online|blended|face to face|https?:\/\/|drop |delete from|cron\.schedule/i)
   expect(P).not.toMatch(/on_campus|face to face|blended/i)
 })
