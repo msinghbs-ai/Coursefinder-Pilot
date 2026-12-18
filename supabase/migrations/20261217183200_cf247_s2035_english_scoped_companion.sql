@@ -13,7 +13,8 @@
 --   binds the effective configuration (a changed rule makes the scope stale). No page text is scanned here: the database only matches the stored copy's
 --   address, its identity and the scope. Every English proof gate after binding is unchanged: domestic view, year, test, band completeness, first fill
 --   and conflicts (no band is inferred and no existing value is overwritten). Intake and fee bindings are unchanged.
--- Replaces: security.d74_candidate_pages_v1(uuid, uuid, text, integer) (live md5 bdefcdb57a5212b7511ffc65cc367295; one guarded edit)
+-- Replaces: security.d74_candidate_pages_v1(uuid, uuid, text, integer) (live md5 bdefcdb57a5212b7511ffc65cc367295; one guarded edit);
+--   security.authorised_key_scope_set_v1 (live md5 eeff21539d91a2f3a8729441fd5c7a50; guarded edits: D74 course scopes for english and delivery)
 -- Retires: nothing
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
   ('english', 'companion_pages', 'Companion pages that may carry a course''s English requirement',
@@ -37,4 +38,39 @@ begin
   if md5(d) <> 'bdefcdb57a5212b7511ffc65cc367295' then raise exception 's2035: security.d74_candidate_pages_v1 changed (md5 %)', md5(d); end if;
   if (length(d) - length(replace(d, a_old, ''))) / length(a_old) <> 1 then raise exception 's2035: anchor not found once'; end if;
   execute replace(d, a_old, a_new);
+end $e$;
+
+-- The shared exact-key control (s2024) takes course scopes for the D74 course fields English and delivery (s2033), so an independently qualified scope
+-- can exist; key validation (courses of this university), expiry, authority, reason and the effective configuration digest are as for every scope.
+do $e$
+declare d text := pg_get_functiondef('security.authorised_key_scope_set_v1(uuid,text,text,uuid[],text,timestamp with time zone,jsonb,text)'::regprocedure);
+        n int;
+begin
+  if md5(d) <> 'eeff21539d91a2f3a8729441fd5c7a50' then raise exception 's2035: authorised_key_scope_set_v1 changed (md5 %)', md5(d); end if;
+  select count(*) into n from (values
+    ($o$  v_kind := case when p_field in ('deadline', 'intakes') and p_operation = 'd74' then 'intake'$o$),
+    ($o$  if v_kind is null then raise exception 'INVALID_INPUT: operation is d74 (deadline, intakes) or fee_schedule:<registration> (fees)' using errcode = '22023'; end if;$o$),
+    ($o$    select * into reg from pipeline.fee_schedule_registrations r where r.schedule_key = substr(p_operation, 14) for update;$o$),
+    ($o$      raise exception 'INVALID_INPUT: a fee scope pins the registration''s own stored document (evidence_id and sha256)' using errcode = '22023'; end if;
+  end if;$o$),
+    ($o$    if v_kind = 'course' then  -- restricted for good once bound$o$),
+    ($o$btrim(p_authority), case when v_kind = 'course' then jsonb_build_object('evidence_id'$o$),
+    ($o$  values (case when v_kind = 'course' then 'fees' else 'd74' end, 'authorised_scope'$o$)) a(x)
+   where (length(d) - length(replace(d, a.x, ''))) / length(a.x) = 1;
+  if n <> 7 then raise exception 's2035: authorised_key_scope_set_v1 anchors found once: % of 7', n; end if;
+  d := replace(d, $o$  v_kind := case when p_field in ('deadline', 'intakes') and p_operation = 'd74' then 'intake'$o$,
+                  $o$  v_kind := case when p_field in ('deadline', 'intakes') and p_operation = 'd74' then 'intake'
+                 when p_field in ('english', 'delivery') and p_operation = 'd74' then 'course'  -- CF-247 s2035, s2033: D74 course fields$o$);
+  d := replace(d, $o$operation is d74 (deadline, intakes) or fee_schedule:<registration> (fees)$o$, $o$operation is d74 (deadline, intakes, english, delivery) or fee_schedule:<registration> (fees)$o$);
+  d := replace(d, $o$    select * into reg from pipeline.fee_schedule_registrations r where r.schedule_key = substr(p_operation, 14) for update;$o$,
+                  $o$    if p_operation like 'fee_schedule:%' then  -- CF-247 s2035: the fee list checks only for a fee scope
+    select * into reg from pipeline.fee_schedule_registrations r where r.schedule_key = substr(p_operation, 14) for update;$o$);
+  d := replace(d, $o$      raise exception 'INVALID_INPUT: a fee scope pins the registration''s own stored document (evidence_id and sha256)' using errcode = '22023'; end if;
+  end if;$o$, $o$      raise exception 'INVALID_INPUT: a fee scope pins the registration''s own stored document (evidence_id and sha256)' using errcode = '22023'; end if;
+    end if;
+  end if;$o$);
+  d := replace(d, $o$    if v_kind = 'course' then  -- restricted for good once bound$o$, $o$    if p_operation like 'fee_schedule:%' then  -- restricted for good once bound$o$);
+  d := replace(d, $o$btrim(p_authority), case when v_kind = 'course' then jsonb_build_object('evidence_id'$o$, $o$btrim(p_authority), case when p_operation like 'fee_schedule:%' then jsonb_build_object('evidence_id'$o$);
+  d := replace(d, $o$  values (case when v_kind = 'course' then 'fees' else 'd74' end, 'authorised_scope'$o$, $o$  values (case when p_operation like 'fee_schedule:%' then 'fees' else 'd74' end, 'authorised_scope'$o$);
+  execute d;
 end $e$;

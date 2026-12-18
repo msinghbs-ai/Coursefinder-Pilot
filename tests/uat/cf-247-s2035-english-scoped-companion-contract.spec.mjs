@@ -12,6 +12,8 @@ test('s2035: the English companion binding needs every proof at once', () => {
                    "security.stored_copy_identity_v1(p_provider, e.id) s where s.course_id = identity.course_id"]) expect(branch).toContain(s)
   expect(M).toContain("if md5(d) <> 'bdefcdb57a5212b7511ffc65cc367295'")
   expect(M).toContain("'english', 'companion_pages'")
+  expect(M).toContain("when p_field in ('english', 'delivery') and p_operation = 'd74' then 'course'")
+  expect(M).toContain("if md5(d) <> 'eeff21539d91a2f3a8729441fd5c7a50'")
   expect(branch).not.toMatch(/output->>'text'|~\*|regexp_/)  // no page text is scanned in the database
 })
 
