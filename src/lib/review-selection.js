@@ -16,6 +16,8 @@
 // CF-247 s2053 (PC-V743-ACCEPT-0023): sharedFields maps a review ID to the all-fields review's rows for it (the full rows, read for the same scope).
 // A filtered row is selectable only when that entry is present, holds this row's own field and every row in it is this same draft (university,
 // module, active and draft versions and digests); a missing, empty or mismatched entry selects nothing.
+// CF-247 s2057 (PC-V743-ACCEPT-0024/-0025): a filtered response cannot prove the all-fields response is complete (one holding only each draft's own
+// row lets it through), so selection is made only in the unfiltered (all-fields) review; a filtered view stays for inspection, its rows unselectable.
 const named = x => typeof x==='string' && !!x.trim()
 const scopeKeys = ['cohort','provider','field','year','seq']
 const key = r => JSON.stringify([r?.provider_id,r?.field])
@@ -82,8 +84,8 @@ export function reviewSelection({d,members,scope,panel,now,selected=[],busy=fals
         !Number.isFinite(q.expires_ms) || q.expires_ms<=now) return exclude('unqualified')
     // CF-247 s2050: a draft serving more than one field is never selected; a filtered view without the all-fields review selects nothing
     if (fieldsOfDraft.length>1) return exclude('shared_draft')
-    // CF-247 s2053: a filtered view needs this draft, with this row's own field, in the all-fields review
-    if (scope.field && !(allRows.length && allRows.some(g=>g?.field===p.field && sameDraft(g,p)))) return exclude('shared_unknown')
+    // CF-247 s2057: select only in the unfiltered review
+    if (scope.field) return exclude('filtered_view')
     // Local checkbox identity only. Server review IDs bind the immutable diff.
     const token=JSON.stringify([...scopeKeys.map(k=>scope[k]),panel.snapshot,key(r),r.code,p.id,
       active.version,active.digest,draft.digest,draft.author,draft.reason,draft.diff,q.id,q.reviewer,p.image,p.dependencies,p.gate,q.expires_ms])
