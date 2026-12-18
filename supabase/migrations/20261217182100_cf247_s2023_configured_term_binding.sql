@@ -135,33 +135,35 @@ begin
   return null;
 end $f$;
 
--- 4. The proof: one course page, the course's printed terms, its year and start
-create or replace function security.course_term_row_proof_v1(p_text text, p_layout jsonb, p_terms text[], p_year int, p_start date)
+-- 4. The proof: the page's rows are read once (term_rows_read_v1); each intake selects its own terms (term_rows_select_v1)
+create or replace function security.term_rows_read_v1(p_text text, p_layout jsonb, p_year int)
 returns jsonb language plpgsql immutable set search_path = '' as $f$
--- CF-247 s2023: the closing date printed for exactly these terms, read with the configured template (holds are reasons, never guesses)
-declare tpl jsonb; ln text[]; cl text[]; n int; i int; s int; e int; m text[]; names text[]; rowv jsonb; rows jsonb := '[]'::jsonb;
-  term text; close_t text; v_matched int := 0; start_t text; d date; sd date; hit jsonb; deadline date; c_scope text; c_note text; mk text; picked jsonb := '[]'::jsonb;
+-- CF-247 s2023: the rows the configured template reads on one page (under the configured heading when there is one)
+declare tpl jsonb; ln text[]; cl text[]; n int; i int; s int; m text[]; names text[]; rowv jsonb; rows jsonb := '[]'::jsonb;
+  c_scope text; v_matched int := 0; v_note boolean := false;
 begin
-  if p_text is null or p_layout is null or p_year is null or p_start is null or coalesce(cardinality(p_terms), 0) = 0
-     or security.term_row_layout_problem_v1(p_layout->'source') is not null
+  if p_text is null or p_layout is null or p_year is null or security.term_row_layout_problem_v1(p_layout->'source') is not null
      or jsonb_typeof(p_layout->'date_formats') is distinct from 'array' then
     return jsonb_build_object('hold', 'invalid_scope'); end if;
-  if exists (select from unnest(p_terms) t where not ((p_layout->'terms') ? t) or coalesce(p_layout->'nonTarget', '[]'::jsonb) ? t)
-     or (select count(distinct t) from unnest(p_terms) t) <> cardinality(p_terms) then
-    return jsonb_build_object('hold', 'invalid_scope'); end if;
+  if coalesce(p_layout->>'scope', '') <> '' then
+    c_scope := lower(regexp_replace(btrim(p_layout->>'scope'), '\s+', ' ', 'g'));
+    if position(c_scope in lower(regexp_replace(p_text, '[ \t]+', ' ', 'g'))) = 0 then return jsonb_build_object('hold', 'no_scope'); end if;
+  end if;
   tpl := security.term_row_template_v1(p_layout->>'row');
   names := array(select jsonb_array_elements_text(tpl->'names'));
   ln := array(select regexp_replace(btrim(x), '\s+', ' ', 'g') from regexp_split_to_table(p_text, E'\\r?\\n') x);
   cl := array(select lower(x) from unnest(ln) x);
   n := coalesce(cardinality(ln), 0);
-  s := 1; e := n;
-  if coalesce(p_layout->>'scope', '') <> '' then
-    c_scope := lower(regexp_replace(btrim(p_layout->>'scope'), '\s+', ' ', 'g'));
+  s := 1;
+  if c_scope is not null then
     if (select count(*) from unnest(cl) x where x = c_scope) = 0 then return jsonb_build_object('hold', 'no_scope'); end if;
     if (select count(*) from unnest(cl) x where x = c_scope) > 1 then return jsonb_build_object('hold', 'ambiguous_scope'); end if;
     select min(i2) + 1 into s from generate_subscripts(cl, 1) i2 where cl[i2] = c_scope;
   end if;
-  for i in s .. e loop
+  if p_layout ? 'marker_note' then
+    v_note := lower(regexp_replace(btrim(p_layout->>'marker_note'), '\s+', ' ', 'g')) = any (cl);
+  end if;
+  for i in s .. n loop
     continue when ln[i] = '';
     m := regexp_match(ln[i], tpl->>'rx', 'i');
     if m is null then
@@ -179,6 +181,20 @@ begin
     rows := rows || jsonb_build_array(rowv);
   end loop;
   if v_matched = 0 then return jsonb_build_object('hold', 'no_rows'); end if;
+  return jsonb_build_object('hold', null, 'rows', rows, 'marker_note', v_note);
+end $f$;
+
+create or replace function security.term_rows_select_v1(p_read jsonb, p_layout jsonb, p_terms text[], p_start date)
+returns jsonb language plpgsql immutable set search_path = '' as $f$
+-- CF-247 s2023: the closing date printed for exactly these terms (holds are reasons, never guesses)
+declare rows jsonb; term text; close_t text; start_t text; d date; sd date; hit jsonb; deadline date; mk text; picked jsonb := '[]'::jsonb;
+begin
+  if p_read is null or p_read->>'hold' is not null then return coalesce(p_read, jsonb_build_object('hold', 'invalid_scope')); end if;
+  if p_start is null or coalesce(cardinality(p_terms), 0) = 0
+     or exists (select from unnest(p_terms) t where not ((p_layout->'terms') ? t) or coalesce(p_layout->'nonTarget', '[]'::jsonb) ? t)
+     or (select count(distinct t) from unnest(p_terms) t) <> cardinality(p_terms) then
+    return jsonb_build_object('hold', 'invalid_scope'); end if;
+  rows := p_read->'rows';
   foreach term in array p_terms loop
     if (select count(*) from jsonb_array_elements(rows) r where r->>'term' = term) = 0 then return jsonb_build_object('hold', 'missing_term'); end if;
     if (select count(*) from jsonb_array_elements(rows) r where r->>'term' = term) > 1 then return jsonb_build_object('hold', 'repeated_row'); end if;
@@ -188,8 +204,7 @@ begin
       return jsonb_build_object('hold', 'excluded_row', 'quote', hit->>'quote'); end if;
     close_t := hit->>'close'; mk := p_layout->>'marker';
     if mk is not null and right(close_t, length(mk)) = mk then
-      c_note := lower(regexp_replace(btrim(p_layout->>'marker_note'), '\s+', ' ', 'g'));
-      if not (c_note = any (cl)) then return jsonb_build_object('hold', 'marker_unproved', 'quote', hit->>'quote'); end if;
+      if (p_read->>'marker_note')::boolean is distinct from true then return jsonb_build_object('hold', 'marker_unproved', 'quote', hit->>'quote'); end if;
       close_t := btrim(left(close_t, length(close_t) - length(mk)));
     end if;
     d := security.config_date_v1(close_t, p_layout->'date_formats');
@@ -206,6 +221,12 @@ begin
   end loop;
   return jsonb_build_object('hold', null, 'deadline', deadline, 'start_source', p_layout->>'start', 'rows', picked);
 end $f$;
+
+create or replace function security.course_term_row_proof_v1(p_text text, p_layout jsonb, p_terms text[], p_year int, p_start date)
+returns jsonb language sql immutable set search_path = '' as $f$
+  -- CF-247 s2023: one page and one intake in a single call
+  select security.term_rows_select_v1(security.term_rows_read_v1(p_text, p_layout, p_year), p_layout, p_terms, p_start)
+$f$;
 
 -- 5. The D74 source: course pages of the job, their intakes, the proof and one recorded outcome per intake
 create or replace function security.d74_deadline_term_row_proofs_v1(p_provider uuid, p_job uuid, p_year integer)
@@ -229,7 +250,8 @@ begin
   select a.keys into v_scope from security.d74_authorised_scope_v1(p_provider, 'deadline') a;
   v_has_scope := v_scope is not null;
   return query
-  with pages as (select p.evidence_id, p.course_id, p.printed, p.content_hash, p.evidence_sha256, p.bound, p.storage_path, p.source_url
+  with pages as materialized (select p.evidence_id, p.course_id, p.content_hash, p.evidence_sha256, p.bound, p.storage_path, p.source_url,
+                          security.term_rows_read_v1(p.printed, v_lay, p_year) rd  -- each page is read once
                    from security.d74_course_pages_v1(p_provider, p_job) p where p.course_id is not null),
   r as (select pg.*, i.id iid, i.start_date, i.intake_label,
                array(select coalesce(v_alias->>btrim(x), btrim(x))
@@ -238,7 +260,7 @@ begin
           from pages pg join catalogue.course_intakes i on i.course_id = pg.course_id and i.status = 'active' and i.intake_year = p_year and i.start_date is not null),
   j as (select r.*,
           case when exists (select from unnest(r.parts) pt where not ((v_lay->'terms') ? pt) or coalesce(v_lay->'nonTarget', '[]'::jsonb) ? pt) then null
-               else security.course_term_row_proof_v1(r.printed, v_lay, r.parts, p_year, r.start_date) end tp,
+               else security.term_rows_select_v1(r.rd, v_lay, r.parts, r.start_date) end tp,
           (select count(*) from catalogue.course_intakes o where o.course_id = r.course_id and o.status = 'active' and o.intake_year = p_year
                                                              and o.intake_label = r.intake_label and o.start_date is distinct from r.start_date) other_starts
         from r)
