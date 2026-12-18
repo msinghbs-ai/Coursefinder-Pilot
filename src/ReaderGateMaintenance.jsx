@@ -16,6 +16,7 @@
 // that draft serves; the totals count field rows and distinct drafts; a shared or conflicting draft is never selectable. With a field picked, the
 // all-fields review is read too, so a draft shared with another field stays unselectable in the filtered view.
 // CF-247 s2053 (PC-V743-ACCEPT-0023): that review must match the filtered one's scope; a filtered row is selectable only when it lists the same draft.
+// CF-247 s2057: selection is made only in the all-fields review; a field-filtered view is for inspection.
 import React,{useEffect,useMemo,useRef,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{reviewSelection}from'./lib/review-selection'
@@ -61,7 +62,7 @@ export default function ReaderGateMaintenance({onError}){
       let all=null
       // CF-247 s2053: the all-fields review must be for the same cohort, university and year as the filtered one; its full rows are kept by review ID
       if(f){try{const a=await rpc('admin_reader_gate_review_v1',{p_cohort:c,p_provider:p||null,p_field:null,p_year:null})
-        if(a?.scope?.cohort===r?.scope?.cohort&&(a?.scope?.provider||'')===(r?.scope?.provider||'')&&a?.scope?.year===r?.scope?.year&&Array.isArray(a?.rows)){
+        if(!a?.scope?.field&&a?.scope?.cohort===r?.scope?.cohort&&(a?.scope?.provider||'')===(r?.scope?.provider||'')&&a?.scope?.year===r?.scope?.year&&Array.isArray(a?.rows)){
           all=new Map();for(const x of a.rows){if(!all.has(x.id))all.set(x.id,[]);all.get(x.id).push(x)}}}catch{all=null}}
       if(my===pseq.current){setPanel(r?{...r,scope:{...r.scope,seq:my}}:null);setSharedFields(all)}}
     catch(e){if(my===pseq.current){setPanel(null);setPanelErr(e?.message||'The review could not be read.')}}
@@ -169,6 +170,7 @@ export default function ReaderGateMaintenance({onError}){
               <td>{p.draft?.author||'—'}{p.draft?.reason?<> · {p.draft.reason}</>:null}</td>
               <td>{x.reason?<StatusChip tone="neutral" label={({excluded:'Held: guard, pause or legacy admission',unqualified:'Not qualified on this build',stale_or_incomplete_diff:'Not built on the active version',
                   shared_draft:'Shared by several fields: not selectable here',conflicting_review:'Conflicting review identity',shared_unknown:'Fields of this draft unknown: read again',
+                  filtered_view:'Select from the all-fields review',
                   missing_or_ambiguous_review:'Review row missing'})[x.reason]||x.reason}/>
                 :<StatusChip tone="green" label={`Qualified by ${p.qualification?.reviewer||'—'}`}/>}
                 {p.blocking?<div className="m-muted" data-rgm-review-blocking>{p.blocking.replace(/_/g,' ')}</div>:p.guard&&p.guard!=='clear'?<div className="m-muted">{p.guard.replace(/_/g,' ')}</div>:null}</td></tr>})}</tbody></table>

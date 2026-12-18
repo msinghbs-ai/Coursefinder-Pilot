@@ -99,9 +99,9 @@ test('selector: shared, conflicting and filtered-without-all-fields rows are nev
   const fscope = { ...scope, field: 'intakes' }, fpanel = { ...panelFor('intakes'), scope: fscope }, fd = summaryFor('intakes')
   const shared = new Map([[SHARED, ALL_ROWS.filter(r => r.id === SHARED)], [HEALTHY, [ALL_ROWS[2]]]])
   expect(reviewSelection({ d: fd, members, scope: fscope, panel: fpanel, now, sharedFields: shared }).rows[0]).toMatchObject({ reason: 'shared_draft', token: null })
-  expect(reviewSelection({ d: fd, members, scope: fscope, panel: fpanel, now }).rows[0]).toMatchObject({ reason: 'shared_unknown', token: null })
-  // the filtered healthy control stays selectable when the all-fields review names one field
+  expect(reviewSelection({ d: fd, members, scope: fscope, panel: fpanel, now }).rows[0]).toMatchObject({ reason: 'filtered_view', token: null })
+  // CF-247 s2057: the filtered healthy control is shown for inspection only; it is selected from the all-fields review
   const hscope = { ...scope, field: 'fees' }, hpanel = { scope: hscope, snapshot: 's', image: 'img', rows: [ALL_ROWS[2]] }
   const hd = { ...SUMMARY_ALL, rows: [SUMMARY_ALL.rows[2]] }
-  expect(reviewSelection({ d: hd, members, scope: hscope, panel: hpanel, now, sharedFields: shared }).rows[0].token).toBeTruthy()
+  expect(reviewSelection({ d: hd, members, scope: hscope, panel: hpanel, now, sharedFields: shared }).rows[0]).toMatchObject({ reason: 'filtered_view', token: null })
 })
