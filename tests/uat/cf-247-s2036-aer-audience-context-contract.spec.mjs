@@ -20,6 +20,7 @@ const CASES = {
   prefixStops: [{ ...base, boundaries: 'unique' }, ['Entry requirements', 'A bachelor degree in any field', 'How to apply domestic', 'How to apply international'].join('\n')],
   exactStops: [{ ...base, boundaries: 'unique' }, ['Entry requirements', 'A bachelor degree in any field', 'How to apply', 'How to apply'].join('\n')],
   twoBlocks: [{ ...base, boundaries: 'unique' }, ['Entry requirements', 'A bachelor degree in any field', 'How to apply', 'Entry requirements', 'A bachelor degree in arts', 'Other'].join('\n')],
+  startTwice: [{ ...base, boundaries: 'unique' }, ['Entry requirements', 'Entry requirements', 'A bachelor degree in any field', 'How to apply'].join('\n')],
   oneBlock: [{ ...base, boundaries: 'unique' }, ['Entry requirements', 'A bachelor degree in any field', 'How to apply'].join('\n')],
   editionFooter: [{ ...base, edition: ['Handbook 2027'] }, ['Entry requirements', 'A bachelor degree in any field', 'How to apply', 'Handbook 2027'].join('\n')],
   editionNear: [{ ...base, edition: ['Handbook 2027'], marker_lines: 1 }, ['Handbook 2027', 'Entry requirements', 'A bachelor degree in any field', 'How to apply'].join('\n')],
@@ -49,6 +50,7 @@ test('s2036: markers and edition only in the entry context; parser predicates fo
   expect(r.prefixStops).toMatchObject({ rows: 0, reason: 'section_boundaries_ambiguous' })
   expect(r.exactStops).toMatchObject({ rows: 0, reason: 'section_boundaries_ambiguous' })
   expect(r.twoBlocks).toMatchObject({ rows: 0, reason: 'section_boundaries_ambiguous' })
+  expect(r.startTwice).toMatchObject({ rows: 0, reason: 'section_boundaries_ambiguous' })
   expect(r.oneBlock).toMatchObject({ rows: 1 })
   expect(r.editionFooter).toMatchObject({ rows: 0, reason: 'edition_unproved' })
   expect(r.editionNear).toMatchObject({ rows: 1 })

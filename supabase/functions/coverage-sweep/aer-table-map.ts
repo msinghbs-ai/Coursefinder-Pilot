@@ -538,7 +538,8 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
   const before = Math.max(0, Math.min(20, Number(m.marker_lines ?? 0) || 0));  // fixed: mapping shape bounds
   const context = ranges.flatMap((r) => lines.slice(Math.max(0, r.from - before), r.to));
   const holds = (ws: string[] | undefined) => (ws || []).length > 0 && context.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
-  if (m.boundaries === "unique" && (ranges.length > 1 || lines.filter((l) => isStop(sectionKey(l))).length > 1)) return refuse("section_boundaries_ambiguous");
+  if (m.boundaries === "unique" && (ranges.length > 1 || lines.filter((l) => starts.has(sectionKey(l))).length > 1
+                                   || lines.filter((l) => isStop(sectionKey(l))).length > 1)) return refuse("section_boundaries_ambiguous");
   if ((m.edition || []).length && !holds(m.edition)) return refuse("edition_unproved");
   if (aud === "per_course") {
     const intl = holds(m.international_marker), dom = holds(m.domestic_marker);
