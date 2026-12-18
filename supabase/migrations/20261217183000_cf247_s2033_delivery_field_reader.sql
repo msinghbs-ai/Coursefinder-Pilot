@@ -1,95 +1,75 @@
--- CF-247 s2033 Engine-DeliveryFieldReader (Platform Admin approval by name, 18 Dec 2026, PC-V743-AU53-23, Admin #3664)
--- Course delivery mode becomes a D74 batch field beside duration, read only through configuration and written only through the existing
--- UniAdmit dispatcher (security.d74_extra_fields_tick_v1) with pilot_write_v1 receipts, validation and publication:
---   * all.delivery_patterns (Extraction Rule): regular expressions over the stored page text of the course's official page; group 1 is the
---     printed mode label. No rule, no reading: the field is off for every university until a rule is set (default off).
---   * all.delivery_mode_words (Acceptance Rule): "printed words=mode" pairs; the mode must be one the catalogue already uses for courses.
---   * all.delivery_exclude_patterns (Acceptance Rule): a matched quote that also matches one of these (an application link, a promotion)
---     is not delivery evidence.
--- Protected Checks are unchanged and run first: the stored copy by its hash, the international view, the official course binding, manual locks and
--- first fill only. A page whose mapped labels name more than one mode (for example campuses that disagree) is held, an unmapped label is held,
--- and a mode that disagrees with a more specific campus mode already held is held. Course mode only: study load, campus relationships and
--- campus-specific modes are never written here. Nothing else changes: no campus writer, no consumer shape, no schedule, capture or spend.
+-- CF-247 s2033 Engine-DeliveryFieldReader (Platform Admin approval by name, 18 Dec 2026, PC-V743-AU53-23, Admin #3664; revised for PC-V743-AU53-25:
+-- page scanning in the container, bounded protected checks and the governed writer in the database)
+-- Course delivery mode becomes a container-proved D74 field, written only through the existing UniAdmit dispatcher with pilot_write_v1 receipts:
+--   * Configuration (Extraction and Acceptance Rules): all.delivery_patterns (group 1 the printed label), all.delivery_mode_words ("printed
+--     words=mode"), all.delivery_exclude_patterns (an application link or promotion is not evidence). Only where a pattern is set does the job's proof
+--     snapshot carry them (security.d74_proof_snapshot_v1), so every other university's rules fingerprint is unchanged.
+--   * Container (attested reader image, d74-proof.ts deliveryChecks): scans the stored page text, applies the exclusions, maps labels through the
+--     words and returns the number of distinct modes, unmapped labels, the mode and its quote. Stored as a d74_proved_rows candidate by the existing
+--     capture trigger. The database never scans page text for this field.
+--   * Database (bounded protected checks, security.d74_delivery_proofs_from_candidates_v1): stored hash, international view, official binding, the
+--     container's ambiguity and unmapped counts, a mode the catalogue already uses, quote on page, a disagreeing campus mode held, manual locks,
+--     first fill, and the exact authorised key scope (security.d74_authorised_scope_v1(provider, 'delivery'): course ids, unexpired, same
+--     effective configuration). A course outside the scope is OUT_OF_AUTHORISED_SCOPE; no scope, no write (default off).
+--   * Proof source: delivery has no database reader to be equivalent to, so its module row is container_only; it is used only when every reading of
+--     the job carries it, on the job's rules fingerprint, and the job ran on the intended (confirmed) reader build. Otherwise the batch is held
+--     (CONTAINER_PROOF_NOT_READY) and the job is not marked complete.
+-- Course mode only: no campus writer, study load, consumer shape, schedule, capture or spend.
 -- Replaces: nothing
 -- Retires: nothing
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
   ('all', 'delivery_patterns', 'Delivery patterns',
    'Regular expressions over the stored page text of the course''s official page; group 1 is the printed delivery label (any other group is (?:...)). No pattern, no reading.',
-   'regex_list', null, 0, 'patterns', 'security.d74_delivery_proofs_v1', true, 93, 'CF-247 s2033'),
+   'regex_list', null, 0, 'patterns', 'd74-proof.ts deliveryChecks (reader image); security.d74_proof_snapshot_v1', true, 93, 'CF-247 s2033'),
   ('all', 'delivery_mode_words', 'Delivery mode words',
    '"printed words=mode" pairs: the printed label a delivery pattern reads, and the course delivery mode it means (a mode the catalogue already uses).',
-   'text_list', null, 0, 'pairs', 'security.d74_delivery_proofs_v1', true, 94, 'CF-247 s2033'),
+   'text_list', null, 0, 'pairs', 'd74-proof.ts deliveryChecks (reader image); security.d74_proof_snapshot_v1', true, 94, 'CF-247 s2033'),
   ('all', 'delivery_exclude_patterns', 'Delivery exclusions',
    'Regular expressions: a matched delivery quote that also matches one of these (an application link, a promotion) is not delivery evidence.',
-   'regex_list', null, 0, 'patterns', 'security.d74_delivery_proofs_v1', true, 95, 'CF-247 s2033')
+   'regex_list', null, 0, 'patterns', 'd74-proof.ts deliveryChecks (reader image); security.d74_proof_snapshot_v1', true, 95, 'CF-247 s2033')
 on conflict (field, rule_key) do nothing;
 
 insert into pipeline.module_registry (module, label, state, fields, reason, qualify, admit_target, canary_field, compare_kind, reader_route)
 values ('delivery', 'Course delivery mode', 'draft', '["delivery_mode"]'::jsonb,
-        'CF-247 s2033 Engine-DeliveryFieldReader: a D74 batch field (pipeline.d74_field_batches); no mapping module, so draft', '{}'::jsonb,
+        'CF-247 s2033 Engine-DeliveryFieldReader: a container-proved D74 batch field (pipeline.d74_field_batches); no mapping module, so draft',
+        '{"container_only": true}'::jsonb,
         jsonb_build_object('table', 'catalogue.courses', 'columns', jsonb_build_array('delivery_mode'), 'receipt', 'pilot_write_v1'),
         null, 'text_supported', 'page-text-v1')
 on conflict (module) do nothing;
 
-create or replace function security.d74_delivery_proofs_v1(p_provider uuid, p_job uuid, p_year integer)
+create or replace function security.d74_delivery_proofs_from_candidates_v1(p_provider uuid, p_job uuid, p_year integer)
 returns table(evidence_id uuid, row_number bigint, course_id uuid, delivery_mode text, quote text, sha256 text, reason text)
-language sql stable security definer set search_path to '' as $f$
-  -- CF-247 s2033: one proof row per stored official course page that a configured delivery pattern reads
-  with cfg as materialized (
-    select case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null)) = 'array'
-                then security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null) else '[]'::jsonb end pats,
-           case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_mode_words', null)) = 'array'
-                then security.reader_rule_v1(p_provider, 'all', 'delivery_mode_words', null) else '[]'::jsonb end words,
-           case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null)) = 'array'
-                then security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null) else '[]'::jsonb end excl
-  ), vocab as materialized (
-    select distinct c.delivery_mode mode from catalogue.courses c where nullif(btrim(c.delivery_mode), '') is not null
-  ), pages as (
-    select p.* from security.d74_course_pages_v1(p_provider, p_job) p cross join cfg
-     where jsonb_array_length(cfg.pats) > 0 and p.printed is not null
-  ), hits as (
-    select pg.evidence_id, m.g[1] quote, lower(btrim(regexp_replace(coalesce(m.g[2], ''), '\s+', ' ', 'g'))) label
-      from pages pg cross join cfg cross join lateral jsonb_array_elements_text(cfg.pats) pat
-      cross join lateral regexp_matches(pg.printed, '(' || pat || ')', 'gi') m(g)
-  ), kept as (
-    select h.* from hits h cross join cfg
-     where h.label <> ''
-       and not exists (select from jsonb_array_elements_text(cfg.excl) x where h.quote ~* x)
-  ), mapped as (
-    select k.*, (select btrim(split_part(w, '=', 2)) from jsonb_array_elements_text(cfg.words) w
-                  where lower(btrim(regexp_replace(split_part(w, '=', 1), '\s+', ' ', 'g'))) = k.label limit 1) word_mode
-      from kept k cross join cfg
-  ), typed as (
-    select m.*, case when m.word_mode in (select vocab.mode from vocab) then m.word_mode end mode from mapped m
-  ), per_page as (
-    select pg.*, v.n_hits, v.n_modes, v.n_unknown, v.mode, v.quote
-      from pages pg
-      cross join lateral (select count(*) n_hits, count(distinct t.mode) n_modes, count(*) filter (where t.mode is null) n_unknown,
-                                 min(t.mode) mode, min(t.quote) filter (where t.mode is not null) quote
-                            from typed t where t.evidence_id = pg.evidence_id) v
-     where v.n_hits > 0
-  )
-  select p.evidence_id, 1::bigint, p.course_id, p.mode, p.quote, p.content_hash,
+language plpgsql stable security definer set search_path to '' as $f$
+-- CF-247 s2033: bounded protected checks over the container's delivery candidates; no page text is read here
+declare v_scope uuid[]; v_has_scope boolean;
+begin
+  select a.keys into v_scope from security.d74_authorised_scope_v1(p_provider, 'delivery') a limit 1;
+  v_has_scope := v_scope is not null;
+  return query
+  select p.evidence_id, 1::bigint, p.course_id, (p.cand).value->>'value', (p.cand).quote, p.content_hash,
     case
       when p.storage_path is null or p.content_hash is null or p.evidence_sha256 is distinct from p.content_hash then 'RETAINED_HASH_MISMATCH'
-      when security.d74_domestic_course_url_v2(p_provider, p.source_url) then 'DOMESTIC_VIEW_SELECTED'
+      when ((p.cand).checks->>'domestic_view')::boolean then 'DOMESTIC_VIEW_SELECTED'
       when p.bound is distinct from true then 'OFFICIAL_COURSE_BINDING_MISSING'
-      when p.n_modes > 1 then 'DELIVERY_AMBIGUOUS'
-      when p.n_unknown > 0 or p.mode is null then 'DELIVERY_WORDS_UNKNOWN'
-      when not coalesce(security.gdam_printed_v1(p.printed, p.quote), false) then 'QUOTE_NOT_ON_PAGE'
+      when coalesce(((p.cand).value->>'n')::int, 0) > 1 then 'DELIVERY_AMBIGUOUS'
+      when coalesce(((p.cand).value->>'unknown')::int, 0) > 0 or (p.cand).value->>'value' is null then 'DELIVERY_WORDS_UNKNOWN'
+      when not exists (select from catalogue.courses c where c.delivery_mode = (p.cand).value->>'value') then 'DELIVERY_MODE_UNKNOWN'  -- a mode the catalogue already uses
+      when ((p.cand).checks->>'quote_on_page')::boolean is distinct from true then 'QUOTE_NOT_ON_PAGE'
       when exists (select from catalogue.course_campuses cc where cc.course_id = p.course_id and nullif(btrim(cc.delivery_mode), '') is not null
-                      and cc.delivery_mode <> p.mode)
-        then 'CAMPUS_MODE_DISAGREES'  -- a more specific campus mode already held is never contradicted
+                      and cc.delivery_mode <> (p.cand).value->>'value') then 'CAMPUS_MODE_DISAGREES'  -- a more specific campus mode is never contradicted
       when exists (select from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = p.course_id
                      and l.field in ('delivery', 'delivery_mode')) then 'MANUAL_LOCK'
       when exists (select from catalogue.courses c where c.id = p.course_id and nullif(btrim(c.delivery_mode), '') is not null) then 'FIELD_ALREADY_FILLED'
+      when not v_has_scope then 'AUTHORISED_SCOPE_MISSING'
+      when not (p.course_id = any (v_scope)) then 'OUT_OF_AUTHORISED_SCOPE'
       else 'ROW_VERIFIED' end
-  from per_page p
-  order by p.evidence_id
-$f$;
-comment on function security.d74_delivery_proofs_v1(uuid, uuid, integer) is
-  'CF-247 s2033 Engine-DeliveryFieldReader: configured delivery proofs over stored official course pages; course mode only, held on any disagreement.';
+  from security.d74_candidate_rows_pages_v1(p_provider, p_job, 'delivery', p_year) p
+  where p.printed_exists
+  order by p.evidence_id;
+end $f$;
+comment on function security.d74_delivery_proofs_from_candidates_v1(uuid, uuid, integer) is
+  'CF-247 s2033 Engine-DeliveryFieldReader: protected checks over the container''s delivery candidates (scope, binding, campus agreement, first fill).';
 
 create or replace function security.d74_delivery_batch_v1(p_provider uuid, p_job uuid, p_year integer, p_limit integer)
 returns jsonb language plpgsql security definer set search_path to '' as $f$
@@ -102,8 +82,12 @@ begin
   if security.d74_write_stop_v1(p_provider,'delivery',p_year) is not null then
     return jsonb_build_object('state','busy','reason',security.d74_write_stop_v1(p_provider,'delivery',p_year));
   end if;
+  -- the container's proof only: no database reading of the page (CONTAINER_PROOF_NOT_READY holds the job without completing it)
+  if security.d74_proof_source_v1(p_provider,p_job,'delivery',p_year) is distinct from 'candidates' then
+    return jsonb_build_object('state','held','reason','CONTAINER_PROOF_NOT_READY:'||coalesce(security.d74_proof_source_v1(p_provider,p_job,'delivery',p_year),'none'));
+  end if;
   select jsonb_agg(to_jsonb(x) order by x.evidence_id,x.row_number) into proof from (
-      select v.* from security.d74_delivery_proofs_v1(p_provider,p_job,p_year) v
+      select v.* from security.d74_delivery_proofs_from_candidates_v1(p_provider,p_job,p_year) v
       where not exists(select from pipeline.d74_row_dispositions seen join pipeline.d74_field_batches prior on prior.id=seen.batch_id
         where prior.provider_id=p_provider and prior.job_id=p_job and prior.field='delivery' and prior.reporting_year=p_year
         and (seen.evidence_id,seen.row_number)=(v.evidence_id,v.row_number))
@@ -157,6 +141,75 @@ end $f$;
 comment on function security.d74_delivery_batch_v1(uuid, uuid, integer, integer) is
   'CF-247 s2033 Engine-DeliveryFieldReader: D74 delivery batch (first fill of catalogue.courses.delivery_mode, pilot_write_v1 receipt, publication).';
 
+-- the proof snapshot, fingerprints, candidate capture and proof source learn the delivery field (each a guarded edit of the live body)
+do $g$
+declare d text; md text;
+begin
+  -- 1. snapshot: the delivery rules, only where the university sets a pattern (every other rules fingerprint unchanged)
+  d := pg_get_functiondef('security.d74_proof_snapshot_v1(uuid,integer,jsonb)'::regprocedure); md := md5(d);
+  if md <> '33194ad98029a624760ae5f964b36ffb' then raise exception 'd74_proof_snapshot_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (length(d) - length(replace(d, $o$  r := r || jsonb_build_object('rules_sha', encode(sha256(convert_to(r::text, 'UTF8')), 'hex'));$o$, ''))) / length($o$  r := r || jsonb_build_object('rules_sha', encode(sha256(convert_to(r::text, 'UTF8')), 'hex'));$o$) <> 1
+  then raise exception 'd74_proof_snapshot_v1 anchor not found once'; end if;
+  d := replace(d, $o$  r := r || jsonb_build_object('rules_sha', encode(sha256(convert_to(r::text, 'UTF8')), 'hex'));$o$,
+$o$  -- CF-247 s2033 Engine-DeliveryFieldReader: the delivery rules, only where the university sets a delivery pattern (else nothing is added)
+  if jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null)) = 'array'
+     and jsonb_array_length(security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null)) > 0 then
+    r := r || jsonb_build_object('delivery', jsonb_build_object(
+      'patterns', security.reader_rule_v1(p_provider, 'all', 'delivery_patterns', null),
+      'mode_words', case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_mode_words', null)) = 'array'
+                         then security.reader_rule_v1(p_provider, 'all', 'delivery_mode_words', null) else '[]'::jsonb end,
+      'exclude', case when jsonb_typeof(security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null)) = 'array'
+                      then security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null) else '[]'::jsonb end));
+  end if;
+  r := r || jsonb_build_object('rules_sha', encode(sha256(convert_to(r::text, 'UTF8')), 'hex'));$o$);
+  execute d;
+
+  -- 2. the delivery field's own fingerprint
+  d := pg_get_functiondef('security.d74_field_shas_v1(jsonb)'::regprocedure); md := md5(d);
+  if md <> '9df41db66f0aea71e4dc14d5b980949d' then raise exception 'd74_field_shas_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (select count(*) from regexp_matches(d, $o$    union all select 'duration', jsonb_build_object\('duration', p_snapshot->'duration'\), '\[\]'::jsonb$o$, 'g')) <> 1
+  then raise exception 'd74_field_shas_v1 anchor not found once'; end if;
+  d := replace(d, $o$    union all select 'duration', jsonb_build_object('duration', p_snapshot->'duration'), '[]'::jsonb$o$,
+                  $o$    union all select 'duration', jsonb_build_object('duration', p_snapshot->'duration'), '[]'::jsonb
+    union all select 'delivery', jsonb_build_object('delivery', p_snapshot->'delivery'), '[]'::jsonb  -- CF-247 s2033$o$);
+  execute d;
+
+  -- 3. the accepted fingerprints of the field
+  d := pg_get_functiondef('security.d74_current_shas_v1(uuid,integer)'::regprocedure); md := md5(d);
+  if md <> 'ce1a450391ef71e1828ddd87d7f14df8' then raise exception 'd74_current_shas_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (select count(*) from regexp_matches(d, $o$\('deadline', 'intakes'\), \('duration', 'fees'\)\)$o$, 'g')) <> 1 then raise exception 'd74_current_shas_v1 anchor not found once'; end if;
+  d := replace(d, $o$('deadline', 'intakes'), ('duration', 'fees'))$o$, $o$('deadline', 'intakes'), ('duration', 'fees'), ('delivery', 'fees'))$o$);
+  execute d;
+
+  -- 4. the capture trigger stores the container's delivery answer as a candidate row
+  d := pg_get_functiondef('security.d74_candidate_capture_tg_v1()'::regprocedure); md := md5(d);
+  if md <> 'c699d520162d7c860dcb204912cd8c39' then raise exception 'd74_candidate_capture_tg_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (select count(*) from regexp_matches(d, $o$    elsif x ->> 'field' in \('deadline', 'duration'\) then$o$, 'g')) <> 1
+     or (select count(*) from regexp_matches(d, $o$              case x ->> 'field' when 'deadline' then jsonb_build_object\('date', x -> 'date'\)$o$, 'g')) <> 1
+  then raise exception 'd74_candidate_capture_tg_v1 anchors not found once'; end if;
+  d := replace(d, $o$    elsif x ->> 'field' in ('deadline', 'duration') then$o$, $o$    elsif x ->> 'field' in ('deadline', 'duration', 'delivery') then  -- CF-247 s2033$o$);
+  d := replace(d, $o$              case x ->> 'field' when 'deadline' then jsonb_build_object('date', x -> 'date')$o$,
+                  $o$              case x ->> 'field' when 'deadline' then jsonb_build_object('date', x -> 'date')
+                   when 'delivery' then jsonb_build_object('n', x -> 'n', 'unknown', x -> 'unknown', 'value', x -> 'value')  -- CF-247 s2033$o$);
+  execute d;
+
+  -- 5. the proof source: a container-only field (no database reader to be equivalent to) needs the intended reader build instead of equivalence
+  d := pg_get_functiondef('security.d74_proof_source_v1(uuid,uuid,text,integer)'::regprocedure); md := md5(d);
+  if md <> '7f8e407436746f6043ee4113cbd4c943' then raise exception 'd74_proof_source_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (select count(*) from regexp_matches(d, $o$when 'duration' then null else 'intakes' end$o$, 'g')) <> 1
+     or (select count(*) from regexp_matches(d, $o$  if not coalesce\(security\.d74_proof_equivalence_clean_v1\(p_field, k->>'reader_build', cur\), false\) then return 'equivalence_not_clean'; end if;$o$, 'g')) <> 1
+  then raise exception 'd74_proof_source_v1 anchors not found once'; end if;
+  d := replace(d, $o$when 'duration' then null else 'intakes' end$o$, $o$when 'duration' then null when 'delivery' then null else 'intakes' end$o$);
+  d := replace(d, $o$  if not coalesce(security.d74_proof_equivalence_clean_v1(p_field, k->>'reader_build', cur), false) then return 'equivalence_not_clean'; end if;$o$,
+$o$  -- CF-247 s2033: a container-only field (module registry qualify.container_only) is proved on the intended, confirmed reader build
+  if exists (select from pipeline.module_registry r where r.module = p_field and coalesce((r.qualify->>'container_only')::boolean, false)) then
+    if k->>'reader_build' is distinct from security.reader_build_intended_v1()->>'build' then return 'reader_build_not_intended'; end if;
+    return 'candidates';
+  end if;
+  if not coalesce(security.d74_proof_equivalence_clean_v1(p_field, k->>'reader_build', cur), false) then return 'equivalence_not_clean'; end if;$o$);
+  execute d;
+end $g$;
+
 -- the UniAdmit dispatcher picks delivery like duration: only universities with a delivery pattern, done fields_v1 jobs, a qualified mapping
 do $g$
 declare d text; md text;
@@ -169,10 +222,11 @@ begin
      or (select count(*) from regexp_matches(d, $o$             else jsonb_typeof\(security\.reader_rule_v1\(u\.provider_id, 'all', 'duration_patterns', null\)\) = 'array'$o$, 'g')) <> 1
   then raise exception 'd74_extra_candidates_v1 anchors not found once'; end if;
   d := replace(d, $o$cross join (values ('deadline'), ('duration')) f(field)$o$, $o$cross join (values ('deadline'), ('duration'), ('delivery')) f(field)$o$);
-  d := replace(d, $o$     where o.field = 'duration'$o$, $o$     where o.field in ('duration', 'delivery')  /* CF-247 s2033: read from stored page text, like duration */$o$);
+  d := replace(d, $o$     where o.field = 'duration'$o$, $o$     where o.field in ('duration', 'delivery')  /* CF-247 s2033: the container's proof decides */$o$);
   d := replace(d, $o$             else jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'duration_patterns', null)) = 'array'$o$,
     $o$             when 'delivery' then jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'delivery_patterns', null)) = 'array'  /* CF-247 s2033: off until a delivery pattern is set */
                   and jsonb_array_length(security.reader_rule_v1(u.provider_id, 'all', 'delivery_patterns', null)) > 0
+                  and exists (select from security.d74_authorised_scope_v1(u.provider_id, 'delivery'))  /* and an authorised delivery scope */
              else jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'duration_patterns', null)) = 'array'$o$);
   execute d;
 
@@ -191,5 +245,5 @@ begin
   execute d;
 end $g$;
 
-revoke all on function security.d74_delivery_proofs_v1(uuid, uuid, integer) from public, anon, authenticated;
+revoke all on function security.d74_delivery_proofs_from_candidates_v1(uuid, uuid, integer) from public, anon, authenticated;
 revoke all on function security.d74_delivery_batch_v1(uuid, uuid, integer, integer) from public, anon, authenticated;

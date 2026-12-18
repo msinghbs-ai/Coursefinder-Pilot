@@ -26,6 +26,8 @@ export type ProofSnapshot = {
   // CF-247 s1996 Engine-IntakeScopedDeadline: present only where the university configures its application-round phrases
   deadline?: { due_phrases?: string[]; audience_markers?: string[] }
   duration?: { patterns?: string[]; unit_words?: string[] }
+  // CF-247 s2033 Engine-DeliveryFieldReader: present only where the university sets a delivery pattern (all.delivery_*)
+  delivery?: { patterns?: string[]; mode_words?: string[]; exclude?: string[] }
 }
 
 class NotPortable extends Error {}
@@ -618,6 +620,32 @@ export function durationChecks(printed: string | null, url: string | null, s: Pr
   }
 }
 
+// CF-247 s2033 Engine-DeliveryFieldReader: every match of the university's delivery patterns in the stored text (group 1 the printed label); a quote
+// matching an exclusion is not evidence; each label is mapped only through the university's own "words=mode" pairs. The answer names how many distinct
+// modes and how many unmapped labels the page holds; the database decides (security.d74_delivery_proofs_from_candidates_v1). No word list is held here.
+export function deliveryChecks(printed: string | null, url: string | null, s: ProofSnapshot) {
+  const pats = Array.isArray(s.delivery?.patterns) ? s.delivery!.patterns! : []
+  if (!pats.length || printed == null) return null
+  try {
+    const flat = (x: string) => x.replace(/[ \t\n\r\f\v]+/g, " ").trim().toLowerCase()
+    const excl = (s.delivery?.exclude || []).map((x) => { const r = pgRegex(x, true); if (r === null) throw new NotPortable("exclusion not portable"); return r })
+    const words = (s.delivery?.mode_words || []).map((w) => [flat(w.split("=")[0] ?? ""), (w.slice(w.indexOf("=") + 1) || "").trim()] as const).filter((w) => w[0] && w[1])
+    const hits: { quote: string; mode: string | null }[] = []
+    for (const pat of pats) for (const g of matchAll(printed, "(" + pat + ")", true)) {
+      const label = flat(String(g[2] ?? ""))
+      if (!label || excl.some((r) => r.test(g[1]))) continue
+      hits.push({ quote: g[1], mode: words.find((w) => w[0] === label)?.[1] ?? null })
+    }
+    if (!hits.length) return null
+    const modes = [...new Set(hits.map((h) => h.mode).filter((m): m is string => m !== null))].sort()
+    const quote = hits.filter((h) => h.mode !== null).map((h) => h.quote).sort()[0] ?? null
+    return { field: "delivery" as const, portable: true, n: modes.length, unknown: hits.filter((h) => h.mode === null).length, value: modes.length === 1 ? modes[0] : null, quote,
+      checks: { domestic_view: domesticView(url, s), quote_on_page: quote !== null && printedOn(printed, quote) } }
+  } catch (e) {
+    return { field: "delivery" as const, portable: false, why: String((e as Error).message).slice(0, 200), n: 0, unknown: 0, value: null, quote: null, checks: {} }
+  }
+}
+
 // ---- identity: the printed CRICOS code against the snapshot's register (security.d74_course_pages_v1 printed_code) ------------------------------
 export function printedIdentity(fields: any, s: ProofSnapshot): { basis: "cricos_code"; code: string; course_ids: string[] } | null {
   const code = String(fields?.cricos ?? "").trim().toUpperCase()
@@ -634,5 +662,6 @@ export function d74Proof(fields: any, printed: string | null, url: string | null
     rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s),
            // PR J part 2: only when the snapshot carries the part 2 rules
            ...(s.intakes ? [intakeChecks(fields, printed, url, year, s), deadlineProof(fields, printed, url, year, s)] : []),
-           ...(s.duration ? [durationChecks(printed, url, s)] : [])].filter((x) => x !== null) }
+           ...(s.duration ? [durationChecks(printed, url, s)] : []),
+           ...(s.delivery ? [deliveryChecks(printed, url, s)] : [])].filter((x) => x !== null) }  // CF-247 s2033
 }
