@@ -21,8 +21,12 @@ begin
         r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, gen_random_uuid(), repeat('a', 64),
                'International tuition fees ' || reg.fee_year, jsonb_build_array(jsonb_build_object('course_cricos','000000A','amount',1,'quote','x','rules_digest',repeat('b',64))));
         if r->>'reason' is distinct from 'FEE_RULES_CHANGED_SINCE_READ' then raise exception 'stale digest not refused: %', r; end if;
-        insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
-        values ('provider', reg.provider_id, 'fees', 'schedule_exclude_title_patterns', '["s2042 probe"]', 'active', 's2042 test');
+        update pipeline.reader_rules set value = coalesce(value, '[]'::jsonb) || '["s2042 probe"]'::jsonb
+         where scope = 'provider' and provider_id = reg.provider_id and field = 'fees' and rule_key = 'schedule_exclude_title_patterns' and state = 'active';
+        if not found then
+          insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
+          values ('provider', reg.provider_id, 'fees', 'schedule_exclude_title_patterns', '["s2042 probe"]', 'active', 's2042 test');
+        end if;
         d1 := security.fee_schedule_rules_digest_v1(reg.provider_id);
         if d1 = d0 then raise exception 'digest did not follow a rule change'; end if;
         r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, gen_random_uuid(), repeat('a', 64),
