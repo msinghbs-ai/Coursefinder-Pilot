@@ -12,7 +12,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.26";  // CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.27";  // CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -89,21 +89,39 @@ export function documentAudienceLine(rows: string[], patterns: RegExp[]): string
 export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean {
   return documentAudienceLine(rows, patterns) !== null;
 }
-export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = [],
-                                            otherAudience: RegExp[] = []): string | null {
-  const year = String(schedule.fee_year);
-  if (!/^\d{4}$/.test(year)) return null;
-  const unit = schedule.fee_period || "year";
-  const period = unit === "year" ? /\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\b/i
+// CF-247 s2021: the printed period's heading wording: the built-in units, else the university's own fees.period_patterns entries for that period
+export function schedulePeriodRx(unit: string, periodPatterns: Record<string, RegExp[]> = {}): RegExp | null {
+  return unit === "year" ? /\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\b/i
     : unit === "semester" ? /\bper semester\b/i
     : unit === "trimester" ? /\bper trimester\b/i
     : unit === "session" ? /\bper session\b/i
     : unit === "term" ? /\bper term\b/i
+    // Engine-FeeScheduleFirstYearPeriod: any other printed period (first_year) is read only through configuration; none configured: nothing is read
+    : periodPatterns[unit]?.length ? new RegExp(periodPatterns[unit].map((p) => p.source).join("|"), "i")
     : null;
+}
+export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = [],
+                                            otherAudience: RegExp[] = [], periodPatterns: Record<string, RegExp[]> = {}, preferHeader?: string): string | null {
+  const year = String(schedule.fee_year);
+  if (!/^\d{4}$/.test(year)) return null;
+  const unit = schedule.fee_period || "year";
+  const period = schedulePeriodRx(unit, periodPatterns);
   if (!period) return null;
   const years = /\b20[0-9]{2}\b/g;
   let headingStart = -1;  // CF-247 s2012: where the chosen heading starts, for the contiguous block check
-  const heading = (needAudience: boolean): string | null => {
+  // CF-247 s2021: when the registration declares its amount header, the table whose own header lines print it is chosen among qualifying headings
+  // (per-table proof); with none printing it the first qualifying heading is kept, as before, and the amount header proof then fails for it
+  const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  const prefer = preferHeader ? norm(preferHeader) : "";
+  const region = (start: number) => { const out: string[] = []; for (let i = start; i < rows.length && out.length < 6; i++) { if (/\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(rows[i])) break; out.push(rows[i]); } return norm(out.join(" ")); };
+  // strict: only a heading whose table prints the declared amount header (with none declared, every qualifying heading)
+  const heading = (needAudience: boolean, strict = true): string | null => {
+    let first: { start: number; candidate: string } | null = null;
+    const pick = (start: number, candidate: string): boolean => {
+      if (!prefer || region(start).includes(prefer)) { headingStart = start; first = null; return true; }
+      if (!strict) first ??= { start, candidate };
+      return false;
+    };
     for (let start = 0; start < rows.length; start++) {
       // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
       for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
@@ -114,20 +132,29 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
         if (rows.slice(start, start + width).some((line) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line))) break;
         if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) { headingStart = start; return candidate; }
+          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) {
+          if (pick(start, candidate)) return candidate;
+          break;
+        }
       }
     }
+    if (first) { headingStart = (first as { start: number }).start; return (first as { candidate: string }).candidate; }
     return null;
   };
   // CF-247 s2005: a heading that states the audience itself is always preferred (exactly as before s2000). Only when none qualifies does the
   // document's own audience line (fees.schedule_document_audience_patterns) prove it, and then the receipt carries that line with the heading.
+  // CF-247 s2021: with a declared amount header, the headings of its own table are tried first in the same order; then, as before, any heading
   const own = heading(true);
   if (own) return own;
   const audienceLine = documentAudienceLine(rows, documentAudience);
-  if (!audienceLine) return null;
-  // CF-247 s2007: a document audience line printing another year never proves this year's table
-  if ((audienceLine.match(years) ?? []).some((shown) => shown !== year)) return null;
-  const table = heading(false);
+  const audienceOk = !!audienceLine && !(audienceLine.match(years) ?? []).some((shown) => shown !== year);  // CF-247 s2007
+  let table = audienceOk ? heading(false) : null;
+  if (!table && prefer) {  // no table prints the declared header: the first qualifying heading, as before s2021 (its amount header proof then fails)
+    const anyOwn = heading(true, false);
+    if (anyOwn) return anyOwn;
+    table = audienceOk ? heading(false, false) : null;
+  }
+  if (!audienceOk) return null;
   // CF-247 s2007: the table's own heading decides first: one naming another audience (fees.schedule_other_audience_patterns) is held
   if (!table || otherAudience.some((p) => p.test(table))) return null;
   // CF-247 s2012 (PC-V743-AU53-15): the heading block is contiguous; a narrower window never hides a conflict printed just above it. The two lines
@@ -159,7 +186,19 @@ export function cellCodes(c: string): { codes: string[]; multi: boolean; mixed: 
 }
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
-export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[] };
+export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[]; periodPatterns?: Record<string, RegExp[]> };
+// CF-247 s2021: fees.period_patterns entries ("period=pattern", PostgreSQL regular expression fragments, case ignored) as JavaScript patterns by period;
+// the verified apply re-reads the same entries in the database and matches them against the same proved heading
+export function periodPatternMap(v: unknown): Record<string, RegExp[]> {
+  const out: Record<string, RegExp[]> = {};
+  if (!Array.isArray(v)) return out;
+  for (const e of v.map(String)) {
+    const at = e.indexOf("="), period = e.slice(0, at).trim(), body = e.slice(at + 1).trim();
+    if (at < 1 || !body) continue;
+    try { (out[period] ||= []).push(new RegExp(body.replace(/\[\[:space:\]\]/g, "\\s").replace(/\\[mMy]/g, "\\b"), "i")); } catch { /* an invalid entry reads nothing */ }
+  }
+  return out;
+}
 async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRules> {
   const get = async (key: string) => {
     const { data, error } = await c.rpc("svc_reader_rule_v1", { p_provider: null, p_provider_cricos: providerCricos, p_field: "fees", p_key: key });
@@ -169,9 +208,10 @@ async function scheduleReadRules(c: any, providerCricos: string): Promise<ReadRu
   const [cells, range, exclude, docAud] = [await get("schedule_amount_cell_patterns"), await get("schedule_amount_range"), await get("schedule_exclude_title_patterns"),
     await get("schedule_document_audience_patterns")];  // s2000
   const otherAud = await get("schedule_other_audience_patterns");  // s2007
+  const periodPats = await get("period_patterns");  // CF-247 s2021
   const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
   const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude),
-    docAudience: rx(docAud), otherAudience: rx(otherAud) };
+    docAudience: rx(docAud), otherAudience: rx(otherAud), periodPatterns: periodPatternMap(periodPats) };
   if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
   if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
   return r;
@@ -251,7 +291,7 @@ const SCOPE_DATA = /\b\d{6}[0-9A-Z]\b|\$\s?\d/;
 const SCOPE_NEXT = /\btable\s+\d+\b|\b(?:tuition|fees?)\b.*\bper\s+(?:year|annum|eftsl|semester|trimester|term|session)\b/i;
 const SCOPE_UNIT = /\bper\s+(?:semester|trimester|term|session|year|annum|eftsl)\b|\bannual(?:ly)?\b/gi;
 export function scheduleTableScope(rows: string[], yearContext: string | null, sc: { codes?: string[]; fee_year: number; fee_period?: string },
-                                   otherAudience: RegExp[] = []): { hold: string | null; rows: string[]; excluded: string[]; contradicted?: string[]; header?: string[]; table?: string } {
+                                   otherAudience: RegExp[] = [], period: RegExp | null = null): { hold: string | null; rows: string[]; excluded: string[]; contradicted?: string[]; header?: string[]; table?: string } {
   const fail = (hold: string) => ({ hold, rows: [] as string[], excluded: [] as string[] });
   if (!yearContext || !sc.codes?.length) return fail("scope");
   const lines = yearContext.split("\n"), year = String(sc.fee_year);
@@ -273,7 +313,9 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   const unit = (u: string) => u.toLowerCase().replace(/^per\s+/, "").replace(/^(annum|eftsl|annually|annual)$/, "year");
   if ((header.join("\n").match(SCOPE_UNIT) ?? []).some((u) => unit(u) !== (sc.fee_period || "year"))) return fail("period");
   let end = first;
-  while (end < rows.length && (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end])))) end++;
+  // CF-247 s2021: another heading of the same form (fee year, tuition or fee, and the registration's period wording) opens the next table
+  const sameForm = (t: string) => !!period && period.test(t) && /\b(?:tuition|fees?)\b/i.test(t) && (t.match(/\b20[0-9]{2}\b/g) ?? []).includes(year);
+  while (end < rows.length && (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end])))) end++;
   const block = rows.slice(at, end);
   const counts = new Map<string, number>();
   for (const line of block) for (const c of line.match(ANY_CODE) ?? []) counts.set(c, (counts.get(c) ?? 0) + 1);
@@ -503,11 +545,11 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       let parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
-      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || []) : null;  // s2000
+      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader) : null;  // s2000; s2021
       // CF-247 s2013: a listed-code schedule read from its stored copy reads only the proven table block (one PDF row stream; other forms are held)
       let scopeHeader: string[] | null = null;  // CF-247 s2017: the proven table's own header lines (the amount header is proved there only)
       if (retainedOnly && sc.codes?.length && yearContext) {
-        const scope = headingRows === pageRows ? scheduleTableScope(pageRows, yearContext, sc, readRules.otherAudience || []) : { hold: "format", rows: [], excluded: [] };
+        const scope = headingRows === pageRows ? scheduleTableScope(pageRows, yearContext, sc, readRules.otherAudience || [], schedulePeriodRx(sc.fee_period || "year", readRules.periodPatterns || {})) : { hold: "format", rows: [], excluded: [] };
         if (scope.hold) {
           return j({ ok: false, mode, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", scope: scope.hold, schedule: t(body.schedule),
             sha256: capture?.content_hash, workerVersion: VERSION }, 422);

@@ -1,6 +1,7 @@
 // Guards: CF-247 s2007 Engine-ReaderGateMaintenance part 2 (Platform Admin approval admin PR 3498; PC-V743-AU53-04 holds): the maintenance read routes and setters check the caller's role (service role, platform session or rank), never the definer's current_user; the status aggregates once per scope with no per-row function; academic_entry resolves to its entry module and rule layers include country and all-field rows; a schedule table heading naming another audience holds and a document audience line printing another year is refused
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
+import { transformSync } from 'esbuild'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217180900_cf247_s2007_maintenance_status_p2.sql', 'utf8')
 const CODE = MIG.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
@@ -26,10 +27,7 @@ test('s2007: one pass; lineage; country and all-field rules', () => {
 
 test('s2007: heading audience precedence and conflicting years (behaviour)', async () => {
   const fn = ETL.slice(ETL.indexOf('export function documentAudienceLine'), ETL.indexOf('// PR-B B1 (CF-247, COORD-20261209-020): the English language tables'))
-  const src = fn.replace(/export function/g, 'function')
-    .replace(/\((rows): string\[\], (patterns): RegExp\[\]\): (string \| null|boolean)/g, '($1, $2)')
-    .replace(/\(rows: string\[\], schedule: Pick<Schedule, "fee_year" \| "fee_period">, documentAudience: RegExp\[\] = \[\],\s*otherAudience: RegExp\[\] = \[\]\): string \| null/, '(rows, schedule, documentAudience = [], otherAudience = [])')
-    .replace('(needAudience: boolean): string | null =>', '(needAudience) =>').replace('const yearsShown: readonly string[]', 'const yearsShown')
+  const src = transformSync(fn.replace(/export function/g, 'function'), { loader: 'ts' }).code  // CF-247 s2021: esbuild, not hand-stripped types
   const mod = await import('data:text/javascript,' + encodeURIComponent('const CODE_CELL = /^\\d{6}[0-9A-Z]$/;\n' + src + '\nexport { retainedScheduleYearContext }'))
   const aud = [/tuition fee tables\W+international enrolments/i], other = [/\bdomestic\b/i]
   const base = ['Tuition fee tables - International enrolments', '012345A | Course | $50,000']

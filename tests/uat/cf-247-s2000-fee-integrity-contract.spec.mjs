@@ -41,7 +41,7 @@ test('s2000: the cohort chooses and pins the step\'s copy', () => {
 test('s2000: the document-title audience is configuration; the table heading still proves the year, fee word and period', () => {
   expect(ETL).toContain('await get("schedule_document_audience_patterns")')
   expect(ETL).toContain('export function documentAudienceProved(rows: string[], patterns: RegExp[]): boolean')  // s2005: a fallback only (see s2005)
-  expect(ETL).toContain('retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [])')
+  expect(ETL).toContain('retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || []')
   expect(ETL).not.toMatch(/international enrolments/i)
   const fx = fs.readFileSync('tests/fixtures/s2000/fee-integrity-sql-test.sql', 'utf8')
   for (let n = 1; n <= 7; n++) expect(fx).toContain(`'PASS ${n} `)

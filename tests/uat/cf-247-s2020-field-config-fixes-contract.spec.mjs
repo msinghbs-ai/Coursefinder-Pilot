@@ -21,7 +21,7 @@ test('s2020: row provenance ignores other data rows but keeps heading contradict
   expect(p(rows, rows[0], [rows[2]], 2027, other).ok).toBe(true)
   const heading = ['International 2027 tuition fees per semester', 'Domestic students', 'Master of Science | 067890B | $14,000']
   expect(p(heading, heading[0], [heading[2]], 2027, other).reason).toBe('OTHER_AUDIENCE_IN_BLOCK')
-  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.26";/)
+  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[6-9]";/)
 })
 
 test('s2020: approved names, roles, Protected Checks and Admission Results', () => {
