@@ -62,7 +62,11 @@ export type AerTableMapping = {
   country?: { from: "url_slug" | "fixed" | "section" | "column"; code?: string; header?: string };  // band_ladder: the page's country; pdf_rows: section or column
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
   value_scale?: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank" | "none";
-  audience?: "international" | "domestic" | "all";
+  audience?: "international" | "domestic" | "all" | "per_course";      // CF-247 s2034: per_course, each page proves its own audience (below)
+  international_marker?: string[];                                       // CF-247 s2034 (per_course): a line holding one proves this page is the course's international view
+  domestic_marker?: string[];                                            // CF-247 s2034: a line holding one makes the page domestic-only (refused)
+  edition?: string[];                                                    // CF-247 s2034: the page must print one (the edition the rule is for); otherwise stale
+  boundaries?: "unique";                                                 // CF-247 s2034: a start or stop heading printed as a whole line more than once refuses the page
   split_labelled_sentences?: boolean;                                   // s1836: label_by_level also splits a cell where a sentence ends and the next opens "Label:",
                                                                          // only when each part prints its own minimum (CDU "...75% ... subjects. Other State Boards: Minimum 65% ...")
   skip_text_contains?: string[];                                         // s1836: a row label, cell, piece or panel line holding any of these words is not a qualification
@@ -173,7 +177,13 @@ export function aerTableMappingProblem(m: unknown): string | null {
         || sc.kinds.some((k) => !k || !(AER_SECTION_KINDS as readonly string[]).includes(String(k.kind)) || !phrases(k.contains, 1))) return "section.kinds are 1 to 10 of {kind, contains}";
     if (sc.connectors != null && ((sc.connectors.or != null && !phrases(sc.connectors.or, 1)) || (sc.connectors.and != null && !phrases(sc.connectors.and, 1)))) return "section.connectors.or and .and are phrase lists";
     if (sc.max_lines != null && !(Number.isInteger(sc.max_lines) && sc.max_lines >= 1 && sc.max_lines <= SECTION_MAX_LINES)) return `section.max_lines is 1 to ${SECTION_MAX_LINES}`;
-    if (x.audience != null && !["international", "domestic", "all"].includes(String(x.audience))) return "audience is international, domestic or all";
+    if (x.audience != null && !["international", "domestic", "all", "per_course"].includes(String(x.audience))) return "audience is international, domestic, all or per_course";
+    // CF-247 s2034 Engine-AERPerCourseAudience: per_course needs the university's own international marker; the other proofs are optional lists
+    if (x.audience === "per_course" && !phrases(x.international_marker, 1)) return "audience per_course needs international_marker phrases";
+    if (x.international_marker != null && !phrases(x.international_marker, 1)) return "international_marker is a list of 1 to 20 phrases";
+    if (x.domestic_marker != null && !phrases(x.domestic_marker, 1)) return "domestic_marker is a list of 1 to 20 phrases";
+    if (x.edition != null && !phrases(x.edition, 1)) return "edition is a list of 1 to 20 phrases";
+    if (x.boundaries != null && x.boundaries !== "unique") return "boundaries is unique";
     return null;
   }
   if (x.shape === "pdf_rows") {
@@ -505,10 +515,26 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
   const out: AerTableMapRead = { reader: AER_TABLE_MAP_READER, answer: { rows: [] }, text: "", dropped: [], table: null, reason: null, stats: {} };
   const problem = m && m.shape === "heading_section" ? aerTableMappingProblem(m) : "shape is not heading_section";
   if (problem) { out.reason = `mapping refused: ${problem}`; return out }
-  const sc = m.section!, max = sc.max_lines ?? SECTION_MAX_LINES, aud = m.audience || "all";
+  const sc = m.section!, max = sc.max_lines ?? SECTION_MAX_LINES;
+  let aud: string = m.audience || "all";
   const starts = new Set(sc.start.map(sectionKey)), prefixes = (sc.start_prefix || []).map(sectionKey), stops = sc.stop.map(sectionKey);
   const ors = new Set((sc.connectors?.or || []).map(sectionKey)), ands = new Set((sc.connectors?.and || []).map(sectionKey));
   const lines = String(text || "").split(/\n+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  // CF-247 s2034 Engine-AERPerCourseAudience: page-level proofs, each off unless the university's rule names it; a refused page gives no row
+  const refuse = (reason: string) => { out.reason = reason; out.stats = { blocks: 0, rows: 0, dropped: 0, lines: lines.length }; return out };
+  const holds = (ws: string[] | undefined) => (ws || []).length > 0 && lines.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
+  if ((m.edition || []).length && !holds(m.edition)) return refuse("edition_unproved");
+  if (m.boundaries === "unique") {
+    const startLines = lines.filter((l) => starts.has(sectionKey(l))).length, stopLines = lines.filter((l) => stops.includes(sectionKey(l))).length;
+    if (startLines > 1 || stopLines > 1) return refuse("section_boundaries_ambiguous");
+  }
+  if (aud === "per_course") {
+    const intl = holds(m.international_marker), dom = holds(m.domestic_marker);
+    if (intl && dom) return refuse("audience_ambiguous");
+    if (dom) return refuse("audience_domestic_only");
+    if (!intl) return refuse("audience_unproved");
+    aud = "international";  // proved on this page for this course
+  } else if (holds(m.domestic_marker)) return refuse("audience_domestic_only");
   const seen = new Set<string>(), used: string[] = [];
   let open = false, n = 0, pathway: string | null = null, joiner: "or" | "and" | null = null, blocks = 0;
   for (const line of lines) {
