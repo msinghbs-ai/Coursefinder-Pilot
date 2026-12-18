@@ -21,7 +21,7 @@ do $g$
 declare d text; n int;
   a text := $o$jj.items_total <= security.pipeline_num_v1('d74.proof_chunk_pages', 25)::int$o$;
   b text := $o$jj.items_total <= security.pipeline_num_v1('d74.proof_chunk_pages', 25)::int
-          and security.d74_job_read_active_module_v1(z.provider_id, z.job_id, z.field)  -- CF-247 s2052: read on the field's active module mapping$o$;
+          and security.d74_job_read_active_module_v1(z.provider_id, z.job_id, z.field) /* CF-247 s2052: read on the field's active module mapping */$o$;
   f text;
 begin
   foreach f in array array['security.d74_proof_compare_tick_v1()', 'security.proof_compare_confirmed_tick_v1()'] loop
