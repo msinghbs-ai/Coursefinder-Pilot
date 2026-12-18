@@ -3,6 +3,8 @@
 // stage of every open key by category, who owns it, whether a configuration draft could address it, the active module version, the rule layers and
 // when the gap controller last checked it. Reads public.admin_reader_gate_maintenance_v1 (Pipeline Operator role or above, checked on the server).
 // The cohort list comes from the database. A failed summary never hides a university: picking one reads that university alone.
+// CF-247 s2020 (PC-V743-FIELD-OWNERS): approved names Field Configuration, Field Profile, Extraction Rules, Acceptance Rules, Protected Checks,
+// Configuration Review, Activation and Admission Results; Protected Checks are shown on their own.
 // CF-247 s2019 (PC-V743-CONFIG-FIRST item 8): with one university and one field picked, the field's effective configuration is shown beside the table
 // (public.admin_reader_gate_field_config_v1): the active mapping content and D74 rules fingerprint, versions with their qualifications, every rule
 // the field reads with the layer it is inherited from, the latest failed comparisons, read recovery and module activations and rollbacks.
@@ -85,19 +87,23 @@ export default function ReaderGateMaintenance({onError}){
         </tr>)}</tbody>
       </table></div>
       {cfgErr&&<p role="alert">{cfgErr}</p>}
-      {cfg&&<div className="rgm-field-config" aria-label="Effective field configuration" data-rgm-field-config>
-        <h4>Effective configuration: {cfg.field} · year {cfg.year}</h4>
+      {cfg&&<div className="rgm-field-config" aria-label="Field Configuration" data-rgm-field-config>
+        <h4>Field Configuration · Field Profile: {cfg.field} · year {cfg.year}</h4>
         <p data-rgm-effective>Module {cfg.module||'— (default mapping)'} · active version {cfg.effective?.version!=null?`v${cfg.effective.version}`:'—'} · content {short(cfg.effective?.content_sha)}
           {cfg.effective?.d74_field?<> · D74 rules fingerprint {short(cfg.effective?.field_sha)}</>:null} · digest {short(cfg.effective?.digest)}</p>
+        <p className="m-muted">Configuration Review: every version, its qualification and whether its content equals the active one. Activation stays on the existing authorised routes.</p>
         <table className="cf-table" data-rgm-versions><thead><tr><th>Version</th><th>State</th><th>Active for</th><th>Same content as active</th><th>Qualifications</th></tr></thead>
           <tbody>{(cfg.versions||[]).map(v=><tr key={v.version}><td>v{v.version}</td><td>{v.state}</td><td>{(v.active_for||[]).join(', ')||'—'}</td>
             <td>{v.same_content_as_active?'Yes':'No'}</td><td>{(v.qualifications||[]).map((q,i)=><div key={i}>{q.module} {q.verdict||''} {q.saved_at?fmtDateTime(q.saved_at):''}</div>)}</td></tr>)}</tbody></table>
-        <table className="cf-table" data-rgm-rules><thead><tr><th>Rule</th><th>Inherited from</th><th>Effective value</th></tr></thead>
-          <tbody>{(cfg.rules||[]).map(r=><tr key={`${r.field}.${r.key}`}><td>{r.label} <span className="m-muted">{r.field}.{r.key}</span></td><td>{r.source}</td><td className="rgm-value">{show(r.value)}</td></tr>)}</tbody></table>
+        {['extraction','acceptance'].map(role=><React.Fragment key={role}><h5>{role==='extraction'?'Extraction Rules':'Acceptance Rules'}</h5>
+          <table className="cf-table" data-rgm-rules={role}><thead><tr><th>Rule</th><th>Inherited from</th><th>Effective value</th></tr></thead>
+          <tbody>{(cfg.rules||[]).filter(r=>(r.role||'extraction')===role).map(r=><tr key={`${r.field}.${r.key}`}><td>{r.label} <span className="m-muted">{r.field}.{r.key}</span></td><td>{r.source}</td><td className="rgm-value">{show(r.value)}</td></tr>)}</tbody></table></React.Fragment>)}
+        <h5>Protected Checks</h5><ul data-rgm-protected>{(cfg.protected_checks||[]).map((p,i)=><li key={i}>{p}</li>)}</ul>
+        <p data-rgm-admission>Admission Results: {(cfg.admission_results||[]).map(x=>`${x.reason} ${n(x.rows)}${x.receipts?` (${n(x.receipts)} receipts)`:''}`).join(' · ')||'none yet'}</p>
         <p data-rgm-failed>Latest failed comparisons: {(cfg.failed_comparisons?.d74||[]).map(x=>`${x.reason} ${n(x.rows)}`).join(' · ')||'none'}
           {Object.keys(cfg.failed_comparisons?.gap_controller||{}).length?<> · open keys {Object.entries(cfg.failed_comparisons.gap_controller).map(([k,v])=>`${k} ${n(v)}`).join(' · ')}</>:null}</p>
         <p data-rgm-recovery>Read recovery: {Object.entries(cfg.recovery||{}).map(([k,v])=>`${k} ${n(v)}`).join(' · ')||'none yet'}</p>
-        <p data-rgm-activations>Activations and rollbacks: {(cfg.activations||[]).map(a=>`${a.action} v${a.version}${a.previous_version?` (from v${a.previous_version})`:''} ${a.at?fmtDateTime(a.at):''}`).join(' · ')||'none'}</p>
+        <p data-rgm-activations>Activation and rollback: {(cfg.activations||[]).map(a=>`${a.action} v${a.version}${a.previous_version?` (from v${a.previous_version})`:''} ${a.at?fmtDateTime(a.at):''}`).join(' · ')||'none'}</p>
       </div>}
       <p className="m-muted">Read {d.computed_at?fmtDateTime(d.computed_at):''}. Changing a reader or gate rule stays on the existing audited routes; this view only reads.</p>
     </>}
