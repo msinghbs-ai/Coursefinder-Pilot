@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
 
-const M = fs.readFileSync('supabase/migrations/20261217183300_cf247_s2033_delivery_field_reader.sql', 'utf8')
+const M = fs.readFileSync('supabase/migrations/20261217183700_cf247_s2033_delivery_field_reader.sql', 'utf8')
 const code = M.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
 const P = fs.readFileSync('supabase/functions/coverage-sweep/d74-proof.ts', 'utf8')
 const DOCKER = fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')
