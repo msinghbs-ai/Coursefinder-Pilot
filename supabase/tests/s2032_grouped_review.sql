@@ -1,4 +1,4 @@
--- CF-247 s2032: rolled back. The grouped review reads only, gives a stable snapshot, and the activation refuses a changed snapshot, an unknown,
+-- CF-247 s2032: rolled back. The grouped review reads only, gives a stable snapshot, and the activation refuses a changed snapshot, an unknown, CF-DBTEST-PASSED
 -- repeated or unreviewable selection; nothing is activated by these probes.
 do $t$
 declare c text; v jsonb; v2 jsonb; n_rows int; n_rev int; st_before text; st_after text; msg text; bad text;
