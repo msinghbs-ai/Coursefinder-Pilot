@@ -3,6 +3,9 @@
 // stage of every open key by category, who owns it, whether a configuration draft could address it, the active module version, the rule layers and
 // when the gap controller last checked it. Reads public.admin_reader_gate_maintenance_v1 (Pipeline Operator role or above, checked on the server).
 // The cohort list comes from the database. A failed summary never hides a university: picking one reads that university alone.
+// CF-247 s2019 (PC-V743-CONFIG-FIRST item 8): with one university and one field picked, the field's effective configuration is shown beside the table
+// (public.admin_reader_gate_field_config_v1): the active mapping content and D74 rules fingerprint, versions with their qualifications, every rule
+// the field reads with the layer it is inherited from, the latest failed comparisons, read recovery and module activations and rollbacks.
 import React,{useEffect,useMemo,useRef,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{Button,StatusChip,fmtDateTime,fmtNumber}from'./ui-kit'
@@ -40,7 +43,12 @@ export default function ReaderGateMaintenance({onError}){
   const[fieldList,setFieldList]=useState([])
   useEffect(()=>{if(rows.length&&!field)setFieldList([...new Set(rows.map(r=>r.field))].sort())},[rows])
   const fields=fieldList
-  const pick=(p,f)=>{setProvider(p);setField(f);load(cohort,p,f)}
+  const[cfg,setCfg]=useState(null),[cfgErr,setCfgErr]=useState('')
+  const loadCfg=async(p,f)=>{setCfg(null);setCfgErr('');if(!p||!f)return
+    try{setCfg(await rpc('admin_reader_gate_field_config_v1',{p_provider:p,p_field:f,p_year:null}))}catch(e){setCfgErr(e?.message||'The field configuration could not be read.')}}
+  const pick=(p,f)=>{setProvider(p);setField(f);load(cohort,p,f);loadCfg(p,f)}
+  const short=v=>v?String(v).slice(0,12):'—'
+  const show=v=>v==null?'—':typeof v==='string'?v:JSON.stringify(v)
   return<section className="m-panel rgm" aria-label="Reader and gate maintenance" data-testid="reader-gate-maintenance">
     <h3>Reader &amp; gate maintenance</h3>
     <p>Each university in the cohort, field by field, for the reporting year: where every open course stopped first, who owns that step, and how many a reader or gate configuration change could address. Protected gates (identity, audience, year, fee basis, locks) are never changed by configuration.</p>
@@ -76,6 +84,21 @@ export default function ReaderGateMaintenance({onError}){
           <td>{r.last_checked?fmtDateTime(r.last_checked):'—'}</td>
         </tr>)}</tbody>
       </table></div>
+      {cfgErr&&<p role="alert">{cfgErr}</p>}
+      {cfg&&<div className="rgm-field-config" aria-label="Effective field configuration" data-rgm-field-config>
+        <h4>Effective configuration: {cfg.field} · year {cfg.year}</h4>
+        <p data-rgm-effective>Module {cfg.module||'— (default mapping)'} · active version {cfg.effective?.version!=null?`v${cfg.effective.version}`:'—'} · content {short(cfg.effective?.content_sha)}
+          {cfg.effective?.d74_field?<> · D74 rules fingerprint {short(cfg.effective?.field_sha)}</>:null} · digest {short(cfg.effective?.digest)}</p>
+        <table className="cf-table" data-rgm-versions><thead><tr><th>Version</th><th>State</th><th>Active for</th><th>Same content as active</th><th>Qualifications</th></tr></thead>
+          <tbody>{(cfg.versions||[]).map(v=><tr key={v.version}><td>v{v.version}</td><td>{v.state}</td><td>{(v.active_for||[]).join(', ')||'—'}</td>
+            <td>{v.same_content_as_active?'Yes':'No'}</td><td>{(v.qualifications||[]).map((q,i)=><div key={i}>{q.module} {q.verdict||''} {q.saved_at?fmtDateTime(q.saved_at):''}</div>)}</td></tr>)}</tbody></table>
+        <table className="cf-table" data-rgm-rules><thead><tr><th>Rule</th><th>Inherited from</th><th>Effective value</th></tr></thead>
+          <tbody>{(cfg.rules||[]).map(r=><tr key={`${r.field}.${r.key}`}><td>{r.label} <span className="m-muted">{r.field}.{r.key}</span></td><td>{r.source}</td><td className="rgm-value">{show(r.value)}</td></tr>)}</tbody></table>
+        <p data-rgm-failed>Latest failed comparisons: {(cfg.failed_comparisons?.d74||[]).map(x=>`${x.reason} ${n(x.rows)}`).join(' · ')||'none'}
+          {Object.keys(cfg.failed_comparisons?.gap_controller||{}).length?<> · open keys {Object.entries(cfg.failed_comparisons.gap_controller).map(([k,v])=>`${k} ${n(v)}`).join(' · ')}</>:null}</p>
+        <p data-rgm-recovery>Read recovery: {Object.entries(cfg.recovery||{}).map(([k,v])=>`${k} ${n(v)}`).join(' · ')||'none yet'}</p>
+        <p data-rgm-activations>Activations and rollbacks: {(cfg.activations||[]).map(a=>`${a.action} v${a.version}${a.previous_version?` (from v${a.previous_version})`:''} ${a.at?fmtDateTime(a.at):''}`).join(' · ')||'none'}</p>
+      </div>}
       <p className="m-muted">Read {d.computed_at?fmtDateTime(d.computed_at):''}. Changing a reader or gate rule stays on the existing audited routes; this view only reads.</p>
     </>}
   </section>
