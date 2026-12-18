@@ -4,7 +4,7 @@
 -- security.reader_build_release_check_v1(candidate) reads, for the release window (setting reader.release_check_hours), what a reader image change
 -- touches and answers blockers before a build is confirmed as intended (security.reader_build_confirm_v1, unchanged):
 --   * the intended build, the builds jobs actually ran on (by route), and the jobs not on the intended build;
---   * reader jobs in flight (not done or failed) by build: work that a switch would strand;
+--   * dispatched reader work not yet opened (pipeline.reader_dispatch_queue): work that a switch would strand;
 --   * per D74 field: the equivalence evidence on the intended build, the latest running build and the candidate (jobs, unequal jobs, clean by the
 --     platform's own rule security.d74_proof_equivalence_clean_v1 on the field's current fingerprints is left to the proof source; here: counts);
 --   * failed reader jobs by route (no build recorded);
@@ -34,9 +34,9 @@ begin
      where j.created_at >= v_since and j.state = 'done' and j.reader_build is not null group by 1) z;
   select count(*) into v_off from pipeline.reader_jobs j
    where j.created_at >= v_since and j.state = 'done' and j.reader_build is not null and j.reader_build is distinct from v_intended;
+  -- in flight: dispatched work not yet opened by the reader (pipeline.reader_dispatch_queue), by state
   select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) into v_inflight from (
-    select coalesce(j.reader_build, 'none') || '/' || j.route || '/' || j.state k, count(*) n from pipeline.reader_jobs j
-     where j.state not in ('done', 'failed') group by 1) z;
+    select q.state k, count(*) n from pipeline.reader_dispatch_queue q where q.state not in ('opened', 'failed') group by 1) z;
   select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) into v_failed from (
     select j.route k, count(*) n from pipeline.reader_jobs j where j.created_at >= v_since and j.state = 'failed' group by 1) z;
   select coalesce(jsonb_object_agg(e.field || '@' || e.reader_build, jsonb_build_object('jobs', e.jobs, 'unequal_jobs', e.unequal)), '{}'::jsonb) into v_eq from (
