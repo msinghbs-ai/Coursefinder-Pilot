@@ -29,8 +29,7 @@ create table if not exists pipeline.d74_authorised_scopes (
   created_at timestamptz not null default now(),
   retired_at timestamptz
 );
-comment on table pipeline.d74_authorised_scopes is
-  'CF-247 s2023: the exact keys (intake ids) a configured D74 operation may write for one university and field, with the authority that listed them. One active scope per university and field; a key not listed is reported OUT_OF_AUTHORISED_SCOPE and never written.';
+comment on table pipeline.d74_authorised_scopes is 'CF-247 s2023: the exact keys (intake ids) a configured D74 operation may write for one university and field, with the authority that listed them. One active scope per university and field; a key not listed is reported OUT_OF_AUTHORISED_SCOPE and never written.';
 create unique index if not exists d74_authorised_scopes_one_active on pipeline.d74_authorised_scopes (provider_id, field) where state = 'active';
 alter table pipeline.d74_authorised_scopes enable row level security;
 
