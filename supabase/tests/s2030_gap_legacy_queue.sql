@@ -8,6 +8,8 @@ begin
    and s.reporting_year = security.d74_reporting_year_v1() order by s.checked_at limit 1;
   if st.course_id is null then raise exception 'CF-DBTEST-PASSED s2030 (no legacy marker on live data)'; end if;
   update pipeline.gap_controller_state set checked_at = '2000-01-01' where (course_id, attribute, reporting_year) = (st.course_id, st.attribute, st.reporting_year);
+  -- the recheck rotation resumes after its cursor: place the cursor just before this pair (rolled back)
+  update pipeline.gap_controller_cursor set provider_id = st.provider_id, course_id = st.course_id, attribute = '' where name = 'recheck';
   r := security.gap_controller_tick_v2(1, 20, 1);
   select * into after_ from pipeline.gap_controller_state where (course_id, attribute, reporting_year) = (st.course_id, st.attribute, st.reporting_year);
   if after_.checked_at = '2000-01-01' then raise exception 'legacy pair not considered: %', left(r::text, 400); end if;
