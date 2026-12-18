@@ -529,25 +529,32 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
   const refuse = (reason: string) => { out.reason = reason; out.stats = { blocks: 0, rows: 0, dropped: 0, lines: lines.length }; return out };
   const isStart = (k: string) => starts.has(k) || prefixes.some((p) => k.startsWith(p));
   const isStop = (k: string) => stops.some((w) => k === w || k.startsWith(w));
-  const ranges: { from: number; to: number }[] = [];
-  for (let i = 0, open = -1; i <= lines.length; i++) {
-    const k = i < lines.length ? sectionKey(lines[i]) : "";
-    if (open < 0) { if (i < lines.length && isStart(k)) open = i; continue }
-    if (i === lines.length || isStop(k)) { ranges.push({ from: open, to: i }); open = -1 }
+  // CF-247 s2040 (PC-V743-ACCEPT-1825, -1922): the blocks are the parser's own: a start or start prefix opens, a nested start inside an open block is
+  // counted, a stop closes, and the (max + 1)th line closes as the parser cuts it. Each block's context is its own lines (to its close) and marker_lines
+  // lines before its start; markers and the edition are never shared across blocks.
+  const ranges: { from: number; to: number; starts: number }[] = [];
+  for (let i = 0, open = -1, cnt = 0, st = 0; i <= lines.length; i++) {
+    if (i === lines.length) { if (open >= 0) ranges.push({ from: open, to: i, starts: st }); break }
+    const k = sectionKey(lines[i]);
+    if (isStart(k)) { if (open < 0) { open = i; cnt = 0; st = 1 } else st++; continue }
+    if (open < 0) continue;
+    if (isStop(k) || ++cnt > max) { ranges.push({ from: open, to: i, starts: st }); open = -1 }
   }
   const before = Math.max(0, Math.min(20, Number(m.marker_lines ?? 0) || 0));  // fixed: mapping shape bounds
-  const context = ranges.flatMap((r) => lines.slice(Math.max(0, r.from - before), r.to));
-  const holds = (ws: string[] | undefined) => (ws || []).length > 0 && context.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
-  if (m.boundaries === "unique" && (ranges.length > 1 || lines.filter((l) => starts.has(sectionKey(l))).length > 1
+  const contextOf = (r: { from: number; to: number }) => lines.slice(Math.max(0, r.from - before), r.to);
+  const holdsIn = (ctx: string[], ws: string[] | undefined) => (ws || []).length > 0 && ctx.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
+  if (m.boundaries === "unique" && (ranges.length > 1 || ranges.some((r) => r.starts > 1) || lines.filter((l) => starts.has(sectionKey(l))).length > 1
                                    || lines.filter((l) => isStop(sectionKey(l))).length > 1)) return refuse("section_boundaries_ambiguous");
-  if ((m.edition || []).length && !holds(m.edition)) return refuse("edition_unproved");
+  if ((m.edition || []).length && (!ranges.length || ranges.some((r) => !holdsIn(contextOf(r), m.edition)))) return refuse("edition_unproved");
   if (aud === "per_course") {
-    const intl = holds(m.international_marker), dom = holds(m.domestic_marker);
+    if (ranges.length > 1) return refuse("audience_multiple_blocks");  // one offering's block only: no marker is shared across blocks
+    const ctx = ranges.length ? contextOf(ranges[0]) : [];
+    const intl = holdsIn(ctx, m.international_marker), dom = holdsIn(ctx, m.domestic_marker);
     if (intl && dom) return refuse("audience_ambiguous");
     if (dom) return refuse("audience_domestic_only");
     if (!intl) return refuse("audience_unproved");
-    aud = "international";  // proved in this course's own entry context
-  } else if (holds(m.domestic_marker)) return refuse("audience_domestic_only");
+    aud = "international";  // proved in this course's own, single entry block
+  } else if (ranges.some((r) => holdsIn(contextOf(r), m.domestic_marker))) return refuse("audience_domestic_only");
   const seen = new Set<string>(), used: string[] = [];
   let open = false, n = 0, pathway: string | null = null, joiner: "or" | "and" | null = null, blocks = 0;
   for (const line of lines) {
