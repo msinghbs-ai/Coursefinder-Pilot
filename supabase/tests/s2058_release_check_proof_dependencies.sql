@@ -14,24 +14,23 @@ begin
   if fee_helper is null or other_helper is null or intake_key is null then raise exception 'manifest keys not found'; end if;
   t0 := now();
   -- (1) helper changed
-  select max(id) + 1 into nid from pipeline.d74_build_identity;
-  insert into pipeline.d74_build_identity (id, build_key, manifest, reason, active, declared_at)
-  values (nid, 's2058-test-1', m || jsonb_build_object(fee_helper, 'changed'), 's2058 test', false, t0);
+  insert into pipeline.d74_build_identity (build_key, manifest, reason, active, declared_at)
+  values ('s2058-test-1', m || jsonb_build_object(fee_helper, 'changed'), 's2058 test', false, t0);
   r := security.reader_build_release_check_v1('c32e03af1086');
   if (r -> 'proof_code_since' ->> 'fees')::timestamptz is distinct from t0 then raise exception '(1) fee helper change did not age fees: %', r -> 'proof_code_since'; end if;
   foreach k in array array['english', 'intakes', 'deadline', 'duration'] loop
     if (r -> 'proof_code_since' ->> k) is distinct from (r0 -> 'proof_code_since' ->> k) then raise exception '(1) fee helper aged %: %', k, r -> 'proof_code_since'; end if;
   end loop;
   -- (2) helper removed (the next declaration goes back to the real manifest minus the helper)
-  insert into pipeline.d74_build_identity (id, build_key, manifest, reason, active, declared_at)
-  values (nid + 1, 's2058-test-2', m || jsonb_build_object(fee_helper, 'changed'), 's2058 test', false, t0 + interval '1 second');
-  insert into pipeline.d74_build_identity (id, build_key, manifest, reason, active, declared_at)
-  values (nid + 2, 's2058-test-3', (m || jsonb_build_object(fee_helper, 'changed')) - other_helper, 's2058 test', false, t0 + interval '2 seconds');
+  insert into pipeline.d74_build_identity (build_key, manifest, reason, active, declared_at)
+  values ('s2058-test-2', m || jsonb_build_object(fee_helper, 'changed'), 's2058 test', false, t0 + interval '1 second');
+  insert into pipeline.d74_build_identity (build_key, manifest, reason, active, declared_at)
+  values ('s2058-test-3', (m || jsonb_build_object(fee_helper, 'changed')) - other_helper, 's2058 test', false, t0 + interval '2 seconds');
   r := security.reader_build_release_check_v1('c32e03af1086');
   if (r -> 'proof_code_since' ->> 'fees')::timestamptz is distinct from t0 + interval '2 seconds' then raise exception '(2) removed helper did not age fees: %', r -> 'proof_code_since'; end if;
   -- (3) intake proofs changed
-  insert into pipeline.d74_build_identity (id, build_key, manifest, reason, active, declared_at)
-  values (nid + 3, 's2058-test-4', ((m || jsonb_build_object(fee_helper, 'changed')) - other_helper) || jsonb_build_object(intake_key, 'changed'), 's2058 test', false, t0 + interval '3 seconds');
+  insert into pipeline.d74_build_identity (build_key, manifest, reason, active, declared_at)
+  values ('s2058-test-4', ((m || jsonb_build_object(fee_helper, 'changed')) - other_helper) || jsonb_build_object(intake_key, 'changed'), 's2058 test', false, t0 + interval '3 seconds');
   r := security.reader_build_release_check_v1('c32e03af1086');
   if (r -> 'proof_code_since' ->> 'intakes')::timestamptz is distinct from t0 + interval '3 seconds' then raise exception '(3) intake change did not age intakes: %', r -> 'proof_code_since'; end if;
   if (r -> 'proof_code_since' ->> 'fees')::timestamptz is distinct from t0 + interval '2 seconds'
