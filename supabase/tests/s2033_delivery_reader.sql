@@ -36,7 +36,7 @@ begin
   -- 2. a container candidate on a page of the job (synthetic, rolled back), judged by the protected checks
   select ir.* into r from pipeline.reader_job_item_results ir join pipeline.evidence_artifacts e on e.id = ir.evidence_id
    where ir.job_id = jb and ir.route = 'fields_v1' and ir.status = 'ok' limit 1;
-  insert into pipeline.d74_proved_rows (evidence_id, route, reader_version, stored_by_job, provider_id, field, ordinal, reporting_year, evidence_sha256, portable, why,
+  insert into pipeline.d74_container_rows (evidence_id, route, reader_version, stored_by_job, provider_id, field, ordinal, reporting_year, evidence_sha256, portable, why,
                                         value, quote, checks, reader_build, rules_sha, proof_version)
   values (r.evidence_id, r.route, r.reader_version, jb, pr, 'delivery', 1, yr, r.evidence_sha256, true, null,
           jsonb_build_object('n', 2, 'unknown', 0, 'value', null), 'synthetic', '{"domestic_view": false, "quote_on_page": true}'::jsonb, null, s1->'field_shas'->>'delivery', 'd74-proof-v2');
@@ -45,11 +45,11 @@ begin
       raise exception 'two modes not held: %', r.reason; end if;
     why := r.reason; cid := r.course_id;
   end loop;
-  update pipeline.d74_proved_rows set value = jsonb_build_object('n', 1, 'unknown', 1, 'value', m1) where field = 'delivery' and stored_by_job = jb;
+  update pipeline.d74_container_rows set value = jsonb_build_object('n', 1, 'unknown', 1, 'value', m1) where field = 'delivery' and stored_by_job = jb;
   for r in select * from security.d74_delivery_proofs_from_candidates_v1(pr, jb, yr) loop
     if r.reason in ('ROW_VERIFIED', 'OUT_OF_AUTHORISED_SCOPE', 'AUTHORISED_SCOPE_MISSING', 'DELIVERY_AMBIGUOUS') then raise exception 'unmapped label not held: %', r.reason; end if;
   end loop;
-  update pipeline.d74_proved_rows set value = jsonb_build_object('n', 1, 'unknown', 0, 'value', m1) where field = 'delivery' and stored_by_job = jb;
+  update pipeline.d74_container_rows set value = jsonb_build_object('n', 1, 'unknown', 0, 'value', m1) where field = 'delivery' and stored_by_job = jb;
   for r in select * from security.d74_delivery_proofs_from_candidates_v1(pr, jb, yr) loop
     if r.reason = 'ROW_VERIFIED' then raise exception 'verified without an authorised scope'; end if;
     why := r.reason;

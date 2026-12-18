@@ -5,8 +5,10 @@
 --     words=mode"), all.delivery_exclude_patterns (an application link or promotion is not evidence). Only where a pattern is set does the job's proof
 --     snapshot carry them (security.d74_proof_snapshot_v1), so every other university's rules fingerprint is unchanged.
 --   * Container (attested reader image, d74-proof.ts deliveryChecks): scans the stored page text, applies the exclusions, maps labels through the
---     words and returns the number of distinct modes, unmapped labels, the mode and its quote. Stored as a d74_proved_rows candidate by the existing
---     capture trigger. The database never scans page text for this field.
+--     words and returns the number of distinct modes, unmapped labels, the mode and its quote. The existing capture trigger stores it in the new
+--     pipeline.d74_container_rows (the proved-rows shape; d74_proved_rows keeps its field check, which a deploy cannot widen), read through
+--     security.d74_container_rows_pages_v1, generated from the live d74_candidate_rows_pages_v1 so binding is identical. The database never scans
+--     page text for this field.
 --   * Database (bounded protected checks, security.d74_delivery_proofs_from_candidates_v1): stored hash, international view, official binding, the
 --     container's ambiguity and unmapped counts, a mode the catalogue already uses, quote on page, a disagreeing campus mode held, manual locks,
 --     first fill, and the exact authorised key scope (security.d74_authorised_scope_v1(provider, 'delivery'): course ids, unexpired, same
@@ -17,6 +19,14 @@
 -- Course mode only: no campus writer, study load, consumer shape, schedule, capture or spend.
 -- Replaces: nothing
 -- Retires: nothing
+
+create table if not exists pipeline.d74_container_rows (like pipeline.d74_proved_rows including defaults);
+alter table pipeline.d74_container_rows add constraint d74_container_rows_pkey primary key (id);
+alter table pipeline.d74_container_rows add constraint d74_container_rows_one unique (evidence_id, route, reader_version, field, ordinal);
+alter table pipeline.d74_container_rows add constraint d74_container_rows_field_check check (field = any (array['delivery']));
+create index if not exists d74_container_rows_job_idx on pipeline.d74_container_rows (stored_by_job, field);
+alter table pipeline.d74_container_rows enable row level security;
+comment on table pipeline.d74_container_rows is 'CF-247 s2033: container-proved D74 candidate rows of container-only fields (delivery), the d74_proved_rows shape; written by the fields_v1 capture trigger, judged by security.d74_delivery_proofs_from_candidates_v1.';
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
   ('all', 'delivery_patterns', 'Delivery patterns',
@@ -64,7 +74,7 @@ begin
       when not v_has_scope then 'AUTHORISED_SCOPE_MISSING'
       when not (p.course_id = any (v_scope)) then 'OUT_OF_AUTHORISED_SCOPE'
       else 'ROW_VERIFIED' end
-  from security.d74_candidate_rows_pages_v1(p_provider, p_job, 'delivery', p_year) p
+  from security.d74_container_rows_pages_v1(p_provider, p_job, 'delivery', p_year) p
   where p.printed_exists
   order by p.evidence_id;
 end $f$;
@@ -94,7 +104,11 @@ begin
       order by v.evidence_id,v.row_number
       limit greatest(0,least(coalesce(p_limit,0),security.pipeline_num_v1('d74.extra_rows_per_batch',40)::integer))
     ) x;
-  if proof is null then return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_DELIVERY_ROWS'); end if;
+  if proof is null then
+    -- the job is judged: a marker batch (no rows) keeps the dispatcher from choosing it again (d74_extra_job_completion holds deadline and duration only)
+    insert into pipeline.d74_field_batches(provider_id,job_id,field,reporting_year,state) values(p_provider,p_job,'delivery',p_year,'done');
+    return jsonb_build_object('state','done','written',0,'reason','NO_STRUCTURED_DELIVERY_ROWS');
+  end if;
   insert into pipeline.d74_field_batches(provider_id,job_id,field,reporting_year,state)
     values(p_provider,p_job,'delivery',p_year,'running') returning id into batch;
   source:=security.coverage_sweep_source(p_provider);
@@ -181,16 +195,44 @@ $o$  -- CF-247 s2033 Engine-DeliveryFieldReader: the delivery rules, only where 
   d := replace(d, $o$('deadline', 'intakes'), ('duration', 'fees'))$o$, $o$('deadline', 'intakes'), ('duration', 'fees'), ('delivery', 'fees'))$o$);
   execute d;
 
-  -- 4. the capture trigger stores the container's delivery answer as a candidate row
+  -- 4. the capture trigger stores the container's delivery answer in pipeline.d74_container_rows
   d := pg_get_functiondef('security.d74_candidate_capture_tg_v1()'::regprocedure); md := md5(d);
   if md <> 'c699d520162d7c860dcb204912cd8c39' then raise exception 'd74_candidate_capture_tg_v1 changed since s2033 was written (md5 %)', md; end if;
   if (select count(*) from regexp_matches(d, $o$    elsif x ->> 'field' in \('deadline', 'duration'\) then$o$, 'g')) <> 1
-     or (select count(*) from regexp_matches(d, $o$              case x ->> 'field' when 'deadline' then jsonb_build_object\('date', x -> 'date'\)$o$, 'g')) <> 1
-  then raise exception 'd74_candidate_capture_tg_v1 anchors not found once'; end if;
-  d := replace(d, $o$    elsif x ->> 'field' in ('deadline', 'duration') then$o$, $o$    elsif x ->> 'field' in ('deadline', 'duration', 'delivery') then  -- CF-247 s2033$o$);
-  d := replace(d, $o$              case x ->> 'field' when 'deadline' then jsonb_build_object('date', x -> 'date')$o$,
-                  $o$              case x ->> 'field' when 'deadline' then jsonb_build_object('date', x -> 'date')
-                   when 'delivery' then jsonb_build_object('n', x -> 'n', 'unknown', x -> 'unknown', 'value', x -> 'value')  -- CF-247 s2033$o$);
+  then raise exception 'd74_candidate_capture_tg_v1 anchor not found once'; end if;
+  d := replace(d, $o$    elsif x ->> 'field' in ('deadline', 'duration') then$o$,
+$o$    elsif x ->> 'field' = 'delivery' then  -- CF-247 s2033: a container-only field
+      insert into pipeline.d74_container_rows (evidence_id, route, reader_version, stored_by_job, provider_id, field, ordinal, reporting_year, evidence_sha256, portable, why,
+                                               value, quote, checks, reader_build, rules_sha, proof_version)
+      values (new.evidence_id, new.route, new.reader_version, new.job_id, v_prov, 'delivery', 1, v_year, new.evidence_sha256,
+              coalesce((x ->> 'portable')::boolean, false), left(x ->> 'why', 300),  -- fixed: the stored reason's length
+              jsonb_build_object('n', x -> 'n', 'unknown', x -> 'unknown', 'value', x -> 'value'),
+              x ->> 'quote', coalesce(x -> 'checks', '{}'::jsonb), new.reader_build, coalesce(p -> 'field_shas' ->> (x ->> 'field'), p ->> 'rules_sha'), p ->> 'version')
+      on conflict do nothing;
+    elsif x ->> 'field' in ('deadline', 'duration') then$o$);
+  execute d;
+
+  -- 4b. the container rows are read through the same binding as d74_candidate_rows_pages_v1 (generated from its live body)
+  d := pg_get_functiondef('security.d74_candidate_rows_pages_v1(uuid,uuid,text,integer)'::regprocedure); md := md5(d);
+  if md <> 'cf6cfbf66d55923571eeb87da0007f4f' then raise exception 'd74_candidate_rows_pages_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (select count(*) from regexp_matches(d, $o$security\.d74_candidate_rows_pages_v1\(p_provider uuid$o$, 'g')) <> 1
+     or (select count(*) from regexp_matches(d, $o$cand pipeline\.d74_proved_rows\)$o$, 'g')) <> 1
+     or (select count(*) from regexp_matches(d, $o$join pipeline\.d74_proved_rows cand on$o$, 'g')) <> 1
+  then raise exception 'd74_candidate_rows_pages_v1 anchors not found once'; end if;
+  d := replace(d, $o$security.d74_candidate_rows_pages_v1(p_provider uuid$o$, $o$security.d74_container_rows_pages_v1(p_provider uuid$o$);
+  d := replace(d, $o$cand pipeline.d74_proved_rows)$o$, $o$cand pipeline.d74_container_rows)$o$);
+  d := replace(d, $o$join pipeline.d74_proved_rows cand on$o$, $o$join pipeline.d74_container_rows cand on$o$);
+  execute d;
+
+  -- 4c. a job's coverage counts a non-portable container row like any other candidate
+  d := pg_get_functiondef('security.d74_job_rules_v1(uuid,uuid,text,integer)'::regprocedure); md := md5(d);
+  if md <> '50e6480873608f500b606c9e6d7ed8f3' then raise exception 'd74_job_rules_v1 changed since s2033 was written (md5 %)', md; end if;
+  if (select count(*) from regexp_matches(d, $o$           and c\.field = p_field and c\.reporting_year = p_year\) x\) c on true$o$, 'g')) <> 1 then raise exception 'd74_job_rules_v1 anchor not found once'; end if;
+  d := replace(d, $o$           and c.field = p_field and c.reporting_year = p_year) x) c on true$o$,
+$o$           and c.field = p_field and c.reporting_year = p_year
+        union all  -- CF-247 s2033: container-only fields
+        select c.portable from pipeline.d74_container_rows c where c.evidence_id = r.evidence_id and c.route = r.route and c.reader_version = r.reader_version
+           and c.field = p_field and c.reporting_year = p_year) x) c on true$o$);
   execute d;
 
   -- 5. the proof source: a container-only field (no database reader to be equivalent to) needs the intended reader build instead of equivalence
@@ -222,6 +264,12 @@ begin
      or (select count(*) from regexp_matches(d, $o$             else jsonb_typeof\(security\.reader_rule_v1\(u\.provider_id, 'all', 'duration_patterns', null\)\) = 'array'$o$, 'g')) <> 1
   then raise exception 'd74_extra_candidates_v1 anchors not found once'; end if;
   d := replace(d, $o$cross join (values ('deadline'), ('duration')) f(field)$o$, $o$cross join (values ('deadline'), ('duration'), ('delivery')) f(field)$o$);
+  if (select count(*) from regexp_matches(d, $o$     where not exists \(select from pipeline\.d74_extra_job_completion c where$o$, 'g')) <> 1 then raise exception 'open_pairs anchor not found once'; end if;
+  d := replace(d, $o$     where not exists (select from pipeline.d74_extra_job_completion c where$o$,
+    $o$     where not (g.field = 'delivery' and exists (select from pipeline.d74_field_batches b0  /* CF-247 s2033: a judged delivery job is not chosen again */
+                   where (b0.provider_id, b0.job_id, b0.field, b0.reporting_year) = (jobs.provider_id, jobs.job_id, 'delivery', p_year)
+                     and b0.state = 'done' and not exists (select from pipeline.d74_row_dispositions d0 where d0.batch_id = b0.id)))
+       and not exists (select from pipeline.d74_extra_job_completion c where$o$);
   d := replace(d, $o$     where o.field = 'duration'$o$, $o$     where o.field in ('duration', 'delivery')  /* CF-247 s2033: the container's proof decides */$o$);
   d := replace(d, $o$             else jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'duration_patterns', null)) = 'array'$o$,
     $o$             when 'delivery' then jsonb_typeof(security.reader_rule_v1(u.provider_id, 'all', 'delivery_patterns', null)) = 'array'  /* CF-247 s2033: off until a delivery pattern is set */
@@ -235,13 +283,11 @@ begin
   if md <> 'c7bc2eecba125c3e7d94c8c800bfd149' then raise exception 'd74_extra_fields_tick_v1 changed since s2033 was written (md5 %)', md; end if;
   if (select count(*) from regexp_matches(d, $o$b\.field in \('deadline', 'duration'\)$o$, 'g')) <> 1
      or (select count(*) from regexp_matches(d, $o$      when 'deadline' then security\.d74_deadline_batch_v1$o$, 'g')) <> 1
-     or (select count(*) from regexp_matches(d, $o$\('NO_STRUCTURED_DEADLINE_ROWS', 'NO_STRUCTURED_DURATION_ROWS'\)$o$, 'g')) <> 1
   then raise exception 'd74_extra_fields_tick_v1 anchors not found once'; end if;
   d := replace(d, $o$b.field in ('deadline', 'duration')$o$, $o$b.field in ('deadline', 'duration', 'delivery')$o$);
   d := replace(d, $o$      when 'deadline' then security.d74_deadline_batch_v1$o$,
     $o$      when 'delivery' then security.d74_delivery_batch_v1(work.provider_id, work.job_id, reporting_year, security.pipeline_num_v1('d74.extra_rows_per_batch', 40)::integer)  /* CF-247 s2033 */
       when 'deadline' then security.d74_deadline_batch_v1$o$);
-  d := replace(d, $o$('NO_STRUCTURED_DEADLINE_ROWS', 'NO_STRUCTURED_DURATION_ROWS')$o$, $o$('NO_STRUCTURED_DEADLINE_ROWS', 'NO_STRUCTURED_DURATION_ROWS', 'NO_STRUCTURED_DELIVERY_ROWS')$o$);
   execute d;
 end $g$;
 
