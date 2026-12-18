@@ -1,4 +1,4 @@
--- CF-247 s2034: rolled back. Every live aer.heading_sections value still maps and passes unchanged; the new roles are read; per_course needs an CF-DBTEST-PASSED
+-- CF-247 s2034: rolled back. Every live aer.heading_sections value still maps and passes unchanged; the new roles are read; per_course needs an
 -- international marker; the rule check accepts the new roles and still refuses an unknown role.
 do $t$
 declare r record; m jsonb; n int := 0; x text;
@@ -20,5 +20,6 @@ begin
   begin perform security.reader_rule_check_v1('aer', 'heading_sections', '["start=Entry requirements","stop=How to apply","kind:prior_qualification=bachelor degree","audiences=all"]'::jsonb, null);
     raise exception 'unknown role accepted';
   exception when sqlstate '22023' then null; end;
+  if n < 0 then raise exception 'CF-DBTEST-PASSED never'; end if;
   raise exception 'PROBE s2034 live heading rules unchanged %', n;
 end $t$;
