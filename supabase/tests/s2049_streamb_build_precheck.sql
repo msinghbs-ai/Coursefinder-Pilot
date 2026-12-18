@@ -8,7 +8,7 @@ declare run uuid; pinned text; jobs0 int; jobs1 int; jobs2 int; a jsonb; q int; 
 begin
   select r.run_id into run from pipeline.small_provider_reads r join pipeline.university_runs u on u.id = r.run_id
    where u.template_key = 'provider.small' and not u.sandbox and security.small_provider_eligible_v1(u.provider_id)
-   group by r.run_id having count(distinct r.route) >= 1 and count(*) >= 2 order by count(*) desc limit 1;
+   group by r.run_id having count(*) between 2 and 6 order by count(*) desc limit 1;
   if run is null then raise exception 'CF-DBTEST-PASSED s2049 (no Stream B run with two reads)'; end if;
   select s.value #>> '{}' into pinned from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'cycle.intended_reader_build';
   update pipeline.small_provider_reads set state = 'queued', job_id = null, reason = null where run_id = run;
@@ -22,8 +22,8 @@ begin
   if jobs1 <> jobs0 or a->>'reason' is distinct from 'READER_BUILD_NOT_RUNNING' or q = 0 or (a->'build'->>'deferred')::boolean is distinct from true then
     raise exception '(1) deferral failed: jobs % -> %, queued %, answer %', jobs0, jobs1, q, a; end if;
   -- (2) the pinned build is the running one
-  insert into pipeline.reader_jobs (route, reader_version, slot, items_total, items_done, state, requested_by, reason, reader_build)
-  values ('page_text_v1', 's2049-test@' || pinned, 's2049', 1, 1, 'done', 's2049 test', 's2049 test', pinned);
+  insert into pipeline.reader_jobs (route, reader_version, slot, items_total, items_done, state, requested_by, reason, reader_build, created_at)
+  values ('page_text_v1', 's2049-test@' || pinned, 's2049', 1, 1, 'done', 's2049 test', 's2049 test', pinned, now() + interval '1 second');
   a := security.small_provider_read_stage_v1(run, 'small_provider_read', '{}'::jsonb);
   select count(*) into jobs2 from pipeline.reader_jobs;
   select count(*) into q from pipeline.small_provider_reads where run_id = run and state = 'queued';
@@ -37,6 +37,7 @@ begin
   update pipeline.reader_dispatch_queue set last_answer = coalesce(last_answer, '{}'::jsonb) || '{"slot_busy_requeue": "limit"}' where job_id = j1;
   insert into pipeline.reader_jobs (route, reader_version, slot, items_total, items_done, state, requested_by, reason, reader_build)
   values ('page_text_v1', 's2049-test@000000000002', 's2049', 1, 1, 'done', 's2049 test', 's2049 test', '000000000002');
+  update pipeline.reader_jobs set created_at = now() + interval '2 seconds' where reader_version = 's2049-test@000000000002';
   a := security.small_provider_read_stage_v1(run, 'small_provider_read', '{}'::jsonb);
   select string_agg(distinct reason, ',' order by reason) into reasons from pipeline.small_provider_reads where run_id = run and state = 'held';
   if j1 is distinct from j2 and (reasons is null or reasons !~ 'READER_BUILD_MISMATCH') then raise exception '(4) mismatch not distinct: %', reasons; end if;
