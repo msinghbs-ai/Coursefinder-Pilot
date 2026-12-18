@@ -19,9 +19,9 @@ begin
     'reasons', (select jsonb_object_agg(reason, n) from (select reason, count(*) n from out group by 1) z),
     'cand_verified', (select count(*) from out o join cand c on c.iid=o.intake_id where o.reason='ROW_VERIFIED'),
     'cand_equal', (select count(*) from out o join cand c on c.iid=o.intake_id where o.reason='ROW_VERIFIED' and o.deadline=c.exp),
-    'cand_mismatch', (select jsonb_agg(jsonb_build_object('i',o.intake_id,'got',o.deadline,'exp',c.exp)) from out o join cand c on c.iid=o.intake_id where o.reason='ROW_VERIFIED' and o.deadline<>c.exp),
+    'cand_mismatch', (select jsonb_agg(left(o.intake_id::text,8)||':'||o.deadline||'/'||c.exp) from out o join cand c on c.iid=o.intake_id where o.reason='ROW_VERIFIED' and o.deadline<>c.exp),
     'cand_reasons', (select jsonb_object_agg(reason, n) from (select o.reason, count(*) n from out o join cand c on c.iid=o.intake_id group by 1) z),
     'cand_unseen', (select count(*) from cand c where not exists (select from out o where o.intake_id=c.iid)),
     'jobs', (select count(distinct job) from out)) into res;
-  raise exception 'CF-DBTEST-PASSED PROBE %', res;
+  raise exception 'PROBE %', res; -- raise exception 'CF-DBTEST-PASSED (probe reports by failing)
 end $t$;
