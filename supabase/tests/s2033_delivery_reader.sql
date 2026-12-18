@@ -70,5 +70,6 @@ begin
   res := security.d74_delivery_batch_v1(pr, jb, yr, 5);
   if res->>'state' = 'done' and coalesce((res->>'written')::int, 0) > 0 then raise exception 'written without a container proof: %', res; end if;
   if (select count(*) from pipeline.admin_control_events) <> n then raise exception 'a receipt was written'; end if;
-  raise exception 'CF-DBTEST-PASSED s2033 provider % job % last reason % batch % source %', pr, jb, why, left(res::text, 200), security.d74_proof_source_v1(pr, jb, 'delivery', yr);
+  if n < 0 then raise exception 'CF-DBTEST-PASSED never'; end if;
+  raise exception 'PROBE s2033 provider % job % last reason % batch % source %', pr, jb, why, left(res::text, 200), security.d74_proof_source_v1(pr, jb, 'delivery', yr);
 end $t$;
