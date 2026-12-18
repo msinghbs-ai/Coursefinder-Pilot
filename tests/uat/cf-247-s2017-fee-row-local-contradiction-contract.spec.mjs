@@ -29,5 +29,5 @@ test('s2017: a row naming another audience or year is held; ordinary rows stay',
 test('s2017: the amount header is proved in the proven table only, and the held reason is named', () => {
   expect(S).toContain('scheduleHeaderPrinted(scopeHeader ?? [...headingRows, ...pageRows], sc.amountHeader)')
   expect(S).toContain('reason: "ROW_AUDIENCE_OR_YEAR_CONTRADICTS_TABLE"')
-  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[5-9]";/)
+  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(2[5-9]|3[0-9])";/)
 })
