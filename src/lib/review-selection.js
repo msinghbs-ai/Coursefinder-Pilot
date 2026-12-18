@@ -1,0 +1,70 @@
+// CF-247 s2032 UI-ReaderGateMaintenance MAINT-08: the grouped review selection, taken byte for byte from the PC preview (admin docs/platform/globaled-pim/v7.4/evidence/au53-reader-context-20261218/review-selection.mjs).
+// MAINT-08 | browser-only preview for Pilot src/ReaderGateMaintenance.jsx.
+// Supply d.rows, d.year and members from the same completed load. scope is the
+// requested {cohort,provider,field,year,seq}; '' means all providers or fields.
+// panel is a separately loaded, immutable server review snapshot echoing that
+// scope, with one proposal per visible provider/field. See the test fixture.
+// The existing summary alone is never sufficient. Discard late responses in
+// both loaders, increment seq on changes and supply fresh 'now' on every click.
+// No permission, credentials, RPC, admission or rule changes here. The service
+// must independently enforce role, exact selection, scope, lineage, expiry,
+// locks, inherited descendants and compare-and-swap under its own transaction.
+const named = x => typeof x==='string' && !!x.trim()
+const scopeKeys = ['cohort','provider','field','year','seq']
+const key = r => JSON.stringify([r?.provider_id,r?.field])
+function index(rows,getKey) {
+  const result=new Map()
+  for (const row of rows) {
+    const k=getKey(row)
+    result.set(k,result.has(k) ? null : row) // duplicate is ambiguous
+  }
+  return result
+}
+
+export function reviewSelection({d,members,scope,panel,now,selected=[],busy=false,error=null}) {
+  const disabled = reason => ({reason,rows:[],dropped:Array.isArray(selected)?selected.length:0,reviewIds:[]})
+  if (!Array.isArray(selected) || busy || error || !Array.isArray(d?.rows) || !Array.isArray(members) ||
+      !Array.isArray(panel?.rows)) return disabled('review_unavailable')
+  if (!Number.isFinite(now) || !named(scope?.cohort) || !Number.isSafeInteger(scope.seq) ||
+      !Number.isSafeInteger(scope.year) || d.year!==scope.year ||
+      !['provider','field'].every(k=>scope[k]==='' || named(scope[k])) ||
+      !scopeKeys.every(k=>scope[k]===panel.scope?.[k]) || !named(panel.snapshot))
+    return disabled('stale_scope')
+  const member=index(members,r=>r?.provider_id), code=index(members,r=>r?.code)
+  const summary=index(d.rows,key), details=index(panel.rows,key), ids=index(panel.rows,r=>r?.id)
+  const requested=new Set(selected), reviewIds=[]
+  const rows=d.rows.map(r=>{
+    const held=reason=>({row:r,reason,token:null,selected:false,diff:null})
+    const m=member.get(r?.provider_id), p=details.get(key(r))
+    if (!named(r?.provider_id) || !named(r.field) || !named(r.code) ||
+        m?.match_state!=='matched' || m.code!==r.code || code.get(r.code)!==m ||
+        summary.get(key(r))!==r || (scope.provider && scope.provider!==r.provider_id) ||
+        (scope.field && scope.field!==r.field)) return held('unmatched_scope')
+    if (!p || !named(p.id) || ids.get(p.id)!==p || p.year!==d.year ||
+        p.code!==r.code || p.cohort!==scope.cohort) return held('missing_or_ambiguous_review')
+    const {active,draft,qualification:q}=p
+    if (!Number.isSafeInteger(r.module_active_version) || active?.version!==r.module_active_version ||
+        !named(active.digest) || draft?.parent!==active.digest || !named(draft.digest) ||
+        draft.digest===active.digest || !named(p.image) || !named(p.dependencies) ||
+        !named(p.gate) || !named(draft.author) || !named(draft.reason) ||
+        !Array.isArray(draft.diff) || !draft.diff.length || draft.diff.some(part=>
+          !named(part?.path) || !Object.hasOwn(part,'before') || !Object.hasOwn(part,'after'))) return held('stale_or_incomplete_diff')
+    // A failed or expired draft remains visible but cannot join the selection.
+    const visible={row:r,diff:draft.diff,author:draft.author,changeReason:draft.reason,
+      active:active.digest,proposed:draft.digest,image:p.image}
+    const exclude=reason=>({...visible,reason,token:null,selected:false})
+    if (p.guard!=='clear' || p.descendants!=='clear' || p.blocked || p.locked || p.paused ||
+        p.reviewable!==true) return exclude('excluded')
+    if (q?.state!=='passed' || !named(q.id) || !named(q.reviewer) || q.reviewer===draft.author ||
+        q.digest!==draft.digest || q.image!==p.image || q.gate!==p.gate ||
+        q.dependencies!==p.dependencies || q.review_id!==p.id ||
+        !Number.isFinite(q.expires_ms) || q.expires_ms<=now) return exclude('unqualified')
+    // Local checkbox identity only. Server review IDs bind the immutable diff.
+    const token=JSON.stringify([...scopeKeys.map(k=>scope[k]),panel.snapshot,key(r),r.code,p.id,
+      active.version,active.digest,draft.digest,draft.author,draft.reason,draft.diff,q.id,q.reviewer,p.image,p.dependencies,p.gate,q.expires_ms])
+    const picked=requested.has(token)
+    if (picked) reviewIds.push(p.id)
+    return {...visible,reason:null,token,selected:picked}
+  })
+  return {reason:null,rows,dropped:selected.length-reviewIds.length,reviewIds}
+}

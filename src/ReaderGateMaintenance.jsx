@@ -8,8 +8,13 @@
 // CF-247 s2019 (PC-V743-CONFIG-FIRST item 8): with one university and one field picked, the field's effective configuration is shown beside the table
 // (public.admin_reader_gate_field_config_v1): the active mapping content and D74 rules fingerprint, versions with their qualifications, every rule
 // the field reads with the layer it is inherited from, the latest failed comparisons, read recovery and module activations and rollbacks.
+// CF-247 s2032 (MAINT-08): Configuration Review, grouped. The service's immutable review snapshot (public.admin_reader_gate_review_v1) shows, for each
+// university and field, the active module version beside the newest draft, its parent, its changed mapping keys (before and after), its author and its
+// qualification. Only drafts the service marks reviewable can be ticked (src/lib/review-selection.js); a failed, expired, stale or own draft is shown and
+// never selectable. Activation (public.admin_reader_gate_review_activate_v1, Platform Admin) re-reads the snapshot and refuses the whole request on any change.
 import React,{useEffect,useMemo,useRef,useState}from'react'
 import{supabase}from'./lib/supabase'
+import{reviewSelection}from'./lib/review-selection'
 import{Button,StatusChip,fmtDateTime,fmtNumber}from'./ui-kit'
 
 const CATEGORY_LABEL={missing_evidence:'Missing evidence',reader_interpretation:'Reader interpretation',gate_interpretation:'Gate interpretation',
@@ -40,6 +45,28 @@ export default function ReaderGateMaintenance({onError}){
     catch(e){setErr(e?.message||'The cohort list could not be read.');onError?.(e)}
   }
   useEffect(()=>{start('')},[])
+  // MAINT-08 grouped review: its own read, discarded when a newer scope was asked for
+  const[panel,setPanel]=useState(null),[panelErr,setPanelErr]=useState(''),[panelBusy,setPanelBusy]=useState(false)
+  const[picked,setPicked]=useState([]),[actReason,setActReason]=useState(''),[actMsg,setActMsg]=useState('')
+  const pseq=useRef(0)
+  const loadPanel=async(c=cohort,p=provider,f=field)=>{
+    const my=++pseq.current;setPanelBusy(true);setPanelErr('');setPicked([])
+    try{const r=await rpc('admin_reader_gate_review_v1',{p_cohort:c,p_provider:p||null,p_field:f||null,p_year:null})
+      if(my===pseq.current)setPanel(r?{...r,scope:{...r.scope,seq:my}}:null)}
+    catch(e){if(my===pseq.current){setPanel(null);setPanelErr(e?.message||'The review could not be read.')}}
+    finally{if(my===pseq.current)setPanelBusy(false)}
+  }
+  useEffect(()=>{if(d&&cohort)loadPanel(cohort,provider,field)},[d])
+  const review=useMemo(()=>{if(!panel||!d)return null
+    const scope={cohort,provider,field,year:panel.scope?.year,seq:panel.scope?.seq}
+    return reviewSelection({d,members,scope,panel,now:Date.now(),selected:picked,busy:busy||panelBusy,error:panelErr||err||null})},[panel,d,members,picked,busy,panelBusy,panelErr,err,cohort,provider,field])
+  const reviewRows=(review?.rows||[]).filter(x=>x.reason!=='missing_or_ambiguous_review'&&x.reason!=='unmatched_scope')
+  const activate=async()=>{setActMsg('')
+    try{const r=await rpc('admin_reader_gate_review_activate_v1',{p_cohort:cohort,p_provider:provider||null,p_field:field||null,p_year:null,
+        p_snapshot:panel.snapshot,p_review_ids:review.reviewIds,p_reason:actReason})
+      setActMsg(`Activated ${r?.count??0}: ${(r?.activated||[]).map(a=>`${a.code} ${a.field} v${a.version} (from v${a.previous_version??'—'})`).join(', ')}`)
+      setActReason('');load();loadPanel()}
+    catch(e){setActMsg(e?.message||'The activation was refused.');loadPanel()}}
   const rows=d?.rows||[]
   const totals=useMemo(()=>{const t={};for(const r of rows)for(const[k,v]of Object.entries(r.open_by_category||{}))t[k]=(t[k]||0)+(v.open||0);return t},[rows])
   const[fieldList,setFieldList]=useState([])
@@ -105,6 +132,32 @@ export default function ReaderGateMaintenance({onError}){
         <p data-rgm-recovery>Read recovery: {Object.entries(cfg.recovery||{}).map(([k,v])=>`${k} ${n(v)}`).join(' · ')||'none yet'}</p>
         <p data-rgm-activations>Activation and rollback: {(cfg.activations||[]).map(a=>`${a.action} v${a.version}${a.previous_version?` (from v${a.previous_version})`:''} ${a.at?fmtDateTime(a.at):''}`).join(' · ')||'none'}</p>
       </div>}
+      <div className="rgm-review" aria-label="Configuration Review" data-rgm-review>
+        <h4>Configuration Review · grouped</h4>
+        <p className="m-muted">Active module version beside the newest draft for each university and field in this scope. Only a draft built on the active version, qualified for its module on the current reader build, unexpired, with no rule of the field changed since and nothing paused can be ticked. Activation is the Platform Admin's; the whole group is refused if the review changed after it was shown.</p>
+        {panelErr&&<p role="alert">{panelErr}</p>}
+        {panelBusy&&<p role="status">Reading the review…</p>}
+        {review&&review.reason&&<p role="status" data-rgm-review-state>{review.reason==='stale_scope'?'The review is for another scope; read again.':'The review is not available while the summary reads.'}</p>}
+        {review&&!review.reason&&<>
+          <p data-rgm-review-snapshot>Snapshot {String(panel.snapshot||'').slice(0,12)} · reader build {panel.image||'—'} · {reviewRows.length} draft{reviewRows.length===1?'':'s'} · {reviewRows.filter(x=>!x.reason).length} selectable</p>
+          <table className="cf-table" data-rgm-review-rows><thead><tr><th>Select</th><th>University</th><th>Field</th><th>Active</th><th>Draft</th><th>Changes</th><th>Author · reason</th><th>Review</th></tr></thead>
+            <tbody>{reviewRows.map(x=>{const p=(panel.rows||[]).find(y=>y.provider_id===x.row.provider_id&&y.field===x.row.field)||{}
+              return<tr key={`${x.row.provider_id}:${x.row.field}`} data-rgm-review-row={`${x.row.code}:${x.row.field}`}>
+              <td>{x.token?<input type="checkbox" aria-label={`Select ${x.row.code} ${x.row.field}`} checked={x.selected} onChange={e=>setPicked(s=>e.target.checked?[...s,x.token]:s.filter(t=>t!==x.token))}/>:'—'}</td>
+              <td>{x.row.provider} <span className="m-muted">{x.row.code}</span></td><td>{x.row.field}</td>
+              <td>v{p.active?.version} <span className="m-muted">{String(p.active?.digest||'').slice(0,8)}</span></td>
+              <td>v{p.draft?.version} {p.draft?.state} <span className="m-muted">{String(p.draft?.digest||'').slice(0,8)}</span></td>
+              <td>{(p.draft?.diff||[]).map(c=><div key={c.path}>{c.path}</div>)}</td>
+              <td>{p.draft?.author||'—'}{p.draft?.reason?<> · {p.draft.reason}</>:null}</td>
+              <td>{x.reason?<StatusChip tone="neutral" label={({excluded:'Held: guard, pause or legacy admission',unqualified:'Not qualified on this build',stale_or_incomplete_diff:'Not built on the active version'})[x.reason]||x.reason}/>
+                :<StatusChip tone="green" label={`Qualified by ${p.qualification?.reviewer||'—'}`}/>}
+                {p.guard&&p.guard!=='clear'?<div className="m-muted">{p.guard.replace(/_/g,' ')}</div>:null}</td></tr>})}</tbody></table>
+          <div className="rgm-review-act"><label><span>Reason</span><input className="fv-input" value={actReason} onChange={e=>setActReason(e.target.value)} data-rgm-review-reason/></label>
+            <Button compact disabled={!review.reviewIds.length||!actReason.trim()||busy||panelBusy} onClick={activate} data-rgm-review-activate>Activate {review.reviewIds.length} selected</Button>
+            {review.dropped>0&&<span className="m-muted"> {review.dropped} earlier selection{review.dropped===1?'':'s'} no longer apply.</span>}</div>
+          {actMsg&&<p role="status" data-rgm-review-result>{actMsg}</p>}
+        </>}
+      </div>
       <p className="m-muted">Read {d.computed_at?fmtDateTime(d.computed_at):''}. Changing a reader or gate rule stays on the existing audited routes; this view only reads.</p>
     </>}
   </section>
