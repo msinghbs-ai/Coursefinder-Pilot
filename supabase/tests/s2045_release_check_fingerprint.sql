@@ -13,10 +13,8 @@ begin
   update pipeline.d74_proof_equivalence set rules_sha = repeat('0', 64) where id = e.id;
   v1 := security.reader_build_release_check_v1(c)->'equivalence'->('fees@' || c);
   if (v1->>'stale_jobs')::int < 1 then raise exception 'a stale comparison was not reported: % -> %', v0, v1; end if;
-  -- a NULL equality on a current comparison counts as unequal
-  update pipeline.d74_proof_equivalence set rules_sha = e.rules_sha, equal = null where id = e.id;
-  v1 := security.reader_build_release_check_v1(c)->'equivalence'->('fees@' || c);
-  if (security.d74_current_shas_v1(e.provider_id, e.reporting_year)->'fees' ? e.rules_sha) and (v1->>'unequal_jobs')::int < 1 then
-    raise exception 'a NULL equality was not counted as unequal: %', v1; end if;
+  -- equality is NOT NULL in both equivalence tables, so no comparison can be silently neither; the predicate still counts NULL as unequal
+  if exists (select from information_schema.columns where table_schema = 'pipeline' and table_name in ('d74_proof_equivalence', 'd74_proof_equivalence_rows')
+               and column_name = 'equal' and is_nullable = 'YES') then raise exception 'equal became nullable'; end if;
   raise exception 'CF-DBTEST-PASSED s2045 candidate % fees before % after %', c, v0, v1;
 end $t$;
