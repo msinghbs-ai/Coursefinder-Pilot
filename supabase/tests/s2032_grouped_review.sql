@@ -22,5 +22,5 @@ begin
   if msg not like '%Platform Admin%' and msg not like 'REVIEW_%' then raise exception 'unexpected first refusal: %', msg; end if;
   select md5(string_agg(provider_id::text || module || active_version, ',' order by provider_id, module)) into st_after from pipeline.mapping_module_state;
   if st_before is distinct from st_after then raise exception 'module state changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2032 cohort % rows % reviewable % snapshot % first refusal %', c, n_rows, n_rev, left(v->>'snapshot', 12), left(msg, 80);
+  raise exception 'PROBE s2032 cohort % rows % reviewable % snapshot % first refusal %', c, n_rows, n_rev, left(v->>'snapshot', 12), left(msg, 80);
 end $t$;
