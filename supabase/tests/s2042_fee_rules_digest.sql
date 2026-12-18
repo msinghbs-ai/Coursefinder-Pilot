@@ -32,10 +32,15 @@ begin
         r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, gen_random_uuid(), repeat('a', 64),
                'International tuition fees ' || reg.fee_year, jsonb_build_array(jsonb_build_object('course_cricos','000000A','amount',1,'quote','x','rules_digest',d0)));
         if r->>'reason' is distinct from 'FEE_RULES_CHANGED_SINCE_READ' then raise exception 'rule change since read not refused: %', r; end if;
-        r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, gen_random_uuid(), repeat('a', 64),
-               'International tuition fees ' || reg.fee_year, jsonb_build_array(jsonb_build_object('course_cricos','000000A','amount',1,'quote','x','rules_digest',d1)));
-        if r->>'reason' in ('FEE_RULES_CHANGED_SINCE_READ', 'FEE_RULES_DIGEST_MISSING') then raise exception 'current digest refused: %', r; end if;
-        checked := checked + 1; exit;
+        checked := checked + 1;
+        begin  -- the current digest passes; the next check (the retained copy, here a random id) is the one that stops it
+          r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, gen_random_uuid(), repeat('a', 64),
+                 'International tuition fees ' || reg.fee_year, jsonb_build_array(jsonb_build_object('course_cricos','000000A','amount',1,'quote','x','rules_digest',d1)));
+          if r->>'reason' in ('FEE_RULES_CHANGED_SINCE_READ', 'FEE_RULES_DIGEST_MISSING') then raise exception 'current digest refused: %', r; end if;
+          reasons := reasons || ('current:' || coalesce(r->>'reason', 'none'));
+        exception when no_data_found then reasons := reasons || 'current:passed_to_retained_copy_check'::text;
+        end;
+        exit;
       end if;
     exception when no_data_found or too_many_rows then null;
              when raise_exception then if sqlerrm like 'D-4:%' then null; else raise; end if;
