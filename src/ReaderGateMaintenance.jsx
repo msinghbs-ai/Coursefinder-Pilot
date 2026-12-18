@@ -140,6 +140,7 @@ export default function ReaderGateMaintenance({onError}){
         {review&&review.reason&&<p role="status" data-rgm-review-state>{review.reason==='stale_scope'?'The review is for another scope; read again.':'The review is not available while the summary reads.'}</p>}
         {review&&!review.reason&&<>
           <p data-rgm-review-snapshot>Snapshot {String(panel.snapshot||'').slice(0,12)} · reader build {panel.image||'—'} · {reviewRows.length} draft{reviewRows.length===1?'':'s'} · {reviewRows.filter(x=>!x.reason).length} selectable</p>
+          {panel.summary?.drafts_by_reason&&<p className="m-muted" data-rgm-review-why>Why drafts are not selectable (s2037, by distinct draft): {Object.entries(panel.summary.drafts_by_reason).map(([k,v])=>`${k.replace(/_/g,' ')} ${v}`).join(' · ')}</p>}
           <table className="cf-table" data-rgm-review-rows><thead><tr><th>Select</th><th>University</th><th>Field</th><th>Active</th><th>Draft</th><th>Changes</th><th>Author · reason</th><th>Review</th></tr></thead>
             <tbody>{reviewRows.map(x=>{const p=(panel.rows||[]).find(y=>y.provider_id===x.row.provider_id&&y.field===x.row.field)||{}
               return<tr key={`${x.row.provider_id}:${x.row.field}`} data-rgm-review-row={`${x.row.code}:${x.row.field}`}>
@@ -151,7 +152,7 @@ export default function ReaderGateMaintenance({onError}){
               <td>{p.draft?.author||'—'}{p.draft?.reason?<> · {p.draft.reason}</>:null}</td>
               <td>{x.reason?<StatusChip tone="neutral" label={({excluded:'Held: guard, pause or legacy admission',unqualified:'Not qualified on this build',stale_or_incomplete_diff:'Not built on the active version'})[x.reason]||x.reason}/>
                 :<StatusChip tone="green" label={`Qualified by ${p.qualification?.reviewer||'—'}`}/>}
-                {p.guard&&p.guard!=='clear'?<div className="m-muted">{p.guard.replace(/_/g,' ')}</div>:null}</td></tr>})}</tbody></table>
+                {p.blocking?<div className="m-muted" data-rgm-review-blocking>{p.blocking.replace(/_/g,' ')}</div>:p.guard&&p.guard!=='clear'?<div className="m-muted">{p.guard.replace(/_/g,' ')}</div>:null}</td></tr>})}</tbody></table>
           <div className="rgm-review-act"><label><span>Reason</span><input className="fv-input" value={actReason} onChange={e=>setActReason(e.target.value)} data-rgm-review-reason/></label>
             <Button compact disabled={!review.reviewIds.length||!actReason.trim()||busy||panelBusy} onClick={activate} data-rgm-review-activate>Activate {review.reviewIds.length} selected</Button>
             {review.dropped>0&&<span className="m-muted"> {review.dropped} earlier selection{review.dropped===1?'':'s'} no longer apply.</span>}</div>
