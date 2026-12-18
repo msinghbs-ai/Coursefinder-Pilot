@@ -8,5 +8,6 @@ begin
   if r0->>'phase' <> 'pre_dispatch' or not exists (select from jsonb_array_elements(r0->'blockers') x where x->>'blocker' = 'candidate_not_yet_running') then raise exception 'pre-dispatch not named'; end if;
   if (select count(*) from jsonb_object_keys(r->'equivalence') k where k like '%@' || b) <> 5 then raise exception 'not every D74 field reported for the candidate: %', r->'equivalence'; end if;
   if exists (select from jsonb_object_keys(r->'in_flight') k where k like '%/done/%' or k like '%/failed/%' or k = 'refused') then raise exception 'terminal history counted as in flight'; end if;
-  raise exception 'CF-DBTEST-PASSED s2039 candidate % phase % blockers % failures %', b, r->>'phase', r->'blockers', r->'failed_by_route_cause';
+  if b is null then raise exception 'CF-DBTEST-PASSED never'; end if;
+  raise exception 'PROBE s2039 candidate % phase % blockers % failures %', b, r->>'phase', r->'blockers', r->'failed_by_route_cause';
 end $t$;
