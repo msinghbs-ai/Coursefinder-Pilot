@@ -12,6 +12,9 @@
 // university and field, the active module version beside the newest draft, its parent, its changed mapping keys (before and after), its author and its
 // qualification. Only drafts the service marks reviewable can be ticked (src/lib/review-selection.js); a failed, expired, stale or own draft is shown and
 // never selectable. Activation (public.admin_reader_gate_review_activate_v1, Platform Admin) re-reads the snapshot and refuses the whole request on any change.
+// CF-247 s2050 (PC-V743-ACCEPT-2352): every service field row is shown, including the intakes and deadline rows of one shared module draft, with the fields
+// that draft serves; the totals count field rows and distinct drafts; a shared or conflicting draft is never selectable. With a field picked, the
+// all-fields review is read too, so a draft shared with another field stays unselectable in the filtered view.
 import React,{useEffect,useMemo,useRef,useState}from'react'
 import{supabase}from'./lib/supabase'
 import{reviewSelection}from'./lib/review-selection'
@@ -48,19 +51,28 @@ export default function ReaderGateMaintenance({onError}){
   // MAINT-08 grouped review: its own read, discarded when a newer scope was asked for
   const[panel,setPanel]=useState(null),[panelErr,setPanelErr]=useState(''),[panelBusy,setPanelBusy]=useState(false)
   const[picked,setPicked]=useState([]),[actReason,setActReason]=useState(''),[actMsg,setActMsg]=useState('')
+  const[sharedFields,setSharedFields]=useState(null)  // CF-247 s2050: review id -> every field it serves (all-fields review), for a filtered view
   const pseq=useRef(0)
   const loadPanel=async(c=cohort,p=provider,f=field)=>{
-    const my=++pseq.current;setPanelBusy(true);setPanelErr('');setPicked([])
+    const my=++pseq.current;setPanelBusy(true);setPanelErr('');setPicked([]);setSharedFields(null)
     try{const r=await rpc('admin_reader_gate_review_v1',{p_cohort:c,p_provider:p||null,p_field:f||null,p_year:null})
-      if(my===pseq.current)setPanel(r?{...r,scope:{...r.scope,seq:my}}:null)}
+      // CF-247 s2050: with a field picked, the all-fields review names every field of each draft (a failed read leaves the filtered view unselectable)
+      let all=null
+      if(f){try{const a=await rpc('admin_reader_gate_review_v1',{p_cohort:c,p_provider:p||null,p_field:null,p_year:null})
+        all=new Map();for(const x of a?.rows||[]){if(!all.has(x.id))all.set(x.id,[]);all.get(x.id).push(x.field)}}catch{all=null}}
+      if(my===pseq.current){setPanel(r?{...r,scope:{...r.scope,seq:my}}:null);setSharedFields(all)}}
     catch(e){if(my===pseq.current){setPanel(null);setPanelErr(e?.message||'The review could not be read.')}}
     finally{if(my===pseq.current)setPanelBusy(false)}
   }
   useEffect(()=>{if(d&&cohort)loadPanel(cohort,provider,field)},[d])
   const review=useMemo(()=>{if(!panel||!d)return null
     const scope={cohort,provider,field,year:panel.scope?.year,seq:panel.scope?.seq}
-    return reviewSelection({d,members,scope,panel,now:Date.now(),selected:picked,busy:busy||panelBusy,error:panelErr||err||null})},[panel,d,members,picked,busy,panelBusy,panelErr,err,cohort,provider,field])
-  const reviewRows=(review?.rows||[]).filter(x=>x.reason!=='missing_or_ambiguous_review'&&x.reason!=='unmatched_scope')
+    return reviewSelection({d,members,scope,panel,now:Date.now(),selected:picked,busy:busy||panelBusy,error:panelErr||err||null,sharedFields})},[panel,d,members,picked,busy,panelBusy,panelErr,err,cohort,provider,field,sharedFields])
+  // CF-247 s2050: summary rows with no review row (no draft) are not review rows; every review row the service returned is shown
+  const reviewRows=(review?.rows||[]).filter(x=>(panel?.rows||[]).some(y=>y.provider_id===x.row.provider_id&&y.field===x.row.field))
+  const draftFields=id=>[...new Set([...(panel?.rows||[]).filter(y=>y.id===id).map(y=>y.field),...((sharedFields&&sharedFields.get(id))||[])])].sort()
+  const serviceRows=(panel?.rows||[]).length,distinctDrafts=new Set((panel?.rows||[]).map(y=>y.id)).size
+  const notShown=serviceRows-reviewRows.length
   const activate=async()=>{setActMsg('')
     try{const r=await rpc('admin_reader_gate_review_activate_v1',{p_cohort:cohort,p_provider:provider||null,p_field:field||null,p_year:null,
         p_snapshot:panel.snapshot,p_review_ids:review.reviewIds,p_reason:actReason})
@@ -139,18 +151,22 @@ export default function ReaderGateMaintenance({onError}){
         {panelBusy&&<p role="status">Reading the review…</p>}
         {review&&review.reason&&<p role="status" data-rgm-review-state>{review.reason==='stale_scope'?'The review is for another scope; read again.':'The review is not available while the summary reads.'}</p>}
         {review&&!review.reason&&<>
-          <p data-rgm-review-snapshot>Snapshot {String(panel.snapshot||'').slice(0,12)} · reader build {panel.image||'—'} · {reviewRows.length} draft{reviewRows.length===1?'':'s'} · {reviewRows.filter(x=>!x.reason).length} selectable</p>
+          <p data-rgm-review-snapshot>Snapshot {String(panel.snapshot||'').slice(0,12)} · reader build {panel.image||'—'} · {serviceRows} field row{serviceRows===1?'':'s'} · {distinctDrafts} distinct draft{distinctDrafts===1?'':'s'} · {reviewRows.filter(x=>!x.reason).length} selectable</p>
+          {notShown>0&&<p role="alert" data-rgm-review-not-shown>{notShown} field row{notShown===1?'':'s'} from the service could not be matched to this summary; read again.</p>}
           {panel.summary?.drafts_by_reason&&<p className="m-muted" data-rgm-review-why>Why drafts are not selectable (s2037, by distinct draft): {Object.entries(panel.summary.drafts_by_reason).map(([k,v])=>`${k.replace(/_/g,' ')} ${v}`).join(' · ')}</p>}
-          <table className="cf-table" data-rgm-review-rows><thead><tr><th>Select</th><th>University</th><th>Field</th><th>Active</th><th>Draft</th><th>Changes</th><th>Author · reason</th><th>Review</th></tr></thead>
+          <table className="cf-table" data-rgm-review-rows><thead><tr><th>Select</th><th>University</th><th>Field</th><th>Fields of this draft</th><th>Active</th><th>Draft</th><th>Changes</th><th>Author · reason</th><th>Review</th></tr></thead>
             <tbody>{reviewRows.map(x=>{const p=(panel.rows||[]).find(y=>y.provider_id===x.row.provider_id&&y.field===x.row.field)||{}
               return<tr key={`${x.row.provider_id}:${x.row.field}`} data-rgm-review-row={`${x.row.code}:${x.row.field}`}>
               <td>{x.token?<input type="checkbox" aria-label={`Select ${x.row.code} ${x.row.field}`} checked={x.selected} onChange={e=>setPicked(s=>e.target.checked?[...s,x.token]:s.filter(t=>t!==x.token))}/>:'—'}</td>
               <td>{x.row.provider} <span className="m-muted">{x.row.code}</span></td><td>{x.row.field}</td>
+              <td data-rgm-review-fields>{p.module?<span className="m-muted">{p.module} module · </span>:null}{draftFields(p.id).join(', ')||'—'}</td>
               <td>v{p.active?.version} <span className="m-muted">{String(p.active?.digest||'').slice(0,8)}</span></td>
               <td>v{p.draft?.version} {p.draft?.state} <span className="m-muted">{String(p.draft?.digest||'').slice(0,8)}</span></td>
               <td>{(p.draft?.diff||[]).map(c=><div key={c.path}>{c.path}</div>)}</td>
               <td>{p.draft?.author||'—'}{p.draft?.reason?<> · {p.draft.reason}</>:null}</td>
-              <td>{x.reason?<StatusChip tone="neutral" label={({excluded:'Held: guard, pause or legacy admission',unqualified:'Not qualified on this build',stale_or_incomplete_diff:'Not built on the active version'})[x.reason]||x.reason}/>
+              <td>{x.reason?<StatusChip tone="neutral" label={({excluded:'Held: guard, pause or legacy admission',unqualified:'Not qualified on this build',stale_or_incomplete_diff:'Not built on the active version',
+                  shared_draft:'Shared by several fields: not selectable here',conflicting_review:'Conflicting review identity',shared_unknown:'Fields of this draft unknown: read again',
+                  missing_or_ambiguous_review:'Review row missing'})[x.reason]||x.reason}/>
                 :<StatusChip tone="green" label={`Qualified by ${p.qualification?.reviewer||'—'}`}/>}
                 {p.blocking?<div className="m-muted" data-rgm-review-blocking>{p.blocking.replace(/_/g,' ')}</div>:p.guard&&p.guard!=='clear'?<div className="m-muted">{p.guard.replace(/_/g,' ')}</div>:null}</td></tr>})}</tbody></table>
           <div className="rgm-review-act"><label><span>Reason</span><input className="fv-input" value={actReason} onChange={e=>setActReason(e.target.value)} data-rgm-review-reason/></label>
