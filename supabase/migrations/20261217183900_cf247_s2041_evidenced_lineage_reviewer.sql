@@ -25,8 +25,11 @@ begin
   return new;
 end $f$;
 comment on function security.mapping_version_base_tg_v1() is 'CF-247 s2041: records the active module bases of a new mapping version (evidenced lineage for MAINT-03).';
-drop trigger if exists mapping_version_base on pipeline.uni_adapter_mapping_versions;
-create trigger mapping_version_base before insert on pipeline.uni_adapter_mapping_versions for each row execute function security.mapping_version_base_tg_v1();
+do $t$ begin
+  if not exists (select 1 from pg_trigger where tgname = 'mapping_version_base' and tgrelid = 'pipeline.uni_adapter_mapping_versions'::regclass) then
+    create trigger mapping_version_base before insert on pipeline.uni_adapter_mapping_versions for each row execute function security.mapping_version_base_tg_v1();
+  end if;
+end $t$;
 
 do $g$
 declare d text; md text; n int;
