@@ -541,13 +541,18 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
     if (isStop(k) || ++cnt > max) { ranges.push({ from: open, to: i, starts: st }); open = -1 }
   }
   const before = Math.max(0, Math.min(20, Number(m.marker_lines ?? 0) || 0));  // fixed: mapping shape bounds
-  const contextOf = (r: { from: number; to: number }) => lines.slice(Math.max(0, r.from - before), r.to);
+  // CF-247 s2044 (PC-V743-ACCEPT-2020): the lookback stops at the previous block's close, so one block's text never proves another block
+  const contextOf = (r: { from: number; to: number }) => {
+    const prev = ranges.filter((x) => x.to <= r.from).reduce((m, x) => Math.max(m, x.to), 0);
+    return lines.slice(Math.max(0, prev, r.from - before), r.to);
+  };
   const holdsIn = (ctx: string[], ws: string[] | undefined) => (ws || []).length > 0 && ctx.some((l) => ws!.some((w) => low(l).includes(low(w).trim())));
   if (m.boundaries === "unique" && (ranges.length > 1 || ranges.some((r) => r.starts > 1) || lines.filter((l) => starts.has(sectionKey(l))).length > 1
                                    || lines.filter((l) => isStop(sectionKey(l))).length > 1)) return refuse("section_boundaries_ambiguous");
   if ((m.edition || []).length && (!ranges.length || ranges.some((r) => !holdsIn(contextOf(r), m.edition)))) return refuse("edition_unproved");
   if (aud === "per_course") {
-    if (ranges.length > 1) return refuse("audience_multiple_blocks");  // one offering's block only: no marker is shared across blocks
+    // one offering's block only, opened once (CF-247 s2044: a nested start in the block is a second offering): no marker is shared across blocks
+    if (ranges.length > 1 || ranges.some((r) => r.starts > 1)) return refuse("audience_multiple_blocks");
     const ctx = ranges.length ? contextOf(ranges[0]) : [];
     const intl = holdsIn(ctx, m.international_marker), dom = holdsIn(ctx, m.domestic_marker);
     if (intl && dom) return refuse("audience_ambiguous");
