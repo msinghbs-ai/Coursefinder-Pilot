@@ -13,6 +13,9 @@
 // review ID appears on each of those field rows. Those rows stay visible and name every field of the draft; a shared or conflicting ID is never
 // selectable (the service matches one row per selected ID). A field-filtered view takes the draft's fields from the all-fields review (sharedFields)
 // and, without it, selects nothing.
+// CF-247 s2053 (PC-V743-ACCEPT-0023): sharedFields maps a review ID to the all-fields review's rows for it (the full rows, read for the same scope).
+// A filtered row is selectable only when that entry is present, holds this row's own field and every row in it is this same draft (university,
+// module, active and draft versions and digests); a missing, empty or mismatched entry selects nothing.
 const named = x => typeof x==='string' && !!x.trim()
 const scopeKeys = ['cohort','provider','field','year','seq']
 const key = r => JSON.stringify([r?.provider_id,r?.field])
@@ -65,11 +68,12 @@ export function reviewSelection({d,members,scope,panel,now,selected=[],busy=fals
     // A failed or expired draft remains visible but cannot join the selection.
     // CF-247 s2050: every field this module draft serves, in this snapshot and (filtered view) in the all-fields review
     const sameId=ids.get(p.id), conflicting=sameId.some(g=>!sameDraft(g,p))
-    const fieldsOfDraft=[...new Set([...sameId.map(g=>g.field),...((sharedFields instanceof Map && sharedFields.get(p.id))||[])])].sort()
+    const allRows=(sharedFields instanceof Map && Array.isArray(sharedFields.get(p.id))) ? sharedFields.get(p.id) : []
+    const fieldsOfDraft=[...new Set([...sameId.map(g=>g.field),...allRows.map(g=>g?.field)].filter(named))].sort()
     const visible={row:r,diff:draft.diff,author:draft.author,changeReason:draft.reason,
       active:active.digest,proposed:draft.digest,image:p.image,fieldsOfDraft}
     const exclude=reason=>({...visible,reason,token:null,selected:false})
-    if (conflicting) return exclude('conflicting_review')
+    if (conflicting || allRows.some(g=>!sameDraft(g,p))) return exclude('conflicting_review')
     if (p.guard!=='clear' || p.descendants!=='clear' || p.blocked || p.locked || p.paused ||
         p.reviewable!==true) return exclude('excluded')
     if (q?.state!=='passed' || !named(q.id) || !named(q.reviewer) || q.reviewer===draft.author ||
@@ -78,7 +82,8 @@ export function reviewSelection({d,members,scope,panel,now,selected=[],busy=fals
         !Number.isFinite(q.expires_ms) || q.expires_ms<=now) return exclude('unqualified')
     // CF-247 s2050: a draft serving more than one field is never selected; a filtered view without the all-fields review selects nothing
     if (fieldsOfDraft.length>1) return exclude('shared_draft')
-    if (scope.field && !(sharedFields instanceof Map)) return exclude('shared_unknown')
+    // CF-247 s2053: a filtered view needs this draft, with this row's own field, in the all-fields review
+    if (scope.field && !(allRows.length && allRows.some(g=>g?.field===p.field && sameDraft(g,p)))) return exclude('shared_unknown')
     // Local checkbox identity only. Server review IDs bind the immutable diff.
     const token=JSON.stringify([...scopeKeys.map(k=>scope[k]),panel.snapshot,key(r),r.code,p.id,
       active.version,active.digest,draft.digest,draft.author,draft.reason,draft.diff,q.id,q.reviewer,p.image,p.dependencies,p.gate,q.expires_ms])

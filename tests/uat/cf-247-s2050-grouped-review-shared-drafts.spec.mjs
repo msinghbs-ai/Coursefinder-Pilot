@@ -97,7 +97,7 @@ test('selector: shared, conflicting and filtered-without-all-fields rows are nev
   expect(reviewSelection({ d: SUMMARY_ALL, members, scope, panel, now, selected: ['forged', SHARED] }).reviewIds).toEqual([])
   // a field-filtered view: unique in its own snapshot, shared in the all-fields review
   const fscope = { ...scope, field: 'intakes' }, fpanel = { ...panelFor('intakes'), scope: fscope }, fd = summaryFor('intakes')
-  const shared = new Map([[SHARED, ['intakes', 'deadline']], [HEALTHY, ['fees']]])
+  const shared = new Map([[SHARED, ALL_ROWS.filter(r => r.id === SHARED)], [HEALTHY, [ALL_ROWS[2]]]])
   expect(reviewSelection({ d: fd, members, scope: fscope, panel: fpanel, now, sharedFields: shared }).rows[0]).toMatchObject({ reason: 'shared_draft', token: null })
   expect(reviewSelection({ d: fd, members, scope: fscope, panel: fpanel, now }).rows[0]).toMatchObject({ reason: 'shared_unknown', token: null })
   // the filtered healthy control stays selectable when the all-fields review names one field
