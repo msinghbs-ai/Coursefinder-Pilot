@@ -120,7 +120,7 @@ test('C0: no month name, term, day suffix or code scheme in the operation code (
 })
 test('C0: the operation is wired into /ops-v1 and the image (its code hash covers it), with a closed key set naming the NEW month keys', () => {
   expect(O.ops.OPERATIONS.term_date_join.keys.map((k) => k.key)).toEqual(['intakes.course_section_layout', 'intakes.date_formats', 'all.month_names', 'all.month_abbreviations', 'all.day_ordinal_suffixes'])
-  expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toMatch(/container\/ops\/op-term-date-join\.ts \.\/reader\/\n/)
+  expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toMatch(/container\/ops\/op-term-date-join\.ts [^\n]*\.\/reader\/\n/)
 })
 test('Rule B: a month-only row proves the start only when it is the start\'s own month, and no day is inferred (day stays null)', async () => {
   const a = await answer(await request('month-format'))

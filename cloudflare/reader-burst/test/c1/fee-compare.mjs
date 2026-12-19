@@ -32,10 +32,10 @@ export async function loadBaseline(root = process.cwd()) {
 }
 export async function loadOps(root = process.cwd()) {
   const t = mkdtempSync(join(tmpdir(), 'c1-ops-'))
-  for (const f of ['index', 'contract', 'fee-schedule-block', 'rows', 'term-date-join']) {
+  for (const f of ['index', 'contract', 'fee-schedule-block', 'rows', 'term-date-join', 'table']) {
     execFileSync(ESBUILD(root), [resolve(root, `cloudflare/reader-burst/container/ops/op-${f}.ts`), '--bundle', '--format=esm', '--platform=neutral', `--outfile=${join(t, f + '.mjs')}`], { stdio: 'pipe' })
   }
-  return { ops: await import(join(t, 'index.mjs')), contract: await import(join(t, 'contract.mjs')), fee: await import(join(t, 'fee-schedule-block.mjs')), rows: await import(join(t, 'rows.mjs')), term: await import(join(t, 'term-date-join.mjs')) }
+  return { ops: await import(join(t, 'index.mjs')), contract: await import(join(t, 'contract.mjs')), fee: await import(join(t, 'fee-schedule-block.mjs')), rows: await import(join(t, 'rows.mjs')), term: await import(join(t, 'term-date-join.mjs')), table: await import(join(t, 'table.mjs')) }
 }
 
 // The live global fee rule rows (read-only, 20 Dec 2026) and, for the NEW keys, the values today's code holds as literals.
