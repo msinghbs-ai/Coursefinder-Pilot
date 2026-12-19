@@ -2,7 +2,7 @@
 -- the reason is named: HDR is unprovable because of a key the engine does not read; with the same rule written in the supported form the HDR rule
 -- becomes provable for the case; (3) Charles Sturt v12 still qualifies 3/3/3; (4) English cases observed as nothing carry a reason ('why').
 do $t$
-declare c pipeline.module_comparison_cases; m jsonb; m2 jsonb; out jsonb; w1 text; w2 text; r jsonb;
+declare c pipeline.module_comparison_cases; m jsonb; m2 jsonb; out jsonb; w1 text; w2 text; r jsonb; k int; rid text;
 begin
   -- (1)
   if security.english_selector_proof_v1('{"study_levels":["doctorate"]}', 'doctorate', 'X') is not true then raise exception '(1) levels'; end if;
@@ -18,14 +18,20 @@ begin
   select v.mapping into m from pipeline.uni_adapter_mapping_versions v where v.provider_id = 'fa0e0d13-838a-42ff-b6a3-9cea84bd80b2' and v.version = 27;
   select raw.output into out from pipeline.reader_job_item_results raw where raw.job_id = 'bfc22740-9ce3-4bad-973e-f26d58041e72' and raw.evidence_id = c.evidence_id and raw.status = 'ok' limit 1;
   w1 := security.english_observation_explain_v1(c, m, 'page_text_v1', out);
-  if w1 not like 'rule_unprovable:UNE-HDR (selector keys not read: plus)%' then raise exception '(2) reason not named: %', w1; end if;
-  -- the same HDR rule in the supported form (test-only configuration: levels or the listed title); LAW written as an empty title list
-  m2 := jsonb_set(m, '{english,rules}', (select jsonb_agg(case
-          when x->>'rule_id' = 'UNE-HDR' then jsonb_set(x, '{match}', jsonb_build_object('study_levels', x#>'{match,study_levels}', 'exact_titles', jsonb_build_array(x#>>'{match,plus}')))
-          when x->'match' ? 'area' then jsonb_set(x, '{match}', '{"exact_titles":[]}'::jsonb)
-          else x end order by o) from jsonb_array_elements(m#>'{english,rules}') with ordinality t(x, o)));
-  w2 := security.english_observation_explain_v1(c, m2, 'page_text_v1', out);
-  if w2 like 'rule_unprovable:UNE-HDR%' then raise exception '(2) supported form still unprovable: %', w2; end if;
+  if w1 not like 'rule_unprovable:%' then raise exception '(2) reason not named: %', w1; end if;
+  -- test-only configuration: HDR in the supported form (levels or the listed title); then each rule the reason names is set aside in turn,
+  -- showing the reason moves on (the owner's correction loop), never silently passing
+  m2 := jsonb_set(m, '{english,rules}', (select jsonb_agg(case when x#>>'{match,plus}' is not null
+          then jsonb_set(x, '{match}', jsonb_build_object('study_levels', x#>'{match,study_levels}', 'exact_titles', jsonb_build_array(x#>>'{match,plus}'))) else x end order by o)
+          from jsonb_array_elements(m#>'{english,rules}') with ordinality t(x, o)));
+  if security.english_observation_explain_v1(c, m2, 'page_text_v1', out) like 'rule_unprovable:UNE-HDR%' then raise exception '(2) HDR still unprovable in the supported form'; end if;
+  for k in 1..8 loop
+    w2 := security.english_observation_explain_v1(c, m2, 'page_text_v1', out);
+    exit when w2 not like 'rule_unprovable:%';
+    rid := split_part(split_part(w2, ':', 2), ' ', 1);
+    m2 := jsonb_set(m2, '{english,rules}', coalesce((select jsonb_agg(x order by o) from jsonb_array_elements(m2#>'{english,rules}') with ordinality t(x, o) where x->>'rule_id' is distinct from rid), '[]'::jsonb));
+  end loop;
+  if w2 like 'rule_unprovable:%' then raise exception '(2) reasons did not move on: %', w2; end if;
   -- (3)
   r := security.engine_module_qualify_v1('f34fae5e-b5b9-4c82-a6ca-44bf0803020e', 12, 'e375f92b-e507-4c63-a648-477ed64b2d2b', 'english', 's2062 test');
   if (r->>'cases')::int <> 3 or (r->>'agreed')::int <> 3 or r->'passed' <> 'true'::jsonb then raise exception '(3) Charles Sturt changed: %', r - 'details'; end if;

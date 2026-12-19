@@ -54,6 +54,7 @@ begin
     if pr is null then return 'rule_unprovable:' || coalesce(rule->>'rule_id', '?') ||
       case when jsonb_typeof(rule->'match') = 'object' and ((rule->'match') - array['study_levels', 'exact_titles', 'exclude_titles']) <> '{}'::jsonb
            then ' (selector keys not read: ' || (select string_agg(k, ',' order by k) from jsonb_object_keys((rule->'match') - array['study_levels', 'exact_titles', 'exclude_titles']) k) || ')'
+           when rule->'match' is null then ' (no selector and not the default rule)'
            when lv is null then ' (course level unknown)' else '' end; end if;
     if chosen is not null then return 'rules_tie:' || chosen_id || ',' || coalesce(rule->>'rule_id', '?'); end if;
     chosen := prec; chosen_id := coalesce(rule->>'rule_id', '?'); lvl := policy->'levels'->(rule->>'level');
