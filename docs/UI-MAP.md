@@ -670,7 +670,7 @@ Tab key `settings` · Platform Admin and above
   - Settings groups: Changed by a person · (more drawn from data) — SettingsRegister.jsx
 - **Folds:**
   - Advanced System Keys (details) — PipelineSettings.jsx
-  - `sec.section` (card, `'settings.register.${slug(sec.section)}'`) — SettingsRegister.jsx
+  - `shownWords(sec.section)` (card, `'settings.register.${slug(sec.section)}'`) — SettingsRegister.jsx
   - `TABLE[t.table]?.[0]||t.table` (card, `'settings.policy.${t.table}'`) — SettingsRegister.jsx
 
 #### Settings › Engine control — `#environment?tab=engine`

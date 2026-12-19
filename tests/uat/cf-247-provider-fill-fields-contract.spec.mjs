@@ -19,7 +19,7 @@ test('the Description quality levels are the directive\'s, in pipeline order, an
   expect(QUALITY_LEVELS.map(l => l.code)).toEqual(CLASSES)
   expect(MIG).toContain(`array['${CLASSES.join("', '")}']::text[]`)
   expect(MIG).toContain(`check (quality_class in ('${CLASSES.join("', '")}'))`)
-  expect(QUALITY_LEVELS.map(l => l.label)).toEqual(expect.arrayContaining(['Missing', 'Basic registry profile', 'Enrichment queued', 'Enrichment processing', 'Enriched and admitted', 'Held (evidence, identity or policy)', 'Waiting for human decision', 'Consumer publication pending', 'Verified published']))
+  expect(QUALITY_LEVELS.map(l => l.label)).toEqual(expect.arrayContaining(['Missing', 'Basic registry profile', 'Reading queued', 'Reading in progress', 'Enriched description admitted', 'Held (evidence, identity or policy)', 'Waiting for human decision', 'Consumer publication pending', 'Verified published']))
   // the filter offers the four groups first, then each single level, and the server takes every value offered
   expect(QUALITY_FILTER_OPTIONS.slice(0, 4).map(o => o.value)).toEqual(['basic', 'enriched', 'missing', 'held'])
   for (const o of QUALITY_FILTER_OPTIONS) expect(MIG, o.value).toContain(`when '${o.value}' then array[`)
@@ -138,7 +138,7 @@ test('the Provider Catalogue gets two registry columns, equal in the screen and 
     expect(MIG).toContain(`case when v_sort='${c.sortKey}' and v_dir='asc'`)
   }
   expect(sortSentence('quality', 'asc', 'providers')).toBe('Description quality level, Missing first')
-  expect(sortSentence('missing_fields', 'desc', 'providers')).toBe('Missing enrichment fields, most first')
+  expect(sortSentence('missing_fields', 'desc', 'providers')).toBe('Missing fields, most first')
   // the whole-set filter reads the feeds only when the level needs them (an enriched level depends on the Website and Zoho states)
   expect(SQL).toContain("coalesce(v_quality in ('enriched','enriched_admitted','consumer_pending','verified_published'),false)")
   expect(SQL).toMatch(/unsupported quality filter: %/)

@@ -98,3 +98,15 @@ test('delivery modes: two meanings, university wording first, cross-check closes
   expect(w).toMatch(/coverage-sweep-worker-v(?:[1-9]\d*\.\d+\.\d+|0\.(3[4-9]|[4-9][0-9])\.[0-9]+)/)
   expect(w).toContain('on_campus_and_online means the page offers a choice of modes')
 })
+
+// COORD-S1 UI-7 item 3 (S3-Build QA-1 #3, 20 Dec 2026): a stalled field opens Fill the gaps with its country and field chosen, from the
+// every-field matrix (card coverage.fields) and from a Platform health field_stalled:<country> issue; any other issue keeps the plain fold link
+test('stalled-field links carry their country and field to Admission › Data delivery › Fill the gaps', async () => {
+  const { hrefFor } = await import('../../src/nav-map.js')
+  expect(hrefFor('delivery', '', { fold: 'fill-gaps', country: 'NZ', field: 'duration' })).toBe('#data-delivery?fold=fill-gaps&country=NZ&field=duration')
+  const matrix = fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')
+  expect(matrix).toContain("canOpen('delivery',rank)&&<a className=\"ui-link ui-fc-fill\" href={hrefFor('delivery','',{fold:'fill-gaps',country:c,field:f.field})} data-fill-link={`${c}|${f.field}`}>")
+  const health = fs.readFileSync('src/ui-v1/PlatformHealthView.jsx', 'utf8')
+  expect(health).toContain("if(base==='field_stalled'&&cc&&FIX_AT.field_stalled)return[`${FIX_AT.field_stalled[0]}&country=${encodeURIComponent(cc)}`,FIX_AT.field_stalled[1]]")
+  expect(health).toContain('return FIX_AT[k]||FIX_AT[base]||null')
+})

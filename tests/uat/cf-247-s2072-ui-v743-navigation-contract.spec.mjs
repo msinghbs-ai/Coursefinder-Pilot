@@ -6,6 +6,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { PAGES, SECTIONS, resolveTarget, allowedTabs } from '../../src/nav-map.js'
+import { shownWords } from '../../src/lib/shown-words.js'
 
 const go = (t, q = '') => { const r = resolveTarget(t, new URLSearchParams(q)); return r.page + (r.tab ? '?tab=' + r.tab : '') }
 
@@ -83,4 +84,40 @@ test('no retired word is drawn by a reachable screen', () => {
   // the retired screens are not mounted from the menu
   const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
   expect(main).not.toMatch(/<EnrichFields\b/); expect(main).not.toMatch(/<EnrichPlan\b/)
+})
+
+// COORD-S1 release 57 §3 (spec Amendment 2, D2): no pipeline "Enrich" is drawn on a screen or in a guide. Exactly three names stay, because
+// they are names: the product tier "Enriched description" (its "Basic to Enriched upgrade" names the same tier), "Apollo contact enrichment"
+// and "Licensed enrichment". A literal that is only an identifier (a slug, key or class) is not drawn; a server name drawn through shownWords
+// is checked as shownWords draws it; a guide's quotation of the Platform Admin's own words is kept as said.
+const ENRICH_NAMES = /enriched description|basic to enriched upgrade|apollo contact enrichment|licensed enrichment/gi
+// Each word is read inside the literal (or JSX text) that holds it on its line, so no match runs across code.
+// catalogue-columns.js is data: CatalogueColumns.jsx draws its group headings and column labels through shownWords (checked below)
+const REWORDED_DATA = new Set(['src/catalogue-columns.js'])
+const enclosing = (line, at) => {
+  for (let i = at - 1; i >= 0; i--) {
+    const q = line[i]
+    if (q === '>' || q === '}') { const j = line.slice(at).search(/[<{]/); return j < 0 ? null : { jsx: true, t: line.slice(i + 1, at + j) } }
+    if (q === "'" || q === '"' || q === '`') { const j = line.indexOf(q, at); return { jsx: false, t: j < 0 ? line.slice(i + 1) : line.slice(i + 1, j) } }
+  }
+  return null
+}
+test('no pipeline "Enrich" is drawn: only the three names in Amendment 2 remain', () => {
+  const hits = []
+  for (const f of walk('src').filter((f) => /\.(jsx?|tsx?)$/.test(f)).map((f) => f.split(path.sep).join('/'))) {
+    if (NOT_SCREENS.has(f) || f === 'src/lib/shown-words.js') continue
+    const src = fs.readFileSync(f, 'utf8'), rewords = REWORDED_DATA.has(f) || /import \{[^}]*\bshownWords\b[^}]*\} from/.test(src) // JSX text is drawn as written
+    for (const raw of stripComments(src).split('\n')) {
+      const line = f.startsWith('src/guide/') ? raw.replace(/"[^"]{1,400}"/g, '""') : raw // a guide's quotation of the Platform Admin is kept as said
+      for (const m of line.matchAll(/(?<![\w-])[Ee]nrich(?:ment|ed|ing|es)?(?![\w-])/g)) {
+        const e = enclosing(line, m.index), t = e?.t
+        if (t == null || !/ /.test(t.trim()) || /;|=>| = |\w\.\w/.test(t)) continue // a slug, key, class or code: never drawn as words
+        const drawn = (e.jsx || !rewords ? t : shownWords(t)).replace(ENRICH_NAMES, '')
+        if (/(?<![\w-])[Ee]nrich(?:ment|ed|ing|es)?(?![\w-])/.test(drawn)) hits.push(`${f}: ${t.slice(0, 120)}`)
+      }
+    }
+  }
+  expect(hits).toEqual([])
+  const cc = fs.readFileSync('src/CatalogueColumns.jsx', 'utf8')
+  expect(cc).toContain('{shownWords(groupHeading(screen, g))}'); expect(cc).toContain('<span>{shownWords(c.label)}</span>')
 })

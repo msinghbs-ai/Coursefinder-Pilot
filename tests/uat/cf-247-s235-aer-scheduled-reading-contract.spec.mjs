@@ -112,5 +112,5 @@ test('D6: safeguards kept (600 back-pressure, two controlled re-reads) and runs 
   expect(m).toContain("where ur.user_id = v_owner and (ur.expires_at is null or ur.expires_at > now()) and ro.status = 'active' order by ro.rank desc limit 1;")
   expect(m).toContain("when coalesce(v_orank, 0) < 6 then 'the owner it runs as does not hold the Platform Admin role that Read next batch requires'  -- fixed:")
   expect(m).not.toMatch(/insert into security\.user_roles|grant [a-z_]+ to |create role|alter role/i)
-  expect(ui).toContain("asked as the standing enrichment owner ({sch.runs_as?.role?sch.runs_as.role.replace(/_/g,' '):'no authorised role'})")
+  expect(ui).toContain("asked as the standing field-fill owner ({sch.runs_as?.role?sch.runs_as.role.replace(/_/g,' '):'no authorised role'})")
 })
