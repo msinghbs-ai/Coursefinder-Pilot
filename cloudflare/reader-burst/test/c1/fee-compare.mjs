@@ -1,0 +1,131 @@
+// Untether-Core C1 fee-schedule block: the rolled-back comparison with today's parser (COORD-S1 UI-6 B proof).
+// Loads today's supabase/functions/fee-schedule-etl reading functions (cut before Deno.serve; the database, PDF and fetch imports are stubbed, so the
+// comparison can write nothing and fetch nothing) and the container operation, reads the same rows with both and returns every difference.
+// Today's reader takes its literals from code; the operation takes them from rule keys. EQUIVALENCE_RULES gives the keys the values today's code holds,
+// beside the live global rule rows, so an equal read proves the parameterisation and a difference is a behaviour change to classify.
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const ESBUILD = (root) => resolve(root, 'node_modules/.bin/esbuild')
+
+export async function loadBaseline(root = process.cwd()) {
+  const dir = resolve(root, 'supabase/functions/fee-schedule-etl')
+  let src = readFileSync(join(dir, 'index.ts'), 'utf8')
+  const cut = src.indexOf('Deno.serve(')
+  if (cut < 0) throw Error('fee-schedule-etl: Deno.serve not found')
+  src = src.slice(0, cut).split('\n').map((l) => {
+    if (/^import "jsr:/.test(l)) return ''
+    if (/from "npm:@supabase\/supabase-js/.test(l)) return 'const createClient = () => { throw Error("no database in the comparison") };'
+    if (/from "npm:unpdf/.test(l)) return 'const getDocumentProxy = () => { throw Error("pdf rows are handed in") };'
+    if (/from "\.\.\/coverage-sweep\/firecrawl\.ts"/.test(l)) return 'const fcClient = () => { throw Error("no fetch in the comparison") };'
+    return l.replace(/from "\.\/([^"]+)"/, (_, f) => `from ${JSON.stringify(join(dir, f))}`)
+  }).join('\n')
+  src += '\nexport { parseRows, htmlTextLines };\n' + [['htmlRows', 'html-rows.ts'], ['markdownRows', 'md-rows.ts'], ['scheduleHeaderPrinted', 'header.ts'],
+    ['splitBlockRead, splitBlockConfigured', 'split-block.ts']].map(([n, f]) => `export { ${n} } from ${JSON.stringify(join(dir, f))};`).join('\n')
+  const t = mkdtempSync(join(tmpdir(), 'c1-baseline-'))
+  writeFileSync(join(t, 'fse.ts'), src)
+  execFileSync(ESBUILD(root), [join(t, 'fse.ts'), '--bundle', '--format=esm', '--platform=node', `--outfile=${join(t, 'fse.mjs')}`], { stdio: 'pipe' })
+  return import(join(t, 'fse.mjs'))
+}
+export async function loadOps(root = process.cwd()) {
+  const t = mkdtempSync(join(tmpdir(), 'c1-ops-'))
+  for (const f of ['index', 'contract', 'fee-schedule-block', 'rows']) {
+    execFileSync(ESBUILD(root), [resolve(root, `cloudflare/reader-burst/container/ops/op-${f}.ts`), '--bundle', '--format=esm', '--platform=neutral', `--outfile=${join(t, f + '.mjs')}`], { stdio: 'pipe' })
+  }
+  return { ops: await import(join(t, 'index.mjs')), contract: await import(join(t, 'contract.mjs')), fee: await import(join(t, 'fee-schedule-block.mjs')), rows: await import(join(t, 'rows.mjs')) }
+}
+
+// The live global fee rule rows (read-only, 20 Dec 2026) and, for the NEW keys, the values today's code holds as literals.
+export const LIVE_GLOBAL = {
+  'all.cricos_code_patterns': ['^[0-9]{6}[A-Za-z]$', '^[0-9]{7}$'],
+  'fees.schedule_amount_cell_patterns': ['^(?:A|AU|AUD)?\\s?\\$\\s?(\\d{1,3}(?:,\\d{3})+|\\d{4,6})(?:\\.00)?(?:\\s*\\/\\s*(?:year|yr|annum))?$'],
+  'fees.schedule_amount_range': [12000, 150000],
+  'fees.schedule_exclude_title_patterns': ['english for academic|general english|elicos|english language'],
+  'fees.period_patterns': ['semester=per[[:space:]]+semester', 'session=per[[:space:]]+session', 'trimester=per[[:space:]]+trimester'],
+}
+export const NEW_KEYS_FROM_TODAYS_LITERALS = {
+  'fees.schedule_range_patterns': ['\\$?\\s?\\d{1,3}(,\\d{3})+(\\.\\d+)?\\s*(-|–|—|to)\\s*\\$?\\s?\\d{1,3}(,\\d{3})+'],
+  'fees.schedule_amount_marker_patterns': ['\\$\\s?\\d'],
+  'fees.schedule_heading_fee_patterns': ['\\b(tuition|fees?)\\b'],
+  'fees.schedule_heading_audience_patterns': ['\\binternational\\b'],
+  'fees.schedule_period_heading_patterns': ['year=\\b(annual(?:ly)?|per (?:year|annum|eftsl)|full[- ]time year)\\b', 'semester=\\bper semester\\b',
+    'trimester=\\bper trimester\\b', 'session=\\bper session\\b', 'term=\\bper term\\b'],
+  'fees.schedule_table_end_patterns': ['\\btable\\s+\\d+\\b', '\\b(?:tuition|fees?)\\b.*\\bper\\s+(?:year|annum|eftsl|semester|trimester|term|session)\\b'],
+  'fees.schedule_inline_amount_patterns': ['\\s*\\$?\\s?([0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]{2})?|[0-9]{4,6}(?:\\.[0-9]{2})?)\\b'],
+  'fees.schedule_amount_footnote_patterns': ['^((?:A|AU)?\\$?\\s?\\d{1,3}(?:,\\d{3})+)[*^#\\u2020]+$'],
+  'fees.schedule_bare_amount_patterns': ['^\\d{1,3}(?:,\\d{3})+$'],
+  'fees.schedule_bare_amount_prefix': ['$'],
+}
+export const EQUIVALENCE_RULES = { ...LIVE_GLOBAL, ...NEW_KEYS_FROM_TODAYS_LITERALS }
+
+/** Today's ReadRules (scheduleReadRules) from the same key values. */
+export function baselineRules(B, keys) {
+  const rx = (v) => (Array.isArray(v) ? v.map((x) => new RegExp(String(x), 'i')) : [])
+  const texts = (v) => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : [])
+  const r = { cells: rx(keys['fees.schedule_amount_cell_patterns']), range: keys['fees.schedule_amount_range'].map(Number), exclude: rx(keys['fees.schedule_exclude_title_patterns']),
+    docAudience: rx(keys['fees.schedule_document_audience_patterns']), otherAudience: rx(keys['fees.schedule_other_audience_patterns']), periodPatterns: B.periodPatternMap(keys['fees.period_patterns']) }
+  if (texts(keys['fees.schedule_block_fee_patterns']).length) r.splitBlock = { yearPatterns: texts(keys['fees.schedule_block_year_patterns']), audience: r.docAudience,
+    feePatterns: texts(keys['fees.schedule_block_fee_patterns']), headingPatterns: rx(keys['fees.schedule_block_heading_patterns']), endPatterns: rx(keys['fees.schedule_block_end_patterns']), range: r.range }
+  return r
+}
+
+/** Today's read of one stored copy: fee-schedule-etl's dry run (retained_only) from the rows to the codes filter, without its database calls. */
+export function baselineRead(B, keys, doc) {
+  const rules = baselineRules(B, keys)
+  const sc = { ...doc.schedule, ...(doc.schedule.header ? { header: new RegExp(doc.schedule.header, 'i') } : {}), ...(doc.schedule.amount_header ? { amountHeader: doc.schedule.amount_header } : {}),
+    ...(doc.schedule.bare_amounts ? { bareAmounts: true } : {}) }
+  let pageRows, headingRows
+  if (doc.type === 'text/markdown') { pageRows = B.markdownRows(doc.text); if (!pageRows.length) return { ok: false, reason: 'NO_TABLE_ROWS' }; headingRows = doc.text.split(/\r?\n/) }
+  else if (doc.type === 'text/html') { const h = B.htmlRows(doc.text, sc.header, !!sc.bareAmounts); if (!h.tablesRead) return { ok: false, reason: 'NO_TABLE_ROWS' }; pageRows = h.rows; headingRows = B.htmlTextLines(doc.text) }
+  else { pageRows = doc.rows; headingRows = pageRows }
+  const split = B.splitBlockConfigured(rules.splitBlock) ? B.splitBlockRead(pageRows, sc.fee_year, rules.splitBlock) : null
+  if (split && !split.context) return { ok: false, reason: 'FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED' }
+  let parsedAll = split ? B.scheduleRules({ rows: split.rows, rejected: split.rejected, held: split.held }, sc) : B.scheduleRules(B.parseRows(pageRows, rules), sc)
+  const yearContext = split ? split.context : B.retainedScheduleYearContext(headingRows, sc, rules.docAudience, rules.otherAudience, rules.periodPatterns, sc.amountHeader)
+  let scopeHeader = null, table = null
+  if (!split && sc.codes?.length && yearContext) {
+    const scope = headingRows === pageRows ? B.scheduleTableScope(pageRows, yearContext, sc, rules.otherAudience, B.schedulePeriodRx(sc.fee_period || 'year', rules.periodPatterns)) : { hold: 'format', rows: [], excluded: [] }
+    if (scope.hold) return { ok: false, reason: 'FEE_SCHEDULE_TABLE_SCOPE_UNPROVED', detail: scope.hold }
+    const inScope = B.scheduleRules(B.parseRows(scope.rows, rules), sc)
+    const plain = scope.excluded.filter((x) => !(scope.contradicted || []).includes(x))
+    parsedAll = { ...inScope, rows: inScope.rows.filter((r) => !scope.excluded.includes(r.course_cricos)), skipped: { ...inScope.skipped, held_identity: [...(inScope.skipped.held_identity || []),
+      ...(plain.length ? [{ codes: plain, reason: 'CODE_NOT_UNIQUE_IN_TABLE' }] : []), ...((scope.contradicted || []).length ? [{ codes: scope.contradicted, reason: 'ROW_AUDIENCE_OR_YEAR_CONTRADICTS_TABLE' }] : [])] } }
+    scopeHeader = scope.header || []; table = scope.table
+  }
+  const amountHeader = sc.amountHeader ? B.scheduleHeaderPrinted(scopeHeader ?? [...headingRows, ...pageRows], sc.amountHeader) : null
+  if (!yearContext) return { ok: false, reason: 'FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED' }
+  const only = sc.codes ? new Set(sc.codes) : null
+  return { ok: true, year_context: yearContext, table, amount_header: sc.amountHeader ? amountHeader : null,
+    rows: (only ? parsedAll.rows.filter((r) => only.has(r.course_cricos)) : parsedAll.rows).map((r) => ({ code: r.course_cricos, title: r.title, amount: r.amount, raw: r.raw })),
+    rejected: parsedAll.rejected, skipped: parsedAll.skipped, parked: only ? parsedAll.rows.filter((r) => !only.has(r.course_cricos)).map((r) => r.course_cricos) : [] }
+}
+
+/** The container operation's read of the same stored copy (PDF rows are handed in as the row stream). */
+export function opRead(fee, rows, keys, doc) {
+  const R = fee.compileRules(keys)
+  const sc = { fee_year: doc.schedule.fee_year, ...(doc.schedule.fee_period ? { fee_period: doc.schedule.fee_period } : {}), ...(doc.schedule.codes ? { codes: doc.schedule.codes } : {}),
+    ...(doc.schedule.amount_header ? { amount_header: doc.schedule.amount_header } : {}) }
+  let pageRows, headingRows
+  if (doc.type === 'text/markdown') { pageRows = rows.markdownRows(doc.text); if (!pageRows.length) return { ok: false, reason: 'NO_TABLE_ROWS' }; headingRows = doc.text.split(/\r?\n/) }
+  else if (doc.type === 'text/html') {
+    const k = (n) => (keys[n] || []).map((x) => new RegExp(x))
+    const h = rows.htmlRows(doc.text, new RegExp(doc.schedule.header, 'i'), !!doc.schedule.bare_amounts,
+      { footnote: k('fees.schedule_amount_footnote_patterns'), bare: k('fees.schedule_bare_amount_patterns'), barePrefix: String((keys['fees.schedule_bare_amount_prefix'] || [''])[0]) })
+    if (!h.tablesRead) return { ok: false, reason: 'NO_TABLE_ROWS' }; pageRows = h.rows; headingRows = rows.htmlTextLines(doc.text)
+  } else { pageRows = doc.rows; headingRows = pageRows }
+  const r = fee.readSchedule(R, pageRows, headingRows, sc, true)
+  if (!r.ok) return { ok: false, reason: r.reason, ...(r.detail && r.reason === 'FEE_SCHEDULE_TABLE_SCOPE_UNPROVED' ? { detail: r.detail } : {}) }
+  return { ok: true, year_context: r.year_context, table: r.table, amount_header: r.amount_header ?? null,
+    rows: r.rows.map((x) => ({ code: x.code, title: x.title, amount: x.amount, raw: x.raw })), rejected: r.rejected.map((x) => x.raw), skipped: r.skipped, parked: r.parked }
+}
+
+/** Every difference between the two reads of one document, as JSON paths. */
+export function diff(a, b, path = '$') {
+  if (JSON.stringify(a) === JSON.stringify(b)) return []
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => diff(a[k], b[k], `${path}.${k}`))
+  }
+  return [{ path, today: a, op: b }]
+}
