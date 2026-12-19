@@ -33,6 +33,14 @@
 //                   a ruled table that prints no header row of its own with those names (pdfTables option columns), and leaves out, by name, any other
 //                   header-less table of the document instead of holding the whole document. A printed header is matched to a mapped header with
 //                   its spacing ignored ("C ountry" is "Country"). The names are the university's mapping rows; this code holds none.
+//   s2063 Engine-AERBandLadderBoardColumns (#2 of the v7.4.3 engine plan; Platform Admin 19 Dec 2026 12:34, by name, #3831 and COORD #3832):
+//                   a band_ladder may read value_columns instead of one value_header: each mapped column is a distinct board or qualification, its
+//                   printed header is the row's qualification, and the column names its own country (ISO alpha-2) and unit (value_scale). Every
+//                   mapped column is looked for in every table the mapping picks (table.all), so one board per table (a heading above each) and many
+//                   boards in one table read the same way. A mapped column reads one cell only (more than one is refused, never a first match); a
+//                   column found in no table is named value_column_not_found and holds the read; an empty cell is no_minimum_published for that rank;
+//                   a column not mapped is not read. study_level (optional) replaces the fixed level of the page. Off unless a mapping sets it; every
+//                   header, country and unit is the university's mapping row, never this code.
 import type { EntryCountryRef, EntryQualification } from "./entry.ts";
 import { entryIncludesWhole, entryQualificationCode } from "./entry.ts";
 import { htmlTableGrid } from "./entry-html-table.ts";
@@ -61,6 +69,8 @@ export type AerTableMapping = {
   international_in_country?: boolean;                                    // s1803: an international qualification printed under a country is that qualification's row
   country?: { from: "url_slug" | "fixed" | "section" | "column"; code?: string; header?: string };  // band_ladder: the page's country; pdf_rows: section or column
   band_header?: string; value_header?: string;                           // band_ladder: the rank column and the score column (words in the header)
+  value_columns?: { header_contains: string; country: string; value_scale: AerColumnScale }[];  // s2063 band_ladder: one column per board (its header is the qualification)
+  study_level?: string;                                                  // s2063 band_ladder: the level its rows are for (default as before)
   value_scale?: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank" | "none";
   audience?: "international" | "domestic" | "all" | "per_course";      // CF-247 s2034: per_course, each page proves its own audience (below)
   international_marker?: string[];                                       // CF-247 s2034 (per_course): a line holding one proves this page is the course's international view
@@ -156,6 +166,19 @@ export function aerTableMappingProblem(m: unknown): string | null {
     return null;
   }
   if (x.shape === "band_ladder") {
+    // s2063: study_level and value_columns (board columns), as security.aer_table_mapping_save_v1
+    if (x.study_level != null && (typeof x.study_level !== "string" || !x.study_level.trim() || x.study_level.trim().length > 40)) return "study_level is 1 to 40 characters";  // fixed: mapping shape bounds
+    if (x.value_columns != null) {
+      const vcs = x.value_columns;
+      if (x.value_header != null) return "band_ladder reads value_header or value_columns, not both";
+      if (x.country != null) return "value_columns name their own country";
+      if (!String(x.band_header || "").trim()) return "band_ladder needs band_header";
+      if (!Array.isArray(vcs) || !vcs.length || vcs.length > 20) return "value_columns is a list of 1 to 20 columns";  // fixed: a table width bound
+      if (vcs.some((c) => !c || !String(c.header_contains || "").trim() || String(c.header_contains).length > 120 || !/^[A-Z]{2}$/.test(String(c.country || ""))
+          || !COLUMN_SCALES.includes(c.value_scale))) return "every value column needs header_contains, an ISO alpha-2 country and a value_scale";
+      if (new Set(vcs.map((c) => low(c.header_contains).trim())).size !== vcs.length) return "two value columns name the same header";
+      return null;
+    }
     if (!x.country || !["url_slug", "fixed"].includes(x.country.from)) return "band_ladder needs country.from url_slug or fixed";
     if (x.country.from === "fixed" && !/^[A-Z]{2}$/.test(String(x.country.code || ""))) return "a fixed country is an ISO alpha-2 code";
     if (!String(x.band_header || "").trim() || !String(x.value_header || "").trim()) return "band_ladder needs band_header and value_header";
@@ -415,6 +438,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
   out.table = ts[0].index; out.stats.tables = ts.length;
   const idx = entryCellCountryIndex(refs, aliases), lines: string[] = [], aud = m.audience || "international";
   const add = (line: string) => { lines.push(line); return line };
+  const found = new Set<number>();  // s2063: the value columns read in some table
   for (const t of ts) {
   if (m.shape === "label_by_level") {
     const hr = headerRow(t.grid, m.levels!.map((l) => l.header_contains));
@@ -461,6 +485,8 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
         void cell0; } }
       }
     }
+  } else if (m.value_columns) {
+    boardColumnsRead(t, m, out, add, found);
   } else {
     const hr = headerRow(t.grid, [m.band_header!, m.value_header!]);
     if (hr < 0) { out.reason = "the header row does not name the rank and score columns"; continue }
@@ -477,7 +503,7 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
       const one = /^\d{1,3}(?:\.\d{1,2})?$/.test(val), range = /^\d{1,3}(?:\.\d{1,2})?\s*[-–]\s*\d{1,3}(?:\.\d{1,2})?$/.test(val);
       if (!one && !range) { out.dropped.push({ reason: "unreadable_minimum", country: cc, quote: line }); continue }
       out.answer.rows.push({
-        country_code: cc, country_name: "", study_level: "Bachelor", qualification_name: qual.slice(0, 200) || "",
+        country_code: cc, country_name: "", study_level: m.study_level?.trim() || "Bachelor", qualification_name: qual.slice(0, 200) || "",  // s2063: the mapping's level
         min_grade: val, min_value: one ? Number(val) : null, grade_scale: m.value_scale || "points",
         benchmark_band: band, course_name: null, confidence: 0.9,  // fixed: as above
         conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, band_column: clean(head[bc]), ...(range ? { range: val } : {}) },
@@ -485,10 +511,51 @@ export function aerTableMapRead(html: string, url: string, m: AerTableMapping, r
     }
   }
   }
+  // s2063: a mapped board column printed in no picked table holds the read (named, never skipped)
+  if (m.shape === "band_ladder" && m.value_columns) m.value_columns.forEach((c, i) => {
+    if (!found.has(i)) out.dropped.push({ reason: "value_column_not_found", country: c.country, quote: clean(c.header_contains).slice(0, 300) });
+  });
   out.text = lines.join("\n");
   out.stats.rows = out.answer.rows.length; out.stats.dropped = out.dropped.length; out.stats.lines = lines.length;
   if (!out.answer.rows.length) out.reason = out.reason || "the mapped table gave no row";
   return out;
+}
+
+// s2063 board columns: one table of a band_ladder read with value_columns. The header row is the first row (of the first four) that prints the rank
+// column and at least one mapped column. Each mapped column printed here reads exactly one cell; the cell's header is the row's qualification.
+function boardColumnsRead(t: { index: number; grid: string[][] }, m: AerTableMapping, out: AerTableMapRead, add: (l: string) => string, found: Set<number>) {
+  const vcs = m.value_columns!, aud = m.audience || "international";
+  let hr = -1;
+  for (let r = 0; r < Math.min(t.grid.length, 4) && hr < 0; r++) {  // fixed: a header is in the first rows of a table
+    const cells = t.grid[r].map(low);
+    if (cells.some((c) => entryIncludesWhole(c, low(m.band_header))) && vcs.some((v) => cells.some((c) => entryIncludesWhole(c, low(v.header_contains))))) hr = r;
+  }
+  if (hr < 0) { out.reason = out.reason || "the header row does not name the rank column and a mapped value column"; return }
+  const head = t.grid[hr], bands = head.map((c, j) => entryIncludesWhole(low(c), low(m.band_header)) ? j : -1).filter((j) => j >= 0);
+  if (bands.length !== 1) { out.reason = "the rank column is not one column"; return }
+  const bc = bands[0];
+  const cols = vcs.map((v, i) => ({ ...v, i, at: head.map((c, j) => j !== bc && entryIncludesWhole(low(c), low(v.header_contains)) ? j : -1).filter((j) => j >= 0) }))
+    .filter((c) => c.at.length);
+  if (cols.some((c) => c.at.length > 1)) { out.reason = "a mapped value column matches more than one column"; return }
+  if (new Set(cols.map((c) => c.at[0])).size !== cols.length) { out.reason = "two mapped value columns read the same column"; return }
+  for (const c of cols) found.add(c.i);
+  for (let r = hr + 1; r < t.grid.length; r++) {
+    const band = clean(t.grid[r][bc]);
+    if (!band) continue;
+    for (const c of cols) {
+      const col = c.at[0], qual = clean(head[col]), val = clean(t.grid[r][col]);
+      const line = add(`${clean(head[bc])}: ${band} | ${qual}: ${val}`);
+      if (!val || SKIP.test(val)) { out.dropped.push({ reason: "no_minimum_published", country: c.country, quote: line.slice(0, 300) }); continue }
+      const one = /^\d{1,4}(?:\.\d{1,2})?$/.test(val), range = /^\d{1,4}(?:\.\d{1,2})?\s*[-–]\s*\d{1,4}(?:\.\d{1,2})?$/.test(val);
+      if (!one && !range) { out.dropped.push({ reason: "unreadable_minimum", country: c.country, quote: line.slice(0, 300) }); continue }
+      out.answer.rows.push({
+        country_code: c.country, country_name: "", study_level: m.study_level?.trim() || "Bachelor", qualification_name: qual.slice(0, 200),
+        min_grade: val, min_value: one ? Number(val) : null, grade_scale: c.value_scale,
+        benchmark_band: band, course_name: null, confidence: 0.9,  // fixed: a mapped, proven cell is read as printed (the database's own floor still applies)
+        conditions: { reader: AER_TABLE_MAP_READER, audience: aud, table: t.index, band_column: clean(head[bc]), value_column: qual, ...(range ? { range: val } : {}) },
+        quote: line.slice(0, 300) });
+    }
+  }
 }
 
 // the read's own completeness: every mapped cell gave a row or a named drop the gate accepts (no_minimum_published); anything else is incomplete
