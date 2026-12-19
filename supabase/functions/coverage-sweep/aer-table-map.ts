@@ -33,6 +33,7 @@
 //                   a ruled table that prints no header row of its own with those names (pdfTables option columns), and leaves out, by name, any other
 //                   header-less table of the document instead of holding the whole document. A printed header is matched to a mapped header with
 //                   its spacing ignored ("C ountry" is "Country"). The names are the university's mapping rows; this code holds none.
+//   s2064 (correction under #2, PC #3847): an ambiguous picked table is the named drop ambiguous_table, which holds the read.
 //   s2063 Engine-AERBandLadderBoardColumns (#2 of the v7.4.3 engine plan; Platform Admin 19 Dec 2026 12:34, by name, #3831 and COORD #3832):
 //                   a band_ladder may read value_columns instead of one value_header: each mapped column is a distinct board or qualification, its
 //                   printed header is the row's qualification, and the column names its own country (ISO alpha-2) and unit (value_scale). Every
@@ -531,13 +532,20 @@ function boardColumnsRead(t: { index: number; grid: string[][] }, m: AerTableMap
     if (cells.some((c) => entryIncludesWhole(c, low(m.band_header))) && vcs.some((v) => cells.some((c) => entryIncludesWhole(c, low(v.header_contains))))) hr = r;
   }
   if (hr < 0) { out.reason = out.reason || "the header row does not name the rank column and a mapped value column"; return }
+  // s2064 (PC #3847): an ambiguous picked table is a named drop the completeness gate does not accept, so a column found in another table never
+  // masks it; a table that names no mapped column stays an unread non-target table (no drop)
+  const ambiguous = (why: string, country: string | null) => {
+    out.reason = why;
+    out.dropped.push({ reason: "ambiguous_table", country: country ?? "", quote: `table ${t.index}: ${why}`.slice(0, 300) });
+  };
   const head = t.grid[hr], bands = head.map((c, j) => entryIncludesWhole(low(c), low(m.band_header)) ? j : -1).filter((j) => j >= 0);
-  if (bands.length !== 1) { out.reason = "the rank column is not one column"; return }
+  if (bands.length !== 1) { ambiguous("the rank column is not one column", null); return }
   const bc = bands[0];
   const cols = vcs.map((v, i) => ({ ...v, i, at: head.map((c, j) => j !== bc && entryIncludesWhole(low(c), low(v.header_contains)) ? j : -1).filter((j) => j >= 0) }))
     .filter((c) => c.at.length);
-  if (cols.some((c) => c.at.length > 1)) { out.reason = "a mapped value column matches more than one column"; return }
-  if (new Set(cols.map((c) => c.at[0])).size !== cols.length) { out.reason = "two mapped value columns read the same column"; return }
+  const multi = cols.find((c) => c.at.length > 1);
+  if (multi) { ambiguous("a mapped value column matches more than one column", multi.country); return }
+  if (new Set(cols.map((c) => c.at[0])).size !== cols.length) { ambiguous("two mapped value columns read the same column", null); return }
   for (const c of cols) found.add(c.i);
   for (let r = hr + 1; r < t.grid.length; r++) {
     const band = clean(t.grid[r][bc]);
