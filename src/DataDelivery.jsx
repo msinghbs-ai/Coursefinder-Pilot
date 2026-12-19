@@ -227,11 +227,11 @@ function Usd({v,k}){return v==null?<em data-dd-unknown data-dd-money={k}>Not mea
 /** The provider-description AI cost, remaining allowance and Basic to Enriched outcome (CF-247 F-PDESC, Platform Admin 10 Nov 2026 12:07): counted live and exactly by security.data_delivery_pdesc_v1 when the page was read.
  *  Machine-rule counts and person counts are labelled apart. Spend settled as an estimate is labelled estimated. A figure the server did not send is Not measured, never 0; a missing block (an older server) is Not measured as a whole. */
 function ProviderAi({pa}){
-  if(pa==null||pa.known===false)return <div className="dd-stages-box" data-dd-provider-ai="unknown"><h4 className="sl-h4">AI cost, admissions and Basic to Enriched upgrade</h4><Unknown reason={pa?.reason||'This count is not available from the server yet'} word="Not measured"/></div>
+  if(pa==null||pa.known===false)return <div className="dd-stages-box" data-dd-provider-ai="unknown"><h4 className="sl-h4">AI cost, admissions and upgrade from Basic to Enriched description</h4><Unknown reason={pa?.reason||'This count is not available from the server yet'} word="Not measured"/></div>
   const ai=pa.ai||{},ad=pa.admitted||{},up=pa.upgrade||{}
   const tops=up.top_hold_rules||[]
   return <div className="dd-stages-box" data-dd-provider-ai="known">
-    <h4 className="sl-h4">AI cost, admissions and Basic to Enriched upgrade</h4>
+    <h4 className="sl-h4">AI cost, admissions and upgrade from Basic to Enriched description</h4>
     <p className="sl-sub" data-dd-provider-ai-stamp>Counted live at {stampOf(pa.counted_at)} (Melbourne), in {pa.unit||'providers'}. Exact counts, no estimate except where a line says estimated. Machine-rule counts are kept apart from person counts.</p>
     <ol className="dd-stages dd-stages-3">
       <li data-dd-pdesc-stage="ai_cost"><h5>1. AI cost and remaining allowance</h5><ul>
@@ -247,7 +247,7 @@ function ProviderAi({pa}){
         <Row k="registry_fact" label="Basic profiles built from the register (registry-fact route)" v={ad.registry_fact} actor="machine"/>
         <Row k="by_person" label="Admitted by a person in Layer 4" v={ad.by_person} actor="person"/>
         <Row k="withdrawn" label="Machine admissions withdrawn (not replaced by an upgrade)" v={ad.withdrawn} actor="machine"/></ul></li>
-      <li data-dd-pdesc-stage="upgrade"><h5>3. Basic to Enriched upgrade</h5><ul>
+      <li data-dd-pdesc-stage="upgrade"><h5>3. Upgrade from Basic to Enriched description</h5><ul>
         <Row k="upgrade_admitted" label="Upgraded to an Enriched description" v={up.admitted} actor="machine"/>
         <Row k="basic_profiles_held" label="Basic profiles still held (not upgraded yet)" v={up.basic_profiles_held}/>
         <Row k="upgrade_queued" label="Upgrade reads waiting for the reader" v={up.queued_reads}>

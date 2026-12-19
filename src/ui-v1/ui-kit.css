@@ -1150,5 +1150,5 @@ header.ui-cf-layer-header[data-layer-header] button { background:var(--color-sur
 /* CF-247 UI-V743-Navigation (COORD-S1 UI-7, spec Amendment 2 D1): module tag and "new" marker beside a menu entry, as mockup 1 */
 .ui-nav a.ui-nav-tagged, body.ui-v1 .ui-nav a.ui-nav-tagged { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .ui-nav-text { min-width: 0; }
-.ui-nav-tag { flex: none; font-size: 10px; font-weight: 500; line-height: 16px; padding: 0 5px; border: 1px solid var(--color-nav-border); border-radius: var(--radius-sm); color: var(--color-nav-muted); letter-spacing: 0; }
-.ui-nav-tag.is-new { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-text-inverse); }
+.ui-nav-tag { flex: none; font-size: 10px; font-weight: 400; line-height: 1.4; padding: 0 5px; border: 1px solid var(--color-nav-tag-border); border-radius: 5px; color: var(--color-nav-tag-text); letter-spacing: 0; }
+.ui-nav-tag.is-new { background: var(--color-nav-new); border-color: var(--color-nav-new); color: var(--color-text-inverse); }
