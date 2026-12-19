@@ -28,7 +28,7 @@ function score(r, k, m, core) {
         return getLast(r, core)[k];
     if (m === "Coverage")
         return r.courses ? a / r.courses : 0;
-    if (m === "Readers" && "readers" in r)
+    if (m === "Readers" && r.readers)
         return ["No", "Built, not run", "Source only", "Partial", "Yes"].indexOf(r.readers[k]);
     return a;
 }
@@ -49,7 +49,7 @@ function Ring({ n, total }) {
 function Delta({ change }) {
     if (change === undefined)
         return null;
-    return <span title="Change since the previous refresh" className={cx("delta " + (change > 0 ? "up" : change < 0 ? "down" : ""))}>{change > 0 ? "+" : ""}{num(change)}</span>;
+    return <span title="Net count change since the previous refresh; not a retained admission count" className={cx("delta " + (change > 0 ? "up" : change < 0 ? "down" : ""))}>{change > 0 ? "+" : ""}{num(change)}</span>;
 }
 function Legend({ mode }) {
     if (mode === "Readers")
@@ -62,7 +62,8 @@ function Legend({ mode }) {
 }
 export default function Dashboard({ app }) {
     const { rows, previous, busy, ready, status, panel, show, warning, setWarning, success, refresh } = app;
-    const [scope, setScope] = useState("international"), [core, setCore] = useState(false), [mode, setMode] = useState("Coverage");
+    const [scope, setScope] = useState("international"), [core, setCore] = useState(false), [selectedMode, setMode] = useState("Coverage");
+    const mode = selectedMode === "Readers" && !app.availability.readers ? "Coverage" : selectedMode;
     const [country, setCountry] = useState(""), [provider, setProvider] = useState("");
     const [query, setQuery] = useState(""), [key, setKey] = useState("courses"), [asc, setAsc] = useState(false), [selected, setSelected] = useState("");
     const scroll = useRef(null);
@@ -167,8 +168,10 @@ export default function Dashboard({ app }) {
         <button className={cx("metric")} onClick={() => setView(false, "One short", "short")} title="See the last missing field"><div><div className={cx("metric-l")}>One short</div><strong>{num(short)}<Delta change={prev ? short - sum(prev.last_gaps) : undefined}/></strong><small>6 of 7 fields present</small></div><div className={cx("symbol amber")}><BarChart3 size={24}/></div></button>
         <button className={cx("metric priority")} onClick={() => setView(true, "Coverage", "complete")} title="See the three priority checks"><div><div className={cx("metric-l")}>Priority fields</div><strong>{num(total.priority_complete)}<Delta change={prev ? total.priority_complete - prev.priority_complete : undefined}/></strong><small>Link, tuition &amp; start date</small></div><Ring n={total.priority_complete} total={total.courses}/></button>
       </section>
+      {app.cohortChanged && <div className={cx("no-feed")} role="status"><CircleHelp size={17}/><span>The course population changed since the previous refresh. Count changes across the two snapshots are not comparable and are not shown as gains or losses.</span></div>}
+      {app.requestedOperational && (!app.availability.readers || !app.availability.activity) && <div className={cx("notice alert")} role="status"><TriangleAlert size={17}/><span>{[!app.availability.readers && "Reader status", !app.availability.activity && "Hourly activity"].filter(Boolean).join(" and ")} unavailable for this coverage snapshot. No zero counts or gains are inferred. Retry with Refresh.</span></div>}
       {tracked && excludedRegions.length > 0 && <div className={cx("no-feed")}><CircleHelp size={17}/><span>The D74 writer is not configured for {excludedRegions.join(", ")}. Coverage includes these countries. The chart counts available logs only.</span></div>}
-      {app.operational ? <Activity key={[country, provider, scope, resetKey].join("-")} at={app.times[2]} tracked={tracked} rows={cohort.map(r => ({ ...r, measured_at: app.times[2] }))} onPick={changeProvider}/> : null}
+      {app.availability.activity ? <Activity key={[country, provider, scope, resetKey].join("-")} at={app.times[2]} tracked={tracked} rows={cohort.map(r => ({ ...r, measured_at: app.times[2] }))} onPick={changeProvider}/> : null}
       <section className={cx("panel")} aria-labelledby="providers">
         <div className={cx("panel-top")}>
           <div className={cx("panel-title")}><h2 id="providers">{provider ? clean(selectedProvider?.display_name || "Provider") : "Provider coverage"}</h2><button className={cx("icon hint")} aria-label="How coverage is calculated" onClick={() => show("help")}><CircleHelp size={16}/></button></div>
@@ -177,7 +180,7 @@ export default function Dashboard({ app }) {
           </div>
         </div>
         <div className={cx("controls")}>
-          <div className={cx("seg")} role="group" aria-label="Cell values">{modes.filter(m => (!core || m !== "Readers") && (m !== "Readers" || app.operational)).map(m => <button key={m} aria-pressed={mode === m} onClick={() => setView(core, m, m === "One short" ? "short" : undefined)}>{m}</button>)}</div>
+          <div className={cx("seg")} role="group" aria-label="Cell values">{modes.filter(m => (!core || m !== "Readers") && (m !== "Readers" || app.availability.readers)).map(m => <button key={m} aria-pressed={mode === m} onClick={() => setView(core, m, m === "One short" ? "short" : undefined)}>{m}</button>)}</div>
           <Legend mode={mode}/>
           <label className={cx("select field-select")}><Settings2 size={16}/><select aria-label="Field group" value={core ? "three" : "seven"} onChange={e => setView(e.target.value === "three", mode === "Readers" ? "Coverage" : mode, "courses")}><option value="seven">All 7 fields</option><option value="three">Priority 3</option></select><ChevronDown size={15}/></label>
         </div>

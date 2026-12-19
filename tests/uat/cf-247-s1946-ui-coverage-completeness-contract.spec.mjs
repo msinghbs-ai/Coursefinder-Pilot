@@ -1,8 +1,8 @@
-// Guards: UI-CoverageCompleteness (Platform Admin named approval, 13 Dec 2026 19:53, PC-COVERAGE-20261213-01): Coverage & completeness > Courses is one screen led by the provider coverage dashboard (two cohorts never summed, seven-field preset, priority three, missing and one-short modes, provider detail, both CSV exports); coverage for every rank that opens the page, readers and hourly activity only for the operational rank, enforced on the server; incomplete or mismatched reports fail as a whole; every field, ETA, completeness trend and link refresh kept once; no legacy switch, no country or provider literal
+// Guards: UI-CoverageCompleteness (Platform Admin named approval, 13 Dec 2026 19:53, PC-COVERAGE-20261213-01): Coverage & completeness > Courses is one screen led by the provider coverage dashboard (two cohorts never summed, seven-field preset, priority three, missing and one-short modes, provider detail, both CSV exports); coverage for every rank that opens the page, readers and hourly activity only for the operational rank, enforced on the server; authoritative coverage fails closed; independently validated rank-6 sections are unavailable on mismatch; every field, ETA, completeness trend and link refresh kept once; no legacy switch, no country or provider literal
 // CF-247 s1946. supabase/migrations/20261217020000_cf247_s1946_ui_coverage_completeness.sql, src/ui-v1/StudySearchCoverage/
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-import { assemble, readDashboard, sectionsFor } from '../../src/ui-v1/StudySearchCoverage/report.js'
+import { assemble, readDashboard, sectionsFor, comparableCoverage } from '../../src/ui-v1/StudySearchCoverage/report.js'
 import { aggregate, csv, sum } from '../../src/ui-v1/StudySearchCoverage/coverage.js'
 import { aggregateOps, bucketLabel, hourlyCsv, duration } from '../../src/ui-v1/StudySearchCoverage/operations.js'
 
@@ -40,7 +40,7 @@ test('two overlapping populations stay separate; readers match by provider', () 
   expect(summary.courses).toBe(2)
   expect(summary.priority_complete).toBe(1)
   expect(sum(summary.last_gaps)).toBe(1)
-  expect(aggregateOps(rows.filter(x => x.country === 'NZ'), 24, -1, null).all.checks).toBe(0)
+  expect(aggregateOps(rows.filter(x => x.scope === 'international' && x.country === 'NZ'), 24, -1, null).all.checks).toBe(0)
   expect(rows[0].regions.map(r => r.iso)).toEqual(['AU', 'NZ'])
 })
 
@@ -79,10 +79,57 @@ test('the client asks only for what the rank may see, and fails closed', async (
   expect(lower.operational).toBe(false)
   expect(lower.rows.every(r => r.readers === null && r.activity.length === 0)).toBe(true)
   expect(csv(lower.rows).split('\r\n').length).toBe(5)
-  await expect(readDashboard(client(data, [], { activity: '57014' }), signal, 6)).rejects.toMatchObject({ code: '57014' })
+  const partial = await readDashboard(client(data, [], { activity: '57014' }), signal, 6)
+  expect(partial.availability).toEqual({readers:true, activity:false})
+  expect(partial.rows.every(r => r.readers?.length === 7 && r.activity_measured_at === null)).toBe(true)
+  expect(() => hourlyCsv(partial.rows, 6, -1, null)).toThrow('Hourly activity unavailable')
+  const denied = { readers: '42501' }
+  await expect(readDashboard(client(data, [], denied), signal, 6)).rejects.toMatchObject({ denied: true })
+  await expect(readDashboard(client(data, [], { coverage: '57014' }), signal, 6)).rejects.toMatchObject({ code: '57014' })
   await expect(readDashboard(client(data, [], { coverage: '42501' }), signal, 3)).rejects.toMatchObject({ denied: true })
 })
 
+test('optional reads validate independently; reader counts remain blank when unavailable', async () => {
+  const f = fixture(), signal = new AbortController().signal
+  f[1].pop()
+  f[2].forEach(row => { row.measured_at = '2026-12-13T08:13:50.000Z' })
+  const out = await readDashboard(client(f, []), signal, 6)
+  expect(out.availability).toEqual({readers:false, activity:true})
+  expect(out.rows.every(r => r.readers === null && r.cycle_copies === null && r.fee_rule === null)).toBe(true)
+  expect(out.times).toEqual(['2026-12-13T08:13:44.000Z', null, '2026-12-13T08:13:50.000Z'])
+  const header = csv(out.rows).split('\r\n')[0].split(',')
+  const line = csv(out.rows).split('\r\n')[1].split(',')
+  expect(line[header.indexOf('"cycle_copies"')]).toBe('""')
+  expect(line[header.indexOf('"fee_rule"')]).toBe('""')
+  expect(hourlyCsv(out.rows, 6, 1, 1)).toContain('"2026-12-13T08:13:50.000Z"')
+  expect(hourlyCsv(out.rows, 6, 1, 1)).toContain('"unknown: aggregate write activity only"')
+  expect(() => aggregateOps(out.rows, 6, -1, null)).toThrow('Select one course population')
+})
+test('changed population and conflicting optional clocks cannot imply a gain', async () => {
+  const f = fixture(), before = assemble(f).rows
+  expect(comparableCoverage(before, structuredClone(before))).toBe(true)
+  const changed = structuredClone(before)
+  changed[0].courses--
+  expect(comparableCoverage(before, changed)).toBe(false)
+  const swapped = structuredClone(before)
+  swapped[0].provider_id = '22222222-2222-2222-2222-222222222222'
+  expect(comparableCoverage(before, swapped)).toBe(false)
+  f[1].forEach(row => { row.measured_at = '2026-12-13T08:13:15.000Z' })
+  f[2].forEach(row => { row.measured_at = '2026-12-13T08:14:13.000Z' })
+  const out = await readDashboard(client(f, []), new AbortController().signal, 6)
+  expect(out.availability).toEqual({readers:false, activity:false})
+  expect(out.rows[0].courses).toBe(before[0].courses)
+})
+test('duplicate hourly tuple is unknown, not a double count; malformed coverage is fatal', async () => {
+  const f = fixture()
+  const row = f[2].find(r => r.activity.length)
+  row.activity.push(row.activity[0])
+  const signal = new AbortController().signal
+  const out = await readDashboard(client(f, []), signal, 6)
+  expect(out.availability).toEqual({readers:true, activity:false})
+  f[0][0].courses = 0
+  await expect(readDashboard(client(f, []), signal, 6)).rejects.toThrow()
+})
 test('server: coverage from rank 3, readers and activity rank 6, no country written in; one route, no legacy switch', () => {
   const sql = fs.readFileSync('supabase/migrations/20261217020000_cf247_s1946_ui_coverage_completeness.sql', 'utf8')
   expect(sql).toContain("if p_section = 'coverage' then v_need := 3; end if;")
@@ -101,6 +148,12 @@ test('server: coverage from rank 3, readers and activity rank 6, no country writ
   const page = fs.readFileSync(dir + 'index.jsx', 'utf8')
   for (const part of ['<CoverageTelemetry onError={onError}/>', '<PipelineEta onError={onError}/>', '<CompletenessTrend/>', '<LinkRefresh/>']) expect(page).toContain(part)
   // CoverageView keeps the Attributes tab; its former Courses branch now lives once, in CompletenessTrend
+  expect(page).toContain('report?.rank === Number(rank) ? report : null')
+  expect(page).toContain('{operational && visible && <Section id="diagnostics"')
+  expect(page).toContain('{opened && <Suspense')
+  const dashboard = fs.readFileSync(dir + 'dashboard.jsx', 'utf8')
+  expect(dashboard).toContain('app.availability.activity ? <Activity')
+  expect(dashboard).toContain('app.cohortChanged')
   const cov = fs.readFileSync('src/ui-v1/CourseCoverageView.jsx', 'utf8')
   expect(cov).toContain('export function CompletenessTrend()')
   expect(cov).not.toContain("{view!=='attributes'&&<>")

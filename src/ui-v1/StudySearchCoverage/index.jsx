@@ -1,7 +1,7 @@
 import React, {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react'
 import {supabase} from '../../lib/supabase'
 import Dashboard from './dashboard.jsx'
-import {readDashboard, OPERATIONAL_RANK} from './report.js'
+import {readDashboard, comparableCoverage, OPERATIONAL_RANK} from './report.js'
 import {when} from './coverage.js'
 import {cx} from './styles.js'
 import {Loading} from '../kit.jsx'
@@ -21,10 +21,11 @@ const AdmissionDiagnostics = lazy(() => import('../AdmissionDiagnosticsView'))
 const TIMEOUT_MS = 30000  // fixed: browser wait for the three report reads
 
 function Section({id, title, help, children}) {
-  return <details className="m-admin-advanced" data-coverage-section={id} open>
+  const [opened, setOpened] = useState(false)
+  return <details className="m-admin-advanced" data-coverage-section={id} onToggle={event => setOpened(event.currentTarget.open)}>
     <summary>{title}</summary>
     {help && <p className="sd-desc">{help}</p>}
-    <Suspense fallback={<Loading label={'Loading ' + title.toLowerCase() + '…'}/>}>{children}</Suspense>
+    {opened && <Suspense fallback={<Loading label={'Loading ' + title.toLowerCase() + '…'}/>}>{children}</Suspense>}
   </details>
 }
 
@@ -48,9 +49,14 @@ export default function StudySearchCoverage({rank, onError}) {
     try {
       const result = await readDashboard(supabase, controller.signal, rank)
       if (active.current !== controller) return
-      if (controller.signal.aborted) throw new Error('Timeout')
-      setReport(old => ({...result, previous: old?.rows[0].yr === result.rows[0].yr ? old.rows : null}))
-      setSuccess(result.operational ? 'Coverage, readers and hourly activity updated.' : 'Coverage updated.')
+      // A timed-out optional RPC may have left a complete coverage response. An obsolete
+      // request is already fenced by active.current; do not throw away that verified coverage.
+      setReport(old => {
+        const prior = old?.rank === Number(rank) ? old.rows : null
+        const comparable = comparableCoverage(prior, result.rows)
+        return {...result, rank: Number(rank), previous: comparable ? prior : null, cohortChanged: !!prior && !comparable}
+      })
+      setSuccess('Coverage updated.')
     } catch (error) {
       if (active.current !== controller) return
       if (error?.denied) {
@@ -83,13 +89,16 @@ export default function StudySearchCoverage({rank, onError}) {
     return () => clearTimeout(timer)
   }, [success])
 
-  const names = report?.operational ? ['Coverage', 'Readers', 'Hourly activity'] : ['Coverage']
-  return <div className="m-page-stack" data-coverage-courses>
+  // A rank change hides the old snapshot synchronously, even before the next effect/read settles.
+  const visible = report?.rank === Number(rank) ? report : null
+  const names = operational ? ['Coverage', 'Readers', 'Hourly activity'] : ['Coverage']
+  const measurement = visible ? names.map((name, i) => name + ' · ' + (visible.times[i] ? when(visible.times[i]) : 'Unavailable')).join(' | ') : ''
+  return <div key={Number(rank)} className="m-page-stack" data-coverage-courses>
     <div className={cx('sscRoot')}>
-      {report ? <Dashboard app={{
-        ...report, panel, show, refresh, ready: true,
+      {visible ? <Dashboard key={Number(rank)} app={{
+        ...visible, panel, show, refresh, ready: true,
         status: warning ? 'Previous result' : 'Coverage',
-        measurement: names.map((name, i) => name + ' · ' + when(report.times[i])).join(' | '),
+        measurement, requestedOperational: operational,
         busy: busy ? 'Refreshing' : '', warning: warning && warning + ' The last successful report is shown.',
         setWarning, success
       }}/> : <div className={cx('loadingBox')}>
@@ -110,7 +119,7 @@ export default function StudySearchCoverage({rank, onError}) {
       help="The course completeness score, the share accounted for and fully complete courses, with one row per day.">
       <CompletenessTrend/>
     </Section>
-    {operational && <Section id="diagnostics" title="Admission diagnostics"
+    {operational && visible && <Section id="diagnostics" title="Admission diagnostics"
       help="Why a course field was or was not admitted: sources and freshness, exception classes with owner and retry condition, a search across both writer paths, and one trace from capture to the website and Zoho. Exports are redacted.">
       <AdmissionDiagnostics/>
     </Section>}
