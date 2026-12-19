@@ -4,6 +4,7 @@
 // suite; the dependency fingerprint, final release, governance, build and parity checks are unchanged.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { decideRetryReuse, RETRY_BOT } from '../../scripts/test-evidence-lib.mjs'
 
 const SHA = 'b'.repeat(40), BASE = 'a'.repeat(40), REPO = 'owner/repo'
@@ -57,4 +58,20 @@ test('the plan job tries retry reuse only on an automatic pull_request re-run wi
   expect(wf).toContain('cancel-in-progress: true')                               // a new push still cancels older work
   const merge = fs.readFileSync('scripts/ci/auto-merge.sh', 'utf8')
   expect(merge).toContain('[ -z "$cancelled" ]')                                 // an unresolved cancellation is never green
+})
+
+test('auto-merge re-runs, once, the latest cancelled run of a workflow with nothing running, even beside a later passing run', () => {
+  const merge = fs.readFileSync('scripts/ci/auto-merge.sh', 'utf8')
+  const m = merge.match(/--jq '(\.workflow_runs \| group_by\(\.workflow_id\)\[\][\s\S]*?\$l\.id)'/)
+  expect(m).not.toBeNull()
+  const runs = { workflow_runs: [
+    { id: 1, workflow_id: 9, status: 'completed', conclusion: 'cancelled', created_at: '2026-01-01T00:00:00Z' },
+    { id: 2, workflow_id: 9, status: 'completed', conclusion: 'success', created_at: '2026-01-01T00:01:00Z' },
+    { id: 3, workflow_id: 8, status: 'in_progress', conclusion: null, created_at: '2026-01-01T00:00:00Z' },
+    { id: 4, workflow_id: 8, status: 'completed', conclusion: 'cancelled', created_at: '2026-01-01T00:00:00Z' },
+    { id: 5, workflow_id: 7, status: 'completed', conclusion: 'skipped', created_at: '2026-01-01T00:00:00Z' },
+    { id: 6, workflow_id: 6, status: 'completed', conclusion: 'success', created_at: '2026-01-01T00:00:00Z' }] }
+  const out = execFileSync('jq', [m[1].replace(/\s+/g, ' ')], { input: JSON.stringify(runs) }).toString().trim().split('\n').filter(Boolean)
+  expect(out).toEqual(['1'])                                                      // not a running workflow, not skipped, not a clean pass
+  expect(merge).toContain('case " $RERUN " in *" $id "*) continue ;; esac')        // once each
 })

@@ -96,11 +96,14 @@ while :; do
     break
   fi
   # a cancelled check is usually a concurrency cancel (adding a label starts a run that cancels the running one, then skips): re-run, once each,
-  # every workflow on this head whose latest real run was cancelled and that has nothing newer queued or running
+  # for every workflow on this head with nothing queued or running, its latest cancelled run. V743-CI-RETRY-01 (Platform Admin 19 Dec 2026 16:07):
+  # a cancelled run stays listed as cancelled beside a later passing run of the same workflow (each run is its own check suite), so it is re-run
+  # even when a later run passed; Test evidence then reuses that passing run's verified bundle on this automatic retry instead of repeating the suite.
   if [ -n "$cancelled" ] && [ "$MODE" = wait ]; then
     for id in $(gh api "repos/$REPO/actions/runs?head_sha=$head&per_page=100" --jq '.workflow_runs | group_by(.workflow_id)[]
-                 | (map(select(.conclusion != "skipped")) | sort_by(.created_at) | last) as $l
-                 | select($l != null and $l.conclusion == "cancelled" and (map(select(.status != "completed")) | length) == 0) | $l.id'); do
+                 | select((map(select(.status != "completed")) | length) == 0)
+                 | (map(select(.conclusion == "cancelled")) | sort_by(.created_at) | last) as $l
+                 | select($l != null) | $l.id'); do
       case " $RERUN " in *" $id "*) continue ;; esac
       RERUN="$RERUN $id"
       if gh api -X POST "repos/$REPO/actions/runs/$id/rerun" >/dev/null 2>&1; then say "Re-ran cancelled run $id."; fi
