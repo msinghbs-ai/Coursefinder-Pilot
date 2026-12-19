@@ -144,7 +144,7 @@ test('C0: the container route and the gateway are wired: /ops-v1 answers, the ga
   expect(gateway).toMatch(/route === "\/ops-v1"\) return Response\.json\(await sign\(await r\.json\(\), this\.env\.READER_BURST_SIGNING_KEY\)/)
   // the operations are copied beside the readers, so the image's own code hash (s1999) covers them
   for (const f of ['op-contract.ts', 'op-fee-schedule-block.ts', 'op-rows.ts', 'op-index.ts']) expect(docker).toContain(`cloudflare/reader-burst/container/ops/${f}`)
-  expect(docker).toMatch(/container\/ops\/op-index\.ts \.\/reader\/\n/)
+  expect(docker).toMatch(/container\/ops\/op-index\.ts [^\n]*\.\/reader\/\n/)
   expect(server).toContain('import { runOp } from "./reader/op-index.ts"')
   expect(server).not.toMatch(/READER_BURST_SIGNING_KEY/)  // the container holds no key
 })

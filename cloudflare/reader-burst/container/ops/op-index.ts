@@ -3,6 +3,7 @@
 // The gateway signs the answer (ops/contract.ts sign) with its own key; the container holds no key, fetches nothing and writes nothing.
 import { admitBytes, type OpRequest, type Refusal, type Span } from "./op-contract.ts";
 import * as fee from "./op-fee-schedule-block.ts";
+import * as term from "./op-term-date-join.ts";
 import { htmlRows, htmlTextLines, markdownRows, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -12,7 +13,8 @@ export type OpAnswer = { ok: boolean; op: string; op_version: number; evidence_s
   refusal?: Refusal; detail?: string; key?: string; rows_digest?: string; result?: unknown; spans?: Span[]; unbacked_values?: unknown[] };
 
 /** The operations this build answers, with the rule keys each reads (the closed key set S1-Build registers). */
-export const OPERATIONS: Record<string, { version: number; keys: typeof fee.KEYS }> = { [fee.OP]: { version: fee.OP_VERSION, keys: fee.KEYS } };
+export const OPERATIONS: Record<string, { version: number; keys: typeof fee.KEYS }> = { [fee.OP]: { version: fee.OP_VERSION, keys: fee.KEYS },
+  [term.OP]: { version: term.OP_VERSION, keys: term.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -32,6 +34,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   const admitted = await admitBytes(req, def.keys, bytes, ctx.maxBytes);
   if (!admitted.ok) return refuse(admitted.reason, admitted.key ? { key: admitted.key } : {});
   if (base.op === fee.OP) return { ...base, ...(await feeScheduleBlock(req, bytes, ctx)) };
+  if (base.op === term.OP) return { ...base, ...termDateJoin(req, bytes) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
@@ -92,4 +95,32 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   return { ok: true, rows_digest: rowsDigest, spans, unbacked_values: unbacked,
     result: { rows: out, rejected: read.rejected.map((x) => ({ row: x.line, text: x.raw })), skipped: read.skipped, parked: read.parked,
       year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
+}
+
+type TermInput = { code?: string; terms?: string[]; start?: string };
+/** Operation 2: one course page's own section proves its intake terms against the intake's calendar start (dated, or month only). */
+function termDateJoin(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build"> {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (!type.startsWith("text/")) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const keys = req.rules.keys || {};
+  const N = term.names(keys);
+  if (N.months.length !== 12) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.month_names" };  // fixed: a year has twelve months
+  if (N.short.length !== 12) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.month_abbreviations" };
+  const input = (req.input ?? {}) as TermInput;
+  const start = typeof input.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.start) ? input.start : null;
+  const layout = { ...term.readerLayout(keys["intakes.course_section_layout"]), date_formats: keys["intakes.date_formats"] };
+  const text = new TextDecoder().decode(bytes);
+  const p = term.termProof(text, layout, input.code ?? null, Array.isArray(input.terms) ? input.terms.map(String) : null, start, N);
+  if (p.hold !== null) return { ok: true, spans: [], unbacked_values: [], result: { hold: p.hold, rows: [] } };
+  const lines = text.split(/\r?\n/).map((x) => x.replace(/^ +| +$/g, ""));
+  const sectionRow = lines.indexOf(p.proof.section);
+  const spans: Span[] = [{ id: "section", kind: "line", stream: "lines", row: sectionRow, text: p.proof.section }];
+  const unbacked: unknown[] = [];
+  const rows = p.proof.rows.map((r, i) => {
+    const id = `t${i}`;
+    spans.push({ id, kind: "line", stream: "lines", row: r.line - 1, text: r.quote });
+    if (lines[r.line - 1] !== r.quote || !r.quote.includes(r.term)) unbacked.push({ term: r.term, span: id });
+    return { term: r.term, month: start!.slice(0, 7), day: r.month_only ? null : Number(start!.slice(8, 10)), month_only: !!r.month_only, span: id };
+  });
+  return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, code: p.proof.code, rows } };
 }

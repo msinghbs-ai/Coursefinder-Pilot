@@ -11,7 +11,7 @@ export const REFUSALS = ["EVIDENCE_HASH_MISMATCH", "RULE_DIGEST_MISMATCH", "RULE
   "CONTENT_TYPE_UNSUPPORTED", "TOO_LARGE", "NO_MATCH", "AMBIGUOUS", "SIGNING_KEY_MISSING"] as const;
 export type Refusal = typeof REFUSALS[number];
 
-export type Span = { id: string; kind: "line" | "cell" | "char"; stream?: "rows" | "headings"; row: number; col?: number | null; start?: number | null; end?: number | null; text: string };
+export type Span = { id: string; kind: "line" | "cell" | "char"; stream?: "rows" | "headings" | "lines"; row: number; col?: number | null; start?: number | null; end?: number | null; text: string };
 export type OpRequest = { job_id?: string; op: string; op_version: number;
   evidence: { evidence_id?: string; sha256: string; content_type: string; text?: string; bytes_b64?: string };
   rules: { field: string; keys: Record<string, unknown> }; rule_digest: string; input?: Record<string, unknown> };
