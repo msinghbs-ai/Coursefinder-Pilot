@@ -42,6 +42,10 @@ jobs:
       PGPORT: 5432
       PGUSER: postgres
       PGPASSWORD: fixture-only
+    # COORD-S1 release 53 §5 (S3-Build QA-1): every step runs with -eo pipefail, so a fixture that fails stops its step even when piped to tee
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

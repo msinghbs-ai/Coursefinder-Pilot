@@ -17,6 +17,13 @@ DB=${CCOL_DB:-c_ccol_fixture}
 MIG=supabase/migrations-archive/20261106300000_cf247_course_catalogue_columns.sql
 P="psql -X -q -v ON_ERROR_STOP=1 -d $DB"
 psql -X -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null
+# UI-CourseCatalogueFilterPerformance (COORD-S1 release 57, 20 Dec 2026): the planner settings are production's (read live 20 Dec 2026 04:20 AEDT),
+# set on this database before anything runs. Production runs with JIT off; a stock server compiles the filtered courses_page plan with JIT
+# (about 1.7 s of its 2 to 3 s), which production never does.
+while read -r name value; do psql -X -q -d postgres -c "alter database $DB set $name = '$value'" >/dev/null; done < $FX/production-settings.txt
+diff -u $FX/production-settings.txt <(psql -X -At -d $DB -F ' ' -c "select name, current_setting(name) from unnest(array[$(cut -d' ' -f1 $FX/production-settings.txt | sed "s/.*/'&'/" | paste -sd,)]) name order by name") \
+  || { echo 'FAIL planner settings differ from production'; exit 1; }
+echo "PASS planner settings equal production's ($(paste -sd';' $FX/production-settings.txt))"
 [ -n "${CCOL_KEEP:-}" ] || trap 'psql -X -q -d postgres -c "drop database if exists $DB" >/dev/null' EXIT
 $P -f $FX/schema.sql >/dev/null
 TABLES=$(grep -o '^[a-z_]*\.[a-z0-9_]*' $FX/production-parity.txt | paste -sd, -)

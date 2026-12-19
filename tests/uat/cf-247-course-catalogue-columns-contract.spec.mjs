@@ -192,3 +192,24 @@ test.describe('phone @responsive', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   })
 })
+
+// COORD-S1 release 53 §5 (S3-Build QA-1, 20 Dec 2026): a failing fixture must stop the workflow step that runs it, not continue to Playwright
+test('the columns workflow fails a step when its fixture fails (pipefail), and always uploads its logs', () => {
+  const wf = fs.readFileSync('.github/workflows/course-catalogue-columns-test.yml', 'utf8')
+  expect(wf).toMatch(/\n    defaults:\n      run:\n        shell: bash\n/) // GitHub runs shell: bash as bash -eo pipefail
+  expect(wf).not.toMatch(/shell: (sh|bash -e \{0\})/)
+  for (const fx of ['course-catalogue-columns', 'catalogue-course-description', 'course-campus-new-fields']) expect(wf).toMatch(new RegExp(`run\\.sh \\| tee`))
+  expect(wf).toMatch(/upload-artifact@v4\n\s+if: always\(\)/)
+})
+
+// UI-CourseCatalogueFilterPerformance (COORD-S1 release 57, 20 Dec 2026): the isolated benchmark runs with production's planner settings
+// (JIT off), so the unchanged 3,000 ms budget measures the plan production runs, not a JIT compile production never does
+test('the columns fixture sets and checks production planner settings before the benchmark', () => {
+  const run = fs.readFileSync('tests/fixtures/course-catalogue-columns/run.sh', 'utf8')
+  const settings = fs.readFileSync('tests/fixtures/course-catalogue-columns/production-settings.txt', 'utf8')
+  expect(settings).toMatch(/^jit off$/m)
+  expect(run.indexOf('production-settings.txt')).toBeGreaterThan(-1)
+  expect(run.indexOf('production-settings.txt')).toBeLessThan(run.indexOf('$FX/bench.sql'))
+  expect(run).toMatch(/FAIL planner settings differ from production/)
+  expect(fs.readFileSync('tests/fixtures/course-catalogue-columns/bench.sql', 'utf8')).toMatch(/budget numeric := 3000;/)
+})
