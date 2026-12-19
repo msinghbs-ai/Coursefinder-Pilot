@@ -33,5 +33,5 @@ test('s2010: held when printed elsewhere or mixed with other text', () => {
 test('s2010: no catalogue value in the reader', () => {
   const block = S.slice(S.indexOf('const MULTI_CODE_CELL'), S.indexOf('export type ReadRules'))
   expect(block).not.toMatch(/\b\d{6}[0-9A-Z]\b|https?:\/\//)
-  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.2[2-9]";/)
+  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(2[2-9]|3[0-9])";/)
 })

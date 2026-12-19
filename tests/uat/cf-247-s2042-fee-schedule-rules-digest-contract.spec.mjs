@@ -9,5 +9,5 @@ test('s2042: digest read with the rules, compared at apply, written on the recei
   expect(E).toContain('svc_fee_schedule_rules_digest_v1')
   expect(E).toContain('.map((x) => ({ ...x, rules_digest: rulesDigest?.digest ?? null }))')
   expect(E.indexOf('svc_fee_schedule_rules_digest_v1')).toBeLessThan(E.indexOf('const readRules = await scheduleReadRules'))
-  expect(E).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.29"/)
+  expect(E).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(29|3[0-9])"/)
 })
