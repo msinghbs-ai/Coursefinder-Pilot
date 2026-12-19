@@ -14,17 +14,20 @@ const go = (addr) => { const [a, q] = addr.split('?'); const r = resolveTarget(a
 const read = (p) => fs.readFileSync(p, 'utf8')
 
 test('menu: Layer 2/3 in the approved order with its roles; Coverage keeps Courses and Attributes', () => {
-  expect(PAGES.layer2.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['operations:3', 'universities:3', 'enrich:3', 'plan:3', 'builder:5', 'sources:3', 'flags:3', 'scholarships:4', 'maintenance:4'])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the Layer 2/3 tabs keep their floors at their new homes
+  expect(PAGES.layer2).toBeUndefined()
+  expect(PAGES.readers.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['workbench:5', 'universities:3', 'maintenance:4'])
+  expect([PAGES.delivery.min, PAGES.evidence.tabs.find((t) => t.key === 'pages').min, PAGES.layer4.tabs.find((t) => t.key === 'holds').min, PAGES.scholarships.tabs.find((t) => t.key === 'reading').min]).toEqual([3, 3, 3, 4])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
   expect(PAGES.coverage.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['courses:1', 'attributes:1'])
 })
 
 test('LEGACY: Progress and Build adapter addresses open their new homes, with their filters', () => {
-  expect(go('coverage?tab=progress')).toBe('layer2/operations')
-  expect(go('coverage?tab=progress&view=journeys&stage=admit')).toBe('layer2/operations?view=journeys&stage=admit')
+  expect(go('coverage?tab=progress')).toBe('delivery/') // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Operations is Data delivery
+  expect(go('coverage?tab=progress&view=journeys&stage=admit')).toBe('delivery/?view=journeys&stage=admit')
   expect(go('coverage?tab=progress&view=running')).toBe('jobs/tasks')
-  expect(go('layer-2-discovery?tab=build')).toBe('layer2/universities')
-  expect(go('layer-2-discovery?tab=build&provider=p9')).toBe('layer2/universities?build=p9')
-  expect(go('scheduled-jobs?tab=priority')).toBe('layer2/universities')
+  expect(go('layer-2-discovery?tab=build')).toBe('readers/universities') // UI-V743-Navigation
+  expect(go('layer-2-discovery?tab=build&provider=p9')).toBe('readers/universities?build=p9')
+  expect(go('scheduled-jobs?tab=priority')).toBe('readers/universities') // UI-V743-Navigation
 })
 
 test('source: no control drawn twice; same reads; the Inbox change is one header line', () => {
@@ -42,22 +45,28 @@ test('source: no control drawn twice; same reads; the Inbox change is one header
   expect(read('src/Layer4Inbox.jsx').match(/SS-020/g)).toHaveLength(1)
 })
 
-test('browser: Attributes is read only (no stalled field counters since 18 Nov 2026); Enrich fields has the controls', async ({ page }) => {
-  await mockAdmin(page)
+test('browser: Attributes is read only (no stalled field counters since 18 Nov 2026); Data delivery › Fill the gaps has the controls at rank 3', async ({ page }) => {
+  await mockAdmin(page, { rank: 3 }) // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: the operator floor keeps the controls
   await page.goto('/#coverage?tab=attributes')
   await expect(page.locator('[data-field-coverage]').first()).toBeVisible()
   await expect(page.locator('[data-card="coverage.gap-queue"]')).toHaveCount(0)
   await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toHaveCount(0)
-  await page.goto('/#layer-2-discovery?tab=enrich')
+  // closed folds draw nothing
+  await page.goto('/#data-delivery')
+  await expect(page.locator('[data-fold="delivery-fill-gaps"]')).toBeVisible()
+  await expect(page.locator('[data-field-coverage="run"]')).toHaveCount(0)
+  await page.goto('/#data-delivery?fold=fill-gaps')
   await expect(page.locator('[data-field-coverage="run"]')).toBeVisible()
   await expect(page.locator('[data-card="coverage.gap-queue"]')).toBeVisible()
+  await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toHaveCount(0) // its own fold
+  await page.locator('[data-fold="delivery-provider-descriptions"] > summary').click()
   await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toBeVisible()
 })
 
 test('browser: Operations shows Progress; Universities offers Build per row; the Adapter builder has no step 0 (v7.2 PR-D D4)', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/#coverage?tab=progress')
-  await expect(page).toHaveURL(/#layer-2-discovery/)
+  await expect(page).toHaveURL(/#data-delivery/) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   await expect(page.locator('[data-operations-progress] [data-progress-overview]')).toBeVisible()
   await page.goto('/#layer-2-discovery?tab=universities&build=p-rmit')
   await expect(page.locator('[data-uni-build-open="p-rmit"] [data-build-adapter]')).toBeVisible()

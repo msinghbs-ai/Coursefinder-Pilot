@@ -20,11 +20,11 @@ import ReaderConfigs from'./ReaderConfigs'
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 // v2.15.232 (Platform Admin, 10 Oct 2026, Fix 5): no reason prompt. Each step writes a standard log line instead (the servers keep
 // requiring one). Steps that spend Firecrawl credits or the AI allowance still ask a plain yes/no first.
-const ask=(t,{confirm=false}={})=>{if(confirm&&!window.confirm(t))return null;return `Adapter builder: ${String(t).split('\n')[0].replace(/\?$/,'').slice(0,200)}`}
+const ask=(t,{confirm=false}={})=>{if(confirm&&!window.confirm(t))return null;return `Reader workbench: ${String(t).split('\n')[0].replace(/\?$/,'').slice(0,200)}`}
 const KIND={intake_calendar:'Key dates (intakes)',fee_schedule:'International fee schedule',english_policy:'English requirements'}
 const FIELD={intakes:'Intakes',english:'English (IELTS)',fee:'Fees',delivery:'Delivery'}
 const pct=v=>v==null?'—':`${Math.round(Number(v)*100)}%`
-const stateLabel=a=>!a?'No adapter yet':!a.enabled?'Switched off':a.admit?`Admitting: ${(a.admit_fields||[]).map(f=>FIELD[f]||f).join(', ')||'none'}`:'Testing (not admitting)'
+const stateLabel=a=>!a?'No reader yet':!a.enabled?'Switched off':a.admit?`Admitting: ${(a.admit_fields||[]).map(f=>FIELD[f]||f).join(', ')||'none'}`:'Testing (not admitting)'
 
 function Step({n,title,children,hint}){return <section className="ab-step" data-builder-step={n}><h3 className="sl-h4"><span className="ab-num">{n}</span> {title}</h3>{hint&&<p className="ab-text">{hint}</p>}{children}</section>}
 // v2.15.245 (Platform Admin bugs 11/10-2, Fix 6): one numbering for the whole build. 1 Provider (1.1 Website, 1.2 Contacts, 1.3 Central
@@ -132,7 +132,7 @@ function CourseList({b,onChanged,onError}){
   const tickShown=()=>setPick(p=>allShown?p.filter(x=>!rows.some(c=>c.course_id===x)):[...new Set([...p,...rows.map(c=>c.course_id)])])
   const filter=k=>{setShow(k);setPage(0)}
   const savePage=async c=>{const u=url.trim();if(!/^https?:\/\/\S+\.\S+$/.test(u))return;setBusy(c.course_id);setMsg('')
-    try{const{error}=await supabase.rpc('admin_adapter_builder',{p_action:'add_page',p_args:{provider_id:b.provider_id,course_id:c.course_id,url:u,reason:`Adapter builder: course page entered by hand for ${c.title}`}});if(error)throw error
+    try{const{error}=await supabase.rpc('admin_adapter_builder',{p_action:'add_page',p_args:{provider_id:b.provider_id,course_id:c.course_id,url:u,reason:`Reader workbench: course page entered by hand for ${c.title}`}});if(error)throw error
       setMsg(`${c.title}: page saved and captured; it is read within a few minutes.`);setEdit('');setUrl('');onChanged?.()}catch(e){onError?.(errText(e))}finally{setBusy('')}}
   if(!list.length)return <p className="ab-text">No active courses.</p>
   const chip=(k,label,n,tone)=><button key={k} type="button" className={`cf-chip ${tone} ab-filter${show===k?' is-on':''}`} aria-pressed={show===k} onClick={()=>filter(k)}>{label}: {fmtNumber(n)}</button>
@@ -168,7 +168,7 @@ function PickProvider({onPick,onError}){
   const[q,setQ]=useState(''),[list,setList]=useState(null)
   useEffect(()=>{if(q.trim().length<2){setList(null);return}const t=setTimeout(async()=>{try{const{data,error}=await supabase.rpc('admin_adapter_builder_basics',{p_action:'search',p_args:{q:q.trim()}});if(error)throw error;setList(data?.providers||[])}catch(e){onError?.(errText(e))}},350);return()=>clearTimeout(t)},[q])
   return <div className="ab-pick"><input type="search" aria-label="Find a provider" placeholder="Type a provider name or website" value={q} onChange={e=>setQ(e.target.value)}/>
-    {list&&(list.length?<ul className="ab-results">{list.map(p=><li key={p.provider_id}><button type="button" className="ab-result" onClick={()=>onPick(p.provider_id)}><strong>{p.name}</strong> <small className="sl-sub">{p.country} · {fmtNumber(p.courses)} courses · {p.adapter?`adapter ${p.adapter}`:'new (no adapter)'}</small></button></li>)}</ul>:<Empty text="No active provider matches."/>)}</div>
+    {list&&(list.length?<ul className="ab-results">{list.map(p=><li key={p.provider_id}><button type="button" className="ab-result" onClick={()=>onPick(p.provider_id)}><strong>{p.name}</strong> <small className="sl-sub">{p.country} · {fmtNumber(p.courses)} courses · {p.adapter?`reader ${p.adapter}`:'new (no reader)'}</small></button></li>)}</ul>:<Empty text="No active provider matches."/>)}</div>
 }
 
 function CentralPages({b,onDone,onError}){
@@ -216,7 +216,7 @@ function ManualPage({r,pid,busy,onDone,onError}){
   const[q,setQ]=useState(''),[cid,setCid]=useState(''),[url,setUrl]=useState(''),[msg,setMsg]=useState(''),[saving,setSaving]=useState(false)
   if(!r?.can_manage)return null
   const courses=r.courses||[],t=q.trim().toLowerCase(),hits=t.length<2?[]:courses.filter(c=>`${c.course} ${c.code||''}`.toLowerCase().includes(t)).slice(0,8),picked=courses.find(c=>c.id===cid)
-  const save=async()=>{setSaving(true);setMsg('');try{const{error}=await supabase.rpc('admin_adapter_builder',{p_action:'add_page',p_args:{provider_id:pid,course_id:cid,url:url.trim(),reason:`Adapter builder: course page entered by hand for ${picked?.course}`}});if(error)throw error;setMsg(`${picked?.course}: page saved as its official page and added as a sample; it is captured in about a minute.`);setQ('');setCid('');setUrl('');await onDone()}catch(e){onError?.(errText(e))}finally{setSaving(false)}}
+  const save=async()=>{setSaving(true);setMsg('');try{const{error}=await supabase.rpc('admin_adapter_builder',{p_action:'add_page',p_args:{provider_id:pid,course_id:cid,url:url.trim(),reason:`Reader workbench: course page entered by hand for ${picked?.course}`}});if(error)throw error;setMsg(`${picked?.course}: page saved as its official page and added as a sample; it is captured in about a minute.`);setQ('');setCid('');setUrl('');await onDone()}catch(e){onError?.(errText(e))}finally{setSaving(false)}}
   return <div className="ab-manual-page" data-manual-page>
     <small className="sl-sub">Or enter a course page by hand{r.website?` (on ${r.website})`:''}:</small>
     {!r.website?<small className="ab-text">Record the provider's own website in step 1.1 first.</small>:<>
@@ -249,7 +249,7 @@ export function builderFlow(b,st={},q=null){
   if(st.capture==='busy')running.push({step:'2.2',text:'Capturing sample pages'})
   if(st.propose==='busy')running.push({step:'3.1',text:'The model is proposing the settings'})
   const approve=central.filter(x=>x.status==='read'&&!x.decision).length
-  const also=approve?{step:'1.3',text:`${approve} central page(s) read: approve or reject the values in 1.3 (optional for the adapter).`}:null
+  const also=approve?{step:'1.3',text:`${approve} central page(s) read: approve or reject the values in 1.3 (optional for the reader).`}:null
   let next
   if(!b.website)next={step:'1.1',text:'Record the provider’s own website: press Fill in from website (search) or enter it by hand.',you:true}
   else if(read<3&&blocked)next={step:'2.1',text:`Course-page search is not running: ${q.why}.`,you:true}
@@ -257,7 +257,7 @@ export function builderFlow(b,st={},q=null){
   else if(read<3&&need)next={step:'2.1',text:`Find the missing course pages: press Find every missing page with Firecrawl (${fmtNumber(need)}), or enter a page by hand.`,you:true}
   else if(read<3)next={step:'2.1',text:'Fewer than 3 course pages could be read: enter a course page by hand in 2.1, or check the website (1.1).',you:true}
   // v7.2 PR-D D4: from here on the engine builds the mapping; this screen points to where it is reviewed and activated
-  else if(st.admit==='done')next={step:'3.4',text:'Done: the adapter is admitting. Nothing else to do.',you:false}
+  else if(st.admit==='done')next={step:'3.4',text:'Done: the reader is admitting. Nothing else to do.',you:false}
   else next={step:'2.2',text:'Enough course pages are read. The mapping is built and qualified by the engine; review and activate it in new Admin › Configuration › Universities & mappings.',you:true}
   const steps=[['1.1','Website',b.website?'done':'you'],['1.2','Contacts',running.some(r=>r.step==='1.2')?'auto':c.phone||c.email?'done':'optional'],
     ['1.3','Central pages',running.some(r=>r.step==='1.3')?'auto':approve?'optional':central.length?'done':'optional'],
@@ -322,7 +322,7 @@ function GuidedBuild({b,find,onChanged,onError,onStage}){
   const stKey=JSON.stringify(st)
   useEffect(()=>{onStage?.(st)},[stKey])
   return <>
-    <Step n="2" title="Course pages" hint="Every course from the register, and whether its page on the provider's own site is found and read. At least 3 read pages are needed to build an adapter.">
+    <Step n="2" title="Course pages" hint="Every course from the register, and whether its page on the provider's own site is found and read. At least 3 read pages are needed to build a reader.">
       <SubStep n="2.1" title="Find course pages" doneText={`enough to build (3+ read)${(b.course_list||[]).filter(c=>c.state!=='read').length?` · ${fmtNumber((b.course_list||[]).filter(c=>c.state!=='read').length)} still need a page`:''}`} state={st.find==='done'?'done':(b.course_list||[]).some(c=>c.state==='searching')?'busy':st.find}>
         {(b.course_list||[]).some(c=>c.state==='searching')&&<p className="cf-chip tone-info" data-find-auto>Queued for search (started by the website change, Find, or the course-page job). The guide at the top says whether it is running now or waiting on a rule. Results appear here as each course is done.</p>}
         <p className="ab-text"><strong>{fmtNumber(read)}</strong> read of <strong>{fmtNumber(b.pages?.stored||0)}</strong> stored, for <strong>{fmtNumber(b.courses)}</strong> active courses (3 read pages needed).</p>
@@ -335,7 +335,7 @@ function GuidedBuild({b,find,onChanged,onError,onStage}){
         <p className="ab-text" data-builder-retired="capture">Sample pages are captured by the engine for the university's mapping (new Admin › Configuration › Universities &amp; mappings).</p>
       </SubStep>
     </Step>
-    <Step n="3" title="Adapter" hint={`The model for this adapter (${r?.model?.model||r?.budget?.model||'not set'}) proposes the settings; you run every step and admit only the fields that pass the checks. AI today US$ ${Number(r?.budget?.used_usd||0).toFixed(3)} of ${r?.budget?.limit_usd??'—'}.`}>
+    <Step n="3" title="Reader" hint={`The model for this reader (${r?.model?.model||r?.budget?.model||'not set'}) proposes the settings; you run every step and admit only the fields that pass the checks. AI today US$ ${Number(r?.budget?.used_usd||0).toFixed(3)} of ${r?.budget?.limit_usd??'—'}.`}>
       {!can&&<p className="ab-text">Running the steps is for Platform Admins; you can follow the progress here.</p>}
       <SubStep n="3.1" title="Model proposes the settings" state={st.propose}>
         <ModelLine r={r}/>
@@ -344,7 +344,7 @@ function GuidedBuild({b,find,onChanged,onError,onStage}){
         <p className="ab-text" data-builder-retired="propose">The mapping is proposed and qualified by the engine; you review and activate it in new Admin › Configuration › Universities &amp; mappings.</p>
       </SubStep>
       <SubStep n="3.2" title="Save in testing and apply" state={st.save}><p className="ab-text">Saves the proposed settings switched on but not admitting, then reads the stored pages with them.</p>
-        <p className="ab-text" data-builder-retired="save">Saved as a draft mapping version and applied by the engine, not from this screen.</p>
+        <p className="ab-text" data-builder-retired="save">Saved as a draft reader version and applied by the engine, not from this screen.</p>
       </SubStep>
       <SubStep n="3.3" title="Qualify" state={st.qualify}><p className="ab-text">Applying takes a few minutes on large sites. Refresh to measure each field against the values already held.</p>
         {st.qualify!=='wait'&&<Button compact disabled={Boolean(busy)} onClick={()=>onChanged?.()}>Refresh the measures</Button>}
@@ -368,17 +368,17 @@ export default function AdapterBuilderTab({rank,onError,initialProvider=''}){
   useEffect(()=>{if(!b||!searching){setQueue(null);return}let live=true;supabase.rpc('admin_course_search_queue',{p_provider_id:b.provider_id}).then(({data,error})=>{if(live&&!error&&data&&typeof data==='object'&&'runs' in data)setQueue(data)});return()=>{live=false}},[b])
   const flow=builderFlow(b,stage,queue),auto=Boolean(flow?.running?.length)
   useEffect(()=>{if(!auto||!pid)return;const t=setTimeout(()=>load(),15000);return()=>clearTimeout(t)},[b,auto]) // fixed: screen refresh while work runs
-  if(rank<5)return <Empty text="The adapter builder is for PIM Admins and Platform Admins."/>
+  if(rank<5)return <Empty text="The reader workbench is for PIM Admins and Platform Admins."/>
   const read=b?.pages?.read||0
   return <div className="m-page-stack ab-builder" data-adapter-builder-tab>
-    <p className="ab-text">Build or change an adapter step by step. Everything depends on the provider's own website (1.1); each step uses evidence from its own pages, and nothing is admitted until you admit it.</p>
-    <Step n="1" title="Provider">{b?<p className="ab-text"><strong>{b.name}</strong> <span className="ab-muted">{b.country} · {fmtNumber(b.courses)} active courses · adapter: {stateLabel(b.adapter).toLowerCase()}</span> <Button compact onClick={()=>{setPid(null);setB(null);setStage({})}}>Change</Button></p>:<PickProvider onPick={setPid} onError={onError}/>}
+    <p className="ab-text">Build or change a reader step by step. Everything depends on the provider's own website (1.1); each step uses evidence from its own pages, and nothing is admitted until you admit it.</p>
+    <Step n="1" title="Provider">{b?<p className="ab-text"><strong>{b.name}</strong> <span className="ab-muted">{b.country} · {fmtNumber(b.courses)} active courses · reader: {stateLabel(b.adapter).toLowerCase()}</span> <Button compact onClick={()=>{setPid(null);setB(null);setStage({})}}>Change</Button></p>:<PickProvider onPick={setPid} onError={onError}/>}
       {b&&<BuilderGuide flow={flow}/>}
       {b&&<>
         <SubStep n="1.1" title="Website" state={b.website?'done':'todo'}><WebsiteStep b={b} onChanged={()=>load()} onError={onError}/></SubStep>
-        <SubStep n="1.2" title="Contacts" state={['requested','leased'].includes(b.contacts?.outcome)?'busy':b.contacts?.phone||b.contacts?.email?'done':'todo'}><ContactsStep b={b}/><p className="ab-muted">Optional for the adapter. Read by itself from the provider's own site after the website is set or changed (and by Fill in from website). The Principal Executive Officer comes from the register (CRICOS) where there is one.</p></SubStep>
+        <SubStep n="1.2" title="Contacts" state={['requested','leased'].includes(b.contacts?.outcome)?'busy':b.contacts?.phone||b.contacts?.email?'done':'todo'}><ContactsStep b={b}/><p className="ab-muted">Optional for the reader. Read by itself from the provider's own site after the website is set or changed (and by Fill in from website). The Principal Executive Officer comes from the register (CRICOS) where there is one.</p></SubStep>
         {/* v2.15.253 (Platform Admin, 12 Oct 2026): central pages are approved here (Layer 4 › Attributes retired); across universities on Providers › Onboarding */}
-        <SubStep n="1.3" title="Central pages" state={['queued','leased'].includes(b.central_search?.state)||(b.central||[]).some(x=>x.status==='found')?'busy':(b.central||[]).length?'done':'todo'}><p className="ab-text">Optional for the adapter, done in parallel with step 2. Key dates, the international fee schedule and English requirements cover every course at once: the site is searched for them by itself, a page found is attached and read by itself, and its values wait for your approval below. Attach a page by hand only if the search missed it.</p><CentralPages b={b} onDone={()=>load()} onError={onError}/>
+        <SubStep n="1.3" title="Central pages" state={['queued','leased'].includes(b.central_search?.state)||(b.central||[]).some(x=>x.status==='found')?'busy':(b.central||[]).length?'done':'todo'}><p className="ab-text">Optional for the reader, done in parallel with step 2. Key dates, the international fee schedule and English requirements cover every course at once: the site is searched for them by itself, a page found is attached and read by itself, and its values wait for your approval below. Attach a page by hand only if the search missed it.</p><CentralPages b={b} onDone={()=>load()} onError={onError}/>
           <CentralApprovals b={b}/></SubStep>
       </>}
     </Step>

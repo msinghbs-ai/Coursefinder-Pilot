@@ -33,7 +33,7 @@ test.describe('mocked browser', () => {
     // the restricted stored copy: the link leads to a page that says who may open it, not a bare refusal
     await drawer.getByText('Open the stored copy').click()
     await expect(page.getByText('Not authorised')).toBeVisible()
-    await expect(handoff(page)).toContainText('Evidence opens from Curator (rank 3)')
+    await expect(handoff(page)).toContainText('University pages & captures opens from Curator (rank 3)') /* UI-V743-Navigation: Evidence is Sources › University pages & captures */
     await expect(handoff(page)).toContainText('Ask a Curator')
     await page.goto('/#layer-4-review?view=university')
     await expect(handoff(page)).toContainText('Layer 4 Review opens from Curator (rank 3)')

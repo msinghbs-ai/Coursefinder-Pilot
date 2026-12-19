@@ -94,8 +94,8 @@ test('v2.15.312: course shows its provider switch; Adapter filter and sort; onbo
   const ar = fs.readFileSync('src/access-roles-entry.jsx', 'utf8')
   expect(ds).toContain('{onWebsite(data.provider_publication_status)}')
   expect(fs.readFileSync('supabase/migrations-archive/20261022015000_cf247_course_detail_provider_published.sql', 'utf8')).toContain("'provider_publication_status',")
-  expect(mm).toContain("{key:'_adapter',label:'Adapter',width:150,sortKey:'adapter',")
-  expect(mm).toContain('label="Adapter" value={filters.adapter')
+  expect(mm).toContain("{key:'_adapter',label:'Reader',width:150,sortKey:'adapter',")
+  expect(mm).toContain('label="Reader" value={filters.adapter') // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display label; filter key unchanged
   expect(mm).toContain("if(filters.adapter&&type==='provider')a.adapter=filters.adapter;")
   expect(ad).toContain('FUNCTION security.admin_providers_page_v2(')
   expect(ad).toContain("nullif(p_args->>'adapter',''));")
@@ -225,7 +225,7 @@ test('v2.15.318 Adapter builder manual mode: tab back, hand-saved settings count
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
   const ba = fs.readFileSync('src/BuildAdapter.jsx', 'utf8')
   const mig = fs.readFileSync('supabase/migrations-archive/20261022031000_cf247_builder_screenshots_open_build.sql', 'utf8')
-  expect(nav).toContain("{ key: 'builder', label: 'Adapter builder', min: 5 },")
+  expect(nav).toContain("{ key: 'workbench', label: 'Reader workbench', min: 5 },") // UI-V743-Navigation: the builder is the Reader workbench tab, same floor
   expect(ui).toContain('const handSaved=Boolean(a)&&!proposalOk')
   // v7.2 PR-D D4 (9 Dec 2026): writing the settings by hand and admit by decision are retired from the builder (the mapping is edited in the new Admin)
   expect(ui).not.toContain('data-manual-settings')
@@ -432,7 +432,7 @@ test('v2.15.323: identity settings accept every proof the gate reads; NZ fees ad
   expect(m).toContain("coalesce(v_cur, '[]'::jsonb) || '[\"manual\"]'::jsonb")
   expect(m).not.toMatch(/\bdrop\s+(table|function|column|constraint|index|schema|view|trigger|type)\b/i)
   const ui = fs.readFileSync('src/PipelineSettings.jsx', 'utf8')
-  expect(ui).toContain("['manual','Page bound by a person'],['host_page','University page'],['adapter_code','Adapter code'],['adapter_title','Adapter title']]")
+  expect(ui).toContain("['manual','Page bound by a person'],['host_page','University page'],['adapter_code','Reader code'],['adapter_title','Reader title']]")
 })
 
 test('v0.40.9: the newer-version link is found inside escaped markup and page items', async () => {

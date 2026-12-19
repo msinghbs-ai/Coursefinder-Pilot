@@ -77,7 +77,7 @@ export default function ScholarshipCoverage({rank=3,onError,navigate}){
     </section>
     {open&&<ProviderCoverage providerId={open} rank={rank} onClose={()=>setOpen(null)} onError={onError} onChanged={load}/>}
     {/* SS-020 step 4 (Decision 269, 3 Nov 2026): the "Settings and jobs" fold moved to Layer 2/3 › Scholarships (ScholarshipSettings below) */}
-    <p className="sc-note" data-scholarship-controls-moved>Scholarship settings and jobs are on <a className="cf-link" href="#layer-2-discovery?tab=scholarships">Layer 2/3 › Scholarships</a>.</p>
+    <p className="sc-note" data-scholarship-controls-moved>Scholarship settings and jobs are on <a className="cf-link" href="#layer-2-discovery?tab=scholarships">Scholarships › Finding & reading</a>.</p>
   </div>
 }
 
@@ -129,7 +129,7 @@ export function ScholarshipSettings({rank,onError}){
 
 function AutoPublished({ap,can,onError,onChanged}){
   const items=ap.recent||[],[show,setShow]=useState(false)
-  if(!ap.on&&!items.length)return <p className="sc-note">Automatic publishing is off. Turn it on under Layer 2/3 › Scholarships › Settings and jobs.</p>
+  if(!ap.on&&!items.length)return <p className="sc-note">Automatic publishing is off. Turn it on under Scholarships › Finding & reading › Settings and jobs.</p>
   return <div className="sc-auto" data-auto-published>
     <div><ShieldCheck size={16}/><span><strong>{fmtNumber(items.length)}</strong> published automatically in the last 3 days{ap.on?'':' (now switched off)'}. Each passed every check; hold any that is wrong.</span>
       {items.length>0&&<Button compact onClick={()=>setShow(s=>!s)}>{show?'Hide':'Review'}</Button>}</div>

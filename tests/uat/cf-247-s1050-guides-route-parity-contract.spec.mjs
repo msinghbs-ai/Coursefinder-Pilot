@@ -23,7 +23,7 @@ function unknownRoutes(texts) {
 }
 
 test('the route map is read and the Role Guides name only pages and tabs that exist in it', () => {
-  expect(PAGES.size).toBeGreaterThanOrEqual(20); expect(PAGES.get('Layer 4 Review')).toEqual(['Inbox'])
+  expect(PAGES.size).toBeGreaterThanOrEqual(20); expect(PAGES.get('Layer 4 Review')).toEqual(['Inbox', 'Flags']) // UI-V743-Navigation: Flags moved here from Layer 2/3
   expect(unknownRoutes(strings(ROLE_GUIDES))).toEqual([])
 })
 

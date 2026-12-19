@@ -1146,3 +1146,9 @@ header.ui-cf-layer-header[data-layer-header] button { background:var(--color-sur
 .ui-col-resize:hover::after, .ui-col-resize:active::after { top: 0; bottom: 0; width: 2px; right: 2px; background: var(--color-primary); }
 .ui-col-resize:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .ui-skeleton-bar { display: block; height: 12px; border-radius: var(--radius-sm); background: var(--color-surface-alt); }
+
+/* CF-247 UI-V743-Navigation (COORD-S1 UI-7, spec Amendment 2 D1): module tag and "new" marker beside a menu entry, as mockup 1 */
+.ui-nav a.ui-nav-tagged, body.ui-v1 .ui-nav a.ui-nav-tagged { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ui-nav-text { min-width: 0; }
+.ui-nav-tag { flex: none; font-size: 10px; font-weight: 500; line-height: 16px; padding: 0 5px; border: 1px solid var(--color-nav-border); border-radius: var(--radius-sm); color: var(--color-nav-muted); letter-spacing: 0; }
+.ui-nav-tag.is-new { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-text-inverse); }

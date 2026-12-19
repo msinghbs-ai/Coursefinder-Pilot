@@ -87,7 +87,7 @@ export function FieldTrace({f,consumer,courseId,rank=0,rep=null}){
     <p className="l4j-stop"><strong>{f.label||word(f.field)}</strong> {clsChip(g.class)} <ReportFlag rep={rep} field={f.field}/> {g.detail}{g.revisit_after?<small className="l4lc-ref"> · revisit after {when(g.revisit_after)}</small>:null}</p>
     <Verification f={f} consumer={consumer}/>
     <dl className="l4lc-steps l4j-diag">
-      <dt>Producer</dt><dd data-rt="producer">{f.producer?.kind==='none'?'No automatic producer':word(f.producer?.kind)||'Not recorded'}{f.producer?.description?` · ${f.producer.description}`:''}{f.producer?.planner_listed===false?' · not offered to the enrich planner':''}</dd>
+      <dt>Producer</dt><dd data-rt="producer">{f.producer?.kind==='none'?'No automatic producer':word(f.producer?.kind)||'Not recorded'}{f.producer?.description?` · ${f.producer.description}`:''}{f.producer?.planner_listed===false?' · not offered to the fill planner':''}</dd>
       <dt>Source evidence</dt><dd data-rt="evidence">{abs?.evidence_id||att.some(a=>a.evidence_id)?<>{[abs?.evidence_id,...att.map(a=>a.evidence_id)].filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i).slice(0,3).map(id=><code key={id} className="rt-ev">{String(id).slice(0,8)}</code>)}
         <small className="l4lc-ref"> stored evidence ids; open them from the course record's Evidence section</small></>:<NA why="no stored evidence is linked to this field"/>}</dd>
       <dt>Why it is missing or held</dt><dd data-rt="absence">{abs?<>{word(abs.absence_class)}: {abs.reason}{abs.reader_version?` · reader ${abs.reader_version}`:''}{abs.classified_at?` · ${when(abs.classified_at)}`:''}</>:g.class==='verified'?'Nothing is missing':g.detail||'No finding recorded'}</dd>

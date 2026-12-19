@@ -2,6 +2,7 @@
 // and the cells of the new columns. The layout (visible columns, order, widths, sort, direction) is kept on the server per person
 // (public.admin_table_layout), so it follows them to another device or browser. This browser keeps a copy as the fallback when the server cannot be
 // reached; the older browser-only preferences (screen state, cf-colw:course widths) are read, never removed.
+import { shownWords } from './lib/shown-words.js' // CF-247 UI-V743-Navigation (UI-5): registry labels stay as in the database; Reader is drawn
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Columns3, RotateCcw, Search, Undo2, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -98,7 +99,7 @@ export function ColumnsControl({ layout, limits, hasPrevious, onChange, onReset,
   useEffect(() => { if (!open) return; const close = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }; const esc = e => { if (e.key === 'Escape') setOpen(false) }; addEventListener('mousedown', close); addEventListener('keydown', esc); setTimeout(() => searchRef.current?.focus(), 0); return () => { removeEventListener('mousedown', close); removeEventListener('keydown', esc) } }, [open])
   const REG = registryOf(screen).filter(c => !hide(c.key)), TOTAL = REG.length
   const shown = layout.columns.filter(k => !hide(k)), full = shown.length >= (limits.max_columns || DEFAULT_LIMITS.max_columns)
-  const match = c => !q || `${c.label} ${c.group}`.toLowerCase().includes(q.toLowerCase())
+  const match = c => !q || `${shownWords(c.label)} ${c.label} ${c.group}`.toLowerCase().includes(q.toLowerCase())
   const move = (key, by) => {
     // a column the person cannot see (Adapter below Platform Admin) is stepped over, so every press moves a visible column
     let cols = layout.columns; const before = cols.filter(k => !hide(k)).join()
@@ -113,13 +114,13 @@ export function ColumnsControl({ layout, limits, hasPrevious, onChange, onReset,
       <label className="ccol-search"><Search size={14} /><input ref={searchRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Search columns…" aria-label="Search columns" /></label>
       <div className="ccol-order" aria-label="Shown columns, in order">
         <small>Shown, in order</small>
-        <ol>{shown.filter(k => match(columnOf(k, screen))).map(k => { const c = columnOf(k, screen), i = shown.indexOf(k); return <li key={k} data-col-order={k}><span>{c.label}</span>
-          <button type="button" className="ccol-icon" data-col-move={`${k}:-1`} aria-label={`Move ${c.label} left`} disabled={i === 0} onClick={() => move(k, -1)}><ArrowUp size={13} /></button>
-          <button type="button" className="ccol-icon" data-col-move={`${k}:1`} aria-label={`Move ${c.label} right`} disabled={i === shown.length - 1} onClick={() => move(k, 1)}><ArrowDown size={13} /></button></li> })}</ol>
+        <ol>{shown.filter(k => match(columnOf(k, screen))).map(k => { const c = columnOf(k, screen), i = shown.indexOf(k); return <li key={k} data-col-order={k}><span>{shownWords(c.label)}</span>
+          <button type="button" className="ccol-icon" data-col-move={`${k}:-1`} aria-label={`Move ${shownWords(c.label)} left`} disabled={i === 0} onClick={() => move(k, -1)}><ArrowUp size={13} /></button>
+          <button type="button" className="ccol-icon" data-col-move={`${k}:1`} aria-label={`Move ${shownWords(c.label)} right`} disabled={i === shown.length - 1} onClick={() => move(k, 1)}><ArrowDown size={13} /></button></li> })}</ol>
       </div>
       {GROUPS.map(g => { const cols = REG.filter(c => c.group === g && match(c)); if (!cols.length) return null; return <fieldset key={g} className="ccol-group" data-columns-group={g}>
-        <legend>{groupHeading(screen, g)} <small>{cols.filter(c => shown.includes(c.key)).length} of {REG.filter(c => c.group === g).length}</small></legend>
-        {cols.map(c => <label key={c.key} className="ccol-option"><input type="checkbox" checked={shown.includes(c.key)} disabled={c.alwaysVisible || (!shown.includes(c.key) && full)} onChange={e => onChange({ columns: toggleColumn(layout.columns, c.key, e.target.checked, limits, screen) })} data-col-toggle={c.key} />{c.label}{c.alwaysVisible && <small> (always shown)</small>}{c.sortKey && <small> · sorts</small>}</label>)}
+        <legend>{shownWords(groupHeading(screen, g))} <small>{cols.filter(c => shown.includes(c.key)).length} of {REG.filter(c => c.group === g).length}</small></legend>
+        {cols.map(c => <label key={c.key} className="ccol-option"><input type="checkbox" checked={shown.includes(c.key)} disabled={c.alwaysVisible || (!shown.includes(c.key) && full)} onChange={e => onChange({ columns: toggleColumn(layout.columns, c.key, e.target.checked, limits, screen) })} data-col-toggle={c.key} />{shownWords(c.label)}{c.alwaysVisible && <small> (always shown)</small>}{c.sortKey && <small> · sorts</small>}</label>)}
       </fieldset> })}
       {!REG.some(match) && <p className="ccol-empty">No column matches “{q}”.</p>}
       <div className="ccol-actions"><button type="button" className="m-secondary compact" onClick={onReset} data-columns-reset><RotateCcw size={13} />Reset to default</button><button type="button" className="m-secondary compact" onClick={onRestore} disabled={!hasPrevious} data-columns-restore><Undo2 size={13} />Restore last saved</button></div>
@@ -181,12 +182,12 @@ function Campuses({ row }) {
 }
 function Adapter({ row, navigate }) {
   const a = row.adapter
-  if (!a) return <Unknown title="Adapter status not loaded" />
+  if (!a) return <Unknown title="Reader status not loaded" />
   const [label, tone] = ADAPTER_STATES[a.state] || ['Unknown', 'neutral']
-  return <span className="ccol-adapter" data-adapter-state={a.state}><StatusChip tone={tone} label={label} title={a.reason} />{a.state !== 'not_configured' && navigate && <button type="button" className="ccol-link" onClick={e => { e.stopPropagation(); navigate('layer2', { tab: 'builder', provider: row.provider_id }) }}>Open adapter</button>}</span>
+  return <span className="ccol-adapter" data-adapter-state={a.state}><StatusChip tone={tone} label={label} title={a.reason} />{a.state !== 'not_configured' && navigate && <button type="button" className="ccol-link" onClick={e => { e.stopPropagation(); navigate('layer2', { tab: 'builder', provider: row.provider_id }) }}>Open reader</button>}</span>
 }
-const SOURCE_WORDS = { ai_stored: 'AI reader (stored page)', ai_title: 'AI reader (title)', adapter: 'Adapter', institution_rule: 'Institution rule', provider_facts: 'Provider facts', scraper: 'Page reader',
-  adapter_overwrite: 'Adapter overwrite', layer2_admission: 'Layer 2 admission', layer4_approval: 'Layer 4 approval', intake_dates: 'Intake dates', manual: 'Set by hand', enrich_fields: 'Enrich fields' }
+const SOURCE_WORDS = { ai_stored: 'AI reader (stored page)', ai_title: 'AI reader (title)', adapter: 'Reader', institution_rule: 'Institution rule', provider_facts: 'Provider facts', scraper: 'Page reader',
+  adapter_overwrite: 'Reader overwrite', layer2_admission: 'Layer 2 admission', layer4_approval: 'Layer 4 approval', intake_dates: 'Intake dates', manual: 'Set by hand', enrich_fields: 'field fill' }
 function admissionTitle(la) {
   if (!la) return 'No admission record: shown as Unknown'
   const s = v => v == null ? '—' : (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)
@@ -230,7 +231,7 @@ export function renderCourseCell(key, row, { navigate, prefer = '' } = {}) {
     case 'official_url': return row.course_url ? <a className="ccol-link" href={row.course_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} title={row.course_url}>Open page</a> : <FieldState fs={fs.official_url} />
     case 'has_scholarship': return row.has_scholarship == null ? <Unknown /> : row.has_scholarship ? 'Linked' : 'None linked'
     case 'adapter_state': return <Adapter row={row} navigate={navigate} />
-    case 'adapter_last_read_at': return row.adapter?.last_read_at ? fmtDateTime(row.adapter.last_read_at) : <span className="ccol-unknown">Not read by an adapter</span>
+    case 'adapter_last_read_at': return row.adapter?.last_read_at ? fmtDateTime(row.adapter.last_read_at) : <span className="ccol-unknown">Not read by a reader</span>
     case 'adapter_result': return row.adapter?.result ? <span className="m-cell-clip" title={row.adapter.result}>{row.adapter.result}</span> : '—'
     case 'page_stored': return !row.page ? <span className="ccol-unknown">No course page</span> : row.page.stored ? <StatusChip tone="success" label="Stored" /> : <StatusChip tone="warning" label="Not stored" title={row.page.read_status || undefined} />
     case 'source_identity': return !row.page ? '—' : <span title={`Page ${row.page.status || ''} · read ${row.page.read_status || 'not yet'}`}>{String(row.page.identity || row.page.status || '—').replaceAll('_', ' ')}</span>
@@ -251,7 +252,7 @@ export const NEW_CELL_KEYS = new Set(['completeness_score_v2', 'country_name', '
 /** The table columns for the person's layout, in their order, with their widths' limits. */
 export const NEW_SORTS = new Set(['admitted', 'adapter'])
 export function useCourseTableColumns(layout, limits, { navigate, hide = () => false, newSorts = true, prefer = '' } = {}) {
-  return useMemo(() => layout.columns.filter(k => !hide(k)).map(k => { const c = columnOf(k); return { key: k, label: c.header, width: c.width, sortKey: (c.sortKey && (newSorts || !NEW_SORTS.has(c.sortKey)) ? c.sortKey : undefined), minWidth: minWidthOf(k, limits), ...(NEW_CELL_KEYS.has(k) ? { render: r => renderCourseCell(k, r, { navigate, prefer }) } : {}) } }), [layout.columns.join(','), limits, navigate, hide, newSorts, prefer])
+  return useMemo(() => layout.columns.filter(k => !hide(k)).map(k => { const c = columnOf(k); return { key: k, label: shownWords(c.header), width: c.width, sortKey: (c.sortKey && (newSorts || !NEW_SORTS.has(c.sortKey)) ? c.sortKey : undefined), minWidth: minWidthOf(k, limits), ...(NEW_CELL_KEYS.has(k) ? { render: r => renderCourseCell(k, r, { navigate, prefer }) } : {}) } }), [layout.columns.join(','), limits, navigate, hide, newSorts, prefer])
 }
 export { clampWidth }
 
@@ -360,7 +361,7 @@ export const PROVIDER_NEW_CELL_KEYS = new Set(['description_quality', 'missing_f
 export function providerTableColumns(layout, limits, { overrides = {}, hide = () => false } = {}) {
   return layout.columns.filter(k => !hide(k)).map(k => {
     const c = columnOf(k, PROVIDER_SCREEN), o = overrides[k]
-    const col = { key: k, label: c.header, width: c.width, sortKey: c.sortKey || undefined, minWidth: minWidthOf(k, limits, PROVIDER_SCREEN) }
+    const col = { key: k, label: shownWords(c.header), width: c.width, sortKey: c.sortKey || undefined, minWidth: minWidthOf(k, limits, PROVIDER_SCREEN) }
     if (o) return { ...col, ...o, key: k, label: o.label || col.label, sortKey: c.sortKey || undefined }
     if (PROVIDER_NEW_CELL_KEYS.has(k)) col.render = r => renderProviderCell(k, r)
     return col

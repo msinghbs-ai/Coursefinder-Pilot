@@ -34,7 +34,7 @@ export default function CompletenessReport({rank=0,onError,client=null}){
     setNote(`${field} moved to ${to.trim()}.`);setOpen(null);load()}
   const l4=d.layer4||{}
   return <div className="ccr" data-completeness-report>
-    <div className="ccr-bar-top"><p className="sl-sub">Field fill as measured on {d.snapshot_date?fmtDate(d.snapshot_date):'no snapshot yet'}, by country and enrichment category. Choose a figure to see its fields.</p>
+    <div className="ccr-bar-top"><p className="sl-sub">Field fill as measured on {d.snapshot_date?fmtDate(d.snapshot_date):'no snapshot yet'}, by country and field category. Choose a figure to see its fields.</p>
       <Button compact onClick={()=>{load();loadOps()}} data-ccr-refresh><RefreshCw size={13}/> Refresh</Button></div>
     {note&&<p className="ccr-note" role="status" data-ccr-note>{note}</p>}
     <section className="cf-card ccr-card" data-ccr-matrix><h3>Field fill by country and category</h3>

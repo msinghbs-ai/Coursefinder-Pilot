@@ -47,10 +47,10 @@ test.describe('mocked browser', () => {
   test('Platform Admin: Create adapter opens the guided build; the build shows its measures and starts nothing (v7.2 PR-D D4)', async ({ page }) => {
     const calls = await setup(page, 6)
     await page.goto('/#providers')
-    await expect(page.locator('[data-adapter-cell="admitting"]')).toContainText('Open adapter')
-    await expect(page.locator('[data-adapter-cell="none"]')).toContainText('Create adapter')
+    await expect(page.locator('[data-adapter-cell="admitting"]')).toContainText('Open reader') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged */
+    await expect(page.locator('[data-adapter-cell="none"]')).toContainText('Create reader') /* UI-V743-Navigation: display wording */
     await page.locator('[data-adapter-cell="none"] button').click()
-    await expect(page).toHaveURL(/layer-2-discovery\?tab=builder&provider=p-new/)
+    await expect(page).toHaveURL(/reader-workbench\?tab=workbench&provider=p-new/) /* UI-V743-Navigation: the builder is the Reader workbench tab */
     const g = page.locator('[data-adapter-builder-tab]')
     await expect(g.locator('[data-builder-step="2.1"]')).toHaveClass(/is-done/)
     await expect(g.locator('[data-guided-qualify]')).toContainText('held: not enough held values')

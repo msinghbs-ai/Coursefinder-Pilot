@@ -29,10 +29,12 @@ async function setup(page, rank = 6) {
 }
 
 test('Build adapter is step 0 of the Adapter builder and a Universities row action (SS-020 step 4); the Adapter builder stays', () => {
-  const keys = PAGES.layer2.tabs.map(t => t.key)
-  expect(keys).toEqual(['operations', 'universities', 'enrich', 'plan', 'builder', 'sources', 'flags', 'scholarships', 'maintenance'] /* SS-020 step 4 (Decision 269) */ /* v2.15.306: Enrichment plan */) // v2.15.301: Flags; v2.15.300: Layer 2/3; the builder opens from a university row
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the builder is the Reader workbench tab; Universities keeps the Build row action
+  expect(PAGES.layer2).toBeUndefined()
+  const keys = PAGES.readers.tabs.map(t => t.key)
+  expect(keys).toEqual(['workbench', 'universities', 'maintenance'] /* SS-020 step 4 (Decision 269) */ /* v2.15.306: Enrichment plan */) // v2.15.301: Flags; v2.15.300: Layer 2/3; the builder opens from a university row
   // SS-020 step 4: Build adapter is no longer a tab: a Build row action on Universities, step 0 of the Adapter builder; its address opens Universities
-  expect(PAGES.layer2.tabs.find(t => t.key === 'build')).toBeUndefined()
+  expect(PAGES.readers.tabs.find(t => t.key === 'build')).toBeUndefined()
 })
 
 test('browser: universities with stage and readiness; a university page admits Ready fields only, with a reason', async ({ page }) => {

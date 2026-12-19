@@ -1,3 +1,6 @@
+// COORD-S1 UI-5 (20 Dec 2026, release 53): the screen is retired from the menu; its operator controls are mounted as lazy folds on
+// Admission › Data delivery (FillCourseFields, CourseDescriptionsCard, Telemetry), at the same floor (rank 3) and the same server checks.
+// The internal key (admin_enrich_fields, enrich) is unchanged.
 // Enrich fields (v2.15.273, CF-247). Platform Admin, 14 Oct 2026 10:41: "create a job to enrich data for specific or multiple fields across
 // uni or countries using scraper and ai in layer 2 and layer 3. Keep it simple" (plan docs/platform/FIELD-GAPS-AND-ENRICHMENT-PLAN.md).
 // Choose countries or universities and fields, see what is missing and what stored pages can fill, then start a task. The task fills
@@ -19,32 +22,48 @@ import{CourseDescriptionsView}from'./CourseDescriptionPanel' // CF-247 course de
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const call=async(action,args)=>{const{data,error}=await supabase.rpc('admin_enrich_fields',{p_action:action,p_args:args||{}});if(error)throw error;return data}
-export const SOURCE_LABEL={adapter:'Adapter reading (stored page)',institution_rule:'Institution rule',ai_stored:'AI reads the stored page',ai_title:'AI from title and level',scraper:'New read (scraper)',ai_city:'AI region of the campus city'}
+export const SOURCE_LABEL={adapter:'Reader (stored page)',institution_rule:'Institution rule',ai_stored:'AI reads the stored page',ai_title:'AI from title and level',scraper:'New read (scraper)',ai_city:'AI region of the campus city'}
 const COUNTRY={AU:'Australia',NZ:'New Zealand',CA:'Canada'}
 const TONE={filled:'success',review:'warning',skipped:'neutral',failed:'danger'}
 const STATE_LABEL={filled:'Filled',review:'For review',skipped:'Skipped',failed:'Failed',queued:'Waiting',waiting:'Waiting',ai:'With AI',leased:'With AI'}
 const FIELD_LABEL={campus_list:'Campus list'}
 
-export default function EnrichFields({rank=0,onError}){
+// COORD-S1 UI-5: Fill course fields (the start card and the task list), shown in a fold on Admission › Data delivery
+export function FillCourseFields({onError,full=false}){
   const[meta,setMeta]=useState(null),[jobs,setJobs]=useState([]),[open,setOpen]=useState('')
   const load=async()=>{try{const[m,j]=await Promise.all([call('fields'),call('jobs')]);setMeta(m||{});setJobs(j?.jobs||[])}catch(e){onError?.(errText(e))}}
   useEffect(()=>{load()},[])
   useEffect(()=>{if(!jobs.some(j=>['queued','running'].includes(j.state)))return;const t=setInterval(()=>call('jobs').then(j=>setJobs(j?.jobs||[])).catch(()=>{}),15000);return()=>clearInterval(t)},[jobs])
-  if(!meta)return <section className="m-panel"><Loading label="Loading Enrich fields…"/></section>
+  if(!meta)return <Loading label="Loading Fill course fields…"/>
   const label=f=>FIELD_LABEL[f]||(meta.fields||[]).find(x=>x.field===f)?.label||f
   return <div className="m-page-stack" data-enrich-fields>
-    <Telemetry label={label}/>
+    {full&&<Telemetry label={label}/>}
     <StartCard meta={meta} label={label} onStarted={()=>load()} onError={onError}/>
-    <Card id="layer2.enrich.tasks" title="Enrich fields tasks" subtitle="The last 20 tasks. Each value keeps its source and the words it was read from." icon={ListChecks}
+    <Card id="layer2.enrich.tasks" title="Fill course fields tasks" subtitle="The last 20 tasks. Each value keeps its source and the words it was read from." icon={ListChecks}
       meta={<span className="cf-chip tone-neutral">{fmtNumber(jobs.length)} task{jobs.length===1?'':'s'}</span>}>
-      {jobs.length===0?<Empty text="No Enrich fields task yet."/>:<div className="ef-jobs">{jobs.map(j=><JobRow key={j.id} j={j} label={label} open={open===j.id} onOpen={()=>setOpen(o=>o===j.id?'':j.id)} canRetry={!!meta.can_start} onRetried={()=>load()} onError={onError}/>)}</div>}
+      {jobs.length===0?<Empty text="No Fill course fields task yet."/>:<div className="ef-jobs">{jobs.map(j=><JobRow key={j.id} j={j} label={label} open={open===j.id} onOpen={()=>setOpen(o=>o===j.id?'':j.id)} canRetry={!!meta.can_start} onRetried={()=>load()} onError={onError}/>)}</div>}
     </Card>
-    {/* Platform Admin 6 Nov 2026 §5: the course description lane through its existing workspace (read only): measures kept apart, held reasons, claim words, the sample */}
-    <Card id="layer2.enrich.descriptions" title="Course descriptions" subtitle="What is proposed, held, admitted and published, why readings are held, and the trust-policy sample. Read only: a person admits every description in Layer 4." icon={ListChecks} data-enrich-descriptions>
-      <CourseDescriptionsView/>
-    </Card>
+    {full&&<CourseDescriptionsCard/>}
+    {/* COORD-S1 UI-7 item 1: the fold draws the full controls: start card, tasks and Field sources (a Platform Admin changes sources; the server checks can_manage) */}
     <FieldSources meta={meta} label={label} onSaved={m=>setMeta(m)} onError={onError}/>
   </div>
+}
+// The whole former screen in one piece (not in the menu; its phone layout spec mounts it). Data delivery mounts the parts.
+export default function EnrichFields({onError}){return <FillCourseFields full onError={onError}/>}
+
+// COORD-S1 UI-5: the course description lane through its existing workspace (read only), in a fold on Admission › Data delivery
+export function CourseDescriptionsCard(){
+  return <Card id="layer2.enrich.descriptions" title="Course descriptions" subtitle="What is proposed, held, admitted and published, why readings are held, and the trust-policy sample. Read only: a person admits every description in Layer 4." icon={ListChecks} data-enrich-descriptions>
+    <CourseDescriptionsView/>
+  </Card>
+}
+
+// COORD-S1 UI-5: the coverage and telemetry card, in a fold on Admission › Data delivery
+export function FillTelemetry(){
+  const[meta,setMeta]=useState(null)
+  useEffect(()=>{call('fields').then(m=>setMeta(m||{})).catch(()=>setMeta({}))},[])
+  if(!meta)return <Loading compact/>
+  return <Telemetry label={f=>FIELD_LABEL[f]||(meta.fields||[]).find(x=>x.field===f)?.label||f}/>
 }
 
 function UniversityPicker({value,onChange}){
@@ -66,17 +85,17 @@ function StartCard({meta,label,onStarted,onError}){
   const runPreview=async()=>{setBusy('preview');setErr('');try{setPreview(await call('preview',args()))}catch(e){setErr(errText(e))}finally{setBusy('')}}
   const start=async()=>{setBusy('start');setErr('');setDone('');try{const r=await call('start',{...args(),reason:reason.trim()});setDone(`Task started: ${fmtNumber(r?.items||0)} item(s) to settle. Progress is below and in Task manager.`);setReason('');onStarted?.()}catch(e){setErr(errText(e))}finally{setBusy('')}}
   const scope=unis.length>0||cc.length>0,ok=scope&&fields.length>0
-  return <Card id="layer2.enrich.start" title="Enrich fields" subtitle="Fill missing fields for chosen countries or universities from stored pages, rules and AI; a new read through the scraper only when you allow it." icon={Play} data-enrich-start>
+  return <Card id="layer2.enrich.start" title="Fill course fields" subtitle="Fill missing fields for chosen countries or universities from stored pages, rules and AI; a new read through the scraper only when you allow it." icon={Play} data-enrich-start>
     <div className="ef-form">
       <div className="ef-row"><span className="ef-k">Countries</span>{(meta.countries||[]).map(c=><label key={c} className="rs-check"><input type="checkbox" checked={cc.includes(c)} disabled={unis.length>0} onChange={()=>flip(cc,setCc,c)}/>{COUNTRY[c]||c}</label>)}
         <small className="sl-sub">or choose universities (they replace the countries)</small></div>
       <div className="ef-row"><span className="ef-k">Universities</span><UniversityPicker value={unis} onChange={setUnis}/></div>
       <div className="ef-row"><span className="ef-k">Fields</span>{(meta.fields||[]).map(f=><label key={f.field} className="rs-check" data-enrich-field={f.field}><input type="checkbox" checked={fields.includes(f.field)} onChange={()=>flip(fields,setFields,f.field)}/>{f.label}</label>)}</div>
       <div className="ef-row"><span className="ef-k">Sources</span>
-        <label className="rs-check"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI may read stored pages and titles (Layer 3, within its daily guard)</label>
+        <label className="rs-check"><input type="checkbox" checked={ai} onChange={e=>setAi(e.target.checked)}/>AI may read stored pages and titles (AI validation, within its daily guard)</label>
         <label className="rs-check"><input type="checkbox" checked={scraper} onChange={e=>setScraper(e.target.checked)}/>New reads through the scraper (Layer 2, Firecrawl credits within the daily shares)</label></div>
       <div className="ef-actions"><Button compact disabled={!ok||busy!==''} onClick={runPreview}><RefreshCw size={13}/>Preview</Button></div>
-      {preview&&<div className="cf-table-wrap" data-enrich-preview><table className="cf-table"><thead><tr><th>Field</th><th className="num">Missing</th><th className="num">Stored page</th><th className="num">Adapter already read</th></tr></thead><tbody>
+      {preview&&<div className="cf-table-wrap" data-enrich-preview><table className="cf-table"><thead><tr><th>Field</th><th className="num">Missing</th><th className="num">Stored page</th><th className="num">Reader already read</th></tr></thead><tbody>
         {(preview.fields||[]).map(r=><tr key={r.field} data-preview-field={r.field}><td>{label(r.field)}</td><td className="num">{fmtNumber(r.missing||0)}</td><td className="num">{fmtNumber(r.stored_page||0)}</td><td className="num">{r.adapter_value==null?'—':fmtNumber(r.adapter_value)}</td></tr>)}
       </tbody></table><small className="sl-sub">{fmtNumber(preview.courses||0)} active course(s) at {fmtNumber(preview.universities||0)} universit{preview.universities===1?'y':'ies'}. Values entered or locked by hand are never changed.</small>
         {preview.estimate&&<p className="sl-sub" data-enrich-estimate>Start would queue {fmtNumber(preview.estimate.items||0)} course item(s){Number(preview.estimate.in_task||0)>0?`; ${fmtNumber(preview.estimate.in_task)} already in another open task are left to it`:''}{Number(preview.estimate.unpublished||0)>0?`; ${fmtNumber(preview.estimate.unpublished)} at unpublished providers wait`:''}. Estimated spend: AI about US${Number(preview.estimate.usd||0).toFixed(2)} (US${Number(preview.estimate.usd_per_item||0).toFixed(4)} an item, the last 30 days){scraper?`, scraper at most ${fmtNumber(preview.estimate.credits_max||0)} credits (one read for each course without a stored page)`:', no scraper credits'}.</p>}</div>}

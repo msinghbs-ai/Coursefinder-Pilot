@@ -53,7 +53,7 @@ test('Coverage › Attributes shows every field, the queue and the cross-check',
   expect(ui).toContain("call('target_set'")
   expect(ui).toContain("call('queue_set'")
   expect(ui).toContain("call('run_now')")
-  expect(cov).toContain("in_queue:'In the fill queue (Enrich fields)',no_reader:'No reader yet'")
+  expect(cov).toContain("in_queue:'In the fill queue (field fill)',no_reader:'No reader yet'") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording only
   for (const f of ['level', 'field_of_study', 'delivery', 'campus_city', 'international', 'deadline', 'academic_entry', 'description']) expect(cov).toContain(`${f}:{label:`)
 })
 
@@ -75,7 +75,7 @@ test('stalled fields: daily history, rules from settings, health check, actions,
   expect(s).toMatch(/-- Retires: /)
   expect(ui2).toContain("call('stalled',scope)")
   expect(ui2).toContain('data-stalled-fields')
-  expect(health).toContain("field_stalled:['#layer-2-discovery?tab=enrich','Layer 2/3 › Enrich fields › Stalled fields']") // v2.16.42: Stalled fields left Coverage › Attributes
+  expect(health).toContain("field_stalled:['#data-delivery?fold=fill-gaps','Admission › Data delivery › Fill the gaps and stalled fields']") // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor // v2.16.42: Stalled fields left Coverage › Attributes
   expect(sops).toContain('10-minute field check, 1 of 4.')
   expect(sops).toContain("role: 'Pipeline Operator', do: '10-minute field check.")
   expect(guide).toContain('The 10-minute check (weekly)')
@@ -97,4 +97,16 @@ test('delivery modes: two meanings, university wording first, cross-check closes
   // v0.34.2 brought the two meanings; later worker versions keep them (v0.35.0 fee reader)
   expect(w).toMatch(/coverage-sweep-worker-v(?:[1-9]\d*\.\d+\.\d+|0\.(3[4-9]|[4-9][0-9])\.[0-9]+)/)
   expect(w).toContain('on_campus_and_online means the page offers a choice of modes')
+})
+
+// COORD-S1 UI-7 item 3 (S3-Build QA-1 #3, 20 Dec 2026): a stalled field opens Fill the gaps with its country and field chosen, from the
+// every-field matrix (card coverage.fields) and from a Platform health field_stalled:<country> issue; any other issue keeps the plain fold link
+test('stalled-field links carry their country and field to Admission › Data delivery › Fill the gaps', async () => {
+  const { hrefFor } = await import('../../src/nav-map.js')
+  expect(hrefFor('delivery', '', { fold: 'fill-gaps', country: 'NZ', field: 'duration' })).toBe('#data-delivery?fold=fill-gaps&country=NZ&field=duration')
+  const matrix = fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')
+  expect(matrix).toContain("canOpen('delivery',rank)&&<a className=\"ui-link ui-fc-fill\" href={hrefFor('delivery','',{fold:'fill-gaps',country:c,field:f.field})} data-fill-link={`${c}|${f.field}`}>")
+  const health = fs.readFileSync('src/ui-v1/PlatformHealthView.jsx', 'utf8')
+  expect(health).toContain("if(base==='field_stalled'&&cc&&FIX_AT.field_stalled)return[`${FIX_AT.field_stalled[0]}&country=${encodeURIComponent(cc)}`,FIX_AT.field_stalled[1]]")
+  expect(health).toContain('return FIX_AT[k]||FIX_AT[base]||null')
 })

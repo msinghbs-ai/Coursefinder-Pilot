@@ -10,8 +10,9 @@ import { mockAdmin } from './support/admin-mock.mjs'
 const read = p => fs.readFileSync(p, 'utf8')
 
 test('menu map: five plain sections, every page reachable, old addresses still used redirect and the rest are retired (v7.2 PR-D D4)', () => {
-  // CF-247 s804 (Platform Admin 20 Nov 2026 05:52): Data & Governance (Human Edits & Periodic Audit) follows Data pipeline
-  expect(SECTIONS.map(s => s.label)).toEqual(['', 'Catalogue', 'Data pipeline', 'Data & Governance', 'Operations', 'Platform settings', 'Administration', 'Guides'])
+  // CF-247 s804 (Platform Admin 20 Nov 2026 05:52): Data & Governance (Human Edits & Periodic Audit) followed Data pipeline.
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin #3876): the menu follows the v7.4.3 flow; Human Edits is in Admission.
+  expect(SECTIONS.map(s => s.label)).toEqual(['', 'Catalogue', 'Sources', 'Readers', 'Admission', 'Operations', 'Platform settings', 'Administration', 'Guides'])
   expect(SECTIONS.find(s => s.label === 'Catalogue').pages).toContain('contacts')
   expect(SECTIONS.find(s => s.label === 'Administration').pages).toEqual(['users'])
   const inMenu = SECTIONS.flatMap(s => s.pages)
@@ -23,7 +24,7 @@ test('menu map: five plain sections, every page reachable, old addresses still u
   for (const [slug, page] of Object.entries(old)) expect(resolveTarget(slug).page, slug).toBe(page)
   // Old menu labels passed to navigate().
   for (const [label, page] of [['Layer 4 — Human Resolution', 'layer4'], ['Statistics & Rankings', 'rankings'], ['Outcomes (QILT)', 'dashboard'], ['Provider Contacts', 'contacts'], ['Jobs', 'jobs'], ['Compare', 'rankings'], ['Evidence', 'evidence']]) expect(resolveTarget(label).page, label).toBe(page)
-  for (const [section, page] of Object.entries({ 'sources-imports': 'rankings', 'layer1-sources': 'layer1', 'layer2-providers': 'services', 'provider-assets': 'providers', 'layer2-sources': 'layer2', 'onboarding': 'layer2', 'pim': 'coverage', 'users-roles': 'users', 'environment-migration': 'environment', 'platform': 'migration', 'statistics-datasets': 'rankings' })) {
+  for (const [section, page] of Object.entries({ 'sources-imports': 'rankings', 'layer1-sources': 'layer1', 'layer2-providers': 'services', 'provider-assets': 'providers', 'layer2-sources': 'readers', 'onboarding': 'readers', 'pim': 'coverage', 'users-roles': 'users', 'environment-migration': 'environment', 'platform': 'migration', 'statistics-datasets': 'rankings' })) {
     const r = resolveTarget('administration', new URLSearchParams({ section, system: 'the_wur' }))
     expect(r.page, section).toBe(page)
     expect(r.params.get('section')).toBeNull()
@@ -37,7 +38,10 @@ test('menu map: five plain sections, every page reachable, old addresses still u
   expect(PAGES.layer3).toBeUndefined()
   // v2.15.300: Layer 2/3 › Universities replaces Adapters; Operations is the first tab
   for (const tab of ['routing', 'work', 'scholarships', '']) expect(resolveTarget('layer-3-ai', new URLSearchParams(tab ? { tab } : {})).page).toBe('dashboard')  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
-  expect(hrefFor('layer2', 'operations')).toBe('#layer-2-discovery')
+  // UI-V743-Navigation: the Layer 2/3 page is retired; its Operations tab is Admission › Data delivery
+  expect(PAGES.layer2).toBeUndefined()
+  expect(resolveTarget('layer-2-discovery', new URLSearchParams({ tab: 'operations' })).page).toBe('delivery')
+  expect(hrefFor('delivery')).toBe('#data-delivery')
 })
 
 test('role gates are unchanged from the screens they came from', () => {
@@ -46,16 +50,18 @@ test('role gates are unchanged from the screens they came from', () => {
   // v2.15.301 (menu review): Layer 1 is one Sources page (rank 4, as both before); Scholarships (was Layer 1, rank 4) is Layer 2/3 › Scholarships (rank 4);
   // API usage (rank 4) is Settings › API usage; Storage & retention (rank 6) is Platform health › Storage; Capacity (rank 6) is on the Go-live checklist (rank 6);
   // Scholarship extraction (rank 3) is on Models & services › AI (now rank 3; the AI configuration inside stays rank 4)
-  expect([min('layer1'), min('layer2', 'scholarships') + 2, min('layer2', 'universities'), min('layer4', 'inbox'), min('jobs', 'jobs'), min('evidence')]).toEqual([3 /* v2.16.26: Curators open Layer 1 (Platform Admin 17 Nov 2026 20:45) */, 6, 3, 3, 4, 3])
-  expect([min('users', 'directory') /* v2.16.20: Users & roles has two tabs, both Platform Admin */, min('environment', 'settings'), min('migration'), 6, min('environment', 'api'), min('services', 'services') /* SS-020 step 3: Fetchers is in Services & limits */, min('health', 'storage'), min('services', 'ai'), min('layer2', 'flags')]).toEqual([6, 6, 6, 6, 4, 4, 6, 3, 3])
+  // UI-V743-Navigation: Layer 2/3 › Scholarships is Scholarships › Finding & reading (4); Universities is Reader workbench › Universities (3); Evidence is University pages & captures (tabs at 3)
+  expect([min('layer1'), min('scholarships', 'reading') + 2, min('readers', 'universities'), min('layer4', 'inbox'), min('jobs', 'jobs'), min('evidence', 'copies'), min('evidence', 'pages')]).toEqual([3 /* v2.16.26: Curators open Layer 1 (Platform Admin 17 Nov 2026 20:45) */, 6, 3, 3, 4, 3, 3])
+  expect([min('users', 'directory') /* v2.16.20: Users & roles has two tabs, both Platform Admin */, min('environment', 'settings'), min('migration'), 6, min('environment', 'api'), min('services', 'services') /* SS-020 step 3: Fetchers is in Services & limits */, min('health', 'storage'), min('services', 'ai'), min('layer4', 'holds') /* UI-V743-Navigation: Flags moved to Layer 4 Review, same floor */]).toEqual([6, 6, 6, 6, 4, 4, 6, 3, 3])
   expect(min('users', 'templates')).toBe(6)
   expect(canOpen('users', 5)).toBe(false)
   // v2.15.112: Key dates and Key links moved to Reference data, Onboarding to Providers (still rank 3)
   expect(canOpen('layer1', 3)).toBe(true); expect(canOpen('layer1', 2)).toBe(false) // v2.16.26: Curator and above
   expect(canOpen('reference', 3)).toBe(true)
   expect(resolveTarget('reference-data', new URLSearchParams({ tab: 'imports' }))).toMatchObject({ page: 'rankings', tab: 'datasets' }) // v2.15.301
-  expect(PAGES.layer2.tabs.find(t => t.key === 'universities').min).toBe(3) // v2.15.258: Onboarding moved to Layer 2, same role gate; v2.15.300: Universities
-  for (const tab of ['imports', 'dates', 'links', 'onboarding']) expect(resolveTarget('layer-1-register', new URLSearchParams({ tab })).page).toBe(tab === 'onboarding' ? 'layer2' : tab === 'imports' ? 'rankings' : 'reference')
+  expect(PAGES.readers.tabs.find(t => t.key === 'universities').min).toBe(3) // v2.15.258: Onboarding moved to Layer 2, same role gate; v2.15.300: Universities; UI-V743-Navigation: Reader workbench › Universities
+  expect(PAGES.readers.tabs.find(t => t.key === 'workbench').min).toBe(5); expect(PAGES.readers.tabs.find(t => t.key === 'maintenance').min).toBe(4)
+  for (const tab of ['imports', 'dates', 'links', 'onboarding']) expect(resolveTarget('layer-1-register', new URLSearchParams({ tab })).page).toBe(tab === 'onboarding' ? 'readers' : tab === 'imports' ? 'rankings' : 'reference')
   expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'dates' })).params.get('type')).toBe('dates')
 })
 

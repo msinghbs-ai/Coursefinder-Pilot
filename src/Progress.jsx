@@ -9,6 +9,7 @@
 // Replaces the Live activity page, the Pilot panel on Layer 2 › Onboarding, the Dashboard health strip, Layers and Recent activity,
 // and Task manager's Running now (v2.15.266). Reads: admin_progress_read(view, args). Writes (existing calls only):
 // admin_provider_onboarding('retry'), admin_firecrawl_search_resume, startProviderScans (Find scholarships now), admin_automation_control.
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useRef,useState}from'react'
 import{AlertTriangle,ChevronDown,ChevronRight,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -31,12 +32,12 @@ const pct=(n,c)=>Number(c)?Math.round(Number(n||0)*100/Number(c)):null
 const pctText=(n,c)=>{const p=pct(n,c);return p==null?'—':`${p}%`}
 // Why a university is held up, and the next step (stop reasons from onboarding; holds and caps from the Firecrawl budget)
 export const HELD={
-  search_held:['Search held for a check','Check its adapter and website, then press Search again.'],
-  search_stopped:['Course-page search stopped','Check the website on the Adapter builder (1.1), then press Search again.'],
+  search_held:['Search held for a check','Check its reader and website, then press Search again.'],
+  search_stopped:['Course-page search stopped','Check the website on the Reader workbench (1.1), then press Search again.'],
   scholarship_cap:['Scholarship credits used (150)','Waits for its credits; nothing to do unless it matters today.'],
 }
 export function heldText(key){if(!key)return null;if(HELD[key])return HELD[key];const s=STOP[key];return s?[s[0],s[1]]:[key,'']}
-const NEXT={provider_in:'Waits for a free place (up to 100 at once).',prepare:'Website and course pages are being found and read.',create_adapter:'The AI proposes the adapter; it is tested on stored pages.',admit:'Passing fields are admitted (automatic while switched on).',enrich:'Admitted values are written to its courses.',scholarship_adapter:'Its scholarship pages are being found.',admit_scholarships:'The AI reads each scholarship page; passing ones publish hourly.',done:'Done. Pages are read again on their schedule.'}
+const NEXT={provider_in:'Waits for a free place (up to 100 at once).',prepare:'Website and course pages are being found and read.',create_adapter:'The AI proposes the reader; it is tested on stored pages.',admit:'Passing fields are admitted (automatic while switched on).',enrich:'Admitted values are written to its courses.',scholarship_adapter:'Its scholarship pages are being found.',admit_scholarships:'The AI reads each scholarship page; passing ones publish hourly.',done:'Done. Pages are read again on their schedule.'}
 const STATE_OF=j=>!j.active?['Paused','warning']:j.running?['Running','success']:Number(j.failed_24h)>0?['Failing','danger']:['Waiting','neutral']
 
 async function read(view,args){const{data,error}=await supabase.rpc('admin_progress_read',{p_view:view,p_args:args||{}});if(error)throw error;return data||{}}
@@ -134,7 +135,7 @@ function SelectedJourney({id,onClose,onChanged}){
   const n=j.facts||{},pid=j.provider_id
   const run=async(fn,done)=>{setBusy(true);setFail('');setMsg('');try{await fn();setMsg(done);onChanged?.()}catch(e){setFail(errText(e))}finally{setBusy(false)}}
   const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
-  const searchAgain=()=>{const r=ask(`Search course pages again for ${j.name}? Check its website and adapter first.`);if(r)run(async()=>{const{error}=await supabase.rpc('admin_firecrawl_search_resume',{p_provider_id:pid,p_reason:r});if(error)throw error},'Search starts again on the next run.')}
+  const searchAgain=()=>{const r=ask(`Search course pages again for ${j.name}? Check its website and reader first.`);if(r)run(async()=>{const{error}=await supabase.rpc('admin_firecrawl_search_resume',{p_provider_id:pid,p_reason:r});if(error)throw error},'Search starts again on the next run.')}
   const aiAgain=()=>{const r=ask(`Read ${j.name}'s refused and known scholarship pages again with the active AI model?`);if(r)run(async()=>{const{error}=await supabase.rpc('admin_scholarship_ai',{p_action:'backfill',p_args:{provider_ids:[pid],reason:r}});if(error)throw error},'Started; progress is in Scheduled jobs › Task manager.')}
   return <section className="m-panel pg-selected" data-progress-selected={j.onboarding_id}>
     <div className="pg-sel-main">
@@ -149,10 +150,10 @@ function SelectedJourney({id,onClose,onChanged}){
       {j.can_run&&<JobButton kind="scholarship_provider_scan" scope={pid} args={{provider_ids:[pid]}} label="Find scholarships now (map, screen, read; uses scholarship credits)" variant={undefined} compact={false}/>}
       {j.can_manage&&<Button disabled={busy} onClick={aiAgain} data-progress-ai-again>Read the scholarship pages with AI again</Button>}
       {j.can_run&&<JobButton kind="reread_pages" scope={pid} args={{provider_ids:[pid],which:'not_confirmed',central:true}} label="Read course pages again" variant={undefined} compact={false}/>}
-      {j.can_run&&<JobButton kind="qualify_adapters" scope={pid} args={{provider_ids:[pid],adapter_state:'any'}} label="Qualify adapter" variant={undefined} compact={false}/>}
+      {j.can_run&&<JobButton kind="qualify_adapters" scope={pid} args={{provider_ids:[pid],adapter_state:'any'}} label="Qualify reader" variant={undefined} compact={false}/>}
       {j.can_manage&&j.status==='stopped'&&<ReasonAction label="Retry onboarding from the step that stopped" testid="progress-retry" onDo={r=>run(async()=>{const{error}=await supabase.rpc('admin_provider_onboarding',{p_action:'retry',p_args:{ids:[j.onboarding_id],reason:r}});if(error)throw error},'Retrying from the step that stopped.')}/>}
       {j.can_manage&&<Button disabled={busy} onClick={searchAgain} data-progress-search-again>Search again for course pages</Button>}
-      <small className="pg-links"><a className="cf-link" href={hrefFor('layer2','universities',{provider:pid})}>Open adapter</a> · <a className="cf-link" href={hrefFor('layer2','builder',{provider:pid})}>Open in Adapter builder</a> · <a className="cf-link" href={hrefFor('scholarships','coverage')}>Open scholarships</a></small>
+      <small className="pg-links"><a className="cf-link" href={hrefFor('layer2','universities',{provider:pid})}>Open reader</a> · <a className="cf-link" href={hrefFor('layer2','builder',{provider:pid})}>Open in Reader workbench</a> · <a className="cf-link" href={hrefFor('scholarships','coverage')}>Open scholarships</a></small>
       {msg&&<p role="status" className="sd-desc">{msg}</p>}{fail&&<p role="alert" className="fr-error">{fail}</p>}
     </div>
   </section>
@@ -180,7 +181,7 @@ function Journeys({group,setGroup,params,onError}){
     {f.stop&&<p className="sd-desc">Showing stopped for: <strong>{heldText(f.stop)[0]}</strong>. <button type="button" className="cf-link" onClick={()=>setF({...f,stop:'',held:''})}>Show all</button></p>}
     {sel&&<SelectedJourney key={sel} id={sel} onClose={()=>setSel('')} onChanged={load}/>}
     {!d?<Loading label="Reading journeys…"/>:rows.length===0?<Empty text="No university matches."/>:
-    <div className="cf-table-wrap"><table className="cf-table pg-journeys"><thead><tr><th>University</th><th className="num">Courses</th><th>Adapter journey (stages 1–7)</th><th>Fields filled</th><th>Scholarship journey</th><th>Held up by</th><th>Next step</th></tr></thead><tbody>
+    <div className="cf-table-wrap"><table className="cf-table pg-journeys"><thead><tr><th>University</th><th className="num">Courses</th><th>Reader journey (stages 1–7)</th><th>Fields filled</th><th>Scholarship journey</th><th>Held up by</th><th>Next step</th></tr></thead><tbody>
       {rows.map(r=><tr key={r.onboarding_id} className={sel===r.onboarding_id?'is-selected':''} data-progress-row={r.provider_id}>
         <td><button type="button" className="tm-link" onClick={()=>pick(r.onboarding_id)} aria-expanded={sel===r.onboarding_id}>{r.name}</button><br/><small className="sl-sub">{r.country} · {GROUP_LABEL[r.grp||'']}</small></td>
         <td className="num">{fmtNumber(r.facts?.courses||0)}</td>
@@ -251,8 +252,8 @@ export function Running({rank,onError}){
       {shown.length===0&&<tr><td colSpan={7} className="cf-empty-cell">Nothing is busy or needs attention.</td></tr>}
       {shown.map(j=>{const[l,t]=STATE_OF(j),isOpen=open===j.job
         return <React.Fragment key={j.job}><tr data-progress-job={j.job} className={isOpen?'is-selected':''}>
-          <td><small>{j.stage}</small></td>
-          <td><button type="button" className="tm-link" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?'':j.job)} data-progress-job-toggle={j.job}>{isOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>} {j.label||j.job}</button><br/><small className="sl-sub">{j.job}</small></td>
+          <td><small>{shownWords(j.stage)}</small></td>
+          <td><button type="button" className="tm-link" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?'':j.job)} data-progress-job-toggle={j.job}>{isOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>} {shownWords(j.label||j.job)}</button><br/><small className="sl-sub">{j.job}</small></td>
           <td><small title={j.schedule}>{cronText(j.schedule)}</small></td><td><StatusChip tone={t} label={l}/></td>
           <td className="num">{fmtNumber(j.runs_24h)}{Number(j.failed_24h)>0&&<small className="sl-sub"> · {fmtNumber(j.failed_24h)} failed</small>}</td>
           <td><small>{lastText(j)}</small></td>

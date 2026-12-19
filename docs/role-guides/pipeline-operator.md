@@ -22,19 +22,20 @@ Keep the data pipeline moving: watch jobs and queues, run and pause them, and se
 
 - **Courses**
 - **Providers**: Providers, Campuses, Logos & assets, Archived
-- **Scholarships**: Scholarships, Coverage
+- **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**: Courses, Attributes
-- **Layer 1 Register**
+- **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**
-- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Course sources, Flags, Scholarships, Reader & gate maintenance
-- **Layer 4 Review**: Inbox
+- **Reader workbench**: Universities, Reader & gate maintenance
+- **Data delivery**
+- **Layer 4 Review**: Inbox, Flags
 - **Human Edits & Periodic Audit**: My Human Edits
 - **Platform health**: Health checks, Queues & yield, Country & category completeness
 - **Scheduled jobs**: Automations, Jobs, Task manager
-- **Evidence**
+- **University pages & captures**: Saved copies, Course pages
 - **Settings**: API usage
 - **Models & services**: Services & limits, AI
 - **Provider contacts**

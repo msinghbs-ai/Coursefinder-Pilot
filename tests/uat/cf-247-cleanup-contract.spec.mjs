@@ -72,7 +72,7 @@ test('batch 2: Providers › Onboarding links each university to the Adapter bui
   expect(main).toContain("const Layer2ProviderConfig=lazyPage(()=>import('./layer2-provider-entry'),'Console')")
   expect(fs.readFileSync('src/layer2-provider-entry.jsx', 'utf8')).toContain("functions.invoke('layer2-provider-control'")
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
-  expect(nav).toContain("{ key: 'builder', label: 'Adapter builder', min: 5 },") // v2.15.318: back in the tabs (manual mode)
+  expect(nav).toContain("{ key: 'workbench', label: 'Reader workbench', min: 5 },") // v2.15.318: back in the tabs (manual mode); UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Reader workbench, same floor
 })
 
 test('batch 4: old database functions dropped behind md5 guards; tables and history kept; four dormant functions retired', () => {

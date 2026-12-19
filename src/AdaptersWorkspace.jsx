@@ -40,16 +40,16 @@ function StageCell({row}){const o=row.onboarding,st=stepOf(o)
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
 const QFIELDS=['intakes','english','fee','delivery']
-const KIND_LABEL={qualify_adapters:'Qualify',admit_qualified:'Admit',reread_pages:'Read pages again',firecrawl_run:'Firecrawl run',adapter_apply:'Apply the adapter',central_page_read:'Central page'}
+const KIND_LABEL={qualify_adapters:'Qualify',admit_qualified:'Admit',reread_pages:'Read pages again',firecrawl_run:'Firecrawl run',adapter_apply:'Apply the reader',central_page_read:'Central page'}
 const STATE_TONE={queued:'neutral',running:'info',paused:'warning',done:'success',failed:'danger',cancelled:'neutral'}
 const ACTION_LABEL={uni_adapter_admit:'Admission changed',uni_adapter_exclude:'Course excluded',uni_adapter_request:'Improvement asked',uni_adapter_request_answer:'Request answered',uni_adapter_switch:'Switched',uni_adapter_read_cycle:'Read cycle set',
-  uni_adapter_save:'Adapter saved',uni_adapter_apply:'Adapter applied',uni_adapter_preview:'Adapter previewed',job_start:'Task started'}
+  uni_adapter_save:'Reader saved',uni_adapter_apply:'Reader applied',uni_adapter_preview:'Reader previewed',job_start:'Task started'}
 const COUNTRY={AU:'Australia',NZ:'New Zealand',CA:'Canada'}
 const share=v=>`${Math.round(Number(v||0)*100)}%`
 
 // What switching off does, in plain words. Shown next to the switch and in the bulk bar.
-const OFF_EFFECT='Switched off, the adapter is not applied to pages read from now on: the general reader reads them instead, and nothing the adapter reads is admitted. Values it already admitted stay in the catalogue. Values entered or locked by hand are never changed. Its settings are kept, so it can be edited, tested and switched on again.'
-const ON_EFFECT='Switched on, the adapter is applied to every page of this university read from now on (and when you press Apply or Read pages again). What it reads is admitted only for the fields admitted below, and only after a deliberate Admit.'
+const OFF_EFFECT='Switched off, the reader is not applied to pages read from now on: the general reader reads them instead, and nothing the reader reads is admitted. Values it already admitted stay in the catalogue. Values entered or locked by hand are never changed. Its settings are kept, so it can be edited, tested and switched on again.'
+const ON_EFFECT='Switched on, the reader is applied to every page of this university read from now on (and when you press Apply or Read pages again). What it reads is admitted only for the fields admitted below, and only after a deliberate Admit.'
 
 // A block inside an open row. Closed by default; whether a kind of block is open is remembered for the browser session
 // (the same for every university), and its content is read only while it is open.
@@ -61,7 +61,7 @@ function Block({id,title,meta,initial=false,children,...rest}){
   </section>
 }
 
-function AdapterPill({a}){const[l,t]=a?(ADAPTER[a.state]||[a.state,'neutral']):['No adapter','neutral'];return <Pill tone={t}>{l}</Pill>}
+function AdapterPill({a}){const[l,t]=a?(ADAPTER[a.state]||[a.state,'neutral']):['No reader','neutral'];return <Pill tone={t}>{l}</Pill>}
 function Fields({list,tone='success'}){return (list||[]).length?<span className="adp-chips">{list.map(f=><Pill key={f} tone={tone}>{FIELD[f]||f}</Pill>)}</span>:null}
 
 // ---- one university, open --------------------------------------------------------------------------------------------
@@ -72,7 +72,7 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
   useEffect(()=>{if(open&&!lite)load()},[open,pid])
   const a=row.adapter,q=row.qualify,passing=q?.passing||[]
   const refresh=()=>{load();onChanged?.()}
-  const switchOn=async on=>{const reason=ask(`${on?'Switch on':'Switch off'} the adapter for ${row.name}?\n\n${on?ON_EFFECT:OFF_EFFECT}`);if(!reason)return
+  const switchOn=async on=>{const reason=ask(`${on?'Switch on':'Switch off'} the reader for ${row.name}?\n\n${on?ON_EFFECT:OFF_EFFECT}`);if(!reason)return
     setBusy(true);try{const{error}=await supabase.rpc('admin_adapters',{p_action:'set_on',p_args:{provider_ids:[pid],on,reason}});if(error)throw error;refresh()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
   const setCycle=async()=>{const cur=d?.schedule?.read_cycle_days
     const v=window.prompt(`Read the pages of ${row.name} again every how many days? ${settings.read_cycle_min} to ${settings.read_cycle_max}. Leave empty for the platform default (${settings.read_cycle_default} days).`,cur??'')
@@ -95,15 +95,14 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
       <span className="adp-hide-sm"><small className="sl-sub">{fmtNumber(row.pages_read)} of {fmtNumber(row.pages)} pages read{row.next_read?` · next read ${fmtDate(row.next_read)}`:''}</small>
         {row.target&&<Pill tone={row.target.included?'info':'neutral'}>{row.target.included?'Firecrawl target':'Not a Firecrawl target'}</Pill>}</span>
       {/* SS-020 step 4 (Decision 269, 3 Nov 2026): the one-click Build adapter (Decision 267) is a row action here; it was its own tab */}
-      {merged&&<a className="cf-link adp-hide-sm" href={hrefFor('layer2','universities',{build:pid})} data-uni-build title="Build adapter: readiness by field, one-click admit">Build</a>}
-      {merged&&<a className="cf-link adp-hide-sm" href={hrefFor('layer2','builder',{provider:pid})} data-uni-builder title="Open in the Adapter builder">Builder</a>}
-      {/* v2.15.306: the university's enrichment plan (steps, estimate, Run now) */}
-      {merged&&<a className="cf-link adp-hide-sm" href={hrefFor('layer2','plan',{provider:pid})} data-uni-plan title="Open the university's enrichment plan">Plan</a>}
+      {merged&&<a className="cf-link adp-hide-sm" href={hrefFor('layer2','universities',{build:pid})} data-uni-build title="Reader readiness: readiness by field, one-click admit">Build</a>}
+      {merged&&<a className="cf-link adp-hide-sm" href={hrefFor('layer2','builder',{provider:pid})} data-uni-builder title="Open in the Reader workbench">Builder</a>}
+      {/* v2.15.306 Plan link: CF-247 UI-V743-Navigation retired the Enrichment plan screen (its address opens the Reader workbench) */}
       <Button compact onClick={()=>onOpen(open?null:pid)} aria-label={`${open?'Close':'Open'} ${row.name}`}>{open?'Close':'Open'}</Button>
     </div>
     {open&&<div className="adp-row-body" data-adapter-detail={pid}>
       {merged&&row.onboarding&&<Onboarding row={row} can={canOnboard} onDone={onChanged} onError={onError}/>}
-      {lite?<p className="adp-note">The adapter, its pages and its courses are shown to Pipeline Operators and above.</p>:
+      {lite?<p className="adp-note">The reader, its pages and its courses are shown to Pipeline Operators and above.</p>:
       !d?<Loading label={`Loading ${row.name}…`}/>:<>
       <div className="adp-grid" data-adapter-coverage>
         <div><small className="sl-sub">Intakes</small><Coverage part={d.intakes} courses={d.courses}/></div>
@@ -114,8 +113,8 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
         <div><small className="sl-sub">Whole-course fees</small><FeeRangeCell r={rangeOf[pid]}/></div>
       </div>
 
-      <Block id="switch" title="Switch, Qualify and Admit" meta={a?`${(ADAPTER[a.state]||[a.state])[0]}${a.state==='admitting'?`: ${(a.fields||[]).map(f=>FIELD[f]||f).join(', ')}`:''}`:'No adapter yet: build one below'} data-adapter-lifecycle={pid}>
-        {!a?<p className="adp-note">This university has no adapter. Build one under <strong>Build and test the adapter</strong>, save it switched on, then Qualify it here.</p>:<>
+      <Block id="switch" title="Switch, Qualify and Admit" meta={a?`${(ADAPTER[a.state]||[a.state])[0]}${a.state==='admitting'?`: ${(a.fields||[]).map(f=>FIELD[f]||f).join(', ')}`:''}`:'No reader yet: build one below'} data-adapter-lifecycle={pid}>
+        {!a?<p className="adp-note">This university has no reader. Build one under <strong>Build and test the reader</strong>, save it switched on, then Qualify it here.</p>:<>
           <div className="adp-actions">
             <AdapterPill a={a}/>
             {can&&(a.state==='off'?<Button compact variant="primary" disabled={busy} onClick={()=>switchOn(true)} data-adapter-switch="on"><Power size={13}/> Switch on</Button>
@@ -123,10 +122,10 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
           </div>
           <p className="adp-note" data-adapter-consequence>{a.state==='off'?OFF_EFFECT:ON_EFFECT}</p>
           <h4 className="sl-h4">1. Qualify (measures only, admits nothing)</h4>
-          <p className="adp-note">A field passes when the adapter reads it on at least {share(settings.min_read_share)} of the pages read and agrees with the catalogue on at least {share(settings.min_agree_share)} of the values both hold (settings on Models &amp; services › Firecrawl).</p>
-          <JobButton kind="qualify_adapters" scope={pid} args={{provider_ids:[pid],adapter_state:'any'}} label="Qualify this adapter" disabled={!canQualify||a.state==='off'}
-            question={`Qualify the adapter for ${row.name}? It measures what the adapter reads on the stored pages against the admission rules. Nothing is admitted.`} onFinished={refresh}/>
-          {a.state==='off'&&<small className="sl-sub">Switch the adapter on to Qualify it.</small>}
+          <p className="adp-note">A field passes when the reader reads it on at least {share(settings.min_read_share)} of the pages read and agrees with the catalogue on at least {share(settings.min_agree_share)} of the values both hold (settings on Models &amp; services › Firecrawl).</p>
+          <JobButton kind="qualify_adapters" scope={pid} args={{provider_ids:[pid],adapter_state:'any'}} label="Qualify this reader" disabled={!canQualify||a.state==='off'}
+            question={`Qualify the reader for ${row.name}? It measures what the reader reads on the stored pages against the admission rules. Nothing is admitted.`} onFinished={refresh}/>
+          {a.state==='off'&&<small className="sl-sub">Switch the reader on to Qualify it.</small>}
           {last?<div className="cf-table-wrap"><table className="cf-table tm-table" data-adapter-qualify><thead><tr><th>Field</th><th>Result</th><th className="num">Read on</th><th className="num">Agrees</th><th>Why</th></tr></thead><tbody>
             {QFIELDS.map(f=>{const x=(last.fields||{})[f];if(!x)return null;return <tr key={f}><td>{FIELD[f]||f}</td><td><span className={`adp-field ${x.pass?'adp-pass':'adp-fail'}`}>{x.pass?<CheckCircle2 size={13}/>:<XCircle size={13}/>}{x.pass?'Passes':'Does not pass'}</span></td>
               <td className="num">{fmtNumber(x.read)} ({share(x.read_share)})</td><td className="num">{x.agree_share==null?'—':share(x.agree_share)}</td><td><small className="sl-sub">{x.why}</small></td></tr>})}
@@ -134,18 +133,18 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
           <h4 className="sl-h4">2. Admit (the deliberate step)</h4>
           <p className="adp-note">Admits only the fields that passed in the latest Qualify{passing.length?` (${passing.map(f=>FIELD[f]||f).join(', ')})`:''}. Fields already admitted stay. Values entered or locked by hand are never changed.</p>
           <JobButton kind="admit_qualified" scope={pid} args={{provider_ids:[pid]}} label="Admit the passing fields" disabled={!can||a.state==='off'||!passing.some(f=>!(a.fields||[]).includes(f))}
-            question={`Admit ${passing.filter(f=>!(a.fields||[]).includes(f)).map(f=>FIELD[f]||f).join(', ')} from the adapter for ${row.name}? Values entered or locked by hand are never changed.`} onFinished={refresh}/>
+            question={`Admit ${passing.filter(f=>!(a.fields||[]).includes(f)).map(f=>FIELD[f]||f).join(', ')} from the reader for ${row.name}? Values entered or locked by hand are never changed.`} onFinished={refresh}/>
           {!can&&<small className="sl-sub">A Platform Admin admits.</small>}
           {can&&a.state!=='off'&&passing.length>0&&!passing.some(f=>!(a.fields||[]).includes(f))&&<small className="sl-sub">Every passing field is already admitted.</small>}
         </>}
       </Block>
 
-      <Block id="build" title="Build and test the adapter" meta="Visual builder, settings, preview, Apply, what it read, exclusions">
+      <Block id="build" title="Build and test the reader" meta="Visual builder, settings, preview, Apply, what it read, exclusions">
         <AdapterEditor providerId={pid} onError={onError}/>
       </Block>
 
       <Block id="schedule" title="Read schedule" meta={`Every ${d.schedule?.read_cycle_days??settings.read_cycle_default} days${d.schedule?.read_cycle_days?'':' (default)'}${d.schedule?.next_read?` · next ${fmtDate(d.schedule.next_read)}`:''}`} data-adapter-schedule={pid}>
-        <p className="adp-note">Each course page that has been read is read again on its cycle. A page whose content (hash) has not changed keeps its evidence. A changed page is stored as new evidence and the adapter, when switched on, reads it. Pages a plain read cannot open go to Firecrawl only if the university is a Firecrawl target.</p>
+        <p className="adp-note">Each course page that has been read is read again on its cycle. A page whose content (hash) has not changed keeps its evidence. A changed page is stored as new evidence and the reader, when switched on, reads it. Pages a plain read cannot open go to Firecrawl only if the university is a Firecrawl target.</p>
         <div className="adp-grid">
           <div><small className="sl-sub">Read cycle</small><strong>{d.schedule?.read_cycle_days??settings.read_cycle_default} days</strong>{!d.schedule?.read_cycle_days&&<small className="sl-sub"> platform default</small>}</div>
           <div><small className="sl-sub">Next read</small><strong>{fmtDateTime(d.schedule?.next_read)}</strong></div>
@@ -160,7 +159,7 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
       <Block id="central" title="Central pages (English, key dates)" meta={`${fmtNumber((d.central_pages||[]).length)} attached`}>
         {can&&<AttachPage u={u} onDone={refresh} onError={onError}/>}
         {(d.central_pages||[]).length>0?<ul className="tn-list uc-pages">{d.central_pages.map((p,i)=><li key={i}><Pill tone={p.status==='read'||p.status==='parsed'?'success':p.status==='found'?'warning':'neutral'}>{p.kind==='english_policy'?'English':'Key dates'} · {String(p.status).replace(/_/g,' ')}</Pill> <a className="cf-link" href={p.url} target="_blank" rel="noreferrer">{p.url}</a>{p.read_at&&<small className="sl-sub"> read {fmtDateTime(p.read_at)}</small>}{p.evidence_id&&<a className="cf-link" href={`#evidence?evidence_id=${encodeURIComponent(p.evidence_id)}`}> evidence</a>}</li>)}</ul>:<p className="adp-note">No central page attached.</p>}
-        <p className="adp-note">A central page is read through Firecrawl and parsed into a proposal. Approve it in the <a className="cf-link" href="#layer-2-discovery?tab=builder">Adapter builder</a> (1.3), or across universities on <a className="cf-link" href="#layer-2-discovery?tab=universities">Layer 2 › Onboarding</a>. The central rule fills courses whose own page gives no value.</p>
+        <p className="adp-note">A central page is read through Firecrawl and parsed into a proposal. Approve it in the <a className="cf-link" href="#layer-2-discovery?tab=builder">Reader workbench</a> (1.3), or across universities on <a className="cf-link" href="#layer-2-discovery?tab=universities">Reader workbench › Universities</a>. The central rule fills courses whose own page gives no value.</p>
       </Block>
 
       <Block id="fees" title="Fee range and rules" meta="Indicative whole-course fees">
@@ -215,17 +214,17 @@ function Bulk({ids,rows,settings,can,canQualify,onClear,onChanged,onError,canOnb
   const on=rows.filter(r=>r.adapter&&r.adapter.state!=='off').map(r=>r.provider_id)
   const passing=rows.filter(r=>r.adapter&&r.adapter.state!=='off'&&(r.qualify?.passing||[]).some(f=>!(r.adapter.fields||[]).includes(f))).map(r=>r.provider_id)
   const call=async(action,args,question)=>{const reason=ask(question);if(!reason)return;setBusy(true);try{const{error}=await supabase.rpc('admin_adapters',{p_action:action,p_args:{...args,reason}});if(error)throw error;onChanged?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
-  const cycle=()=>{const v=window.prompt(`Read the pages of the ${fmtNumber(withAdapter.length)} ticked universities with an adapter again every how many days? ${settings.read_cycle_min} to ${settings.read_cycle_max}. Leave empty for the platform default (${settings.read_cycle_default} days).`,'')
+  const cycle=()=>{const v=window.prompt(`Read the pages of the ${fmtNumber(withAdapter.length)} ticked universities with a reader again every how many days? ${settings.read_cycle_min} to ${settings.read_cycle_max}. Leave empty for the platform default (${settings.read_cycle_default} days).`,'')
     if(v===null)return;const days=v.trim()===''?null:Number(v);if(days!==null&&!(Number.isInteger(days)&&days>=settings.read_cycle_min&&days<=settings.read_cycle_max)){onError?.(`The read cycle is ${settings.read_cycle_min} to ${settings.read_cycle_max} days, or empty for the default.`);return}
     call('set_cycle',{provider_ids:withAdapter,days},`Set the read cycle of ${fmtNumber(withAdapter.length)} universities to ${days??`the default (${settings.read_cycle_default})`} days?`)}
   return <div className="adp-bulk" data-adapters-bulk>
-    <strong>{fmtNumber(ids.length)} ticked</strong><small className="sl-sub">{fmtNumber(withAdapter.length)} with an adapter · {fmtNumber(on.length)} switched on · {fmtNumber(passing.length)} with a passing field not yet admitted</small>
+    <strong>{fmtNumber(ids.length)} ticked</strong><small className="sl-sub">{fmtNumber(withAdapter.length)} with a reader · {fmtNumber(on.length)} switched on · {fmtNumber(passing.length)} with a passing field not yet admitted</small>
     <JobButton kind="qualify_adapters" scope="adapters" args={{provider_ids:on,adapter_state:'any'}} label={`Qualify ${fmtNumber(on.length)}`} disabled={!canQualify||on.length===0}
-      question={`Qualify the ${fmtNumber(on.length)} ticked adapters that are switched on? It measures only. Nothing is admitted.`} onFinished={onChanged}/>
+      question={`Qualify the ${fmtNumber(on.length)} ticked readers that are switched on? It measures only. Nothing is admitted.`} onFinished={onChanged}/>
     <JobButton kind="admit_qualified" scope="adapters" args={{provider_ids:passing}} label={`Admit ${fmtNumber(passing.length)}`} disabled={!can||passing.length===0} variant={undefined}
-      question={`Admit the fields that passed in each adapter's latest Qualify, for ${fmtNumber(passing.length)} adapters? Fields already admitted stay. Values entered or locked by hand are never changed.`} onFinished={onChanged}/>
-    {can&&<Button compact disabled={busy||withAdapter.length===0} onClick={()=>call('set_on',{provider_ids:withAdapter,on:true},`Switch on ${fmtNumber(withAdapter.length)} adapters?\n\n${ON_EFFECT}`)}><Power size={13}/> Switch on</Button>}
-    {can&&<Button compact disabled={busy||on.length===0} onClick={()=>call('set_on',{provider_ids:on,on:false},`Switch off ${fmtNumber(on.length)} adapters?\n\n${OFF_EFFECT}`)}><Power size={13}/> Switch off</Button>}
+      question={`Admit the fields that passed in each reader's latest Qualify, for ${fmtNumber(passing.length)} readers? Fields already admitted stay. Values entered or locked by hand are never changed.`} onFinished={onChanged}/>
+    {can&&<Button compact disabled={busy||withAdapter.length===0} onClick={()=>call('set_on',{provider_ids:withAdapter,on:true},`Switch on ${fmtNumber(withAdapter.length)} readers?\n\n${ON_EFFECT}`)}><Power size={13}/> Switch on</Button>}
+    {can&&<Button compact disabled={busy||on.length===0} onClick={()=>call('set_on',{provider_ids:on,on:false},`Switch off ${fmtNumber(on.length)} readers?\n\n${OFF_EFFECT}`)}><Power size={13}/> Switch off</Button>}
     {can&&<Button compact disabled={busy||withAdapter.length===0} onClick={cycle}><CalendarClock size={13}/> Read cycle</Button>}
     <Button compact onClick={()=>setReread(!reread)} aria-expanded={reread}>Read pages again…</Button>
     {canOnboard&&(()=>{const st=rows.filter(r=>r.onboarding?.status==='stopped').map(r=>r.onboarding.id),go=rows.filter(r=>r.onboarding&&!['done','cancelled','stopped'].includes(r.onboarding.status)).map(r=>r.onboarding.id)
@@ -344,22 +343,22 @@ export default function AdaptersWorkspace({onError,merged=false,rank=6,routePara
 
   return <div className="m-page-stack" data-adapters-workspace>
     <section className="m-panel" data-adapters-list>
-      <SectionTitle title={merged?'Universities':'Adapters'} subtitle={merged?'One row per university with an adapter, in the Firecrawl targets or in onboarding: where it is in its journey, its adapter and what waits in the Inbox. Open a row for everything about it; tick rows to act on many.':'One row per university with an adapter or in the Firecrawl targets. Open a row for everything about that university. Tick rows to act on many.'}
+      <SectionTitle title={merged?'Universities':'Readers'} subtitle={merged?'One row per university with a reader, in the Firecrawl targets or in onboarding: where it is in its journey, its reader and what waits in the Inbox. Open a row for everything about it; tick rows to act on many.':'One row per university with a reader or in the Firecrawl targets. Open a row for everything about that university. Tick rows to act on many.'}
         action={<Button compact className="cf-icon-btn" title="Refresh" aria-label="Refresh" onClick={refresh} disabled={busy}><RefreshCw size={14}/></Button>}/>
       {err&&<div className="dq-alert"><span>{err}</span></div>}
-      <div className="adp-filters" role="group" aria-label="Filter adapters">
-        <label><span>Country</span><select aria-label="Adapters country" value={f.country} onChange={e=>set('country',e.target.value)}><option value="">All</option>{countries.map(c=><option key={c} value={c}>{COUNTRY[c]||c}</option>)}</select></label>
-        <label><span>State or province</span><select aria-label="Adapters state" value={f.state} onChange={e=>set('state',e.target.value)}><option value="">All</option>{states.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
+      <div className="adp-filters" role="group" aria-label="Filter readers">
+        <label><span>Country</span><select aria-label="Readers country" value={f.country} onChange={e=>set('country',e.target.value)}><option value="">All</option>{countries.map(c=><option key={c} value={c}>{COUNTRY[c]||c}</option>)}</select></label>
+        <label><span>State or province</span><select aria-label="Readers state" value={f.state} onChange={e=>set('state',e.target.value)}><option value="">All</option>{states.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
         <label><span>Provider kind</span><select aria-label="Provider kind" value={f.kind} onChange={e=>set('kind',e.target.value)}><option value="university">Universities</option><option value="any">Any provider</option></select></label>
-        <label><span>Adapter</span><select aria-label="Adapter state" value={f.adapter} onChange={e=>set('adapter',e.target.value)}><option value="">Any</option><option value="admitting">Admitting</option><option value="testing">Testing (on, not admitting)</option><option value="off">Switched off</option><option value="none">No adapter</option></select></label>
+        <label><span>Reader</span><select aria-label="Reader state" value={f.adapter} onChange={e=>set('adapter',e.target.value)}><option value="">Any</option><option value="admitting">Admitting</option><option value="testing">Testing (on, not admitting)</option><option value="off">Switched off</option><option value="none">No reader</option></select></label>
         <label><span>Latest Qualify</span><select aria-label="Latest Qualify" value={f.qualify} onChange={e=>set('qualify',e.target.value)}><option value="">Any</option><option value="waiting">Passed, not yet admitted</option><option value="passing">A field passed</option><option value="failing">Nothing passed</option><option value="never">Not qualified yet</option></select></label>
         <label><span>Firecrawl</span><select aria-label="Firecrawl target" value={f.target} onChange={e=>set('target',e.target.value)}><option value="">Any</option><option value="in">Target</option><option value="out">Not a target</option></select></label>
         {merged&&<label><span>Journey</span><select aria-label="Journey stage" value={f.stage} onChange={e=>set('stage',e.target.value)} data-uni-stage-filter>{STAGE_FILTERS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>}
         <label><span>Find</span><input type="search" aria-label="Find a university" placeholder="Name…" value={f.q} onChange={e=>set('q',e.target.value)}/></label>
         <Button compact onClick={()=>setF(FILTERS)}>Reset</Button>
       </div>
-      {!data?<Loading label="Loading adapters…"/>:<>
-        <p className="adp-note" data-adapters-tally>{fmtNumber(matched)} shown of {fmtNumber(total)} · admitting {fmtNumber(tally.admitting)} · testing {fmtNumber(tally.testing)} · switched off {fmtNumber(tally.off)} · no adapter {fmtNumber(tally.none)}</p>
+      {!data?<Loading label="Loading readers…"/>:<>
+        <p className="adp-note" data-adapters-tally>{fmtNumber(matched)} shown of {fmtNumber(total)} · admitting {fmtNumber(tally.admitting)} · testing {fmtNumber(tally.testing)} · switched off {fmtNumber(tally.off)} · no reader {fmtNumber(tally.none)}</p>
         <label className="tn-check"><input type="checkbox" checked={allTicked||ticking} disabled={ticking} onChange={tickAll} aria-label="Tick every row shown"/> Tick every row shown ({fmtNumber(matched)})</label>
         {capped&&<small className="sl-sub" data-adapters-tick-capped>Only the first {fmtNumber((ticked||[]).length)} by name were ticked (the most at once, a setting).</small>}
         {picked.length>0&&<Bulk ids={picked} rows={pickedRows} settings={settings} can={can} canQualify={canQualify} canOnboard={canOnboard} onClear={()=>{setPicked([]);setTicked(null);setCapped(false)}} onChanged={refresh} onError={fail}/>}
@@ -373,19 +372,19 @@ export default function AdaptersWorkspace({onError,merged=false,rank=6,routePara
     </section>
 
     {/* v2.15.213: the university list comes first; the dry run and settings sit below it. */}
-    {!merged&&<Card id="adapters.how" title="How an adapter goes from built to admitting" meta={<span>Build · Qualify · Admit · Schedule</span>} data-adapters-how>
+    {!merged&&<Card id="adapters.how" title="How a reader goes from built to admitting" meta={<span>Build · Qualify · Admit · Schedule</span>} data-adapters-how>
       <ol className="tn-steps">
-        <li><strong>Build</strong> the adapter in its row (Build and test the adapter): the visual builder picks each field on a stored page, Preview tries it on stored pages, Save keeps it, Apply reads the stored pages again with it.</li>
+        <li><strong>Build</strong> the reader in its row (Build and test the reader): the visual builder picks each field on a stored page, Preview tries it on stored pages, Save keeps it, Apply reads the stored pages again with it.</li>
         <li><strong>Qualify</strong> it: a task that measures what it reads against the admission rules. It admits nothing.</li>
         <li><strong>Admit</strong> the fields that passed: a separate task, a Platform Admin with a reason. Values entered or locked by hand are never changed.</li>
-        <li><strong>Schedule</strong>: every page read is read again on its cycle (platform default {fmtNumber(settings.read_cycle_default)} days, or the university's own). Only a changed page produces new evidence for the adapter to read.</li>
+        <li><strong>Schedule</strong>: every page read is read again on its cycle (platform default {fmtNumber(settings.read_cycle_default)} days, or the university's own). Only a changed page produces new evidence for the reader to read.</li>
         <li><strong>Switch off</strong> to stop it: {OFF_EFFECT}</li>
       </ol>
     </Card>}
     {(!merged||rank>=4)&&<>
     <Card id="adapters.firecrawl-runs" title="Firecrawl runs" subtitle="Read pages and Find pages for the Firecrawl targets, started as tasks." data-adapters-firecrawl-runs><FirecrawlRuns onError={fail}/></Card>
     <Card id="adapters.firecrawl-targets" title="Firecrawl targets and credits spent" subtitle="The universities Firecrawl is used for, and the credits spent this period." data-adapters-firecrawl-targets><FirecrawlTargets onError={fail} onOpen={openRow}/></Card>
-    {!merged&&<Card id="adapters.next" title="What each university needs next" subtitle="Rules learnt from the first adapters: find pages first, an adapter for page data, start dates or English, or admitted as it is." data-adapters-next><AdapterEvaluation onPick={openRow} onError={fail}/></Card>}
+    {!merged&&<Card id="adapters.next" title="What each university needs next" subtitle="Rules learnt from the first readers: find pages first, a reader for page data, start dates or English, or admitted as it is." data-adapters-next><AdapterEvaluation onPick={openRow} onError={fail}/></Card>}
     {!merged&&<Card id="adapters.fee-rules" title="Page fees against CRICOS (dry run)" subtitle="What the page-fee rules would change. Read only; nothing is applied." data-adapters-fee-rules><FeeRulesReport onError={fail}/></Card>}
     <Card id="adapters.calendar-status" title="Academic calendars by provider" subtitle="Which providers have a usable calendar to date their intakes, and why the rest are held. Read only." data-adapters-calendar-status><CalendarStatus onError={fail}/></Card>
     <Card id="adapters.settings" title="Fee range and award link settings" subtitle="Settings that apply to every university's fee range and hosted courses." data-adapters-settings>

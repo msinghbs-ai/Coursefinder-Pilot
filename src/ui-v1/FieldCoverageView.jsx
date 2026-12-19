@@ -23,14 +23,14 @@ import Card from'../Card'
 import{Button,Empty,Loading,StatusChip}from'./kit.jsx'
 import{fmtNumber,fmtDateTime}from'../lib/format.js'
 import{plainError}from'../lib/errors'
-import{hrefFor}from'../nav-map'
+import{hrefFor,canOpen}from'../nav-map'
 import{countryName,targetCountries,useLookups}from'../lib/lookups.js' // s930: the country order from the database
 import{ProviderDescriptionStatus,readPromptState}from'../ProviderDescriptionPrompt' // CF-247 F-PDESC (11 Nov 2026): Run & Validate retired; status, Fill description and the prompt
 import SnapshotStamp from'../SnapshotStamp' // CF-247 W35: every country's figures come from a cached snapshot; one university's are read live
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const call=async(action,args)=>{const{data,error}=await supabase.rpc('admin_field_coverage',{p_action:action,p_args:args||{}});if(error)throw error;return data}
-export const READER_LABEL={register:'Register',coverage:'Coverage pipeline',enrich:'Enrich fields (standing queue)',none:'No reader yet'}
+export const READER_LABEL={register:'Register',coverage:'Coverage pipeline',enrich:'Field fill (standing queue)',none:'No reader yet'}
 const STATE_LABEL={queued:'Waiting',waiting:'Waiting',ai:'With AI',leased:'With AI',filled:'Filled',review:'For review',skipped:'Not stated',failed:'Failed'}
 const pct=(n,t)=>t?Math.round(n/t*1000)/10:null
 const fmtPct=v=>v==null?'—':`${v}%`
@@ -67,7 +67,7 @@ function FieldMatrix({data,rank,busy,onReload,onSaved,onError}){
   const save=async()=>{setSaving(true);try{onSaved(await call('target_set',{field:edit.field,target_pct:Number(edit.value),reason:reason.trim()}));setEdit(null);setReason('')}catch(e){onError?.(errText(e))}finally{setSaving(false)}}
   const groups=[['course','Course fields (share of active courses)'],['provider','Provider fields (share of providers with active courses)']]
   return <Card id="coverage.fields" title="Every field by country" icon={CheckCircle2}
-    subtitle="Every course and provider field the platform holds, with the same target in every country. Australia gets most course fields from its register (CRICOS); New Zealand and Canada get them from each provider's website, so the same fields are filled there by adapters, the coverage pipeline and the standing Fill the gaps queue."
+    subtitle="Every course and provider field the platform holds, with the same target in every country. Australia gets most course fields from its register (CRICOS); New Zealand and Canada get them from each provider's website, so the same fields are filled there by readers, the coverage pipeline and the standing Fill the gaps queue."
     meta={<Button compact className="ui-btn ui-btn-sm" title="Refresh" aria-label="Refresh every field" onClick={onReload} disabled={busy}><RefreshCw size={14}/></Button>}>
     <p className="ui-sd-desc">Course figures are recounted every hour{data.computed_at?` (last ${fmtDateTime(data.computed_at)})`:''}; provider figures are {data.snapshot?.source==='snapshot'?`counted every ${data.snapshot.refresh_every_minutes} minutes`:'counted when this opens'}. Below target is marked. Select a field in the attribute table further down to list its courses.</p>
     <SnapshotStamp meta={data.snapshot} label="Provider figures counted" what="field-coverage"/>
@@ -79,7 +79,9 @@ function FieldMatrix({data,rank,busy,onReload,onSaved,onError}){
         {countries.map(c=>{const r=cell[`${f.field}|${c}`];if(!r||!Number(r.total))return <td key={c} className="ui-num"><span className="ui-cc-zero" title={f.field==='registered_tuition'?'A CRICOS value: Australia only':''}>–</span></td>
           const p=pct(Number(r.filled||0),Number(r.total||0)),low=p<Number(f.target_pct)
           return <td key={c} className={`ui-num${low?' ui-fc-low':''}`} data-below-target={low||undefined}><strong>{fmtPct(p)}</strong>
-            <small>{fmtNumber(r.filled)} of {fmtNumber(r.total)}{Number(r.in_queue)?` · ${fmtNumber(r.in_queue)} queued`:''}{Number(r.not_stated)?` · ${fmtNumber(r.not_stated)} not stated`:''}</small></td>})}
+            <small>{fmtNumber(r.filled)} of {fmtNumber(r.total)}{Number(r.in_queue)?` · ${fmtNumber(r.in_queue)} queued`:''}{Number(r.not_stated)?` · ${fmtNumber(r.not_stated)} not stated`:''}</small>
+            {/* COORD-S1 UI-7 item 3: a field below target links to Data delivery › Fill the gaps with its country and field chosen (the fold's own floor and server checks apply) */}
+            {low&&canOpen('delivery',rank)&&<a className="ui-link ui-fc-fill" href={hrefFor('delivery','',{fold:'fill-gaps',country:c,field:f.field})} data-fill-link={`${c}|${f.field}`}>Fill the gaps</a>}</td>})}
         <td className="ui-num"><strong>{fmtPct(ap)}</strong></td>
         <td className="ui-num">{edit?.field===f.field?<span className="ui-fc-target-edit"><input type="number" min="0" max="100" value={edit.value} onChange={e=>setEdit({...edit,value:e.target.value})} aria-label={`Target for ${f.label}`}/>%
             <input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason" aria-label="Reason for the target"/>
@@ -96,18 +98,18 @@ function GapQueue({data,rank,onSaved,onReload,onError}){
   const runNow=async()=>{setBusy('run');setNote('');try{const r=await call('run_now');setNote(r?.queue==='started'?`Started: ${fmtNumber(r.items)} item(s) to settle.`:r?.queue==='nothing due'?'Nothing is due now.':r?.queue==='previous run still open'?'The previous run is still open.':r?.queue==='off'?'The standing queue is off.':'Done.');onReload()}catch(e){onError?.(errText(e))}finally{setBusy('')}}
   const done=Number(j?.progress?.done||0),total=Number(j?.progress?.total||0)
   return <Card id="coverage.gap-queue" title="Fill the gaps (standing queue)" icon={ListChecks}
-    subtitle={`Every ${q.schedule==='23 */6 * * *'?'6 hours':'scheduled run'}, when the previous run has finished, one Enrich fields task takes every course and provider field that is missing and due: stored pages and adapter readings first, then the AI, then up to ${fmtNumber(q.reads_per_day)} new page reads a day. A field the page did not state is tried again when the page is read again with new content, or after ${fmtNumber(q.recheck_days)} days. Values entered or locked by hand are never changed.`}
+    subtitle={`Every ${q.schedule==='23 */6 * * *'?'6 hours':'scheduled run'}, when the previous run has finished, one field fill task takes every course and provider field that is missing and due: stored pages and reader readings first, then the AI, then up to ${fmtNumber(q.reads_per_day)} new page reads a day. A field the page did not state is tried again when the page is read again with new content, or after ${fmtNumber(q.recheck_days)} days. Values entered or locked by hand are never changed.`}
     meta={<StatusChip value={q.enabled?'on':'off'} tone={q.enabled?'success':'neutral'} label={q.enabled?'On':'Off'}/>} data-gap-queue>
     <div className="ui-metrics ui-fc-queue-metrics">
       <span><strong>{j?STATE_LABEL[j.state]||j.state:'No run yet'}</strong><small>Latest run{j?.created_at?` · started ${fmtDateTime(j.created_at)}`:''}</small></span>
       <span><strong>{total?`${fmtNumber(done)} of ${fmtNumber(total)}`:'—'}</strong><small>Items settled</small></span>
       <span><strong>{fmtNumber(q.filled_7d||0)}</strong><small>Values filled in 7 days</small></span>
       <span><strong>{fmtNumber(q.reads_today||0)} of {fmtNumber(q.reads_per_day)}</strong><small>New page reads today</small></span>
-      <span><strong>US${Number(q.ai_spent_today_usd||0).toFixed(2)}{q.ai_guard_usd!=null?` of ${Number(q.ai_guard_usd).toFixed(0)}`:''}</strong><small>Enrich fields AI today (guard)</small><SnapshotStamp meta={data.snapshot} label="Counted" what="field-coverage-spend"/></span>
+      <span><strong>US${Number(q.ai_spent_today_usd||0).toFixed(2)}{q.ai_guard_usd!=null?` of ${Number(q.ai_guard_usd).toFixed(0)}`:''}</strong><small>Field fill AI today (guard)</small><SnapshotStamp meta={data.snapshot} label="Counted" what="field-coverage-spend"/></span>
     </div>
     {j?.by_field&&<div className="ui-tablewrap"><table className="ui-table ui-table"><thead><tr><th>Field (latest run)</th>{['queued','ai','filled','review','skipped','failed'].map(s=><th key={s} className="ui-num">{STATE_LABEL[s]}</th>)}</tr></thead>
       <tbody>{Object.entries(j.by_field).map(([f,s])=><tr key={f}><td><strong>{label(f)}</strong></td>{['queued','ai','filled','review','skipped','failed'].map(k=>{const n=Number(s?.[k]||0)+(k==='queued'?Number(s?.waiting||0):0)+(k==='ai'?Number(s?.leased||0):0);return <td key={k} className="ui-num">{n?fmtNumber(n):<span className="ui-cc-zero">–</span>}</td>})}</tr>)}</tbody></table></div>}
-    {q.last_tick&&<p className="ui-sd-desc">Last check {fmtDateTime(q.last_tick.at)} ({q.last_tick.status}). Limits are on Settings › Pipeline settings › Re-read and retry; sources per field and country on Layer 2 › Enrich fields › Field sources.</p>}
+    {q.last_tick&&<p className="ui-sd-desc">Last check {fmtDateTime(q.last_tick.at)} ({q.last_tick.status}). Limits are on Settings › Pipeline settings › Re-read and retry.</p>}
     <div className="ui-fc-actions">
       {data.can_decide&&<Button compact onClick={runNow} disabled={!!busy||!q.enabled}><Play size={14}/>Check now</Button>}
       {data.can_manage&&<><input value={reason} onChange={e=>setReason(e.target.value)} placeholder={q.enabled?'Reason to switch off':'Reason to switch on'} aria-label="Reason for switching the standing queue"/>
@@ -146,7 +148,7 @@ function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
   useEffect(()=>{load()},[scope.country])
   const act=async(x,action)=>{const k=`${x.country}|${x.field}|${action}`;setBusy(k);setNote('')
     try{const r=await call(action,{country:x.country,field:x.field,reason:reason.trim()})
-      setNote(`${x.label} (${countryName(null,x.country)}): ${action==='release_and_fill'?`${fmtNumber(r?.released||0)} hold(s) released; `:''}task started with ${fmtNumber(r?.items||0)} item(s). Progress is in Task manager and Layer 2 › Enrich fields.`);setReason('');load();onChanged?.()}
+      setNote(`${x.label} (${countryName(null,x.country)}): ${action==='release_and_fill'?`${fmtNumber(r?.released||0)} hold(s) released; `:''}task started with ${fmtNumber(r?.items||0)} item(s). Progress is in Task manager.`);setReason('');load();onChanged?.()}
     catch(e){onError?.(errText(e))}finally{setBusy('')}}
   const items=d?.items||[]
   const flat=items.filter(x=>x.reason==='flat').length
@@ -154,7 +156,7 @@ function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
     subtitle={`Fields below their target that have gained less than ${d?fmtNumber(d.min_points):1} point in ${d?fmtNumber(d.days):7} days, that trail the best country by ${d?fmtNumber(d.gap_points):30} points or more, or that nothing reads yet. Each shows its main cause, the action that resolves it and the universities missing it most. The same list raises Platform health issues every 3 hours; an issue closes itself when the field moves again.`}
     meta={<span className="ui-chip" data-tone={flat?'warning':'neutral'}>{fmtNumber(flat)} not moving · {fmtNumber(items.length)} in all</span>} data-stalled-fields>
     {!d?<Loading compact/>:items.length===0?<Empty text="No field is stalled."/>:<>
-    {!readOnly&&d.can_release&&<p className="ui-fc-actions"><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason (needed to release holds)" aria-label="Reason for releasing holds"/><small className="ui-sd-desc">Release holds and fill: use after a new central page, adapter rule or reader, so courses whose page did not state the field are read again.</small></p>}
+    {!readOnly&&d.can_release&&<p className="ui-fc-actions"><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason (needed to release holds)" aria-label="Reason for releasing holds"/><small className="ui-sd-desc">Release holds and fill: use after a new central page, reader rule or reader, so courses whose page did not state the field are read again.</small></p>}
     {note&&<p className="ui-sd-desc" role="status">{note}</p>}
     <div className="ui-tablewrap"><table className="ui-table"><thead><tr><th>Country</th><th>Field</th><th className="ui-num">Now</th><th className="ui-num">{fmtNumber(d.days)} days ago</th><th>Why</th><th>What resolves it</th><th/></tr></thead>
       <tbody>{items.map(x=>{const[rl,tone]=REASON[x.reason]||[x.reason,'neutral'];return <tr key={x.country+x.field} data-stalled={x.reason} className={focus&&focus===x.field?'fc-focus':undefined}>
@@ -164,7 +166,7 @@ function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
         <td className="ui-num">{x.pct_ago==null?<small>no history yet</small>:<>{fmtPct(Number(x.pct_ago))}<small>{Number(x.moved)>=0?'+':''}{x.moved} points</small></>}</td>
         <td>{CAUSE[x.cause]||x.cause}{x.causes&&<small>{Object.entries(x.causes).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>`${CAUSE[k]||k}: ${fmtNumber(n)}`).join(' · ')}</small>}</td>
         <td><small>{x.action}</small>{(x.top_providers||[]).length>0&&<small className="ui-fc-top">Most missing: {x.top_providers.map((p,i)=><span key={p.id}>{i?', ':''}<a className="ui-link" href={`#providers?id=${encodeURIComponent(p.id)}`}>{p.name}</a> ({fmtNumber(p.missing)})</span>)}</small>}</td>
-        <td className="ui-fc-decide">{readOnly?<a className="ui-link" href={hrefFor('layer2','enrich',{country:x.country,field:x.field})} data-fill-link={`${x.country}|${x.field}`}>Fill on Enrich fields</a>:<>{x.can_fill&&d.can_fill&&<Button compact onClick={()=>act(x,'fill_now')} disabled={!!busy}><Play size={14}/>Fill now</Button>}
+        <td className="ui-fc-decide">{readOnly?<a className="ui-link" href={hrefFor('delivery','',{fold:'fill-gaps',country:x.country,field:x.field})} data-fill-link={`${x.country}|${x.field}`}>Fill now</a>:<>{x.can_fill&&d.can_fill&&<Button compact onClick={()=>act(x,'fill_now')} disabled={!!busy}><Play size={14}/>Fill now</Button>}
           {x.can_fill&&d.can_release&&x.cause==='not_stated'&&<Button compact onClick={()=>act(x,'release_and_fill')} disabled={!!busy||reason.trim().length<4} title="Needs a reason above">Release holds and fill</Button>}</>}</td>
       </tr>})}</tbody></table></div></>}
   </Card>

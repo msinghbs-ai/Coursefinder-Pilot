@@ -23,7 +23,7 @@ test('source shape: page sizes are screen lengths, filters return to the first p
   expect(kd).toContain('const KD_PAGE=50')
   expect(kd).toContain('function DateDrawer(')
   const main = read('src/mature-main.jsx')
-  expect(main).toContain("const notices=layerNo&&!(pageKey==='layer2'&&tab&&tab!=='operations')")
+  expect(main).toContain("const notices=Boolean(layerNo)") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Data delivery has no tabs, so notices show wherever the page has a layer
   // already aligned on v2.15.444: All layers is paged on the server, Layer 1 rows open one at a time
   expect(read('src/pipeline-ops-entry.jsx')).toContain("adminRead('pipeline_sources_page',{limit:PAGE_SIZE,offset,")
   expect(read('src/ui-v1/Layer1RegisterView.jsx')).toContain('openKey={open} onOpen={setOpen} dataAttr="data-l1-source"')

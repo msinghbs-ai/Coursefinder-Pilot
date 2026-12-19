@@ -56,7 +56,7 @@ test('mocked browser: Settings and jobs lists the skip rules with the pages each
 test('mocked browser: a finished task in Jobs is named with its title and universities', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/#scheduled-jobs?tab=jobs')
-  await expect(page.locator('[data-task-row-title]').first()).toContainText('Qualify 2 adapter(s) in AU-NSW')
+  await expect(page.locator('[data-task-row-title]').first()).toContainText('Qualify 2 reader(s) in AU-NSW') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged */
   await expect(page.locator('[data-task-row-providers]').first()).toContainText('University of Technology Sydney, University of New England')
 })
 

@@ -1,4 +1,5 @@
 import './tokens.css'
+import{shownWords}from'../lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import './ui-kit.css'
 // Platform health (earlier release): the result of the automatic health checks, in plain language.
 // Server contract: admin_read('platform_health', {}) returns
@@ -57,15 +58,16 @@ const keyLabel=k=>KEY_LABEL[k]||human(k)
 // SS-020 step 1 (Decision 269, 3 Nov 2026): Layer 3 retired on 12 Oct, so Health checks shows no Layer 3 block. The queue check still reports
 // under the server's area name "Layer 3" (it covers Layer 2 run items and the Layer 4 review backlog); it is shown under its real scope, and
 // its two Layer 3 sub-checks (stuck work items, work dispatch; the table has been empty since 11 Oct) are left out. Server tidy: component register.
-export const AREA_WORDS={'Layer 3':'Layer 2 and 4 queues'}
-export const areaName=a=>AREA_WORDS[a]||human(a)
+export const AREA_WORDS={'Layer 3':'Layer 2 and 4 queues'} // CF-247 UI-V743-Navigation: the server's area key (data) is shown as its queues
+export const areaName=a=>shownWords(AREA_WORDS[a]||human(a))
 const LAYER3_QUEUE=/^(layer_queues:)?layer3_/
 export function withoutLayer3(c){const d=c?.detail;if(!d||typeof d!=='object'||Array.isArray(d))return c;const out=Object.fromEntries(Object.entries(d).filter(([k])=>!LAYER3_QUEUE.test(k)));if(Array.isArray(d.queues))out.queues=d.queues.filter(x=>!LAYER3_QUEUE.test(String(x?.queue||'')));return{...c,detail:out}}
-export const FIX_AT={search_refresh:['#scheduled-jobs?tab=automations','Automations'],alerts:['#environment','Pipeline settings › Alerts'],field_stalled:['#layer-2-discovery?tab=enrich','Layer 2/3 › Enrich fields › Stalled fields'] /* earlier release: Stalled fields left Coverage › Attributes */,cron:['#scheduled-jobs?tab=automations','Automations'],edge_calls:['#scheduled-jobs?tab=jobs','Jobs'],coverage_queues:['#coverage','Coverage & completeness'],admission:['#coverage','Coverage & completeness'],
+export const FIX_AT={search_refresh:['#scheduled-jobs?tab=automations','Automations'],alerts:['#environment','Pipeline settings › Alerts'],field_stalled:['#data-delivery?fold=fill-gaps','Admission › Data delivery › Fill the gaps and stalled fields'] /* COORD-S1 UI-5: the stalled-field controls are a fold on Data delivery */,cron:['#scheduled-jobs?tab=automations','Automations'],edge_calls:['#scheduled-jobs?tab=jobs','Jobs'],coverage_queues:['#coverage','Coverage & completeness'],admission:['#coverage','Coverage & completeness'],
   scholarship_queues:['#scholarships?tab=coverage','Scholarships › Coverage'],scholarship_review:['#scholarships?tab=coverage','Scholarships › Coverage'] /* earlier release: Layer 4 Scholarship publishing retired */,layer_queues:['#layer-4-review','Layer 4 Review'],budgets:['#models-services','Models & services'] /* earlier release: Layer 3 Control retired */,db_capacity:['#environment-migration','Go-live checklist › Capacity'] /* SS-020 step 1: Capacity moved to the Go-live checklist on 20 Oct */,queue_watch:['#platform-health?tab=queues','Platform health › Queues & yield']}
 // earlier release (Platform Admin 18 Nov 2026 12:50): an Open issues link is named from the menu it opens, so a renamed tab (Work queues became
 // Queues & yield on 3 Nov) never leaves an old name on the link; the hand-written name is kept only where the menu cannot place the address
-export const fixAt=k=>FIX_AT[k]||FIX_AT[String(k||'').split(':')[0]]||null
+// COORD-S1 UI-7 item 3: a stalled-field issue (check key field_stalled:<country>) opens Fill the gaps with its country chosen
+export const fixAt=k=>{const[base,cc]=String(k||'').split(':');if(base==='field_stalled'&&cc&&FIX_AT.field_stalled)return[`${FIX_AT.field_stalled[0]}&country=${encodeURIComponent(cc)}`,FIX_AT.field_stalled[1]];return FIX_AT[k]||FIX_AT[base]||null}
 export const fixLabel=f=>{const n=screenName(f[0]);return n==='the screen'?f[1]:n}
 export function DetailText({value}){
   if(value==null||value==='')return null
@@ -177,7 +179,7 @@ export function AlertsPanel({alerts,onChange,onError}){
   </section>
 }
 
-const T_LABEL={T1:'Scheduled job reliability',T2:'AI spend and credit',T3:'Firecrawl credits',T4:'Futile enrichment items',T5:'Layer 4 review backlog',T6:'Website and Zoho API',T7:'Data freshness',T8:'Releases'}
+const T_LABEL={T1:'Scheduled job reliability',T2:'AI spend and credit',T3:'Firecrawl credits',T4:'Futile field-fill items',T5:'Layer 4 review backlog',T6:'Website and Zoho API',T7:'Data freshness',T8:'Releases'}
 const T_TONE={met:'success','on track so far':'success',missed:'danger','not fully observed':'warning'}
 function tValue(k,t){
   switch(k){

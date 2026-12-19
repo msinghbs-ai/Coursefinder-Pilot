@@ -25,7 +25,8 @@ test('My Human Edits is the reviewer\'s own (rank 4); All Human Edits is the Pla
   expect(ADMIN).toContain("when 'due' then b.next_review_due_at <= now()")
   expect(ADMIN).toContain("'unacknowledged', (select count(*) from base where admin_acknowledged_at is null")
   expect(PAGES.governance.tabs).toEqual([{ key: 'mine', label: 'My Human Edits', min: 4 }, { key: 'all', label: 'All Human Edits (Admin Governance)', min: 6 }])
-  expect(SECTIONS.find(s => s.label === 'Data & Governance').pages).toEqual(['governance'])
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Human Edits & Periodic Audit is in Admission (UniAdmit/UniGovern); tab ranks unchanged
+  expect(SECTIONS.find(s => s.label === 'Admission').pages).toEqual(['layer4', 'delivery', 'coverage', 'governance'])
   expect(SHELL).toContain("case'governance':return <HumanEditsAudit key={tab} tab={tab} rank={rank} onError={err}/>")
   for (const s of ['data-he-badge="unacknowledged"', 'data-he-badge="due"', 'Due for 6-month re-review', 'Unacknowledged'])
     expect(PAGE).toContain(s)

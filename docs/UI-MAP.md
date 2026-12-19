@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 22 pages · 61 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 243 folds · 46 drawers and dialogs · 6 old addresses.
+**Counts:** 23 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 240 folds · 46 drawers and dialogs · 13 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -168,7 +168,7 @@ Page key `contacts` · opens for Viewer and above · no tabs
 
 ### Scholarships — `#scholarships`
 
-Page key `scholarships` · opens for Viewer and above · 2 tabs
+Page key `scholarships` · opens for Viewer and above · 3 tabs
 
 #### Scholarships › Scholarships — `#scholarships`
 
@@ -220,6 +220,14 @@ Tab key `coverage` · Curator and above
 - **Folds:**
   - Extraction results (fold, `scholarship-extraction`) — mature-main.jsx
   - Instructions to the model (details) — ScholarshipExtraction.jsx
+
+#### Scholarships › Finding & reading — `#scholarships?tab=reading`
+
+Tab key `reading` · Pipeline Operator and above
+
+- **Screen:** `ScholarshipLayer` (ScholarshipLayer.jsx), `ScholarshipSettings` (ScholarshipCoverage.jsx)
+- **Folds:**
+  - Settings and jobs (details) — ScholarshipCoverage.jsx
 
 ### Entry requirements — `#entry-requirements`
 
@@ -351,34 +359,9 @@ Page key `reference` · opens for Curator and above · no tabs
 - **Drawers and dialogs:**
   - `'Key date: ${x.title}'` (drawer) — KeyDates.jsx
 
-## Data pipeline
+## Sources
 
-### Coverage & completeness — `#coverage`
-
-Page key `coverage` · opens for Viewer and above · 2 tabs
-
-#### Coverage & completeness › Courses — `#coverage`
-
-Tab key `courses` · Viewer and above
-
-- **Screen:** `StudySearchCoverage` (ui-v1/StudySearchCoverage/index.jsx)
-
-#### Coverage & completeness › Attributes — `#coverage?tab=attributes`
-
-Tab key `attributes` · Viewer and above
-
-- **Screen:** `CoverageAttributes` (mature-main.jsx)
-- **Folds:**
-  - By area: providers, courses, campuses and scholarships (details) — mature-main.jsx
-  - Provider descriptions (card, `coverage.provider-descriptions`) — ui-v1/FieldCoverageView.jsx
-  - Stalled fields (card, `coverage.stalled`) — ui-v1/FieldCoverageView.jsx
-  - Fill the gaps (standing queue) (card, `coverage.gap-queue`) — ui-v1/FieldCoverageView.jsx
-  - Every field by country (card, `coverage.fields`) — ui-v1/FieldCoverageView.jsx
-  - Cross-check differences (card, `coverage.crosscheck`) — ui-v1/FieldCoverageView.jsx
-  - Delivery wording (card, `coverage.delivery-wording`) — ui-v1/FieldCoverageView.jsx
-  - Weekly report, week of … (details) — ui-v1/AerCoverageView.jsx
-
-### Layer 1 Register — `#layer-1-register`
+### Registers — `#layer-1-register`
 
 Page key `layer1` · opens for Curator and above · no tabs
 
@@ -389,96 +372,39 @@ Page key `layer1` · opens for Curator and above · no tabs
   - Last source error (details) — pipeline-ops-entry.jsx
   - Configuration (details) — pipeline-ops-entry.jsx
 
-### Layer 2/3 Build & enrich — `#layer-2-discovery`
+### University pages & captures — `#evidence`
 
-Page key `layer2` · opens for Curator and above · 9 tabs
+Page key `evidence` · opens for Curator and above · 2 tabs
 
-#### Layer 2/3 Build & enrich › Operations — `#layer-2-discovery`
+#### University pages & captures › Saved copies — `#evidence`
 
-Tab key `operations` · Curator and above
+Tab key `copies` · Curator and above
 
-- **Screen:** `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx)
+- **Screen:** `EvidenceWorkspace` (EvidenceWorkspace.jsx)
 - **Sub-tabs and view bars:**
-  - Progress views: Overview · Journeys — Progress.jsx
+  - Audit trail: Dispatcher runs · Boost qualifications · Layer 4 decisions — EvidenceAuditTrail.jsx
+  - Preview mode: Page · Text — EvidenceWorkspace.jsx
 - **Folds:**
-  - Approved Australian universities and active course counts (details) — IntakeRunValidate.jsx
-  - Eligibility by university (bounded independent scans) (details) — IntakeRunValidate.jsx
-  - Eligibility stops and missing evidence (details) — IntakeRunValidate.jsx
-  - Run stages (details) — IntakeRunValidate.jsx
-  - Catalogue, Website and Zoho agreement by university (details) — IntakeRunValidate.jsx
-  - Stage history (fetched, parsed, extracted, verified, admitted, held) (details) — IntakeRunValidate.jsx
-  - Audited runs and failure reasons (details) — IntakeRunValidate.jsx
-  - Source evidence and values at selection (details) — IntakeRunValidate.jsx
-  - Before / after intake values (details) — IntakeRunValidate.jsx
-  - Website / Zoho read-back (details) — IntakeRunValidate.jsx
-  - Earlier measurements (details) — ProcessResults.jsx
-  - Runs in this window (details) — AutomationProgress.jsx
-  - Intake recovery (details) — ProcessResults.jsx
-  - Dates (details) — RuleBRegister.jsx
+  - Technical details (details) — EvidenceWorkspace.jsx
+- **Drawers and dialogs:**
+  - Evidence (drawer) — EvidenceWorkspace.jsx
+  - Saved page (dialog) — EvidenceWorkspace.jsx
 
-#### Layer 2/3 Build & enrich › Universities — `#layer-2-discovery?tab=universities`
+#### University pages & captures › Course pages — `#evidence?tab=pages`
 
-Tab key `universities` · Curator and above
+Tab key `pages` · Curator and above
 
-- **Screen:** `BuildAdapter` (BuildAdapter.jsx), `FieldCheckReport` (FieldCheckReport.jsx), `AdaptersWorkspace` (AdaptersWorkspace.jsx)
-- **Sub-tabs and view bars:**
-  - Build adapter views: Universities · Waves — BuildAdapter.jsx
-  - Field checks window: Default window · 6 hours · 24 hours · 7 days — FieldCheckReport.jsx
-- **Folds:**
-  - Build adapter: every university and the waves (fold, `uni-build-waves`) — mature-main.jsx
-  - Field checks: what each university's last checks found (fold, `uni-field-checks`) — mature-main.jsx
-  - How an adapter goes from built to admitting (card, `adapters.how`) — AdaptersWorkspace.jsx
-  - Firecrawl runs (card, `adapters.firecrawl-runs`) — AdaptersWorkspace.jsx
-  - Firecrawl targets and credits spent (card, `adapters.firecrawl-targets`) — AdaptersWorkspace.jsx
-  - What each university needs next (card, `adapters.next`) — AdaptersWorkspace.jsx
-  - Page fees against CRICOS (dry run) (card, `adapters.fee-rules`) — AdaptersWorkspace.jsx
-  - Academic calendars by provider (card, `adapters.calendar-status`) — AdaptersWorkspace.jsx
-  - Fee range and award link settings (card, `adapters.settings`) — AdaptersWorkspace.jsx
-  - Adapter settings (where this university keeps each field) (details) — FirecrawlWork.jsx
-  - Advanced (Platform Admin) (details) — FirecrawlWork.jsx
-  - Page data paths (details) — FirecrawlWork.jsx
-  - Courses excluded from admission (details) — FirecrawlWork.jsx
-  - What it would admit (details) — FirecrawlWork.jsx
-  - What it read on pages confirmed by CRICOS code (details) — FirecrawlWork.jsx
-  - Visual adapter builder … · AI today US$ … of … · … of … proposals · model … (details) — FirecrawlWork.jsx
-  - Proposed settings (details) — FirecrawlWork.jsx
-  - What each university needs next (details) — FirecrawlWork.jsx
-  - Whole-course fee settings (details) — UniversitiesCoverage.jsx
-  - Award link settings (register check) (details) — UniversitiesCoverage.jsx
+- **Screen:** `CourseSources` (CourseSources.jsx)
 
-#### Layer 2/3 Build & enrich › Enrich fields — `#layer-2-discovery?tab=enrich`
+## Readers
 
-Tab key `enrich` · Curator and above
+### Reader workbench — `#reader-workbench`
 
-- **Screen:** `FieldCoverage` (ui-v1/FieldCoverageView.jsx), `EnrichFields` (EnrichFields.jsx), `FeeReader` (FeeReader.jsx)
-- **Folds:**
-  - Provider descriptions (card, `coverage.provider-descriptions`) — ui-v1/FieldCoverageView.jsx
-  - Stalled fields (card, `coverage.stalled`) — ui-v1/FieldCoverageView.jsx
-  - Fill the gaps (standing queue) (card, `coverage.gap-queue`) — ui-v1/FieldCoverageView.jsx
-  - Every field by country (card, `coverage.fields`) — ui-v1/FieldCoverageView.jsx
-  - Cross-check differences (card, `coverage.crosscheck`) — ui-v1/FieldCoverageView.jsx
-  - Delivery wording (card, `coverage.delivery-wording`) — ui-v1/FieldCoverageView.jsx
-  - Enrich fields tasks (card, `layer2.enrich.tasks`) — EnrichFields.jsx
-  - Course descriptions (card, `layer2.enrich.descriptions`) — EnrichFields.jsx
-  - Coverage and telemetry (card, `layer2.enrich.telemetry`) — EnrichFields.jsx
-  - Enrich fields (card, `layer2.enrich.start`) — EnrichFields.jsx
-  - Field sources (card, `layer2.enrich.sources`) — EnrichFields.jsx
-  - Fee reader (AI) (card, `layer2.enrich.fees`) — FeeReader.jsx
+Page key `readers` · opens for Curator and above · 3 tabs
 
-#### Layer 2/3 Build & enrich › Enrichment plan — `#layer-2-discovery?tab=plan`
+#### Reader workbench › Reader workbench — `#reader-workbench`
 
-Tab key `plan` · Curator and above
-
-- **Screen:** `EnrichPlan` (EnrichPlan.jsx)
-- **Folds:**
-  - Enrichment plan: limits today (card, `layer2.plan.limits`) — EnrichPlan.jsx
-  - Plans that need a person (card, `layer2.plan.needs`) — EnrichPlan.jsx
-  - `'Plan: ${p.name}'` (card, `layer2.plan.university`) — EnrichPlan.jsx
-  - Universities by missing values (card, `layer2.plan.list`) — EnrichPlan.jsx
-
-#### Layer 2/3 Build & enrich › Adapter builder — `#layer-2-discovery?tab=builder`
-
-Tab key `builder` · PIM Admin and above
+Tab key `workbench` · PIM Admin and above
 
 - **Screen:** `AdapterBuilderTab` (AdapterBuilderTab.jsx)
 - **Folds:**
@@ -487,40 +413,47 @@ Tab key `builder` · PIM Admin and above
   - History (details) — ReaderConfigs.jsx
   - Versions (details) — ReaderConfigs.jsx
 
-#### Layer 2/3 Build & enrich › Course sources — `#layer-2-discovery?tab=sources`
+#### Reader workbench › Universities — `#reader-workbench?tab=universities`
 
-Tab key `sources` · Curator and above
+Tab key `universities` · Curator and above
 
-- **Screen:** `CourseSources` (CourseSources.jsx)
-
-#### Layer 2/3 Build & enrich › Flags — `#layer-2-discovery?tab=flags`
-
-Tab key `flags` · Curator and above
-
-- **Screen:** `FlagsPanel` (FlagsPanel.jsx)
+- **Screen:** `BuildAdapter` (BuildAdapter.jsx), `FieldCheckReport` (FieldCheckReport.jsx), `AdaptersWorkspace` (AdaptersWorkspace.jsx)
+- **Sub-tabs and view bars:**
+  - Reader readiness views: Universities · Waves — BuildAdapter.jsx
+  - Field checks window: Default window · 6 hours · 24 hours · 7 days — FieldCheckReport.jsx
 - **Folds:**
-  - Evidence (details) — FlagsPanel.jsx
-- **Drawers and dialogs:**
-  - Hold a provider or job (dialog) — FlagsPanel.jsx
-  - Flag history (dialog) — FlagsPanel.jsx
+  - Reader readiness: every university and the waves (fold, `uni-build-waves`) — mature-main.jsx
+  - Field checks: what each university's last checks found (fold, `uni-field-checks`) — mature-main.jsx
+  - How a reader goes from built to admitting (card, `adapters.how`) — AdaptersWorkspace.jsx
+  - Firecrawl runs (card, `adapters.firecrawl-runs`) — AdaptersWorkspace.jsx
+  - Firecrawl targets and credits spent (card, `adapters.firecrawl-targets`) — AdaptersWorkspace.jsx
+  - What each university needs next (card, `adapters.next`) — AdaptersWorkspace.jsx
+  - Page fees against CRICOS (dry run) (card, `adapters.fee-rules`) — AdaptersWorkspace.jsx
+  - Academic calendars by provider (card, `adapters.calendar-status`) — AdaptersWorkspace.jsx
+  - Fee range and award link settings (card, `adapters.settings`) — AdaptersWorkspace.jsx
+  - Reader settings (where this university keeps each field) (details) — FirecrawlWork.jsx
+  - Advanced (Platform Admin) (details) — FirecrawlWork.jsx
+  - Page data paths (details) — FirecrawlWork.jsx
+  - Courses excluded from admission (details) — FirecrawlWork.jsx
+  - What it would admit (details) — FirecrawlWork.jsx
+  - What it read on pages confirmed by CRICOS code (details) — FirecrawlWork.jsx
+  - Visual reader builder … · AI today US$ … of … · … of … proposals · model … (details) — FirecrawlWork.jsx
+  - Proposed settings (details) — FirecrawlWork.jsx
+  - What each university needs next (details) — FirecrawlWork.jsx
+  - Whole-course fee settings (details) — UniversitiesCoverage.jsx
+  - Award link settings (register check) (details) — UniversitiesCoverage.jsx
 
-#### Layer 2/3 Build & enrich › Scholarships — `#layer-2-discovery?tab=scholarships`
-
-Tab key `scholarships` · Pipeline Operator and above
-
-- **Screen:** `ScholarshipLayer` (ScholarshipLayer.jsx), `ScholarshipSettings` (ScholarshipCoverage.jsx)
-- **Folds:**
-  - Settings and jobs (details) — ScholarshipCoverage.jsx
-
-#### Layer 2/3 Build & enrich › Reader & gate maintenance — `#layer-2-discovery?tab=maintenance`
+#### Reader workbench › Reader & gate maintenance — `#reader-workbench?tab=maintenance`
 
 Tab key `maintenance` · Pipeline Operator and above
 
 - **Screen:** `ReaderGateMaintenance` (ReaderGateMaintenance.jsx)
 
+## Admission
+
 ### Layer 4 Review — `#layer-4-review`
 
-Page key `layer4` · opens for Curator and above · 1 tab
+Page key `layer4` · opens for Curator and above · 2 tabs
 
 #### Layer 4 Review › Inbox — `#layer-4-review`
 
@@ -550,7 +483,77 @@ Tab key `inbox` · Curator and above
   - `hd-drawer` (drawer) — HelpDrawer.jsx
   - `'Preview & Settle Batch: ${name}'` (dialog) — Layer4Focus.jsx
 
-## Data & Governance
+#### Layer 4 Review › Flags — `#layer-4-review?tab=holds`
+
+Tab key `holds` · Curator and above
+
+- **Screen:** `FlagsPanel` (FlagsPanel.jsx)
+- **Folds:**
+  - Evidence (details) — FlagsPanel.jsx
+- **Drawers and dialogs:**
+  - Hold a provider or job (dialog) — FlagsPanel.jsx
+  - Flag history (dialog) — FlagsPanel.jsx
+
+### Data delivery — `#data-delivery`
+
+Page key `delivery` · opens for Curator and above · no tabs
+
+- **Screen:** `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
+- **Sub-tabs and view bars:**
+  - Progress views: Overview · Journeys — Progress.jsx
+- **Folds:**
+  - Approved Australian universities and active course counts (details) — IntakeRunValidate.jsx
+  - Eligibility by university (bounded independent scans) (details) — IntakeRunValidate.jsx
+  - Eligibility stops and missing evidence (details) — IntakeRunValidate.jsx
+  - Run stages (details) — IntakeRunValidate.jsx
+  - Catalogue, Website and Zoho agreement by university (details) — IntakeRunValidate.jsx
+  - Stage history (fetched, parsed, extracted, verified, admitted, held) (details) — IntakeRunValidate.jsx
+  - Audited runs and failure reasons (details) — IntakeRunValidate.jsx
+  - Source evidence and values at selection (details) — IntakeRunValidate.jsx
+  - Before / after intake values (details) — IntakeRunValidate.jsx
+  - Website / Zoho read-back (details) — IntakeRunValidate.jsx
+  - Earlier measurements (details) — ProcessResults.jsx
+  - Runs in this window (details) — AutomationProgress.jsx
+  - Intake recovery (details) — ProcessResults.jsx
+  - Dates (details) — RuleBRegister.jsx
+  - `summary` (fold, `data`) — mature-main.jsx
+  - Provider descriptions (card, `coverage.provider-descriptions`) — ui-v1/FieldCoverageView.jsx
+  - Stalled fields (card, `coverage.stalled`) — ui-v1/FieldCoverageView.jsx
+  - Fill the gaps (standing queue) (card, `coverage.gap-queue`) — ui-v1/FieldCoverageView.jsx
+  - Every field by country (card, `coverage.fields`) — ui-v1/FieldCoverageView.jsx
+  - Cross-check differences (card, `coverage.crosscheck`) — ui-v1/FieldCoverageView.jsx
+  - Delivery wording (card, `coverage.delivery-wording`) — ui-v1/FieldCoverageView.jsx
+  - Fill course fields tasks (card, `layer2.enrich.tasks`) — EnrichFields.jsx
+  - Coverage and telemetry (card, `layer2.enrich.telemetry`) — EnrichFields.jsx
+  - Fill course fields (card, `layer2.enrich.start`) — EnrichFields.jsx
+  - Course descriptions (card, `layer2.enrich.descriptions`) — EnrichFields.jsx
+  - Field sources (card, `layer2.enrich.sources`) — EnrichFields.jsx
+  - Fee reader (AI) (card, `layer2.enrich.fees`) — FeeReader.jsx
+
+### Coverage & completeness — `#coverage`
+
+Page key `coverage` · opens for Viewer and above · 2 tabs
+
+#### Coverage & completeness › Courses — `#coverage`
+
+Tab key `courses` · Viewer and above
+
+- **Screen:** `StudySearchCoverage` (ui-v1/StudySearchCoverage/index.jsx)
+
+#### Coverage & completeness › Attributes — `#coverage?tab=attributes`
+
+Tab key `attributes` · Viewer and above
+
+- **Screen:** `CoverageAttributes` (mature-main.jsx)
+- **Folds:**
+  - By area: providers, courses, campuses and scholarships (details) — mature-main.jsx
+  - Provider descriptions (card, `coverage.provider-descriptions`) — ui-v1/FieldCoverageView.jsx
+  - Stalled fields (card, `coverage.stalled`) — ui-v1/FieldCoverageView.jsx
+  - Fill the gaps (standing queue) (card, `coverage.gap-queue`) — ui-v1/FieldCoverageView.jsx
+  - Every field by country (card, `coverage.fields`) — ui-v1/FieldCoverageView.jsx
+  - Cross-check differences (card, `coverage.crosscheck`) — ui-v1/FieldCoverageView.jsx
+  - Delivery wording (card, `coverage.delivery-wording`) — ui-v1/FieldCoverageView.jsx
+  - Weekly report, week of … (details) — ui-v1/AerCoverageView.jsx
 
 ### Human Edits & Periodic Audit — `#human-edits-audit`
 
@@ -652,20 +655,6 @@ Tab key `tasks` · Pipeline Operator and above
   - Fix … · … (details) — LessonRuleBatch.jsx
   - What this task did (details) — AdminTasks.jsx
 
-### Evidence — `#evidence`
-
-Page key `evidence` · opens for Curator and above · no tabs
-
-- **Screen:** `EvidenceWorkspace` (EvidenceWorkspace.jsx)
-- **Sub-tabs and view bars:**
-  - Audit trail: Dispatcher runs · Boost qualifications · Layer 4 decisions — EvidenceAuditTrail.jsx
-  - Preview mode: Page · Text — EvidenceWorkspace.jsx
-- **Folds:**
-  - Technical details (details) — EvidenceWorkspace.jsx
-- **Drawers and dialogs:**
-  - Evidence (drawer) — EvidenceWorkspace.jsx
-  - Saved page (dialog) — EvidenceWorkspace.jsx
-
 ## Platform settings
 
 ### Settings — `#environment`
@@ -681,7 +670,7 @@ Tab key `settings` · Platform Admin and above
   - Settings groups: Changed by a person · (more drawn from data) — SettingsRegister.jsx
 - **Folds:**
   - Advanced System Keys (details) — PipelineSettings.jsx
-  - `sec.section` (card, `'settings.register.${slug(sec.section)}'`) — SettingsRegister.jsx
+  - `shownWords(sec.section)` (card, `'settings.register.${slug(sec.section)}'`) — SettingsRegister.jsx
   - `TABLE[t.table]?.[0]||t.table` (card, `'settings.policy.${t.table}'`) — SettingsRegister.jsx
 
 #### Settings › Engine control — `#environment?tab=engine`
@@ -769,7 +758,7 @@ Tab key `ai` · Curator and above
   - 1 · OpenRouter key and usage (card, `PANES.openrouter`) — AiModelsServices.jsx
   - Other OpenRouter settings (details) — AiModelsServices.jsx
   - 2 · Models (card, `PANES.models`) — AiModelsServices.jsx
-  - Layer 3 (retired 12 Oct 2026): … model profile … still switched on in its own table (details) — AiModelsServices.jsx
+  - AI validation (retired 12 Oct 2026): … model profile … still switched on in its own table (details) — AiModelsServices.jsx
   - 3 · Services (card, `PANES.services`) — AiModelsServices.jsx
   - Changes made here (details) — AiModelsServices.jsx
   - Version … (details) — AiModelsServices.jsx
@@ -849,11 +838,18 @@ Tab key `operator-sop` · Curator and above
 | Old address | Opens |
 |---|---|
 | `#compare` | Rankings & statistics › Compare |
-| `#layer-1-regulatory` | Layer 1 Register › operations |
+| `#layer-1-regulatory` | Registers › operations |
 | `#layer-4-human-resolution` | Layer 4 Review |
 | `#jobs` | Scheduled jobs › Jobs |
 | `#settings` | Go-live checklist |
 | `#administration` | Models & services › Services & limits |
+| `#layer2` | layer2 |
+| `#layer-2-discovery` | layer2 |
+| `#layer-2-3-build-enrich` | layer2 |
+| `#enrich-fields` | layer2 › enrich |
+| `#enrichment-plan` | layer2 › plan |
+| `#adapter-builder` | layer2 › builder |
+| `#course-sources` | layer2 › sources |
 
 Old tab addresses inside a page (for example `#coverage?tab=progress`) are redirected in `resolveTarget` in `src/nav-map.js`.
 

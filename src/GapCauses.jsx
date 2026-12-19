@@ -6,6 +6,7 @@
 // CF-247 W35 (Platform Admin 30 Oct 2026 06:53): the time shown is when the last run actually finished (run.finished_at, recorded by
 // security.gap_causes_run_v1), with its age and a Stale marker past gaps.causes_stale_after_minutes (75, as in the hourly report). 'at' is
 // only the hour the snapshot belongs to (the run at :55 stamps the start of its hour).
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation
 import React,{useEffect,useMemo,useState}from'react'
 import{SearchX,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -36,9 +37,9 @@ export default function GapCauses({onError}){
       <select className="fv-filter" aria-label="Country" value={cc} onChange={e=>setCc(e.target.value)}>{(d.countries||[]).map(c=><option key={c} value={c}>{c}</option>)}</select>
       <select className="fv-filter" aria-label="Attribute" value={attr} onChange={e=>setAttr(e.target.value)}><option value="">All attributes</option>{GAP_ATTRS.map(([k,l])=><option key={k} value={k}>{l}</option>)}</select>
     </div>
-    {manual.length>0&&<div className="st-gaps" role="status" data-gap-manual><strong>Needs a change ({fmtNumber(manual.reduce((n,r)=>n+r.courses,0))} course values)</strong><ul>{manual.slice(0,8).map((r,i)=><li key={i}>{label(r.attribute)}: {r.cause} · {fmtNumber(r.courses)} · {r.action}</li>)}</ul></div>}
+    {manual.length>0&&<div className="st-gaps" role="status" data-gap-manual><strong>Needs a change ({fmtNumber(manual.reduce((n,r)=>n+r.courses,0))} course values)</strong><ul>{manual.slice(0,8).map((r,i)=><li key={i}>{label(r.attribute)}: {shownWords(r.cause)} · {fmtNumber(r.courses)} · {r.action}</li>)}</ul></div>}
     <div className="cf-table-wrap"><table className="cf-table"><thead><tr><th>Attribute</th><th>Why it is missing</th><th className="num">Courses</th><th>What the platform does</th></tr></thead><tbody>
-      {rows.map((r,i)=><tr key={i}><td>{label(r.attribute)}</td><td>{r.cause}</td><td className="num">{fmtNumber(r.courses)} <small className="st-chg">{signed(r.change)}</small></td>
+      {rows.map((r,i)=><tr key={i}><td>{label(r.attribute)}</td><td>{shownWords(r.cause)}</td><td className="num">{fmtNumber(r.courses)} <small className="st-chg">{signed(r.change)}</small></td>
         <td>{r.automatic?r.action:<StatusChip value="manual" tone="warning" label={`Needs a change · ${r.action}`}/>}</td></tr>)}
     </tbody></table></div>
   </section>

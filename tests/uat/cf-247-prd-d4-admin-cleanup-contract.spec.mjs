@@ -7,7 +7,8 @@ const read = (p) => fs.readFileSync(p, 'utf8')
 const M = read('supabase/migrations/20261214040500_cf247_prd_d4_retired_screen_parts.sql')
 
 test('old addresses: only those still used redirect; every retired one opens the Dashboard and none comes back', () => {
-  expect(Object.keys(LEGACY).sort()).toEqual(['administration', 'compare', 'jobs', 'layer-1-regulatory', 'layer-4-human-resolution', 'settings'])
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the retired Layer 2/3 page's own addresses are kept as redirects (each opens the page its tab moved to; s2072)
+  expect(Object.keys(LEGACY).sort()).toEqual(['adapter-builder', 'administration', 'compare', 'course-sources', 'enrich-fields', 'enrichment-plan', 'jobs', 'layer-1-regulatory', 'layer-2-3-build-enrich', 'layer-2-discovery', 'layer-4-human-resolution', 'layer2', 'settings'])
   expect(RETIRED_ADDRESSES.length).toBeGreaterThanOrEqual(33)
   for (const a of RETIRED_ADDRESSES) {
     expect(LEGACY[a], a).toBeUndefined()

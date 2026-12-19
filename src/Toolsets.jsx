@@ -14,6 +14,7 @@
 // Firecrawl work panel (FirecrawlWork.jsx): runs by use case, target universities and the report for Firecrawl support.
 // v2.15.200 (Decision 254, Platform Admin 6 Oct 15:38 "Services, keys and limits only, every card collapsed"): every
 // panel here is a collapsed card (Card.jsx). Firecrawl runs, targets and university adapters moved to Layer 2 › Adapters.
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useState}from'react'
 import{RefreshCw,BellRing,Check,ArrowRight}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -32,7 +33,7 @@ import{isAiHome}from'./lib/ai-overview'
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
-const LAYER={0:'Platform',1:'Layer 1',2:'Layer 2',3:'Layer 3',4:'Layer 4'}
+const LAYER={0:'Platform',1:'Layer 1',2:'Layer 2',3:'AI validation',4:'Layer 4'}
 const SEV={high:'danger',warning:'warning',info:'neutral'}
 
 // ---- notices on each layer page -------------------------------------------------------------------------------------
@@ -55,7 +56,7 @@ export function noticePlan(n){
     case'firecrawl:daily_budget':return{need:'info',say:used?'Nothing to do: this work carries on by itself after midnight, Melbourne time.':'Nothing to do yet: this work stops for the day only if the share is used up.',
       go:go('Daily budget settings',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl','firecrawl:Daily budget')}
     case'firecrawl:search_stopped':return{need:'action',say:'Check each website below, then press Search again.',items:'resume',go:go('Credits by university',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl.credits','services.toolset.firecrawl.credits')}
-    case'firecrawl:search_held':return{need:'action',say:'Check the adapter and website below, then press Search again.',items:'resume',go:go('Credits by university',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl.credits','services.toolset.firecrawl.credits')}
+    case'firecrawl:search_held':return{need:'action',say:'Check the reader and website below, then press Search again.',items:'resume',go:go('Credits by university',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl.credits','services.toolset.firecrawl.credits')}
     case'firecrawl:no_official_site':return{need:'optional',say:'Enter a website below if you know it. Otherwise nothing to do.',items:'website',go:go('Layer 4 Inbox','layer4','inbox','','')}
     case'firecrawl:shared_site':return{need:'info',say:'Nothing to do, unless a college needs its own website (enter it on the provider).',go:go('Providers','providers','','','')}
     case'firecrawl:low_balance':return{need:'outside',say:'Top up the Firecrawl account. Work stops by itself at the reserve.',go:go('Firecrawl credits',LIMITS.page,LIMITS.tab,'services.firecrawl-credits','services.firecrawl-credits')}
@@ -129,7 +130,7 @@ export function Notice({n,can,onAck,onDone}){
 // The universities a notice is about, with the fix in place: Search again (held or stopped course search) or a website box.
 function NoticeItems({n,mode,onDone}){
   const items=n.items||[],[busy,setBusy]=useState(false),[val,setVal]=useState({}),[msg,setMsg]=useState('')
-  const resume=async u=>{const reason=ask(`Search course pages again for ${u.name}? Check its website and adapter first.`);if(!reason)return;setBusy(true);setMsg('')
+  const resume=async u=>{const reason=ask(`Search course pages again for ${u.name}? Check its website and reader first.`);if(!reason)return;setBusy(true);setMsg('')
     try{const{error}=await supabase.rpc('admin_firecrawl_search_resume',{p_provider_id:u.provider_id,p_reason:reason});if(error)throw error;setMsg(`${u.name}: course-page search starts again.`);await onDone?.()}catch(e){setMsg(errText(e))}finally{setBusy(false)}}
   const save=async u=>{const url=String(val[u.provider_id]||'').trim();if(!url)return;setBusy(true);setMsg('')
     try{const{error}=await supabase.rpc('admin_provider_website_set',{p_provider_id:u.provider_id,p_url:url});if(error)throw error;setMsg(`${u.name}: website saved. The course-page search starts within minutes.`);setVal(v=>({...v,[u.provider_id]:''}));await onDone?.()}catch(e){setMsg(errText(e))}finally{setBusy(false)}}
@@ -137,7 +138,7 @@ function NoticeItems({n,mode,onDone}){
     {msg&&<p className="sl-sub" role="status">{msg}</p>}
     <div className="cf-table-wrap"><table className="cf-table"><tbody>
       {items.map(u=><tr key={u.provider_id} data-notice-item={u.provider_id}>
-        <td><strong>{u.name}</strong>{u.reason&&<small className="sl-sub">{u.reason}</small>}{u.searches>0&&<small className="sl-sub">{fmtNumber(u.searches)} searches with no correct course page</small>}</td>
+        <td><strong>{u.name}</strong>{u.reason&&<small className="sl-sub">{shownWords(u.reason)}</small>}{u.searches>0&&<small className="sl-sub">{fmtNumber(u.searches)} searches with no correct course page</small>}</td>
         {mode==='resume'?<><td>{u.website?<a href={u.website} target="_blank" rel="noreferrer">{u.website.replace(/^https?:\/\//,'')}</a>:'No website on record'}</td>
           <td><Button compact disabled={busy} onClick={()=>resume(u)}>Search again</Button></td></>
         :<td><span className="tn-site"><input aria-label={`Website for ${u.name}`} placeholder="https://" value={val[u.provider_id]||''} disabled={busy} onChange={e=>setVal(v=>({...v,[u.provider_id]:e.target.value}))}/>
@@ -176,7 +177,7 @@ function Toolset({t,moved=0,can,write}){
   const sections=SECTION_ORDER.filter(x=>(t.settings||[]).some(s=>(s.section||'Notices')===x))
   return <Card id={`services.toolset.${t.key}`} title={t.label} subtitle={`${(t.layers||[]).map(l=>LAYER[l]).join(', ')}. ${t.help}`} data-toolset={t.key}
     meta={<>{t.enforcement&&<span className={`cf-chip tone-${t.enforcement==='observe'?'warning':'success'}`}>{t.enforcement==='observe'?'Observe only':'Stops at limits'}</span>}{t.plan?.at_reserve&&<span className="cf-chip tone-danger">At its reserve</span>}</>}>
-    {t.key==='firecrawl'&&<p className="tn-jump"><a href="#layer-2-discovery?tab=universities">Firecrawl runs, targets and university adapters are on Layer 2 › Adapters</a></p>}
+    {t.key==='firecrawl'&&<p className="tn-jump"><a href="#layer-2-discovery?tab=universities">Firecrawl runs, targets and university readers are on Reader workbench › Universities</a></p>}
     {t.enforcement&&<div className="tn-mode" data-toolset-mode={t.key}>
       <span className={`cf-chip tone-${t.enforcement==='observe'?'warning':'success'}`}>{t.enforcement==='observe'?'Observe only — not stopped by the platform':'Stop at limits'}</span>
       {can&&<Button compact onClick={()=>write('enforcement',{toolset:t.key,enforcement:t.enforcement==='observe'?'stop':'observe'},t.enforcement==='observe'?`Make ${t.label} stop at its spend guards and credit floor?`:`Let ${t.label} run past its spend guards and credit floor (observe only)?`)}>{t.enforcement==='observe'?'Switch to stop at limits':'Switch to observe only'}</Button>}

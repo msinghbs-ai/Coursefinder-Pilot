@@ -25,6 +25,8 @@ export const PAGES = {
     { key: 'list', label: 'Scholarships', min: 1 },
     // v2.15.240 (Platform Admin, 11 Oct 2026): each provider measured against its own scholarship listing page
     { key: 'coverage', label: 'Coverage', min: 3 },
+    // CF-247 UI-V743-Navigation: finding and reading scholarships moved here from the retired Layer 2/3 page
+    { key: 'reading', label: 'Finding & reading', min: 4 },
     // v2.15.249 (Platform Admin bugs 11/10-6): AI reads each stored scholarship page; models, qualification, instructions, answers.
     // v2.15.301 (Platform Admin, 20 Oct 2026): Extraction is on Models & services › AI (old address redirects). v2.16.0 (Platform Admin written
     // review 13 Nov 2026 22:10): its configuration is under the Scholarship pages service there; its operational results are a section of Coverage.
@@ -63,7 +65,9 @@ export const PAGES = {
   // the official registers (run, schedule, settings, + Add source); "All layers" lists every source the pipeline reads (the old Sources
   // page, whose address now opens this page on All layers). Layer 1 › Scholarships moved to Layer 2/3 › Scholarships.
   // v2.16.26 (Platform Admin 17 Nov 2026 20:45): Curator and above open Layer 1 (to prepare Add source drafts); each control inside keeps its own rank
-  layer1: { label: 'Layer 1 Register', slug: 'layer-1-register', icon: 'database', min: 3, subtitle: 'Every source the pipeline reads. Registers (such as CRICOS) first: each with its health, schedule and settings; choose All layers for every other source.' },
+  // CF-247 UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin PR 3876): Sources › Registers (UniScout); same page, key and address
+  // CF-247 UI-V743-Navigation (COORD-S1 UI-7, spec Amendment 2 D1): the menu draws each page's module tag and the "new" marker exactly as mockup 1
+  layer1: { label: 'Registers', slug: 'layer-1-register', icon: 'database', min: 3, module: 'UniScout', subtitle: 'Every source the pipeline reads. Registers (such as CRICOS) first: each with its health, schedule and settings; choose All sources for every other source.' },
   // v2.15.112 (Platform Admin, 30 Sep 2026): reference data that is not a register run moved out of Layer 1.
   // v2.15.301 (Platform Admin, 20 Oct 2026, "One list with a type filter"): Key dates and Reference sources are one list with a type
   // filter (?type=dates|links); Ranking imports moved to Rankings & statistics › Datasets. Old tab addresses redirect.
@@ -78,35 +82,25 @@ export const PAGES = {
     { key: 'careers', label: 'Careers & outcomes', min: 3 },
   ] },
   reference: { label: 'Reference data', slug: 'reference-data', icon: 'book', min: 3, subtitle: 'Key dates and the third-party sites the platform refers to, with the API field dictionary and grade scale conversions to look up, under one type filter.' },
-  // v2.15.200 (Decision 254, Platform Admin 6 Oct 15:31 and 15:38): Layer 2 is the adapters and their whole lifecycle, plus
-  // scholarships. Overview, Fetch an area, History and Source profiles retired (unused for 30 days); their old addresses
-  // and Coverage › Universities open Adapters.
-  // v2.15.300 (Platform Admin, 20 Oct 2026 10:35: "Rework layer 2 into layer 2/3 so its cleared it has combined operations ... Only actionable
-  // and operation relative information and items should be retained"; choice "Operations first"): Layer 2/3 Build & enrich. Operations
-  // (each stage: working, waiting, stopped for a person, its jobs) first; Universities joins Onboarding and Adapters (one row per university:
-  // its journey stage, adapter, Inbox items); the Adapter builder opens from a university row (hidden tab, its address still works).
-  layer2: { label: 'Layer 2/3 Build & enrich', slug: 'layer-2-discovery', icon: 'activity', subtitle: 'Find each university\'s pages, build and admit its adapter, enrich its courses and check its scholarships: what is working, waiting or stopped, and the jobs behind it.', tabs: [
-    // SS-020 step 4 (Decision 269, 3 Nov 2026): tab order Operations · Universities · Enrich fields · Enrichment plan · Adapter builder ·
-    // Course sources · Flags · Scholarships. Build adapter (v2.15.287, Decision 267) is step 0 of the Adapter builder and a row action on
-    // Universities (its one-click build stays); its old address opens Universities. Minimum roles unchanged.
-    // v2.15.300: Operations first; v2.15.301 Flags moved here; v2.15.321 Course sources; v2.15.306 Enrichment plan; v2.15.318 Adapter builder
-    // back in the tabs; v2.15.273 Enrich fields; v2.15.301 Scholarships (finding and reading, one tab)
-    { key: 'operations', label: 'Operations', min: 3 },
+  // CF-247 UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin PR 3876): the Layer 2/3 page is split along the v7.4.3 flow. Its tabs moved:
+  // Operations → Admission › Data delivery; Universities, Adapter builder and Reader & gate maintenance → Readers › Reader workbench; Course
+  // sources → Sources › University pages & captures; Flags → Admission › Layer 4 Review › Flags; Scholarships → Catalogue › Scholarships ›
+  // Finding & reading. Enrich fields and Enrichment plan (the AI enrichment of the retired Layer 3) are retired; their addresses open the Reader
+  // workbench. Every old address redirects (MOVED_LAYER23, resolveTarget).
+  readers: { label: 'Reader workbench', slug: 'reader-workbench', icon: 'activity', badge: 'new', subtitle: 'Build or improve one university\'s reader for one field from its own stored pages: extraction and acceptance rules, test, independent review and activation of an exact scope.', tabs: [
+    { key: 'workbench', label: 'Reader workbench', min: 5 },
     { key: 'universities', label: 'Universities', min: 3 },
-    { key: 'enrich', label: 'Enrich fields', min: 3 },
-    { key: 'plan', label: 'Enrichment plan', min: 3 },
-    { key: 'builder', label: 'Adapter builder', min: 5 },
-    { key: 'sources', label: 'Course sources', min: 3 },
-    { key: 'flags', label: 'Flags', min: 3 },
-    { key: 'scholarships', label: 'Scholarships', min: 4 },
     // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin PR 3498): one view across a maintenance cohort, field by field
     { key: 'maintenance', label: 'Reader & gate maintenance', min: 4 },
   ] },
+  delivery: { label: 'Data delivery', slug: 'data-delivery', icon: 'activity', min: 3, module: 'UniWrite', subtitle: 'What was written, validated and served to the Website and Zoho: each lane, what is working, waiting or stopped, and the jobs behind it.' },
   // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation retired. University adapters (Layer 2) admit intakes,
   // English requirements and fees, so the AI check is no longer needed; its old addresses open Layer 2 › Adapters.
-  layer4: { label: 'Layer 4 Review', slug: 'layer-4-review', icon: 'review', subtitle: 'Decisions that need a person, with an audit trail.', tabs: [
+  layer4: { label: 'Layer 4 Review', slug: 'layer-4-review', icon: 'review', module: 'UniGovern', subtitle: 'Decisions that need a person, with an audit trail.', tabs: [
     // v2.15.298 (Platform Admin, 20 Oct 2026: "anything that needs attention or intervention should come to Layer 4"): one inbox, by university
     { key: 'inbox', label: 'Inbox', min: 3 },
+    // CF-247 UI-V743-Navigation: Flags (raise, release, hold) moved here from the retired Layer 2/3 page
+    { key: 'holds', label: 'Flags', min: 3 },
     // v2.15.300 (Platform Admin, 20 Oct 2026, "Old Layer 4 tabs now"): Review queue, AI could not decide and Websites to find retired; each
     // is a kind in the Inbox, and their addresses open the Inbox on that kind (resolveTarget). Decisions taken are under Inbox › Decided.
     // v2.15.252: the AI send-back tab retired with Layer 3. v2.15.253: Flagged values, Fee rules, Attributes, Scholarship publishing and Blocks retired.
@@ -139,7 +133,12 @@ export const PAGES = {
     // v2.15.197 (Decision 254, job system Phase A): long-running admin actions as tasks with progress, pause and cancel
     { key: 'tasks', label: 'Task manager', min: 4 },
   ] },
-  evidence: { label: 'Evidence', slug: 'evidence', icon: 'book', min: 3, subtitle: 'Saved source pages and files, and what they changed.' },
+  // CF-247 UI-V743-Navigation: Sources › University pages & captures (UniScout): each university's official course pages (was Layer 2/3 › Course
+  // sources) and the saved copies of every page and file (was Evidence); same key and address
+  evidence: { label: 'University pages & captures', slug: 'evidence', icon: 'book', module: 'UniScout', subtitle: 'Each university\'s official course pages, and the saved copy of every page and file the readers read, with what each changed.', tabs: [
+    { key: 'copies', label: 'Saved copies', min: 3 },
+    { key: 'pages', label: 'Course pages', min: 3 },
+  ] },
   // v2.15.124 (screen review): the cross-layer source list moved out of Layer 1 to Operations; v2.15.301: it is Layer 1's "All layers" filter.
   // CF-247 (16 Oct 2026) API usage: v2.15.301 (Platform Admin, 20 Oct 2026, "Move API usage to Settings") is Settings › API usage.
 
@@ -198,9 +197,11 @@ export const PAGES = {
 export const SECTIONS = [
   { label: '', pages: ['dashboard'] },
   { label: 'Catalogue', pages: ['courses', 'providers', 'contacts', 'scholarships', 'entry', 'rankings', 'destination', 'reference'] },
-  { label: 'Data pipeline', pages: ['coverage', 'layer1', 'layer2', 'layer4'] },
-  { label: 'Data & Governance', pages: ['governance'] },
-  { label: 'Operations', pages: ['health', 'jobs', 'evidence'] },
+  // CF-247 UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin PR 3876): the menu follows the v7.4.3 flow, UniScout → UniFinder → admission
+  { label: 'Sources', pages: ['layer1', 'evidence'] },
+  { label: 'Readers', pages: ['readers'] },
+  { label: 'Admission', pages: ['layer4', 'delivery', 'coverage', 'governance'] },
+  { label: 'Operations', pages: ['health', 'jobs'] },
   { label: 'Platform settings', pages: ['environment', 'services', 'migration'] },
   { label: 'Administration', pages: ['users'] },
   { label: 'Guides', pages: ['guide'] },
@@ -224,6 +225,40 @@ export const LEGACY = {
   // The old '#settings' address opened Administration > Platform (readiness), not the regulatory page; v2.15.301 Capacity is on the Go-live checklist.
   'settings': { page: 'migration' },
   'administration': { page: 'services', tab: 'services' },
+  // CF-247 UI-V743-Navigation: the Layer 2/3 page (its key, address and old label) opens the page each tab moved to (MOVED_LAYER23)
+  'layer2': { page: 'layer2' },
+  'layer-2-discovery': { page: 'layer2' },
+  'layer-2-3-build-enrich': { page: 'layer2' },
+  'enrich-fields': { page: 'layer2', tab: 'enrich' },
+  'enrichment-plan': { page: 'layer2', tab: 'plan' },
+  'adapter-builder': { page: 'layer2', tab: 'builder' },
+  'course-sources': { page: 'layer2', tab: 'sources' },
+}
+
+// CF-247 UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin PR 3876): where each tab of the retired Layer 2/3 page lives now. Enrich
+// fields and Enrichment plan are retired (the AI enrichment of the retired Layer 3); their addresses open the Reader workbench.
+export const MOVED_LAYER23 = {
+  '': { page: 'delivery', tab: '' },
+  operations: { page: 'delivery', tab: '' },
+  universities: { page: 'readers', tab: 'universities' },
+  adapters: { page: 'readers', tab: 'universities' },
+  onboarding: { page: 'readers', tab: 'universities' },
+  start: { page: 'readers', tab: 'universities' },
+  history: { page: 'readers', tab: 'universities' },
+  profiles: { page: 'readers', tab: 'universities' },
+  builder: { page: 'readers', tab: 'workbench' },
+  maintenance: { page: 'readers', tab: 'maintenance' },
+  enrich: { page: 'readers', tab: 'workbench' },
+  plan: { page: 'readers', tab: 'workbench' },
+  sources: { page: 'evidence', tab: 'pages' },
+  flags: { page: 'layer4', tab: 'holds' },
+  scholarships: { page: 'scholarships', tab: 'reading' },
+}
+function movedLayer23(tab, p) {
+  // v2.15.287 Build adapter (?tab=build&provider=) opened a university's build on Universities
+  if (tab === 'build') { if (p.get('provider') && !p.get('build')) { p.set('build', p.get('provider')); p.delete('provider') } return { page: 'readers', tab: 'universities', params: p } }
+  const m = MOVED_LAYER23[tab] || MOVED_LAYER23['']
+  return { page: m.page, tab: m.tab, params: p }
 }
 
 // v7.2 PR-D D4: old addresses retired from LEGACY (each opened a screen that moved between v2.15.107 and v2.16.0; none is used by a screen,
@@ -241,8 +276,8 @@ export const LEGACY_ADMIN_SECTIONS = {
   'layer1-sources': { page: 'layer1', tab: 'operations' },
   'layer2-providers': { page: 'services', tab: 'services' },
   'provider-assets': { page: 'providers', tab: 'assets' },
-  'layer2-sources': { page: 'layer2', tab: 'universities' },
-  'onboarding': { page: 'layer2', tab: 'universities' },
+  'layer2-sources': { page: 'readers', tab: 'universities' },
+  'onboarding': { page: 'readers', tab: 'universities' },
   'pim': { page: 'coverage', tab: 'attributes' },
   'users-roles': { page: 'users' },
   'environment-migration': { page: 'environment' },
@@ -260,7 +295,7 @@ export const RETIRED_AI_CARDS = {
   'services.ai.profiles': 'services.ai.models', 'services.ai-models': 'services.ai.models',
 }
 
-const MOVED_L1 = { imports: { page: 'rankings', tab: 'datasets' }, dates: { page: 'reference', tab: '', set: { type: 'dates' } }, links: { page: 'reference', tab: '', set: { type: 'links' } }, onboarding: { page: 'layer2', tab: 'universities' }, scholarships: { page: 'layer2', tab: 'scholarships' } }
+const MOVED_L1 = { imports: { page: 'rankings', tab: 'datasets' }, dates: { page: 'reference', tab: '', set: { type: 'dates' } }, links: { page: 'reference', tab: '', set: { type: 'links' } }, onboarding: { page: 'readers', tab: 'universities' }, scholarships: { page: 'scholarships', tab: 'reading' } }
 
 const BY_SLUG = Object.fromEntries(Object.values(PAGES).map(p => [p.slug, p.key]))
 const BY_LABEL = Object.fromEntries(Object.values(PAGES).map(p => [slugify(p.label), p.key]))
@@ -278,15 +313,14 @@ export function allowedTabs(page, rank) { return (page?.tabs || []).filter(t => 
 // v2.15.300: a hidden tab (Layer 2/3 › Adapter builder) opens by its address (from a university row) and is drawn only while it is open
 // s1270 (SS-Programme-Control 26 Nov 2026 17:47): the pages that draw the search bar (PageSearch.jsx) at their top: the long ones, where a setting, control or
 // section was a long scroll away. Each page lists only its own tabs and what it has drawn, so a role never sees a result it cannot open.
-export const SEARCH_PAGES = ['layer2', 'environment', 'services', 'layer1', 'coverage', 'health', 'jobs', 'migration']
+export const SEARCH_PAGES = ['delivery', 'readers', 'environment', 'services', 'layer1', 'coverage', 'health', 'jobs', 'migration']
 // s1270: plain words a tab is also known by, for the page search (PageSearch.jsx). Kept apart from the tab list so the menu stays one line per tab.
 export const TAB_FIND = {
-  'layer2.operations': 'data delivery autonomous pim delivery matrix workers stalled consumer read back freshness requests lane funnels progress intake run validate',
-  'layer2.universities': 'providers adapters onboarding build adapter waves',
-  'layer2.enrich': 'fill gaps stalled fields standing queue provider descriptions fee reader english intakes campus duration',
-  'layer2.plan': 'plan auto schedule enrich plan run batch',
-  'layer2.sources': 'official course pages source find links',
-  'layer2.flags': 'raise release hold soft reason recheck',
+  'readers.workbench': 'reader configuration extraction rules acceptance rules visual builder marks samples test review activate',
+  'readers.universities': 'providers readers onboarding build waves readiness field checks',
+  'readers.maintenance': 'reader gate maintenance cohort first failed stage review activate',
+  'evidence.pages': 'official course pages source find links',
+  'layer4.holds': 'flags raise release hold soft reason recheck',
   'environment.settings': 'pipeline settings job sizes retries caps limits circuit breakers schedulers consumer apis website zoho alerts retention housekeeping',
   'environment.integrations': 'keys outside services secrets resources services overview',
   'environment.engine': 'engine control scheduler rollup targets run now pause resume priority restart stuck catch-up yearly refresh mode kick university d74 pickers',
@@ -318,6 +352,8 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   if (!hit) return { page: 'dashboard', tab: '', params: new URLSearchParams(), unknown: Boolean(raw) }
   const tab = p.get('tab') || hit.tab || ''
   p.delete('tab')
+  // CF-247 UI-V743-Navigation: every address of the retired Layer 2/3 page opens the page its tab moved to
+  if (hit.page === 'layer2') return movedLayer23(tab, p)
   if (hit.view && !p.get('view')) p.set('view', hit.view)
   for (const [k, v] of Object.entries(hit.set || {})) if (!p.get(k)) p.set(k, v)
   // Layer 1 tabs moved in v2.15.112 (and v2.15.301): old links keep working.
@@ -338,12 +374,11 @@ export function resolveTarget(target, params = new URLSearchParams()) {
       return { page: 'services', tab: 'ai', params: p }
     }
   }
-  if (hit.page === 'coverage' && tab === 'flags') return { page: 'layer2', tab: 'flags', params: p }
+  if (hit.page === 'coverage' && tab === 'flags') return { page: 'layer4', tab: 'holds', params: p }
   if (hit.page === 'coverage' && tab === 'progress' && p.get('view') === 'running') { p.delete('view'); return { page: 'jobs', tab: 'tasks', params: p } }
   if (hit.page === 'coverage' && tab === 'progress' && p.get('view') === 'levers') { p.delete('view'); return { page: 'environment', tab: 'settings', params: p } }
   // SS-020 step 4 (Decision 269): Progress (Overview, Journeys) is on Layer 2/3 › Operations; Build adapter is a Universities row action
-  if (hit.page === 'coverage' && tab === 'progress') return { page: 'layer2', tab: 'operations', params: p }
-  if (hit.page === 'layer2' && tab === 'build') { if (p.get('provider') && !p.get('build')) { p.set('build', p.get('provider')); p.delete('provider') } return { page: 'layer2', tab: 'universities', params: p } }
+  if (hit.page === 'coverage' && tab === 'progress') return { page: 'delivery', tab: '', params: p }
   if (hit.page === 'health' && tab === 'readiness') return { page: 'migration', tab: '', params: p }
   if (hit.page === 'rankings' && ['qilt', 'prisms'].includes(tab)) { if (!p.get('data')) p.set('data', tab); return { page: 'rankings', tab: 'datasets', params: p } }
   // SS-020 step 3 (Decision 269, 3 Nov 2026): Toolsets & limits and Fetchers are Services & limits; Integration queue › Pipeline yield is on
@@ -355,13 +390,10 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   if (hit.page === 'jobs' && tab === 'schedules') return { page: 'layer1', tab: '', params: p }
   if (hit.page === 'coverage' && tab === 'domains') return { page: 'coverage', tab: 'attributes', params: p }
   // v2.15.200 (Decision 254): Coverage › Universities and the retired Layer 2 tabs open Layer 2 › Adapters.
-  if (hit.page === 'coverage' && tab === 'universities') return { page: 'layer2', tab: 'universities', params: p }
-  if (hit.page === 'layer2' && ['start', 'history', 'profiles'].includes(tab)) return { page: 'layer2', tab: 'universities', params: p }
-  // v2.15.300: Layer 2 › Adapters and Onboarding are Layer 2/3 › Universities
-  if (hit.page === 'layer2' && ['adapters', 'onboarding'].includes(tab)) return { page: 'layer2', tab: 'universities', params: p }
+  if (hit.page === 'coverage' && tab === 'universities') return { page: 'readers', tab: 'universities', params: p }
   // v2.15.300: Counsellor reports, Priority queue and Scrapers & fetchers retired
   if (hit.page === 'coverage' && tab === 'reports') return inboxOf('counsellor_report', p)
-  if (hit.page === 'jobs' && tab === 'priority') return { page: 'layer2', tab: 'universities', params: p }
+  if (hit.page === 'jobs' && tab === 'priority') return { page: 'readers', tab: 'universities', params: p }
   // v2.15.246: Source settings and Manual batch runs are part of Layer 1 › Sources.
   // v2.15.122: the Layer 3 Models list is Platform settings › Models & services (still true after Layer 3 retired).
   // v2.15.252 (Platform Admin, 12 Oct 2026): every other Layer 3 address (Control, Work queue, ...) opens Layer 2 › Adapters.
@@ -377,7 +409,7 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   if (hit.page === 'layer4' && ['flags', 'rules', 'blocks'].includes(tab)) return inboxOf('course_link', p)
   if (hit.page === 'layer4' && tab === 'attributes') return inboxOf('central_to_approve', p)
   // v2.15.258 (bug 12/10-01): Providers › Onboarding moved to Layer 2 › Onboarding (v2.15.300: Layer 2/3 › Universities)
-  if (hit.page === 'providers' && tab === 'onboarding') return { page: 'layer2', tab: 'universities', params: p }
+  if (hit.page === 'providers' && tab === 'onboarding') return { page: 'readers', tab: 'universities', params: p }
   if (hit.page === 'layer4' && tab === 'publishing') return { page: 'scholarships', tab: 'coverage', params: p }
   // v2.15.169 (Decision 249) moved Scholarships › Publishing to Layer 4; v2.15.253 retired that tab, so it opens Scholarships › Coverage.
   if (hit.page === 'scholarships' && tab === 'publishing') return { page: 'scholarships', tab: 'coverage', params: p }
@@ -389,14 +421,40 @@ export function resolveTarget(target, params = new URLSearchParams()) {
 function inboxOf(kind, p) { if (!p.get('kind')) p.set('kind', kind); return { page: 'layer4', tab: 'inbox', params: p } }
 
 /** The canonical address for a page, tab and extra parameters. */
-export function hrefFor(pageKey, tab = '', params = {}) {
+export function hrefFor(pageKey, tab = '', params = {}, { explicit = false } = {}) {
+  // CF-247 UI-V743-Navigation: a moved page key (layer2) links straight to the page its tab moved to
+  if (!PAGES[pageKey] && LEGACY[slugify(pageKey)]) {
+    const r = resolveTarget(pageKey, new URLSearchParams(Object.entries({ ...(params || {}), ...(tab ? { tab } : {}) }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])))
+    // COORD-S1 UI-7 item 4 (S3-Build QA-1 #4): an old address that names its own tab (adapter-builder, enrich-fields, enrichment-plan) keeps it explicit
+    return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit: Boolean(tab) || Boolean(LEGACY[slugify(pageKey)]?.tab) || explicit })
+  }
   const page = PAGES[pageKey] || PAGES.dashboard
   const q = new URLSearchParams()
   const first = page.tabs?.[0]?.key
-  if (tab && tab !== first) q.set('tab', tab)
+  // CF-247 UI-V743-Navigation (S3-Build QA-1, 19 Dec 2026 20:50): when an address explicitly asks for a first tab that some roles
+  // who may open the page may not open (explicit), the canonical address keeps tab= so the role explanation survives a reload.
+  // Links (explicit false) stay as before: the first tab is left out.
+  const firstGated = explicit && Boolean(first) && (page.tabs[0].min || 0) > Math.min(...page.tabs.map(t => t.min || 0), page.min || Infinity)
+  if (tab && (tab !== first || firstGated)) q.set('tab', tab)
   for (const [k, v] of Object.entries(params || {})) if (v !== '' && v != null && k !== 'tab') q.set(k, String(v))
   const s = q.toString()
   return `#${page.slug}${s ? `?${s}` : ''}`
+}
+
+/** CF-247 UI-V743-Navigation (S3-Build QA-1, 19 Dec 2026 20:50): the canonical address for an opened address. A tab the address
+ *  asks for on the same page, or on a moved Layer 2/3 address, is kept even when it is the first tab, if some roles that may open
+ *  the page may not open that tab, so the role explanation survives a reload. A redirect that only chooses a default tab
+ *  (for example an old Progress view that opens Settings) stays without tab=. */
+export function canonicalHref(route, query, r) {
+  const key = slugify(route || '')
+  const asked = new URLSearchParams(query || '').has('tab')
+  const hit = LEGACY[key]
+  // COORD-S1 UI-5 (S3-Build QA-1, 20 Dec 2026 00:16): an old address that names its own tab (for example adapter-builder or
+  // enrich-fields) is explicit with no query; the page is recognised by its key as well as its slug; a plain page address
+  // (#reader-workbench) asks for no tab
+  const samePage = key === r.page || key === slugify(PAGES[r.page]?.slug || '')
+  const explicit = Boolean(hit?.tab) || (asked && (samePage || hit?.page === 'layer2' || hit?.page === r.page))
+  return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit })
 }
 
 /** The tab to show: the requested one if the user may open it, else the first they may open. */

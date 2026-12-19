@@ -106,13 +106,17 @@ test.describe('Layer 2/3 Operations, Data Delivery and the PIM block', () => {
   })
 
   test('another tab of the page is a result and opens through the existing route', async ({ page }) => {
-    await openOperations(page)
-    const list = await search(page, 'flags')
-    const tab = list.locator('[data-ps-id="tab:flags"]')
+    // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Data delivery has no tabs; the Reader workbench page has three
+    await page.clock.setFixedTime(new Date('2026-11-26T02:10:00Z'))
+    await mockAdmin(page); await mockLaneFunnels(page); await mockPim(page)
+    await page.goto('/#reader-workbench?tab=universities')
+    await expect(bar(page)).toBeVisible({ timeout: 20_000 })
+    const list = await search(page, 'maintenance')
+    const tab = list.locator('[data-ps-id="tab:maintenance"]')
     await expect(tab).toContainText('Tab')
     await tab.locator('button').click()
-    await expect(page).toHaveURL(/tab=flags/)
-    await expect(page.locator('.cf-page-tabs button.active')).toHaveText(/Flags/)
+    await expect(page).toHaveURL(/tab=maintenance/)
+    await expect(page.locator('.cf-page-tabs button.active')).toHaveText(/Reader & gate maintenance/) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   })
 
   test('keyboard: "/" focuses the bar, arrows move, Enter opens, Escape clears; no match says so and the result list is a labelled listbox', async ({ page }) => {
@@ -202,7 +206,7 @@ test.describe('Settings', () => {
     await openSettings(page)
     await input(page).fill('retry')
     await page.evaluate(() => { location.hash = '#layer-2-discovery' })
-    await expect(page.locator('.cf-page-tabs button', { hasText: 'Operations' })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: 'Data delivery', level: 1 })).toBeVisible({ timeout: 20_000 }) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
     await expect(input(page)).toHaveValue('')
   })
 
@@ -224,12 +228,12 @@ test.describe('role permissions', () => {
     await expect(none.locator('[data-ps-id="tab:universities"]')).toHaveCount(0)   // "builder" alone is not a keyword of Universities
   })
 
-  test('a Data Manager (rank 5) is offered the Adapter builder tab', async ({ page }) => {
+  test('a Data Manager (rank 5) is offered the Reader workbench tab', async ({ page }) => {
     await mockAdmin(page, { rank: 5, role: 'data_manager' })
-    await page.goto(OPERATIONS)
+    await page.goto('/#reader-workbench?tab=universities') // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the builder is the Reader workbench tab (rank 5)
     await expect(bar(page)).toBeVisible({ timeout: 20_000 })
-    const list = await search(page, 'adapter builder')
-    await expect(list.locator('[data-ps-id="tab:builder"]')).toBeVisible()
+    const list = await search(page, 'reader workbench')
+    await expect(list.locator('[data-ps-id="tab:workbench"]')).toBeVisible()
   })
 
   test('a Counsellor (rank 2) cannot open Build & enrich, is taken to Courses, and no search bar is drawn there', async ({ page }) => {

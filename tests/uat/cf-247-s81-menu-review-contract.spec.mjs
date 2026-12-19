@@ -11,13 +11,17 @@ const to = (t, q = {}) => { const r = resolveTarget(t, new URLSearchParams(q)); 
 
 test('menu: 20 pages (was 23; v2.15.363 added Catalogue › Entry requirements); Sources, API usage, Data model and Storage & retention left the menu', () => {
   const inMenu = SECTIONS.flatMap(s => s.pages)
-  expect(inMenu.length).toBe(22) /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */  // v2.16.19 (RM0F, decision G-2, Platform Admin 17 Nov 2026): Destination data added after Rankings & statistics (was 20). v2.15.363: Entry requirements (AER operations workspace, Platform Admin 29 Oct 2026 08:06)
+  expect(inMenu.length).toBe(23) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): layer2 replaced by readers and delivery */ /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */  // v2.16.19 (RM0F, decision G-2, Platform Admin 17 Nov 2026): Destination data added after Rankings & statistics (was 20). v2.15.363: Entry requirements (AER operations workspace, Platform Admin 29 Oct 2026 08:06)
   expect(SECTIONS.find(s => s.label === 'Catalogue').pages).toEqual(['courses', 'providers', 'contacts', 'scholarships', 'entry', 'rankings', 'destination', 'reference'])
   for (const gone of ['sources', 'apiUsage', 'dataModel', 'retention']) { expect(PAGES[gone]).toBeUndefined(); expect(inMenu).not.toContain(gone) }
-  expect(SECTIONS.find(s => s.label === 'Data pipeline').pages).toEqual(['coverage', 'layer1', 'layer2', 'layer4'])
-  expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage'])
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Data pipeline became Sources, Readers and Admission
+  expect(SECTIONS.find(s => s.label === 'Sources').pages).toEqual(['layer1', 'evidence'])
+  expect(SECTIONS.find(s => s.label === 'Readers').pages).toEqual(['readers'])
+  expect(SECTIONS.find(s => s.label === 'Admission').pages).toEqual(['layer4', 'delivery', 'coverage', 'governance'])
+  expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage', 'reading']) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Finding & reading
   expect(PAGES.coverage.tabs.map(t => t.key)).toEqual(['courses', 'attributes']) // SS-020 step 4: Progress is on Layer 2/3 › Operations
-  expect(PAGES.layer2.tabs.map(t => t.key)).toEqual(['operations', 'universities', 'enrich', 'plan', 'builder', 'sources', 'flags', 'scholarships', 'maintenance'] /* SS-020 step 4 (Decision 269) */ /* v2.15.321: Course sources */ /* v2.15.306: Enrichment plan */)
+  expect(PAGES.layer2).toBeUndefined() // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
+  expect(PAGES.readers.tabs.map(t => t.key)).toEqual(['workbench', 'universities', 'maintenance'])
   expect(PAGES.health.tabs.map(t => [t.key, t.min])).toEqual([['checks', 3], ['queues', 3], ['integration', 5], ['storage', 6], ['completeness', 3]]) /* v2.16.24 Wave 2: Country & category completeness, Curator and above */  // CF-247 2 Nov 2026: Integration queue
   expect(PAGES.environment.tabs.map(t => [t.key, t.min])).toEqual([['settings', 6], ['engine', 6], ['integrations', 6], ['api', 4], ['backup', 6], ['portal', 6]]) // s1888: Engine control; v2.15.310: Backup & restore; v2.16.12: Integrations; s1529: Portal UI & Branding
   expect(PAGES.rankings.tabs.map(t => t.key)).toEqual(['overview', 'compare', 'datasets']) // SS-020 step 5: QILT and PRISMS are Datasets › View data
@@ -31,11 +35,11 @@ test('old addresses open the new places', () => {
   expect(to('reference-data', { tab: 'dates' })).toEqual(['reference', '', { type: 'dates' }])
   expect(to('reference-data', { tab: 'links' })).toEqual(['reference', '', { type: 'links' }])
   expect(to('important-dates')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
-  expect(to('coverage', { tab: 'flags' })).toEqual(['layer2', 'flags', {}])
+  expect(to('coverage', { tab: 'flags' })).toEqual(['layer4', 'holds', {}]) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Flags is Layer 4 Review › Flags */
   expect(to('coverage', { tab: 'progress', view: 'running' })).toEqual(['jobs', 'tasks', {}])
   expect(to('coverage', { tab: 'progress', view: 'levers' })).toEqual(['environment', 'settings', {}])
-  expect(to('coverage', { tab: 'progress', view: 'journeys' })).toEqual(['layer2', 'operations', { view: 'journeys' }]) // SS-020 step 4
-  expect(to('layer-1-register', { tab: 'scholarships' })).toEqual(['layer2', 'scholarships', {}])
+  expect(to('coverage', { tab: 'progress', view: 'journeys' })).toEqual(['delivery', '', { view: 'journeys' }]) // SS-020 step 4; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Operations is Data delivery
+  expect(to('layer-1-register', { tab: 'scholarships' })).toEqual(['scholarships', 'reading', {}]) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   expect(to('layer-1-register', { tab: 'operations' })).toEqual(['layer1', '', {}])
   expect(to('pipeline-sources')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   expect(to('sources')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
@@ -53,7 +57,7 @@ test('role gates are kept: Operators see API usage only on Settings; Curators se
   expect(allowedTabs(PAGES.services, 3).map(t => t.key)).toEqual(['ai']) // read-only for a Curator (Platform Admin 13 Nov 2026 22:10)
   expect(canOpen('reference', 3)).toBe(true)
   expect(canOpen('layer1', 3)).toBe(true); expect(canOpen('layer1', 2)).toBe(false) // v2.16.26 (Platform Admin 17 Nov 2026 20:45): Curator and above open Layer 1
-  expect(allowedTabs(PAGES.layer2, 3).map(t => t.key)).toContain('flags')
+  expect(allowedTabs(PAGES.layer4, 3).map(t => t.key)).toContain('holds') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): same floor */
   const main = read('src/mature-main.jsx')
   expect(main).toContain("tab==='ai'?<AiModelsServices onError={err}")
   expect(main).toContain('{rank>=4&&<section data-ranking-imports>')
@@ -128,7 +132,7 @@ test.describe('mocked browser', () => {
     // v2.15.325: why values are missing, with what the platform does and what needs a change
     await expect(page.locator('[data-gap-causes]')).toContainText('not tried yet')
     await expect(page.locator('[data-gap-causes]')).toContainText('1,049')
-    await expect(page.locator('[data-gap-manual]')).toContainText('Fee: page proof (adapter_title) not admitted for this field')
+    await expect(page.locator('[data-gap-manual]')).toContainText('Fee: page proof (title read by the reader) not admitted for this field') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): server key shown in words */
     await page.screenshot({ path: 'test-results/work-queues.png', fullPage: true })
   })
 

@@ -12,6 +12,7 @@
 // registry (pipeline.admin_job_kinds); "Running now" lists the scheduled jobs running this moment (pause or resume the schedule,
 // run now), the worker calls on their way (shown, never killed) and the credits used this hour. On-demand scholarship tasks
 // (Find scholarships now, Check scholarships for a course, Read a scholarship again) show what they found and attached.
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useRef,useState}from'react'
 import{ListChecks,Play,Pause,Square,RefreshCw,CheckCircle2,XCircle,AlertTriangle}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -28,7 +29,7 @@ const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return 
 const FIELDS=['intakes','fee','english','delivery']
 const FIELD_LABEL={intakes:'Intakes',fee:'Fee',english:'English',delivery:'Delivery'}
 const STATE_TONE={queued:'neutral',running:'info',paused:'warning',done:'success',failed:'danger',cancelled:'neutral'}
-export const KIND_LABEL={qualify_adapters:'Qualify adapters',admit_qualified:'Admit passing fields',reread_pages:'Read pages again',firecrawl_run:'Firecrawl run',adapter_apply:'Apply an adapter',central_page_read:'Read a central page',scholarship_provider_scan:'Find scholarships now',scholarship_course_check:'Check scholarships for a course',scholarship_reread:'Read a scholarship again'}
+export const KIND_LABEL={qualify_adapters:'Qualify readers',admit_qualified:'Admit passing fields',reread_pages:'Read pages again',firecrawl_run:'Firecrawl run',adapter_apply:'Apply a reader',central_page_read:'Read a central page',scholarship_provider_scan:'Find scholarships now',scholarship_course_check:'Check scholarships for a course',scholarship_reread:'Read a scholarship again'}
 const SCH_KINDS=new Set(['scholarship_provider_scan','scholarship_course_check','scholarship_reread'])
 const ago=s=>{const n=Number(s||0);return n<60?`${n} s`:n<3600?`${Math.floor(n/60)} min ${n%60} s`:`${Math.floor(n/3600)} h ${Math.floor(n%3600/60)} min`}
 const MODE={scholarship_read:'Reading scholarship pages',scholarship_discover:'Finding scholarship pages',scholarship_listing:'Reading listing pages',read:'Reading course pages',link_search:'Searching for course pages'}
@@ -70,7 +71,7 @@ export function TaskPulse({pulse,loadedAt}){
   const r=pulse.runner||{},o=pulse.openrouter||{},late=(r.seconds_ago!=null&&Number(r.seconds_ago)>150)||(Number(o.calls)>0&&Number(o.http429||0)+Number(o.http5xx||0)+Number(o.timeout||0)>Number(o.calls)*0.05)
   return <div className={`m-alert compact${late?'':' tm-pulse-ok'}`} role="status" aria-live="polite" data-task-pulse data-task-pulse-late={late?'1':'0'}>
     {late?<AlertTriangle size={15}/>:<RefreshCw size={15}/>}
-    <span><b>{r.seconds_ago!=null&&Number(r.seconds_ago)>150?`The task runner has not run for ${ago(r.seconds_ago)}.`:late?'OpenRouter is pushing back: lower Enrich fields: AI calls at once.':'Live.'}</b> Refreshed {timeOf(loadedAt)}. Task runner last ran {r.seconds_ago!=null?`${ago(r.seconds_ago)} ago`:'—'} and moves up to {fmtNumber(pulse.per_lane||1)} task(s) per lane each minute. <span data-task-counts>{fmtNumber(pulse.queued||0)} waiting · {fmtNumber(pulse.running||0)} running{Number(pulse.paused)>0?` · ${fmtNumber(pulse.paused)} paused`:''} · {fmtNumber(pulse.finished_15m||0)} finished in the last 15 minutes (Jobs tab)</span>. AI reader: {fmtNumber(pulse.ai_waiting||0)} value(s) waiting, {fmtNumber(pulse.ai_done_15m||0)} read in the last 15 minutes.{pulse.openrouter&&Number(pulse.openrouter.worker_calls)>0&&<> <span data-task-openrouter>{orLine(pulse.openrouter)}</span></>}</span>
+    <span><b>{r.seconds_ago!=null&&Number(r.seconds_ago)>150?`The task runner has not run for ${ago(r.seconds_ago)}.`:late?'OpenRouter is pushing back: lower field fill: AI calls at once.':'Live.'}</b> Refreshed {timeOf(loadedAt)}. Task runner last ran {r.seconds_ago!=null?`${ago(r.seconds_ago)} ago`:'—'} and moves up to {fmtNumber(pulse.per_lane||1)} task(s) per lane each minute. <span data-task-counts>{fmtNumber(pulse.queued||0)} waiting · {fmtNumber(pulse.running||0)} running{Number(pulse.paused)>0?` · ${fmtNumber(pulse.paused)} paused`:''} · {fmtNumber(pulse.finished_15m||0)} finished in the last 15 minutes (Jobs tab)</span>. AI reader: {fmtNumber(pulse.ai_waiting||0)} value(s) waiting, {fmtNumber(pulse.ai_done_15m||0)} read in the last 15 minutes.{pulse.openrouter&&Number(pulse.openrouter.worker_calls)>0&&<> <span data-task-openrouter>{orLine(pulse.openrouter)}</span></>}</span>
   </div>
 }
 
@@ -83,7 +84,7 @@ export function TaskResult({job,onAdmit}){
   if(!job)return null
   return <>
     {job.kind==='qualify_adapters'&&job.state==='done'&&onAdmit&&<p className="tm-admit"><Button variant="primary" compact onClick={onAdmit} data-task-admit><CheckCircle2 size={13}/> Admit the passing fields</Button> <small className="sl-sub">A separate task. Fields already admitted stay; values entered by hand are never changed.</small></p>}
-    {(job.qualifications||[]).length>0&&<div className="cf-table-wrap"><table className="cf-table tm-table"><thead><tr><th>Provider</th><th>Adapter</th><th className="num">Pages read</th>{FIELDS.map(f=><th key={f}>{FIELD_LABEL[f]}</th>)}<th>Passing</th><th>Admitted now</th></tr></thead><tbody>
+    {(job.qualifications||[]).length>0&&<div className="cf-table-wrap"><table className="cf-table tm-table"><thead><tr><th>Provider</th><th>Reader</th><th className="num">Pages read</th>{FIELDS.map(f=><th key={f}>{FIELD_LABEL[f]}</th>)}<th>Passing</th><th>Admitted now</th></tr></thead><tbody>
       {job.qualifications.map(q=><tr key={q.provider_id} data-qualified={q.provider_id}>
         <td>{q.name}{q.country?<small className="sl-sub"> {q.country}</small>:null}</td>
         <td><Badge tone={q.adapter==='admitting'?'success':q.adapter==='testing'?'info':'neutral'}>{q.adapter||'none'}</Badge></td>
@@ -130,21 +131,21 @@ export default function AdminTasks({rank=0,onError}){
   if(!d)return <div className="m-page-stack" data-task-manager>{err?<div className="m-alert compact" role="alert"><AlertTriangle size={15}/><span>The task manager could not be read: {err}</span><button type="button" onClick={()=>load(open)}>Try again</button></div>:<div className="m-panel"><Loading label="Loading the task manager…"/></div>}</div>
   const job=d.job,canAdmit=Boolean(d.can_admit),kinds=d.kinds||{}
   const label=k=>kinds[k]?.label||KIND_LABEL[k]||k
-  const startAdmit=j=>act('start',{kind:'admit_qualified',args:{qualification_job_id:j.id}},`Admit the passing fields of every adapter measured by "${j.title}"? Fields already admitted stay. Values entered by hand are never changed.`)
+  const startAdmit=j=>act('start',{kind:'admit_qualified',args:{qualification_job_id:j.id}},`Admit the passing fields of every reader measured by "${j.title}"? Fields already admitted stay. Values entered by hand are never changed.`)
   return <div className="m-page-stack" data-task-manager>
     {err&&<div className="m-alert compact" role="alert"><AlertTriangle size={15}/><span>{err}</span><button type="button" aria-label="Dismiss" onClick={()=>setErr('')}>×</button></div>}
     <section className="m-panel" data-task-list>
-      <SectionTitle icon={RefreshCw} title="Tasks started by people" subtitle={live?'Includes tasks started by enrichment plans (Started by says which). Refreshes every 5 seconds. Pause and cancel take effect at the next provider, never half way through one. Finished tasks move to the Jobs tab.':'Nothing is running or waiting. Finished tasks, with their results, are under the Jobs tab.'}/>
+      <SectionTitle icon={RefreshCw} title="Tasks started by people" subtitle={live?'Includes tasks started by field fill plans (Started by says which). Refreshes every 5 seconds. Pause and cancel take effect at the next provider, never half way through one. Finished tasks move to the Jobs tab.':'Nothing is running or waiting. Finished tasks, with their results, are under the Jobs tab.'}/>
       <TaskPulse pulse={pulse} loadedAt={loadedAt}/>
       <div className="cf-table-wrap"><table className="cf-table tm-table"><thead><tr><th>Task</th><th>State</th><th>Progress</th><th>Result</th><th>Started by</th><th>When</th><th>Actions</th></tr></thead><tbody>
         {(d.jobs||[]).length===0&&<EmptyRow colSpan={7} text="No task started by a person is running or waiting. Background jobs are below."/>}
         {(d.jobs||[]).map(j=><tr key={j.id} data-task-row={j.id} className={open===j.id?'tm-open':''}>
-          <td><button type="button" className="tm-link" onClick={()=>setOpen(open===j.id?'':j.id)}>{j.title}</button><br/><small className="sl-sub">{label(j.kind)}</small></td>
+          <td><button type="button" className="tm-link" onClick={()=>setOpen(open===j.id?'':j.id)}>{shownWords(j.title)}</button><br/><small className="sl-sub">{label(j.kind)}</small></td>
           <td><Badge tone={STATE_TONE[j.state]||'neutral'}>{j.state}</Badge>{j.cancel_requested&&j.state==='running'&&<small className="sl-sub"> cancelling…</small>}{j.pause_requested&&j.state==='running'&&<small className="sl-sub"> pausing…</small>}</td>
           <td className="tm-progress-cell"><Progress progress={taskProgress(j,pulse?.jobs?.[j.id])} state={j.state}/><small className="sl-sub" data-task-line>{taskLine(j,pulse?.jobs?.[j.id],Number(pulse?.per_lane||1))}</small>{j.state==='running'&&j.status&&<small className="sl-sub" data-task-status>{taskStatusLine(j.status)}</small>}<TaskBlocked st={j.status}/></td>
           <td>{j.kind==='lesson_rule_approval'?<>{j.args?.candidates} candidates</>:SCH_KINDS.has(j.kind)?<>{j.result?.phase_detail||'Starting'}{j.result?.new_scholarships?` · ${fmtNumber(j.result.new_scholarships)} new`:''}{j.result?.credits!=null?` · ${fmtNumber(j.result.credits)} credit(s)`:''}</>:j.kind==='qualify_adapters'?<>{fmtNumber(j.result?.passing||0)} with a passing field</>:<>{fmtNumber(j.result?.passing||0)} admitted</>}{Number(j.result?.errors||0)>0&&<>, <span className="tm-err">{fmtNumber(j.result.errors)} error(s)</span></>}{j.error&&<><br/><span className="tm-err">{j.error}</span></>}</td>
           {/* v2.15.307: a task an enrichment plan started says so; automatic plans run as the Platform Admin who switched them on */}
-          <td>{j.args?.plan_mode?<><span data-task-plan={j.args.plan_mode}>{j.args.plan_mode==='auto'?'Enrichment plan (automatic)':'Enrichment plan (Run now)'}</span><br/><small className="sl-sub">{j.args.plan_mode==='auto'?'runs as ':'by '}{j.requested_by_name}</small></>:j.requested_by_name}</td>
+          <td>{j.args?.plan_mode?<><span data-task-plan={j.args.plan_mode}>{j.args.plan_mode==='auto'?'Field fill plan (automatic)':'Field fill plan (Run now)'}</span><br/><small className="sl-sub">{j.args.plan_mode==='auto'?'runs as ':'by '}{j.requested_by_name}</small></>:j.requested_by_name}</td>
           <td>{fmtDateTime(j.finished_at||j.started_at||j.created_at)}</td>
           <td className="tm-actions">
             {['queued','running'].includes(j.state)&&(kinds[j.kind]?kinds[j.kind].can_pause:!SCH_KINDS.has(j.kind))&&<Button compact disabled={busy||j.pause_requested} onClick={()=>act('pause',{id:j.id},`Pause "${j.title}" at the next provider?`)}><Pause size={13}/> Pause</Button>}
@@ -162,7 +163,7 @@ export default function AdminTasks({rank=0,onError}){
       <BackgroundJobs rank={rank} onError={onError}/>
     </section>
     {/* v2.15.301: Progress › Running now retired; this is the board. The jobs by journey stage are on Layer 2/3 › Operations. */}
-    <p className="sd-desc" data-task-running-link>The jobs by stage of the journey: <a className="cf-link" href="#layer-2-discovery">Layer 2/3 Build &amp; enrich › Operations</a>.</p>
+    <p className="sd-desc" data-task-running-link>The jobs by stage of the journey: <a className="cf-link" href="#data-delivery">Admission › Data delivery</a>.</p>
     {job&&<section className="m-panel" data-task-detail={job.id}>
       <SectionTitle icon={ListChecks} title={job.title} subtitle={`${label(job.kind)} · ${job.state} · started by ${job.requested_by_name||''} · reason: ${job.reason}`} action={<Button compact onClick={()=>setOpen('')}>Close</Button>}/>
        {job.kind==='engine_pilot_approval' ? (rank>=6 && <EnginePilotReview key={job.id} job={job} onDone={()=>load(job.id)}/>) : job.kind==='lesson_rule_approval' ? (rank>=6 && <LessonRuleBatch key={job.id} job={job} onDone={()=>load(job.id)}/>) : <TaskResult job={job} onAdmit={job.kind==='qualify_adapters'&&job.state==='done'&&canAdmit?()=>startAdmit(job):null}/>}

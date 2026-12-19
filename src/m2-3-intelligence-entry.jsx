@@ -89,7 +89,7 @@ export function Layer4({onError,rank=0}){
      {ordered.map(([a,l],i)=><button key={a} className={(s===a||(editOnly&&a==='edit_and_approve'))?'l4d-primary':''} onClick={()=>a==='edit_and_approve'&&hasForm(r)?openEdit(r):decide(r,a,l)}>{l}</button>)}
      <details className="l4d-more"><summary>More</summary><div>
        <button onClick={()=>decide(r,'request_more_evidence','Ask for more evidence')}>Ask for more evidence</button>
-       <button onClick={()=>decide(r,'return_layer2','Send back to enrichment (Layer 2)')}>Send back to enrichment (Layer 2)</button>
+       <button onClick={()=>decide(r,'return_layer2','Send back to the readers (Layer 2)')}>Send back to the readers (Layer 2)</button>
      </div></details>
    </div>
  }
@@ -113,7 +113,7 @@ export function Layer4({onError,rank=0}){
    </div></section>
    <section className="m23-panel l4d"><Head icon={ShieldCheck} title="Human resolution queue"/>
      <div className="l4d-filters">
-       <label>Status<select value={status} onChange={e=>rememberFilters({status:e.target.value})}>{[['pending','Waiting for review'],['approved','Approved'],['edited_approved','Edited & approved'],['rejected','Rejected'],['more_evidence','More evidence requested'],['returned_layer2','Sent back to Layer 2'],['returned_layer3','Sent back to Layer 3'],['','All statuses']].map(([v,l])=><option key={v||'all'} value={v}>{l}</option>)}</select></label>
+       <label>Status<select value={status} onChange={e=>rememberFilters({status:e.target.value})}>{[['pending','Waiting for review'],['approved','Approved'],['edited_approved','Edited & approved'],['rejected','Rejected'],['more_evidence','More evidence requested'],['returned_layer2','Sent back to Layer 2'],['returned_layer3','Sent back to AI validation'],['','All statuses']].map(([v,l])=><option key={v||'all'} value={v}>{l}</option>)}</select></label>
        <div className="l4d-chips">{[['',status==='pending'?`All tasks (${fmtNumber(data.summary?.waiting||0)})`:'All tasks'],...tasks.map(([t,n])=>[t,status==='pending'?`${t} (${fmtNumber(n)})`:t])].map(([v,l])=><button key={v||'all'} type="button" className={task===v?'on':''} onClick={()=>rememberFilters({task:v})}>{l}</button>)}{(status!=='pending'||task)&&<button type="button" className="l4d-reset" onClick={clearFilters}>Reset filters</button>}</div>
        {view==='review'&&<div className="l4d-chips">{[['all','Everyone'],['mine','Mine'],['unassigned','Unassigned']].map(([v,l])=><button key={v} type="button" className={who===v?'on':''} onClick={()=>rememberFilters({who:v})}>{l}</button>)}</div>}
        <div className="l4d-view">{[['review','Review one by one'],['batches','Bulk decisions'],['team','Team and forecast']].map(([v,l])=><button key={v} type="button" className={view===v?'on':''} onClick={()=>rememberFilters({view:v})}>{l}</button>)}</div>
@@ -143,7 +143,7 @@ export function Layer4({onError,rank=0}){
          <header><h3>{preview.group.count} {preview.group.task.toLowerCase()} item(s)</h3><p>{preview.group.text}</p>{preview.group.count>100&&<p className="l4b-note">Showing the oldest 100. Decide these, then preview again for the rest.</p>}</header>
          <ol className="l4b-items">{(preview.group.samples||[]).filter(x=>(preview.group.item_ids||[]).slice(0,100).includes(x.id)).map(x=><li key={x.id}><label><input type="checkbox" checked={preview.picked.has(x.id)} onChange={e=>{const n=new Set(preview.picked);e.target.checked?n.add(x.id):n.delete(x.id);setPreview({...preview,picked:n,confirm:''})}}/><span><strong>{x.title}</strong>{x.code&&<small> · {x.code}</small>}<br/><small>{[x.provider,x.ai_suggested].filter(Boolean).join(' · ')}</small>{x.quote&&<em>“{x.quote}”</em>}</span></label></li>)}</ol>
          <div className="l4b-form">
-           <label>Decision<select value={preview.action} onChange={e=>setPreview({...preview,action:e.target.value,confirm:''})}><option value="">Choose…</option><option value="reject">Reject</option>{preview.group.can_approve&&<option value="approve">Approve</option>}<option value="request_more_evidence">Ask for more evidence</option><option value="return_layer2">Send back to enrichment (Layer 2)</option></select></label>
+           <label>Decision<select value={preview.action} onChange={e=>setPreview({...preview,action:e.target.value,confirm:''})}><option value="">Choose…</option><option value="reject">Reject</option>{preview.group.can_approve&&<option value="approve">Approve</option>}<option value="request_more_evidence">Ask for more evidence</option><option value="return_layer2">Send back to the readers (Layer 2)</option></select></label>
            <label>Reason saved with every item<input value={preview.reason} onChange={e=>setPreview({...preview,reason:e.target.value})}/></label>
            {preview.action&&<label>Type <b>{preview.action.toUpperCase()} {preview.picked.size}</b> to confirm<input value={preview.confirm} onChange={e=>setPreview({...preview,confirm:e.target.value})}/></label>}
          </div>

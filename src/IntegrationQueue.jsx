@@ -17,7 +17,7 @@ export const IQ_STATUS={
 }
 const STATUS_ORDER=['detected','triaged','assigned','in_progress','code_ready','integration_testing','deployed','production_verification','reopened','closed']
 const SEV_TONE={P0:'danger',P1:'warning',P2:'neutral'}
-export const WORKSTREAMS={A1:'Root cause',A2:'Layer 2',A3:'Adapters',A4:'Layer 4',A5:'Provider lifecycle',A6:'Country lifecycle',A7:'Scheduling',A8:'Integration',A9:'UI and monitoring',A10:'Quality and governance'}
+export const WORKSTREAMS={A1:'Root cause',A2:'Layer 2',A3:'Readers',A4:'Layer 4',A5:'Provider lifecycle',A6:'Country lifecycle',A7:'Scheduling',A8:'Integration',A9:'UI and monitoring',A10:'Quality and governance'}
 const MODES={1:'Mode 1 — Active remediation',2:'Mode 2 — Steady-state monitoring'}
 const SCOPES=[['open','Open'],['reopened','Reopened'],['closed','Closed'],['all','All']]
 const st=s=>IQ_STATUS[s]||{label:s||'—',tone:'neutral'}
@@ -114,7 +114,7 @@ export function PipelineYield({onError}){
 // counted apart. Server: security.plan_outcomes_v1 (read-only), returned by admin_pipeline_yield as plan_outcomes.
 function PlanOutcomes({o}){
   const steps=Object.entries(o.steps_not_needed||{}).map(([k,n])=>`${fmtNumber(n)} ${k}`).join(' · ')
-  return <p className="muted" data-plan-outcomes>Enrichment plans finished since {fmtDateTime(o.window_since)}: {fmtNumber(o.moved||0)} moved data · {fmtNumber(o.not_needed||0)} not needed (nothing eligible to do) · {fmtNumber(o.no_movement||0)} moved nothing{steps?` · steps not needed: ${steps}`:''} · {fmtNumber(o.tasks_not_needed||0)} tasks ended not needed</p>
+  return <p className="muted" data-plan-outcomes>Plans finished since {fmtDateTime(o.window_since)}: {fmtNumber(o.moved||0)} moved data · {fmtNumber(o.not_needed||0)} not needed (nothing eligible to do) · {fmtNumber(o.no_movement||0)} moved nothing{steps?` · steps not needed: ${steps}`:''} · {fmtNumber(o.tasks_not_needed||0)} tasks ended not needed</p>
 }
 
 // Field backlog (Platform Admin mandate 3 Nov 2026 12:04 §5): per field, the eligible backlog split into what waits on Layer 4, what the

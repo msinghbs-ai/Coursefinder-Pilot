@@ -8,7 +8,7 @@
 // the scholarships found with their state (admin_provider_onboarding('journey')). New scholarships are counted live.
 // v2.15.258 (Platform Admin bug 12/10-01): moved to Layer 2 › Onboarding, and the journey is seven stages: 1 Provider in (Layer 1 register,
 // another database or our search) → 2 Prepare (website, course pages) → 3 Create adapter (the AI builds and tests) → 4 Admit (a person) →
-// 5 Enrich courses (the admitted adapter writes its values) → 6 Scholarship adapter (the scholarship search starts only now) →
+// 5 Fill course fields (the admitted adapter writes its values) → 6 Scholarship adapter (the scholarship search starts only now) →
 // 7 Admit scholarships (the AI reads and checks; held pages go to a person) → Done. Each row shows its stage on a stepper; the stage tiles
 // filter the list. "Onboard universities not yet queued" adds only those not already in onboarding; the pace and an estimate are shown.
 // v2.15.259 (Platform Admin, 12 Oct 2026 17:43: "Auto-admit everything that passes"): Admit can be automatic (a setting, switched with a reason):
@@ -31,31 +31,31 @@ export const STEP={queued:['Queued','neutral'],website:['Website','info'],course
   applying:['Applying','info'],qualifying:['Qualifying','info'],scholarships:['Scholarships','info'],waiting_admit:['Ready to admit','success'],waiting_courses:['Waiting for courses','warning'],
   stopped:['Stopped','danger'],done:['Done','success'],cancelled:['Cancelled','neutral'],
   // v2.15.258: stages 5 to 7 run under status 'scholarships' with a phase (the journey events record the phase)
-  enrich:['Enriching courses','info'],scholarship_search:['Finding scholarships','info'],scholarship_admit:['Admitting scholarships','info']}
+  enrich:['Filling course fields','info'],scholarship_search:['Finding scholarships','info'],scholarship_admit:['Admitting scholarships','info']}
 // v2.15.258: the seven journey stages (security.provider_onboarding_stage_v1), with what happens in each
 export const JOURNEY=[
   ['provider_in','Provider in','In the platform: from the Layer 1 register, another database or our search; queued for onboarding.'],
   ['prepare','Prepare','Website, contacts and central pages found; course pages found and read.'],
-  ['create_adapter','Create adapter','The pinned AI proposes the settings from sample pages; saved in testing, applied and qualified.'],
-  ['admit','Admit','A Platform Admin admits the fields that pass on Layer 2 › Adapters (or approves central pages).'],
-  ['enrich','Enrich courses','The admitted adapter writes its values to the courses, with approved central pages.'],
-  ['scholarship_adapter','Scholarship adapter','The scholarship search (map, screen, read) starts only now.'],
+  ['create_adapter','Create reader','The pinned AI proposes the settings from sample pages; saved in testing, applied and qualified.'],
+  ['admit','Admit','A Platform Admin admits the fields that pass on Reader workbench › Universities (or approves central pages).'],
+  ['enrich','Fill course fields','The admitted reader writes its values to the courses, with approved central pages.'],
+  ['scholarship_adapter','Scholarship reader','The scholarship search (map, screen, read) starts only now.'],
   ['admit_scholarships','Admit scholarships','The AI reads and checks each page before publishing; held pages are decided by a person.']]
 const STAGE_INDEX=Object.fromEntries(JOURNEY.map(([k],i)=>[k,i]))
 // What each stop means and what a person does about it (plain words; the backend note says what happened to this university)
 const FIELD={intakes:'Intakes',english:'English',fee:'Fee',delivery:'Delivery'}
 const needsPerson=r=>r.status==='stopped'&&['nothing_ready','approve_central'].includes(r.stop_reason)
-export const STOP={no_courses:['No courses','No active courses, so there is nothing for an adapter to read. Queued again by itself once the provider has an active course (v2.15.316).'],
-  no_website:['No website','Enter the website in the Adapter builder (1.1). Onboarding carries on by itself once a website is recorded, or press Retry.'],
-  too_few_pages:['Too few course pages','The next university has started. This one carries on by itself once enough of its pages are read: in the Adapter builder (2.1) add its course list page (read again weekly) or course pages by hand.'],
-  ai_allowance:['AI allowance used','The adapter AI allowance for today is used (Adapter builder settings). The next university has started; this one carries on by itself when the allowance renews at midnight, Melbourne time.'],
+export const STOP={no_courses:['No courses','No active courses, so there is nothing for a reader to read. Queued again by itself once the provider has an active course (v2.15.316).'],
+  no_website:['No website','Enter the website in the Reader workbench (1.1). Onboarding carries on by itself once a website is recorded, or press Retry.'],
+  too_few_pages:['Too few course pages','The next university has started. This one carries on by itself once enough of its pages are read: in the Reader workbench (2.1) add its course list page (read again weekly) or course pages by hand.'],
+  ai_allowance:['AI allowance used','The reader AI allowance for today is used (Reader workbench settings). The next university has started; this one carries on by itself when the allowance renews at midnight, Melbourne time.'],
   capture_failed:['Sample pages not captured','Check the site opens and Firecrawl credits remain (Models & services), then Retry.'],
-  proposal_failed:['AI proposal failed','Check the OpenRouter credit and the adapter AI allowance, then Retry; or build the adapter by hand in the Adapter builder.'],
-  recipe_off:['Course-page search switched off','A person switched off the course-page search for this website. Check the website in the Adapter builder (1.1); a different website replaces the search. Then Retry.'],
-  adapter_off:['Adapter switched off','Someone switched this adapter off. Switch it on in Layer 2 › Adapters if that was a mistake, then Retry.'],
-  approve_central:['Approve central pages','The AI read its English language policy or academic calendar. Approve or reject each in the Adapter builder (1.3) or under Approvals waiting below; approved values fill courses that have none. Once they are decided and one is approved, onboarding moves on to Enrich courses.'],
-  nothing_ready:['Needs a person','Nothing passed after the AI attempts. Open the Adapter builder: mark the values on the sample pages, or approve its central pages (1.3); then Retry. Admitting by hand also moves it on to Enrich courses.'],
-  error:['Unexpected error','Read the note, then Retry. If it stops again, open the Adapter builder.']}
+  proposal_failed:['AI proposal failed','Check the OpenRouter credit and the reader AI allowance, then Retry; or build the reader by hand in the Reader workbench.'],
+  recipe_off:['Course-page search switched off','A person switched off the course-page search for this website. Check the website in the Reader workbench (1.1); a different website replaces the search. Then Retry.'],
+  adapter_off:['Reader switched off','Someone switched this reader off. Switch it on in Reader workbench › Universities if that was a mistake, then Retry.'],
+  approve_central:['Approve central pages','The AI read its English language policy or academic calendar. Approve or reject each in the Reader workbench (1.3) or under Approvals waiting below; approved values fill courses that have none. Once they are decided and one is approved, onboarding moves on to Fill course fields.'],
+  nothing_ready:['Needs a person','Nothing passed after the AI attempts. Open the Reader workbench: mark the values on the sample pages, or approve its central pages (1.3); then Retry. Admitting by hand also moves it on to Fill course fields.'],
+  error:['Unexpected error','Read the note, then Retry. If it stops again, open the Reader workbench.']}
 // One row's place in the journey: seven dots, done ones filled, the current one ringed (red when stopped there)
 export function Stepper({stage,status}){
   const at=stage==='done'?JOURNEY.length:STAGE_INDEX[stage]??-1
@@ -84,7 +84,7 @@ export function Settings({s,actorId,act}){
   return <details className="m-panel po-settings" data-onboarding-settings><summary><Settings2 size={15}/> Onboarding settings <small className="sd-desc">{cur.enabled?`On · ${fmtNumber(cur.max_active)} at once`:'Off'}{cur.auto_start_new?' · new universities start by themselves':''}{cur.auto_admit?' · Admit automatic':''}</small></summary>
     <div className="po-settings-body">
       <label className="tn-check"><input type="checkbox" checked={v.enabled} onChange={e=>set('enabled',e.target.checked)}/> Onboarding is switched on</label>
-      <label className="tn-check" data-onboarding-auto-admit-setting><input type="checkbox" checked={v.auto_admit} onChange={e=>set('auto_admit',e.target.checked)}/> Admit automatically (stage 4): only the fields that pass the admit rule; undo for one university on Layer 2/3 › Universities</label>
+      <label className="tn-check" data-onboarding-auto-admit-setting><input type="checkbox" checked={v.auto_admit} onChange={e=>set('auto_admit',e.target.checked)}/> Admit automatically (stage 4): only the fields that pass the admit rule; undo for one university on Reader workbench › Universities</label>
       <label className="tn-check"><input type="checkbox" checked={v.auto_start_new} onChange={e=>set('auto_start_new',e.target.checked)}/> Start new universities by themselves when they are added</label>
       <label className="po-max">How many at once <input type="number" min="0" max="200" value={Number.isNaN(v.max_active)?'':v.max_active} onChange={e=>set('max_active',e.target.value===''?NaN:Number(e.target.value))} aria-label="How many at once"/> <small className="sd-desc">0 to 200; 0 pauses new starts</small></label>
       <label className="tn-check"><input type="checkbox" checked={v.run_as_me} onChange={e=>set('run_as_me',e.target.checked)}/> Run the steps under my sign-in{s?.run_as?(String(s.run_as)===String(actorId)?' (already mine)':' (now another Platform Admin)'):''}</label>
@@ -101,7 +101,7 @@ export function Approvals({count}){
   const COUNTRIES=[['','All countries'],...countryPairs(useLookups())] // s930 (S1-Dynamic-Lookups): the target countries, live
   return <details className="m-panel po-approvals" data-onboarding-approvals onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary><ClipboardCheck size={15}/> Approvals waiting (all universities): {fmtNumber(count||0)}</summary>
-    <div className="fs-bar"><p className="sd-desc">Fee schedules, English policies and academic calendars read from each university's central pages. For one university, approve them in the Adapter builder (1.3).</p>
+    <div className="fs-bar"><p className="sd-desc">Fee schedules, English policies and academic calendars read from each university's central pages. For one university, approve them in the Reader workbench (1.3).</p>
       <label><small>Country</small><select className="fv-filter" aria-label="Approvals country" value={country} onChange={e=>setCountry(e.target.value)}>{COUNTRIES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label></div>
     {open&&<div className="m-page-stack"><FeeSchedules country={country}/><ProviderPolicies country={country}/></div>}
   </details>
@@ -150,11 +150,11 @@ export function Journey({id}){
       {!fields.length?<p className="sd-desc">Not qualified yet.</p>:<table className="cf-table po-q" data-journey-qualify><thead><tr><th>Field</th><th>Read on</th><th>Agrees</th><th>Result</th></tr></thead>
         <tbody>{fields.map(([f,x])=><tr key={f}><td>{FIELD[f]||f}</td><td>{Math.round(Number(x.read_share||0)*100)}%</td><td>{x.agree_share==null?'—':`${Math.round(Number(x.agree_share)*100)}%`}</td>
           <td>{x.pass?<StatusChip value="pass" tone="success" label="Passes"/>:<small className="sd-desc">{x.why}</small>}</td></tr>)}</tbody></table>}
-      <h4>Courses enriched</h4>
+      <h4>Course fields filled</h4>
       <p className="sd-desc" data-journey-enriched>{!j.admitted_at?'After it is admitted.':!j.enriched?'Writing the admitted values to its courses.':en.length?en.map(([f,n])=>`${FIELD[f]||f} on ${fmtNumber(n)} course${Number(n)===1?'':'s'}`).join(', ')+'.':'No value changed (its courses already had them).'}</p>
       <h4>Scholarships</h4>
       {sa&&<p className="sd-desc" data-journey-sch-admit>Finished: {fmtNumber(sa.found||0)} found, {fmtNumber(sa.published||0)} published{Number(sa.waiting_ai)+Number(sa.waiting_person)>0?`; ${fmtNumber(Number(sa.waiting_ai)+Number(sa.waiting_person))} pages still waiting`:''}.</p>}
-      <p className="sd-desc" data-journey-ai>{j.scholarship_search?`Search: ${j.scholarship_search.note||'done'}.`:j.phase==='scholarship_search'?'Searching now.':'Not searched yet; the search starts after its courses are enriched.'}{Number(j.ai_waiting)>0?` ${fmtNumber(j.ai_waiting)} page${Number(j.ai_waiting)===1?'':'s'} waiting for the AI.`:''}{ai.length?` AI read so far: ${ai.map(([k,n])=>`${fmtNumber(n)} ${VERDICT[k]||k}`).join(', ')}.`:''}</p>
+      <p className="sd-desc" data-journey-ai>{j.scholarship_search?`Search: ${j.scholarship_search.note||'done'}.`:j.phase==='scholarship_search'?'Searching now.':'Not searched yet; the search starts after its course fields are filled.'}{Number(j.ai_waiting)>0?` ${fmtNumber(j.ai_waiting)} page${Number(j.ai_waiting)===1?'':'s'} waiting for the AI.`:''}{ai.length?` AI read so far: ${ai.map(([k,n])=>`${fmtNumber(n)} ${VERDICT[k]||k}`).join(', ')}.`:''}</p>
       {sch.length>0&&<ul className="po-sch-list" data-journey-scholarships>{sch.map(s=>{const[l,t]=PUB[s.publication_status]||[s.publication_status||'—','neutral']
         return <li key={s.id}><StatusChip value={s.publication_status} tone={t} label={l}/> {s.url?<a className="cf-link" href={s.url} target="_blank" rel="noreferrer">{s.name}</a>:s.name}</li>})}</ul>}
     </div>

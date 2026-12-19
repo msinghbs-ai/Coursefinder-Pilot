@@ -43,7 +43,7 @@ function untilText(iso,now){if(!iso)return '';const s=Math.round((new Date(iso).
 /** The word shown when a figure is not counted: never 0, never blank, with the reason beside it. */
 function NotMeasured({reason,word:w='Not measured'}){return <span className="dd-unknown" data-dd-unknown data-pim-unknown><em>{w}</em>{reason&&<small title={reason}>{reason}</small>}</span>}
 /** The way back from the detail screens (Scheduled jobs, Platform health › Queues & yield) to the primary monitoring screen. */
-export const PimBacklink=()=><p className="l3v-note" data-pim-backlink>Progress by country and domain (backlog, gains, clearance, human interventions) is in <a className="cf-link" href={hrefFor('layer2','operations')}>Data Delivery › Autonomous PIM</a> on Layer 2/3 Build &amp; enrich › Operations.</p>
+export const PimBacklink=()=><p className="l3v-note" data-pim-backlink>Progress by country and domain (backlog, gains, clearance, human interventions) is in <a className="cf-link" href={hrefFor('delivery')}>Data Delivery › Autonomous PIM</a> on Admission › Data delivery.</p>
 const V=({children})=><span className="pim-v">{children}</span> // one flex child per table cell, so a stacked phone row keeps a figure and its note together
 /** A figure from the rows: Not measured when no row carries it; "at least" when some rows do not. */
 function Fig({a,signed,unit,attr}){
@@ -166,7 +166,7 @@ export default function PimDelivery({pim,now,rank=0,streams=null,snapshots=null,
     const V=[['matrix','Delivery matrix','overall country domain coverage funnel gains throughput clearance processing workers consumer'],['requests','Requests & feedback','stakeholder requests feedback reported data issues'],['refresh','Refresh & maintenance','freshness stale source outcomes excluded gaps lifecycle']]
     const S=[['matrix','funnel','Stage funnel','queued running held failed work items canonical coverage'],['matrix','matrix','Country and domain matrix','completeness backlog gains published domain'],
       ['matrix','processing','Processing: scheduler, worker, leases and recovery','last queue pass next scheduled run leases stalled workers heartbeat jobs'],['matrix','jobs-monitoring','Jobs, lanes, rules and rollup targets','workers scheduled jobs stalled stuck degraded held attention heartbeat last success failed schedule component state'],
-      ['matrix','consumer','Verified consumer read-back','website zoho matched expected pending missing not served delivery per stream'],['matrix','consumer-sample','Sampled delivery read-back','sample sampled coverage population verified delivery international applicability failure reasons last verification academic entry descriptions website zoho'],['matrix','consumption','AI and Firecrawl use','spend cost credits calls attempts'],['matrix','human','Needs a person','layer 4 review waiting enrich review'],
+      ['matrix','consumer','Verified consumer read-back','website zoho matched expected pending missing not served delivery per stream'],['matrix','consumer-sample','Sampled delivery read-back','sample sampled coverage population verified delivery international applicability failure reasons last verification academic entry descriptions website zoho'],['matrix','consumption','AI and Firecrawl use','spend cost credits calls attempts'],['matrix','human','Needs a person','layer 4 review waiting fill review'],
       ['requests','requests','Stakeholder requests','request register status weight coverage not projected'],['requests','issues','Reported data issues and verified feedback','counsellor reports fixed verified'],
       ['refresh','freshness','Freshness of held values','refresh window due to be verified oldest verified by field'],['refresh','fresh-country','Freshness by country','held due fresh stale country field'],
       ['refresh','sources','Source outcomes','blocked fetch failed read protected hold re-read'],['refresh','excluded','Excluded gaps','workload eligible closed to international no source revisit'],
@@ -296,7 +296,7 @@ export default function PimDelivery({pim,now,rank=0,streams=null,snapshots=null,
 
       <h5 className="sl-h4" data-pim-section="human">Needs a person</h5>
       <div className="pim-proc" data-pim-human>
-        <div><span>Enrich review</span>{hr.enrich_review==null?<NotMeasured/>:<strong data-pim-enrich-review>{fmtNumber(Number(hr.enrich_review))}</strong>}<small>fields an AI or reader could not settle</small></div>
+        <div><span>Fill review</span>{hr.enrich_review==null?<NotMeasured/>:<strong data-pim-enrich-review>{fmtNumber(Number(hr.enrich_review))}</strong>}<small>fields an AI or reader could not settle</small></div>
         <div><span>Layer 4 waiting</span><strong data-pim-l4-total>{fmtNumber(l4Total)}</strong><small>across {fmtNumber(layer4Waiting.length)} kinds</small></div>
       </div>
       {layer4Waiting.length>0&&<div className="lf-frame"><table className="cf-table pim-l4" data-pim-l4><thead><tr><th>Decision</th><th>Waiting</th><th>Oldest</th></tr></thead><tbody>

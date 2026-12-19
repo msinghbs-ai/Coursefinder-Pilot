@@ -32,8 +32,10 @@ test('manual runs spend from their own allowance; automation keeps its shares', 
 })
 
 test('screen: plan tab, row link, the estimate; no Run now on the screen (v7.2 PR-D D4)', () => {
-  expect(nav).toContain("{ key: 'plan', label: 'Enrichment plan', min: 3 }")
-  expect(row).toContain("hrefFor('layer2','plan',{provider:pid})")
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42; UI spec §1: hide the retired screens and redirect their addresses to the Reader workbench)
+  expect(nav).not.toContain("{ key: 'plan', label: 'Enrichment plan'")
+  expect(nav).toContain("plan: { page: 'readers', tab: 'workbench' },")
+  expect(row).not.toContain("hrefFor('layer2','plan'") // UI-V743-Navigation: the Enrichment plan screen is retired, so the row no longer links to it
   expect(ui).toContain("supabase.rpc('admin_enrich_plan'")
   expect(ui).toContain('data-plan-panel')
   // v7.2 PR-D D4 (9 Dec 2026): the plan no longer starts work from the screen (Run now retired; the engine's workflow runs the steps)
@@ -56,7 +58,7 @@ test('plan tasks are labelled, plans that need a person are listed, automatic re
   expect(n).toMatch(/^-- Retires: /m)
   expect(ui).toContain('data-plan-needs-person')
   expect(ui).toContain("ov.needs_person||[]")
-  expect(tasks).toContain("'Enrichment plan (automatic)'")
+  expect(tasks).toContain("'Field fill plan (automatic)'") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged
 })
 
 // v2.15.308 (Platform Admin 21 Oct 2026 18:36, "Two tracks + more credits")

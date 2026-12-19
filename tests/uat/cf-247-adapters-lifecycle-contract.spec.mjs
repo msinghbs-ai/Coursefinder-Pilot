@@ -26,10 +26,12 @@ test('migration 1750: read cycle, Adapters list and detail, per-adapter admit, a
 })
 
 test('screens: Layer 2 is Adapters, Adapter builder and Scholarships, Coverage has no Universities tab, redirects keep old links working', () => {
-  expect(PAGES.layer2.tabs.map(t => t.key)).toEqual(['operations', 'universities', 'enrich', 'plan', 'builder', 'sources', 'flags', 'scholarships', 'maintenance'] /* SS-020 step 4 (Decision 269): approved order; Build adapter is a Universities row action and builder step 0 */ /* v2.15.321: Course sources */ /* v2.15.306: Enrichment plan */) // v2.15.301: Flags beside Operations; v2.15.300: Layer 2/3, Operations first; Universities joins Adapters and Onboarding; builder hidden
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the Layer 2/3 tabs moved; the reader tabs are the Reader workbench, the others are checked at their homes in s2072
+  expect(PAGES.layer2).toBeUndefined()
+  expect(PAGES.readers.tabs.map(t => t.key)).toEqual(['workbench', 'universities', 'maintenance'] /* SS-020 step 4 (Decision 269): approved order; Build adapter is a Universities row action and builder step 0 */ /* v2.15.321: Course sources */ /* v2.15.306: Enrichment plan */) // v2.15.301: Flags beside Operations; v2.15.300: Layer 2/3, Operations first; Universities joins Adapters and Onboarding; builder hidden
   expect(PAGES.coverage.tabs.map(t => t.key)).toEqual(['courses', 'attributes']) /* SS-020 step 4: Progress on Operations; v2.15.301: Flags moved to Layer 2/3; v2.15.282: Flags; v2.15.300: Counsellor reports retired into the Inbox */ // v2.15.266: Progress
-  for (const old of ['start', 'history', 'profiles', 'adapters', 'onboarding']) expect(resolveTarget('layer-2-discovery', new URLSearchParams({ tab: old }))).toMatchObject({ page: 'layer2', tab: 'universities' })
-  expect(resolveTarget('coverage', new URLSearchParams({ tab: 'universities' }))).toMatchObject({ page: 'layer2', tab: 'universities' })
+  for (const old of ['start', 'history', 'profiles', 'adapters', 'onboarding']) expect(resolveTarget('layer-2-discovery', new URLSearchParams({ tab: old }))).toMatchObject({ page: 'readers', tab: 'universities' })
+  expect(resolveTarget('coverage', new URLSearchParams({ tab: 'universities' }))).toMatchObject({ page: 'readers', tab: 'universities' }) /* UI-V743-Navigation */
   expect(resolveTarget('layer-2-operations').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   const main = read('src/mature-main.jsx')
   expect(main).not.toContain('UniversitiesCoverage')
@@ -79,10 +81,10 @@ test.describe('mocked browser', () => {
     await expect(w.locator('[data-adapter-detail]')).toHaveCount(0) // every row collapsed
     await w.getByRole('combobox', { name: 'Provider kind' }).selectOption('any')
     await expect(w.locator('[data-adapters-tally]')).toContainText('4 shown of 4')
-    await w.getByRole('combobox', { name: 'Adapter state' }).selectOption('off')
+    await w.getByRole('combobox', { name: 'Reader state' }) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged */.selectOption('off')
     await expect(w.locator('[data-adapter-row]')).toHaveCount(1)
     await expect(w.locator('[data-adapter-row="u4"]')).toBeVisible()
-    await w.getByRole('combobox', { name: 'Adapter state' }).selectOption('')
+    await w.getByRole('combobox', { name: 'Reader state' }) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged */.selectOption('')
     await w.getByRole('combobox', { name: 'Latest Qualify' }).selectOption('waiting') // passed, not yet admitted
     await expect(w.locator('[data-adapter-row]')).toHaveCount(2)
     await w.getByRole('combobox', { name: 'Latest Qualify' }).selectOption('')
@@ -110,7 +112,7 @@ test.describe('mocked browser', () => {
     await w.getByLabel('Tick every row shown').check()
     const bar = w.locator('[data-adapters-bulk]')
     await expect(bar).toContainText('3 ticked')
-    await expect(bar).toContainText('2 with an adapter')
+    await expect(bar).toContainText('2 with a reader') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged */
     await expect(bar).toContainText('2 switched on')
     await expect(bar).toContainText('2 with a passing field not yet admitted') // u1 delivery, u3 fee
   })

@@ -106,7 +106,7 @@ test('7, 8, 9, 10: campus cities with their states, adapter status from the life
   await expect(page.locator('table[data-table="course"]')).not.toContainText('Geelong')
   for (const [t, s] of [['Kestrel Processing Course', 'processing'], ['Kestrel Completed Course', 'completed'], ['Kestrel Failed Course', 'failed'], ['Kestrel Ready Course', 'ready'], ['Without A Page', 'held']])
     await expect(row(t).locator('[data-adapter-state]'), t).toHaveAttribute('data-adapter-state', s)
-  await expect(row('Kestrel Completed Course').getByRole('button', { name: 'Open adapter' })).toBeVisible()
+  await expect(row('Kestrel Completed Course').getByRole('button', { name: 'Open reader' }) /* UI-V743-Navigation: display wording */).toBeVisible()
   const fresh = row('Modified After Admission')
   await expect(fresh.locator('td').nth(DEFAULT.indexOf('last_modified_at'))).toContainText('4 Nov 2026')
   await expect(fresh.locator('[data-admitted]')).toContainText('1 Oct 2026')
@@ -130,7 +130,7 @@ test('7, 8, 9, 10: campus cities with their states, adapter status from the life
   await page.locator('[data-columns-toggle]').click(); await page.locator('[data-columns-reset]').click()
   await page.getByPlaceholder(/Search Course, Provider/).fill('Nightjar')
   await expect(row('Nightjar No Adapter Course').locator('[data-adapter-state]')).toHaveAttribute('data-adapter-state', 'not_configured')
-  await expect(row('Nightjar No Adapter Course').getByRole('button', { name: 'Open adapter' })).toHaveCount(0)
+  await expect(row('Nightjar No Adapter Course').getByRole('button', { name: 'Open reader' }) /* UI-V743-Navigation: display wording */).toHaveCount(0)
   await context.close()
 })
 

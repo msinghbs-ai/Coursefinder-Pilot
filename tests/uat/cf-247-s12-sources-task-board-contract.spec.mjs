@@ -30,7 +30,7 @@ test('navigation: Layer 1 is one Sources page (v2.15.301); old Runs, Source sett
   expect(PAGES.layer1.min).toBe(3) // v2.16.26 (Platform Admin 17 Nov 2026 20:45): Curator and above open Layer 1
   for (const tab of ['settings', 'batch', 'operations']) expect(resolveTarget('layer-1-register', new URLSearchParams({ tab }))).toMatchObject({ page: 'layer1', tab: '' })
   expect(resolveTarget('regulatory-settings').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
-  expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'scholarships' }))).toMatchObject({ page: 'layer2', tab: 'scholarships' })
+  expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'scholarships' }))).toMatchObject({ page: 'scholarships', tab: 'reading' }) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Finding & reading */
   expect(read('src/mature-main.jsx')).toContain("{layer==='all'?<SourcesWorkspace/>:<Layer1Sources/>}")
 })
 
@@ -94,7 +94,7 @@ test('mocked browser: Layer 1 › Sources is a list; a failing source says why; 
 test('mocked browser: Task manager links to Progress › Running now (v2.15.266; its own Running now board is retired)', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/#scheduled-jobs?tab=tasks')
-  await expect(page.locator('[data-task-running-link] a')).toHaveAttribute('href', '#layer-2-discovery') // v2.15.301: Progress › Running now retired; this is the board
+  await expect(page.locator('[data-task-running-link] a')).toHaveAttribute('href', '#data-delivery') // v2.15.301: Progress › Running now retired; this is the board; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Data delivery
   await expect(page.locator('[data-running-now]')).toHaveCount(0)
 })
 

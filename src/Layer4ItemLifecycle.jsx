@@ -43,7 +43,7 @@ function Event({h}){
   return <li data-l4-event={h.action}>
     <span>{h.at?.text}</span> · <span>{h.by}</span> · <strong>{label(h.action)}{h.attempt?` (attempt ${h.attempt})`:''}</strong>{h.ref?` · ${h.ref}`:''}: {r.headline||OUTCOME[r.outcome]||label(r.outcome)}{r.reason&&!r.headline?` — ${r.reason}`:''}
     {(h.operation||rd.started)&&<small className="l4lc-ev" data-l4-event-detail>
-      {h.operation&&<> Request {short(h.operation.request)} · enrich item {h.operation.enrich_item}{h.operation.job?` · job ${short(h.operation.job)}`:''}.</>}
+      {h.operation&&<> Request {short(h.operation.request)} · fill item {h.operation.enrich_item}{h.operation.job?` · job ${short(h.operation.job)}`:''}.</>}
       {rd.started&&<> Reader {rd.started.hm}{rd.completed?` → ${rd.completed.hm}`:' (not finished)'}{rd.stored_copy?` on stored copy ${short(rd.stored_copy)}`:''}{rd.cost_usd!=null?` · US$${rd.cost_usd}`:''}.</>}
       {r.headline&&r.reason&&<> {r.reason}.</>}
       {h.original_read&&<> Read {short(h.original_read)}{h.replacement_read?` → replacement ${short(h.replacement_read)}${h.re_entered?` (entered Layer 4 ${h.re_entered.text})`:''}`:''}.</>}

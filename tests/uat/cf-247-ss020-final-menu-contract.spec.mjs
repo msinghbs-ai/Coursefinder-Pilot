@@ -11,8 +11,9 @@ const go = (addr) => { const [a, q] = addr.split('?'); const r = resolveTarget(a
 
 test('the menu: 48 tabs on 20 pages, as the Final board (v2.16.12: Settings › Integrations)', () => {
   // v2.16.19 (RM0F, decision G-2, Platform Admin 17 Nov 2026): Destination data added after Rankings & statistics: 53 tabs on 21 pages (was 48 on 20)
-  expect(Object.values(PAGES).reduce((n, p) => n + (p.tabs ? p.tabs.length : 1), 0)).toBe(61) /* CF-247 s2003: Layer 2/3 › Reader & gate maintenance */ /* s1888 (10 Dec 2026): Settings › Engine control */ /* s1529 (2 Dec 2026): Settings › Portal UI & Branding */ /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ /* v2.16.35: Guides gains Role guides; v2.16.20: Users & roles has two tabs; v2.16.24: Platform health gains Country & category completeness */
-  expect(Object.keys(PAGES)).toHaveLength(22) /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Layer 2/3 (9 tabs) split into Reader workbench (3), Data delivery (1), Layer 4 › Flags, University pages & captures (2) and Scholarships › Finding & reading: 59 destinations on 23 pages
+  expect(Object.values(PAGES).reduce((n, p) => n + (p.tabs ? p.tabs.length : 1), 0)).toBe(59) /* CF-247 s2003: Layer 2/3 › Reader & gate maintenance */ /* s1888 (10 Dec 2026): Settings › Engine control */ /* s1529 (2 Dec 2026): Settings › Portal UI & Branding */ /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ /* v2.16.35: Guides gains Role guides; v2.16.20: Users & roles has two tabs; v2.16.24: Platform health gains Country & category completeness */
+  expect(Object.keys(PAGES)).toHaveLength(23) /* UI-V743-Navigation: layer2 replaced by readers and delivery */ /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */
   expect(PAGES.rankings.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['overview:1', 'compare:1', 'datasets:1'])
 })
 
@@ -20,7 +21,7 @@ test('every old address of a tab SS-020 merged or moved opens its new home', () 
   const cases = {
     'statistics-rankings?tab=qilt': 'rankings/datasets?data=qilt', 'statistics-rankings?tab=prisms': 'rankings/datasets?data=prisms',
     'outcomes-qilt': 'dashboard/', 'student-flow-prisms': 'dashboard/',  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
-    'coverage?tab=progress': 'layer2/operations', 'layer-2-discovery?tab=build': 'layer2/universities',
+    'coverage?tab=progress': 'delivery/', 'layer-2-discovery?tab=build': 'readers/universities', /* UI-V743-Navigation: Operations is Data delivery; Universities is in the Reader workbench */
     'platform-health?tab=queues': 'health/queues', 'platform-health?tab=integration&view=yield': 'health/queues',
     'models-services?tab=limits': 'services/services', 'models-services?tab=fetchers': 'services/services', 'scrapers-fetchers': 'dashboard/',  // scrapers-fetchers: v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   }

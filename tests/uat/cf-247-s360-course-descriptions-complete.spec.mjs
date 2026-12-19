@@ -202,7 +202,7 @@ test.describe('course descriptions in the Layer 4 Inbox', () => {
         : { strata: [{ country: 'AU', wanted: 30, eligible: 400, selected: 30, shortfall: 0 }], selected: 50, pending: 50, approved: 0, rejected: 0, rejected_by_class: {}, reviewer_disagreement: { passed_every_check_but_rejected: 0, approved_but_rules_now_fail: 0 }, claim_support: { with_claim_words_in_quote: 2, lowest_sentence_support: 0.62 }, note: 'A measurement only; not an authority to bypass Layer 4.', rows: [] }
       return route.fulfill({ json: r })
     })
-    await page.goto('/#layer-2-discovery?tab=enrich')
+    await page.goto('/#data-delivery?fold=course-descriptions') // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor
     const card = page.locator('[data-enrich-descriptions]')
     await card.locator('.cf-card-toggle').click()
     const m = card.locator('[data-enrich-cd-measures]')
@@ -231,7 +231,7 @@ test.describe('course descriptions in the Layer 4 Inbox', () => {
         : { strata: [], selected: 20, pending: 5, approved: 8, approved_by_machine: 7, rejected: 0, rejected_by_class: {}, approval_share_of_decided: 0.5, reviewer_disagreement: { passed_every_check_but_rejected: 0, approved_but_rules_now_fail: 0 }, claim_support: {}, note: 'x', rows: [] }
       return route.fulfill({ json: r })
     })
-    await page.goto('/#layer-2-discovery?tab=enrich')
+    await page.goto('/#data-delivery?fold=course-descriptions') // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor
     const card = page.locator('[data-enrich-descriptions]')
     await card.locator('.cf-card-toggle').click()
     const m = card.locator('[data-enrich-cd-measures]')

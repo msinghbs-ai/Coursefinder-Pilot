@@ -71,7 +71,7 @@ export const FILTER_REFERENCE = [
   e('Providers', 'Description quality', 'How the provider description was judged', 'You look for weak descriptions'),
   e('Providers', 'Description admission', 'How the provider description was admitted (machine, person)', 'You audit how descriptions got in'),
   e('Providers', 'Description source', 'Where the provider description came from', 'You audit the source of descriptions'),
-  e('Providers', 'Adapter', 'Whether the provider has an adapter (its reading rules)', 'You look for providers not onboarded'),
+  e('Providers', 'Reader', 'Whether the provider has a reader (its reading rules)', 'You look for providers not onboarded'),
   e('Providers', 'On website', 'Whether the provider is in the feed the StudySearch website reads (was "Website feed")', 'You check what the website lists'),
   e('Providers', 'In Zoho CRM', 'Whether the provider is in the Zoho CRM feed (was "Zoho feed")', 'You check what Zoho lists'),
   e('Providers', 'Main campus', 'The providers whose main campus is (or is not) set', 'You check main campuses'),

@@ -87,7 +87,7 @@ export default function PipelineMaintenance({rank=0,onError,onChanged}){
       <section className="ui-pm-dialog" role="dialog" aria-modal="true" aria-label={ask==='pause'?'Pause the pipeline':'Resume the pipeline'}>
         {ask==='pause'?<>
           <h3>Pause &amp; drain for migration?</h3>
-          <p>Every active scheduled job ({fmtNumber(st.active_jobs)}) is switched off and a copy of every job and setting is kept. Jobs already off stay off. The website and Zoho APIs keep answering, but nothing is read, enriched, admitted or refreshed until you resume.</p>
+          <p>Every active scheduled job ({fmtNumber(st.active_jobs)}) is switched off and a copy of every job and setting is kept. Jobs already off stay off. The website and Zoho APIs keep answering, but nothing is read, filled, admitted or refreshed until you resume.</p>
           <label>Reason (optional)<input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Manual DB schema migration" data-pm-reason/></label>
         </>:<>
           <h3>Resume the pipeline?</h3>

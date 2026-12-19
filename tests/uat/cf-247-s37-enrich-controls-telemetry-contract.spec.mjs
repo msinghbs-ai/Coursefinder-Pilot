@@ -39,7 +39,7 @@ test.describe('mocked browser', () => {
       const r = b.p_action === 'stats' ? stats : b.p_action === 'fields' ? { fields: [{ field: 'duration', label: 'Duration', allowed: ['adapter'] }], rules: [], countries: ['NZ'], can_start: true } : b.p_action === 'jobs' ? { jobs: [] } : {}
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) })
     })
-    await page.goto('/#layer-2-discovery?tab=enrich')
+    await page.goto('/#data-delivery?fold=telemetry') // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor
     const card = page.locator('[data-enrich-telemetry]')
     await card.locator('.cf-card-toggle').click()
     await expect(card.locator('[data-coverage-row="NZ:duration"]')).toContainText('31%')

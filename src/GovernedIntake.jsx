@@ -70,7 +70,7 @@ export default function GovernedIntake({rpc,rank=0}){
   if(!o)return <section className="dd-recognition" data-dd-gdam="loading">{head}<p className="sl-sub">Loading…</p></section>
   const domains=o.domains||[],producers=o.producers||[],recent=o.recent||[]
   return <section className="dd-recognition" data-dd-gdam="known">{head}
-    <p className="sl-sub">Authorised producers submit candidates with quotes; each quote is proved on the platform&rsquo;s stored copy of the course page, then the field&rsquo;s existing writer admits it when every rule passes (identity, bound page, value in the quote, manual locks, no overwrite). Layer 4 sees only genuine exceptions. A domain opens for automatic admission when its adapter is qualified and released in Settings &rsaquo; Pipeline settings (structured_intake.released_domains). Read at {fmtDateTime(o.at)}.</p>
+    <p className="sl-sub">Authorised producers submit candidates with quotes; each quote is proved on the platform&rsquo;s stored copy of the course page, then the field&rsquo;s existing writer admits it when every rule passes (identity, bound page, value in the quote, manual locks, no overwrite). Layer 4 sees only genuine exceptions. A domain opens for automatic admission when its reader is qualified and released in Settings &rsaquo; Pipeline settings (structured_intake.released_domains). Read at {fmtDateTime(o.at)}.</p>
     <table className="cf-table" data-dd-gdam-domains>
       <thead><tr><th>Domain</th><th>Writer</th>{COLS.map(([k,l])=><th key={k}>{l}</th>)}</tr></thead>
       <tbody>{domains.map(d=><tr key={d.domain} data-dd-gdam-domain={d.domain}>

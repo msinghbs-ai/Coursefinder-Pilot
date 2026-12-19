@@ -46,8 +46,14 @@ test('worker v0.22.0: every AI value must quote the stored page; the scraper rea
 })
 
 test('screen: Layer 2 › Enrich fields', () => {
-  expect(read('src/nav-map.js')).toContain("{ key: 'enrich', label: 'Enrich fields', min: 3 }")
-  expect(read('src/mature-main.jsx')).toContain("<EnrichFields rank={rank} onError={err}/><FieldCoverage part=\"pdesc\"") // SS-020 step 4: run controls from Attributes sit around it
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42; UI spec §1: hide the retired screens and redirect their addresses to the Reader workbench)
+  expect(read('src/nav-map.js')).not.toContain("{ key: 'enrich', label: 'Enrich fields'")
+  expect(read('src/nav-map.js')).toContain("enrich: { page: 'readers', tab: 'workbench' },")
+  // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: Fill course fields and Provider descriptions are their own folds
+  const main = read('src/mature-main.jsx')
+  expect(main).toContain('<TargetFold data="delivery-fill-fields" open={fold===\'fill-fields\'}')
+  expect(main).toContain('<FieldCoverage part="pdesc" rank={rank} onError={onError}/>')
+  expect(main).not.toMatch(/case'layer2'/)
 })
 
 test.describe('mocked browser', () => {
@@ -63,7 +69,11 @@ test.describe('mocked browser', () => {
         : b.p_action === 'start' ? { job_id: 'j1', items: 6474 } : b.p_action === 'rule_set' ? meta : {}
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) })
     })
-    await page.goto('/#layer-2-discovery?tab=enrich')
+    // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: closed, nothing is drawn or read; ?fold=fill-fields opens it
+    await page.goto('/#data-delivery')
+    await expect(page.locator('[data-fold="delivery-fill-fields"]')).toBeVisible()
+    await expect(page.locator('[data-enrich-start]')).toHaveCount(0)
+    await page.goto('/#data-delivery?fold=fill-fields')
     const start = page.locator('[data-enrich-start]')
     await start.locator('.cf-card-toggle').click()
     await start.getByLabel('New Zealand').check()

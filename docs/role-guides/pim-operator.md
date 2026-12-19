@@ -7,12 +7,12 @@
 
 ## 1. What this role is for
 
-Manage records: add and archive providers and courses, approve fee rules, build adapters and publish providers.
+Manage records: add and archive providers and courses, approve fee rules, reader readinesss and publish providers.
 
 ## 2. What you can do
 
 - Everything a Pipeline Operator can.
-- Add and archive records, approve fee rules, use Adapter builder and the integration queue, publish a provider.
+- Add and archive records, approve fee rules, use Reader workbench and the integration queue, publish a provider.
 
 ## 3. What you cannot do
 
@@ -22,19 +22,20 @@ Manage records: add and archive providers and courses, approve fee rules, build 
 
 - **Courses**
 - **Providers**: Providers, Campuses, Logos & assets, Archived
-- **Scholarships**: Scholarships, Coverage
+- **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**: Courses, Attributes
-- **Layer 1 Register**
+- **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**
-- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Adapter builder, Course sources, Flags, Scholarships, Reader & gate maintenance
-- **Layer 4 Review**: Inbox
+- **Reader workbench**: Reader workbench, Universities, Reader & gate maintenance
+- **Data delivery**
+- **Layer 4 Review**: Inbox, Flags
 - **Human Edits & Periodic Audit**: My Human Edits
 - **Platform health**: Health checks, Queues & yield, Integration queue, Country & category completeness
 - **Scheduled jobs**: Automations, Jobs, Task manager
-- **Evidence**
+- **University pages & captures**: Saved copies, Course pages
 - **Settings**: API usage
 - **Models & services**: Services & limits, AI
 - **Provider contacts**

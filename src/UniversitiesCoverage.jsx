@@ -30,8 +30,8 @@ const CHECK={pass:['Register check passed','success'],fail:['Register check fail
 const DELIVERY={on_campus:'On campus',online:'Online',on_campus_and_online:'On campus and online',blended:'Blended'}
 const POLICY={approved:['Approved','success'],proposed:['Waiting for approval','warning'],no_values:['Read, no rule found','neutral']}
 // Where a held value came from
-export const SOURCE={adapter:['Course page (adapter)','success'],central:['Central rule','info'],reader:['Course page (general reader)','neutral'],hand:['Entered by hand','violet'],other:['Other source','neutral'],missing:['Missing','danger'],catalogue:['Registered campus','info']}
-const SHOW=[['all','All courses'],['missing','Something missing'],['excluded','Excluded'],['adapter','Read by the adapter'],['central','From a central rule']]
+export const SOURCE={adapter:['Course page (reader)','success'],central:['Central rule','info'],reader:['Course page (general reader)','neutral'],hand:['Entered by hand','violet'],other:['Other source','neutral'],missing:['Missing','danger'],catalogue:['Registered campus','info']}
+const SHOW=[['all','All courses'],['missing','Something missing'],['excluded','Excluded'],['adapter','Read by the reader'],['central','From a central rule']]
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 // How a course's whole-course fee was worked out, and why a course was left out of the range
 const HOW={current_total:['Whole-course fee on the course page','success'],current_annual_x_years:['Annual fee x years','info'],register_total:['CRICOS registered total','neutral']}
@@ -46,7 +46,7 @@ export function Coverage({part,courses}){
   const held=Number(part.held||0)
   const tone=!courses||held===0?'danger':held>=courses?'success':'warning'
   return <div className="uc-cov"><Pill tone={tone}>{fmtShare(part.held||0,courses)}</Pill><small className="sl-sub">{fmtNumber(part.held||0)} of {fmtNumber(courses)}</small>
-    <span className="uc-src">{part.adapter>0&&<Pill tone="success" title="From the course page, read by the adapter">adapter {fmtNumber(part.adapter)}</Pill>}
+    <span className="uc-src">{part.adapter>0&&<Pill tone="success" title="From the course page, read by the reader">reader {fmtNumber(part.adapter)}</Pill>}
       {part.central>0&&<Pill tone="info" title="From the university's central rule">central {fmtNumber(part.central)}</Pill>}
       {part.reader>0&&<Pill title="From the course page, general reader">reader {fmtNumber(part.reader)}</Pill>}
       {part.excluded>0&&<Pill tone="warning" title="Course readings excluded from admission">excluded {fmtNumber(part.excluded)}</Pill>}</span></div>
@@ -67,7 +67,7 @@ export function AttachPage({u,onDone,onError}){
     <select className="fv-filter" aria-label="Central page kind" value={kind} onChange={e=>setKind(e.target.value)}><option value="english_policy">Central English requirements</option><option value="intake_calendar">Key dates (term months)</option></select>
     <input className="au-search" type="url" aria-label="Central page address" placeholder="https://…" value={url} onChange={e=>setUrl(e.target.value)}/>
     <JobButton kind="central_page_read" scope={u.provider_id} args={{provider_id:u.provider_id,kind,url:url.trim(),action:'add'}} label="Attach page" disabled={!/^https?:\/\/\S+$/.test(url.trim())} variant={undefined}
-      question={`Attach this ${kind==='english_policy'?'central English requirements':'key-dates'} page to ${u.name}? It is read through Firecrawl (evidence kept) and parsed into a proposal for approval in the Adapter builder (1.3).`}
+      question={`Attach this ${kind==='english_policy'?'central English requirements':'key-dates'} page to ${u.name}? It is read through Firecrawl (evidence kept) and parsed into a proposal for approval in the Reader workbench (1.3).`}
       onStarted={()=>{setUrl('');onDone?.()}}/></div>
 }
 

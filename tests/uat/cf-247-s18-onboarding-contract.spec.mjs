@@ -43,7 +43,7 @@ test('source: Onboarding component, builder approvals, Layer 4 retirements, bann
   for (const gone of ['ProviderOnboardingNotice', 'Layer4Attributes', 'FlaggedValues', 'FeeRules', 'ScholarshipPublishing', 'view="blocks"']) expect(main).not.toContain(gone)
   for (const f of ['src/FlaggedValues.jsx', 'src/FeeRules.jsx', 'src/ScholarshipPublishing.jsx', 'src/layer2-provider-onboarding.jsx']) expect(fs.existsSync(f)).toBe(false)
   expect(read('src/platform-maturity-entry.jsx')).not.toContain('BlockConsole')
-  expect(PAGES.layer4.tabs.map(t => t.key)).toEqual(['inbox']) // v2.15.298: Inbox first; v2.15.300: the old tabs are Inbox kinds
+  expect(PAGES.layer4.tabs.map(t => t.key)).toEqual(['inbox', 'holds']) // v2.15.298: Inbox first; v2.15.300: the old tabs are Inbox kinds; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Flags moved here
   const ob = read('src/ProviderOnboarding.jsx')
   expect(ob).toContain("supabase.rpc('admin_provider_onboarding'")
   expect(ob).not.toContain('admin_uni_adapter_control') // admitting stays on Layer 2 › Adapters
@@ -71,13 +71,13 @@ test.describe('mocked browser', () => {
   test('Operations: stages with what is stopped for a person (each kind opens the Inbox), the pace, and approvals across universities', async ({ page }) => {
     await mockAdmin(page)
     await page.goto('/#providers?tab=onboarding')
-    await expect(page).toHaveURL(/layer-2-discovery\?tab=universities/)
+    await expect(page).toHaveURL(/reader-workbench\?tab=universities/) // UI-V743-Navigation: Universities is in the Reader workbench
     await page.goto('/#layer-2-discovery')
     const op = page.locator('[data-layer23-operations]')
     await expect(op.locator('[data-layer23-stage]')).toHaveCount(5)
     await expect(op.locator('[data-layer23-stage="adapter"] [data-layer23-kind="nothing_ready"]')).toHaveAttribute('href', '#layer-4-review?kind=nothing_ready')
     await expect(op.locator('[data-layer23-stage="adapter"]')).toContainText('305')
-    await expect(op.locator('[data-layer23-enrich-review]')).toContainText('634 Enrich fields values to review')
+    await expect(op.locator('[data-layer23-enrich-review]')).toContainText('634 field fill values to review') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording */
     await expect(op.locator('[data-layer23-pace]')).toContainText('20 universities finished a stage in the last hour')
     await expect(op.locator('[data-po-action="start-all"]')).toContainText('Onboard universities not yet queued (0)')
     await op.locator('[data-onboarding-approvals] > summary').click()

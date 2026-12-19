@@ -417,7 +417,7 @@ test.describe('the Provider Catalogue', () => {
     await expect(f).toHaveCount(1)
     await f.locator('button.m-filter-button').click()
     const opts = await f.locator('.m-filter-popover button').allInnerTexts()
-    expect(opts.map(o => o.trim()).slice(0, 5)).toEqual(['All', 'Basic registry profile', 'Enriched (admitted, any publication)', 'Missing', 'Held (evidence, identity or policy)'])
+    expect(opts.map(o => o.trim()).slice(0, 5)).toEqual(['All', 'Basic registry profile', 'Enriched description (admitted, any publication)', 'Missing', 'Held (evidence, identity or policy)'])
     await f.locator('.m-filter-popover button', { hasText: /^Missing/ }).first().click()
     await expect.poll(() => filterReads.some(a => a?.quality === 'missing')).toBe(true)
   })

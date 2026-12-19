@@ -58,7 +58,7 @@ export default function EnginePilotReview({ job, onDone }) {
       <label>Reviewed plan (JSON)
         <textarea rows={12} value={draft} onChange={event => setDraft(event.target.value)} />
       </label>
-      <p>For a configuration pilot, select the evaluation pages and D56 module. Supply the university’s draft mapping version unless the plan derives a URL pattern from its bound links.</p>
+      <p>For a configuration pilot, select the evaluation pages and D56 module. Supply the university’s draft reader version unless the plan derives a URL pattern from its bound links.</p>
       <label>Decision reason <input value={reason} onChange={event => setReason(event.target.value)} /></label>
       <Button disabled={saving || !reason.trim()} onClick={() => decide('approved')}>Approve pilot</Button>
       <Button disabled={saving || !reason.trim()} onClick={() => decide('rejected')}>Reject pilot</Button>
