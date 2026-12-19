@@ -1,0 +1,67 @@
+# CF-247 UNTETHER-01 phase 1 (Untether-Inventory; Platform Admin approval 19 Dec 2026 20:15 AEDT). Hand-started only: no schedule, no push or
+# pull request trigger. Takes the read-only snapshot (scripts/untether/snapshot.sql) through the management API after the load gate, lists
+# the deployed edge functions, and generates INVENTORY.md and INVENTORY.csv (artifact "untether-inventory", and committed to the branch
+# untether-inventory-snapshot, never merged, as the component register does; S1-Build copies them to admin docs/platform/v743-untether/).
+# With check=true it is the live check: it compares the live classes with the admin copy and fails on any difference. It writes nothing to
+# the database.
+name: Untether inventory
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: "true: compare with the admin copy and fail on any difference (live check)"
+        required: false
+        default: "false"
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      CHECK: ${{ inputs.check }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check settings
+        run: |
+          if [ -z "$REF" ]; then echo "Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "Secret SUPABASE_ACCESS_TOKEN is not set"; exit 1; fi
+      - name: Database load gate
+        run: |
+          if ! scripts/ci/load-gate.sh job; then echo "::error::Inventory not taken: the database load gate is red"; exit 1; fi
+      - name: Live snapshot (read-only)
+        run: |
+          node scripts/untether-inventory.mjs --sql > "$RUNNER_TEMP/snap.sql"
+          jq -n --rawfile q "$RUNNER_TEMP/snap.sql" '{query:$q}' > "$RUNNER_TEMP/q.json"
+          code=$(curl -sS -o "$RUNNER_TEMP/snapshot.json" -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @"$RUNNER_TEMP/q.json")
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::error::Snapshot failed (HTTP $code): $(head -c 400 "$RUNNER_TEMP/snapshot.json" | tr -d '\n')"; exit 1; fi
+          echo "Snapshot: $(wc -c < "$RUNNER_TEMP/snapshot.json") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+          code=$(curl -sS -o "$RUNNER_TEMP/deployed.json" -w '%{http_code}' "https://api.supabase.com/v1/projects/$REF/functions" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN")
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::warning::Deployed edge function list unavailable (HTTP $code)"; echo '[]' > "$RUNNER_TEMP/deployed.json"; fi
+      - name: Generate
+        run: |
+          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --commit "$GITHUB_SHA" --out out | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: untether-inventory
+          path: out/
+      - name: Commit to the snapshot branch (never merged)
+        if: ${{ inputs.check != 'true' }}
+        run: |
+          git config user.name "untether-inventory"; git config user.email "untether-inventory@users.noreply.github.com"
+          git checkout -B untether-inventory-snapshot
+          mkdir -p docs/platform/v743-untether; cp out/INVENTORY.md out/INVENTORY.csv docs/platform/v743-untether/
+          git add docs/platform/v743-untether/INVENTORY.md docs/platform/v743-untether/INVENTORY.csv
+          git commit -m "Untether inventory snapshot $(date -u +%Y-%m-%dT%H:%MZ) (run $GITHUB_RUN_ID)" || echo "No change"
+          git push -f origin untether-inventory-snapshot
+      - name: Live check against the admin copy
+        if: ${{ inputs.check == 'true' }}
+        run: |
+          code=$(curl -sS -o "$RUNNER_TEMP/admin.csv" -w '%{http_code}' "https://raw.githubusercontent.com/msinghbs-ai/coursefinder-admin/main/docs/platform/v743-untether/INVENTORY.csv")
+          if [ "$code" != "200" ]; then echo "::error::Admin INVENTORY.csv not found (HTTP $code)"; exit 1; fi
+          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --check "$RUNNER_TEMP/admin.csv" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
