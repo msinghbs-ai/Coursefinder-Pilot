@@ -99,5 +99,9 @@ test('the snapshot is read-only and the workflow is hand-started with no schedul
   expect(wf).toMatch(/on:\n  workflow_dispatch:/)
   expect(wf).not.toMatch(/^\s*(schedule|push|pull_request):/m)
   expect(wf).toContain('scripts/ci/load-gate.sh job')
-  expect(wf).toMatch(/contents: read/)
+  // it writes only to its own never-merged snapshot branch (as the component register does), and only on a generating run
+  expect(wf).toMatch(/contents: write/)
+  const pushes = [...wf.matchAll(/git push[^\n]*/g)].map((m) => m[0])
+  expect(pushes).toEqual(['git push -f origin untether-inventory-snapshot'])
+  expect(wf).toMatch(/if: \$\{\{ inputs\.check != 'true' \}\}\n\s+run: \|\n\s+git config/)
 })
