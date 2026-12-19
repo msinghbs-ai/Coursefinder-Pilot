@@ -43,30 +43,32 @@ begin
 
   -- (3) a changed positive, found by the re-find's own dry run
   v_course := null;
-  declare t0 timestamptz := clock_timestamp(); q record; tries int := 0;
+  -- a constructed positive: a proven course's binding is moved off its own page (as a stale binding is), with an extra same-scope link on the stale
+  -- address and a distinct-audience sibling; the re-find's own dry run must choose the proven page again, else the next course is tried
+  declare t0 timestamptz := clock_timestamp(); tries int := 0;
   begin
-    <<outer>>
-    for q in select x.provider_id from (
-        select p.provider_id, count(*) n, (select count(*) from catalogue.courses k where k.provider_id = p.provider_id and k.lifecycle_status = 'active') size
-          from pipeline.coverage_course_pages p
-         where p.identity_basis is null
-           and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
-           and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
-         group by p.provider_id) x where x.n >= 3 order by x.size, x.provider_id limit 5 loop
-      for c in select p.course_id, p.provider_id, p.url from pipeline.coverage_course_pages p join catalogue.courses cc on cc.id = p.course_id and cc.lifecycle_status = 'active'
-                where p.identity_basis is null and p.provider_id = q.provider_id
-                  and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
-                  and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
-                  and not exists (select 1 from pipeline.manual_locks k where k.entity = 'course' and k.entity_id = p.course_id)
-                order by p.course_id limit 10 loop
-        tries := tries + 1;
-        d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
-        if d->>'outcome' = 'would_rebind' then v_course := c.course_id; v_pid := c.provider_id; v_old := c.url; v_new := d->>'url'; exit outer; end if;
-        exit outer when clock_timestamp() - t0 > interval '240 seconds';  -- fixed: a test time cap
-      end loop;
+    for c in select p.course_id, p.provider_id, p.url, p.basis, p.identity_basis from pipeline.coverage_course_pages p
+               join catalogue.courses cc on cc.id = p.course_id and cc.lifecycle_status = 'active'
+              where p.identity_basis = 'cricos_code'
+                and (select count(*) from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course') = 1
+                and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url and l.audience = 'international' and l.locale is null)
+                and not exists (select 1 from pipeline.manual_locks k where k.entity = 'course' and k.entity_id = p.course_id)
+              order by (select count(*) from catalogue.courses k where k.provider_id = p.provider_id), p.course_id limit 8 loop
+      tries := tries + 1;
+      update pipeline.coverage_course_pages set url = c.url || '?s2065-stale', basis = 'title_search', identity_basis = null where course_id = c.course_id;
+      d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
+      if d->>'outcome' = 'would_rebind' and d->>'url' = c.url then
+        v_course := c.course_id; v_pid := c.provider_id; v_old := c.url || '?s2065-stale'; v_new := c.url; exit;
+      end if;
+      update pipeline.coverage_course_pages set url = c.url, basis = c.basis, identity_basis = c.identity_basis where course_id = c.course_id;  -- put it back, try the next
+      exit when clock_timestamp() - t0 > interval '240 seconds';  -- fixed: a test time cap
     end loop;
-    v_note := v_note || '| positive search tries=' || tries || ' ';
+    v_note := v_note || '| constructed positive tries=' || tries || ' ';
   end;
+  if v_course is not null then
+    insert into catalogue.course_links (course_id, link_type, url, audience, label, is_primary, status, confidence, created_at, updated_at)
+    values (v_course, 'official_course', v_old, 'international', 's2065 test stale same-scope link', false, 'active', 1, now(), now());
+  end if;
   if v_course is null then
     v_note := v_note || '| positive: none found';
   else
