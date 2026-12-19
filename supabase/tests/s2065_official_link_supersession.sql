@@ -55,10 +55,10 @@ begin
                 and not exists (select 1 from pipeline.manual_locks k where k.entity = 'course' and k.entity_id = p.course_id)
               order by (select count(*) from catalogue.courses k where k.provider_id = p.provider_id), p.course_id limit 8 loop
       tries := tries + 1;
-      update pipeline.coverage_course_pages set url = c.url || '?s2065-stale', basis = 'title_search', identity_basis = null where course_id = c.course_id;
+      update pipeline.coverage_course_pages set url = c.url || '-s2065-stale', basis = 'title_search', identity_basis = null where course_id = c.course_id;
       d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
       if d->>'outcome' = 'would_rebind' and d->>'url' = c.url then
-        v_course := c.course_id; v_pid := c.provider_id; v_old := c.url || '?s2065-stale'; v_new := c.url; exit;
+        v_course := c.course_id; v_pid := c.provider_id; v_old := c.url || '-s2065-stale'; v_new := c.url; exit;
       end if;
       update pipeline.coverage_course_pages set url = c.url, basis = c.basis, identity_basis = c.identity_basis where course_id = c.course_id;  -- put it back, try the next
       exit when clock_timestamp() - t0 > interval '240 seconds';  -- fixed: a test time cap
