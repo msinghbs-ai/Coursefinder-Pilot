@@ -1,0 +1,172 @@
+{
+  "about": "CF-247 UNTETHER-01 phase 1 (Untether-Inventory): the reviewed class rules for scripts/untether-inventory.mjs, mapped from admin docs/platform/globaled-pim/v7.2/coord-s1/2026-12-19/V743-UNTETHER-PROGRAMME.md section 4 (the allow-list). Names of engine objects only; no catalogue value. Changed only by a reviewed PR; gate A reviews the result, not this file alone.",
+  "strong_literals": [
+    "uuid",
+    "host",
+    "country_branch",
+    "institution_name",
+    "course_code"
+  ],
+  "weak_literals": [
+    "pattern",
+    "word_list",
+    "amount",
+    "date"
+  ],
+  "consumer_edge": [
+    "website-api-v2",
+    "wix-course-api",
+    "website-course-api",
+    "zoho-api-v2",
+    "zoho-course-api"
+  ],
+  "consumer_name_patterns": [
+    "^website_v2_",
+    "^website_edge_",
+    "^website_api_v2_",
+    "^zoho_edge_",
+    "^svc_website_settings_v1$"
+  ],
+  "consumer_schemas": [
+    "api"
+  ],
+  "retire_families": [
+    {
+      "re": "^layer3_|_layer3_",
+      "reason": "Layer 3 AI validation retired 12 Oct 2026 (v2.15.252)"
+    },
+    {
+      "re": "^layer2_|_layer2_",
+      "reason": "Layer 2/3 page and its model retired (UI-V743-Navigation); reading is UniRead, admission is UniAdmit"
+    },
+    {
+      "re": "^enrich_|_enrich_|^enrichment_",
+      "reason": "Enrich fields and Enrichment plan retired (UI-V743-Navigation); AI enrichment of the retired Layer 3"
+    },
+    {
+      "re": "_probe(_v[0-9]+)?$|_trial(_v[0-9]+)?$|_diag(_v[0-9]+)?$|^probe_|^trial_",
+      "reason": "one-off probe or trial"
+    },
+    {
+      "re": "_shadow(_v[0-9]+)?$|_shadow_",
+      "reason": "shadow measurement; superseded by its live route"
+    },
+    {
+      "re": "^aer_v1_|_aer_v1_",
+      "reason": "AER v1 frozen (Decision 276); v2 and C1 replace it"
+    }
+  ],
+  "config_source_edge": [
+    {
+      "re": "^layer1-ca-",
+      "reason": "decided (COORD release 50): values extracted, converted under C5, retired at cutover"
+    },
+    {
+      "re": "^layer1-nz-live$",
+      "reason": "decided (COORD release 50): values extracted, converted under C5, retired at cutover"
+    }
+  ],
+  "register_functions": "^layer1_|^svc_layer1_|^register_|_register_load|^cricos_|^qilt_|^prisms_",
+  "register_edge": "^layer1-|^ranking-layer1-etl$",
+  "admin_read": {
+    "name": "^admin_|^ui_|^portal_|_read_v[0-9]+$|_read$",
+    "schemas": [
+      "l4_api",
+      "admin_api",
+      "portal"
+    ]
+  },
+  "modules": [
+    {
+      "module": "UniScout",
+      "re": "firecrawl|^fc_|capture|^page_|source_find|official_link|course_url|links?_|evidence|ondemand|on_demand|crawl|artifact|uniscout"
+    },
+    {
+      "module": "UniFinder",
+      "re": "reader_rule|mapping_config|adapter_mapping|uni_adapter|draft|unifinder|field_profile"
+    },
+    {
+      "module": "Qualification",
+      "re": "requalif|qualif|module_compare|review"
+    },
+    {
+      "module": "Activation",
+      "re": "activat|autoswitch|rollback|reader_gate|authorised_scope|authorised_key"
+    },
+    {
+      "module": "UniRead",
+      "re": "^coverage_sweep$|^fee_schedule_etl$|^reader|reader_|burst|d82|container|read_op|term_proof|layout"
+    },
+    {
+      "module": "UniAdmit/UniGovern",
+      "re": "^d74_|layer4|^l4_|admit|lock|governance|human_edit|identity"
+    },
+    {
+      "module": "UniWrite",
+      "re": "pilot_write|_apply_|writer|_write_"
+    },
+    {
+      "module": "UniValidate",
+      "re": "validat|verify"
+    },
+    {
+      "module": "UniPublish",
+      "re": "^search|search_|publish|course_refresh|projection|source_gate"
+    },
+    {
+      "module": "UniTrace",
+      "re": "trace|receipt|outcome"
+    },
+    {
+      "module": "Platform",
+      "re": "setting|toolset|api_key|api_usage|api_request|housekeep|hygiene|retention|lookup|^auth|user|role|platform_|^ops_|health|alert|^job|admin_job|rollup|dispatch|engine|component_register|consumer_api|pipeline_num|controls_check|load_gate|catalogue|automation"
+    }
+  ],
+  "screens_retire": {
+    "pages": [
+      "layer2"
+    ],
+    "tabs": [
+      "layer2.enrich",
+      "layer2.plan"
+    ]
+  },
+  "core_gaps": [
+    {
+      "id": "C1",
+      "what": "Read-operation library in the container (table, accordion, PDF cell grid, labelled value, list, fee-schedule block, term-date join incl. month_format, band ladder and board columns, relative deadline); signed typed results with source spans",
+      "inputs": "database page parsers and the coverage-sweep and fee-schedule-etl readers (CONFIG-SOURCE and UniRead objects below)"
+    },
+    {
+      "id": "C2",
+      "what": "One layered resolver: global, country, provider, course or offering; effective value, origin and digest",
+      "inputs": "Field Profile layers held today in code and settings"
+    },
+    {
+      "id": "C3",
+      "what": "Configured validator: field checks from active acceptance predicates pinned by digest; re-reads stored evidence",
+      "inputs": "field checks written into validator code"
+    },
+    {
+      "id": "C4",
+      "what": "Country identity schemes from configuration (registry, code scheme, title rule); replaces country branches and register-code joins in engine paths",
+      "inputs": "objects with the literal kind country_branch"
+    },
+    {
+      "id": "C5",
+      "what": "Generic register loader, one per register type, configured per country and register",
+      "inputs": "32 layer1-ca-* and layer1-nz-live (CONFIG-SOURCE edge functions)"
+    },
+    {
+      "id": "C6",
+      "what": "Operator routes: save draft, test in the container, submit for review, review, activate, roll back, search publication, field trace",
+      "inputs": "RULE-TO-PATH-REGISTER R1 to R9 and R12; UI spec items marked S1-Build to provide"
+    }
+  ],
+  "gate_a": {
+    "paused_since": "2026-12-02",
+    "paused_reason": "Platform Admin maintenance pause, 2 Dec 2026 20:58 AEDT (testing database load)",
+    "f7": "Alert outbox: the alert-delivery scheduled task was switched off by hand on 16 Dec 2026, with the telemetry check; alerts wait in the outbox. Decide: switch delivery off and hold (S1-Build recommendation), resume delivery, or drain and retire. The three alert interfaces are held out of every paste file until this is decided.",
+    "container": "Reader container redeploy is on HOLD (c32e03af1086). C1 lands in the container, so phase 3 needs a decision on redeploying it."
+  }
+}
