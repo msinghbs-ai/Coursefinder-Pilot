@@ -43,7 +43,8 @@ begin$o1$,
 $o2$
   with conflicts as materialized ($o2$,
 $o3$      (not v_fast or e.id in (select c.id from pipeline.evidence_artifacts c order by c.captured_at desc nulls last,c.id limit v_limit+v_offset)) and$o3$,
-$o4$'total',case when v_fast then (select count(*) from pipeline.evidence_artifacts) else (select count(*) from filtered) end$o4$
+$o4$'total',case when v_fast then (select count(*) from pipeline.evidence_artifacts) else (select count(*) from filtered) end$o4$,
+$o6$captured_at desc nulls last,id limit v_limit offset v_offset$o6$
   ],
   array[
 $n1$  v_url_ids uuid[];
@@ -102,7 +103,8 @@ $n2$
   with conflicts as materialized ($n2$,
 $n3$      (not v_paged or e.id = any(v_page_ids)) and
       (not v_fast or e.id in (select c.id from pipeline.evidence_artifacts c order by c.captured_at desc nulls last,c.id limit v_limit+v_offset)) and$n3$,
-$n4$'total',case when v_fast then (select count(*) from pipeline.evidence_artifacts) when v_paged then v_total else (select count(*) from filtered) end$n4$
+$n4$'total',case when v_fast then (select count(*) from pipeline.evidence_artifacts) when v_paged then v_total else (select count(*) from filtered) end$n4$,
+$n6$captured_at desc nulls last,id limit v_limit offset case when v_paged then 0 else v_offset end  -- s2074: a narrowed page is already offset$n6$
   ]);
 alter function security.admin_evidence_page(jsonb) set plan_cache_mode = 'force_custom_plan';
 comment on function security.admin_evidence_page(jsonb) is

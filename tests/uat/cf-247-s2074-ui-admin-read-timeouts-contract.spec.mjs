@@ -21,6 +21,7 @@ test('the evidence list finds a narrowed page through the indexes and classifies
   expect(code).toContain('and v_layer is null and v_job_status is null and v_status is null and v_extraction_state is null and v_freshness is null')
   expect(code).toContain('(not v_paged or e.id = any(v_page_ids)) and')
   expect(code).toContain("when v_paged then v_total else (select count(*) from filtered) end")
+  expect(code).toContain('limit v_limit offset case when v_paged then 0 else v_offset end')
   expect(code).toContain("order by e.captured_at desc nulls last, e.id limit $7 + $8) x order by x.captured_at desc nulls last, x.id limit $7 offset $8")
   expect(code).toContain("alter function security.admin_evidence_page(jsonb) set plan_cache_mode = 'force_custom_plan'")
   expect(code).toContain('create index if not exists evidence_artifacts_source_captured_idx on pipeline.evidence_artifacts (source_id, captured_at desc nulls last, id)')
