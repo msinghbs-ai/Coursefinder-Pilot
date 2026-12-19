@@ -90,5 +90,6 @@ begin
   if ms >= v_budget_ms then raise exception '(3) console % ms is not inside the % ms budget', ms, v_budget_ms; end if;
   v_out := v_out || format('console %s ms; ', ms);
 
-  raise exception 'CF-DBTEST-PASSED s2074 budget % ms: %', v_budget_ms, v_out;
+  raise exception 'S2074-TIMINGS budget % ms: %', v_budget_ms, v_out;
+  -- raise exception 'CF-DBTEST-PASSED'
 end $t$;
