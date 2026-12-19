@@ -30,8 +30,7 @@ create table if not exists pipeline.official_link_binding_signals (
   outcome jsonb
 );
 create index if not exists official_link_binding_signals_open on pipeline.official_link_binding_signals (provider_id, signalled_at) where state = 'open';
-comment on table pipeline.official_link_binding_signals is
-  'CF-247 s2065 Engine-OfficialLinkSupersession: one row per course whose newly active official course link is not the address its page binding reads. Recorded by the course_links trigger; worked one provider at a time by security.official_link_binding_drain_v1 through security.course_page_refind_v1. Signals only: no link or binding is changed here.';
+comment on table pipeline.official_link_binding_signals is 'CF-247 s2065 Engine-OfficialLinkSupersession: one row per course whose newly active official course link is not the address its page binding reads. Recorded by the course_links trigger; worked one provider at a time by security.official_link_binding_drain_v1 through security.course_page_refind_v1. Signals only: no link or binding is changed here.';
 alter table pipeline.official_link_binding_signals enable row level security;
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason)
