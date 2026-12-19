@@ -59,7 +59,8 @@ test('every address of the retired Layer 2/3 page opens the page its tab moved t
 
 // Strings and JSX text outside comments, in every screen file that is still reachable.
 const RETIRED_WORDS = ['Layer 2/3', 'Layer 3', 'Build & enrich', 'Build &amp; enrich', 'Enrich fields', 'Enrichment plan', 'Adapter builder', 'Build adapter']
-const NOT_SCREENS = new Set(['src/release-manifest.js', 'src/release-history-legacy.js', 'src/release-history.js', 'src/EnrichFields.jsx', 'src/EnrichPlan.jsx'])
+// EnrichFields.jsx is scanned: its controls are reachable again as Data delivery folds (COORD-S1 release 53); EnrichPlan.jsx is not mounted
+const NOT_SCREENS = new Set(['src/release-manifest.js', 'src/release-history-legacy.js', 'src/release-history.js', 'src/EnrichPlan.jsx'])
 const stripComments = (s) => s.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1')
 // What a screen can draw: string literals (not object keys, which are data keys) and JSX text. Regex literals and comments are never drawn.
 const drawable = (src) => {

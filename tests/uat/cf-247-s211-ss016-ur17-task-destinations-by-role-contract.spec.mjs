@@ -60,9 +60,9 @@ test.describe('mocked browser', () => {
   test('Curator (3): an SOP Open for a tab above the rank lands on that page with the handoff, not silently on another tab', async ({ page }) => {
     await asRole(page, 3)
     await page.goto('/#platform-guide?tab=operator-sop')
-    // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the Operator SOP no longer names the rank-5 builder; Models & services › AI (rank 6) proves the same handoff
-    await page.locator('[data-sop="operator-sop"]').getByRole('button', { name: 'Models & services › AI' }).first().click()
-    await expect(page.locator('[data-tab-handoff]')).toContainText('Models & services › AI opens from Platform Admin (rank 6)')
-    await expect(page.locator('[data-tab-handoff]')).toContainText('Ask a Platform Admin')
+    // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the rank-5 builder is the Reader workbench tab
+    await page.locator('[data-sop="operator-sop"]').getByRole('button', { name: 'Reader workbench › Reader workbench' }).first().click()
+    await expect(page.locator('[data-tab-handoff]')).toContainText('Reader workbench › Reader workbench opens from PIM Admin (rank 5)')
+    await expect(page.locator('[data-tab-handoff]')).toContainText('Ask a PIM Admin')
   })
 })

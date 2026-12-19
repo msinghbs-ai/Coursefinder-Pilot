@@ -107,6 +107,8 @@ test.describe('Layer 2/3 Operations, Data Delivery and the PIM block', () => {
 
   test('another tab of the page is a result and opens through the existing route', async ({ page }) => {
     // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Data delivery has no tabs; the Reader workbench page has three
+    await page.clock.setFixedTime(new Date('2026-11-26T02:10:00Z'))
+    await mockAdmin(page); await mockLaneFunnels(page); await mockPim(page)
     await page.goto('/#reader-workbench?tab=universities')
     await expect(bar(page)).toBeVisible({ timeout: 20_000 })
     const list = await search(page, 'maintenance')

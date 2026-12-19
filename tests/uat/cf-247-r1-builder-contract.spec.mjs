@@ -80,7 +80,7 @@ test.describe('mocked browser', () => {
     await list.getByRole('button', { name: 'Save page' }).click()
     await expect(list.getByRole('status')).toContainText('page saved and captured')
     const add = calls.find(c => c.fn === 'admin_adapter_builder' && c.p_action === 'add_page')
-    expect(add.p_args).toEqual({ provider_id: 'p-bc', course_id: 'c1', url: 'https://www.brittscollege.edu.au/courses/advanced-diploma-of-business', reason: 'Adapter builder: course page entered by hand for Advanced Diploma of Business' })
+    expect(add.p_args).toEqual({ provider_id: 'p-bc', course_id: 'c1', url: 'https://www.brittscollege.edu.au/courses/advanced-diploma-of-business', reason: 'Reader workbench: course page entered by hand for Advanced Diploma of Business' /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording of the recorded reason */ })
   })
 
   test('state chips filter the list, any row can be ticked and Search again takes the ticked courses', async ({ page }) => {

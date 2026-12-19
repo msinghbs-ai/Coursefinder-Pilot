@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 23 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 227 folds · 46 drawers and dialogs · 13 old addresses.
+**Counts:** 23 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 240 folds · 46 drawers and dialogs · 13 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -498,7 +498,7 @@ Tab key `holds` · Curator and above
 
 Page key `delivery` · opens for Curator and above · no tabs
 
-- **Screen:** `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx)
+- **Screen:** `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
 - **Sub-tabs and view bars:**
   - Progress views: Overview · Journeys — Progress.jsx
 - **Folds:**
@@ -516,6 +516,19 @@ Page key `delivery` · opens for Curator and above · no tabs
   - Runs in this window (details) — AutomationProgress.jsx
   - Intake recovery (details) — ProcessResults.jsx
   - Dates (details) — RuleBRegister.jsx
+  - `summary` (fold, `data`) — mature-main.jsx
+  - Provider descriptions (card, `coverage.provider-descriptions`) — ui-v1/FieldCoverageView.jsx
+  - Stalled fields (card, `coverage.stalled`) — ui-v1/FieldCoverageView.jsx
+  - Fill the gaps (standing queue) (card, `coverage.gap-queue`) — ui-v1/FieldCoverageView.jsx
+  - Every field by country (card, `coverage.fields`) — ui-v1/FieldCoverageView.jsx
+  - Cross-check differences (card, `coverage.crosscheck`) — ui-v1/FieldCoverageView.jsx
+  - Delivery wording (card, `coverage.delivery-wording`) — ui-v1/FieldCoverageView.jsx
+  - Fill course fields tasks (card, `layer2.enrich.tasks`) — EnrichFields.jsx
+  - Coverage and telemetry (card, `layer2.enrich.telemetry`) — EnrichFields.jsx
+  - Fill course fields (card, `layer2.enrich.start`) — EnrichFields.jsx
+  - Course descriptions (card, `layer2.enrich.descriptions`) — EnrichFields.jsx
+  - Field sources (card, `layer2.enrich.sources`) — EnrichFields.jsx
+  - Fee reader (AI) (card, `layer2.enrich.fees`) — FeeReader.jsx
 
 ### Coverage & completeness — `#coverage`
 

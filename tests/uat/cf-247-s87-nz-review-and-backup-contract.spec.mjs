@@ -95,7 +95,7 @@ test('v2.15.312: course shows its provider switch; Adapter filter and sort; onbo
   expect(ds).toContain('{onWebsite(data.provider_publication_status)}')
   expect(fs.readFileSync('supabase/migrations-archive/20261022015000_cf247_course_detail_provider_published.sql', 'utf8')).toContain("'provider_publication_status',")
   expect(mm).toContain("{key:'_adapter',label:'Reader',width:150,sortKey:'adapter',")
-  expect(mm).toContain('label="Adapter" value={filters.adapter')
+  expect(mm).toContain('label="Reader" value={filters.adapter') // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display label; filter key unchanged
   expect(mm).toContain("if(filters.adapter&&type==='provider')a.adapter=filters.adapter;")
   expect(ad).toContain('FUNCTION security.admin_providers_page_v2(')
   expect(ad).toContain("nullif(p_args->>'adapter',''));")

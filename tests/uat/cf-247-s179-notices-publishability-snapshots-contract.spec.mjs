@@ -122,8 +122,8 @@ test.describe('mocked browser', () => {
     await expect(fields).toContainText('provider figures are counted every 10 minutes')
     await expect(fields.locator('[data-snapshot-stamp="field-coverage"]')).toContainText('Provider figures counted')
     await expect(fields.locator('[data-snapshot-stamp="field-coverage"]')).toContainText('(5 min ago)')
-    // SS-020 step 4 (Decision 269): the standing queue (with today's AI spend) is on Layer 2/3 › Enrich fields
-    await page.goto('/#layer-2-discovery?tab=enrich')
+    // SS-020 step 4 (Decision 269): the standing queue (with today's AI spend) left Attributes; COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor (Fill the gaps)
+    await page.goto('/#data-delivery?fold=fill-gaps')
     await page.locator('[data-card="coverage.gap-queue"] .cf-card-toggle').click()
     await expect(page.locator('[data-card="coverage.gap-queue"] [data-snapshot-stamp="field-coverage-spend"]')).toContainText('(5 min ago)')
     expect(calls.some((c) => c.p_action === 'overview')).toBe(true)
