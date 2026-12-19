@@ -95,8 +95,9 @@ jobs:
               gh run download "$RID" -n "test-evidence-$SHA" -D prior >/dev/null 2>&1 || continue
               if node scripts/test-evidence.mjs retry-check --dir prior --sha "$SHA" --pr "${{ steps.ctx.outputs.pr }}" --base "${{ steps.ctx.outputs.base }}" \
                    --repo "$REPO" --event "${{ github.event_name }}" --attempt "${{ github.run_attempt }}" --actor "$ACTOR" --labelled "${{ steps.ctx.outputs.labelled }}" \
-                   --this-run "${{ github.run_id }}" | tee retry.json && node scripts/test-evidence.mjs verify prior >/dev/null 2>&1; then
-                FOUND=$SHA; echo "::notice::Retry reuse: verified executed evidence of run $RID for $SHA"; break
+                   --this-run "${{ github.run_id }}" > retry.json && node scripts/test-evidence.mjs verify prior >/dev/null 2>&1; then
+                # #3858 correction (PC AU53-36): the decision's own exit status decides (no pipe; the step shell has no pipefail)
+                FOUND=$SHA; echo "::notice::Retry reuse: verified executed evidence of run $RID for $SHA: $(cat retry.json)"; break
               fi
             done
             [ -z "$FOUND" ] && echo "::notice::Retry reuse refused: $(cat retry.json 2>/dev/null || echo 'no other successful run with evidence for this head'); the full suite runs"

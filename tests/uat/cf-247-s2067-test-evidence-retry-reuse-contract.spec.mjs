@@ -75,3 +75,55 @@ test('auto-merge re-runs, once, the latest cancelled run of a workflow with noth
   expect(out).toEqual(['1'])                                                      // not a running workflow, not skipped, not a clean pass
   expect(merge).toContain('case " $RERUN " in *" $id "*) continue ;; esac')        // once each
 })
+
+// #3858 correction (PC-V743-AU53-36, 19 Dec 2026): the step shell is bash -e without pipefail, so the retry decision's own exit status must decide.
+// The exact retry block of the plan job is run under bash -e with stub gh and node: a refusal (exit 1) runs the full suite even when the bundle verifies;
+// the old "| tee" form is replayed to show it would have reused the refused bundle.
+const runRetryBlock = (block, { checkExit, verifyExit, actor = 'github-actions[bot]', attempt = '2' }) => {
+  const dir = fs.mkdtempSync('/tmp/s2067-retry-')
+  fs.mkdirSync(`${dir}/bin`)
+  fs.writeFileSync(`${dir}/bin/gh`, `#!/bin/bash
+case "$*" in
+  *"/attempts/"*) echo "${actor}" ;;
+  *"actions/runs?head_sha="*) echo "111" ;;
+  "run download"*) mkdir -p prior; echo '{}' > prior/evidence.json ;;
+esac
+exit 0
+`, { mode: 0o755 })
+  fs.writeFileSync(`${dir}/bin/node`, `#!/bin/bash
+case "$*" in
+  *" retry-check "*) echo '{"allowed":${checkExit === 0},"reasons":["stub"]}'; exit ${checkExit} ;;
+  *" verify "*) exit ${verifyExit} ;;
+esac
+exit 0
+`, { mode: 0o755 })
+  const script = block
+    .replaceAll('${{ github.event_name }}', 'pull_request').replaceAll('${{ github.run_attempt }}', attempt)
+    .replaceAll('${{ steps.ctx.outputs.labelled }}', 'false').replaceAll('${{ github.run_id }}', '222')
+    .replaceAll('${{ steps.ctx.outputs.pr }}', '7').replaceAll('${{ steps.ctx.outputs.base }}', 'base')
+  fs.writeFileSync(`${dir}/step.sh`, `set -e\nREPO=o/r\nSHA=abc\nGITHUB_WORKFLOW="Test evidence"\nFOUND=\nmkdir -p prior\n${script}\necho "FOUND=$FOUND"\n`)
+  return execFileSync('bash', ['-e', `${dir}/step.sh`], { cwd: dir, env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}` } }).toString()
+}
+const retryBlock = () => {
+  const wf = fs.readFileSync('.github/workflows/test-evidence.yml', 'utf8')
+  const a = wf.indexOf('          if [ "${{ github.event_name }}" = pull_request ] && [ "${{ github.run_attempt }}" -gt 1 ]')
+  const b = wf.indexOf('          [ -z "$FOUND" ] && { rm -rf prior; mkdir -p prior; }', a)
+  expect(a).toBeGreaterThan(0)
+  expect(b).toBeGreaterThan(a)
+  return wf.slice(a, b)
+}
+
+test('#3858: the retry decision exit status decides under bash -e without pipefail (real step text, stub gh and node)', () => {
+  const block = retryBlock()
+  expect(block).not.toContain('| tee retry.json')
+  expect(block).toContain('--this-run "${{ github.run_id }}" > retry.json && node scripts/test-evidence.mjs verify prior')
+  expect(runRetryBlock(block, { checkExit: 1, verifyExit: 0 })).toContain('FOUND=\n')            // refused: the full suite runs
+  expect(runRetryBlock(block, { checkExit: 1, verifyExit: 0 })).toContain('Retry reuse refused')
+  expect(runRetryBlock(block, { checkExit: 0, verifyExit: 1 })).toContain('FOUND=\n')            // allowed but the bundle does not verify
+  expect(runRetryBlock(block, { checkExit: 0, verifyExit: 0 })).toContain('FOUND=abc\n')         // allowed and verified: reuse
+  expect(runRetryBlock(block, { checkExit: 0, verifyExit: 0, attempt: '1' })).toContain('FOUND=\n') // first attempt: the block does not run
+  // the old form: the refusal is swallowed by tee, so a refused bundle would have been reused
+  const old = block.replace('--this-run "${{ github.run_id }}" > retry.json && node', '--this-run "${{ github.run_id }}" | tee retry.json && node')
+  expect(old).not.toBe(block)
+  expect(runRetryBlock(old, { checkExit: 1, verifyExit: 0 })).toContain('FOUND=abc\n')
+})
