@@ -25,5 +25,9 @@ begin
   if r->>'hold' is distinct from 'different_start' then raise exception '(6) a dated row with another start changed: %', r; end if;
   r := security.course_section_term_proof_v1(replace(replace(page, '%ROW%', 'Term B - August'), '%CODE%', 'X123'), lay || '{"month_formats":["YYYY"]}', 'X123', array['Term B'], s);
   if r->>'hold' is distinct from 'invalid_scope' then raise exception '(7) a non-month format was accepted: %', r; end if;
+  -- (8) the layout role and an existing layout unchanged
+  if security.reader_layout_v1('["month_format=FMMonth","month_format=FMMon","term=A"]'::jsonb)->'month_formats' is distinct from '["FMMonth","FMMon"]'::jsonb then raise exception '(8) month_format role'; end if;
+  if security.reader_layout_v1('["open=O","term=A","separator= - "]'::jsonb) <> '{"open":"O","terms":["A"],"separators":[" - "],"separator":" - "}'::jsonb then
+    raise exception '(8) an existing layout changed: %', security.reader_layout_v1('["open=O","term=A","separator= - "]'::jsonb); end if;
   raise exception 'CF-DBTEST-PASSED s2069';
 end $t$;

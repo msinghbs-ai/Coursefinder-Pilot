@@ -12,7 +12,9 @@
 -- A row proved this way is marked month_only in the proof. Dated rows read exactly as before (the month path is tried only when the configured date
 -- formats prove no date). Without month_formats nothing changes. Past dates stay blank (the caller, unchanged). No day is inferred from a month.
 -- Generic engine only: no university, course, code, term, month word or date here.
--- Replaces: the dated-row-only proof of security.course_section_term_proof_v1 (guarded edit)
+--   * security.reader_layout_v1 (guarded edit) reads the list role month_format (as month_formats), so a university sets it in its own reader rule
+--     intakes.course_section_layout, for example the line month_format=FMMonth.
+-- Replaces: the dated-row-only proof of security.course_section_term_proof_v1 (guarded edit); the role list of security.reader_layout_v1 (one list role added)
 -- Retires: nothing
 
 do $m$
@@ -47,9 +49,24 @@ begin
   execute replace(replace(replace(d, a1, b1), a2, b2), a3, b3);
 end $m$;
 
+do $m2$
+declare d text;
+  a1 text := $o$when 'include_level' then 'include_levels' else r end$o$;
+  b1 text := $o$when 'include_level' then 'include_levels' when 'month_format' then 'month_formats' else r end$o$;
+  a2 text := $o$'relative_offset', 'include_level') group by r$o$;
+  b2 text := $o$'relative_offset', 'include_level', 'month_format') group by r$o$;
+begin
+  d := pg_get_functiondef('security.reader_layout_v1(jsonb)'::regprocedure);
+  if md5(d) <> 'dd8c63e3b8790876e3141010b43dfd0a' then raise exception 's2069: reader_layout_v1 is not the expected live body'; end if;
+  if (length(d) - length(replace(d, a1, ''))) / length(a1) <> 1 or (length(d) - length(replace(d, a2, ''))) / length(a2) <> 1 then raise exception 's2069: layout anchors not found once'; end if;
+  execute replace(replace(d, a1, b1), a2, b2);
+end $m2$;
+
 -- read-back
 do $rb$
 begin
   if pg_get_functiondef('security.course_section_term_proof_v1(text,jsonb,text,text[],date)'::regprocedure) !~ 's2069 Engine-CentralTermMonthOnlyProof' then
     raise exception 's2069 read-back: no month-only proof'; end if;
+  if security.reader_layout_v1('["month_format=FMMonth","term=X"]'::jsonb)->'month_formats' is distinct from '["FMMonth"]'::jsonb then
+    raise exception 's2069 read-back: the layout does not read month_format'; end if;
 end $rb$;
