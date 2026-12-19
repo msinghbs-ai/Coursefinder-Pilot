@@ -46,7 +46,9 @@ test('auto-merge: a one-off check on a finished check suite reports a stop witho
 })
 
 test('auto-merge: a workflow cancelled by a concurrency cancel is re-run once, never while a newer run is queued', () => {
-  expect(MERGE).toContain('select($l != null and $l.conclusion == "cancelled" and (map(select(.status != "completed")) | length) == 0) | $l.id')
+  // V743-CI-RETRY-01 (Platform Admin 19 Dec 2026 16:07): the latest cancelled run of a workflow with nothing queued or running, even beside a later passing run
+  expect(MERGE).toContain('| select((map(select(.status != "completed")) | length) == 0)')
+  expect(MERGE).toContain('| (map(select(.conclusion == "cancelled")) | sort_by(.created_at) | last) as $l')
   expect(MERGE).toContain('case " $RERUN " in *" $id "*) continue ;; esac')
   expect(MERGE).toContain('gh api -X POST "repos/$REPO/actions/runs/$id/rerun"')
 })
