@@ -14,11 +14,11 @@ begin
   select coalesce(max(id), 0) + 1 into nid from pipeline.pilot_write_outcomes;
   -- (2) cannot_validate opens nothing
   select count(*) into n0 from search.course_refresh_requests;
-  insert into pipeline.pilot_write_outcomes (id, receipt_event_id, state, reason, area, action, validator_version) values (nid, rc, 'cannot_validate', 's2071 test', 'fees', 'pilot_write_v1', 's2071 test');
+  insert into pipeline.pilot_write_outcomes (receipt_event_id, state, reason, area, action, validator_version) values (rc, 'cannot_validate', 's2071 test', 'fees', 'pilot_write_v1', 's2071 test');
   if exists (select 1 from search.enrichment_source_gates where source_id = src) then raise exception '(2) a cannot_validate outcome opened the gate'; end if;
   if (select count(*) from search.course_refresh_requests) <> n0 then raise exception '(2) a cannot_validate outcome queued a refresh'; end if;
   -- (3) valid opens the receipt's own source and queues only its course
-  insert into pipeline.pilot_write_outcomes (id, receipt_event_id, state, reason, area, action, validator_version) values (nid + 1, rc, 'valid', 's2071 test', 'fees', 'pilot_write_v1', 's2071 test');
+  insert into pipeline.pilot_write_outcomes (receipt_event_id, state, reason, area, action, validator_version) values (rc, 'valid', 's2071 test', 'fees', 'pilot_write_v1', 's2071 test');
   if (select gate_status from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition') is distinct from 'approved' then
     raise exception '(3) a valid outcome did not open the gate'; end if;
   select count(*) into n1 from search.course_refresh_requests where id > 0 and requested_at >= now() and course_id = crs;
@@ -27,7 +27,7 @@ begin
   -- (4) blocked stays blocked, nothing queued
   update search.enrichment_source_gates set gate_status = 'blocked' where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';
   select count(*) into n0 from search.course_refresh_requests;
-  insert into pipeline.pilot_write_outcomes (id, receipt_event_id, state, reason, area, action, validator_version) values (nid + 2, rc, 'valid', 's2071 test', 'fees', 'pilot_write_v1', 's2071 test');
+  insert into pipeline.pilot_write_outcomes (receipt_event_id, state, reason, area, action, validator_version) values (rc, 'valid', 's2071 test', 'fees', 'pilot_write_v1', 's2071 test');
   if (select gate_status from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition') <> 'blocked'
      or (select count(*) from search.course_refresh_requests) <> n0 then raise exception '(4) a blocked gate was opened or queued'; end if;
   -- (5) the helper reports a blocked winner, never opened
