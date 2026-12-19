@@ -6,7 +6,7 @@ do $t$
 declare
   v_user uuid; v_budget_ms numeric; v_country text; v_provider uuid; v_source uuid; v_url text; v_url_n text;
   v_exp_ids uuid[]; v_exp_total bigint; v_got jsonb; v_ids uuid[]; t0 timestamptz; ms numeric; v_out text := ''; v_case text; v_args jsonb;
-  v_courses_pid uuid; r record; v_l4 int;
+  v_courses_pid uuid; rr record;
 begin
   -- (0) the change is in place
   if not exists (select 1 from pg_proc where oid = 'security.admin_evidence_page(jsonb)'::regprocedure and 'plan_cache_mode=force_custom_plan' = any (proconfig)) then
@@ -20,7 +20,7 @@ begin
   select ur.user_id into v_user from security.user_roles ur join security.roles r on r.code = ur.role_code
    where r.status = 'active' and coalesce(r.access_rank, r.rank) >= 6 and (ur.expires_at is null or ur.expires_at > now()) limit 1;
   if v_user is null then raise exception 'fixture: no Platform Admin user'; end if;
-  select co.iso_alpha2, count(*) n into v_country from pipeline.evidence_artifacts e join pipeline.sources s on s.id = e.source_id
+  select co.iso_alpha2 into v_country from pipeline.evidence_artifacts e join pipeline.sources s on s.id = e.source_id
     join ref.countries co on co.id = s.country_id group by 1 order by 2 desc limit 1;
   select el.provider_id into v_provider from pipeline.evidence_entity_links el where el.provider_id is not null group by 1 order by count(*) desc limit 1;
   select e.source_id into v_source from pipeline.evidence_artifacts e where e.source_id is not null group by 1 order by count(*) desc limit 1;
@@ -74,9 +74,9 @@ begin
     v_out := v_out || format('%s %s ms (%s rows); ', v_case, ms, jsonb_array_length(v_got->'adapters'));
   end loop;
   -- the per-university Layer 4 counts equal the full items' counts (security.layer4_inbox_items_v1, the detail build used before)
-  for r in select l.provider_id, count(*) n from security.layer4_inbox_items_v1() l where l.provider_id is not null group by 1
+  for rr in select l.provider_id, count(*) n from security.layer4_inbox_items_v1() l where l.provider_id is not null group by 1
            except select l.provider_id, count(*) from security.layer4_inbox_items_v2(null, null, null, false) l where l.provider_id is not null group by 1 loop
-    raise exception '(2) Layer 4 count for a university differs (% items before)', r.n;
+    raise exception '(2) Layer 4 count for a university differs (% items before)', rr.n;
   end loop;
 
   -- (3) the governed university console (Reader workbench basics) for the university with the most active courses: timed, unchanged
