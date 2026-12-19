@@ -6,13 +6,14 @@ import { htmlRows } from "./html-rows.ts";
 import { scheduleHeaderPrinted } from "./header.ts";  // v7.2 close item 3
 import { markdownRows } from "./md-rows.ts";
 import { applyChunks, stopsTheList, sumNative, sumVerified } from "./apply-chunks.ts";  // CF-247 s1880 (PR C)
+import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./split-block.ts";  // CF-247 s2061
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.29";  // CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.30";  // CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -186,7 +187,8 @@ export function cellCodes(c: string): { codes: string[]; multi: boolean; mixed: 
 }
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
-export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[]; periodPatterns?: Record<string, RegExp[]> };
+export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[]; periodPatterns?: Record<string, RegExp[]>;
+  splitBlock?: SplitBlockRules };  // CF-247 s2061
 // CF-247 s2021: fees.period_patterns entries ("period=pattern", PostgreSQL regular expression fragments, case ignored) as JavaScript patterns by period;
 // the verified apply re-reads the same entries in the database and matches them against the same proved heading
 export function periodPatternMap(v: unknown): Record<string, RegExp[]> {
@@ -252,9 +254,15 @@ async function scheduleReadRules(c: any, providerCricos: string, overlay?: Recor
     await get("schedule_document_audience_patterns")];  // s2000
   const otherAud = await get("schedule_other_audience_patterns");  // s2007
   const periodPats = await get("period_patterns");  // CF-247 s2021
+  // CF-247 s2061: the split-block layout (none configured: not used)
+  const [bYear, bFee, bHead, bEnd] = [await get("schedule_block_year_patterns"), await get("schedule_block_fee_patterns"), await get("schedule_block_heading_patterns"),
+    await get("schedule_block_end_patterns")];
+  const texts = (v: unknown) => Array.isArray(v) ? v.map((x) => String(x)).filter((x) => x.trim()) : [];
   const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
   const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude),
     docAudience: rx(docAud), otherAudience: rx(otherAud), periodPatterns: periodPatternMap(periodPats) };
+  if (texts(bFee).length) r.splitBlock = { yearPatterns: texts(bYear), audience: r.docAudience || [], feePatterns: texts(bFee), headingPatterns: rx(bHead),
+    endPatterns: rx(bEnd), range: r.range };
   if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
   if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
   return r;
@@ -604,13 +612,19 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const { data: rulesDigest, error: rdErr } = overlayMode ? { data: null, error: null } : await c.rpc("svc_fee_schedule_rules_digest_v1", { p_provider_cricos: sc.provider_cricos });
       if (rdErr) throw Error("fee rules digest: " + rdErr.message);
       const readRules = await scheduleReadRules(c, sc.provider_cricos, overlayMode ? (body.rules ?? {}) : undefined);
-      let parsedAll = scheduleRules(parseRows(pageRows, readRules), sc);
+      // CF-247 s2061: a split-block list (configured) is read from its stored copy only, block by block; the year and audience come from the document
+      const split = retainedOnly && splitBlockConfigured(readRules.splitBlock) ? splitBlockRead(pageRows, sc.fee_year, readRules.splitBlock!) : null;
+      if (split && !split.context) {
+        return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", split_block: split.reason, schedule: t(body.schedule),
+          sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+      }
+      let parsedAll = split ? scheduleRules({ rows: split.rows, rejected: split.rejected, held: split.held }, sc) : scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
-      const yearContext = retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader) : null;  // s2000; s2021
+      const yearContext = split ? split.context : retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader) : null;  // s2000; s2021
       // CF-247 s2013: a listed-code schedule read from its stored copy reads only the proven table block (one PDF row stream; other forms are held)
       let scopeHeader: string[] | null = null;  // CF-247 s2017: the proven table's own header lines (the amount header is proved there only)
-      if (retainedOnly && sc.codes?.length && yearContext) {
+      if (!split && retainedOnly && sc.codes?.length && yearContext) {  // CF-247 s2061: a split-block list is scoped by its own blocks
         const scope = headingRows === pageRows ? scheduleTableScope(pageRows, yearContext, sc, readRules.otherAudience || [], schedulePeriodRx(sc.fee_period || "year", readRules.periodPatterns || {})) : { hold: "format", rows: [], excluded: [] };
         if (scope.hold) {
           return j({ ok: false, mode, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", scope: scope.hold, schedule: t(body.schedule),
@@ -638,14 +652,16 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (registerSource) {
         if (!capture) throw Error("Registration requires verified stored bytes");
         // CF-247 s2012: a scoped registration (listed codes) carries typed row provenance; the database inherits a qualification only with it
-        const prov = sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || []) : null;
+        // CF-247 s2061: a split-block row's provenance is its own block (opened by its code line, one fee line); recorded per row
+        const prov = split ? null : sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || []) : null;
         if (prov && !prov.ok) {
           return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROW_PROVENANCE_UNPROVED", provenance: prov, schedule: t(body.schedule),
             sha256: capture.content_hash, workerVersion: VERSION }, 422);
         }
         const { data: registration, error } = await c.rpc("svc_fee_schedule_source_register_v1", {
           p_schedule: t(body.schedule), p_config: reg[t(body.schedule)], p_evidence: capture.evidence_id,
-          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => (prov ? { ...row, table_block: prov.table, table_block_proved: true } : row)),
+          p_sha256: capture.content_hash, p_rows: parsed.rows.map(({ raw, ...row }) => (split ? { ...row, table_block: (row as any).block ?? null, table_block_proved: true }
+            : prov ? { ...row, table_block: prov.table, table_block_proved: true } : row)),
         });
         if (error) throw Error(error.message);
         return j({ ok: registration?.registered === true, mode, registration,
@@ -656,7 +672,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (error) throw Error(error.message);
       if (overlayMode) {
         // CF-247 s2031: the existing read and the existing read-only (STABLE) catalogue comparison; nothing registered, applied, stored or enqueued
-        const prov = sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || []) : null;
+        const prov = split ? null : sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || []) : null;  // CF-247 s2061
         return j({ ok: true, mode, writes: 0, overlay_digest: overlayDigest, parent: { schedule: t(body.schedule), digest: parentDigest },
           candidate: body.registration ? t(body.registration.schedule_key) : null, provider_cricos: sc.provider_cricos, fee_year: sc.fee_year,
           sha256: capture?.content_hash, evidence_id: capture?.evidence_id, year_context: yearContext, amount_header: sc.amountHeader ? amountHeader : undefined,

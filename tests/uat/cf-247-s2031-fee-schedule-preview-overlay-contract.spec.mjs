@@ -47,6 +47,6 @@ test('s2031: the overlay never reaches a write and other modes are unchanged', (
   expect(S).toContain('"OVERLAY_PARENT_CHANGED"')
   expect(S).toContain('await scheduleReadRules(c, sc.provider_cricos, overlayMode ? (body.rules ?? {}) : undefined)')
   expect(S).toContain('p_include_held: mode === "dry_run" })')
-  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(28|29)";/)  // s2042 bumps the version
+  expect(S).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(28|29|3[0-9])";/)  // s2042 bumps the version
   expect(S.slice(S.indexOf('// CF-247 s2031 Engine-FeeSchedulePreviewOverlay: the fee reader rules'), S.indexOf('async function scheduleReadRules'))).not.toMatch(/00026A|sydney|108334C/i)
 })
