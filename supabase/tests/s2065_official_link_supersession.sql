@@ -28,9 +28,10 @@ begin
   for c in select cc.id course_id, cc.provider_id, cc.course_code, p.url from catalogue.courses cc join pipeline.coverage_course_pages p on p.course_id = cc.id
             where cc.course_code in ('077470M', '097889G') and cc.lifecycle_status = 'active' loop
     d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
-    insert into pipeline.official_link_binding_signals (course_id, provider_id, link_url, signalled_at) values (c.course_id, c.provider_id, c.url || '#s2065', now() - interval '1 day');
+    insert into pipeline.official_link_binding_signals (course_id, provider_id, link_url, signalled_at) values (c.course_id, c.provider_id, c.url || '-s2065-other-page', now() - interval '1 day');  -- a different page, so the re-find runs
     r := security.official_link_binding_drain_v1(c.provider_id, true, 's2065 test') -> 'courses' -> 0;
     if r->>'course_id' <> c.course_id::text then raise exception '(2) drained another course first'; end if;
+    if r->>'outcome' = 'same_page' then raise exception '(2) % a different page was settled as same_page', c.course_code; end if;
     if (d->>'outcome' = 'would_rebind') <> (r->>'outcome' = 'rebound') then raise exception '(2) % drain % differs from the re-find dry run %', c.course_code, r->>'outcome', d->>'outcome'; end if;
     if r->>'outcome' <> 'rebound' and (select url from pipeline.coverage_course_pages where course_id = c.course_id) <> c.url then raise exception '(2) % binding moved without a rebind', c.course_code; end if;
     if (select state from pipeline.official_link_binding_signals where course_id = c.course_id) <> (case when r->>'outcome' in ('rebound', 'same_page') then 'settled' else 'held' end) then
@@ -42,24 +43,32 @@ begin
 
   -- (3) a changed positive, found by the re-find's own dry run
   v_course := null;
-  select x.provider_id into v_pid from (
-    select p.provider_id, count(*) n, (select count(*) from catalogue.courses k where k.provider_id = p.provider_id and k.lifecycle_status = 'active') size
-      from pipeline.coverage_course_pages p
-     where p.identity_basis is null
-       and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
-       and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
-     group by p.provider_id) x where x.n >= 3 order by x.size, x.provider_id limit 1;
-  for c in select p.course_id, p.provider_id, p.url from pipeline.coverage_course_pages p join catalogue.courses cc on cc.id = p.course_id and cc.lifecycle_status = 'active'
-            where p.identity_basis is null and p.provider_id = v_pid
-              and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
-              and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
-              and not exists (select 1 from pipeline.manual_locks k where k.entity = 'course' and k.entity_id = p.course_id)
-            order by p.course_id limit 15 loop
-    d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
-    if d->>'outcome' = 'would_rebind' then v_course := c.course_id; v_pid := c.provider_id; v_old := c.url; v_new := d->>'url'; exit; end if;
-  end loop;
+  declare t0 timestamptz := clock_timestamp(); q record; tries int := 0;
+  begin
+    <<outer>>
+    for q in select x.provider_id from (
+        select p.provider_id, count(*) n, (select count(*) from catalogue.courses k where k.provider_id = p.provider_id and k.lifecycle_status = 'active') size
+          from pipeline.coverage_course_pages p
+         where p.identity_basis is null
+           and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
+           and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
+         group by p.provider_id) x where x.n >= 3 order by x.size, x.provider_id limit 5 loop
+      for c in select p.course_id, p.provider_id, p.url from pipeline.coverage_course_pages p join catalogue.courses cc on cc.id = p.course_id and cc.lifecycle_status = 'active'
+                where p.identity_basis is null and p.provider_id = q.provider_id
+                  and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
+                  and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
+                  and not exists (select 1 from pipeline.manual_locks k where k.entity = 'course' and k.entity_id = p.course_id)
+                order by p.course_id limit 10 loop
+        tries := tries + 1;
+        d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
+        if d->>'outcome' = 'would_rebind' then v_course := c.course_id; v_pid := c.provider_id; v_old := c.url; v_new := d->>'url'; exit outer; end if;
+        exit outer when clock_timestamp() - t0 > interval '240 seconds';  -- fixed: a test time cap
+      end loop;
+    end loop;
+    v_note := v_note || '| positive search tries=' || tries || ' ';
+  end;
   if v_course is null then
-    v_note := v_note || '| positive: none of the smallest provider''s off-link unproven bindings would rebind';
+    v_note := v_note || '| positive: none found';
   else
     insert into catalogue.course_links (course_id, link_type, url, audience, label, is_primary, status, confidence, created_at, updated_at)
     values (v_course, 'official_course', v_old || '?s2065-domestic-sibling', 'domestic', 's2065 test sibling', false, 'active', 1, now(), now()) returning id into v_sib;
