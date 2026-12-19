@@ -55,10 +55,10 @@ test('Layer 1 Register: the source list, filters and health chips are drawn in u
   expect(await stray(page, '[data-l1-sources]')).toEqual([])
 })
 
-test('Layer 2/3 › Operations: notices and the stage tiles are drawn in ui-* classes', async ({ page }) => {
+test('Data delivery (was Layer 2/3 › Operations): notices and the stage tiles are drawn in ui-* classes', async ({ page }) => {
   await mockAdmin(page, { rank: 6 })
-  await page.goto('/#layer2')
-  await expect(page.getByRole('heading', { name: 'Layer 2/3 Build & enrich' })).toBeVisible()
+  await page.goto('/#layer2') // the old address opens Data delivery (UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42))
+  await expect(page.getByRole('heading', { name: 'Data delivery', level: 1 })).toBeVisible()
   await expect(page.locator('main').first()).toBeVisible()
 })
 

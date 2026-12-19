@@ -53,7 +53,7 @@ test('Coverage › Attributes shows every field, the queue and the cross-check',
   expect(ui).toContain("call('target_set'")
   expect(ui).toContain("call('queue_set'")
   expect(ui).toContain("call('run_now')")
-  expect(cov).toContain("in_queue:'In the fill queue (Enrich fields)',no_reader:'No reader yet'")
+  expect(cov).toContain("in_queue:'In the fill queue (field fill)',no_reader:'No reader yet'") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording only
   for (const f of ['level', 'field_of_study', 'delivery', 'campus_city', 'international', 'deadline', 'academic_entry', 'description']) expect(cov).toContain(`${f}:{label:`)
 })
 

@@ -163,5 +163,5 @@ test('operator screens: Enrich fields shows the values read; Layer 4 labels a co
   expect(ef).toContain("if(i.field==='description')return v.text||(v.sentences||[]).map(s=>s.text).join(' ')||'—'")
   expect(ef).toContain("if(i.field==='deadline')return (v.deadlines||[])")
   expect(l4).toContain("label={cdCourse?DESC_PART.course:it.kind==='provider_description'?DESC_PART.university:k.label}") // s931 fix 2
-  expect(cc).toContain("description:{label:'Course description',layer:'Enrich fields (AI reads the stored course page; Layer 4 first)'}")
+  expect(cc).toContain("description:{label:'Course description',layer:'field fill (AI reads the stored course page; Layer 4 first)'}") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording only
 })
