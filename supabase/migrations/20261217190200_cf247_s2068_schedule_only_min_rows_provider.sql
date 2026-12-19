@@ -14,7 +14,7 @@
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
 values ('fees', 'schedule_only_min_rows', 'Schedule-only route: minimum bound rows (this university)',
         'Set per university only. A university''s own fee schedule that binds at least this many rows can register through the schedule-only route. Without a value the global setting mapping.schedule_only_min_rows applies.',
-        'enum', '["1","2","3","4","5","6","7","8","9","10"]'::jsonb, null, 'rows',
+        'enum', '["1","2","3","4","5","6","7","8","9","10"]'::jsonb, 0, 'rows',
         'security.schedule_only_min_rows_v1 (fee_schedule_source_register_v1, mapping_schedule_route_v1; s2068)', true, 105,
         'CF-247 s2068; Platform Admin 19 Dec 2026 (admin #3832)')
 on conflict (field, rule_key) do nothing;
