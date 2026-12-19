@@ -149,7 +149,7 @@ function RunPanel({mode,scope,label,rank,onClose,onStarted,onError}){
           :<p className="cdod-muted">Starting needs the Pipeline Operator role. You can still see what would happen.</p>}
         <div className="cdod-actions"><Button variant="primary" disabled={!canStart||!reasonOk||n<1||busy} onClick={start} title={n<1?'Nothing in this request can be queued.':!reasonOk?'Give a reason first.':undefined}>{busy?'Queuing…':`Queue ${num(n)} course${n===1?'':'s'}`}</Button><Button onClick={onClose}>Cancel</Button></div>
       </>}
-      {done&&<p className="cdod-done" role="status" data-cdod-done>{done.repeat?'This request was already queued as task ':'Queued as task '}<code>{short(done.job_id)}</code> with {num(done.items)} course{Number(done.items)===1?'':'s'}. It is kept in the task list below and in Enrich fields tasks, and carries on if you close this page.</p>}
+      {done&&<p className="cdod-done" role="status" data-cdod-done>{done.repeat?'This request was already queued as task ':'Queued as task '}<code>{short(done.job_id)}</code> with {num(done.items)} course{Number(done.items)===1?'':'s'}. It is kept in the task list below and in Scheduled jobs › Task manager, and carries on if you close this page.</p>}
     </>}
   </div>
 }
@@ -280,7 +280,7 @@ export function ProviderDescriptionFill({providerId,name,rank,onError}){
   if(Number(rank)<3||!providerId)return null
   return <section className="m-detail-section cdod-block" data-cdod-provider aria-label="Course descriptions">
     <div className="cdod-block-head"><h3>Course descriptions</h3></div>
-    <p className="cdod-muted">Reads the stored pages of {name||'this university'}’s active courses that have no description. The same Enrich fields task, within the same limits; you see what would be queued first.</p>
+    <p className="cdod-muted">Reads the stored pages of {name||'this university'}’s active courses that have no description. The same description task, within the same limits; you see what would be queued first.</p>
     <div className="cdod-actions"><Button compact onClick={()=>setMode('fill')}>Fill course descriptions</Button><Button compact onClick={()=>setMode('recheck')}>Recheck course descriptions</Button></div>
     {mode&&<RunPanel mode={mode} scope={{provider_ids:[String(providerId)]}} label={name||'This university'} rank={rank} onError={onError} onClose={()=>setMode('')} onStarted={()=>setRefresh(x=>x+1)}/>}
     <details className="cdod-tasks-fold" onToggle={e=>{if(e.currentTarget.open)setRefresh(x=>x+1)}}><summary>Recent Fill and Recheck description tasks</summary><DescriptionTasks refresh={refresh} onError={onError}/></details>

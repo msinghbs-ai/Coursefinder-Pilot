@@ -46,7 +46,7 @@ export function Coverage({part,courses}){
   const held=Number(part.held||0)
   const tone=!courses||held===0?'danger':held>=courses?'success':'warning'
   return <div className="uc-cov"><Pill tone={tone}>{fmtShare(part.held||0,courses)}</Pill><small className="sl-sub">{fmtNumber(part.held||0)} of {fmtNumber(courses)}</small>
-    <span className="uc-src">{part.adapter>0&&<Pill tone="success" title="From the course page, read by the reader">adapter {fmtNumber(part.adapter)}</Pill>}
+    <span className="uc-src">{part.adapter>0&&<Pill tone="success" title="From the course page, read by the reader">reader {fmtNumber(part.adapter)}</Pill>}
       {part.central>0&&<Pill tone="info" title="From the university's central rule">central {fmtNumber(part.central)}</Pill>}
       {part.reader>0&&<Pill title="From the course page, general reader">reader {fmtNumber(part.reader)}</Pill>}
       {part.excluded>0&&<Pill tone="warning" title="Course readings excluded from admission">excluded {fmtNumber(part.excluded)}</Pill>}</span></div>

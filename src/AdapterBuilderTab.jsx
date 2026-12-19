@@ -372,7 +372,7 @@ export default function AdapterBuilderTab({rank,onError,initialProvider=''}){
   const read=b?.pages?.read||0
   return <div className="m-page-stack ab-builder" data-adapter-builder-tab>
     <p className="ab-text">Build or change a reader step by step. Everything depends on the provider's own website (1.1); each step uses evidence from its own pages, and nothing is admitted until you admit it.</p>
-    <Step n="1" title="Provider">{b?<p className="ab-text"><strong>{b.name}</strong> <span className="ab-muted">{b.country} · {fmtNumber(b.courses)} active courses · adapter: {stateLabel(b.adapter).toLowerCase()}</span> <Button compact onClick={()=>{setPid(null);setB(null);setStage({})}}>Change</Button></p>:<PickProvider onPick={setPid} onError={onError}/>}
+    <Step n="1" title="Provider">{b?<p className="ab-text"><strong>{b.name}</strong> <span className="ab-muted">{b.country} · {fmtNumber(b.courses)} active courses · reader: {stateLabel(b.adapter).toLowerCase()}</span> <Button compact onClick={()=>{setPid(null);setB(null);setStage({})}}>Change</Button></p>:<PickProvider onPick={setPid} onError={onError}/>}
       {b&&<BuilderGuide flow={flow}/>}
       {b&&<>
         <SubStep n="1.1" title="Website" state={b.website?'done':'todo'}><WebsiteStep b={b} onChanged={()=>load()} onError={onError}/></SubStep>

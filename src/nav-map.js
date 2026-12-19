@@ -420,19 +420,34 @@ export function resolveTarget(target, params = new URLSearchParams()) {
 function inboxOf(kind, p) { if (!p.get('kind')) p.set('kind', kind); return { page: 'layer4', tab: 'inbox', params: p } }
 
 /** The canonical address for a page, tab and extra parameters. */
-export function hrefFor(pageKey, tab = '', params = {}) {
+export function hrefFor(pageKey, tab = '', params = {}, { explicit = false } = {}) {
   // CF-247 UI-V743-Navigation: a moved page key (layer2) links straight to the page its tab moved to
   if (!PAGES[pageKey] && LEGACY[slugify(pageKey)]) {
     const r = resolveTarget(pageKey, new URLSearchParams(Object.entries({ ...(params || {}), ...(tab ? { tab } : {}) }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])))
-    return hrefFor(r.page, r.tab, Object.fromEntries(r.params))
+    return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit: Boolean(tab) || explicit })
   }
   const page = PAGES[pageKey] || PAGES.dashboard
   const q = new URLSearchParams()
   const first = page.tabs?.[0]?.key
-  if (tab && tab !== first) q.set('tab', tab)
+  // CF-247 UI-V743-Navigation (S3-Build QA-1, 19 Dec 2026 20:50): when an address explicitly asks for a first tab that some roles
+  // who may open the page may not open (explicit), the canonical address keeps tab= so the role explanation survives a reload.
+  // Links (explicit false) stay as before: the first tab is left out.
+  const firstGated = explicit && Boolean(first) && (page.tabs[0].min || 0) > Math.min(...page.tabs.map(t => t.min || 0), page.min || Infinity)
+  if (tab && (tab !== first || firstGated)) q.set('tab', tab)
   for (const [k, v] of Object.entries(params || {})) if (v !== '' && v != null && k !== 'tab') q.set(k, String(v))
   const s = q.toString()
   return `#${page.slug}${s ? `?${s}` : ''}`
+}
+
+/** CF-247 UI-V743-Navigation (S3-Build QA-1, 19 Dec 2026 20:50): the canonical address for an opened address. A tab the address
+ *  asks for on the same page, or on a moved Layer 2/3 address, is kept even when it is the first tab, if some roles that may open
+ *  the page may not open that tab, so the role explanation survives a reload. A redirect that only chooses a default tab
+ *  (for example an old Progress view that opens Settings) stays without tab=. */
+export function canonicalHref(route, query, r) {
+  const asked = new URLSearchParams(query || '').has('tab')
+  const hit = LEGACY[slugify(route || '')]
+  const explicit = asked && (PAGES[r.page]?.slug === route || hit?.page === 'layer2' || hit?.page === r.page)
+  return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit })
 }
 
 /** The tab to show: the requested one if the user may open it, else the first they may open. */

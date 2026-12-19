@@ -122,7 +122,7 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
           </div>
           <p className="adp-note" data-adapter-consequence>{a.state==='off'?OFF_EFFECT:ON_EFFECT}</p>
           <h4 className="sl-h4">1. Qualify (measures only, admits nothing)</h4>
-          <p className="adp-note">A field passes when the adapter reads it on at least {share(settings.min_read_share)} of the pages read and agrees with the catalogue on at least {share(settings.min_agree_share)} of the values both hold (settings on Models &amp; services › Firecrawl).</p>
+          <p className="adp-note">A field passes when the reader reads it on at least {share(settings.min_read_share)} of the pages read and agrees with the catalogue on at least {share(settings.min_agree_share)} of the values both hold (settings on Models &amp; services › Firecrawl).</p>
           <JobButton kind="qualify_adapters" scope={pid} args={{provider_ids:[pid],adapter_state:'any'}} label="Qualify this reader" disabled={!canQualify||a.state==='off'}
             question={`Qualify the reader for ${row.name}? It measures what the reader reads on the stored pages against the admission rules. Nothing is admitted.`} onFinished={refresh}/>
           {a.state==='off'&&<small className="sl-sub">Switch the reader on to Qualify it.</small>}
@@ -218,7 +218,7 @@ function Bulk({ids,rows,settings,can,canQualify,onClear,onChanged,onError,canOnb
     if(v===null)return;const days=v.trim()===''?null:Number(v);if(days!==null&&!(Number.isInteger(days)&&days>=settings.read_cycle_min&&days<=settings.read_cycle_max)){onError?.(`The read cycle is ${settings.read_cycle_min} to ${settings.read_cycle_max} days, or empty for the default.`);return}
     call('set_cycle',{provider_ids:withAdapter,days},`Set the read cycle of ${fmtNumber(withAdapter.length)} universities to ${days??`the default (${settings.read_cycle_default})`} days?`)}
   return <div className="adp-bulk" data-adapters-bulk>
-    <strong>{fmtNumber(ids.length)} ticked</strong><small className="sl-sub">{fmtNumber(withAdapter.length)} with an adapter · {fmtNumber(on.length)} switched on · {fmtNumber(passing.length)} with a passing field not yet admitted</small>
+    <strong>{fmtNumber(ids.length)} ticked</strong><small className="sl-sub">{fmtNumber(withAdapter.length)} with a reader · {fmtNumber(on.length)} switched on · {fmtNumber(passing.length)} with a passing field not yet admitted</small>
     <JobButton kind="qualify_adapters" scope="adapters" args={{provider_ids:on,adapter_state:'any'}} label={`Qualify ${fmtNumber(on.length)}`} disabled={!canQualify||on.length===0}
       question={`Qualify the ${fmtNumber(on.length)} ticked readers that are switched on? It measures only. Nothing is admitted.`} onFinished={onChanged}/>
     <JobButton kind="admit_qualified" scope="adapters" args={{provider_ids:passing}} label={`Admit ${fmtNumber(passing.length)}`} disabled={!can||passing.length===0} variant={undefined}
@@ -377,7 +377,7 @@ export default function AdaptersWorkspace({onError,merged=false,rank=6,routePara
         <li><strong>Build</strong> the reader in its row (Build and test the reader): the visual builder picks each field on a stored page, Preview tries it on stored pages, Save keeps it, Apply reads the stored pages again with it.</li>
         <li><strong>Qualify</strong> it: a task that measures what it reads against the admission rules. It admits nothing.</li>
         <li><strong>Admit</strong> the fields that passed: a separate task, a Platform Admin with a reason. Values entered or locked by hand are never changed.</li>
-        <li><strong>Schedule</strong>: every page read is read again on its cycle (platform default {fmtNumber(settings.read_cycle_default)} days, or the university's own). Only a changed page produces new evidence for the adapter to read.</li>
+        <li><strong>Schedule</strong>: every page read is read again on its cycle (platform default {fmtNumber(settings.read_cycle_default)} days, or the university's own). Only a changed page produces new evidence for the reader to read.</li>
         <li><strong>Switch off</strong> to stop it: {OFF_EFFECT}</li>
       </ol>
     </Card>}

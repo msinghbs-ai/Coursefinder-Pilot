@@ -35,7 +35,7 @@ import ApiUsagePanel from'./ApiUsagePanel'
 import RankingEditions from'./RankingEditions' // s971: ranking editions, publish and roll back
 import{useLookups,intakeYears}from'./lib/lookups'
 import{SectionTitle,fmtNumber,PanelTitle,Pulse,SummaryCard,EmptyState,EmptyInline,Pager,useRememberedState,StatusChip,FilterChip,PageHeader,PageLayout,StatusDot,Metric}from'./ui-kit'
-import{PAGES,SECTIONS,SECTION_OF,SEARCH_PAGES,resolveTarget,hrefFor,canOpen,shownTabs,effectiveTab,refusedTab,roleName}from'./nav-map'
+import{PAGES,SECTIONS,SECTION_OF,SEARCH_PAGES,resolveTarget,hrefFor,canonicalHref,canOpen,shownTabs,effectiveTab,refusedTab,roleName}from'./nav-map'
 import{ViewerContext}from'./lib/viewer'
 import PlatformHealth,{readPlatformHealth,healthTone,HEALTH_WORDS}from'./ui-v1/PlatformHealthView.jsx'
 import HelpButton from'./HelpDrawer' // CF-247 S1-UX s827: the ? help drawer on each main screen header
@@ -278,7 +278,8 @@ function routeFromHash(){
   if(/^ui-v1(\/|$)/.test(raw))return resolveTarget('dashboard',new URLSearchParams())
   const r=resolveTarget(route||'dashboard',new URLSearchParams(query))
   // Old addresses keep working: show the new page and quietly replace the address with the new one.
-  const canonical=hrefFor(r.page,r.tab,Object.fromEntries(r.params))
+  // CF-247 UI-V743-Navigation (S3-Build QA-1): a first tab the address asks for (tab=) that some roles may not open keeps tab=, so the role explanation survives a reload
+  const canonical=canonicalHref(route||'dashboard',query,r)
   if(raw&&`#${raw}`!==canonical)history.replaceState(null,'',canonical)
   return r
 }

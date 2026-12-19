@@ -107,7 +107,7 @@ function GapQueue({data,rank,onSaved,onReload,onError}){
     </div>
     {j?.by_field&&<div className="ui-tablewrap"><table className="ui-table ui-table"><thead><tr><th>Field (latest run)</th>{['queued','ai','filled','review','skipped','failed'].map(s=><th key={s} className="ui-num">{STATE_LABEL[s]}</th>)}</tr></thead>
       <tbody>{Object.entries(j.by_field).map(([f,s])=><tr key={f}><td><strong>{label(f)}</strong></td>{['queued','ai','filled','review','skipped','failed'].map(k=>{const n=Number(s?.[k]||0)+(k==='queued'?Number(s?.waiting||0):0)+(k==='ai'?Number(s?.leased||0):0);return <td key={k} className="ui-num">{n?fmtNumber(n):<span className="ui-cc-zero">–</span>}</td>})}</tr>)}</tbody></table></div>}
-    {q.last_tick&&<p className="ui-sd-desc">Last check {fmtDateTime(q.last_tick.at)} ({q.last_tick.status}). Limits are on Settings › Pipeline settings › Re-read and retry; sources per field and country on Layer 2 › Enrich fields › Field sources.</p>}
+    {q.last_tick&&<p className="ui-sd-desc">Last check {fmtDateTime(q.last_tick.at)} ({q.last_tick.status}). Limits are on Settings › Pipeline settings › Re-read and retry.</p>}
     <div className="ui-fc-actions">
       {data.can_decide&&<Button compact onClick={runNow} disabled={!!busy||!q.enabled}><Play size={14}/>Check now</Button>}
       {data.can_manage&&<><input value={reason} onChange={e=>setReason(e.target.value)} placeholder={q.enabled?'Reason to switch off':'Reason to switch on'} aria-label="Reason for switching the standing queue"/>
