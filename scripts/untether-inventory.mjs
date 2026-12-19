@@ -88,7 +88,12 @@ export function readRepo(opts = {}) {
 const tokens = (text, rx, known) => { const s = new Set(); for (const m of text.matchAll(rx)) if (known.has(m[0])) s.add(m[0]); return s }
 // An RPC called by name from a screen or an edge function.
 const RPC_RX = /\b(?:use|call)?[Rr]pc\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g
-export const normSig = (s) => String(s).replace(/,\s+/g, ',').trim()
+// A signature compares with the space after each comma removed, and with schema qualifiers on argument TYPES removed (the baseline records
+// "extensions.vector" where the live catalogue prints "vector" through the search path); the function's own schema is kept.
+export const normSig = (s) => {
+  const x = String(s).replace(/,\s+/g, ',').trim(); const i = x.indexOf('(')
+  return i < 0 ? x : x.slice(0, i) + x.slice(i).replace(/(^|[(,])\s*[a-z_][a-z0-9_]*\.(?=[a-z_"])/g, '$1')
+}
 const litKinds = (lit, kinds) => kinds.filter((k) => lit && lit[k] > 0)
 // The same literal kinds as scripts/untether/snapshot.sql, for edge function sources (counts only).
 const LIT_RX = {

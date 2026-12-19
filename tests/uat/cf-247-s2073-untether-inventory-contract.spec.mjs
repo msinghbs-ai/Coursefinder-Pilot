@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { buildInventory, loadRules, readSnapshot, csvText, compareCsv, markdown, CLASSES } from '../../scripts/untether-inventory.mjs'
+import { buildInventory, loadRules, readSnapshot, csvText, compareCsv, markdown, CLASSES, normSig } from '../../scripts/untether-inventory.mjs'
 
 const snap = readSnapshot('tests/fixtures/untether/snapshot.sample.json')
 const rules = loadRules()
@@ -165,6 +165,13 @@ test('G3 is the exact baseline: an unlisted overload of a consumer-named functio
   expect(cls(r, 'public.website_v2_qa_exact(uuid)')).toBe('CONSUMER')
   const other = r.find((x) => x.sig === 'public.website_v2_qa_exact(text)')
   expect(other.cls).not.toBe('CONSUMER'); expect(other.cls).not.toBe('RETIRE'); expect(other.holds).toContain('g3-pattern-unlisted')
+})
+
+test('G3 identity ignores a schema qualifier on an argument type, never on the function itself', () => {
+  const s = fresh(); s.functions.push(fnRow('api', 'vector_candidates_qa', 'vector,text')); s.consumer.push({ kind: 'function', n: 'api.vector_candidates_qa(extensions.vector, text)' })
+  expect(cls(buildInventory(s, repo, rules, { screens }), 'api.vector_candidates_qa(vector,text)')).toBe('CONSUMER')
+  expect(normSig('public.f(extensions.vector, character varying)')).toBe('public.f(vector,character varying)')
+  expect(normSig('other.f(uuid)')).toBe('other.f(uuid)')
 })
 
 test('a register loader holding a strong literal is CONFIG-SOURCE, not REGISTER', () => {
