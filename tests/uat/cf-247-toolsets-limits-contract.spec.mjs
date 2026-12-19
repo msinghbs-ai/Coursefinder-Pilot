@@ -555,7 +555,7 @@ test('browser: Layer 2 › Adapters — pills, open a university, its courses, a
   const courses = w.locator('[data-university-courses="u1"]')
   await expect(courses).toContainText('Bachelor of Nursing')
   await expect(courses).toContainText('Central rule')
-  await expect(courses).toContainText('Course page (adapter)')
+  await expect(courses).toContainText('Course page (reader)') // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording
   await expect(courses).toContainText('excluded')
   // 5 Oct 15:36: location, delivery and entry requirement columns
   await expect(courses.locator('thead')).toContainText('Location (campus)')

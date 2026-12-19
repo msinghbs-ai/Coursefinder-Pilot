@@ -88,7 +88,7 @@ test('Providers at 1280 px: logo or monogram, bold name with its code, one flag 
     expect(td.inside, `${label} badge inside the Adapter column`).toBe(true)
     await expect(cell.getByRole('button', { name: 'Open reader' }) /* UI-V743-Navigation: display wording */).toBeVisible()
   }
-  await expect(rows.nth(2).getByRole('button', { name: 'Create adapter' })).toBeVisible()
+  await expect(rows.nth(2).getByRole('button', { name: 'Create reader' }) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording */).toBeVisible()
   // Type: the select never crosses its column border
   for (let i = 0; i < 3; i++) {
     const sel = rows.nth(i).locator('[data-type-control] select')

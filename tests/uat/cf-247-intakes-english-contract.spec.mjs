@@ -141,7 +141,7 @@ test.describe('browser: English policies panel', () => {
     const { mockAdmin } = await import('./support/admin-mock.mjs')
     await mockAdmin(page)
     await page.goto('/#coverage?tab=attributes')
-    await expect(page.locator('[data-attributes-moved]')).toContainText('Reader workbench (1.3) for one university, or across universities on Reader workbench › Universities') // v2.15.258; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
+    await expect(page.locator('[data-attributes-moved]')).toContainText('Reader workbench (1.3) for one university, or across universities on Admission › Data delivery.') // v2.15.258; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
     await expect(page.locator('[data-provider-policies]')).toHaveCount(0)
     await expect(page.locator('[data-fee-schedules]')).toHaveCount(0)
     // v2.15.253: Layer 4 › Attributes retired; central page approvals are on Providers › Onboarding › Approvals waiting

@@ -94,7 +94,7 @@ test('mocked browser: Layer 1 › Sources is a list; a failing source says why; 
 test('mocked browser: Task manager links to Progress › Running now (v2.15.266; its own Running now board is retired)', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/#scheduled-jobs?tab=tasks')
-  await expect(page.locator('[data-task-running-link] a')).toHaveAttribute('href', '#layer-2-discovery') // v2.15.301: Progress › Running now retired; this is the board
+  await expect(page.locator('[data-task-running-link] a')).toHaveAttribute('href', '#data-delivery') // v2.15.301: Progress › Running now retired; this is the board; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Data delivery
   await expect(page.locator('[data-running-now]')).toHaveCount(0)
 })
 

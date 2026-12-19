@@ -116,7 +116,7 @@ test.describe('Layer 2/3 Operations, Data Delivery and the PIM block', () => {
     await expect(tab).toContainText('Tab')
     await tab.locator('button').click()
     await expect(page).toHaveURL(/tab=maintenance/)
-    await expect(page.locator('.cf-page-tabs button.active')).toHaveText(/Flags/)
+    await expect(page.locator('.cf-page-tabs button.active')).toHaveText(/Reader & gate maintenance/) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   })
 
   test('keyboard: "/" focuses the bar, arrows move, Enter opens, Escape clears; no match says so and the result list is a labelled listbox', async ({ page }) => {

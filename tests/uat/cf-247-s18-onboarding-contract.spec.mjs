@@ -77,7 +77,7 @@ test.describe('mocked browser', () => {
     await expect(op.locator('[data-layer23-stage]')).toHaveCount(5)
     await expect(op.locator('[data-layer23-stage="adapter"] [data-layer23-kind="nothing_ready"]')).toHaveAttribute('href', '#layer-4-review?kind=nothing_ready')
     await expect(op.locator('[data-layer23-stage="adapter"]')).toContainText('305')
-    await expect(op.locator('[data-layer23-enrich-review]')).toContainText('634 Enrich fields values to review')
+    await expect(op.locator('[data-layer23-enrich-review]')).toContainText('634 field fill values to review') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording */
     await expect(op.locator('[data-layer23-pace]')).toContainText('20 universities finished a stage in the last hour')
     await expect(op.locator('[data-po-action="start-all"]')).toContainText('Onboard universities not yet queued (0)')
     await op.locator('[data-onboarding-approvals] > summary').click()
