@@ -81,7 +81,29 @@ jobs:
           LINEAGE="$LINEAGE ${{ steps.ctx.outputs.base }}"
           mkdir -p prior
           FOUND=
+          # Engine-TestEvidenceRetryReuse (Platform Admin 19 Dec 2026 16:07 AEDT, V743-CI-RETRY-01): an automatic re-run (attempt > 1, re-run by the
+          # workflow token, as scripts/ci/auto-merge.sh does for a cancelled run) of a pull_request run without the full-suite-evidence label may reuse
+          # the passing executed bundle of a different successful run of this workflow for the same head. scripts/test-evidence.mjs retry-check
+          # decides; anything uncertain runs the full suite. A person's re-run, workflow_dispatch and the label always run it.
+          if [ "${{ github.event_name }}" = pull_request ] && [ "${{ github.run_attempt }}" -gt 1 ] && [ "${{ steps.ctx.outputs.labelled }}" != true ]; then
+            ACTOR=$(gh api "repos/$REPO/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}" --jq '.triggering_actor.login // empty' || true)
+            echo "::notice::Retry: attempt ${{ github.run_attempt }} re-run by ${ACTOR:-unknown}"
+            RIDS=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&status=success&per_page=100" \
+              --jq "[.workflow_runs[] | select(.name == \"$GITHUB_WORKFLOW\" and .id != ${{ github.run_id }})] | sort_by(.created_at) | reverse | .[].id" || true)
+            for RID in $RIDS; do
+              rm -rf prior; mkdir -p prior
+              gh run download "$RID" -n "test-evidence-$SHA" -D prior >/dev/null 2>&1 || continue
+              if node scripts/test-evidence.mjs retry-check --dir prior --sha "$SHA" --pr "${{ steps.ctx.outputs.pr }}" --base "${{ steps.ctx.outputs.base }}" \
+                   --repo "$REPO" --event "${{ github.event_name }}" --attempt "${{ github.run_attempt }}" --actor "$ACTOR" --labelled "${{ steps.ctx.outputs.labelled }}" \
+                   --this-run "${{ github.run_id }}" | tee retry.json && node scripts/test-evidence.mjs verify prior >/dev/null 2>&1; then
+                FOUND=$SHA; echo "::notice::Retry reuse: verified executed evidence of run $RID for $SHA"; break
+              fi
+            done
+            [ -z "$FOUND" ] && echo "::notice::Retry reuse refused: $(cat retry.json 2>/dev/null || echo 'no other successful run with evidence for this head'); the full suite runs"
+          fi
+          [ -z "$FOUND" ] && { rm -rf prior; mkdir -p prior; }
           for C in $LINEAGE; do
+            [ -n "$FOUND" ] && break
             [ "$C" = "$SHA" ] && continue
             ART=$(gh api "repos/$REPO/actions/artifacts?name=test-evidence-$C&per_page=100" --jq "[.artifacts[] | select(.expired==false and .workflow_run.head_sha==\"$C\")] | sort_by(.created_at) | last | .workflow_run.id // empty")
             [ -z "$ART" ] && continue

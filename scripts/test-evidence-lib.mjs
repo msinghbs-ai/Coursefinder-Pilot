@@ -201,3 +201,29 @@ export function loadBundle(dir) {
   return { evidence: fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, files: digestsOf(dir) }
 }
 
+
+// Engine-TestEvidenceRetryReuse (Platform Admin 19 Dec 2026 16:07 AEDT, V743-CI-RETRY-01, admin #3858): an automatic re-run of a cancelled Test evidence
+// run may reuse the passing executed bundle of a different, successful run of the same workflow for the same repository, pull request, head and
+// base. Fails closed: any other case (first attempt, a person's re-run, workflow_dispatch, the full-suite-evidence label, a missing, incomplete,
+// failed, reused, other-commit, other-base or same-run bundle) runs the full suite. The dependency fingerprint is then checked by decideReuse as for
+// any other reuse, and the final release, governance, build and parity checks still run.
+export const RETRY_BOT = 'github-actions[bot]'
+export function decideRetryReuse({ event, attempt, triggeringActor, labelled, candidate, thisRunId, prior }) {
+  const why = []
+  if (event !== 'pull_request') why.push(`not an automatic pull request run (event ${event || 'unknown'})`)
+  if (!(Number(attempt) > 1)) why.push('first attempt: nothing was retried')
+  if (labelled === true || labelled === 'true') why.push('the full-suite-evidence label asks for a full run')
+  if (triggeringActor !== RETRY_BOT) why.push(`not proven automatic: re-run by ${triggeringActor || 'an unknown actor'}`)
+  const ev = prior?.evidence
+  if (!ev) why.push('no other successful executed run for this head')
+  else {
+    why.push(...validateBundle(ev, prior.files))
+    if (ev.kind !== 'executed') why.push('only an executed bundle can be reused')
+    if (ev.source?.sha !== candidate?.sha) why.push('bundle is for another commit')
+    if (Number(ev.source?.prNumber) !== Number(candidate?.pr)) why.push('bundle is for another pull request')
+    if (ev.source?.baseSha !== candidate?.base) why.push('bundle is for another base')
+    if (ev.source?.repository !== candidate?.repo) why.push('bundle is for another repository')
+    if (!ev.ci?.runId || String(ev.ci.runId) === String(thisRunId)) why.push('bundle is not from a different run')
+  }
+  return { allowed: why.length === 0, reasons: why, fromRunId: ev?.ci?.runId || null }
+}

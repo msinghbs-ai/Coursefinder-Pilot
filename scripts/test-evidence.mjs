@@ -1,6 +1,7 @@
 // Guards: Platform Admin mandate 6 Nov 2026 11:00, authoritative test evidence.
 // CLI for the evidence bundle (used by .github/workflows/test-evidence.yml, usable locally):
 //   fingerprint [--ref REF]                     print the dependency fingerprint of a commit
+//   retry-check --dir DIR --sha --pr --base --repo --event --attempt --actor --labelled --this-run   may an automatic retry reuse DIR
 //   plan --candidate SHA --lineage a,b,c --prior DIR [--out plan.json]   decide: run the full suite or reuse the earlier bundle in DIR
 //   bundle --out DIR --sha SHA ...              assemble the immutable bundle (see below)
 //   verify DIR [--sha SHA] [--fingerprint-of REF]   fail closed unless the bundle is whole, passing and current for SHA
@@ -8,7 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { BUNDLE_SCHEMA, loadClasses, treeEntries, fingerprint, changedPaths, decideReuse, validateBundle, summariseResults, sha256, digestsOf, loadBundle } from './test-evidence-lib.mjs'
+import { BUNDLE_SCHEMA, loadClasses, treeEntries, fingerprint, changedPaths, decideReuse, decideRetryReuse, validateBundle, summariseResults, sha256, digestsOf, loadBundle } from './test-evidence-lib.mjs'
 
 const argv = process.argv.slice(2), cmd = argv[0]
 const opt = (k, d = null) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d }
@@ -26,6 +27,13 @@ const toolVersion = (pkg) => { try { return readJson(`node_modules/${pkg}/packag
 
 if (cmd === 'fingerprint') {
   console.log(JSON.stringify(fpOf(opt('ref', 'HEAD')), null, 2))
+} else if (cmd === 'retry-check') {
+  // Engine-TestEvidenceRetryReuse: exit 0 only when an automatic retry may reuse the bundle in --dir (see decideRetryReuse)
+  const prior = loadBundle(opt('dir'))
+  const d = decideRetryReuse({ event: opt('event'), attempt: opt('attempt'), triggeringActor: opt('actor'), labelled: opt('labelled'),
+    candidate: { repo: opt('repo'), pr: opt('pr'), sha: opt('sha'), base: opt('base') }, thisRunId: opt('this-run'), prior: prior?.evidence ? prior : null })
+  console.log(JSON.stringify(d))
+  process.exit(d.allowed ? 0 : 1)
 } else if (cmd === 'plan') {
   const sha = opt('candidate'), lineage = (opt('lineage', '') || '').split(',').filter(Boolean)
   const fp = fpOf(sha), priorDir = opt('prior')
