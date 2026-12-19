@@ -16,7 +16,7 @@ Keep the catalogue right: decide what waits for a person, correct records by han
 - Open Layer 1 Register and prepare + Add source drafts (country, record type, field mapping); edit key dates and reference site details.
 - Read Destination data, Reference data, Platform health and Evidence.
 - Find incomplete records in one click: Missing field pills on Courses and Providers, a Completeness bar on every row, and in a provider's drawer a Completeness and provenance panel (the description's source reads Register, AI verified or Human input · Locked). Tick providers to get a bar with Fill fields, Queue to Intake Run & Validate, Flag primary campus (Platform Admin), Export selected (CSV) and Clear. A Human Locked pill marks any tracked field a person has locked, in the provider and course drawers.
-- Layer 2/3 Build & enrich › Operations › Intake Run & Validate: pick approved Australian universities or hand-picked courses and read the stages, evidence and before / after intake values.
+- Readers and Admission › Operations › Intake Run & Validate: pick approved Australian universities or hand-picked courses and read the stages, evidence and before / after intake values.
 - Layer 1 Register › + Add source is where a new country is prepared (country, record type, field mapping).
 
 ## 3. What you cannot do
@@ -32,13 +32,14 @@ Keep the catalogue right: decide what waits for a person, correct records by han
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**: Courses, Attributes
-- **Layer 1 Register**
+- **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**
-- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Course sources, Flags
-- **Layer 4 Review**: Inbox
+- **Reader workbench**: Universities
+- **Data delivery**
+- **Layer 4 Review**: Inbox, Flags
 - **Platform health**: Health checks, Queues & yield, Country & category completeness
-- **Evidence**
+- **University pages & captures**: Saved copies, Course pages
 - **Models & services**: AI
 - **Provider contacts**
 - **Guides**: Platform guide, Role guides, Platform Admin SOP, Operator SOP

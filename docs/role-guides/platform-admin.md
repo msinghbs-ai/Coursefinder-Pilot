@@ -24,19 +24,20 @@ Own the platform: approve and publish, activate sources, set limits and settings
 
 - **Courses**
 - **Providers**: Providers, Campuses, Logos & assets, Archived
-- **Scholarships**: Scholarships, Coverage
+- **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**: Courses, Attributes
-- **Layer 1 Register**
+- **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**
-- **Layer 2/3 Build & enrich**: Operations, Universities, Enrich fields, Enrichment plan, Adapter builder, Course sources, Flags, Scholarships, Reader & gate maintenance
-- **Layer 4 Review**: Inbox
+- **Reader workbench**: Reader workbench, Universities, Reader & gate maintenance
+- **Data delivery**
+- **Layer 4 Review**: Inbox, Flags
 - **Human Edits & Periodic Audit**: My Human Edits, All Human Edits (Admin Governance)
 - **Platform health**: Health checks, Queues & yield, Integration queue, Storage & retention, Country & category completeness
 - **Scheduled jobs**: Automations, Jobs, Task manager
-- **Evidence**
+- **University pages & captures**: Saved copies, Course pages
 - **Settings**: Settings, Engine control, Integrations, API usage, Backup & restore, Portal UI & Branding
 - **Models & services**: Services & limits, AI
 - **Go-live checklist**

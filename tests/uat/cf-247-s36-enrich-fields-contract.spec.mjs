@@ -46,7 +46,9 @@ test('worker v0.22.0: every AI value must quote the stored page; the scraper rea
 })
 
 test('screen: Layer 2 › Enrich fields', () => {
-  expect(read('src/nav-map.js')).toContain("{ key: 'enrich', label: 'Enrich fields', min: 3 }")
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42; UI spec §1: hide the retired screens and redirect their addresses to the Reader workbench)
+  expect(read('src/nav-map.js')).not.toContain("{ key: 'enrich', label: 'Enrich fields'")
+  expect(read('src/nav-map.js')).toContain("enrich: { page: 'readers', tab: 'workbench' },")
   expect(read('src/mature-main.jsx')).toContain("<EnrichFields rank={rank} onError={err}/><FieldCoverage part=\"pdesc\"") // SS-020 step 4: run controls from Attributes sit around it
 })
 

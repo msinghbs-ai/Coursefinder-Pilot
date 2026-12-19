@@ -18,7 +18,10 @@ const srcFiles = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d =
 test('menu: no Layer 3 page or Send back to AI tab; old Layer 3 addresses retired (PR-D D4); Send back to AI opens the Review queue', () => {
   expect(PAGES.layer3).toBeUndefined()
   expect(SECTIONS.flatMap(s => s.pages)).not.toContain('layer3')
-  expect(SECTIONS.find(s => s.label === 'Data pipeline').pages).toEqual(['coverage', 'layer1', 'layer2', 'layer4'])
+  // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin #3876): Data pipeline became Sources, Readers and Admission; still no Layer 3
+  expect(SECTIONS.find(s => s.label === 'Sources').pages).toEqual(['layer1', 'evidence'])
+  expect(SECTIONS.find(s => s.label === 'Readers').pages).toEqual(['readers'])
+  expect(SECTIONS.find(s => s.label === 'Admission').pages).toEqual(['layer4', 'delivery', 'coverage', 'governance'])
   expect(PAGES.layer4.tabs.map(t => t.key)).not.toContain('sendback')
   // v7.2 PR-D D4 (9 Dec 2026): the old Layer 3 addresses are retired; each opens the Dashboard
   for (const [addr, tab] of [['layer-3-ai', ''], ['layer-3-ai', 'routing'], ['layer-3-ai', 'work'], ['layer-3-ai-interpretation', ''], ['layer3', ''], ['Layer 3 AI validation', ''], ['layer-3-ai', 'models']])

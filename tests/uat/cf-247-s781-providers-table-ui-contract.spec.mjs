@@ -86,7 +86,7 @@ test('Providers at 1280 px: logo or monogram, bold name with its code, one flag 
     expect(await chip.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
     const td = await cell.evaluate(e => { const t = e.closest('td').getBoundingClientRect(), b = e.getBoundingClientRect(); return { inside: b.right <= t.right + 1 } })
     expect(td.inside, `${label} badge inside the Adapter column`).toBe(true)
-    await expect(cell.getByRole('button', { name: 'Open adapter' })).toBeVisible()
+    await expect(cell.getByRole('button', { name: 'Open reader' }) /* UI-V743-Navigation: display wording */).toBeVisible()
   }
   await expect(rows.nth(2).getByRole('button', { name: 'Create adapter' })).toBeVisible()
   // Type: the select never crosses its column border
@@ -110,7 +110,7 @@ test('filters: five in the bar, nine in More filters with a count; a choice ther
   await expect(page.locator('[data-more-filters]')).toHaveCount(0)
   await page.locator('[data-more-filters-toggle]').click()
   const more = page.locator('[data-more-filters]')
-  expect((await more.locator('.m-filter-select small').allTextContents()).map(x => x.trim())).toEqual(['State / region', 'Publication', 'Adapter', 'Description quality', 'Description admission', 'Description source', 'On website', 'In Zoho CRM', 'Main campus'])  // s818 (20 Nov 2026): Main campus
+  expect((await more.locator('.m-filter-select small').allTextContents()).map(x => x.trim())).toEqual(['State / region', 'Publication', 'Reader' /* UI-V743-Navigation: display wording */, 'Description quality', 'Description admission', 'Description source', 'On website', 'In Zoho CRM', 'Main campus'])  // s818 (20 Nov 2026): Main campus
   const f = more.locator('.m-filter-select').filter({ has: page.locator('small', { hasText: /^On website$/ }) })
   await f.locator('button.m-filter-button').click()
   await f.locator('.m-filter-popover button').nth(1).click()

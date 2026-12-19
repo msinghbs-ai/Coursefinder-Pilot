@@ -4,7 +4,7 @@ import fs from 'node:fs'
 
 test('Layer 2 Adapter builder tab is wired to its read function and the existing write functions', () => {
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
-  expect(nav).toContain("{ key: 'builder', label: 'Adapter builder', min: 5 },") // v2.15.300: opened from a university row
+  expect(nav).toContain("{ key: 'workbench', label: 'Reader workbench', min: 5 },") // v2.15.300: opened from a university row; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the builder is the Reader workbench tab, same floor
   expect(nav).toContain("{ key: 'universities', label: 'Universities', min: 3 },")
   const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
   expect(main).toContain("<AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>") // SS-020 step 4: after step 0 (one-click Build)
@@ -34,8 +34,8 @@ test.describe('mocked browser', () => {
       await route.fulfill({ json: b.p_action === 'search' ? { providers: [{ provider_id: 'p-uwa', name: basics.name, country: 'AU', courses: 330, adapter: 'admitting' }] } : basics })
     })
     for (const fn of ['admin_uni_adapter_read', 'admin_adapter_builder', 'admin_uni_adapter_review']) await page.route(`https://example.supabase.co/rest/v1/rpc/${fn}`, r => r.fulfill({ json: fn === 'admin_uni_adapter_read' ? { provider: { name: basics.name }, adapter: { enabled: true }, pages: { read: 285 }, previews: [], can_manage: true } : fn === 'admin_adapter_builder' ? { budget: { used_usd: 0, limit_usd: 2, proposals: 0, limit_proposals: 10, model: 'pinned' }, can_manage: true, drafts: [] } : { admit: { on: true, fields: ['intakes'] } } }))
-    await page.goto('/#layer-2-discovery?tab=builder')
-    await expect(page.getByRole('tab', { name: 'Adapter builder' })).toHaveAttribute('aria-selected', 'true')
+    await page.goto('/#layer-2-discovery?tab=builder') // the old address still opens it
+    await expect(page.getByRole('tab', { name: 'Reader workbench' })).toHaveAttribute('aria-selected', 'true')
     await page.getByLabel('Find a provider').fill('western')
     await page.getByRole('button', { name: /The University of Western Australia/ }).click()
     await expect(page.locator('[data-builder-step="2.1"]')).toContainText('285 read of 324 stored') // v2.15.245 numbering

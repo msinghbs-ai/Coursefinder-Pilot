@@ -222,9 +222,9 @@ test('UR-10: each budget notice names its gate; observe mode never reads as stop
   expect(fs.readFileSync('src/Toolsets.jsx', 'utf8')).toContain("case'openrouter:over_guard':return{need:'info',say:n.severity==='info'?'Nothing to do: Observe only, so nothing has stopped; it is recorded for the top-up review.'")
   const floor = G.SIGNALS.find((x) => x.see === 'OpenRouter credit approaching the floor')
   expect(floor.means).toContain('Observe only: nothing stops')
-  expect(JSON.stringify([taskText, G.SCREENS.layer2.read])).not.toMatch(/will stop at the floor/)
+  expect(JSON.stringify([taskText, /* UI-V743-Navigation: the Layer 2/3 screen is Data delivery and the Reader workbench; both are checked */ G.SCREENS.delivery.read, G.SCREENS.readers.read])).not.toMatch(/will stop at the floor/)
   // live values are named, not copied: no credit totals or "(N now)" in what people are told to do
-  for (const line of [...taskText, ...G.SCREENS.layer2.read]) {
+  for (const line of [...taskText, ...G.SCREENS.delivery.read, ...G.SCREENS.readers.read]) {
     expect(line, line).not.toMatch(/\b\d{1,3}(,\d{3})+ credits\b/)
     expect(line, line).not.toMatch(/\(\d+ now\)/)
   }

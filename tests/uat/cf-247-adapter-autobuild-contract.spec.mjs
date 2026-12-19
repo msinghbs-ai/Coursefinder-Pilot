@@ -47,7 +47,7 @@ test.describe('mocked browser', () => {
   test('Platform Admin: Create adapter opens the guided build; the build shows its measures and starts nothing (v7.2 PR-D D4)', async ({ page }) => {
     const calls = await setup(page, 6)
     await page.goto('/#providers')
-    await expect(page.locator('[data-adapter-cell="admitting"]')).toContainText('Open adapter')
+    await expect(page.locator('[data-adapter-cell="admitting"]')).toContainText('Open reader') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged */
     await expect(page.locator('[data-adapter-cell="none"]')).toContainText('Create adapter')
     await page.locator('[data-adapter-cell="none"] button').click()
     await expect(page).toHaveURL(/layer-2-discovery\?tab=builder&provider=p-new/)

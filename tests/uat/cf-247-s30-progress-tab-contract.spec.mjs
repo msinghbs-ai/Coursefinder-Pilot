@@ -31,7 +31,7 @@ test('retired: Live activity page, Pilot panel, Dashboard health strip, Layers a
   expect(tm).not.toContain('function RunningNow(')
   expect(tm).toContain('data-task-running-link')
   // SS-020 step 4 (Decision 269): Progress is on Layer 2/3 › Operations; its address opens there
-  expect(read('src/nav-map.js')).toContain("if (hit.page === 'coverage' && tab === 'progress') return { page: 'layer2', tab: 'operations', params: p }")
+  expect(read('src/nav-map.js')).toContain("if (hit.page === 'coverage' && tab === 'progress') return { page: 'delivery', tab: '', params: p }") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Operations is Data delivery
 })
 
 test.describe('mocked browser', () => {
@@ -72,7 +72,7 @@ test.describe('mocked browser', () => {
     await expect(sel.locator('[data-progress-steps]')).toContainText('Queued first')
     await expect(sel).toContainText('Find scholarships now')
     await expect(sel).toContainText('Read course pages again')
-    await expect(sel).toContainText('Qualify adapter')
+    await expect(sel).toContainText('Qualify reader') // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged
     await sel.locator('[data-progress-search-again]').click()
     await expect.poll(() => page.l3calls.find(c => c.fcResume)).toEqual({ fcResume: 'prov-vu', reason: 'Adapter checked: vu.edu.au' })
   })

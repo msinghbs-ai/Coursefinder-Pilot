@@ -29,7 +29,8 @@ test('Readiness is flat: Capacity, gates and UAT on Go-live (v2.15.301); Layer 4
   expect(read('src/mature-main.jsx')).toContain('<section data-golive-capacity><PlatformMaturity rank={rank} onError={onError} view="capacity"/></section>')
   expect(PAGES.layer4.tabs.find(t => t.key === 'blocks')).toBeUndefined()
   const main = read('src/mature-main.jsx')
-  expect(main).toContain("case'layer4':return <Layer4Inbox onError={err} routeParams={routeParams}/>") // v2.15.300: the Inbox only
+  // v2.15.300: the Inbox; UI-V743-Navigation: Flags (moved from Layer 2/3) is the second tab, and every other tab opens the Inbox
+  expect(main).toContain("case'layer4':return tab==='holds'?<FlagsPanel onError={onError}/>:<Layer4Inbox onError={err} routeParams={routeParams}/>")
   expect(main).not.toContain('view="blocks"')
   const pm = read('src/platform-maturity-entry.jsx')
   expect(pm).toContain("view==='capacity'?<>")
@@ -42,7 +43,8 @@ test('v2.15.124: Readiness by area is part of Attributes; the cross-layer Source
   expect(resolveTarget('coverage', new URLSearchParams({ tab: 'domains' })).tab).toBe('attributes')
   expect(resolveTarget('data-quality-readiness').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(PAGES.layer1.tabs).toBeUndefined() // v2.15.301: one Sources page with a layer filter (registers first); v2.15.246: one Sources list
-  expect(SECTIONS.find(s => s.label === 'Operations').pages).toEqual(['health', 'jobs', 'evidence']) // v2.15.301: Sources is Layer 1, API usage is a Settings tab
+  expect(SECTIONS.find(s => s.label === 'Operations').pages).toEqual(['health', 'jobs']) // v2.15.301: Sources is Layer 1, API usage is a Settings tab; UI-V743-Navigation: Evidence is Sources › University pages & captures
+  expect(SECTIONS.find(s => s.label === 'Sources').pages).toContain('evidence')
   expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'sources' })).page).toBe('layer1')
   expect(resolveTarget('pipeline-sources').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(read('src/data-quality-entry.jsx')).not.toContain('No single completeness score')

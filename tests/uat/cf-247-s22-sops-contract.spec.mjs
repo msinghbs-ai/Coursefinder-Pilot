@@ -55,8 +55,8 @@ test.describe('mocked browser', () => {
     await expect(s.locator('[data-sop-automation]')).toContainText('Where a person decides')
     await expect(s.locator('[data-sop-step]').first()).toBeVisible()
     await expect(s.locator('[data-sop-interventions]')).toContainText('Ready to admit')
-    await s.getByRole('button', { name: 'Layer 2/3 Build & enrich › Universities' }).first().click() // v2.15.300
-    await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities/)
+    await s.getByRole('button', { name: 'Reader workbench › Universities' }).first().click() // v2.15.300; UI-V743-Navigation: Universities is in the Reader workbench
+    await expect(page).toHaveURL(/#reader-workbench\?tab=universities/)
   })
 
   test('a Curator sees both SOP tabs; the Operator SOP names who does each step', async ({ page }) => {
