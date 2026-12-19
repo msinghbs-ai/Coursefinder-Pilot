@@ -6,6 +6,7 @@ import './ui-kit.css'
 // paced here. Reads public.admin_layer23('operations') and admin_progress_read('running'); controls admin_automation_control and
 // admin_provider_onboarding (Platform Admin, with a reason).
 // v2.15.360 (Decision 268): Governed actions (Platform Admin): operations approved here instead of run as SQL; reads and runs admin_governed_action.
+import{shownWords}from'../lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useMemo,useState}from'react'
 import{ChevronDown,ChevronRight,RefreshCw}from'lucide-react'
 import{supabase}from'../lib/supabase'
@@ -52,9 +53,9 @@ export default function Layer23Operations({rank=0,actorId='',onError}){
     <div className="ui-tablewrap"><table className="ui-table ui-l23-stages" data-layer23-stages><thead><tr><th>Stage</th><th className="ui-num">Working now</th><th className="ui-num">Waiting</th><th>Stopped for a person</th><th>Jobs</th></tr></thead>
       <tbody>{stages.map(s=>{const isOpen=open===s.key,list=(s.jobs||[]).map(j=>byJob[j]||{job:j,missing:true}),bad=list.filter(j=>!j.missing&&(!j.active||Number(j.failed_24h)>0)).length,run=list.filter(j=>j.running).length
         return <React.Fragment key={s.key}><tr data-layer23-stage={s.key}>
-          <td><strong>{s.order}. {s.label}</strong><small className="ui-sl-sub ui-l23-what">{s.what}</small></td>
+          <td><strong>{s.order}. {shownWords(s.label)}</strong><small className="ui-sl-sub ui-l23-what">{shownWords(s.what)}</small></td>
           <td className="ui-num">{fmtNumber(s.running)}</td>
-          <td className="ui-num">{fmtNumber(s.waiting)}<small className="ui-sl-sub">{WAIT[s.key]}</small>{s.key==='enrich'&&Number(d.enrich_review)>0&&<a className="ui-link ui-l23-sub" href={hrefFor('layer2','enrich')} data-layer23-enrich-review>{fmtNumber(d.enrich_review)} Enrich fields values to review →</a>}</td>
+          <td className="ui-num">{fmtNumber(s.waiting)}<small className="ui-sl-sub">{WAIT[s.key]}</small>{s.key==='enrich'&&Number(d.enrich_review)>0&&<a className="ui-link ui-l23-sub" href={hrefFor('layer4','inbox')} data-layer23-enrich-review>{fmtNumber(d.enrich_review)} field fill values to review →</a>}</td>
           <td>{Number(s.stopped)===0?<small className="ui-sl-sub">None</small>:<ul className="ui-l23-kinds">{Object.entries(s.stopped_by_kind||{}).sort((a,b)=>b[1]-a[1]).map(([k,n])=><li key={k}><a className="ui-link" href={hrefFor('layer4','inbox',{kind:k})} data-layer23-kind={k}>{KIND[k]||k} <strong>{fmtNumber(n)}</strong></a></li>)}</ul>}</td>
           <td><button type="button" className="ui-tm-link" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?'':s.key)} data-layer23-jobs-toggle={s.key}>{isOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>} {fmtNumber(list.length)} jobs</button>
             <small className="ui-sl-sub">{run?`${fmtNumber(run)} running`:'none running'}{bad?` · ${fmtNumber(bad)} paused or failing`:''}</small></td>
@@ -69,7 +70,7 @@ export default function Layer23Operations({rank=0,actorId='',onError}){
     {rank>=4&&<Approvals count={ob?.approvals_waiting}/>}
     {rank>=6&&ob&&<section className="ui-card ui-l23-onboard" data-layer23-onboarding>
       <h3 className="ui-sl-h4">Onboarding</h3>
-      <p className="ui-sd-desc">New universities start by themselves{ob.settings?.auto_start_new?'':' (switched off)'}. {fmtNumber(ob.not_queued??0)} universities without an adapter are not yet queued.</p>
+      <p className="ui-sd-desc">New universities start by themselves{ob.settings?.auto_start_new?'':' (switched off)'}. {fmtNumber(ob.not_queued??0)} universities without a reader are not yet queued.</p>
       <div className="ui-sd-actions"><ReasonAction label={`Onboard universities not yet queued (${fmtNumber(ob.not_queued??0)})`} variant="primary" testid="start-all" disabled={!Number(ob.not_queued)} onDo={r=>act('start',{scope:'no_adapter',reason:r},'Queued, largest universities first. Universities already in onboarding are not queued twice.')}/></div>
       <Settings s={ob.settings} actorId={actorId} act={act}/>
     </section>}

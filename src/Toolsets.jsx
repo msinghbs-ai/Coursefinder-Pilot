@@ -14,6 +14,7 @@
 // Firecrawl work panel (FirecrawlWork.jsx): runs by use case, target universities and the report for Firecrawl support.
 // v2.15.200 (Decision 254, Platform Admin 6 Oct 15:38 "Services, keys and limits only, every card collapsed"): every
 // panel here is a collapsed card (Card.jsx). Firecrawl runs, targets and university adapters moved to Layer 2 › Adapters.
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useState}from'react'
 import{RefreshCw,BellRing,Check,ArrowRight}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -137,7 +138,7 @@ function NoticeItems({n,mode,onDone}){
     {msg&&<p className="sl-sub" role="status">{msg}</p>}
     <div className="cf-table-wrap"><table className="cf-table"><tbody>
       {items.map(u=><tr key={u.provider_id} data-notice-item={u.provider_id}>
-        <td><strong>{u.name}</strong>{u.reason&&<small className="sl-sub">{u.reason}</small>}{u.searches>0&&<small className="sl-sub">{fmtNumber(u.searches)} searches with no correct course page</small>}</td>
+        <td><strong>{u.name}</strong>{u.reason&&<small className="sl-sub">{shownWords(u.reason)}</small>}{u.searches>0&&<small className="sl-sub">{fmtNumber(u.searches)} searches with no correct course page</small>}</td>
         {mode==='resume'?<><td>{u.website?<a href={u.website} target="_blank" rel="noreferrer">{u.website.replace(/^https?:\/\//,'')}</a>:'No website on record'}</td>
           <td><Button compact disabled={busy} onClick={()=>resume(u)}>Search again</Button></td></>
         :<td><span className="tn-site"><input aria-label={`Website for ${u.name}`} placeholder="https://" value={val[u.provider_id]||''} disabled={busy} onChange={e=>setVal(v=>({...v,[u.provider_id]:e.target.value}))}/>

@@ -12,6 +12,7 @@
 // registry (pipeline.admin_job_kinds); "Running now" lists the scheduled jobs running this moment (pause or resume the schedule,
 // run now), the worker calls on their way (shown, never killed) and the credits used this hour. On-demand scholarship tasks
 // (Find scholarships now, Check scholarships for a course, Read a scholarship again) show what they found and attached.
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useRef,useState}from'react'
 import{ListChecks,Play,Pause,Square,RefreshCw,CheckCircle2,XCircle,AlertTriangle}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -139,7 +140,7 @@ export default function AdminTasks({rank=0,onError}){
       <div className="cf-table-wrap"><table className="cf-table tm-table"><thead><tr><th>Task</th><th>State</th><th>Progress</th><th>Result</th><th>Started by</th><th>When</th><th>Actions</th></tr></thead><tbody>
         {(d.jobs||[]).length===0&&<EmptyRow colSpan={7} text="No task started by a person is running or waiting. Background jobs are below."/>}
         {(d.jobs||[]).map(j=><tr key={j.id} data-task-row={j.id} className={open===j.id?'tm-open':''}>
-          <td><button type="button" className="tm-link" onClick={()=>setOpen(open===j.id?'':j.id)}>{j.title}</button><br/><small className="sl-sub">{label(j.kind)}</small></td>
+          <td><button type="button" className="tm-link" onClick={()=>setOpen(open===j.id?'':j.id)}>{shownWords(j.title)}</button><br/><small className="sl-sub">{label(j.kind)}</small></td>
           <td><Badge tone={STATE_TONE[j.state]||'neutral'}>{j.state}</Badge>{j.cancel_requested&&j.state==='running'&&<small className="sl-sub"> cancelling…</small>}{j.pause_requested&&j.state==='running'&&<small className="sl-sub"> pausing…</small>}</td>
           <td className="tm-progress-cell"><Progress progress={taskProgress(j,pulse?.jobs?.[j.id])} state={j.state}/><small className="sl-sub" data-task-line>{taskLine(j,pulse?.jobs?.[j.id],Number(pulse?.per_lane||1))}</small>{j.state==='running'&&j.status&&<small className="sl-sub" data-task-status>{taskStatusLine(j.status)}</small>}<TaskBlocked st={j.status}/></td>
           <td>{j.kind==='lesson_rule_approval'?<>{j.args?.candidates} candidates</>:SCH_KINDS.has(j.kind)?<>{j.result?.phase_detail||'Starting'}{j.result?.new_scholarships?` · ${fmtNumber(j.result.new_scholarships)} new`:''}{j.result?.credits!=null?` · ${fmtNumber(j.result.credits)} credit(s)`:''}</>:j.kind==='qualify_adapters'?<>{fmtNumber(j.result?.passing||0)} with a passing field</>:<>{fmtNumber(j.result?.passing||0)} admitted</>}{Number(j.result?.errors||0)>0&&<>, <span className="tm-err">{fmtNumber(j.result.errors)} error(s)</span></>}{j.error&&<><br/><span className="tm-err">{j.error}</span></>}</td>

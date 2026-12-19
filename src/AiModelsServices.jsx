@@ -22,6 +22,7 @@
 //       editor; routed_single one model and "Fallback not available for this service yet"; not_migrated a read-only row with the model in effect.
 //       A model that is allowed but not qualified for a service cannot be added to its cascade.
 // Every save takes a reason and says what changed. Contract: docs/platform/AI-MODELS-SERVICES-CONTRACT.md.
+import { shownWords } from './lib/shown-words.js' // CF-247 UI-V743-Navigation
 import React, { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, KeyRound, Plus, RefreshCw, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
@@ -212,14 +213,14 @@ function ModelsPane({ d, can, act }) { // can: Platform Admin (the model list is
       meta={<><span className="aim-quiet" data-ai-models-count>{fmtNumber(allowedN)} of {fmtNumber((d.models || []).length)} allowed</span>{Number(d.guard) > 0 && <span className="cf-chip tone-warning">{fmtNumber(Number(d.guard))} to check</span>}</>}>
     {!can && <p className="l3v-note">You can view the list. <Needs rank={6} what="Allow or disallow a model"/></p>}
     {done && <p className="aim-done" role="status">{done}</p>}{err && <p className="fr-error" role="alert">{err}</p>}
-    {Number(d.guard) > 0 && <p className="aim-state tone-warning" role="status" data-ai-guard={d.guard}><span className="cf-chip tone-warning">{fmtNumber(Number(d.guard))} to check</span><span>{Number(d.guard) === 1 ? 'One place' : `${fmtNumber(Number(d.guard))} places`} outside the services still name{Number(d.guard) === 1 ? 's' : ''} a model that is not allowed. No service uses {Number(d.guard) === 1 ? 'it' : 'them'}; see Layer 3 below.</span></p>}
+    {Number(d.guard) > 0 && <p className="aim-state tone-warning" role="status" data-ai-guard={d.guard}><span className="cf-chip tone-warning">{fmtNumber(Number(d.guard))} to check</span><span>{Number(d.guard) === 1 ? 'One place' : `${fmtNumber(Number(d.guard))} places`} outside the services still name{Number(d.guard) === 1 ? 's' : ''} a model that is not allowed. No service uses {Number(d.guard) === 1 ? 'it' : 'them'}; see AI validation (retired) below.</span></p>}
     {!groups.length ? <Empty text="No models are listed."/> : <div className="cf-table-wrap aim-wrap"><table className="cf-table aim-table aim-models" data-ai-models data-no-resize>
       <thead><tr><th>Model</th><th>OpenRouter id</th><th className="num">Price in / out, per million tokens</th><th className="num">Context</th><th>Used by, qualified for</th><th className="num">Spend, 14 days</th><th>Allowed</th></tr></thead>
       {groups.map(g => <tbody key={g.key} data-ai-family={g.key}>
         <tr className="aim-group"><th colSpan={7} scope="rowgroup">{g.label}{g.key === 'not_allowed' && <small> GPT, Claude and anything outside the seven families</small>}</th></tr>
         {g.models.map(m => { const on = m.status === 'allowed', family = inAllowedFamily(m), price = m.input_usd_per_mtok != null && m.output_usd_per_mtok != null
           return <React.Fragment key={m.code}><tr className={on ? '' : 'aim-off'} data-ai-model={m.code} data-ai-model-status={m.status}>
-            <td data-label="Model"><strong>{m.label || m.code}</strong>{m.note && <small className="aim-sub">{m.note}</small>}</td>
+            <td data-label="Model"><strong>{m.label || m.code}</strong>{m.note && <small className="aim-sub">{shownWords(m.note)}</small>}</td>
             <td data-label="OpenRouter id"><code className="aim-code">{m.model_identifier || 'Not recorded'}</code></td>
             <td data-label="Price in / out per M tokens" className="num" data-ai-price={price ? 'known' : 'not-checked'}>{price ? <><span>{usd(m.input_usd_per_mtok, 2)} / {usd(m.output_usd_per_mtok, 2)}</span>{m.price_checked_at && <small className="aim-sub">checked {fmtDateTime(m.price_checked_at)}</small>}</> : <span className="aim-quiet">not checked</span>}</td>
             <td data-label="Context" className="num">{tokens(m.context_tokens) ? <span>{tokens(m.context_tokens)}</span> : <span className="aim-quiet">not checked</span>}</td>
@@ -238,8 +239,8 @@ function ModelsPane({ d, can, act }) { // can: Platform Admin (the model list is
           </React.Fragment> })}
       </tbody>)}
     </table></div>}
-    {l3 && <details className="aim-more" data-ai-layer3><summary>Layer 3 (retired 12 Oct 2026): {fmtNumber((l3.profiles_switched_on || []).length)} model profile{(l3.profiles_switched_on || []).length === 1 ? '' : 's'} still switched on in its own table</summary>
-      <p className="aim-note">{l3.note || 'AI validation is retired and does not use the services above.'} Last call: {l3.last_call_at ? fmtDateTime(l3.last_call_at) : 'not recorded'}. Scheduled jobs that name it: {(l3.jobs || []).length ? l3.jobs.join(', ') : 'none'}.</p>
+    {l3 && <details className="aim-more" data-ai-layer3><summary>AI validation (retired 12 Oct 2026): {fmtNumber((l3.profiles_switched_on || []).length)} model profile{(l3.profiles_switched_on || []).length === 1 ? '' : 's'} still switched on in its own table</summary>
+      <p className="aim-note">{shownWords(l3.note) || 'AI validation is retired and does not use the services above.'} Last call: {l3.last_call_at ? fmtDateTime(l3.last_call_at) : 'not recorded'}. Scheduled jobs that name it: {(l3.jobs || []).length ? l3.jobs.join(', ') : 'none'}.</p>
       {(l3.profiles_switched_on || []).length > 0 && <ul className="aim-events">{l3.profiles_switched_on.map(p => <li key={p.code}><code className="aim-code">{p.model_identifier || 'No model'}</code> {(p.tasks || []).map(humanLabel).join(', ')} <span className={`cf-chip tone-${p.catalogue_status === 'allowed' ? 'neutral' : 'danger'}`}>{p.catalogue_status === 'allowed' ? 'Allowed model' : 'Model not allowed'}</span> {p.in_active_tier ? 'in an active tier' : 'not in an active tier'}</li>)}</ul>}
     </details>}
   </Card>
@@ -335,7 +336,7 @@ function ServiceRow({ s, d, can, admin, act, saveSetting, open, onToggle, onErro
           {mig === 'routed' && <p className="aim-quiet">The first allowed model is the one in use. The worker tries the next one when a call fails technically (an error, a time-out, an unreadable answer), never because of what a model answered. Only models that are allowed and qualified for this service can be added.</p>}
           {mig === 'routed_single' && <p className="aim-note" data-ai-single-note>Fallback not available for this service yet: its worker uses one model, so one model is set here.</p>}
           {mig === 'not_migrated' && <p className="aim-note" data-ai-unwired>Not migrated: this service does not take its model, cap or switch from here yet, so nothing is changed here. The model shown is the one in effect.</p>}
-          {s.note && <p className="aim-note">{s.note}</p>}
+          {s.note && <p className="aim-note">{shownWords(s.note)}</p>}
           {mig === 'not_migrated' ? null : can ? <Button compact onClick={() => begin()} data-ai-edit={s.service_code}>{mig === 'routed_single' ? 'Change model, switch or cap' : 'Change cascade, switch or cap'}</Button> : <p className="l3v-note"><Needs rank={5} what="Change the cascade, switch or cap"/></p>}
           {quals && <p className="aim-line" data-ai-qualified><strong>Qualified for this service:</strong> {[...quals].filter(([, q]) => q.qualified).length ? [...quals].filter(([, q]) => q.qualified).map(([code, q]) => <span key={code} className={`cf-chip tone-${q.provisional ? 'warning' : 'success'}`} data-ai-qualified-model={code} data-ai-provisional={q.provisional ? 'true' : undefined} title={q.evidence || undefined}>{shortModel(byCode[code]?.label || code)}{q.provisional ? ` · Provisional: ${q.evidence || 'evidence not recorded'}` : ''}</span>) : <NoModel what="No qualified model"/>}</p>}
           {unq.length > 0 && <div className="aim-unq" data-ai-unqualified>
@@ -522,7 +523,7 @@ function PromptRegistryPane({ d }) {
 export default function AiModelsServices({ onError, focusService = '' }) {
   const viewerRank = useViewerRank()
   const [d, setD] = useState(null), [failed, setFailed] = useState('')
-  const load = async () => { setFailed(''); try { const { data, error } = await supabase.rpc('admin_ai_overview_v1'); if (error) throw error; if (!data || Array.isArray(data) || !data.openrouter) throw new Error('The AI overview is not available yet.'); setD(data) } catch (e) { setFailed(say(e)) } }
+  const load = async () => { setFailed(''); try { const { data, error } = await supabase.rpc('admin_ai_overview_v1'); if (error) throw error; if (!data || Array.isArray(data) || !data.openrouter) throw new Error('The AI overview is not available yet.'); setD({ ...data, services: (data.services || []).map(x => ({ ...x, label: shownWords(x.label) })) }) /* CF-247 UI-V743-Navigation: service names shown in today's words */ } catch (e) { setFailed(say(e)) } }
   useEffect(() => { load() }, [])
   if (focusService) rememberOpen(PANES.services) // a link to one service opens the Services card
   // Both writes answer with the whole overview, so the page shows exactly what was saved

@@ -1,4 +1,5 @@
 import './tokens.css'
+import{shownWords}from'../lib/shown-words.js' // CF-247 UI-V743-Navigation
 import './ui-kit.css'
 // Automations (earlier release): every scheduled job on the platform, in plain words, grouped by area. For each one: what it
 // does, how often it runs (times in Melbourne time), its last run and the last 24 hours. Platform Admins can pause or resume one
@@ -58,7 +59,7 @@ export default function Automations({onError}){
     <section className="ui-card">
       <SectionTitle icon={AlarmClock} title="Automations" subtitle="Everything the platform runs on a schedule, in plain words. Times are Melbourne time." action={<div className="ui-l3c-actions">
         <input className="ui-au-search" type="search" placeholder="Find an automation" value={q} onChange={e=>setQ(e.target.value)} aria-label="Find an automation"/>
-        <select className="ui-input ui-input-sm" value={area} onChange={e=>setArea(e.target.value)} aria-label="Area"><option value="all">All areas</option>{areas.map(a=><option key={a} value={a}>{a}</option>)}</select>
+        <select className="ui-input ui-input-sm" value={area} onChange={e=>setArea(e.target.value)} aria-label="Area"><option value="all">All areas</option>{areas.map(a=><option key={a} value={a}>{shownWords(a)}</option>)}</select>
         <select className="ui-input ui-input-sm" value={show} onChange={e=>setShow(e.target.value)} aria-label="Show"><option value="all">All</option><option value="paused">Paused ({paused})</option><option value="failed">Failed in 24h ({failing})</option></select>
         <label className="ui-au-retired-toggle"><input type="checkbox" checked={retired} onChange={e=>setRetired(e.target.checked)} data-au-show-retired/> Show retired legacy jobs ({fmtNumber(retiredCount)})</label>
         <Button compact onClick={load} disabled={busy}><RefreshCw size={14}/>{busy?'Updating…':'Refresh'}</Button></div>}/>
@@ -93,7 +94,7 @@ function AreaPanel({area,jobs,all,rank,busy,act,filtered}){
   const off=all.filter(j=>!j.active&&!j.retirement).length,can=rank>=5&&!busy // UR-07: retired jobs are not counted as resumable
   const failing=all.filter(j=>Number(j.failed_24h)>0).length,[opened,setOpened]=useState(false),open=opened||filtered
   return <section className="ui-card ui-au-area" data-area={area} data-area-open={open?'yes':'no'}>
-    <SectionTitle title={<button type="button" className="ui-link ui-au-area-toggle" aria-expanded={open} onClick={()=>setOpened(!opened)} data-area-toggle={area}>{open?'▾':'▸'} {area}</button>} subtitle={`${all.length} automation${all.length===1?'':'s'}${off?`, ${off} paused`:''}${failing?`, ${failing} failed in 24 hours`:''}`} action={rank>=5&&<div className="ui-l3c-actions">
+    <SectionTitle title={<button type="button" className="ui-link ui-au-area-toggle" aria-expanded={open} onClick={()=>setOpened(!opened)} data-area-toggle={area}>{open?'▾':'▸'} {shownWords(area)}</button>} subtitle={`${all.length} automation${all.length===1?'':'s'}${off?`, ${off} paused`:''}${failing?`, ${failing} failed in 24 hours`:''}`} action={rank>=5&&<div className="ui-l3c-actions">
       <Button compact onClick={()=>act(null,'pause_area',{area},`Pause every automation in ${area}?`)} disabled={!can||off===all.length}><Pause size={14}/>Pause area</Button>
       <Button compact onClick={()=>act(null,'resume_area',{area})} disabled={!can||off===0}><Play size={14}/>Resume area</Button></div>}/>
     {open&&<div className="ui-tablewrap"><table className="ui-table ui-au-table"><thead><tr><th>Automation</th><th>How often</th><th>Last run</th><th className="num">Last 24 hours</th><th>State</th>{rank>=5&&<th>Change</th>}</tr></thead><tbody>

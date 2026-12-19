@@ -1,4 +1,5 @@
 import './tokens.css'
+import{shownWords}from'../lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import './ui-kit.css'
 // Platform health (earlier release): the result of the automatic health checks, in plain language.
 // Server contract: admin_read('platform_health', {}) returns
@@ -57,8 +58,8 @@ const keyLabel=k=>KEY_LABEL[k]||human(k)
 // SS-020 step 1 (Decision 269, 3 Nov 2026): Layer 3 retired on 12 Oct, so Health checks shows no Layer 3 block. The queue check still reports
 // under the server's area name "Layer 3" (it covers Layer 2 run items and the Layer 4 review backlog); it is shown under its real scope, and
 // its two Layer 3 sub-checks (stuck work items, work dispatch; the table has been empty since 11 Oct) are left out. Server tidy: component register.
-export const AREA_WORDS={'AI validation':'Layer 2 and 4 queues'} // the server's area key 'Layer 3' (data, not shown) is shown as its queues
-export const areaName=a=>AREA_WORDS[a]||human(a)
+export const AREA_WORDS={'Layer 3':'Layer 2 and 4 queues'} // CF-247 UI-V743-Navigation: the server's area key (data) is shown as its queues
+export const areaName=a=>shownWords(AREA_WORDS[a]||human(a))
 const LAYER3_QUEUE=/^(layer_queues:)?layer3_/
 export function withoutLayer3(c){const d=c?.detail;if(!d||typeof d!=='object'||Array.isArray(d))return c;const out=Object.fromEntries(Object.entries(d).filter(([k])=>!LAYER3_QUEUE.test(k)));if(Array.isArray(d.queues))out.queues=d.queues.filter(x=>!LAYER3_QUEUE.test(String(x?.queue||'')));return{...c,detail:out}}
 export const FIX_AT={search_refresh:['#scheduled-jobs?tab=automations','Automations'],alerts:['#environment','Pipeline settings › Alerts'],field_stalled:['#coverage?tab=attributes','Coverage & completeness › Attributes'] /* CF-247 UI-V743-Navigation: Enrich fields retired; Stalled fields are read on Attributes */,cron:['#scheduled-jobs?tab=automations','Automations'],edge_calls:['#scheduled-jobs?tab=jobs','Jobs'],coverage_queues:['#coverage','Coverage & completeness'],admission:['#coverage','Coverage & completeness'],

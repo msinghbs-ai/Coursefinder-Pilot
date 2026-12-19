@@ -9,6 +9,7 @@
 // Replaces the Live activity page, the Pilot panel on Layer 2 › Onboarding, the Dashboard health strip, Layers and Recent activity,
 // and Task manager's Running now (v2.15.266). Reads: admin_progress_read(view, args). Writes (existing calls only):
 // admin_provider_onboarding('retry'), admin_firecrawl_search_resume, startProviderScans (Find scholarships now), admin_automation_control.
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Navigation: retired words in server names are not drawn
 import React,{useEffect,useRef,useState}from'react'
 import{AlertTriangle,ChevronDown,ChevronRight,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -251,8 +252,8 @@ export function Running({rank,onError}){
       {shown.length===0&&<tr><td colSpan={7} className="cf-empty-cell">Nothing is busy or needs attention.</td></tr>}
       {shown.map(j=>{const[l,t]=STATE_OF(j),isOpen=open===j.job
         return <React.Fragment key={j.job}><tr data-progress-job={j.job} className={isOpen?'is-selected':''}>
-          <td><small>{j.stage}</small></td>
-          <td><button type="button" className="tm-link" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?'':j.job)} data-progress-job-toggle={j.job}>{isOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>} {j.label||j.job}</button><br/><small className="sl-sub">{j.job}</small></td>
+          <td><small>{shownWords(j.stage)}</small></td>
+          <td><button type="button" className="tm-link" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?'':j.job)} data-progress-job-toggle={j.job}>{isOpen?<ChevronDown size={13}/>:<ChevronRight size={13}/>} {shownWords(j.label||j.job)}</button><br/><small className="sl-sub">{j.job}</small></td>
           <td><small title={j.schedule}>{cronText(j.schedule)}</small></td><td><StatusChip tone={t} label={l}/></td>
           <td className="num">{fmtNumber(j.runs_24h)}{Number(j.failed_24h)>0&&<small className="sl-sub"> · {fmtNumber(j.failed_24h)} failed</small>}</td>
           <td><small>{lastText(j)}</small></td>

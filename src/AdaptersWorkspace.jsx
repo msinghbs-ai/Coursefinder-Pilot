@@ -358,7 +358,7 @@ export default function AdaptersWorkspace({onError,merged=false,rank=6,routePara
         <Button compact onClick={()=>setF(FILTERS)}>Reset</Button>
       </div>
       {!data?<Loading label="Loading readers…"/>:<>
-        <p className="adp-note" data-adapters-tally>{fmtNumber(matched)} shown of {fmtNumber(total)} · admitting {fmtNumber(tally.admitting)} · testing {fmtNumber(tally.testing)} · switched off {fmtNumber(tally.off)} · no adapter {fmtNumber(tally.none)}</p>
+        <p className="adp-note" data-adapters-tally>{fmtNumber(matched)} shown of {fmtNumber(total)} · admitting {fmtNumber(tally.admitting)} · testing {fmtNumber(tally.testing)} · switched off {fmtNumber(tally.off)} · no reader {fmtNumber(tally.none)}</p>
         <label className="tn-check"><input type="checkbox" checked={allTicked||ticking} disabled={ticking} onChange={tickAll} aria-label="Tick every row shown"/> Tick every row shown ({fmtNumber(matched)})</label>
         {capped&&<small className="sl-sub" data-adapters-tick-capped>Only the first {fmtNumber((ticked||[]).length)} by name were ticked (the most at once, a setting).</small>}
         {picked.length>0&&<Bulk ids={picked} rows={pickedRows} settings={settings} can={can} canQualify={canQualify} canOnboard={canOnboard} onClear={()=>{setPicked([]);setTicked(null);setCapped(false)}} onChanged={refresh} onError={fail}/>}
