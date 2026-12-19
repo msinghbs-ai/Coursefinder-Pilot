@@ -165,9 +165,9 @@
   ],
   "gate_a": {
     "paused_since": "2026-12-02",
-    "paused_reason": "Platform Admin maintenance pause, 2 Dec 2026 20:58 AEDT (testing database load)",
-    "f7": "Alert outbox: the alert-delivery scheduled task was switched off by hand on 16 Dec 2026, with the telemetry check; alerts wait in the outbox. Decide: switch delivery off and hold (S1-Build recommendation), resume delivery, or drain and retire. The three alert interfaces are held out of every paste file until this is decided.",
-    "container": "Reader container redeploy is on HOLD (c32e03af1086). C1 lands in the container, so phase 3 needs a decision on redeploying it."
+    "paused_reason": "Platform Admin maintenance pause, 2 Dec 2026 20:58 AEDT; decided 20 Dec 2026 ~03:20 (release 56): they stay paused, are classified here, and non-core retire at switchover",
+    "f7": "Decided 20 Dec 2026 ~03:20 (release 56): alert delivery off and the waiting alerts held, through the governed settings route (pipeline alerts.delivery_enabled, set by the Platform Admin in a signed-in session); no delivery, deletion or replay. The three alert interfaces stay held.",
+    "container": "Decided 20 Dec 2026 ~03:20 (release 56): a new reader-burst build deploys once it passes independent qualification (COORD with PC acceptance), under the build-mismatch and first-cycle rollback controls; the c32e03af1086 hold lifts only with that qualification."
   },
   "ui_roots": [
     "src",
@@ -180,5 +180,31 @@
       "security.platform_alerts_confirm_v1(bigint[],boolean,text)",
       "security.queue_watch_alerts_take_v1(text,text)"
     ]
-  }
+  },
+  "type_aliases": {
+    "extensions.vector": "vector"
+  },
+  "chain_depth": 2,
+  "chains": [
+    {
+      "id": "fees",
+      "label": "Fees with UniPublish and UniValidate (gate A chain 1, COORD-S1 release 56)",
+      "roots": [
+        "svc_fee_schedule_apply_verified_v1",
+        "fee_schedule_search_gate_open_v1",
+        "fee_schedule_gate_on_validation_tg_v1",
+        "pilot_write_validate_v1",
+        "pilot_write_validator_run_v1",
+        "fee_readback_v2",
+        "refresh_course_enrichment_core_v1",
+        "refresh_course_enrichment_core_scoped_v1",
+        "refresh_course_enrichment_v1",
+        "refresh_course_enrichment_scoped_v1",
+        "enrichment_source_gates",
+        "fee_plausibility_check_v1",
+        "native_fee_admit_v1"
+      ],
+      "evidence": "live trace of the first closed-source fee path (admin #3916) and the reviewed UniPublish and UniValidate dispositions"
+    }
+  ]
 }

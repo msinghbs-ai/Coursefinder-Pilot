@@ -59,12 +59,12 @@ test('jobs, settings, screens, specs and guides follow what they name; paused jo
   expect(cls(rows, 'd74-runner')).toBe('CORE')
   expect(cls(rows, 'uni-fee-reader')).toBe('CONFIG-SOURCE')
   expect(cls(rows, 'register-loader')).toBe('REGISTER')
-  const paused = rows.filter((r) => r.decision === 'gate A: paused-job list').map((r) => r.name).sort()
+  const paused = rows.filter((r) => r.kind === 'job' && r.decision).map((r) => r.name).sort() // release 56: they stay paused and are classified here
   expect(paused).toEqual(['legacy-layer3', 'paused-worker'])
   // a paused job's target is protected while the list is undecided: neither retired by its family name nor promoted (S3 QA-1 22:08)
   expect(cls(rows, 'security.layer3_validate_v1()')).toBe('UNPLACED')
   expect(rows.find((r) => r.sig === 'security.layer3_validate_v1()').holds).toContain('paused-target')
-  expect(rows.find((r) => r.sig === 'legacy-layer3').holds).toEqual(['paused-decision'])
+  expect(rows.find((r) => r.sig === 'legacy-layer3').holds).toEqual(['paused-until-switchover'])
   // a paused job keeps what it calls alive until the Platform Admin decides the list
   expect(cls(rows, 'security.paused_worker_v1()')).not.toBe('RETIRE')
   expect(cls(rows, 'pipeline.batch.d74')).toBe('CORE')
@@ -79,11 +79,11 @@ test('output carries literal kinds and counts only, gate A sections, and is dete
   const rows = build()
   const csv = csvText(rows)
   expect(csvText(build())).toBe(csv)
-  expect(csv).toMatch(/security\.fee_reader_one_uni_v1\(\),CONFIG-SOURCE,.*uuid:3 host:1/)
+  expect(csv).toMatch(/security\.fee_reader_one_uni_v1\(\),[a-z]*,CONFIG-SOURCE,.*uuid:3 host:1/)
   expect(csv).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
   expect(csv).not.toMatch(/https?:\/\//)
   const md = markdown(rows, snap, rules, { commit: 'c', rulesMd5: 'r', genMd5: 'g' })
-  for (const h of ['## 1. Counts by kind and class', '### 2.1 Paused jobs (2;', '### 2.2 F7, the alert outbox', '### 2.3 Reader container redeploy', '## 3. CORE-GAP', '## 7. UNPLACED']) expect(md).toContain(h)
+  for (const h of ['## 1. Counts by kind and class', '## 2. Gate A by chain', '### 2.1 Chain `fees`', '### 2.2 Paused jobs (2)', '### 2.3 F7, the alert outbox', '### 2.4 Reader container', '## 3. CORE-GAP', '## 7. UNPLACED']) expect(md).toContain(h)
   expect(md).toContain('Never edit by hand')
 })
 
@@ -91,7 +91,7 @@ test('the live check passes on the same classes and fails on any class change', 
   const rows = build()
   const csv = csvText(rows)
   expect(compareCsv(csv, rows)).toEqual([])
-  const changed = csv.replace('security.d74_check_v1(),CORE', 'security.d74_check_v1(),RETIRE')
+  const changed = csv.replace('security.d74_check_v1(),,CORE', 'security.d74_check_v1(),,RETIRE')
   expect(compareCsv(changed, rows)).toEqual(['changed: function|security.d74_check_v1()'])
   const missing = csv.split('\n').filter((l) => !l.includes('pipeline.orphan_table')).join('\n')
   expect(compareCsv(missing, rows)).toEqual(['new: table|pipeline.orphan_table'])
@@ -128,10 +128,13 @@ test('every UI root counts as a caller, and an RPC with no function is an unreso
 
 test('a mutating admin control is not ADMIN-READ; a read is', () => {
   const s = fresh()
-  s.functions.push(fnRow('security', 'model_status_set_v1', '', { w: true }), fnRow('public', 'admin_model_status_v1', 'text', { refs: ['model_status_set_v1'] }), fnRow('public', 'admin_model_list_v1'))
-  const r = buildInventory(s, { ...repo, srcFiles: [{ file: 'src/M.jsx', text: "rpc('admin_model_status_v1'); rpc('admin_model_list_v1')" }] }, rules, { screens })
+  s.functions.push(fnRow('security', 'model_status_set_v1', '', { w: true }), fnRow('public', 'admin_model_status_v1', 'text', { refs: ['model_status_set_v1'] }), fnRow('public', 'admin_model_list_v1', '', { vol: 's' }), fnRow('public', 'admin_model_peek_v1'))
+  const r = buildInventory(s, { ...repo, srcFiles: [{ file: 'src/M.jsx', text: "rpc('admin_model_status_v1'); rpc('admin_model_list_v1'); rpc('admin_model_peek_v1')" }] }, rules, { screens })
   expect(cls(r, 'public.admin_model_status_v1(text)')).not.toBe('ADMIN-READ')
   expect(cls(r, 'public.admin_model_list_v1()')).toBe('ADMIN-READ')
+  // release 53 §2.4: volatile with no write found is not proof; it stays UNPLACED and held
+  const peek = r.find((x) => x.sig === 'public.admin_model_peek_v1()')
+  expect([peek.cls, peek.rule]).toEqual(['UNPLACED', 'admin-unproven']); expect(peek.holds).toContain('admin-read-unproven')
 })
 
 test('a kept caller outranks a retired family; register-active, F7, future grace and G3 dependencies are held', () => {
@@ -155,7 +158,10 @@ test('a kept caller outranks a retired family; register-active, F7, future grace
   expect(r.find((x) => x.sig === 'security.old_with_grace_v1()').holds).toContain('future-grace')
   const dep = r.find((x) => x.sig === 'security.consumer_helper_v1()')
   expect(dep.holds).toContain('g3-dependency'); expect(dep.cls).not.toBe('RETIRE')
-  expect(r.find((x) => x.sig === 'security.layer3_report_v1()').eligible).toBe(true)
+  // release 53 §2.2: no static caller is held whatever the class; a RETIRE object whose caller is itself RETIRE can be eligible
+  const fam = r.find((x) => x.sig === 'security.layer3_report_v1()')
+  expect(fam.cls).toBe('RETIRE'); expect(fam.holds).toContain('no-static-caller'); expect(fam.eligible).toBe(false)
+  expect(r.find((x) => x.sig === 'security.only_called_by_unused_v1()').eligible).toBe(true)
 })
 
 test('G3 is the exact baseline: an unlisted overload of a consumer-named function is not CONSUMER', () => {
@@ -203,3 +209,37 @@ test('fail closed: a missing snapshot section, an empty deployed list and a hidd
   expect(wf).not.toContain("echo '[]'")
   expect((wf.match(/set -o pipefail/g) || []).length).toBe(2)
 })
+
+// COORD-S1 release 53 §2 and release 56 (Gate A HOLD corrections)
+test('G3 distinguishes same-named types; only the reviewed alias extensions.vector = vector matches (S3-Build QA-1 lookup_qa)', () => {
+  const s = fresh()
+  s.consumer.push({ kind: 'function', n: 'api.lookup_qa(alpha.code)' })
+  s.functions.push(fnRow('api', 'lookup_qa', 'beta.code'))
+  const read = () => buildInventory(s, repo, rules, { screens }).filter((r) => r.name === 'lookup_qa')
+  expect(read().map((r) => r.cls)).not.toContain('CONSUMER')
+  s.functions.push(fnRow('api', 'lookup_qa', 'alpha.code'))
+  expect(new Set(read().map((r) => r.key)).size).toBe(2)
+  expect(read().filter((r) => r.cls === 'CONSUMER').map((r) => r.fn.a)).toEqual(['alpha.code'])
+  expect(normSig('api.v(extensions.vector, text)')).toBe('api.v(vector,text)')
+  expect(normSig('api.v(other.vector)')).toBe('api.v(other.vector)')
+})
+
+test('every active cron job is held; what a CONFIG-SOURCE edge names is held; a hold carries to settings, specs and guides that name it', () => {
+  const r = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'layer1-ca-example-programs': 'select security.d74_check_v1()' }, specFiles: [...repo.specFiles, { file: 'tests/uat/y.spec.mjs', text: '// Guards: y\nlayer3_report_v1' }] }, rules, { screens })
+  for (const j of r.filter((x) => x.kind === 'job' && x.job.active)) expect(j.holds, j.name).toContain('active-job')
+  expect(r.find((x) => x.sig === 'security.d74_check_v1()').holds).toContain('config-source-edge-caller')
+  const spec = r.find((x) => x.sig === 'tests/uat/y.spec.mjs')
+  expect(spec.cls).toBe('RETIRE'); expect(spec.holds).toEqual(['named-object-held']); expect(spec.eligible).toBe(false)
+  const setting = r.find((x) => x.sig === 'pipeline.batch.l3')
+  expect(setting.cls).toBe('RETIRE'); expect(setting.eligible).toBe(false)
+})
+
+test('a chain is its named roots and what they call (call graph, not names); its jobs follow', () => {
+  const rr = { ...rules, chains: [{ id: 'qa', label: 'QA chain', roots: ['d74_check_v1'], evidence: 'fixture' }], chain_depth: 2 }
+  const r = buildInventory(snap, repo, rr, { screens })
+  const chain = (sig) => r.find((x) => x.sig === sig)?.chain
+  expect([chain('security.d74_check_v1()'), chain('security.reader_rule_set_v1(uuid,text,jsonb)'), chain('pipeline.reader_rules'), chain('d74-runner')]).toEqual(['qa', 'qa', 'qa', 'qa'])
+  expect(chain('security.layer3_report_v1()')).toBeUndefined()
+  expect(rules.chains.map((c) => c.id)).toEqual(['fees'])
+})
+
