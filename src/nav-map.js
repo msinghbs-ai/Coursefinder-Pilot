@@ -421,8 +421,9 @@ export function hrefFor(pageKey, tab = '', params = {}, { explicit = false } = {
   // CF-247 UI-V743-Navigation: a moved page key (layer2) links straight to the page its tab moved to
   if (!PAGES[pageKey] && LEGACY[slugify(pageKey)]) {
     const r = resolveTarget(pageKey, new URLSearchParams(Object.entries({ ...(params || {}), ...(tab ? { tab } : {}) }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])))
-    // COORD-S1 UI-7 item 4 (S3-Build QA-1 #4): an old address that names its own tab (adapter-builder, enrich-fields, enrichment-plan) keeps it explicit
-    return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit: Boolean(tab) || Boolean(LEGACY[slugify(pageKey)]?.tab) || explicit })
+    // COORD-S1 UI-7 item 4 (S3-Build QA-1 #4, 04:15): an old address that names its own tab (adapter-builder, enrich-fields, enrichment-plan), or a tab
+    // passed in the parameters, keeps it explicit
+    return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit: Boolean(tab) || Boolean(params?.tab) || Boolean(LEGACY[slugify(pageKey)]?.tab) || explicit })
   }
   const page = PAGES[pageKey] || PAGES.dashboard
   const q = new URLSearchParams()
