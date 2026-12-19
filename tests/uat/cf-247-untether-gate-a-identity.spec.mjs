@@ -1,8 +1,14 @@
 // Guards: UNTETHER-01 phase 1 Gate A and G3. Account for each input exactly once and preserve the protected overload.
 import { test, expect } from '@playwright/test'
-import { buildInventory, loadRules, readSnapshot, csvText, compareCsv } from '../../scripts/untether-inventory.mjs'
 
-const snapshot = () => readSnapshot('tests/fixtures/untether/snapshot.sample.json')
+// The base branch does not yet include the generator. Discovery must work
+// independently. Executing these tests requires the real inventory feature.
+let generator
+test.beforeAll(async () => {
+  generator = await import('../../scripts/untether-inventory.mjs')
+})
+
+const snapshot = () => generator.readSnapshot('tests/fixtures/untether/snapshot.sample.json')
 const repo = {
   edges: ['coverage-sweep'], edgeText: { 'coverage-sweep': '' }, sharedText: '',
   srcFiles: [{ file: 'src/Screen.jsx', text: 'rpc("admin_reader_read")' }],
@@ -10,7 +16,7 @@ const repo = {
   guideFiles: [{ file: 'src/guide/qa.js', text: 'Guide' }, { file: 'docs/sops/qa.md', text: 'SOP' }],
 }
 const screens = [{ key: 'qa', page: 'qa', label: 'Sample' }, { key: 'qa.tab', page: 'qa', label: 'Sample tab' }]
-const inventory = (snap) => buildInventory(snap, repo, loadRules(), { screens, deployed: ['coverage-sweep', 'qa-deployed-only'] })
+const inventory = (snap) => generator.buildInventory(snap, repo, generator.loadRules(), { screens, deployed: ['coverage-sweep', 'qa-deployed-only'] })
 
 test('independent input census includes the deployed-only edge, UI, settings, guides and tests exactly once', () => {
   const snap = snapshot()
@@ -45,12 +51,12 @@ test('G3 protects only the listed overload regardless of argument separator spac
 for (const side of ['reviewed', 'current']) {
   test('Gate A rejects a duplicate identity on the ' + side + ' side even if the class agrees', () => {
     const rows = inventory(snapshot())
-    const csv = csvText(rows)
-    expect(compareCsv(csv, rows)).toEqual([])
+    const csv = generator.csvText(rows)
+    expect(generator.compareCsv(csv, rows)).toEqual([])
     const repeated = rows.find(r => r.sig === 'pipeline.orphan_table')
     expect(repeated).toBeDefined()
     const duplicate = [...rows, repeated]
-    const differences = side === 'reviewed' ? compareCsv(csvText(duplicate), rows) : compareCsv(csv, duplicate)
+    const differences = side === 'reviewed' ? generator.compareCsv(generator.csvText(duplicate), rows) : generator.compareCsv(csv, duplicate)
     expect(differences.join('\n')).toMatch(/duplicate.*pipeline\.orphan_table|pipeline\.orphan_table.*duplicate/i)
   })
 }
