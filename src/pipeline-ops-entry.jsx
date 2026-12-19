@@ -70,7 +70,7 @@ function AdminTaskDetail({id}){
   if(err)return <InlineError error={err}/>
   if(!d?.job)return <Loading label="Loading the task…" compact/>
   const job=d.job
-  const admit=async()=>{const reason=window.prompt(`Admit the passing fields of every adapter measured by "${job.title}"? Fields already admitted stay. Values entered by hand are never changed.\n\nReason (kept in the log):`);if(!reason||reason.trim().length<4)return;try{const{error}=await supabase.rpc('admin_jobs',{p_action:'start',p_args:{kind:'admit_qualified',args:{qualification_job_id:job.id},reason:reason.trim()}});if(error)throw error;location.hash='#scheduled-jobs?tab=tasks'}catch(e){setErr(e.message||String(e))}}
+  const admit=async()=>{const reason=window.prompt(`Admit the passing fields of every reader measured by "${job.title}"? Fields already admitted stay. Values entered by hand are never changed.\n\nReason (kept in the log):`);if(!reason||reason.trim().length<4)return;try{const{error}=await supabase.rpc('admin_jobs',{p_action:'start',p_args:{kind:'admit_qualified',args:{qualification_job_id:job.id},reason:reason.trim()}});if(error)throw error;location.hash='#scheduled-jobs?tab=tasks'}catch(e){setErr(e.message||String(e))}}
   return <div className="ops-task"><p className="ops-task-head"><strong>{job.title}</strong> <span>· {human(job.kind)} · {job.state} · started by {job.requested_by_name||''} · reason: {job.reason}</span></p>
     <TaskResult job={job} onAdmit={d.can_admit&&job.kind==='qualify_adapters'&&job.state==='done'?admit:null}/></div>
 }

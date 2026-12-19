@@ -9,7 +9,7 @@ import{supabase}from'./lib/supabase'
 import{Button,Empty,Loading,fmtNumber,fmtDate,fmtDateTime}from'./ui-kit'
 import{plainError}from'./lib/errors'
 
-const reasonOf=t=>`Adapter builder › Reader configurations: ${String(t).slice(0,200)}`
+const reasonOf=t=>`Reader workbench › Reader configurations: ${String(t).slice(0,200)}`
 const DOMAIN={academic_entry:'Academic entry (AER)',scholarship:'Scholarships'}
 const TEMPLATE={country_page_generic_heading:'Country pages: country taken from the page address',provider_settings:'Reader settings for this provider',link_hosts:'Listing award links on other hosts of the provider'}
 const OUTCOME={deterministic_read:['Read by a proven reader','tone-success'],guard_passed:['Passed the guard (model read after activation)','tone-info'],guard_held:['Held (as a negative must be)','tone-neutral'],read_incomplete:['Read, incomplete','tone-warning'],not_read:['Not read','tone-warning'],items_gained:['Gained awards','tone-success'],no_gain:['No awards gained','tone-warning']}

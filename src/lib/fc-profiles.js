@@ -20,7 +20,7 @@ export const LANES = [
   ['source_find', 'Source page search', 'read'], ['companion_read', 'Companion page', 'read'], ['scholarship_read', 'Scholarship page', 'read'],
   ['provider_facts_read', 'Provider facts document', 'read'], ['cricos_peo', 'CRICOS contact page', 'read'], ['enrich_address', 'Provider address', 'read'],
   ['find_site_register', 'Register page', 'read'], ['site_check', 'Site check', 'read'], ['find_site', 'Official website search', 'read'],
-  ['adapter_builder', 'Adapter builder capture', 'own'], ['probe', 'Firecrawl probe (Run now diagnostic)', 'own'],
+  ['adapter_builder', 'Reader workbench capture', 'own'], ['probe', 'Firecrawl probe (Run now diagnostic)', 'own'],
 ]
 export const LANE_NAME = Object.fromEntries(LANES.map(([k, w]) => [k, w]))
 export const FROZEN_LANES = new Set(LANES.filter((l) => l[2] === 'aer').map((l) => l[0]))  // Decision 276: AER v1 lanes keep their own request

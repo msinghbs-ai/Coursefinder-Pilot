@@ -239,7 +239,7 @@ function ModelsPane({ d, can, act }) { // can: Platform Admin (the model list is
       </tbody>)}
     </table></div>}
     {l3 && <details className="aim-more" data-ai-layer3><summary>Layer 3 (retired 12 Oct 2026): {fmtNumber((l3.profiles_switched_on || []).length)} model profile{(l3.profiles_switched_on || []).length === 1 ? '' : 's'} still switched on in its own table</summary>
-      <p className="aim-note">{l3.note || 'Layer 3 is retired and does not use the services above.'} Last call: {l3.last_call_at ? fmtDateTime(l3.last_call_at) : 'not recorded'}. Scheduled jobs that name it: {(l3.jobs || []).length ? l3.jobs.join(', ') : 'none'}.</p>
+      <p className="aim-note">{l3.note || 'AI validation is retired and does not use the services above.'} Last call: {l3.last_call_at ? fmtDateTime(l3.last_call_at) : 'not recorded'}. Scheduled jobs that name it: {(l3.jobs || []).length ? l3.jobs.join(', ') : 'none'}.</p>
       {(l3.profiles_switched_on || []).length > 0 && <ul className="aim-events">{l3.profiles_switched_on.map(p => <li key={p.code}><code className="aim-code">{p.model_identifier || 'No model'}</code> {(p.tasks || []).map(humanLabel).join(', ')} <span className={`cf-chip tone-${p.catalogue_status === 'allowed' ? 'neutral' : 'danger'}`}>{p.catalogue_status === 'allowed' ? 'Allowed model' : 'Model not allowed'}</span> {p.in_active_tier ? 'in an active tier' : 'not in an active tier'}</li>)}</ul>}
     </details>}
   </Card>

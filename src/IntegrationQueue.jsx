@@ -17,7 +17,7 @@ export const IQ_STATUS={
 }
 const STATUS_ORDER=['detected','triaged','assigned','in_progress','code_ready','integration_testing','deployed','production_verification','reopened','closed']
 const SEV_TONE={P0:'danger',P1:'warning',P2:'neutral'}
-export const WORKSTREAMS={A1:'Root cause',A2:'Layer 2',A3:'Adapters',A4:'Layer 4',A5:'Provider lifecycle',A6:'Country lifecycle',A7:'Scheduling',A8:'Integration',A9:'UI and monitoring',A10:'Quality and governance'}
+export const WORKSTREAMS={A1:'Root cause',A2:'Layer 2',A3:'Readers',A4:'Layer 4',A5:'Provider lifecycle',A6:'Country lifecycle',A7:'Scheduling',A8:'Integration',A9:'UI and monitoring',A10:'Quality and governance'}
 const MODES={1:'Mode 1 — Active remediation',2:'Mode 2 — Steady-state monitoring'}
 const SCOPES=[['open','Open'],['reopened','Reopened'],['closed','Closed'],['all','All']]
 const st=s=>IQ_STATUS[s]||{label:s||'—',tone:'neutral'}

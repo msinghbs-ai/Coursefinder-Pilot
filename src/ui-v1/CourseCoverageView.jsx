@@ -24,7 +24,7 @@ export const COVERAGE_STAGES=[
 export const COMPLETENESS_STATES=[
   {key:'present',label:'Present',hint:'An admitted value is held',color:'var(--color-success)',built:true},
   {key:'source_null',label:'Source says nothing',hint:'The source was read and does not publish this',color:'var(--color-text-muted)',built:true},
-  {key:'ambiguous',label:'Ambiguous',hint:'A value was found and awaits a decision (Layer 3 or Layer 4)',color:'var(--color-warning)',built:true},
+  {key:'ambiguous',label:'Ambiguous',hint:'A value was found and awaits a decision (AI validation or Layer 4)',color:'var(--color-warning)',built:true},
   {key:'not_yet_enriched',label:'Not yet enriched',hint:'The source has not been read yet',color:'var(--color-border)',built:true},
   {key:'stale',label:'Stale',hint:'Held, but past its refresh cycle',color:'var(--color-warning)'},
   {key:'rejected',label:'Rejected',hint:'A found value was rejected',color:'var(--color-danger)'},
@@ -33,9 +33,9 @@ export const COMPLETENESS_STATES=[
   {key:'zero',label:'Zero',hint:'The source states zero (for example no fee)',color:'var(--color-ramp-4)'},
 ]
 const CSTATE=Object.fromEntries(COMPLETENESS_STATES.map(s=>[s.key,s]))
-const STATE_LABEL={admitted:'Admitted',candidate:'Found on verified page (awaiting admission)',in_review:'In human review (Layer 4)',awaiting_l3:'Awaiting AI check (Layer 3)',not_on_page:'Page read, not published',
+const STATE_LABEL={admitted:'Admitted',candidate:'Found on verified page (awaiting admission)',in_review:'In human review (Layer 4)',awaiting_l3:'Awaiting AI check (AI validation)',not_on_page:'Page read, not published',
   blocked:'Site blocked',page_found:'Page found, not read',site_known:'Site known, page not found',no_website:'No website known',missing_l1:'Missing in the register',
-  in_queue:'In the fill queue (Enrich fields)',no_reader:'No reader yet'}
+  in_queue:'In the fill queue (field fill)',no_reader:'No reader yet'}
 // v2.15.132 (att-wide-table): short column headings; the full wording is on hover and in the legend.
 const STATE_SHORT={admitted:'Admitted',candidate:'Awaiting admission',in_review:'Person',awaiting_l3:'AI check',not_on_page:'Not published',blocked:'Blocked',page_found:'Not read',site_known:'No page',no_website:'No site',missing_l1:'Not in register',in_queue:'Queued',no_reader:'No reader'}
 const STATE_ORDER=['admitted','candidate','in_review','awaiting_l3','in_queue','not_on_page','blocked','page_found','site_known','no_website','missing_l1','no_reader']
@@ -46,18 +46,18 @@ const ATTR={official_url:{label:'Official course page',layer:'Layer 2'},provider
   // 2 Nov 2026 §13): the AER measures are counted per provider in the Academic entry requirements panel on this page (AerCoverage.jsx).
   // v2.15.303 (Platform Admin 21 Oct 2026: "all data fields ... not the top 7"): every course field of the field register. Duration and
   // campus are register values in Australia only; elsewhere the Enrich fields queue fills them like the rest.
-  duration:{label:'Duration',layer:'Register (AU) · Enrich fields'},campus:{label:'Campus linked',layer:'Register (AU) · Enrich fields'},
-  level:{label:'Study level',layer:'Register · Enrich fields'},field_of_study:{label:'Field of study',layer:'Register (AU) · Enrich fields'},
-  delivery:{label:'Delivery mode',layer:'Register · Enrich fields'},campus_city:{label:'Campus city',layer:'Enrich fields'},
-  international:{label:'Open to international students',layer:'Register (AU) · Enrich fields'},deadline:{label:'Application deadline',layer:'Enrich fields (AI reads the stored course page)'},
-  academic_entry:{label:'Academic entry requirements',layer:'AER programme: measured by provider below (Academic entry requirements)'},description:{label:'Course description',layer:'Enrich fields (AI reads the stored course page; Layer 4 first)'}}
+  duration:{label:'Duration',layer:'Register (AU) · field fill'},campus:{label:'Campus linked',layer:'Register (AU) · field fill'},
+  level:{label:'Study level',layer:'Register · field fill'},field_of_study:{label:'Field of study',layer:'Register (AU) · field fill'},
+  delivery:{label:'Delivery mode',layer:'Register · field fill'},campus_city:{label:'Campus city',layer:'field fill'},
+  international:{label:'Open to international students',layer:'Register (AU) · field fill'},deadline:{label:'Application deadline',layer:'field fill (AI reads the stored course page)'},
+  academic_entry:{label:'Academic entry requirements',layer:'AER programme: measured by provider below (Academic entry requirements)'},description:{label:'Course description',layer:'field fill (AI reads the stored course page; Layer 4 first)'}}
 const TIERS=[['','All providers'],['top_10','Top 10'],['top_11_40','11–40'],['top_41_100','41–100'],['rest','All others']]
 const COUNTRY_NAME={AU:'Australia',NZ:'New Zealand',CA:'Canada'}
 const PAGE=50
 // v2.15.210 (Platform Admin, 6 Oct 2026): the 80% coverage target is measured per field, not once for the whole catalogue.
 export const COVERAGE_TARGET=80
 export const TARGET_FIELDS=[['intakes','Intakes / start dates'],['english','English requirements'],['fee','Provider tuition (fee year)']]
-export const FIELD_SOURCES=[['adapter','Adapter','var(--color-primary-hover)'],['central','Central page','var(--color-success)'],['reader','Page reader','var(--color-info)'],['hand','Entered by hand','var(--color-warning)'],['other','Other source','var(--color-text-muted)']]
+export const FIELD_SOURCES=[['adapter','Reader','var(--color-primary-hover)'],['central','Central page','var(--color-success)'],['reader','Page reader','var(--color-info)'],['hand','Entered by hand','var(--color-warning)'],['other','Other source','var(--color-text-muted)']]
 
 // CF-247 W34 (Platform Admin 30 Oct 2026 06:53): the totals come from a snapshot rebuilt after each hourly build (job
 // course-coverage-snapshot). Say when it was built and last checked, and mark it stale; course lists opened from here stay live.

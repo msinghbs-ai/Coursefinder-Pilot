@@ -130,7 +130,7 @@ export function CourseDescriptionsView(){
 // ---- s664 (CF-247 S1-Courses, Platform Admin 18 Nov 2026): "Why this is held & recommended action" on a Layer 4 course description card ----------
 // Every hold reason of the machine rule cdesc-machine-v2 in plain English, with what to do. The raw rule code is never shown; the facts behind it are
 // (how the page was matched and how firmly, whether every quote is on the page, the sentence count against the limit).
-const BASIS={cricos_code:'the course\'s own CRICOS code on the page',nzqa_code:'the course\'s own NZQA code on the page',exact_title:'the exact course title',degree_name:'the degree name only',title_level:'the title and level',field_award:'the field and award',adapter_title:'the adapter\'s title'}
+const BASIS={cricos_code:'the course\'s own CRICOS code on the page',nzqa_code:'the course\'s own NZQA code on the page',exact_title:'the exact course title',degree_name:'the degree name only',title_level:'the title and level',field_award:'the field and award',adapter_title:'the reader\'s title'}
 const FOUND={ai_match:'an AI match',cricos_code_on_page:'its CRICOS code on the page'}
 export function CdWhy({d}){
   const m=d?.machine||null,b=d?.binding||null,lim=d?.limits||{},key=cdHoldKey(m?.reason_code,d),h=CD_HOLD[key]||CD_HOLD.other

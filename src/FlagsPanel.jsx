@@ -12,10 +12,10 @@ import{plainError}from'./lib/errors'
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const call=(action,args={})=>supabase.rpc('admin_flags',{p_action:action,p_args:args}).then(({data,error})=>{if(error)throw error;return data})
 export const REASONS={course_pages_not_found:'Course pages not found',
- enrich_no_value:'Page gives no value (Enrich fields)',outside_focus:'Outside the focus providers',page_not_found:'No course page found',
+ enrich_no_value:'Page gives no value (field fill)',outside_focus:'Outside the focus providers',page_not_found:'No course page found',
  logo_not_found:'No logo on the home page',site_unreachable:'Website does not answer',central_not_due:'Central pages not due',central_budget:'No credit left today',
  idle_paused:'Job ran empty',manual_hold:'Held by a person',fee_crosscheck:'Fee fails the cross-check',policy_disagrees:'Policy disagrees with pages',
- adapter_fee_fails_check:'Adapter fee fails its check',flip_flop:'Value kept changing',
+ adapter_fee_fails_check:'Reader fee fails its check',flip_flop:'Value kept changing',
  course_pages_not_listed:'Search off: the site lists too few course pages',not_on_provider_site:'Not on the provider\'s site',not_offered:'Not offered'}
 // v2.15.310 (Platform Admin, 22 Oct 2026 08:12): each flag shows the toolset used on the university or course before it was flagged
 export const TOOL_LABELS={course_search:'Course-page search',page_reads:'Page reads',ai_page_match:'AI page match',ai_field_reader:'AI field reader',

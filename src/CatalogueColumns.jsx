@@ -181,12 +181,12 @@ function Campuses({ row }) {
 }
 function Adapter({ row, navigate }) {
   const a = row.adapter
-  if (!a) return <Unknown title="Adapter status not loaded" />
+  if (!a) return <Unknown title="Reader status not loaded" />
   const [label, tone] = ADAPTER_STATES[a.state] || ['Unknown', 'neutral']
-  return <span className="ccol-adapter" data-adapter-state={a.state}><StatusChip tone={tone} label={label} title={a.reason} />{a.state !== 'not_configured' && navigate && <button type="button" className="ccol-link" onClick={e => { e.stopPropagation(); navigate('layer2', { tab: 'builder', provider: row.provider_id }) }}>Open adapter</button>}</span>
+  return <span className="ccol-adapter" data-adapter-state={a.state}><StatusChip tone={tone} label={label} title={a.reason} />{a.state !== 'not_configured' && navigate && <button type="button" className="ccol-link" onClick={e => { e.stopPropagation(); navigate('layer2', { tab: 'builder', provider: row.provider_id }) }}>Open reader</button>}</span>
 }
-const SOURCE_WORDS = { ai_stored: 'AI reader (stored page)', ai_title: 'AI reader (title)', adapter: 'Adapter', institution_rule: 'Institution rule', provider_facts: 'Provider facts', scraper: 'Page reader',
-  adapter_overwrite: 'Adapter overwrite', layer2_admission: 'Layer 2 admission', layer4_approval: 'Layer 4 approval', intake_dates: 'Intake dates', manual: 'Set by hand', enrich_fields: 'Enrich fields' }
+const SOURCE_WORDS = { ai_stored: 'AI reader (stored page)', ai_title: 'AI reader (title)', adapter: 'Reader', institution_rule: 'Institution rule', provider_facts: 'Provider facts', scraper: 'Page reader',
+  adapter_overwrite: 'Reader overwrite', layer2_admission: 'Layer 2 admission', layer4_approval: 'Layer 4 approval', intake_dates: 'Intake dates', manual: 'Set by hand', enrich_fields: 'field fill' }
 function admissionTitle(la) {
   if (!la) return 'No admission record: shown as Unknown'
   const s = v => v == null ? '—' : (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 160)
@@ -230,7 +230,7 @@ export function renderCourseCell(key, row, { navigate, prefer = '' } = {}) {
     case 'official_url': return row.course_url ? <a className="ccol-link" href={row.course_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} title={row.course_url}>Open page</a> : <FieldState fs={fs.official_url} />
     case 'has_scholarship': return row.has_scholarship == null ? <Unknown /> : row.has_scholarship ? 'Linked' : 'None linked'
     case 'adapter_state': return <Adapter row={row} navigate={navigate} />
-    case 'adapter_last_read_at': return row.adapter?.last_read_at ? fmtDateTime(row.adapter.last_read_at) : <span className="ccol-unknown">Not read by an adapter</span>
+    case 'adapter_last_read_at': return row.adapter?.last_read_at ? fmtDateTime(row.adapter.last_read_at) : <span className="ccol-unknown">Not read by a reader</span>
     case 'adapter_result': return row.adapter?.result ? <span className="m-cell-clip" title={row.adapter.result}>{row.adapter.result}</span> : '—'
     case 'page_stored': return !row.page ? <span className="ccol-unknown">No course page</span> : row.page.stored ? <StatusChip tone="success" label="Stored" /> : <StatusChip tone="warning" label="Not stored" title={row.page.read_status || undefined} />
     case 'source_identity': return !row.page ? '—' : <span title={`Page ${row.page.status || ''} · read ${row.page.read_status || 'not yet'}`}>{String(row.page.identity || row.page.status || '—').replaceAll('_', ' ')}</span>

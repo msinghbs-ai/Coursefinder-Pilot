@@ -71,7 +71,7 @@ export default function PlatformResourcesPanel({onError=()=>{}}){
     </div>
     <div className="pr-box"><h3>Admission lifecycle</h3><p className="pr-note">Data is admitted once, then re-checked only on its cycle or on demand.</p>
       <table className="pr-table"><thead><tr><th>Data</th><th>Layer</th><th>Re-check</th><th>Status</th></tr></thead><tbody>
-        {life.map(x=><tr key={x.data_type}><td>{x.label}<small className="pr-sub">{x.rationale}</small></td><td>{/^L\d$/.test(String(x.layer||''))?`Layer ${String(x.layer).slice(1)}`:x.layer}</td>
+        {life.map(x=><tr key={x.data_type}><td>{x.label}<small className="pr-sub">{x.rationale}</small></td><td>{/^L\d$/.test(String(x.layer||''))?(String(x.layer)==='L3'?'AI validation':`Layer ${String(x.layer).slice(1)}`):x.layer}</td>
           <td>{cycle(x.cycle_days)}{x.check_days&&x.check_days!==x.cycle_days?` · checked ${cycle(x.check_days)}`:''}{x.window_months?.length?` · ${months(x.window_months)}`:''}</td>
           <td>{x.layer==='L2'?`${n(x.aligned)} of ${n(x.profiles)} profiles aligned`:x.next_due?(new Date(x.next_due)<new Date()?<span className="pr-bad">Overdue since {when(x.next_due)}</span>:`Next ${when(x.next_due)}`):'On publication'}</td></tr>)}
       </tbody></table></div>

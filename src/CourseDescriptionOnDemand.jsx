@@ -30,7 +30,7 @@ const num=n=>fmtNumber(Number(n||0))
 export const DESC_STATE={
   missing:['Missing','warning','No stored course page is proved to be this course yet, so nothing can be read.'],
   source_ready:['Source-ready','info','A stored page proved to be this course is ready to be read.'],
-  queued:['Queued','info','Already in an open Enrich fields task.'],
+  queued:['Queued','info','Already in an open field fill task.'],
   ai_read:['AI-read','violet','The AI read it; the words wait for a person to decide in Layer 4.'],
   held:['Held','warning','Read, checked and held back (see the reason).'],
   not_stated:['Not stated on page','neutral','The page was read and does not state a description.'],

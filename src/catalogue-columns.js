@@ -38,9 +38,9 @@ export const COURSE_COLUMNS = [
   // 18 Nov 2026: why values of this course are empty on purpose (API v3 empty_reason_code); a course with no reason has gaps still to fill
   C('empty_reason_code', 'Course information', 'Empty reason', null, false, 210, 120),
   C('completeness_score_v2', 'Course information', 'Completeness', 'completeness', true, 120, 90),
-  C('adapter_state', 'Pipeline and enrichment', 'Adapter status', 'adapter', true, 160, 110),
-  C('adapter_last_read_at', 'Pipeline and enrichment', 'Adapter last read', null, false, 160, 110),
-  C('adapter_result', 'Pipeline and enrichment', 'Adapter result', null, false, 200, 110),
+  C('adapter_state', 'Pipeline and enrichment', 'Reader status', 'adapter', true, 160, 110),
+  C('adapter_last_read_at', 'Pipeline and enrichment', 'Reader last read', null, false, 160, 110),
+  C('adapter_result', 'Pipeline and enrichment', 'Reader result', null, false, 200, 110),
   C('page_stored', 'Pipeline and enrichment', 'Stored course page', null, false, 140, 100),
   C('source_identity', 'Pipeline and enrichment', 'Source identity', null, false, 160, 100),
   C('last_verified_at', 'Pipeline and enrichment', 'Evidence last verified', 'verified', true, 145, 110),
@@ -62,7 +62,7 @@ const PH = { last_verified_at: 'Verified', publication_status: 'Published' }
 const P = (key, group, label, order, sortKey, defaultVisible, width, minWidth, alwaysVisible = false) => ({ key, group, label, header: PH[key] || label, order, sortKey, defaultVisible, width, minWidth, alwaysVisible })
 export const PROVIDER_COLUMNS = [
   P('canonical_name', 'Identity', 'Provider', 10, 'provider', true, 300, 160, true),
-  P('adapter', 'Pipeline and enrichment', 'Adapter', 15, 'adapter', true, 150, 110),
+  P('adapter', 'Pipeline and enrichment', 'Reader', 15, 'adapter', true, 150, 110),
   P('country_code', 'Identity', 'Country', 20, 'country', true, 110, 80),
   P('provider_type_name', 'Identity', 'Type', 30, 'type', true, 200, 120),
   P('subdivision_name', 'Identity', 'State / Region', 40, 'subdivision', true, 160, 96),
@@ -99,7 +99,7 @@ export const PROVIDER_COLUMNS = [
 ]
 // The picker's group headings per screen. The four group names are the database's (its CHECK constraint is not widened); the Provider screen shows its own wording.
 export const GROUP_HEADINGS = {
-  [PROVIDER_SCREEN]: { 'Identity': 'Provider identity and location', 'Course information': 'Courses, scholarships and coverage', 'Pipeline and enrichment': 'Description pipeline and adapter', 'Lifecycle and timestamps': 'Publication, consumers and timestamps' },
+  [PROVIDER_SCREEN]: { 'Identity': 'Provider identity and location', 'Course information': 'Courses, scholarships and coverage', 'Pipeline and enrichment': 'Description pipeline and reader', 'Lifecycle and timestamps': 'Publication, consumers and timestamps' },
 }
 export const groupHeading = (screen, group) => GROUP_HEADINGS[screen]?.[group] || group
 const REG = { [COURSE_SCREEN]: COURSE_COLUMNS, [PROVIDER_SCREEN]: PROVIDER_COLUMNS }
@@ -152,9 +152,9 @@ export const ADAPTER_STATES = {
   ready: ['Ready', 'info'], processing: ['Processing', 'info'], completed: ['Completed', 'success'], held: ['Held', 'warning'], failed: ['Failed', 'danger'], not_configured: ['Not configured', 'neutral'],
 }
 export const SORT_WORDS = { course: 'Course', provider: 'Provider', city: 'City', field: 'Field', intl_fee: 'International fee', fee: 'Tuition Only', completeness: 'Completeness',
-  verified: 'Verified', modified: 'Course record updated', admitted: 'Last data admitted', adapter: 'Adapter status' }
+  verified: 'Verified', modified: 'Course record updated', admitted: 'Last data admitted', adapter: 'Reader status' }
 // The Provider catalogue's sorts (migration 20261109200000): every sort key of the Provider registry.
-export const PROVIDER_SORT_WORDS = { provider: 'Provider', country: 'Country', type: 'Type', subdivision: 'State / Region', city: 'City', courses: 'Courses', adapter: 'Adapter', lifecycle: 'Lifecycle', publication: 'Published',
+export const PROVIDER_SORT_WORDS = { provider: 'Provider', country: 'Country', type: 'Type', subdivision: 'State / Region', city: 'City', courses: 'Courses', adapter: 'Reader', lifecycle: 'Lifecycle', publication: 'Published',
   verified: 'Source last verified', registration: 'Registration identity', scholarships: 'Scholarships', coverage: 'Entry requirements coverage', admission: 'Description admission', description: 'Description populated',
   source: 'Description source', desc_admitted: 'Last description admitted', reader: 'Description reader status', last_read: 'Last successful page read', next_retry: 'Next retry', layer4: 'Layer 4 decision',
   canonical: 'Catalogue description', quality: 'Description quality level', missing_fields: 'Missing enrichment fields', website: 'Website feed sync', zoho: 'Zoho publication', mismatch: 'Catalogue and consumer mismatch', modified: 'Provider record updated' }

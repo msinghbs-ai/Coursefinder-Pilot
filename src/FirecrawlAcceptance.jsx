@@ -51,7 +51,7 @@ export default function FirecrawlAcceptance({onError,client=null}){
       <div className="cf-table-wrap lf-frame"><table className="cf-table lf-set-table" data-fc-purposes><thead><tr><th>Purpose</th><th>Group</th><th className="num">Credits</th><th className="num">Calls</th><th>Last use</th></tr></thead>
         <tbody>{(u.by_purpose||[]).map(p=><tr key={p.purpose}><td data-label="Purpose"><code>{p.purpose}</code></td><td data-label="Group">{GROUP[p.group]||p.group}</td><td className="num" data-label="Credits">{num(p.credits_window)}</td><td className="num" data-label="Calls">{num(p.calls_window)}</td><td data-label="Last use">{p.last_at?fmtDateTime(p.last_at):'—'}</td></tr>)}
           {(u.by_purpose||[]).length===0&&<tr><td colSpan={5} className="cf-empty-cell">No Firecrawl use in the window.</td></tr>}</tbody></table></div>
-      <p className="sl-sub">Groups are shared by every lane that reads with them (Reading pages serves entry requirements, fees, descriptions and course pages). Each lane's own card on Layer 2/3 &rsaquo; Operations shows the credits of its group.</p>
+      <p className="sl-sub">Groups are shared by every lane that reads with them (Reading pages serves entry requirements, fees, descriptions and course pages). Each lane's own card on Admission &rsaquo; Data delivery shows the credits of its group.</p>
     </div>
   </Card>
 }

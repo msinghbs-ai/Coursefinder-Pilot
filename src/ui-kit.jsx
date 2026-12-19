@@ -27,7 +27,8 @@ export function StatusChip({value,tone,label,title,className=''}){const t=tone||
 /** Quiet outlined badge (tags, types, Layer badges). */
 export function Badge({children,tone,title,className=''}){return <span className={`cf-badge${tone?' tone-'+tone:''}${className?' '+className:''}`} title={title}>{children}</span>}
 /** "Layer 2" badge, the one way a Layer is labelled. */
-export function LayerBadge({layer,title}){const n=String(layer??'').replace(/\D/g,'');return n?<Badge className="cf-layer-badge" title={title||`Layer ${n}`}>Layer {n}</Badge>:null}
+// CF-247 UI-V743-Navigation: Layer 3 is shown as AI validation (the retired word is never drawn)
+export function LayerBadge({layer,title}){const n=String(layer??'').replace(/\D/g,'');const text=n==='3'?'AI validation':`Layer ${n}`;return n?<Badge className="cf-layer-badge" title={title||text}>{text}</Badge>:null}
 /** Button. variant: 'primary' | 'danger' | undefined (secondary). */
 export function Button({children,variant,compact=false,className='',type='button',...rest}){return <button type={type} className={`cf-btn${variant?' '+variant:''}${compact?' compact':''}${className?' '+className:''}`} {...rest}>{children}</button>}
 /** Metric tile: label, value, optional detail and icon. Numbers are formatted en-AU. */

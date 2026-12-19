@@ -42,7 +42,7 @@ export default function KeyDates({onError}){
         <tbody>{items.slice(offset,offset+KD_PAGE).map(x=><tr key={x.id} className={x.status==='cancelled'?'ms-off':''} data-date={x.title}>
           <td><strong>{x.starts_on?`${auDate(x.starts_on)}${x.ends_on?` – ${auDate(x.ends_on)}`:''}`:'—'}</strong></td>
           <td className="rs-site"><strong>{x.title}</strong>{x.wording&&<span className="rs-muted">{x.wording}</span>}
-            <span className="l3v-code">{COUNTRY[x.country]||x.country}{x.scope&&x.scope!=='country_reference'?` · tied to a ${x.scope}`:''}{x.refresh_layer?` · refreshes Layer ${x.refresh_layer}`:''}{x.status==='cancelled'?' · cancelled':''}</span></td>
+            <span className="l3v-code">{COUNTRY[x.country]||x.country}{x.scope&&x.scope!=='country_reference'?` · tied to a ${x.scope}`:''}{x.refresh_layer?` · refreshes ${String(x.refresh_layer)==='3'?'AI validation':`Layer ${x.refresh_layer}`}`:''}{x.status==='cancelled'?' · cancelled':''}</span></td>
           <td>{KINDS[x.event_type]||x.event_type}</td>
           <td>{PRECISION[x.precision]||x.precision}</td>
           <td>{x.source_url?<a className="cf-link" href={x.source_url} target="_blank" rel="noreferrer" title={x.source_url}>{(()=>{try{return new URL(x.source_url).hostname.replace(/^www\./,'')}catch{return x.source_url}})()}</a>:'—'}</td>
