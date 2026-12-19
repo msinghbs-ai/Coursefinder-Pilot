@@ -75,8 +75,8 @@ declare d text; n int;
         proof:=security.english_selector_proof_v1(selector,level_code,title);  /* CF-247 s2062: levels or titles, minus exclusions */
       elsif jsonb_typeof(selector)='object' and selector ? 'study_levels' and selector-array['study_levels']='{}' then proof:=selector->'study_levels' ? level_code;$o$;
   a2 text := $o$details:=details||jsonb_build_object('case_id',c.id,'evidence',c.evidence_id,'receipt',c.receipt_id,'observed',observed,'comparison',verdict);$o$;
-  b2 text := $o$details:=details||jsonb_build_object('case_id',c.id,'evidence',c.evidence_id,'receipt',c.receipt_id,'observed',observed,'comparison',verdict)
-      ||case when p_module='english' and coalesce(observed,'null'::jsonb)='null'::jsonb then jsonb_build_object('why',security.english_observation_explain_v1(c,m.mapping,j.route,output)) else '{}'::jsonb end;  /* CF-247 s2062 */$o$;
+  b2 text := $o$details:=details||(jsonb_build_object('case_id',c.id,'evidence',c.evidence_id,'receipt',c.receipt_id,'observed',observed,'comparison',verdict)
+      ||case when p_module='english' and coalesce(observed,'null'::jsonb)='null'::jsonb then jsonb_build_object('why',security.english_observation_explain_v1(c,m.mapping,j.route,output)) else '{}'::jsonb end);  /* CF-247 s2062: merged into the case's own element */$o$;
 begin
   d := pg_get_functiondef('security.engine_module_observation_v1(pipeline.module_comparison_cases,jsonb,jsonb,text)'::regprocedure);
   if md5(d) <> 'b9117b2aa662fb2c96ce59bd123699e2' then raise exception 's2062: observation body changed (md5 %)', md5(d); end if;
