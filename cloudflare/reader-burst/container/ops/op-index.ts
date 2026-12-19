@@ -1,18 +1,20 @@
 // Untether-Core C1: the container's read operations (route /ops-v1). One fixed set of generic operations, each chosen by name and parameterised only
 // by reader rule keys; each answer is typed, names the evidence, rules and build it was read under, and points every value to its source span.
 // The gateway signs the answer (ops/contract.ts sign) with its own key; the container holds no key, fetches nothing and writes nothing.
-import { admitBytes, type OpRequest, type Refusal, type Span } from "./op-contract.ts";
+import { admitBytes, requestFingerprint, type OpRequest, type Refusal, type Span } from "./op-contract.ts";
 import * as fee from "./op-fee-schedule-block.ts";
-import { htmlRows, htmlTextLines, markdownRows, pdfRows } from "./op-rows.ts";
+import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
   // deno-lint-ignore no-explicit-any
   pdf?: (bytes: Uint8Array) => Promise<any> };
 export type OpAnswer = { ok: boolean; op: string; op_version: number; evidence_sha256: string; rule_digest: string; build: string;
+  request?: { fingerprint: string; job_id: string; item_id: string; evidence_id: string };
   refusal?: Refusal; detail?: string; key?: string; rows_digest?: string; result?: unknown; spans?: Span[]; unbacked_values?: unknown[] };
 
-/** The operations this build answers, with the rule keys each reads (the closed key set S1-Build registers). */
-export const OPERATIONS: Record<string, { version: number; keys: typeof fee.KEYS }> = { [fee.OP]: { version: fee.OP_VERSION, keys: fee.KEYS } };
+/** The operations this build answers: the rule field each reads and its closed key set (S1-Build registers both). */
+export const OPERATIONS: Record<string, { version: number; field: string; keys: typeof fee.KEYS }> = {
+  [fee.OP]: { version: fee.OP_VERSION, field: "fees", keys: fee.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -20,13 +22,19 @@ function decode(ev: OpRequest["evidence"]): Uint8Array | null {
   if (typeof ev?.bytes_b64 === "string") { try { return Uint8Array.from(atob(ev.bytes_b64), (c) => c.charCodeAt(0)) } catch { return null } }
   return null;
 }
+const nonEmpty = (v: unknown) => typeof v === "string" && v.trim() !== "";
 
 export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
+  // every answer, a refusal included, names the exact request it answers (PC 06:16): a verifier refuses it for any other item
+  const request = { fingerprint: await requestFingerprint(req), job_id: String(req?.job_id ?? ""), item_id: String(req?.item_id ?? ""),
+    evidence_id: String(req?.evidence?.evidence_id ?? "") };
   const base = { op: String(req?.op || ""), op_version: Number(req?.op_version || 0), evidence_sha256: String(req?.evidence?.sha256 || ""),
-    rule_digest: String(req?.rule_digest || ""), build: ctx.build };
+    rule_digest: String(req?.rule_digest || ""), build: ctx.build, request };
   const refuse = (refusal: Refusal, extra: Record<string, unknown> = {}): OpAnswer => ({ ok: false, ...base, refusal, ...extra });
   const def = OPERATIONS[base.op];
   if (!def || def.version !== base.op_version) return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
+  if (!nonEmpty(req.job_id) || !nonEmpty(req.item_id) || !nonEmpty(req.evidence?.evidence_id)) return refuse("REQUEST_IDENTITY_MISSING");
+  if (req.rules?.field !== def.field) return refuse("RULE_FIELD_MISMATCH", { detail: `expected ${def.field}` });
   const bytes = decode(req.evidence);
   if (!bytes) return refuse("CONTENT_TYPE_UNSUPPORTED");
   const admitted = await admitBytes(req, def.keys, bytes, ctx.maxBytes);
@@ -36,46 +44,73 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
 }
 
 type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean };
-async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build">> {
+type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request">;
+async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
   const keys = req.rules.keys || {};
   const R = fee.compileRules(keys);
-  const reg = (req.input?.schedule ?? {}) as Reg;
+  const input = (req.input ?? {}) as { identity?: string; schedule?: Reg; period_proof?: { source?: string; digest?: string; period?: string } };
+  if (!nonEmpty(input.identity)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "registration identity" };
+  const reg = (input.schedule ?? {}) as Reg;
   const sc: fee.Schedule = { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: String(reg.fee_period) } : {}),
     ...(Array.isArray(reg.codes) ? { codes: reg.codes.map(String) } : {}), ...(reg.amount_header ? { amount_header: String(reg.amount_header) } : {}) };
+  if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" };  // fixed: a calendar year
+  const proof = input.period_proof && nonEmpty(input.period_proof.digest) ? { source: String(input.period_proof.source ?? ""), digest: String(input.period_proof.digest), period: String(input.period_proof.period ?? "") } : null;
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
-  let rows: string[], headings: string[];
+  let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
   if (type === "text/markdown") {
     const text = new TextDecoder().decode(bytes);
-    rows = markdownRows(text); headings = text.split(/\r?\n/);
+    const m = markdownRowsAt(text);
+    rows = m.rows; headings = text.split(/\r?\n/); place = (l) => m.at[l]; header = (l) => fee.headerAbove(R, rows, l);
     if (!rows.length) return { ok: false, refusal: "NO_MATCH", detail: "no table rows" };
   } else if (type === "text/html") {
     if (!reg.header) return { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" };
-    let header: RegExp; try { header = new RegExp(String(reg.header), "i") } catch { return { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" } }
+    let hx: RegExp; try { hx = new RegExp(String(reg.header), "i") } catch { return { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" } }
     const text = new TextDecoder().decode(bytes);
-    const h = htmlRows(text, header, !!reg.bare_amounts, { footnote: (Array.isArray(keys["fees.schedule_amount_footnote_patterns"]) ? keys["fees.schedule_amount_footnote_patterns"] as string[] : []).map((x) => new RegExp(x)),
+    const h = htmlRows(text, hx, !!reg.bare_amounts, { footnote: (Array.isArray(keys["fees.schedule_amount_footnote_patterns"]) ? keys["fees.schedule_amount_footnote_patterns"] as string[] : []).map((x) => new RegExp(x)),
       bare: (Array.isArray(keys["fees.schedule_bare_amount_patterns"]) ? keys["fees.schedule_bare_amount_patterns"] as string[] : []).map((x) => new RegExp(x)),
       barePrefix: String((keys["fees.schedule_bare_amount_prefix"] as string[] | undefined)?.[0] ?? "") });
     if (!h.tablesRead) return { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" };
     if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" };
-    rows = h.rows; headings = htmlTextLines(text);
+    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null;
   } else if (type === "application/pdf") {
     if (!ctx.pdf) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+    if (!(ctx.maxPages >= 1)) return { ok: false, refusal: "TRUNCATED", detail: "no page allowance" };
     const d = await pdfRows(await ctx.pdf(bytes), ctx.maxPages);
-    rows = d.pages.flatMap((p) => p.rows); headings = rows;
+    // no silent page cap (PC 06:16): a document longer than the allowance is a typed hold, never a signed partial read
+    if (d.numPages > ctx.maxPages) return { ok: false, refusal: "TRUNCATED", detail: `pages ${d.numPages}, allowance ${ctx.maxPages}` };
+    rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
+    const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
   } else return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
   const read = fee.readSchedule(R, rows, headings, sc, true);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
+  const bound = fee.bindRows(R, read.rows, { rows, headings, place, header }, sc, proof);
   const spans: Span[] = [];
   const unbacked: unknown[] = [];
-  const out = read.rows.map((r, i) => {
-    const id = `r${i}`;
-    spans.push({ id, kind: "line", stream: "rows", row: r.line, text: rows[r.line] ?? r.raw });
-    // every value is printed in its own span: the code, and the amount as one of the span's numbers
-    const text = rows[r.line] ?? "";
-    const numbers = (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
-    if (!r.block && (!text.includes(r.code) || !numbers.includes(r.amount))) unbacked.push({ code: r.code, amount: r.amount, span: id });
-    return { code: r.code, title: r.title, amount: r.amount, period: read.period, year: sc.fee_year, span: id };
+  const cellOf = (row: number, col: number) => (rows[row] ?? "").split(" | ").map((x) => x.trim()).filter(Boolean)[col];
+  const numbersIn = (t: string) => (t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
+  const headingIds = new Map<string, string>();
+  const out = bound.rows.map((r, i) => {
+    // the code and the amount each have their own span: a split block's opener and fee line, or the code cell and the amount cell of one row
+    const codeId = `c${i}`, amountId = `a${i}`;
+    if (r.blockLine !== undefined) {
+      spans.push({ id: codeId, kind: "line", stream: "rows", row: r.blockLine, text: rows[r.blockLine], ...(page(r.blockLine) ? { page: page(r.blockLine) } : {}) });
+      spans.push({ id: amountId, kind: "line", stream: "rows", row: r.line, text: rows[r.line], ...(page(r.line) ? { page: page(r.line) } : {}) });
+    } else {
+      spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeAt, text: cellOf(r.line, r.codeAt!), ...(page(r.line) ? { page: page(r.line) } : {}) });
+      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeAt, text: cellOf(r.line, r.feeAt!), ...(page(r.line) ? { page: page(r.line) } : {}) });
+    }
+    const codeText = spans[spans.length - 2].text ?? "", amountText = spans[spans.length - 1].text ?? "";
+    if (!codeText.includes(r.code) || !numbersIn(amountText).includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });
+    // the period: printed in the row's own heading, or a separately pinned proof (split blocks print none)
+    let headingId: string | null = null;
+    if (r.heading) {
+      const k = `${r.heading.start}:${r.heading.end}`;
+      if (!headingIds.has(k)) { headingIds.set(k, `h${headingIds.size}`); spans.push({ id: headingIds.get(k)!, kind: "line", stream: "headings", row: r.heading.start, text: r.heading.text }); }
+      headingId = headingIds.get(k)!;
+    }
+    return { code: r.code, title: r.title, amount: r.amount, period: read.period, period_source: r.period_source, year: sc.fee_year,
+      code_span: codeId, span: amountId, ...(headingId ? { heading_span: headingId } : {}), ...(r.period_source === "pinned" ? { period_proof: proof } : {}) };
   });
   // the year proof: the heading lines it was read from, re-sliced from the heading stream (an audience line printed apart is its own span)
   if (read.year_context) {
@@ -90,6 +125,6 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
     }
   }
   return { ok: true, rows_digest: rowsDigest, spans, unbacked_values: unbacked,
-    result: { rows: out, rejected: read.rejected.map((x) => ({ row: x.line, text: x.raw })), skipped: read.skipped, parked: read.parked,
-      year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
+    result: { rows: out, excluded: bound.excluded.map((x) => ({ code: x.code, row: x.line, reason: x.reason })), rejected: read.rejected.map((x) => ({ row: x.line, text: x.raw })),
+      skipped: read.skipped, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
 }

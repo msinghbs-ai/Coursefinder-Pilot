@@ -4,18 +4,22 @@
 // so a rolled-back comparison against that parser reads the same lines. No imports: a PDF document proxy is handed in by the caller.
 
 /** A Markdown capture's table rows: each row's cells joined with " | " (empty cells dropped); separators and lines outside a table are not rows. */
-export function markdownRows(md: string): string[] {
-  const rows: string[] = [];
-  for (const line of String(md || "").split(/\r?\n/)) {
+export function markdownRows(md: string): string[] { return markdownRowsAt(md).rows; }
+/** The same rows with the line each was printed on (QA-1 07:06: a row keeps its place, so it can be bound to its own heading). */
+export function markdownRowsAt(md: string): { rows: string[]; at: number[] } {
+  const rows: string[] = [], at: number[] = [];
+  const lines = String(md || "").split(/\r?\n/);
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n];
     const s = line.trim();
     if (!s.startsWith("|") && (s.match(/\|/g) || []).length < 2) continue;
     if (/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(s)) continue;
     const cells = s.replace(/^\|/, "").replace(/\|$/, "").split("|")
       .map((c) => c.replace(/\\([\\`*_{}[\]()#+.!-])/g, "$1").replace(/\*\*|__/g, "").replace(/<br\s*\/?>/gi, " ").replace(/\s+/g, " ").trim())
       .filter(Boolean);
-    if (cells.length >= 2) rows.push(cells.join(" | "));
+    if (cells.length >= 2) { rows.push(cells.join(" | ")); at.push(n); }
   }
-  return rows;
+  return { rows, at };
 }
 
 const ENT: Record<string, string> = { "&amp;": "&", "&nbsp;": " ", "&#39;": "'", "&rsquo;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&ndash;": "-", "&#8211;": "-" };
@@ -28,9 +32,12 @@ export type AmountCellForm = { footnote: RegExp[]; bare: RegExp[]; barePrefix: s
  * configured prefix.
  */
 export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, form: AmountCellForm) {
-  const tables = [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map((m) => m[0]);
-  const rows: string[] = []; let tablesRead = 0;
-  for (const tb of tables) {
+  const found = [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)];
+  const tables = found.map((m) => m[0]);
+  // each row keeps its table and the place of that table in the text lines (htmlTextLines), so it can be bound to its own heading
+  const rows: string[] = [], at: number[] = [], table: number[] = [], heads: string[] = []; let tablesRead = 0;
+  for (const [t, tb] of tables.entries()) {
+    const place = htmlTextLines(html.slice(0, found[t].index ?? 0)).length;
     const trs = [...tb.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map((m) => m[0]);
     if (!trs.length) continue;
     const headCells = [...trs[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]));
@@ -41,10 +48,10 @@ export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, for
         .map((c, i) => (headCells[i] && c.length > headCells[i].length && c.startsWith(headCells[i] + " ") ? c.slice(headCells[i].length + 1).trim() : c))
         .map((c) => { for (const f of form.footnote) { const m = c.match(f); if (m && m[1] !== undefined) return m[1]; } return c; })
         .map((c) => (bareAmounts && form.bare.some((b) => b.test(c)) ? form.barePrefix + c : c));
-      if (cells.length) rows.push(cells.join(" | "));
+      if (cells.length) { rows.push(cells.join(" | ")); at.push(place); table.push(t); heads.push(headCells.join(" | ")); }
     }
   }
-  return { tables: tables.length, tablesRead, rows };
+  return { tables: tables.length, tablesRead, rows, at, table, header: heads };
 }
 /** An HTML capture's text lines (block ends become line breaks), for the heading proofs. */
 export function htmlTextLines(html: string): string[] {

@@ -12,7 +12,7 @@ import { DurableObject } from "cloudflare:workers";
 import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
 import { startKeepAlive } from "./keepalive.ts";
 import { AWARD_TIMEOUT_MS, readAward } from "./award.ts";  // PR B: route scholarship_award_v1 (stored page text, model gateway)
-import { sign } from "../container/ops/op-contract.ts";  // Untether-Core C1: the signed answer of /ops-v1
+import { requestFingerprint, sign } from "../container/ops/op-contract.ts";  // Untether-Core C1: the signed answer of /ops-v1
 import { UNIFINDER_TIMEOUT_MS, authorItem } from "./unifinder.ts";  // PR I: route unifinder_v1 (stored page texts, model gateway)
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
@@ -209,7 +209,14 @@ export class ReaderContainer extends DurableObject<Env> {
       });
       // Untether-Core C1: an operation's answer is signed here with the gateway's key (the container holds none); the trusted caller verifies it
       // with its copy, so a changed byte of the result, its spans, evidence, rules or build fails verification
-      if (route === "/ops-v1") return Response.json(await sign(await r.json(), this.env.READER_BURST_SIGNING_KEY), { status: r.status });
+      if (route === "/ops-v1") {
+        // the answer must name the exact request this gateway forwarded (PC 06:16): anything else is refused, never signed
+        const answer = await r.json();
+        let expected = "";
+        try { expected = await requestFingerprint(JSON.parse(new TextDecoder().decode(body))); } catch { /* an unreadable body has no fingerprint */ }
+        if (!expected || answer?.request?.fingerprint !== expected) return refuse(502, "OP_REQUEST_MISMATCH", rid);
+        return Response.json(await sign(answer, this.env.READER_BURST_SIGNING_KEY), { status: r.status });
+      }
       return new Response(r.body, { status: r.status, headers: { "content-type": "application/json" } });
     } catch (e) {
       return refuse(502, String((e as Error).message || "CONTAINER_ERROR").slice(0, 80), rid);

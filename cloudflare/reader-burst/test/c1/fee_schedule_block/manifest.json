@@ -143,5 +143,188 @@
       "evidence_id": "fe024a3e-bcb9-477f-9a85-b618f7582763",
       "sha256": "3b77ec3fa4573d53bee38737bb5349dc0afbdedabe512c8c010178ca9a1577fa"
     }
-  ]
+  ],
+  "pairs": [
+    {
+      "evidence_id": "05c02114-9ecb-45c7-8b07-abd2256bdb15",
+      "sha256": "77da26d9e0f247c313f5e104d235c01e4b7cc4689bb35c7997fea494cd335521",
+      "registration": "598d3be0e067c3d5240e6fbdec98c5287e5333f1dc23f0c5f84495a5e3862cfb"
+    },
+    {
+      "evidence_id": "0b09b6cb-8086-439a-960d-cf9a2c322785",
+      "sha256": "6ef94e397352cbceaeb08085c57e0cd6cd453f12a4a6079fc63bb822d592693c",
+      "registration": "bc624a4f8e987e83b807d8dd7364d9327c818ea9eef2f2dffab4a830b75667dc"
+    },
+    {
+      "evidence_id": "0ce8313f-f27e-43cb-a3fe-d6033dfdc598",
+      "sha256": "19515afb6463ab788890307648715a777835c03f33f75d4181946b109cd9fa2d",
+      "registration": "0bf2eca02b4cc42ff270c3ba0f4180069bd71955d4bb76e484bb316b350d0bd1"
+    },
+    {
+      "evidence_id": "1321a8aa-8893-4fc4-9c3b-bbfaafed10a2",
+      "sha256": "1d3a5cf0e9c15abd341bc568e9de523393376a879c825f597f41b2933fbf4d6b",
+      "registration": "8de248a03e41a7b8d36de5299e67cf891a3684e04a7462477b73a54472fe98f0"
+    },
+    {
+      "evidence_id": "1dcf7af4-d1a2-44d4-9887-7b9585bda74d",
+      "sha256": "67b04874ca88642b5ea68874770ef2452bb711aba4bdb66104b569ca37187bec",
+      "registration": "622035cc26ed47723c20ffd13c780ed8fb6c9e02134bf94167b458153880b160"
+    },
+    {
+      "evidence_id": "242b5be5-a298-418a-9185-85ea096ec6d7",
+      "sha256": "13f9f991356a81931bfe64a5aa071a87da6973c1a5c0be363ec467ce49aecc08",
+      "registration": "ebf010a8eba8227b678843d40a81e673c868747a115e557b4d0b40dc698b9c1b"
+    },
+    {
+      "evidence_id": "373ee6ea-5bb8-46de-8995-ff6392353236",
+      "sha256": "2d8e494d9b6d67f48fb05b8a04641b476547bd6e531ebfb216e9643620fe96bf",
+      "registration": "7bc078a306cbc3541b65786ae1be8dca2f3f2f4458cb7d3e5f4a873963ea6056"
+    },
+    {
+      "evidence_id": "3783606d-abd7-46cd-ab7f-7dc9692c6ec3",
+      "sha256": "20acca4c33714a5bf370d82793e78eb918d8937ac1fc2824330fe7d34c63f0e2",
+      "registration": "928c51d6a146e9e9fb04785f206b28274cb523b188f865fed330c0111a24f515"
+    },
+    {
+      "evidence_id": "3a812b78-08b6-41d8-bf1f-bf29ab4db863",
+      "sha256": "d0ed0e287f26b44872c9dc848e1d7bf7f1b7769897b55d5039720bb932b509c1",
+      "registration": "ee96d32c1eec7b5e91499ecc27ddba80ee11c11df72c78ea4d66c665378fcba1"
+    },
+    {
+      "evidence_id": "424c2da9-48eb-4d7d-b2eb-04a73da74808",
+      "sha256": "bb850ce1acc52800c2ee250233eb48ec58c8e1719c85c2d7373824c8eec198d1",
+      "registration": "537b38d7fdf300f9cad2d3aab3ee9f7810450c4175ac3ad1efbf8084c012c50b"
+    },
+    {
+      "evidence_id": "46245899-c0a4-4224-9ac0-32d09fd731ba",
+      "sha256": "e433e22fff86be895c483d49d4c9070b1f4aa4a2feb03ff509162f4be7b32947",
+      "registration": "ebf010a8eba8227b678843d40a81e673c868747a115e557b4d0b40dc698b9c1b"
+    },
+    {
+      "evidence_id": "4bf7f2a8-cd05-4d6a-b9d2-32601d8a3d87",
+      "sha256": "d64b5e9ca5dcc92ea82572744f7a1cbaa8d76ef98a8daf2ffcbef2731df3bd99",
+      "registration": "59365212e16b92ff723e4fc48d21782df2b5dcab0451a3176768deff873eff36"
+    },
+    {
+      "evidence_id": "4ccd813e-1359-42f2-9450-db053db4c8bd",
+      "sha256": "c9120efc2facf122202c27d45ae21fed502a451d3e6dcd8a82fe3a3123a52083",
+      "registration": "bc624a4f8e987e83b807d8dd7364d9327c818ea9eef2f2dffab4a830b75667dc"
+    },
+    {
+      "evidence_id": "5fc6c340-3234-4a0c-b4ef-dcd5c2724daf",
+      "sha256": "c1aa7b52b1940953e8b581ac1fe9e603b968c262f62b9a826779c8bb1fe72153",
+      "registration": "99c381d233edfeb7447c86c25f2986264d0948147bdfa5d203b09d62cdc9a316"
+    },
+    {
+      "evidence_id": "68792ce7-1dd8-444c-b4fe-c5bf8e7b8bca",
+      "sha256": "ffcb17c01f3df7e757142ca1f2bac213cda20e3e73ff9fb6043783f4d5a14ce8",
+      "registration": "537b38d7fdf300f9cad2d3aab3ee9f7810450c4175ac3ad1efbf8084c012c50b"
+    },
+    {
+      "evidence_id": "749c3fa1-4755-41f9-b985-00a7c5ab80d5",
+      "sha256": "fe60c4cebb04c86db94db9b24ba8c456ec061df5ca6b7e569923f228c1416a7c",
+      "registration": "ad75253f0e89b408f8c7153b9cf9bcf89ff1932753bdcad4e553b8901e1fdcb7"
+    },
+    {
+      "evidence_id": "759c05c7-cffa-40dd-bd18-97dee7f03c6f",
+      "sha256": "a373668c6c05787f8941ecafe08e8c6cd33efcc280a34c73d3c73978b5ccd5ed",
+      "registration": "0d5a8f057bdd3d7f5e33b0b2500ee2f85955c65fe61c5e6e39e51ed6312c7abd"
+    },
+    {
+      "evidence_id": "7fb1394f-67ec-4c6d-af9b-a36582dcf1b4",
+      "sha256": "68e4cc7ffa5b3cb9362d952ea9f1825c3e221c314db8d5663718215efc9a4f9e",
+      "registration": "b0365d1541502e2a006cc9b978c075c42a21062773948a4dc4c077499138ef0d"
+    },
+    {
+      "evidence_id": "88fd8e0a-e9db-43ea-bafd-c166b2122ad0",
+      "sha256": "006972fb3d426609c2020566e22270a8d3fe65a87a77479401c408f020417eab",
+      "registration": "f9f54fe3e08e1448d3a1689dd4fc3da4772d9586e0da005741129f875f25e86e"
+    },
+    {
+      "evidence_id": "8a1015dd-0d03-406e-8076-80e6730d275d",
+      "sha256": "618f7767e1709941ad789edd34ba4198e9fb09a4049eeabc6d6b3b58eadd45e8",
+      "registration": "c103034792c0612eb7509b0070ea37ee9acad00a1bc87eb9b3240dc3e6af3aaf"
+    },
+    {
+      "evidence_id": "8a1015dd-0d03-406e-8076-80e6730d275d",
+      "sha256": "618f7767e1709941ad789edd34ba4198e9fb09a4049eeabc6d6b3b58eadd45e8",
+      "registration": "aa08291c131022647ac343f418f7cbc605d5486558d5291e51278fd20d5fbead"
+    },
+    {
+      "evidence_id": "b4ad6ab8-b251-4971-929c-591852eabc52",
+      "sha256": "882ebd79edacf400677f6dd39f480a1ffb45e0587428317e191682d1c9a200cf",
+      "registration": "0bf2eca02b4cc42ff270c3ba0f4180069bd71955d4bb76e484bb316b350d0bd1"
+    },
+    {
+      "evidence_id": "b65112f1-3e2c-4ff7-8bd5-665710141ad3",
+      "sha256": "12ddbbd1a76dd2f3a7fedae99e86eaf5366d588f70ccf669778525cdca4245b4",
+      "registration": "b0365d1541502e2a006cc9b978c075c42a21062773948a4dc4c077499138ef0d"
+    },
+    {
+      "evidence_id": "bc6e887b-c2ef-434d-a16a-5765b0bb9356",
+      "sha256": "69b10f5462ff9ab4fa2a2eab3f4c7110aca2b14c47860087afa921583b1a4ad7",
+      "registration": "ee96d32c1eec7b5e91499ecc27ddba80ee11c11df72c78ea4d66c665378fcba1"
+    },
+    {
+      "evidence_id": "c929065c-dcc4-46de-bf76-ebe6401ecb57",
+      "sha256": "0ba87c03887b2959fcc2a9ec9f53a00a83947ba04e71d43751ebf86b780bd872",
+      "registration": "4778677c870c1b64ce1e3ca4efb581faf46ef4967e3b3f030515fc301c235dcf"
+    },
+    {
+      "evidence_id": "c929065c-dcc4-46de-bf76-ebe6401ecb57",
+      "sha256": "0ba87c03887b2959fcc2a9ec9f53a00a83947ba04e71d43751ebf86b780bd872",
+      "registration": "4acbe3fe177ab9170934ebce8da1203a1186c973c7a27406f1818ff1b9bcf5f3"
+    },
+    {
+      "evidence_id": "ca93e18a-4e6f-4674-8fa7-3e1e94eea6ab",
+      "sha256": "98523dc3279c781fc02799a7be77734d72d16df06876c59fbf8b8627f4d35a4d",
+      "registration": "de178d4cf34da62c33e4ef02ed82746f63cb7733287907fbc2ed665233fb8799"
+    },
+    {
+      "evidence_id": "d877543a-df80-4f75-80de-81cfe1135f9a",
+      "sha256": "61b1191c1ab55464c3606f6d8af437329b3999fea0f11694756d41da6ec4d300",
+      "registration": "2a0304911dd34594cc83b66e13aab022aacf5304601cffc358f08db61c3aa9a0"
+    },
+    {
+      "evidence_id": "dc714d58-c402-4c87-955b-075b7133110d",
+      "sha256": "e639f612bc6501542e70dc2b5147374416c233558889e65ad0ab2ab235f52128",
+      "registration": "e0de92d5de1dacd78b5cbd5c385edd043e39b0c3b21e3005af3b9c9c3efa89cc"
+    },
+    {
+      "evidence_id": "dd988e4c-5126-46d1-9e9a-653093d06233",
+      "sha256": "9630ccf426268828229da09c635e4689a18eb7575e7c48d9a02bd39f1c63d6aa",
+      "registration": "622035cc26ed47723c20ffd13c780ed8fb6c9e02134bf94167b458153880b160"
+    },
+    {
+      "evidence_id": "de682157-e68c-4485-9a0d-1679c2aaf061",
+      "sha256": "f7d21e0dc11fae5e74392e15eda4155932c240d6a6158291990e497c35ae93fc",
+      "registration": "4acbe3fe177ab9170934ebce8da1203a1186c973c7a27406f1818ff1b9bcf5f3"
+    },
+    {
+      "evidence_id": "e275c8c3-f6e4-41a5-9a9a-a2856b59de98",
+      "sha256": "78025531ff7526a090a594e28cc88b44f252cdd047f34adabcd251b06ccb93aa",
+      "registration": "622035cc26ed47723c20ffd13c780ed8fb6c9e02134bf94167b458153880b160"
+    },
+    {
+      "evidence_id": "ecd0b08f-6377-43a6-875d-d164c82ead90",
+      "sha256": "f332f7859d26b6bf916c4e251d3f56f6672e42c9d425d546b569364917fcd907",
+      "registration": "598d3be0e067c3d5240e6fbdec98c5287e5333f1dc23f0c5f84495a5e3862cfb"
+    },
+    {
+      "evidence_id": "f428f84f-2533-43a7-a79c-efd472cd9c89",
+      "sha256": "79aeecfa6cc0dda4dcf330cf7f89336e9c7538bc5cf2b3438398492764d0e342",
+      "registration": "0d5a8f057bdd3d7f5e33b0b2500ee2f85955c65fe61c5e6e39e51ed6312c7abd"
+    },
+    {
+      "evidence_id": "f8cd8c14-01ae-41c1-a5ba-1594324dd9ef",
+      "sha256": "924a299dbbc736b6e38d429981b48633df9df47c5a21de0374bbdce068aa5bae",
+      "registration": "163cef8601239a0f60d943b324472aecbc88cb05b65c148b7aeaab457bfb2926"
+    },
+    {
+      "evidence_id": "fe024a3e-bcb9-477f-9a85-b618f7582763",
+      "sha256": "3b77ec3fa4573d53bee38737bb5349dc0afbdedabe512c8c010178ca9a1577fa",
+      "registration": "4acbe3fe177ab9170934ebce8da1203a1186c973c7a27406f1818ff1b9bcf5f3"
+    }
+  ],
+  "pairs_note": "each registration is pinned by the SHA-256 of its schedule key only (no name in the repository); 36 pairs, 34 stored copies; QA-1 06:07: the runner must cover exactly these pairs"
 }

@@ -8,11 +8,11 @@
 // No imports: the same module runs in the container (Deno) and in the Playwright specs (Node).
 
 export const REFUSALS = ["EVIDENCE_HASH_MISMATCH", "RULE_DIGEST_MISMATCH", "RULE_KEY_UNKNOWN", "RULE_KEY_MISSING", "RULE_VALUE_INVALID",
-  "CONTENT_TYPE_UNSUPPORTED", "TOO_LARGE", "NO_MATCH", "AMBIGUOUS", "SIGNING_KEY_MISSING"] as const;
+  "RULE_FIELD_MISMATCH", "REQUEST_IDENTITY_MISSING", "CONTENT_TYPE_UNSUPPORTED", "TOO_LARGE", "TRUNCATED", "NO_MATCH", "AMBIGUOUS", "SIGNING_KEY_MISSING"] as const;
 export type Refusal = typeof REFUSALS[number];
 
-export type Span = { id: string; kind: "line" | "cell" | "char"; stream?: "rows" | "headings"; row: number; col?: number | null; start?: number | null; end?: number | null; text: string };
-export type OpRequest = { job_id?: string; op: string; op_version: number;
+export type Span = { id: string; kind: "line" | "cell" | "char"; stream?: "rows" | "headings" | "lines"; row: number; page?: number; col?: number | null; start?: number | null; end?: number | null; text: string };
+export type OpRequest = { job_id?: string; item_id?: string; op: string; op_version: number;
   evidence: { evidence_id?: string; sha256: string; content_type: string; text?: string; bytes_b64?: string };
   rules: { field: string; keys: Record<string, unknown> }; rule_digest: string; input?: Record<string, unknown> };
 
@@ -44,6 +44,31 @@ export async function sign<T extends Record<string, unknown>>(answer: T, key: st
 export async function verify(answer: Record<string, unknown>, key: string): Promise<boolean> {
   const { signature, ...rest } = answer as Record<string, unknown> & { signature?: string };
   return typeof signature === "string" && signature === await hmac(key, DOMAIN + canonicalJson(rest));
+}
+
+/**
+ * PC 06:16 / release 60: the answer is bound to the exact request it answers. The fingerprint covers the operation and its version, the rule field,
+ * the evidence (id, SHA-256, content type), the rule digest, the whole semantic input (registration or offering, term, start and identity) and the
+ * job and item. It does not cover the evidence bytes themselves (they are bound by their SHA-256) nor transport details.
+ */
+export function requestSemantics(req: OpRequest) {
+  return { op: String(req?.op ?? ""), op_version: Number(req?.op_version ?? 0), field: String(req?.rules?.field ?? ""),
+    evidence: { evidence_id: String(req?.evidence?.evidence_id ?? ""), sha256: String(req?.evidence?.sha256 ?? ""), content_type: String(req?.evidence?.content_type ?? "") },
+    rule_digest: String(req?.rule_digest ?? ""), input: req?.input ?? {}, job_id: String(req?.job_id ?? ""), item_id: String(req?.item_id ?? "") };
+}
+export async function requestFingerprint(req: OpRequest): Promise<string> { return sha256Hex(canonicalJson(requestSemantics(req))); }
+/**
+ * What a verifier checks before it claims or qualifies a result: the signature, and that the signed answer answers exactly the request it expected
+ * (same fingerprint, job, item, evidence, rules and build). The same item replayed gives the same answer; an answer for another item is refused.
+ */
+export async function verifyFor(answer: Record<string, any>, expected: OpRequest, key: string, build?: string): Promise<{ ok: boolean; reason?: string }> {
+  if (!(await verify(answer, key))) return { ok: false, reason: "SIGNATURE" };
+  const r = answer?.request ?? {};
+  if (r.fingerprint !== await requestFingerprint(expected)) return { ok: false, reason: "REQUEST_MISMATCH" };
+  if (r.job_id !== String(expected.job_id ?? "") || r.item_id !== String(expected.item_id ?? "")) return { ok: false, reason: "ITEM_MISMATCH" };
+  if (answer.evidence_sha256 !== expected.evidence?.sha256 || answer.rule_digest !== expected.rule_digest || answer.op !== expected.op) return { ok: false, reason: "BINDING_MISMATCH" };
+  if (build !== undefined && answer.build !== build) return { ok: false, reason: "BUILD_MISMATCH" };
+  return { ok: true };
 }
 
 /** The rule keys an operation reads: each key is required or optional and has the value kind of pipeline.reader_rule_keys. */

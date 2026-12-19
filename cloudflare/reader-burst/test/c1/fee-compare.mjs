@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import crypto from 'node:crypto'
 
 const ESBUILD = (root) => resolve(root, 'node_modules/.bin/esbuild')
 
@@ -57,7 +58,11 @@ export const NEW_KEYS_FROM_TODAYS_LITERALS = {
   'fees.schedule_amount_footnote_patterns': ['^((?:A|AU)?\\$?\\s?\\d{1,3}(?:,\\d{3})+)[*^#\\u2020]+$'],
   'fees.schedule_bare_amount_patterns': ['^\\d{1,3}(?:,\\d{3})+$'],
   'fees.schedule_bare_amount_prefix': ['$'],
+  // QA-1 07:06: the unit an amount cell prints (today's amount cell pattern admits a per-year suffix)
+  'fees.schedule_amount_unit_patterns': ['year=\\/\\s*(?:year|yr|annum)\\s*$'],
 }
+// UI-9: today's fee code scheme as a fees-scoped row of all.cricos_code_patterns (the global row also admits other forms and stays unchanged)
+export const FEES_SCOPED_CODE_PATTERNS = ['^[0-9]{6}[0-9A-Z]$']
 export const EQUIVALENCE_RULES = { ...LIVE_GLOBAL, ...NEW_KEYS_FROM_TODAYS_LITERALS }
 
 /** Today's ReadRules (scheduleReadRules) from the same key values. */
@@ -128,4 +133,22 @@ export function diff(a, b, path = '$') {
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => diff(a[k], b[k], `${path}.${k}`))
   }
   return [{ path, today: a, op: b }]
+}
+
+/** A stand-in PDF document whose text items give back exactly these rows (one line per row, its cells left to right), over the given pages. */
+export function fakePdf(rows, perPage = 1000) {
+  const pages = []
+  for (let i = 0; i < rows.length; i += perPage) pages.push(rows.slice(i, i + perPage))
+  if (!pages.length) pages.push([])
+  return { numPages: pages.length, getPage: async (n) => ({ getTextContent: async () => ({ items: pages[n - 1].flatMap((line, i) =>
+    line.split(' | ').map((s, x) => ({ str: s, transform: [1, 0, 0, 1, x * 100, 1000 - i * 10] }))) }) }) }
+}
+const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+/** The operation's request for a corpus document (job and item named; the registration identity is the document id). */
+export function opRequest(contract, keys, doc, id, extra = {}) {
+  const text = doc.type === 'application/pdf' ? doc.rows.join('\n') : doc.text
+  const rules = { field: 'fees', keys }
+  return { op: 'fee_schedule_block', op_version: 1, job_id: 'job-c1', item_id: 'item-' + id,
+    evidence: { evidence_id: 'ev-' + id, sha256: sha256(text), content_type: doc.type, text }, rules, rule_digest: sha256(contract.canonicalJson(rules)),
+    input: { identity: 'reg-' + id, schedule: doc.schedule, ...extra } }
 }

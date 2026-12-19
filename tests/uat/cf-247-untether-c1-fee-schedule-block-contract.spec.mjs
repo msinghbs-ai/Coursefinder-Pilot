@@ -1,8 +1,8 @@
-// Guards: UNTETHER-01 C1 (COORD-S1 UI-6 B, release 56): the container's fee-schedule block operation reads only by reader rule keys, holds no catalogue value (RULE 0 §5 and §7), returns a signed typed result whose every value has a source span, and reads what today's fee-schedule-etl reads (rolled-back comparison)
+// Guards: UNTETHER-01 C1 (COORD-S1 UI-6 B, release 56 and 60; PC 06:16; QA-1 06:07 and 07:06): the container's fee-schedule block operation reads only by reader rule keys, holds no catalogue value (RULE 0 §5 and §7), binds its signed result to the exact request, never reads a document in part, gives the code and the amount their own spans, binds every row to its own proven heading, and takes the period only from print or a pinned proof; its reading half reads what today's fee-schedule-etl reads (rolled-back comparison)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
-import { loadBaseline, loadOps, EQUIVALENCE_RULES, NEW_KEYS_FROM_TODAYS_LITERALS, baselineRead, opRead, diff } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+import { loadBaseline, loadOps, EQUIVALENCE_RULES, NEW_KEYS_FROM_TODAYS_LITERALS, FEES_SCOPED_CODE_PATTERNS, baselineRead, opRead, diff, fakePdf, opRequest } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { generate, S3_FEE } from '../../cloudflare/reader-burst/test/c1/fee-corpus.mjs'
 
 const OPS = 'cloudflare/reader-burst/container/ops'
@@ -15,10 +15,12 @@ test.beforeAll(async () => { O = await loadOps(); B = await loadBaseline() })
 const cases = [['fee_schedule_block', 'shared-header', [['A', 13000, 'semester', 2027], ['B', 13000, 'semester', 2027]], 'conflicting-A']]
 // independently pinned expectations (written by hand from the fixture rows, not taken from the operation)
 const PINNED = {
-  'shared-header': { spans: [{ id: 'r0', kind: 'line', stream: 'rows', row: 3, text: 'Bachelor of Example Studies | 990001A | $13,000' },
-    { id: 'r1', kind: 'line', stream: 'rows', row: 4, text: 'Bachelor of Sample Arts | 990002B | $13,000' },
+  'shared-header': { spans: [{ id: 'c0', kind: 'cell', stream: 'rows', row: 3, col: 1, text: '990001A', page: 1 }, { id: 'a0', kind: 'cell', stream: 'rows', row: 3, col: 2, text: '$13,000', page: 1 },
+    { id: 'h0', kind: 'line', stream: 'headings', row: 0, text: 'Fee schedule\n2027 International tuition fees per semester' },
+    { id: 'c1', kind: 'cell', stream: 'rows', row: 4, col: 1, text: '990002B', page: 1 }, { id: 'a1', kind: 'cell', stream: 'rows', row: 4, col: 2, text: '$13,000', page: 1 },
     { id: 'year', kind: 'line', stream: 'headings', row: 0, text: 'Fee schedule\n2027 International tuition fees per semester' }], refusals: [] },
-  'conflicting-A': { spans: [{ id: 'r0', kind: 'line', stream: 'rows', row: 4, text: 'Bachelor of Sample Arts | 990002B | $13,000' },
+  'conflicting-A': { spans: [{ id: 'c0', kind: 'cell', stream: 'rows', row: 4, col: 1, text: '990002B', page: 1 }, { id: 'a0', kind: 'cell', stream: 'rows', row: 4, col: 2, text: '$13,000', page: 1 },
+    { id: 'h0', kind: 'line', stream: 'headings', row: 0, text: 'Fee schedule\n2027 International tuition fees per semester' },
     { id: 'year', kind: 'line', stream: 'headings', row: 0, text: 'Fee schedule\n2027 International tuition fees per semester' }],
     negativeOracle: { values: [['B', 13000, 'semester', 2027]], refusals: [['A', 'differing_fees']] } },
 }
@@ -28,18 +30,18 @@ const hmac = (m) => crypto.createHmac('sha256', KEY).update(m).digest('hex')
 async function request(fixture, keysOver = {}) {
   const doc = S3_FEE[fixture].doc
   const text = doc.rows.join('\n')
-  const rules = { field: 'fees', keys: { ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': ['^[0-9]{6}[0-9A-Z]$'], ...keysOver } }
-  return { op: 'fee_schedule_block', op_version: 1, evidence: { sha256: sha(text), content_type: 'application/pdf', text }, rules,
-    rule_digest: sha(O.contract.canonicalJson(rules)), input: { schedule: doc.schedule } }
+  const rules = { field: 'fees', keys: { ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': FEES_SCOPED_CODE_PATTERNS, ...keysOver } }
+  return { op: 'fee_schedule_block', op_version: 1, job_id: 'job-1', item_id: 'item-' + fixture,
+    evidence: { evidence_id: 'ev-' + fixture, sha256: sha(text), content_type: 'application/pdf', text }, rules,
+    rule_digest: sha(O.contract.canonicalJson(rules)), input: { identity: 'reg-' + fixture, schedule: doc.schedule } }
 }
-// the container's answer (PDF rows handed in as the row stream, the way ops/op-rows.ts pdfRows gives them), signed as the gateway signs it
-async function answer(req) {
-  const rowsDoc = { numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items: req.evidence.text.split('\n').flatMap((line, i) =>
-    line.split(' | ').map((s, x) => ({ str: s, transform: [1, 0, 0, 1, x * 100, 1000 - i * 10] }))) }) }) }
+// the container's answer (PDF rows handed in as text items, the way ops/op-rows.ts pdfRows reads them), signed as the gateway signs it
+async function answer(req, { perPage = 1000, maxPages = 10 } = {}) {
   const r = await O.ops.runOp({ ...req, evidence: { ...req.evidence, text: undefined, bytes_b64: Buffer.from(req.evidence.text).toString('base64') } },
-    { build: BUILD, maxBytes: 1 << 20, maxPages: 10, pdf: async () => rowsDoc })
+    { build: BUILD, maxBytes: 1 << 20, maxPages, pdf: async () => fakePdf(req.evidence.text.split('\n'), perPage) })
   return O.contract.sign(r, KEY)
 }
+const withText = (req, text) => ({ ...req, evidence: { ...req.evidence, text, sha256: sha(text) } })
 const verified = (a) => { const { signature, ...rest } = a; return signature === hmac('ss-reader-op-result-v1\n' + O.contract.canonicalJson(rest)) }
 
 async function runPinned(op, fixture) {
@@ -73,16 +75,21 @@ async function runPinned(op, fixture) {
     for (const [name, mutate] of [['op-version', (r) => { r.op_version = 2 }], ['content-type', (r) => { r.evidence.content_type = 'image/png' }],
       ['rule-not-a-list', (r) => { r.rules.keys['fees.schedule_heading_fee_patterns'] = 'tuition'; r.rule_digest = sha(O.contract.canonicalJson(r.rules)) }],
       ['bad-pattern', (r) => { r.rules.keys['fees.schedule_heading_fee_patterns'] = ['(']; r.rule_digest = sha(O.contract.canonicalJson(r.rules)) }],
-      ['range-not-a-pair', (r) => { r.rules.keys['fees.schedule_amount_range'] = [1]; r.rule_digest = sha(O.contract.canonicalJson(r.rules)) }]]) {
+      ['range-not-a-pair', (r) => { r.rules.keys['fees.schedule_amount_range'] = [1]; r.rule_digest = sha(O.contract.canonicalJson(r.rules)) }],
+      ['no-job', (r) => { delete r.job_id }], ['no-item', (r) => { r.item_id = ' ' }], ['no-evidence-id', (r) => { delete r.evidence.evidence_id }],
+      ['no-registration-identity', (r) => { delete r.input.identity }],
+      ['wrong-field', (r) => { r.rules.field = 'intakes'; r.rule_digest = sha(O.contract.canonicalJson(r.rules)) }]]) {
       const r = await request(fixture); mutate(r)
       if ((await answer(r)).ok) invalidInputsAccepted.push(name)
     }
-    const spanText = (id) => a.spans.find((s) => s.id === id)?.text ?? ''
+    const lines = req.evidence.text.split('\n')
+    const cell = (s) => s.kind === 'cell' ? lines[s.row]?.split(' | ')[s.col] : lines[s.row]
     return { pinnedBinding, actualBinding, signedBytes, replayBytes, signatureVerified: verified(a), sideEffects, probes, invalidInputsAccepted,
       pinnedSpans: PINNED[fixture].spans, actualSpans: a.spans ?? [],
-      // a value is backed when its span re-sliced from the row stream prints the code and the amount
-      unbackedValues: [...(a.unbacked_values ?? []), ...(a.result?.rows ?? []).filter((v) => { const rows = req.evidence.text.split('\n'); const s = a.spans.find((x) => x.id === v.span)
-        return !s || rows[s.row] !== s.text || !spanText(v.span).includes(v.code) }).map((v) => v.code)],
+      // a value is backed when its own span, re-sliced from the row stream, prints it: the code in the code span, the amount in the amount span
+      unbackedValues: [...(a.unbacked_values ?? []), ...(a.result?.rows ?? []).filter((v) => {
+        const cs = a.spans.find((x) => x.id === v.code_span), as = a.spans.find((x) => x.id === v.span)
+        return !cs || !as || cell(cs) !== cs.text || cell(as) !== as.text || !cs.text.includes(v.code) || !as.text.replace(/,/g, '').includes(String(v.amount)) }).map((v) => v.code)],
       values: (a.result?.rows ?? []).map((v) => [names[v.code], v.amount, v.period, v.year]),
       refusals: (a.result?.skipped?.differing_fees ?? []).map((c) => [names[c], 'differing_fees']),
       negativeOracle: PINNED[fixture].negativeOracle ?? { values: [], refusals: [] } }
@@ -141,10 +148,11 @@ test('C0: the container route and the gateway are wired: /ops-v1 answers, the ga
   expect(server).toMatch(/url\.pathname === "\/ops-v1"[\s\S]*?runOp\(body, \{ build: CODE_SHA/)
   expect(gateway).toContain('const isOp = req.method === "POST" && url.pathname === "/ops-v1";')
   expect(gateway).toContain('if (!isStatus && !isRestart && !isOp && (req.method !== "POST"')
-  expect(gateway).toMatch(/route === "\/ops-v1"\) return Response\.json\(await sign\(await r\.json\(\), this\.env\.READER_BURST_SIGNING_KEY\)/)
+  // the gateway signs only an answer that names the request it forwarded (PC 06:16)
+  expect(gateway).toMatch(/route === "\/ops-v1"\) \{[\s\S]*?requestFingerprint\(JSON\.parse\(new TextDecoder\(\)\.decode\(body\)\)\)[\s\S]*?OP_REQUEST_MISMATCH[\s\S]*?sign\(answer, this\.env\.READER_BURST_SIGNING_KEY\)/)
   // the operations are copied beside the readers, so the image's own code hash (s1999) covers them
   for (const f of ['op-contract.ts', 'op-fee-schedule-block.ts', 'op-rows.ts', 'op-index.ts']) expect(docker).toContain(`cloudflare/reader-burst/container/ops/${f}`)
-  expect(docker).toMatch(/container\/ops\/op-index\.ts \.\/reader\/\n/)
+  expect(docker).toMatch(/container\/ops\/op-index\.ts [^\n]*\.\/reader\/\n/)
   expect(server).toContain('import { runOp } from "./reader/op-index.ts"')
   expect(server).not.toMatch(/READER_BURST_SIGNING_KEY/)  // the container holds no key
 })
@@ -154,7 +162,7 @@ test('equivalence: with the rule keys set to the values today\'s code holds, the
   const docs = [...Object.entries(S3_FEE).map(([id, f]) => ({ id, keys: {}, doc: f.doc })), ...generate()]
   const outcomes = { read: 0, refused: 0 }, differences = []
   for (const d of docs) {
-    const keys = { ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': ['^[0-9]{6}[0-9A-Z]$'], ...d.keys }
+    const keys = { ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': FEES_SCOPED_CODE_PATTERNS, ...d.keys }
     const a = baselineRead(B, keys, d.doc), b = opRead(O.fee, O.rows, keys, d.doc)
     a.ok ? outcomes.read++ : outcomes.refused++
     const dd = diff(a, b)
@@ -164,20 +172,150 @@ test('equivalence: with the rule keys set to the values today\'s code holds, the
   expect(outcomes.read).toBeGreaterThan(150)
   expect(outcomes.refused).toBeGreaterThan(150)
 })
-test('ledger class (a): with the live global all.cricos_code_patterns the only differences are codes ending in a lower-case letter', () => {
-  const differing = []
+test('UI-9: the 29 class (a) differences are only the global code row; with the fees-scoped row (today\'s pattern) there are none', () => {
+  let globalDiffs = 0, scopedDiffs = 0
   for (const d of generate()) {
-    const keys = { ...EQUIVALENCE_RULES, ...d.keys }
-    if (diff(baselineRead(B, keys, d.doc), opRead(O.fee, O.rows, keys, d.doc)).length) differing.push(d)
+    const live = { ...EQUIVALENCE_RULES, ...d.keys }, scoped = { ...live, 'all.cricos_code_patterns': FEES_SCOPED_CODE_PATTERNS }
+    if (diff(baselineRead(B, live, d.doc), opRead(O.fee, O.rows, live, d.doc)).length) { globalDiffs++; expect(JSON.stringify(d.doc), d.id).toMatch(/\b\d{6}[a-z]\b/) }
+    if (diff(baselineRead(B, scoped, d.doc), opRead(O.fee, O.rows, scoped, d.doc)).length) scopedDiffs++
   }
-  expect(differing.length).toBeGreaterThan(0)
-  for (const d of differing) expect(JSON.stringify(d.doc), d.id).toMatch(/\b\d{6}[a-z]\b/)
+  expect(globalDiffs).toBe(29)
+  expect(scopedDiffs).toBe(0)
 })
-test('pinned stored evidence: the manifest pins every fee schedule copy read in the last 30 days, by evidence id and SHA-256 only', () => {
+// The operation keeps a row of today's reading only when it is bound to its own proof (QA-1 07:06); every row today returns is either kept unchanged
+// or excluded with a typed reason, and nothing is added or changed.
+test('binding ledger: on the 442 documents the operation keeps a subset of today\'s rows, every other row excluded with a typed reason', async () => {
+  const docs = [...Object.entries(S3_FEE).map(([id, f]) => ({ id, keys: {}, doc: f.doc })), ...generate()]
+  const REASONS = new Set(['NO_PROVEN_HEADING', 'OTHER_AUDIENCE', 'OTHER_YEAR', 'OTHER_PERIOD', 'TABLE_END', 'ROW_CONTRADICTS_HEADING', 'PERIOD_CONTRADICTION',
+    'AMBIGUOUS_AMOUNT', 'PERIOD_NOT_PRINTED_OR_PINNED', 'CROSS_BLOCK_BINDING'])
+  const tally = {}
+  for (const d of docs) {
+    const keys = { ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': FEES_SCOPED_CODE_PATTERNS, ...d.keys }
+    const legacy = baselineRead(B, keys, d.doc)
+    const a = await answer(opRequest(O.contract, keys, d.doc, d.id))
+    if (!legacy.ok) { expect(a.ok, d.id).toBe(false); continue }
+    if (d.doc.type === 'text/html') { if (!a.ok) continue }  // HTML is read from its own tables only
+    expect(a.ok, d.id).toBe(true)
+    const today = legacy.rows.map((r) => `${r.code}|${r.amount}`)
+    const kept = a.result.rows.map((r) => `${r.code}|${r.amount}`)
+    for (const k of kept) expect(today, d.id).toContain(k)
+    for (const r of legacy.rows) if (!kept.includes(`${r.code}|${r.amount}`)) {
+      const x = a.result.excluded.find((e) => e.code === r.code)
+      expect(x, `${d.id} ${r.code}`).toBeTruthy(); expect(REASONS.has(x.reason)).toBe(true); tally[x.reason] = (tally[x.reason] ?? 0) + 1
+    }
+    expect(a.unbacked_values, d.id).toEqual([])
+  }
+  console.log('binding exclusions on the corpus', JSON.stringify(tally))
+})
+
+// ---- PC 06:16 and QA-1 06:07 / 07:06 counterexamples --------------------------------------------------------------------------------------------------
+test('PC 06:16: the signed answer is bound to the exact request; another job, item, evidence id or input gives another answer, and verifyFor refuses a crossed item', async () => {
+  const req = await request('shared-header'), a = await answer(req)
+  expect(await O.contract.verifyFor(a, req, KEY, BUILD)).toEqual({ ok: true })
+  expect(await O.contract.verifyFor(await answer(req), req, KEY, BUILD)).toEqual({ ok: true })  // the same item replayed
+  for (const mutate of [(r) => { r.job_id = 'job-2' }, (r) => { r.item_id = 'item-other' }, (r) => { r.evidence.evidence_id = 'ev-other' },
+    (r) => { r.input.identity = 'reg-other' }, (r) => { r.input.schedule = { ...r.input.schedule, fee_year: 2028 } }]) {
+    const other = structuredClone(req); mutate(other)
+    const b = await answer(other)
+    expect(O.contract.canonicalJson(b)).not.toBe(O.contract.canonicalJson(a))
+    expect((await O.contract.verifyFor(a, other, KEY)).ok).toBe(false)  // the first answer cannot be claimed for the other request
+  }
+  expect((await O.contract.verifyFor(a, req, KEY, 'another-build')).reason).toBe('BUILD_MISMATCH')
+})
+test('PC 06:16: no silent page cap: a document longer than the page allowance is a typed TRUNCATED hold, never a partial signed read', async () => {
+  const lines = ['2027 International tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Example Studies | 990001A | $13,000',
+    'Bachelor of Sample Arts | 990002B | $13,000', 'Bachelor of Example Studies | 990001A | $14,500']
+  const req = withText(await request('shared-header'), lines.join('\n')); req.input.schedule = { fee_year: 2027, fee_period: 'semester' }
+  const one = await answer(req, { perPage: 4, maxPages: 1 })
+  expect([one.ok, one.refusal, one.detail]).toEqual([false, 'TRUNCATED', 'pages 2, allowance 1'])
+  const both = await answer(req, { perPage: 4, maxPages: 2 })
+  expect(both.result.rows.map((r) => [r.code, r.amount])).toEqual([['990002B', 13000]])
+  expect(both.result.skipped.differing_fees).toEqual(['990001A'])
+  expect(both.spans.filter((x) => x.id === 'a0')[0].page).toBe(1)
+})
+test('QA-1 06:07: split-2 binds the correct opener even when a neighbour has the same price; the code and the amount have their own spans', async () => {
+  const { doc, keys } = generate().find((x) => x.id === 'split-2')
+  const proof = { source: 'registration', digest: sha('registration split-2 period'), period: 'year' }
+  const req = withText(await request('shared-header', keys), doc.rows.join('\n')); req.input = { identity: 'reg-split-2', schedule: doc.schedule, period_proof: proof }
+  req.rule_digest = sha(O.contract.canonicalJson(req.rules))
+  const a = await answer(req)
+  const row = a.result.rows.find((r) => r.code === '9960237')
+  expect(row).toMatchObject({ code: '9960237', amount: 31500, year: 2027, period: 'year', period_source: 'pinned', period_proof: proof })
+  const span = (id) => a.spans.find((s) => s.id === id)
+  expect(span(row.code_span)).toMatchObject({ stream: 'rows', row: 10, text: doc.rows[10] })
+  expect(span(row.span)).toMatchObject({ stream: 'rows', row: 11, text: doc.rows[11] })
+  expect(a.unbacked_values).toEqual([])
+})
+test('PC 06:16: a split block prints no period, so without a pinned proof no fee is signed, whatever period the registration names', async () => {
+  const { doc, keys } = generate().find((x) => x.id === 'split-2')
+  for (const fee_period of ['year', 'semester']) {
+    const req = withText(await request('shared-header', keys), doc.rows.join('\n')); req.input = { identity: 'reg-split-2', schedule: { ...doc.schedule, fee_period } }
+    req.rule_digest = sha(O.contract.canonicalJson(req.rules))
+    const a = await answer(req)
+    expect(a.result.rows).toEqual([])
+    expect(a.result.excluded.every((x) => x.reason === 'PERIOD_NOT_PRINTED_OR_PINNED')).toBe(true)
+  }
+  // a proof for another period than the registration's is no proof
+  const req = withText(await request('shared-header', keys), doc.rows.join('\n'))
+  req.input = { identity: 'reg-split-2', schedule: { ...doc.schedule, fee_period: 'semester' }, period_proof: { source: 'registration', digest: sha('x'), period: 'year' } }
+  req.rule_digest = sha(O.contract.canonicalJson(req.rules))
+  expect((await answer(req)).result.rows).toEqual([])
+})
+// QA-1 07:06 F1/F6/F11: fee year, audience and period belong to the same block, in every format
+const SECOND = ['2027 Domestic tuition fees per semester', '2026 International tuition fees per semester', '2027 International tuition fees per year']
+const asMarkdown = (lines) => lines.map((x) => (x.includes(' | ') ? `| ${x} |` : x)).join('\n')
+const asHtml = (blocks) => '<html><body>' + blocks.map(([h, rows]) => `<p>${h}</p><table><tr><th>Course</th><th>CRICOS</th><th>Fee</th></tr>` +
+  rows.map((r) => '<tr>' + r.split(' | ').map((c) => `<td>${c}</td>`).join('') + '</tr>').join('') + '</table>').join('') + '</body></html>'
+for (const heading of SECOND) {
+  for (const form of ['pdf', 'markdown', 'html']) {
+    test(`QA-1 07:06: exclude a second fee block labelled "${heading}" (${form})`, async () => {
+      const req = await request('shared-header', { 'fees.schedule_other_audience_patterns': ['domestic'] })
+      const head = '2027 International tuition fees per semester', A = 'Bachelor of Example Studies | 990001A | $13,000', Bx = 'Bachelor of Sample Arts | 990002B | $27,000'
+      const pdfLines = ['Fee schedule', head, 'Course | CRICOS | Fee', A, heading, 'Course | CRICOS | Fee', Bx]
+      let r = withText(req, form === 'html' ? asHtml([[head, [A]], [heading, [Bx]]]) : form === 'markdown' ? asMarkdown(pdfLines) : pdfLines.join('\n'))
+      r.evidence.content_type = form === 'html' ? 'text/html' : form === 'markdown' ? 'text/markdown' : 'application/pdf'
+      r.input = { identity: 'reg-qa', schedule: { fee_year: 2027, fee_period: 'semester', ...(form === 'html' ? { header: 'CRICOS' } : {}) } }
+      const a = await answer(r)
+      expect(a.ok).toBe(true)
+      expect(a.result.rows.map((x) => [x.code, x.amount, x.year, x.period])).toEqual([['990001A', 13000, 2027, 'semester']])
+      expect(a.result.excluded.map((x) => x.code)).toEqual(['990002B'])
+    })
+  }
+}
+test('QA-1 07:06: an amount printed with another period\'s unit, and a row with two unlabelled amounts, are held, never read as the heading\'s period', async () => {
+  const base = ['Fee schedule', '2027 International tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Example Studies | 990001A | $13,000']
+  for (const [row, reason] of [['Bachelor of Sample Arts | 990002B | $27,000 / year', 'PERIOD_CONTRADICTION'], ['Bachelor of Sample Arts | 990002B | $27,000 | $42,000', 'AMBIGUOUS_AMOUNT']]) {
+    const r = withText(await request('shared-header'), [...base, row].join('\n')); r.input = { identity: 'reg-qa', schedule: { fee_year: 2027, fee_period: 'semester' } }
+    const a = await answer(r)
+    expect(a.result.rows.map((x) => x.code)).toEqual(['990001A'])
+    expect(a.result.excluded).toEqual([{ code: '990002B', row: 4, reason }])
+  }
+  // the registration's own amount header names the column: the amount read from that column is kept
+  // (a column header naming another period than the registration's is itself a boundary, so this table is a per-year one)
+  const r = withText(await request('shared-header'), ['2027 International tuition fees per year', 'Course | CRICOS | Annual fee | Total fee', 'Bachelor of Sample Arts | 990002B | $27,000 | $42,000'].join('\n'))
+  r.input = { identity: 'reg-qa', schedule: { fee_year: 2027, fee_period: 'year', amount_header: 'Annual fee' } }
+  expect((await answer(r)).result.rows.map((x) => [x.code, x.amount])).toEqual([['990002B', 27000]])
+  r.input = { identity: 'reg-qa', schedule: { fee_year: 2027, fee_period: 'year', amount_header: 'Total fee' } }  // the header names the other column: held, never switched
+  expect((await answer(r)).result.excluded).toEqual([{ code: '990002B', row: 2, reason: 'AMBIGUOUS_AMOUNT' }])
+})
+test('pinned stored evidence: the manifest pins the 36 registration and evidence pairs (34 copies), and the runner is exact, read-only and fails closed', () => {
   const m = JSON.parse(fs.readFileSync('cloudflare/reader-burst/test/c1/fee_schedule_block/manifest.json', 'utf8'))
   expect(m.op).toBe('fee_schedule_block')
-  expect(m.evidence.length).toBeGreaterThan(0)
+  expect(m.evidence.length).toBe(34)
   for (const e of m.evidence) { expect(Object.keys(e).sort()).toEqual(['evidence_id', 'sha256']); expect(e.sha256).toMatch(/^[0-9a-f]{64}$/) }
+  expect(m.pairs.length).toBe(36)
+  const ids = new Set(m.evidence.map((e) => e.evidence_id))
+  const keyOf = (p) => `${p.evidence_id}|${p.registration}`
+  expect(new Set(m.pairs.map(keyOf)).size).toBe(36)
+  for (const p of m.pairs) {
+    expect(ids.has(p.evidence_id)).toBe(true); expect(p.registration).toMatch(/^[0-9a-f]{64}$/)
+    expect(m.evidence.find((e) => e.evidence_id === p.evidence_id).sha256).toBe(p.sha256)
+  }
+  expect(new Set(m.pairs.map((p) => p.evidence_id)).size).toBe(34)
   const runner = fs.readFileSync('cloudflare/reader-burst/test/c1/pinned-fee-compare.ts', 'utf8')
   for (const forbidden of [/\.insert\(/, /\.update\(/, /\.upsert\(/, /\.delete\(/, /\.upload\(/, /_apply|_register|_set_v1/]) expect(runner).not.toMatch(forbidden)
+  // exact coverage, NOT_RUN instead of fabricated equality, rule errors never read as missing, fixture fallbacks never qualify, the real answer compared
+  for (const must of ['coverage: "FAILED"', 'NOT_RUN: a format today\'s parser does not read', 'an error is never read as a missing value', 'qualifying = d.length === 0 && spansBacked && unregistered.length === 0',
+    'await runOp(req', 'if (failures) Deno.exit(1)']) expect(runner).toContain(must)
+  expect(runner).not.toContain('FORMAT_NOT_READ')
 })
