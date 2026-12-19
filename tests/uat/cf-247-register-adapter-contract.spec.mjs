@@ -155,6 +155,8 @@ test('Canada register adapters: switched off, every copied reader piece is still
   // the adapter stays switched off and must be re-derived from v0.3.1 before any switch-on (FOLLOW-UPS).
   const superseded = { seneca: 'layer1-ca-seneca-catalogue-v0.3.1' }
   for (const [code, p] of Object.entries(pieces)) {
+    // Housekeeping-LegacyRetirement-Wave1 (Platform Admin 19 Dec 2026 18:42, admin #3876): a retired reader's source is removed; it must be on the retired list
+    if (['layer1-ca-cna-programs', 'layer1-ca-confederation-programs', 'layer1-ca-loyalist-programs'].includes(p.worker)) { expect(fs.readFileSync('.github/workflows/deploy-edge-functions.yml', 'utf8'), p.worker).toContain(` ${p.worker} `); continue }
     const w = superseded[code] ? fs.readFileSync('tests/uat/fixtures/layer1-ca-seneca-catalogue-v0.1.0.ts.txt', 'utf8') : fs.readFileSync(`supabase/functions/${p.worker}/index.ts`, 'utf8')
     if (superseded[code]) expect(fs.readFileSync(`supabase/functions/${p.worker}/index.ts`, 'utf8')).toContain(superseded[code])
     expect(ref, code).toContain(`export function ref_${code}(`)
@@ -166,7 +168,8 @@ test('Canada register adapters: switched off, every copied reader piece is still
 
 // CF-247 Phase 2 (8 Oct 2026): the eleven Canadian readers that kept only their own parsed output also store the raw pages they fetched.
 test('Canada raw capture: each reader stores a -raw.json bundle beside its evidence and reports it', () => {
-  for (const f of ['centennial-programs', 'cna-programs', 'fanshawe-programs', 'firstparty-catalogues', 'mb-programs', 'northern-programs', 'ns-sk-programs', 'on-college-programs', 'sault-programs', 'sk-programs', 'stlawrence-programs']) {
+  for (const f of ['centennial-programs',  // cna-programs retired: Housekeeping-LegacyRetirement-Wave1 (19 Dec 2026)
+ 'fanshawe-programs', 'firstparty-catalogues', 'mb-programs', 'northern-programs', 'ns-sk-programs', 'on-college-programs', 'sault-programs', 'sk-programs', 'stlawrence-programs']) {
     const w = fs.readFileSync(`supabase/functions/layer1-ca-${f}/index.ts`, 'utf8')
     expect(w, f).toContain('async function rawEvidence(')
     expect(w, f).toContain('-raw.json')
