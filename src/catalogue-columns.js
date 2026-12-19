@@ -158,7 +158,7 @@ export const SORT_WORDS = { course: 'Course', provider: 'Provider', city: 'City'
 export const PROVIDER_SORT_WORDS = { provider: 'Provider', country: 'Country', type: 'Type', subdivision: 'State / Region', city: 'City', courses: 'Courses', adapter: 'Reader', lifecycle: 'Lifecycle', publication: 'Published',
   verified: 'Source last verified', registration: 'Registration identity', scholarships: 'Scholarships', coverage: 'Entry requirements coverage', admission: 'Description admission', description: 'Description populated',
   source: 'Description source', desc_admitted: 'Last description admitted', reader: 'Description reader status', last_read: 'Last successful page read', next_retry: 'Next retry', layer4: 'Layer 4 decision',
-  canonical: 'Catalogue description', quality: 'Description quality level', missing_fields: 'Missing enrichment fields', website: 'Website feed sync', zoho: 'Zoho publication', mismatch: 'Catalogue and consumer mismatch', modified: 'Provider record updated' }
+  canonical: 'Catalogue description', quality: 'Description quality level', missing_fields: 'Missing fields', website: 'Website feed sync', zoho: 'Zoho publication', mismatch: 'Catalogue and consumer mismatch', modified: 'Provider record updated' }
 const TIME_SORTS = new Set(['modified', 'admitted', 'verified'])
 const PROVIDER_TIME_SORTS = new Set(['modified', 'verified', 'desc_admitted', 'last_read'])
 const PROVIDER_COUNT_SORTS = new Set(['courses', 'scholarships', 'missing_fields'])
@@ -205,22 +205,22 @@ export const monthName = n => (Number(n) >= 1 && Number(n) <= 12 ? MONTH[Number(
 // The Provider Catalogue filter offers the four groups the directive names first (Basic, Enriched, Missing, Held), then each single level. `value` is what the server's quality filter takes.
 export const QUALITY_LEVELS = [
   { code: 'missing', label: 'Missing', tone: 'warning', why: 'No description is held and no read is queued, running, held or waiting for a decision.' },
-  { code: 'queued', label: 'Enrichment queued', tone: 'info', why: 'A read of the provider\'s official page is queued.' },
-  { code: 'processing', label: 'Enrichment processing', tone: 'info', why: 'The reader is working on this provider now.' },
+  { code: 'queued', label: 'Reading queued', tone: 'info', why: 'A read of the provider\'s official page is queued.' },
+  { code: 'processing', label: 'Reading in progress', tone: 'info', why: 'The reader is working on this provider now.' },
   { code: 'waiting_decision', label: 'Waiting for human decision', tone: 'violet', why: 'The reader proposed a description and a Layer 4 decision is still to be made.' },
   { code: 'held', label: 'Held (evidence, identity or policy)', tone: 'warning', why: 'The reader\'s proposal was held or declined (see the held reason and the next retry).' },
   { code: 'basic_registry', label: 'Basic registry profile', tone: 'neutral', why: 'A short description written from verified register facts only, with no official About page behind it.' },
   { code: 'unrecorded', label: 'Description: admission not recorded', tone: 'warning', why: 'A description is held but the platform has no admission record for that text (written by hand, or before admissions were recorded).' },
-  { code: 'enriched_admitted', label: 'Enriched and admitted', tone: 'success', why: 'A description read from the provider\'s official page was admitted. Neither the Website nor Zoho serves this provider, so there is nothing to publish.' },
+  { code: 'enriched_admitted', label: 'Enriched description admitted', tone: 'success', why: 'A description read from the provider\'s official page was admitted. Neither the Website nor Zoho serves this provider, so there is nothing to publish.' },
   { code: 'consumer_pending', label: 'Consumer publication pending', tone: 'info', why: 'Admitted, but the Website or Zoho feed does not hold the same text yet.' },
   { code: 'verified_published', label: 'Verified published', tone: 'success', why: 'Admitted, and every consumer that serves this provider holds the same text. A consumer that does not serve the provider is Not applicable, not a failure.' },
 ]
 const QUALITY_MAP = Object.fromEntries(QUALITY_LEVELS.map(l => [l.code, l]))
 export const qualityOf = code => QUALITY_MAP[code] || { code: code || 'unknown', label: code ? String(code).replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()) : 'Not worked out', tone: 'neutral', why: 'The level could not be worked out for this row (the Website and Zoho states were not read).' }
 export const QUALITY_FILTER_OPTIONS = [
-  { value: 'basic', label: 'Basic registry profile' }, { value: 'enriched', label: 'Enriched (admitted, any publication)' }, { value: 'missing', label: 'Missing' }, { value: 'held', label: 'Held (evidence, identity or policy)' },
-  { value: 'queued', label: 'Enrichment queued' }, { value: 'processing', label: 'Enrichment processing' }, { value: 'waiting_decision', label: 'Waiting for human decision' },
-  { value: 'enriched_admitted', label: 'Enriched and admitted' }, { value: 'consumer_pending', label: 'Consumer publication pending' }, { value: 'verified_published', label: 'Verified published' },
+  { value: 'basic', label: 'Basic registry profile' }, { value: 'enriched', label: 'Enriched description (admitted, any publication)' }, { value: 'missing', label: 'Missing' }, { value: 'held', label: 'Held (evidence, identity or policy)' },
+  { value: 'queued', label: 'Reading queued' }, { value: 'processing', label: 'Reading in progress' }, { value: 'waiting_decision', label: 'Waiting for human decision' },
+  { value: 'enriched_admitted', label: 'Enriched description admitted' }, { value: 'consumer_pending', label: 'Consumer publication pending' }, { value: 'verified_published', label: 'Verified published' },
   { value: 'unrecorded', label: 'Description: admission not recorded' },
 ]
 // The provider fields the server lists as having no value (security.provider_missing_fields_v1), in words. Information only: the reader fills the description and nothing else.

@@ -15,7 +15,7 @@ const PAGE_SIZE=50
 const STATE_ORDER=['present','source_null','not_applicable','zero','suppressed','not_yet_enriched','stale','ambiguous','rejected']
 const STATE_LABEL={
   present:'Present',source_null:'Source-null',not_applicable:'Not applicable',zero:'Zero',
-  suppressed:'Suppressed',not_yet_enriched:'Not yet enriched',stale:'Stale',ambiguous:'Ambiguous',rejected:'Rejected'
+  suppressed:'Suppressed',not_yet_enriched:'Not yet read',stale:'Stale',ambiguous:'Ambiguous',rejected:'Rejected'
 }
 const ENTITY_LABEL={course:'Course',provider:'Provider',campus:'Campus',scholarship:'Scholarship'}
 const ENTITY_ICON={course:GraduationCap,provider:UsersRound,campus:MapPin,scholarship:Sparkles}

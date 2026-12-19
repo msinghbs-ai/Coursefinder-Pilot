@@ -119,7 +119,7 @@ export function ColumnsControl({ layout, limits, hasPrevious, onChange, onReset,
           <button type="button" className="ccol-icon" data-col-move={`${k}:1`} aria-label={`Move ${shownWords(c.label)} right`} disabled={i === shown.length - 1} onClick={() => move(k, 1)}><ArrowDown size={13} /></button></li> })}</ol>
       </div>
       {GROUPS.map(g => { const cols = REG.filter(c => c.group === g && match(c)); if (!cols.length) return null; return <fieldset key={g} className="ccol-group" data-columns-group={g}>
-        <legend>{groupHeading(screen, g)} <small>{cols.filter(c => shown.includes(c.key)).length} of {REG.filter(c => c.group === g).length}</small></legend>
+        <legend>{shownWords(groupHeading(screen, g))} <small>{cols.filter(c => shown.includes(c.key)).length} of {REG.filter(c => c.group === g).length}</small></legend>
         {cols.map(c => <label key={c.key} className="ccol-option"><input type="checkbox" checked={shown.includes(c.key)} disabled={c.alwaysVisible || (!shown.includes(c.key) && full)} onChange={e => onChange({ columns: toggleColumn(layout.columns, c.key, e.target.checked, limits, screen) })} data-col-toggle={c.key} />{shownWords(c.label)}{c.alwaysVisible && <small> (always shown)</small>}{c.sortKey && <small> · sorts</small>}</label>)}
       </fieldset> })}
       {!REG.some(match) && <p className="ccol-empty">No column matches “{q}”.</p>}

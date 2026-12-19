@@ -89,7 +89,7 @@ export function Layer4({onError,rank=0}){
      {ordered.map(([a,l],i)=><button key={a} className={(s===a||(editOnly&&a==='edit_and_approve'))?'l4d-primary':''} onClick={()=>a==='edit_and_approve'&&hasForm(r)?openEdit(r):decide(r,a,l)}>{l}</button>)}
      <details className="l4d-more"><summary>More</summary><div>
        <button onClick={()=>decide(r,'request_more_evidence','Ask for more evidence')}>Ask for more evidence</button>
-       <button onClick={()=>decide(r,'return_layer2','Send back to enrichment (Layer 2)')}>Send back to enrichment (Layer 2)</button>
+       <button onClick={()=>decide(r,'return_layer2','Send back to the readers (Layer 2)')}>Send back to the readers (Layer 2)</button>
      </div></details>
    </div>
  }
@@ -143,7 +143,7 @@ export function Layer4({onError,rank=0}){
          <header><h3>{preview.group.count} {preview.group.task.toLowerCase()} item(s)</h3><p>{preview.group.text}</p>{preview.group.count>100&&<p className="l4b-note">Showing the oldest 100. Decide these, then preview again for the rest.</p>}</header>
          <ol className="l4b-items">{(preview.group.samples||[]).filter(x=>(preview.group.item_ids||[]).slice(0,100).includes(x.id)).map(x=><li key={x.id}><label><input type="checkbox" checked={preview.picked.has(x.id)} onChange={e=>{const n=new Set(preview.picked);e.target.checked?n.add(x.id):n.delete(x.id);setPreview({...preview,picked:n,confirm:''})}}/><span><strong>{x.title}</strong>{x.code&&<small> · {x.code}</small>}<br/><small>{[x.provider,x.ai_suggested].filter(Boolean).join(' · ')}</small>{x.quote&&<em>“{x.quote}”</em>}</span></label></li>)}</ol>
          <div className="l4b-form">
-           <label>Decision<select value={preview.action} onChange={e=>setPreview({...preview,action:e.target.value,confirm:''})}><option value="">Choose…</option><option value="reject">Reject</option>{preview.group.can_approve&&<option value="approve">Approve</option>}<option value="request_more_evidence">Ask for more evidence</option><option value="return_layer2">Send back to enrichment (Layer 2)</option></select></label>
+           <label>Decision<select value={preview.action} onChange={e=>setPreview({...preview,action:e.target.value,confirm:''})}><option value="">Choose…</option><option value="reject">Reject</option>{preview.group.can_approve&&<option value="approve">Approve</option>}<option value="request_more_evidence">Ask for more evidence</option><option value="return_layer2">Send back to the readers (Layer 2)</option></select></label>
            <label>Reason saved with every item<input value={preview.reason} onChange={e=>setPreview({...preview,reason:e.target.value})}/></label>
            {preview.action&&<label>Type <b>{preview.action.toUpperCase()} {preview.picked.size}</b> to confirm<input value={preview.confirm} onChange={e=>setPreview({...preview,confirm:e.target.value})}/></label>}
          </div>

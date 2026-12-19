@@ -131,15 +131,15 @@ export default function Layer1InductionWizard({rank=0,onDone,onCancel,client=nul
     </div>,
     // 3
     <div key="s3" data-l1i-step="mapping">
-      <div className="ui-l1i-bar"><p className="ui-sl-sub">Map each source field to the platform field it fills and its enrichment category. Leave a field unmapped to ignore it.</p>
+      <div className="ui-l1i-bar"><p className="ui-sl-sub">Map each source field to the platform field it fills and its field category. Leave a field unmapped to ignore it.</p>
         <span className="ui-l1i-actions"><Button compact disabled={closed||!mapper||!f.target_record_type||busy!==''} title={mapper?undefined:'AI Auto-Map switches on when the mapper is deployed'} onClick={autoMap} data-l1i-automap>{busy==='map'?'Mapping…':'AI Auto-Map'}</Button>
           <StatusChip tone={mapper?'success':'neutral'} label={mapper?'AI mapper ready':mapper===null?'Checking the AI mapper…':'AI mapper not deployed yet: map by hand'}/>
           <Button compact disabled={closed} onClick={()=>setMaps(m=>[...m,{source_field:'',target_field:'',category_key:'',by:'manual'}])} data-l1i-add-map>Add a field</Button></span></div>
-      {maps.length?<div className="ui-l1i-scroll"><table className="ui-table"><thead><tr><th>Source field</th><th>Sample</th><th>Platform field</th><th>Enrichment category</th><th>By</th><th></th></tr></thead>
+      {maps.length?<div className="ui-l1i-scroll"><table className="ui-table"><thead><tr><th>Source field</th><th>Sample</th><th>Platform field</th><th>Field category</th><th>By</th><th></th></tr></thead>
         <tbody>{maps.map((m,i)=>{const ci=f.sample?.columns?.indexOf(m.source_field)??-1;const ex=ci>=0?(f.sample.rows.find(r=>r[ci])||[])[ci]:''
           return <tr key={i} data-l1i-map={m.source_field}><td><input value={m.source_field} onChange={e=>setMap(i,{source_field:e.target.value})} disabled={closed} aria-label="Source field"/></td><td className="ui-l1i-ex">{String(ex||'—').slice(0,60)}</td>
             <td><select value={m.target_field||''} onChange={e=>{const t=fieldList.find(x=>x.field===e.target.value);setMap(i,{target_field:e.target.value,category_key:t?t.category_key:m.category_key})}} disabled={closed} aria-label="Platform field"><option value="">Not mapped</option>{(o.categories||[]).map(c=><optgroup key={c.key} label={c.label}>{c.fields.map(x=><option key={x.field} value={x.field}>{x.label}</option>)}</optgroup>)}</select></td>
-            <td><select value={m.category_key||''} onChange={e=>setMap(i,{category_key:e.target.value})} disabled={closed} aria-label="Enrichment category"><option value="">None</option>{(o.categories||[]).map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select></td>
+            <td><select value={m.category_key||''} onChange={e=>setMap(i,{category_key:e.target.value})} disabled={closed} aria-label="Field category"><option value="">None</option>{(o.categories||[]).map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select></td>
             <td>{m.by==='ai'?`AI${m.confidence!=null?` ${Math.round(Number(m.confidence)*100)}%`:''}`:m.by==='ai_adjusted'?'AI, adjusted':'By hand'}</td>
             <td><Button compact disabled={closed} onClick={()=>setMaps(x=>x.filter((_,j)=>j!==i))} aria-label={`Remove ${m.source_field||'field'}`}>Remove</Button></td></tr>})}</tbody></table></div>
         :<EmptyInline text="No fields yet. Upload a sample in step 2 to list its columns, or add a field by hand."/>}

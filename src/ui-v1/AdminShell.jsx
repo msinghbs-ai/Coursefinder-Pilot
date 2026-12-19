@@ -20,7 +20,7 @@ export default function AdminShell({ sections, pages, rank, canOpen, hrefFor, ac
     </header>
     <nav className="ui-nav" aria-label="Main menu" data-ui-admin-nav>
       {menu.map(s => <div key={s.label || 'home'} data-nav-group>{s.label && <div className="ui-nav-label">{s.label}</div>}
-        {s.items.map(i => <a key={i.key} href={hrefFor(i.key)} aria-current={i.key === active ? 'page' : 'false'} data-nav-page={i.key} onClick={e => { e.preventDefault(); setOpen(false); onGo(i.key) }}>{i.label}</a>)}</div>)}
+        {s.items.map(i => <a key={i.key} href={hrefFor(i.key)} aria-current={i.key === active ? 'page' : 'false'} data-nav-page={i.key} className={i.module || i.badge ? 'ui-nav-tagged' : undefined} onClick={e => { e.preventDefault(); setOpen(false); onGo(i.key) }}><span className="ui-nav-text">{i.label}</span>{i.badge && <span className="ui-nav-tag is-new" data-nav-badge={i.badge} aria-hidden="true">{i.badge}</span>}{i.module && <span className="ui-nav-tag" data-nav-module={i.module} title={`v7.4.3 module: ${i.module}`} aria-hidden="true">{i.module}</span>}</a>)}</div>)}
     </nav>
     <div className="ui-admin-content">{children}</div>
   </div>

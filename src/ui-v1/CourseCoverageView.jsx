@@ -25,7 +25,7 @@ export const COMPLETENESS_STATES=[
   {key:'present',label:'Present',hint:'An admitted value is held',color:'var(--color-success)',built:true},
   {key:'source_null',label:'Source says nothing',hint:'The source was read and does not publish this',color:'var(--color-text-muted)',built:true},
   {key:'ambiguous',label:'Ambiguous',hint:'A value was found and awaits a decision (AI validation or Layer 4)',color:'var(--color-warning)',built:true},
-  {key:'not_yet_enriched',label:'Not yet enriched',hint:'The source has not been read yet',color:'var(--color-border)',built:true},
+  {key:'not_yet_enriched',label:'Not yet read',hint:'The source has not been read yet',color:'var(--color-border)',built:true},
   {key:'stale',label:'Stale',hint:'Held, but past its refresh cycle',color:'var(--color-warning)'},
   {key:'rejected',label:'Rejected',hint:'A found value was rejected',color:'var(--color-danger)'},
   {key:'suppressed',label:'Suppressed',hint:'Held but withheld from publication',color:'var(--color-info)'},

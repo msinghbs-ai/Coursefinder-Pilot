@@ -23,7 +23,7 @@ import Card from'../Card'
 import{Button,Empty,Loading,StatusChip}from'./kit.jsx'
 import{fmtNumber,fmtDateTime}from'../lib/format.js'
 import{plainError}from'../lib/errors'
-import{hrefFor}from'../nav-map'
+import{hrefFor,canOpen}from'../nav-map'
 import{countryName,targetCountries,useLookups}from'../lib/lookups.js' // s930: the country order from the database
 import{ProviderDescriptionStatus,readPromptState}from'../ProviderDescriptionPrompt' // CF-247 F-PDESC (11 Nov 2026): Run & Validate retired; status, Fill description and the prompt
 import SnapshotStamp from'../SnapshotStamp' // CF-247 W35: every country's figures come from a cached snapshot; one university's are read live
@@ -79,7 +79,9 @@ function FieldMatrix({data,rank,busy,onReload,onSaved,onError}){
         {countries.map(c=>{const r=cell[`${f.field}|${c}`];if(!r||!Number(r.total))return <td key={c} className="ui-num"><span className="ui-cc-zero" title={f.field==='registered_tuition'?'A CRICOS value: Australia only':''}>–</span></td>
           const p=pct(Number(r.filled||0),Number(r.total||0)),low=p<Number(f.target_pct)
           return <td key={c} className={`ui-num${low?' ui-fc-low':''}`} data-below-target={low||undefined}><strong>{fmtPct(p)}</strong>
-            <small>{fmtNumber(r.filled)} of {fmtNumber(r.total)}{Number(r.in_queue)?` · ${fmtNumber(r.in_queue)} queued`:''}{Number(r.not_stated)?` · ${fmtNumber(r.not_stated)} not stated`:''}</small></td>})}
+            <small>{fmtNumber(r.filled)} of {fmtNumber(r.total)}{Number(r.in_queue)?` · ${fmtNumber(r.in_queue)} queued`:''}{Number(r.not_stated)?` · ${fmtNumber(r.not_stated)} not stated`:''}</small>
+            {/* COORD-S1 UI-7 item 3: a field below target links to Data delivery › Fill the gaps with its country and field chosen (the fold's own floor and server checks apply) */}
+            {low&&canOpen('delivery',rank)&&<a className="ui-link ui-fc-fill" href={hrefFor('delivery','',{fold:'fill-gaps',country:c,field:f.field})} data-fill-link={`${c}|${f.field}`}>Fill the gaps</a>}</td>})}
         <td className="ui-num"><strong>{fmtPct(ap)}</strong></td>
         <td className="ui-num">{edit?.field===f.field?<span className="ui-fc-target-edit"><input type="number" min="0" max="100" value={edit.value} onChange={e=>setEdit({...edit,value:e.target.value})} aria-label={`Target for ${f.label}`}/>%
             <input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason" aria-label="Reason for the target"/>

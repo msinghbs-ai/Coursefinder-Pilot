@@ -66,7 +66,8 @@ export const PAGES = {
   // page, whose address now opens this page on All layers). Layer 1 › Scholarships moved to Layer 2/3 › Scholarships.
   // v2.16.26 (Platform Admin 17 Nov 2026 20:45): Curator and above open Layer 1 (to prepare Add source drafts); each control inside keeps its own rank
   // CF-247 UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42, admin PR 3876): Sources › Registers (UniScout); same page, key and address
-  layer1: { label: 'Registers', slug: 'layer-1-register', icon: 'database', min: 3, subtitle: 'Every source the pipeline reads. Registers (such as CRICOS) first: each with its health, schedule and settings; choose All sources for every other source.' },
+  // CF-247 UI-V743-Navigation (COORD-S1 UI-7, spec Amendment 2 D1): the menu draws each page's module tag and the "new" marker exactly as mockup 1
+  layer1: { label: 'Registers', slug: 'layer-1-register', icon: 'database', min: 3, module: 'UniScout', subtitle: 'Every source the pipeline reads. Registers (such as CRICOS) first: each with its health, schedule and settings; choose All sources for every other source.' },
   // v2.15.112 (Platform Admin, 30 Sep 2026): reference data that is not a register run moved out of Layer 1.
   // v2.15.301 (Platform Admin, 20 Oct 2026, "One list with a type filter"): Key dates and Reference sources are one list with a type
   // filter (?type=dates|links); Ranking imports moved to Rankings & statistics › Datasets. Old tab addresses redirect.
@@ -86,16 +87,16 @@ export const PAGES = {
   // sources → Sources › University pages & captures; Flags → Admission › Layer 4 Review › Flags; Scholarships → Catalogue › Scholarships ›
   // Finding & reading. Enrich fields and Enrichment plan (the AI enrichment of the retired Layer 3) are retired; their addresses open the Reader
   // workbench. Every old address redirects (MOVED_LAYER23, resolveTarget).
-  readers: { label: 'Reader workbench', slug: 'reader-workbench', icon: 'activity', subtitle: 'Build or improve one university\'s reader for one field from its own stored pages: extraction and acceptance rules, test, independent review and activation of an exact scope.', tabs: [
+  readers: { label: 'Reader workbench', slug: 'reader-workbench', icon: 'activity', badge: 'new', subtitle: 'Build or improve one university\'s reader for one field from its own stored pages: extraction and acceptance rules, test, independent review and activation of an exact scope.', tabs: [
     { key: 'workbench', label: 'Reader workbench', min: 5 },
     { key: 'universities', label: 'Universities', min: 3 },
     // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin PR 3498): one view across a maintenance cohort, field by field
     { key: 'maintenance', label: 'Reader & gate maintenance', min: 4 },
   ] },
-  delivery: { label: 'Data delivery', slug: 'data-delivery', icon: 'activity', min: 3, subtitle: 'What was written, validated and served to the Website and Zoho: each lane, what is working, waiting or stopped, and the jobs behind it.' },
+  delivery: { label: 'Data delivery', slug: 'data-delivery', icon: 'activity', min: 3, module: 'UniWrite', subtitle: 'What was written, validated and served to the Website and Zoho: each lane, what is working, waiting or stopped, and the jobs behind it.' },
   // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation retired. University adapters (Layer 2) admit intakes,
   // English requirements and fees, so the AI check is no longer needed; its old addresses open Layer 2 › Adapters.
-  layer4: { label: 'Layer 4 Review', slug: 'layer-4-review', icon: 'review', subtitle: 'Decisions that need a person, with an audit trail.', tabs: [
+  layer4: { label: 'Layer 4 Review', slug: 'layer-4-review', icon: 'review', module: 'UniGovern', subtitle: 'Decisions that need a person, with an audit trail.', tabs: [
     // v2.15.298 (Platform Admin, 20 Oct 2026: "anything that needs attention or intervention should come to Layer 4"): one inbox, by university
     { key: 'inbox', label: 'Inbox', min: 3 },
     // CF-247 UI-V743-Navigation: Flags (raise, release, hold) moved here from the retired Layer 2/3 page
@@ -134,7 +135,7 @@ export const PAGES = {
   ] },
   // CF-247 UI-V743-Navigation: Sources › University pages & captures (UniScout): each university's official course pages (was Layer 2/3 › Course
   // sources) and the saved copies of every page and file (was Evidence); same key and address
-  evidence: { label: 'University pages & captures', slug: 'evidence', icon: 'book', subtitle: 'Each university\'s official course pages, and the saved copy of every page and file the readers read, with what each changed.', tabs: [
+  evidence: { label: 'University pages & captures', slug: 'evidence', icon: 'book', module: 'UniScout', subtitle: 'Each university\'s official course pages, and the saved copy of every page and file the readers read, with what each changed.', tabs: [
     { key: 'copies', label: 'Saved copies', min: 3 },
     { key: 'pages', label: 'Course pages', min: 3 },
   ] },
@@ -424,7 +425,8 @@ export function hrefFor(pageKey, tab = '', params = {}, { explicit = false } = {
   // CF-247 UI-V743-Navigation: a moved page key (layer2) links straight to the page its tab moved to
   if (!PAGES[pageKey] && LEGACY[slugify(pageKey)]) {
     const r = resolveTarget(pageKey, new URLSearchParams(Object.entries({ ...(params || {}), ...(tab ? { tab } : {}) }).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, String(v)])))
-    return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit: Boolean(tab) || explicit })
+    // COORD-S1 UI-7 item 4 (S3-Build QA-1 #4): an old address that names its own tab (adapter-builder, enrich-fields, enrichment-plan) keeps it explicit
+    return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit: Boolean(tab) || Boolean(LEGACY[slugify(pageKey)]?.tab) || explicit })
   }
   const page = PAGES[pageKey] || PAGES.dashboard
   const q = new URLSearchParams()

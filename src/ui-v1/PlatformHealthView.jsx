@@ -66,7 +66,8 @@ export const FIX_AT={search_refresh:['#scheduled-jobs?tab=automations','Automati
   scholarship_queues:['#scholarships?tab=coverage','Scholarships › Coverage'],scholarship_review:['#scholarships?tab=coverage','Scholarships › Coverage'] /* earlier release: Layer 4 Scholarship publishing retired */,layer_queues:['#layer-4-review','Layer 4 Review'],budgets:['#models-services','Models & services'] /* earlier release: Layer 3 Control retired */,db_capacity:['#environment-migration','Go-live checklist › Capacity'] /* SS-020 step 1: Capacity moved to the Go-live checklist on 20 Oct */,queue_watch:['#platform-health?tab=queues','Platform health › Queues & yield']}
 // earlier release (Platform Admin 18 Nov 2026 12:50): an Open issues link is named from the menu it opens, so a renamed tab (Work queues became
 // Queues & yield on 3 Nov) never leaves an old name on the link; the hand-written name is kept only where the menu cannot place the address
-export const fixAt=k=>FIX_AT[k]||FIX_AT[String(k||'').split(':')[0]]||null
+// COORD-S1 UI-7 item 3: a stalled-field issue (check key field_stalled:<country>) opens Fill the gaps with its country chosen
+export const fixAt=k=>{const[base,cc]=String(k||'').split(':');if(base==='field_stalled'&&cc&&FIX_AT.field_stalled)return[`${FIX_AT.field_stalled[0]}&country=${encodeURIComponent(cc)}`,FIX_AT.field_stalled[1]];return FIX_AT[k]||FIX_AT[base]||null}
 export const fixLabel=f=>{const n=screenName(f[0]);return n==='the screen'?f[1]:n}
 export function DetailText({value}){
   if(value==null||value==='')return null
@@ -178,7 +179,7 @@ export function AlertsPanel({alerts,onChange,onError}){
   </section>
 }
 
-const T_LABEL={T1:'Scheduled job reliability',T2:'AI spend and credit',T3:'Firecrawl credits',T4:'Futile enrichment items',T5:'Layer 4 review backlog',T6:'Website and Zoho API',T7:'Data freshness',T8:'Releases'}
+const T_LABEL={T1:'Scheduled job reliability',T2:'AI spend and credit',T3:'Firecrawl credits',T4:'Futile field-fill items',T5:'Layer 4 review backlog',T6:'Website and Zoho API',T7:'Data freshness',T8:'Releases'}
 const T_TONE={met:'success','on track so far':'success',missed:'danger','not fully observed':'warning'}
 function tValue(k,t){
   switch(k){

@@ -27,7 +27,7 @@ export const FIELDS=[['intakes','Intakes'],['fee','International fee'],['english
 const FIELD_LABEL=Object.fromEntries(FIELDS)
 export const STAGE={tested:['Tested','info'],admitted:['Admitted','success'],building:['Building','info'],needs_pages:['Needs pages','warning'],stopped:['Stopped','danger'],no_adapter:['No reader','neutral']}
 const STATE={ready:['Ready','success'],review:['Review','warning'],not_ready:['Not ready','danger']}
-const ROUTE={intakes:'Reader',fee:'Reader',english:'Reader',delivery:'Reader',duration:'Enrichment (fills gaps)',campus:'Enrichment (fills gaps)',study_level:'Enrichment (fills gaps)',majors:'Majors list'}
+const ROUTE={intakes:'Reader',fee:'Reader',english:'Reader',delivery:'Reader',duration:'Field fill (fills gaps)',campus:'Field fill (fills gaps)',study_level:'Field fill (fills gaps)',majors:'Majors list'}
 const pct=v=>v==null?'—':`${Math.round(Number(v)*100)}%`
 const Chip=({value,map})=>{const[l,t]=map[value]||[value||'—','neutral'];return <span className={`cf-chip tone-${t}`} data-chip={value}>{l}</span>}
 
@@ -130,7 +130,7 @@ function University({pid,rank,onError,onBack}){
       </div>
       {b&&<p className="ba-note" data-build-onboarding>Build: <b>{String(b.status||'').replaceAll('_',' ')}</b>{b.stop_reason?` (${String(b.stop_reason).replaceAll('_',' ')})`:''}{b.note?` — ${b.note}`:''}</p>}
       {done&&<p className="ba-note is-done" role="status" data-build-done>{done.built?`Build: ${fmtNumber(done.built.started||0)} started, ${fmtNumber(done.built.retried||0)} retried, ${fmtNumber(done.built.already_building||0)} already building.`:
-        `Admitted. Reader fields: ${(done.adapter_fields||[]).map(k=>FIELD_LABEL[k]).join(', ')||'none'}. Enrichment task: ${(done.enrich_fields||[]).map(k=>FIELD_LABEL[k]).join(', ')||'none'}. Majors written: ${fmtNumber(done.majors_written||0)}. Left for review: ${(done.left_for_review||[]).map(k=>FIELD_LABEL[k]).join(', ')||'none'}.`}</p>}
+        `Admitted. Reader fields: ${(done.adapter_fields||[]).map(k=>FIELD_LABEL[k]).join(', ')||'none'}. Field fill task: ${(done.enrich_fields||[]).map(k=>FIELD_LABEL[k]).join(', ')||'none'}. Majors written: ${fmtNumber(done.majors_written||0)}. Left for review: ${(done.left_for_review||[]).map(k=>FIELD_LABEL[k]).join(', ')||'none'}.`}</p>}
     </section>
     <section className="m-panel" data-build-fields>
       <div className="dense-table-wrap"><table className="dense-table ba-table"><thead><tr><th><span>Field</span></th><th><span>State</span></th><th className="num"><span>Read on</span></th><th className="num"><span>Agrees</span></th><th className="num"><span>Adds</span></th><th><span>Admitted through</span></th><th><span>Why</span></th></tr></thead>

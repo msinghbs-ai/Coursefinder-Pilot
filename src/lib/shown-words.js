@@ -2,7 +2,19 @@
 // Build & enrich, Enrich fields, Enrichment plan, Adapter) are never drawn. Names the server still sends with one of them
 // (a job or task title, a stage, a service, an area) are shown in today's words. Display only: the stored data, keys and
 // codes are unchanged, and nothing here is sent back to the server.
+// COORD-S1 UI-7 (spec Amendment 2 D2): every pipeline use of "Enrich" is shown in today's words. Kept, because they are names: the
+// product tier "Enriched description", and "Apollo contact enrichment" and "Licensed enrichment" (outside names).
+const EXACT = { 'Enrichment': 'Field fill', 'Pipeline and enrichment': 'Pipeline and reading', 'Missing enrichment fields': 'Missing fields' }
 const SHOWN = [
+  [/Enrichment queued/g, 'Reading queued'],
+  [/Enrichment processing/g, 'Reading in progress'],
+  [/Enriching courses/g, 'Filling course fields'],
+  [/Enrich courses/g, 'Fill course fields'],
+  [/Admit and enrich\b/g, 'Admit and fill course fields'],
+  [/Admitted and enriched/g, 'Admitted, and course fields filled'],
+  [/Enrich review/g, 'Fill review'],
+  [/Pipeline settings › Enrichment/g, 'Pipeline settings › Field fill'],
+  [/Not yet enriched/g, 'Not yet read'],
   [/Layer 2\/3/g, 'Readers'],
   [/Build & enrich/g, 'Readers'],
   [/\bLayer 3 AI validation\b/g, 'AI validation'],
@@ -20,4 +32,4 @@ const SHOWN = [
   [/\badapter\b/g, 'reader'],
 ]
 
-export const shownWords = (text) => (typeof text === 'string' ? SHOWN.reduce((s, [rx, word]) => s.replace(rx, word), text) : text)
+export const shownWords = (text) => (typeof text === 'string' ? (EXACT[text] ?? SHOWN.reduce((s, [rx, word]) => s.replace(rx, word), text)) : text)

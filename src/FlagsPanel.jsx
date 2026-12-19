@@ -96,7 +96,7 @@ export default function FlagsPanel({onError}){
   {history&&<FlagHistory id={history} onClose={()=>setHistory(null)}/>}
   {raise&&<div className="cf-flag-history-backdrop" onClick={e=>{if(e.target===e.currentTarget)setRaise(null)}}><section className="cf-flag-history" role="dialog" aria-modal="true" aria-label="Hold a provider or job">
    <header><h3>Hold a provider or job</h3><button onClick={()=>setRaise(null)} aria-label="Close"><X size={16}/></button></header>
-   <p>A held provider is left out of every enrichment queue; a held job is switched off. Nothing is retried until a person releases it.</p>
+   <p>A held provider is left out of every fill queue; a held job is switched off. Nothing is retried until a person releases it.</p>
    <label>Hold<select value={raise.entity} onChange={e=>setRaise({...raise,entity:e.target.value,key:'',label:'',options:[]})}><option value="provider">A provider</option><option value="job">A job</option></select></label>
    <label>{raise.entity==='job'?'Job':'Provider'}<input value={raise.label} placeholder="Type to search…" onChange={async e=>{const v=e.target.value;setRaise(r=>({...r,label:v,key:''}));if(v.length>1){const t=await call('targets',{q:v}).catch(()=>null);setRaise(r=>({...r,options:(raise.entity==='job'?t?.jobs:t?.providers)||[]}))}}}/></label>
    {raise.options.length>0&&!raise.key&&<div className="cf-flag-options">{raise.options.map(o=><button key={o.key} onClick={()=>setRaise(r=>({...r,key:o.key,label:o.label,options:[]}))}>{o.label}</button>)}</div>}

@@ -31,7 +31,7 @@ export const STEP={queued:['Queued','neutral'],website:['Website','info'],course
   applying:['Applying','info'],qualifying:['Qualifying','info'],scholarships:['Scholarships','info'],waiting_admit:['Ready to admit','success'],waiting_courses:['Waiting for courses','warning'],
   stopped:['Stopped','danger'],done:['Done','success'],cancelled:['Cancelled','neutral'],
   // v2.15.258: stages 5 to 7 run under status 'scholarships' with a phase (the journey events record the phase)
-  enrich:['Enriching courses','info'],scholarship_search:['Finding scholarships','info'],scholarship_admit:['Admitting scholarships','info']}
+  enrich:['Filling course fields','info'],scholarship_search:['Finding scholarships','info'],scholarship_admit:['Admitting scholarships','info']}
 // v2.15.258: the seven journey stages (security.provider_onboarding_stage_v1), with what happens in each
 export const JOURNEY=[
   ['provider_in','Provider in','In the platform: from the Layer 1 register, another database or our search; queued for onboarding.'],
@@ -150,11 +150,11 @@ export function Journey({id}){
       {!fields.length?<p className="sd-desc">Not qualified yet.</p>:<table className="cf-table po-q" data-journey-qualify><thead><tr><th>Field</th><th>Read on</th><th>Agrees</th><th>Result</th></tr></thead>
         <tbody>{fields.map(([f,x])=><tr key={f}><td>{FIELD[f]||f}</td><td>{Math.round(Number(x.read_share||0)*100)}%</td><td>{x.agree_share==null?'—':`${Math.round(Number(x.agree_share)*100)}%`}</td>
           <td>{x.pass?<StatusChip value="pass" tone="success" label="Passes"/>:<small className="sd-desc">{x.why}</small>}</td></tr>)}</tbody></table>}
-      <h4>Courses enriched</h4>
+      <h4>Course fields filled</h4>
       <p className="sd-desc" data-journey-enriched>{!j.admitted_at?'After it is admitted.':!j.enriched?'Writing the admitted values to its courses.':en.length?en.map(([f,n])=>`${FIELD[f]||f} on ${fmtNumber(n)} course${Number(n)===1?'':'s'}`).join(', ')+'.':'No value changed (its courses already had them).'}</p>
       <h4>Scholarships</h4>
       {sa&&<p className="sd-desc" data-journey-sch-admit>Finished: {fmtNumber(sa.found||0)} found, {fmtNumber(sa.published||0)} published{Number(sa.waiting_ai)+Number(sa.waiting_person)>0?`; ${fmtNumber(Number(sa.waiting_ai)+Number(sa.waiting_person))} pages still waiting`:''}.</p>}
-      <p className="sd-desc" data-journey-ai>{j.scholarship_search?`Search: ${j.scholarship_search.note||'done'}.`:j.phase==='scholarship_search'?'Searching now.':'Not searched yet; the search starts after its courses are enriched.'}{Number(j.ai_waiting)>0?` ${fmtNumber(j.ai_waiting)} page${Number(j.ai_waiting)===1?'':'s'} waiting for the AI.`:''}{ai.length?` AI read so far: ${ai.map(([k,n])=>`${fmtNumber(n)} ${VERDICT[k]||k}`).join(', ')}.`:''}</p>
+      <p className="sd-desc" data-journey-ai>{j.scholarship_search?`Search: ${j.scholarship_search.note||'done'}.`:j.phase==='scholarship_search'?'Searching now.':'Not searched yet; the search starts after its course fields are filled.'}{Number(j.ai_waiting)>0?` ${fmtNumber(j.ai_waiting)} page${Number(j.ai_waiting)===1?'':'s'} waiting for the AI.`:''}{ai.length?` AI read so far: ${ai.map(([k,n])=>`${fmtNumber(n)} ${VERDICT[k]||k}`).join(', ')}.`:''}</p>
       {sch.length>0&&<ul className="po-sch-list" data-journey-scholarships>{sch.map(s=>{const[l,t]=PUB[s.publication_status]||[s.publication_status||'—','neutral']
         return <li key={s.id}><StatusChip value={s.publication_status} tone={t} label={l}/> {s.url?<a className="cf-link" href={s.url} target="_blank" rel="noreferrer">{s.name}</a>:s.name}</li>})}</ul>}
     </div>

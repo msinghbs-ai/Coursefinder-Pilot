@@ -28,7 +28,7 @@ export const ADMISSION_PATHS = [
     switch: 'None for fee schedules: they always wait',
     person: 'A Platform Admin approves each fee schedule. English policies and calendars follow central-ai and policy-auto-approve.' },
   { job: 'fee-reader', what: 'Fees read from fee pages by the AI', path: 'auto',
-    switch: 'Fee reader: admit automatically at match confidence (Pipeline settings › Enrichment)',
+    switch: 'Fee reader: admit automatically at match confidence (Pipeline settings › Field fill)',
     person: 'A row below the confidence setting goes to Layer 4 for a person.' },
   { job: 'layer4-auto-admit', what: 'Layer 4 first runs with a shape a person has already approved', path: 'auto',
     switch: 'Auto-admit first runs: on (Pipeline settings)',

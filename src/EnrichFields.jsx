@@ -43,7 +43,9 @@ export function FillCourseFields({onError,full=false}){
       meta={<span className="cf-chip tone-neutral">{fmtNumber(jobs.length)} task{jobs.length===1?'':'s'}</span>}>
       {jobs.length===0?<Empty text="No Fill course fields task yet."/>:<div className="ef-jobs">{jobs.map(j=><JobRow key={j.id} j={j} label={label} open={open===j.id} onOpen={()=>setOpen(o=>o===j.id?'':j.id)} canRetry={!!meta.can_start} onRetried={()=>load()} onError={onError}/>)}</div>}
     </Card>
-    {full&&<><CourseDescriptionsCard/><FieldSources meta={meta} label={label} onSaved={m=>setMeta(m)} onError={onError}/></>}
+    {full&&<CourseDescriptionsCard/>}
+    {/* COORD-S1 UI-7 item 1: the fold draws the full controls: start card, tasks and Field sources (a Platform Admin changes sources; the server checks can_manage) */}
+    <FieldSources meta={meta} label={label} onSaved={m=>setMeta(m)} onError={onError}/>
   </div>
 }
 // The whole former screen in one piece (not in the menu; its phone layout spec mounts it). Data delivery mounts the parts.

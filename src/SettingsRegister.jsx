@@ -6,6 +6,7 @@
 // evidence storage, retention, provider fee rules) are changed here too. Every change needs a reason and is logged.
 // Reads: admin_settings_register_read(), admin_policy_tables_read(). Writes: admin_toolsets_write('setting'), admin_policy_tables_write
 // (Platform Admin). Migration 20261013012900.
+import{shownWords}from'./lib/shown-words.js' // COORD-S1 UI-7 D2: section names shown in today's words
 import React,{useEffect,useState}from'react'
 import{Check,Save,ShieldCheck,TriangleAlert}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -39,7 +40,7 @@ export const HUB_GROUPS=[['AI & Models','AI answer limits and evaluation. Models
   ['Schedulers & Cadence','Job sizes, re-reads and retries, the schedulers, retention and housekeeping.'],
   ['Circuit Breakers','Guards that stop or hold work: waste rules, flags, alerts, operating targets and health checks.'],
   ['Consumer APIs','What the website and Zoho are given. Read-only: unlock an approved change first; the unlock is recorded.'],
-  ['Pipeline steps','Each step of the pipeline: onboarding, enrichment, entry requirements, scholarships, descriptions and the rest.']]
+  ['Pipeline steps','Each step of the pipeline: onboarding, field fill, entry requirements, scholarships, descriptions and the rest.']]
 const CONSUMER_SECTIONS=['Website API','Zoho API']
 export const hubOf=sec=>sec.hub_group||(CONSUMER_SECTIONS.includes(sec.section)?'Consumer APIs':'Pipeline steps')
 const matches=(s,q)=>!q||[s.key,s.label,s.help,s.used_by].some(x=>String(x||'').toLowerCase().includes(q))
@@ -115,8 +116,8 @@ export default function SettingsRegister({onError,onCount}){
     for(const sec of secs){
       const cardSel=`[data-card="settings.register.${slug(sec.section)}"]`
       const show=()=>{setQ('');setChangedOnly(false);setTab(sec.hub)}
-      out.push({id:`reg-section:${sec.section}`,kind:'section',label:sec.section,path:`${sec.hub}`,help:SECTION_HELP[sec.section]||'',keywords:`${sec.hub} settings group`,jump:()=>{show();return cardSel},open:[cardSel]})
-      for(const x of sec.settings)out.push({id:`reg-setting:${x.key}`,kind:'setting',label:x.label,key:x.key,path:`${sec.hub} › ${sec.section}`,help:[x.help,x.used_by&&`Used by ${x.used_by}`].filter(Boolean).join(' '),keywords:`${x.unit||''} ${x.control_class==='automatic'?'automatic software tuned':''} ${x.changed?'changed by a person':''}`,
+      out.push({id:`reg-section:${sec.section}`,kind:'section',label:shownWords(sec.section),path:`${sec.hub}`,help:SECTION_HELP[sec.section]||'',keywords:`${sec.hub} settings group`,jump:()=>{show();return cardSel},open:[cardSel]})
+      for(const x of sec.settings)out.push({id:`reg-setting:${x.key}`,kind:'setting',label:x.label,key:x.key,path:`${sec.hub} › ${shownWords(sec.section)}`,help:[x.help,x.used_by&&`Used by ${x.used_by}`].filter(Boolean).join(' '),keywords:`${x.unit||''} ${x.control_class==='automatic'?'automatic software tuned':''} ${x.changed?'changed by a person':''}`,
         jump:()=>{show();return `[data-register-setting="${x.key}"]`},open:[cardSel]})
     }
     return out
@@ -152,7 +153,7 @@ export default function SettingsRegister({onError,onCount}){
     </div>
     {finding?<section className="m-panel sr-results" data-hub-results>
       {found.length===0?<Empty text="No setting matches."/>:found.map(sec=><div key={sec.section} className="sr-result-section" data-hub-result-section={sec.section}>
-        <h4>{sec.hub} › {sec.section}</h4>{rowsOf(sec)}</div>)}
+        <h4>{sec.hub} › {shownWords(sec.section)}</h4>{rowsOf(sec)}</div>)}
     </section>
     :<>
       {/* v2.16.11 (Platform Admin 16 Nov 2026 07:41): the groups are tabs; one group is drawn at a time. It opens on the settings a person has
@@ -164,12 +165,12 @@ export default function SettingsRegister({onError,onCount}){
           {g} <span className="cf-chip tone-neutral">{fmtNumber(sections.filter(sec=>sec.hub===g).reduce((n,sec)=>n+sec.settings.length,0))}</span></button>)}
       </div>
       {current==='Edited'?<section className="m-panel sr-results" data-hub-group="Edited" role="tabpanel">
-        {edited.map(sec=><div key={sec.section} className="sr-result-section" data-hub-result-section={sec.section}><h4>{sec.hub} › {sec.section}</h4>{rowsOf(sec)}</div>)}
+        {edited.map(sec=><div key={sec.section} className="sr-result-section" data-hub-result-section={sec.section}><h4>{sec.hub} › {shownWords(sec.section)}</h4>{rowsOf(sec)}</div>)}
       </section>
       :groups.filter(([g])=>g===current).map(([g,help])=>{const secs=sections.filter(sec=>sec.hub===g);return <section key={g} className="sr-hub-group" data-hub-group={g} role="tabpanel">
         <div className="sr-hub-head"><h3>{g}</h3><span className="cf-chip tone-neutral">{fmtNumber(secs.reduce((n,sec)=>n+sec.settings.length,0))} settings</span>{g==='Consumer APIs'&&<span className="cf-chip tone-warning">Read-only</span>}</div>
         <small className="sr-hub-help">{help}</small>
-        {secs.map(sec=><Card key={sec.section} id={`settings.register.${slug(sec.section)}`} title={sec.section} subtitle={SECTION_HELP[sec.section]||''}
+        {secs.map(sec=><Card key={sec.section} id={`settings.register.${slug(sec.section)}`} title={shownWords(sec.section)} subtitle={SECTION_HELP[sec.section]||''}
             data-register-section={sec.section} data-anchor={`register:${sec.section}`} meta={<span className="cf-chip tone-neutral">{fmtNumber(sec.settings.length)} settings</span>}>
           {rowsOf(sec)}
         </Card>)}
