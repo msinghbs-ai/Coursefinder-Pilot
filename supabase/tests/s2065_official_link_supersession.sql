@@ -96,5 +96,6 @@ begin
     if v_b1 <> v_b2 then raise exception '(4) a repeated signal moved the binding'; end if;
     v_note := v_note || '| positive rebound ok; repeat=' || coalesce(r->'courses'->0->>'outcome', 'none');
   end if;
+  if v_note is not null then raise exception 'S2065-NOTE %', v_note; end if;
   raise exception 'CF-DBTEST-PASSED s2065: %', v_note;
 end $t$;
