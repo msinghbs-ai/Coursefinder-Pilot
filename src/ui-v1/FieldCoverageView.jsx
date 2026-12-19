@@ -146,7 +146,7 @@ function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
   useEffect(()=>{load()},[scope.country])
   const act=async(x,action)=>{const k=`${x.country}|${x.field}|${action}`;setBusy(k);setNote('')
     try{const r=await call(action,{country:x.country,field:x.field,reason:reason.trim()})
-      setNote(`${x.label} (${countryName(null,x.country)}): ${action==='release_and_fill'?`${fmtNumber(r?.released||0)} hold(s) released; `:''}task started with ${fmtNumber(r?.items||0)} item(s). Progress is in Task manager and Task manager.`);setReason('');load();onChanged?.()}
+      setNote(`${x.label} (${countryName(null,x.country)}): ${action==='release_and_fill'?`${fmtNumber(r?.released||0)} hold(s) released; `:''}task started with ${fmtNumber(r?.items||0)} item(s). Progress is in Task manager.`);setReason('');load();onChanged?.()}
     catch(e){onError?.(errText(e))}finally{setBusy('')}}
   const items=d?.items||[]
   const flat=items.filter(x=>x.reason==='flat').length
@@ -164,7 +164,7 @@ function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
         <td className="ui-num">{x.pct_ago==null?<small>no history yet</small>:<>{fmtPct(Number(x.pct_ago))}<small>{Number(x.moved)>=0?'+':''}{x.moved} points</small></>}</td>
         <td>{CAUSE[x.cause]||x.cause}{x.causes&&<small>{Object.entries(x.causes).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>`${CAUSE[k]||k}: ${fmtNumber(n)}`).join(' · ')}</small>}</td>
         <td><small>{x.action}</small>{(x.top_providers||[]).length>0&&<small className="ui-fc-top">Most missing: {x.top_providers.map((p,i)=><span key={p.id}>{i?', ':''}<a className="ui-link" href={`#providers?id=${encodeURIComponent(p.id)}`}>{p.name}</a> ({fmtNumber(p.missing)})</span>)}</small>}</td>
-        <td className="ui-fc-decide">{readOnly?<small data-fill-link={`${x.country}|${x.field}`} title="A Pipeline Operator starts the fill here">—</small>:<>{x.can_fill&&d.can_fill&&<Button compact onClick={()=>act(x,'fill_now')} disabled={!!busy}><Play size={14}/>Fill now</Button>}
+        <td className="ui-fc-decide">{readOnly?<a className="ui-link" href={hrefFor('delivery','',{fold:'fill-gaps',country:x.country,field:x.field})} data-fill-link={`${x.country}|${x.field}`}>Fill now</a>:<>{x.can_fill&&d.can_fill&&<Button compact onClick={()=>act(x,'fill_now')} disabled={!!busy}><Play size={14}/>Fill now</Button>}
           {x.can_fill&&d.can_release&&x.cause==='not_stated'&&<Button compact onClick={()=>act(x,'release_and_fill')} disabled={!!busy||reason.trim().length<4} title="Needs a reason above">Release holds and fill</Button>}</>}</td>
       </tr>})}</tbody></table></div></>}
   </Card>

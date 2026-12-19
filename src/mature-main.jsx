@@ -1,4 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState}from'react'
+import{FillCourseFields,CourseDescriptionsCard,FillTelemetry}from'./EnrichFields' // COORD-S1 UI-5: operator controls on Data delivery
+import FeeReader from'./FeeReader'
 import{createRoot}from'react-dom/client'
 import{
   Activity,AlertTriangle,ArrowDown,ArrowUp,ArrowLeftRight,BarChart3,BookOpen,Building2,CheckCircle2,ChevronDown,
@@ -201,6 +203,24 @@ function ServicesLimits({rank,err,routeParams}){
   </div>
 }
 // SS-020: a fold whose content is drawn (and read) only once it is opened
+// COORD-S1 UI-5 (release 53): a fold a link can open by name (?fold=), scrolled into view when it does
+function TargetFold({data,open,summary,children}){const ref=useRef(null);useEffect(()=>{if(open)ref.current?.scrollIntoView?.({block:'start'})},[open]);return <div ref={ref}><LazyFold className="m-panel" data={data} open={open} summary={summary}>{children}</LazyFold></div>}
+// COORD-S1 UI-5 (release 53, UNTETHER-01: nothing operational is removed before its replacement is accepted): the operator controls of the
+// retired field fill screen, as lazy folds on Admission › Data delivery at the same floor (the page and the old tab are both rank 3) and with
+// the same server checks. Country and field from a stalled-field link open Fill the gaps with them chosen.
+function DeliveryOperatorFolds({rank,routeParams,onError}){
+  const fold=routeParams?.get?.('fold')||'',country=routeParams?.get?.('country')||'',field=routeParams?.get?.('field')||''
+  const gaps=fold==='fill-gaps'||Boolean(country||field)
+  return <section className="m-page-stack" data-delivery-operator-folds>
+    <SectionTitle title="Field fill controls" subtitle="Fill the gaps, Fill course fields, descriptions, telemetry and the fee reader. Each opens when you need it."/>
+    <TargetFold data="delivery-fill-gaps" open={gaps} summary={<strong>Fill the gaps and stalled fields</strong>}>{()=><FieldCoverage part="run" rank={rank} country={country} field={field} onError={onError}/>}</TargetFold>
+    <TargetFold data="delivery-fill-fields" open={fold==='fill-fields'} summary={<strong>Fill course fields</strong>}>{()=><FillCourseFields onError={onError}/>}</TargetFold>
+    <TargetFold data="delivery-course-descriptions" open={fold==='course-descriptions'} summary={<strong>Course descriptions</strong>}>{()=><CourseDescriptionsCard/>}</TargetFold>
+    <TargetFold data="delivery-provider-descriptions" open={fold==='provider-descriptions'} summary={<strong>Provider descriptions</strong>}>{()=><FieldCoverage part="pdesc" rank={rank} onError={onError}/>}</TargetFold>
+    <TargetFold data="delivery-telemetry" open={fold==='telemetry'} summary={<strong>Coverage and telemetry</strong>}>{()=><FillTelemetry/>}</TargetFold>
+    <TargetFold data="delivery-fee-reader" open={fold==='fee-reader'} summary={<strong>Fee reader (AI)</strong>}>{()=><FeeReader onError={onError}/>}</TargetFold>
+  </section>
+}
 function LazyFold({className,data,open:initial=false,summary,children}){
   const[open,setOpen]=useState(initial)
   return <details className={className} data-fold={data} open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>{summary}</summary>{open&&children()}</details>
@@ -216,7 +236,7 @@ function ReferenceList({routeParams,navigate,onError}){
 }
 function CoverageAttributes({rank}){
   const[scope,setScope]=useState({country:'',provider:null})
-  return <div className="m-page-stack"><CoverageView view="attributes" onScope={setScope} belowFilters={({country,provider})=><FieldCoverage rank={rank} country={country} provider={provider}/>}/><details className="m-admin-advanced cov-by-area"><summary>By area: providers, courses, campuses and scholarships</summary><DomainReadiness rank={rank}/></details>{rank>=4&&<p className="sd-desc" data-attributes-moved>Fee schedules, English policies and academic calendars are approved in <a className="cf-link" href="#layer-2-discovery?tab=builder">Reader workbench</a> (1.3) for one university, or across universities on <a className="cf-link" href="#layer-2-discovery?tab=universities">Reader workbench › Universities</a>.</p>}{rank>=3&&<AerCoverage rank={rank}/>}</div>
+  return <div className="m-page-stack"><CoverageView view="attributes" onScope={setScope} belowFilters={({country,provider})=><FieldCoverage rank={rank} country={country} provider={provider}/>}/><details className="m-admin-advanced cov-by-area"><summary>By area: providers, courses, campuses and scholarships</summary><DomainReadiness rank={rank}/></details>{rank>=4&&<p className="sd-desc" data-attributes-moved>Fee schedules, English policies and academic calendars are approved in <a className="cf-link" href="#layer-2-discovery?tab=builder">Reader workbench</a> (1.3) for one university, or across universities on <a className="cf-link" href="#data-delivery" data-bulk-approvals-link>Admission › Data delivery</a>.</p>}{rank>=3&&<AerCoverage rank={rank}/>}</div>
 }
 
 // v2.15.253 (Platform Admin, 12 Oct 2026): Layer 4 › Attributes retired. Fee schedules, English policies and academic calendars are
@@ -344,8 +364,10 @@ function App(){
   // Top-bar health dot: read once after sign-in and every five minutes.
   useEffect(()=>{if(!session||!canOpen('health',rank))return;let live=true;const read=()=>readPlatformHealth().then(h=>{if(live)setHealth(h)});read();const t=setInterval(read,300000);return()=>{live=false;clearInterval(t)}},[session,rank])
   function go(target,params={}){
-    const r=resolveTarget(target,new URLSearchParams(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)])))
-    const next=hrefFor(r.page,r.tab,Object.fromEntries(r.params))
+    const q=new URLSearchParams(Object.entries(params||{}).filter(([,v])=>v!==''&&v!=null).map(([k,v])=>[k,String(v)]))
+    const r=resolveTarget(target,new URLSearchParams(q))
+    // COORD-S1 UI-5: an SOP or screen target that names a tab some roles may not open keeps it in the address (canonicalHref)
+    const next=canonicalHref(target,q.toString(),r)
     setRoute(r);if(location.hash!==next)location.hash=next;setNavOpen(false);setError('');/* v2.15.341 (UI audit Phase 0): a banner belongs to the screen that raised it, never to the next one */requestAnimationFrame(()=>{if(mainRef.current)mainRef.current.scrollTop=0})
   }
   // v2.15.341 (UI audit Phase 0): every error a screen raises is shown as one plain line with a reference; the full text is logged server-side
@@ -461,7 +483,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
             <AdaptersWorkspace merged rank={rank} actorId={actorId} onError={err} routeParams={routeParams}/></div>}
         return <div className="m-page-stack"><AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>
       // SS-020 step 4 (Decision 269): Operations takes in Progress (where the universities are, journeys, every hour); CF-247 UI-V743-Navigation: Admission › Data delivery
-      case'delivery':return <div className="m-page-stack"><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section></div>
+      case'delivery':return <div className="m-page-stack"><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section><DeliveryOperatorFolds rank={rank} routeParams={routeParams} onError={err}/></div>
       // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation and Layer 4 AI send-back tab retired; adapters admit the values.
       // v2.15.253 (Platform Admin, 12 Oct 2026): Flagged values, Fee rules, Attributes, Scholarship publishing and Blocks retired (old addresses redirect in nav-map.js).
       // v2.15.300 (Platform Admin, 20 Oct 2026): Review queue, AI could not decide and Websites to find retired into the Inbox kinds.

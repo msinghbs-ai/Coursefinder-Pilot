@@ -163,7 +163,7 @@ export default function AdminTasks({rank=0,onError}){
       <BackgroundJobs rank={rank} onError={onError}/>
     </section>
     {/* v2.15.301: Progress › Running now retired; this is the board. The jobs by journey stage are on Layer 2/3 › Operations. */}
-    <p className="sd-desc" data-task-running-link>The jobs by stage of the journey: <a className="cf-link" href="#layer-2-discovery">Readers and Admission › Operations</a>.</p>
+    <p className="sd-desc" data-task-running-link>The jobs by stage of the journey: <a className="cf-link" href="#data-delivery">Admission › Data delivery</a>.</p>
     {job&&<section className="m-panel" data-task-detail={job.id}>
       <SectionTitle icon={ListChecks} title={job.title} subtitle={`${label(job.kind)} · ${job.state} · started by ${job.requested_by_name||''} · reason: ${job.reason}`} action={<Button compact onClick={()=>setOpen('')}>Close</Button>}/>
        {job.kind==='engine_pilot_approval' ? (rank>=6 && <EnginePilotReview key={job.id} job={job} onDone={()=>load(job.id)}/>) : job.kind==='lesson_rule_approval' ? (rank>=6 && <LessonRuleBatch key={job.id} job={job} onDone={()=>load(job.id)}/>) : <TaskResult job={job} onAdmit={job.kind==='qualify_adapters'&&job.state==='done'&&canAdmit?()=>startAdmit(job):null}/>}

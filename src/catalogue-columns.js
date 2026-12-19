@@ -38,9 +38,10 @@ export const COURSE_COLUMNS = [
   // 18 Nov 2026: why values of this course are empty on purpose (API v3 empty_reason_code); a course with no reason has gaps still to fill
   C('empty_reason_code', 'Course information', 'Empty reason', null, false, 210, 120),
   C('completeness_score_v2', 'Course information', 'Completeness', 'completeness', true, 120, 90),
-  C('adapter_state', 'Pipeline and enrichment', 'Reader status', 'adapter', true, 160, 110),
-  C('adapter_last_read_at', 'Pipeline and enrichment', 'Reader last read', null, false, 160, 110),
-  C('adapter_result', 'Pipeline and enrichment', 'Reader result', null, false, 200, 110),
+    // CF-247 UI-V743-Navigation (COORD-S1 UI-5): these four labels equal the database column registry; screens draw them through shownWords (Reader)
+C('adapter_state', 'Pipeline and enrichment', 'Adapter status', 'adapter', true, 160, 110),
+  C('adapter_last_read_at', 'Pipeline and enrichment', 'Adapter last read', null, false, 160, 110),
+  C('adapter_result', 'Pipeline and enrichment', 'Adapter result', null, false, 200, 110),
   C('page_stored', 'Pipeline and enrichment', 'Stored course page', null, false, 140, 100),
   C('source_identity', 'Pipeline and enrichment', 'Source identity', null, false, 160, 100),
   C('last_verified_at', 'Pipeline and enrichment', 'Evidence last verified', 'verified', true, 145, 110),
@@ -62,7 +63,7 @@ const PH = { last_verified_at: 'Verified', publication_status: 'Published' }
 const P = (key, group, label, order, sortKey, defaultVisible, width, minWidth, alwaysVisible = false) => ({ key, group, label, header: PH[key] || label, order, sortKey, defaultVisible, width, minWidth, alwaysVisible })
 export const PROVIDER_COLUMNS = [
   P('canonical_name', 'Identity', 'Provider', 10, 'provider', true, 300, 160, true),
-  P('adapter', 'Pipeline and enrichment', 'Reader', 15, 'adapter', true, 150, 110),
+  P('adapter', 'Pipeline and enrichment', 'Adapter', 15, 'adapter', true, 150, 110),
   P('country_code', 'Identity', 'Country', 20, 'country', true, 110, 80),
   P('provider_type_name', 'Identity', 'Type', 30, 'type', true, 200, 120),
   P('subdivision_name', 'Identity', 'State / Region', 40, 'subdivision', true, 160, 96),

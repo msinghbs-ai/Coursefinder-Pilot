@@ -444,9 +444,14 @@ export function hrefFor(pageKey, tab = '', params = {}, { explicit = false } = {
  *  the page may not open that tab, so the role explanation survives a reload. A redirect that only chooses a default tab
  *  (for example an old Progress view that opens Settings) stays without tab=. */
 export function canonicalHref(route, query, r) {
+  const key = slugify(route || '')
   const asked = new URLSearchParams(query || '').has('tab')
-  const hit = LEGACY[slugify(route || '')]
-  const explicit = asked && (PAGES[r.page]?.slug === route || hit?.page === 'layer2' || hit?.page === r.page)
+  const hit = LEGACY[key]
+  // COORD-S1 UI-5 (S3-Build QA-1, 20 Dec 2026 00:16): an old address that names its own tab (for example adapter-builder or
+  // enrich-fields) is explicit with no query; the page is recognised by its key as well as its slug; a plain page address
+  // (#reader-workbench) asks for no tab
+  const samePage = key === r.page || key === slugify(PAGES[r.page]?.slug || '')
+  const explicit = Boolean(hit?.tab) || (asked && (samePage || hit?.page === 'layer2' || hit?.page === r.page))
   return hrefFor(r.page, r.tab, Object.fromEntries(r.params), { explicit })
 }
 

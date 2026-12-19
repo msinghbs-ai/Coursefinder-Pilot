@@ -8,7 +8,7 @@
 // the scholarships found with their state (admin_provider_onboarding('journey')). New scholarships are counted live.
 // v2.15.258 (Platform Admin bug 12/10-01): moved to Layer 2 › Onboarding, and the journey is seven stages: 1 Provider in (Layer 1 register,
 // another database or our search) → 2 Prepare (website, course pages) → 3 Create adapter (the AI builds and tests) → 4 Admit (a person) →
-// 5 Enrich courses (the admitted adapter writes its values) → 6 Scholarship adapter (the scholarship search starts only now) →
+// 5 Fill course fields (the admitted adapter writes its values) → 6 Scholarship adapter (the scholarship search starts only now) →
 // 7 Admit scholarships (the AI reads and checks; held pages go to a person) → Done. Each row shows its stage on a stepper; the stage tiles
 // filter the list. "Onboard universities not yet queued" adds only those not already in onboarding; the pace and an estimate are shown.
 // v2.15.259 (Platform Admin, 12 Oct 2026 17:43: "Auto-admit everything that passes"): Admit can be automatic (a setting, switched with a reason):
@@ -38,7 +38,7 @@ export const JOURNEY=[
   ['prepare','Prepare','Website, contacts and central pages found; course pages found and read.'],
   ['create_adapter','Create reader','The pinned AI proposes the settings from sample pages; saved in testing, applied and qualified.'],
   ['admit','Admit','A Platform Admin admits the fields that pass on Reader workbench › Universities (or approves central pages).'],
-  ['enrich','Enrich courses','The admitted reader writes its values to the courses, with approved central pages.'],
+  ['enrich','Fill course fields','The admitted reader writes its values to the courses, with approved central pages.'],
   ['scholarship_adapter','Scholarship reader','The scholarship search (map, screen, read) starts only now.'],
   ['admit_scholarships','Admit scholarships','The AI reads and checks each page before publishing; held pages are decided by a person.']]
 const STAGE_INDEX=Object.fromEntries(JOURNEY.map(([k],i)=>[k,i]))
@@ -53,8 +53,8 @@ export const STOP={no_courses:['No courses','No active courses, so there is noth
   proposal_failed:['AI proposal failed','Check the OpenRouter credit and the reader AI allowance, then Retry; or build the reader by hand in the Reader workbench.'],
   recipe_off:['Course-page search switched off','A person switched off the course-page search for this website. Check the website in the Reader workbench (1.1); a different website replaces the search. Then Retry.'],
   adapter_off:['Reader switched off','Someone switched this reader off. Switch it on in Reader workbench › Universities if that was a mistake, then Retry.'],
-  approve_central:['Approve central pages','The AI read its English language policy or academic calendar. Approve or reject each in the Reader workbench (1.3) or under Approvals waiting below; approved values fill courses that have none. Once they are decided and one is approved, onboarding moves on to Enrich courses.'],
-  nothing_ready:['Needs a person','Nothing passed after the AI attempts. Open the Reader workbench: mark the values on the sample pages, or approve its central pages (1.3); then Retry. Admitting by hand also moves it on to Enrich courses.'],
+  approve_central:['Approve central pages','The AI read its English language policy or academic calendar. Approve or reject each in the Reader workbench (1.3) or under Approvals waiting below; approved values fill courses that have none. Once they are decided and one is approved, onboarding moves on to Fill course fields.'],
+  nothing_ready:['Needs a person','Nothing passed after the AI attempts. Open the Reader workbench: mark the values on the sample pages, or approve its central pages (1.3); then Retry. Admitting by hand also moves it on to Fill course fields.'],
   error:['Unexpected error','Read the note, then Retry. If it stops again, open the Reader workbench.']}
 // One row's place in the journey: seven dots, done ones filled, the current one ringed (red when stopped there)
 export function Stepper({stage,status}){

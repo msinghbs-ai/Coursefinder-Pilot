@@ -43,7 +43,7 @@ function untilText(iso,now){if(!iso)return '';const s=Math.round((new Date(iso).
 /** The word shown when a figure is not counted: never 0, never blank, with the reason beside it. */
 function NotMeasured({reason,word:w='Not measured'}){return <span className="dd-unknown" data-dd-unknown data-pim-unknown><em>{w}</em>{reason&&<small title={reason}>{reason}</small>}</span>}
 /** The way back from the detail screens (Scheduled jobs, Platform health › Queues & yield) to the primary monitoring screen. */
-export const PimBacklink=()=><p className="l3v-note" data-pim-backlink>Progress by country and domain (backlog, gains, clearance, human interventions) is in <a className="cf-link" href={hrefFor('layer2','operations')}>Data Delivery › Autonomous PIM</a> on Readers and Admission › Operations.</p>
+export const PimBacklink=()=><p className="l3v-note" data-pim-backlink>Progress by country and domain (backlog, gains, clearance, human interventions) is in <a className="cf-link" href={hrefFor('delivery')}>Data Delivery › Autonomous PIM</a> on Admission › Data delivery.</p>
 const V=({children})=><span className="pim-v">{children}</span> // one flex child per table cell, so a stacked phone row keeps a figure and its note together
 /** A figure from the rows: Not measured when no row carries it; "at least" when some rows do not. */
 function Fig({a,signed,unit,attr}){
