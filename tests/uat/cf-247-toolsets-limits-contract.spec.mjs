@@ -39,27 +39,8 @@ test('migrations shaped: observe mode guarded by md5, notices from logs, sample 
 // v2.15.252 (Platform Admin, 12 Oct 2026): the Layer 3 routing worker (layer3-model-routing) was deleted with Layer 3,
 // so its credit-floor check was removed.
 
-test('sample-run worker: classifiers, plan limits respected, no constants for limits, no trial wording', async () => {
-  const t = read('supabase/functions/toolset-runner/index.ts')
-  expect(t.toLowerCase()).not.toContain('trial')
-  expect(t).toContain('Math.min(Number(s.sample_concurrency) || 1, planMax)')
-  for (const k of ['sample_seconds_per_call', 'sample_concurrency', 'title_match_min', 'course_query', 'provider_query', 'render_js', 'premium_proxy', 'wait_ms', 'directory_hosts']) expect(t).toContain(`s.${k}`)
-  const { execFileSync } = await import('node:child_process'); const os = await import('node:os'); const path = await import('node:path')
-  const out = path.join(os.tmpdir(), `toolset-runner-${process.pid}.mjs`)
-  execFileSync('node_modules/.bin/esbuild', ['supabase/functions/toolset-runner/index.ts', '--bundle', '--format=esm', '--platform=neutral', '--external:npm:*', '--external:jsr:*', `--outfile=${out}`])
-  const src = readFileSync(out, 'utf8').replace(/^import .*$/gm, '').replace(/Deno\.serve\([\s\S]*$/, '')
-  const mod = await import('data:text/javascript;base64,' + Buffer.from(src + '\nexport { classifyCourseSearch, classifyProviderSearch, classifyRender, titleScore, fill };').toString('base64'))
-  expect(mod.fill('{course} {provider}', { course: 'Bachelor of Nursing', provider: 'Example University' })).toBe('Bachelor of Nursing Example University')
-  const c = mod.classifyCourseSearch({ course: 'Bachelor of Nursing', domain: 'example.edu.au', earlier_candidate: 'https://www.example.edu.au/study/nursing/' },
-    [{ title: 'Bachelor of Nursing | Example University', link: 'https://www.example.edu.au/study/nursing', position: 1 }], 0.6)
-  expect(c).toMatchObject({ outcome: 'found_on_provider_site', same_as_earlier_candidate: true })
-  expect(mod.classifyCourseSearch({ course: 'Bachelor of Nursing', domain: 'example.edu.au' }, [{ title: 'Nursing degrees', link: 'https://studyportals.com/x' }], 0.6).outcome).toBe('other_sites_only')
-  expect(mod.classifyProviderSearch({ provider: 'Lakeside College' }, [{ title: 'Lakeside College - Facebook', link: 'https://facebook.com/lakeside' }, { title: 'Lakeside College | Home', link: 'https://lakeside.ca/' }], 0.6, ['facebook.com'])).toMatchObject({ outcome: 'likely_official_site', suggested_site: 'https://lakeside.ca' })
-  const r = mod.classifyRender({ course: 'Master of Data Science', code: '012345K' }, 200, '<html><title>Master of Data Science</title><body><h1>Master of Data Science</h1><p>Intakes: February and July. IELTS 6.5. A$42,000 a year.</p></body></html>', 0.6)
-  expect(r).toMatchObject({ outcome: 'rendered_course_page', markers: { intake: true, english: true, tuition: true } })
-  expect(mod.classifyRender({ course: 'X' }, 403, '<html>Access denied</html>', 0.6).outcome).toBe('blocked')
-})
-
+// Retired 19 Dec 2026 (Housekeeping-LegacyRetirement-Wave1, Platform Admin 18:42, admin #3876): the sample-run worker test went with the
+// retiring toolset-runner edge function (source removed, undeployed); see docs/test-retirement-log.md.
 test('browser: notices on the layer page, acknowledged with a reason', async ({ page }) => {
   await mockAdmin(page)
   page.on('dialog', d => d.accept('Seen; reviewing the batch size'))
@@ -107,9 +88,7 @@ test('search pass: migration shaped, worker binds found pages only for a pass, n
   expect(m).toContain("k.field = 'official_url'")
   expect(m).not.toMatch(/insert into catalogue\.|update catalogue\./)
   for (const lit of m.replace(/--[^\n]*/g, '').matchAll(/'(?:[^']|'')*'/g)) expect(lit[0]).not.toContain(';')
-  const w = read('supabase/functions/toolset-runner/index.ts')
-  expect(w).toContain('if (batch.applies && res.outcome === "found_on_provider_site")')
-  expect(w).toContain('rpc("svc_toolset_sample_continue", { p_run_id: runId })')
+  // the toolset-runner worker checks retired 19 Dec 2026 with the worker (Housekeeping-LegacyRetirement-Wave1)
 })
 
 // Decision 253 (v2.15.180): Firecrawl only, by use case, for target universities; every run call logged for support

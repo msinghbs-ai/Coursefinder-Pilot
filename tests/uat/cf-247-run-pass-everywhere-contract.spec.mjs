@@ -29,7 +29,9 @@ const RETIRED_B2 = ['layer2-batch-runner', 'layer2-scholarship-extract-v2', 'lay
   // clean-up batch 4 (9 Oct 2026)
   'layer2-extract-v2', 'layer2-course-fact-extract-v2', 'layer2-scholarship-extract', 'layer2-scholarship-catalogue-enumerate',
   // clean-up batch 6 (9 Oct 2026)
-  'layer2-acquire-v2', 'layer2-hotcourses-directory-parse', 'layer2-provider-asset-promote', 'layer2-provider-page-fanout']
+  'layer2-acquire-v2', 'layer2-hotcourses-directory-parse', 'layer2-provider-asset-promote', 'layer2-provider-page-fanout',
+  // Housekeeping-LegacyRetirement-Wave1 (Platform Admin 19 Dec 2026 18:42, admin #3876): retiring Canadian readers, source removed, on the retired list
+  'layer1-ca-cna-programs', 'layer1-ca-confederation-programs', 'layer1-ca-loyalist-programs']
 
 test('each moved function consumes a pass under its own name and is deployable by CI', () => {
   const wf = (fs.readFileSync('.github/workflows/deploy-edge-functions.yml', 'utf8') + EDGE_LIST)
