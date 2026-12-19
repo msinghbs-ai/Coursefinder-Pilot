@@ -36,8 +36,9 @@ begin
   r := security.engine_module_qualify_v1('f34fae5e-b5b9-4c82-a6ca-44bf0803020e', 12, 'e375f92b-e507-4c63-a648-477ed64b2d2b', 'english', 's2062 test');
   if (r->>'cases')::int <> 3 or (r->>'agreed')::int <> 3 or r->'passed' <> 'true'::jsonb then raise exception '(3) Charles Sturt changed: %', r - 'details'; end if;
   -- (4)
+  if position('english_observation_explain_v1' in pg_get_functiondef('security.engine_module_qualify_v1(uuid,integer,uuid,text,text)'::regprocedure)) = 0 then raise exception '(4) qualify not edited'; end if;
   r := security.engine_module_qualify_v1('fa0e0d13-838a-42ff-b6a3-9cea84bd80b2', 27, 'bfc22740-9ce3-4bad-973e-f26d58041e72', 'english', 's2062 test');
   if exists (select from jsonb_array_elements(r->'details') d where d->'observed' = 'null'::jsonb and d->>'why' is null and d#>>'{comparison,verdict}' <> 'out_of_route') then
-    raise exception '(4) an English case observed nothing without a reason: %', (select d from jsonb_array_elements(r->'details') d where d->'observed' = 'null'::jsonb and d->>'why' is null and d#>>'{comparison,verdict}' <> 'out_of_route' limit 1); end if;
+    raise exception '(4) an English case observed nothing without a reason: %', (select d from jsonb_array_elements(r->'details') d where d->'observed' = 'null'::jsonb and d->>'why' is null and d#>>'{comparison,verdict}' <> 'out_of_route' limit 1) || jsonb_build_object('snippet', substring(pg_get_functiondef('security.engine_module_qualify_v1(uuid,integer,uuid,text,text)'::regprocedure) from position('english_observation_explain_v1' in pg_get_functiondef('security.engine_module_qualify_v1(uuid,integer,uuid,text,text)'::regprocedure))-400 for 500)); end if;
   raise exception 'CF-DBTEST-PASSED s2062 UNE reason before: %; with supported form: %', w1, w2;
 end $t$;
