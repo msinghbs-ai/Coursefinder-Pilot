@@ -21,7 +21,7 @@ begin
    where r.status = 'active' and coalesce(r.access_rank, r.rank) >= 6 and (ur.expires_at is null or ur.expires_at > now()) limit 1;
   if v_user is null then raise exception 'fixture: no Platform Admin user'; end if;
   select co.iso_alpha2 into v_country from pipeline.evidence_artifacts e join pipeline.sources s on s.id = e.source_id
-    join ref.countries co on co.id = s.country_id group by 1 order by 2 desc limit 1;
+    join ref.countries co on co.id = s.country_id group by 1 order by count(*) desc limit 1;
   select el.provider_id into v_provider from pipeline.evidence_entity_links el where el.provider_id is not null group by 1 order by count(*) desc limit 1;
   select e.source_id into v_source from pipeline.evidence_artifacts e where e.source_id is not null group by 1 order by count(*) desc limit 1;
   select e.source_url into v_url from pipeline.evidence_artifacts e where e.source_url ~* '^https?://\S+$' order by e.captured_at desc nulls last limit 1;
