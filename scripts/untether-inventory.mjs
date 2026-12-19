@@ -27,6 +27,7 @@ const EDGE_ID = /[a-z0-9]+(?:-[a-z0-9]+)+/g
 
 export function loadRules(file = path.join(ROOT, 'scripts/untether/classes.json')) {
   const r = JSON.parse(fs.readFileSync(file, 'utf8'))
+  if (r.type_aliases) setTypeAliases(r.type_aliases)
   const dfile = path.join(path.dirname(file), 'dispositions.json')
   if (fs.existsSync(dfile)) r.dispositions = JSON.parse(fs.readFileSync(dfile, 'utf8')).dispositions || []
   const rx = (s) => new RegExp(s)
@@ -88,7 +89,17 @@ export function readRepo(opts = {}) {
 const tokens = (text, rx, known) => { const s = new Set(); for (const m of text.matchAll(rx)) if (known.has(m[0])) s.add(m[0]); return s }
 // An RPC called by name from a screen or an edge function.
 const RPC_RX = /\b(?:use|call)?[Rr]pc\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g
-export const normSig = (s) => String(s).replace(/,\s+/g, ',').trim()
+// A signature compares exactly, with only the space after each comma removed. Argument types keep their schema; the one proven exception is
+// a reviewed alias (classes.json type_aliases: the baseline records "extensions.vector" where the live catalogue prints "vector"). COORD-S1
+// release 53 §2.1: a type in another schema never inherits G3 membership.
+let TYPE_ALIASES = { 'extensions.vector': 'vector' }
+export const setTypeAliases = (a) => { TYPE_ALIASES = { ...a } }
+export const normSig = (s) => {
+  const x = String(s).replace(/,\s+/g, ',').trim(); const i = x.indexOf('(')
+  if (i < 0) return x
+  const args = x.slice(i + 1, x.lastIndexOf(')')).split(',').map((a) => TYPE_ALIASES[a.trim()] ?? a.trim())
+  return `${x.slice(0, i)}(${args.join(',')})`.replace('()', '()')
+}
 const litKinds = (lit, kinds) => kinds.filter((k) => lit && lit[k] > 0)
 // The same literal kinds as scripts/untether/snapshot.sql, for edge function sources (counts only).
 const LIT_RX = {
@@ -242,7 +253,9 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     // A retired-family name that is still used or protected is not promoted by a module rule: gate A places it.
     if (f) return ['UNPLACED', 'family-kept', `${f.reason}; but ${r.kept ? 'a kept caller uses it' : `protected (${prot.join(', ')})`}`]
     if (r.kind === 'function' && (rules.adminName.test(r.name) || rules.admin_read.schemas.includes(r.schema))) {
-      if (!writes.get(r.key)) return ['ADMIN-READ', 'admin', 'admin or portal read (no write found, directly or through what it calls)']
+      // COORD-S1 release 53 §2.4: proof is a stable or immutable function with no write path; a volatile one is not proven
+      if (!writes.get(r.key) && ['s', 'i'].includes(r.fn.vol)) return ['ADMIN-READ', 'admin', 'admin or portal read (stable or immutable; no write directly or through what it calls)']
+      if (!writes.get(r.key)) return ['UNPLACED', 'admin-unproven', 'admin or portal read not proven: volatile, so a write path cannot be excluded']
     }
     if (r.kind !== 'function' && r.kind !== 'edge_function' && rules.adminName.test(r.name)) return ['ADMIN-READ', 'admin', 'admin or portal read']
     const m = mod(r.name); if (m) return ['CORE', 'module', m]
@@ -254,7 +267,7 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     const targets = [...(j.refs || []).flatMap((n) => (byRef.get(n) || [])), ...(j.edge_fn ? byRef.get(`edge:${j.edge_fn}`) || [] : [])].filter((x) => x.kind !== 'job')
     r.callers = []; r.ui = []; r.specs = []; r.calls = [...new Set(targets.map((t) => t.sig))].sort()
     const paused = !j.active && !(status === 'retiring' || status === 'retired')
-    r.decision = paused ? 'gate A: paused-job list' : ''
+    r.decision = paused ? 'paused (release 56: stays paused; classified here; non-core retire at switchover)' : ''
     const d = dispositions.get(r.key)
     if (d) return [d.class, 'disposition', `${d.reason} [evidence: ${d.evidence}]`]
     if (status === 'retiring' || status === 'retired') return ['RETIRE', 'register', `component register: ${status}`]
@@ -270,17 +283,39 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (!changed && pass > 0) break
   }
 
+  // Gate A by chain (release 56): a chain is its named roots and what they call, to chain_depth steps, by the call graph (never by name prefix)
+  for (const ch of rules.chains || []) {
+    let frontier = ch.roots.flatMap((n) => byRef.get(n) || [])
+    const seen = new Set()
+    for (let d = 0; d <= (rules.chain_depth ?? 2) && frontier.length; d++) {
+      const next = []
+      for (const x of frontier) {
+        if (seen.has(x.key)) continue; seen.add(x.key)
+        if (!x.chain) x.chain = ch.id
+        const refs = x.kind === 'function' ? x.fn.refs || [] : x.kind === 'view' ? viewRefs.get(x.sig) || [] : []
+        for (const n of refs) for (const y of byRef.get(n) || []) if (!seen.has(y.key)) next.push(y)
+      }
+      frontier = next
+    }
+    for (const j of rows.filter((r) => r.kind === 'job' && !r.chain)) if ((j.calls || []).some((s) => rows.some((x) => x.sig === s && x.chain === ch.id))) j.chain = ch.id
+  }
+
   // Holds: what blocks retirement, separate from the architectural class.
   const f7 = new Set(rules.holds?.f7 || [])
   for (const r of rows) {
     const h = []
     if (r.kind === 'unresolved_rpc') h.push('unresolved-reference')
-    if (r.kind === 'job' && r.decision) h.push('paused-decision')
+    if (r.rule === 'admin-unproven') h.push('admin-read-unproven')
+    if (r.kind === 'job' && r.decision) h.push('paused-until-switchover') // release 56: they stay paused; non-core retire at switchover
+    if (r.kind === 'job' && r.job.active) h.push('active-job') // release 53 §2.5: every active cron job is held whatever its register state
     if (r.reg?.status === 'active' && r.cls === 'RETIRE') h.push('register-active')
     if (r.reg?.status === 'retiring' && r.reg.retire_after && new Date(r.reg.retire_after) > takenAt) h.push('future-grace')
     if (f7.has(r.sig) || f7.has(`${r.schema}.${r.name}`)) h.push('f7')
     if (r.kind !== 'job') for (const p of protectedBy(r)) h.push(p)
-    if (r.rule === 'unused') h.push('no-static-caller')
+    // release 53 §2.2: no static caller is evidence, independent of the class (a family RETIRE with no caller is held too)
+    if (['function', 'table', 'view', 'edge_function'].includes(r.kind) && !r.g3 && !(r.callers || []).length && !(r.ui || []).length && !r.last) h.push('no-static-caller')
+    // ... and anything a deployed CONFIG-SOURCE edge function names stays until that edge is replaced
+    if ((r.callers || []).some((c) => c.startsWith('edge:') && (byRef.get(c) || []).some((x) => x.cls === 'CONFIG-SOURCE'))) h.push('config-source-edge-caller')
     if (r.cls === 'RETIRE' && r.kept) h.push('kept-caller')
     if (r.cls === 'RETIRE' && (r.callers || []).some((c) => c.startsWith('job:') && !c.endsWith('(paused)') && jobRow.get(c.slice(4))?.cls !== 'RETIRE')) h.push('active-job-caller')
     r.holds = [...new Set(h)].sort()
@@ -289,12 +324,15 @@ export function buildInventory(snap, repo, rules, opts = {}) {
 
   // Settings, screens, specs and guides take their class from what they name.
   const clsOfName = (n) => (byRef.get(n) || []).map((x) => x.cls)
-  const extra = (o) => ({ lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], holds: [], eligible: false, ...o, eligible: o.cls === 'RETIRE' })
+  // release 53 §2.3: a hold carries to what names the object; such a row is eligible only when every object it names is
+  const heldOf = (names) => [...new Set(names.flatMap((n) => byRef.get(n) || []).filter((x) => !x.eligible).map((x) => x.sig))]
+  const extra = (o) => { const held = heldOf(o.names || []); const holds = held.length ? ['named-object-held'] : []
+    return { lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], ...o, holds, heldNames: held, eligible: o.cls === 'RETIRE' && !held.length } }
   for (const s of snap.settings || []) {
     const named = [...new Set([...(s.used_by || '').matchAll(ID)].map((m) => m[0]).filter((n) => known.has(n)))]
     const cs = named.flatMap(clsOfName)
     const retire = cs.length > 0 && cs.every((c) => c === 'RETIRE')
-    rows.push(extra({ kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
+    rows.push(extra({ names: named, kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
       cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }))
   }
   for (const p of opts.screens || []) {
@@ -307,7 +345,7 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     const cs = named.flatMap(clsOfName)
     const allRetired = cs.length > 0 && cs.every((c) => c === 'RETIRE')
     const retiredNamed = named.filter((n) => clsOfName(n).includes('RETIRE')).length
-    rows.push(extra({ kind, schema: '', name: file, sig: file, key: `${kind}|${file}`,
+    rows.push(extra({ names: named, kind, schema: '', name: file, sig: file, key: `${kind}|${file}`,
       cls: allRetired ? 'RETIRE' : keptCls, rule: allRetired ? 'names-only-retired' : kind, why: allRetired ? 'names only RETIRE objects' : `${keptWhy}${retiredNamed ? `; names ${retiredNamed} RETIRE object(s)` : ''}`, module: '' }))
   }
   for (const s of repo.specFiles) docRow('spec', s.file, s.text, 'CORE', 'test (G4)')
@@ -317,12 +355,12 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   return rows
 }
 
-const CSV_COLS = ['kind', 'schema', 'object', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision']
+const CSV_COLS = ['kind', 'schema', 'object', 'chain', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision']
 const VOLATILE = new Set(['callers', 'caller_sample', 'ui_refs', 'spec_refs', 'last_call', 'review_literals', 'reason'])
 const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 export function toCsvRows(rows) {
   return rows.map((r) => ({
-    kind: r.kind, schema: r.schema, object: r.sig, class: r.cls, module: r.module || '', rule: r.rule, reason: r.why,
+    kind: r.kind, schema: r.schema, object: r.sig, chain: r.chain || '', class: r.cls, module: r.module || '', rule: r.rule, reason: r.why,
     literal_kinds: r.lit.map((k) => `${k}:${r.litCounts[k]}`).join(' '), review_literals: r.cls === 'CORE' || r.cls === 'ADMIN-READ' ? r.weak.join(' ') : '',
     holds: (r.holds || []).join(' '), retire_eligible: r.eligible ? 'yes' : '',
     callers: r.callers.length, callers_md5: r.callers.length ? crypto.createHash('md5').update(r.callers.join('\n')).digest('hex').slice(0, 12) : '', caller_sample: r.callers.slice(0, 6).join('; '),
@@ -372,14 +410,22 @@ export function markdown(rows, snap, rules, meta) {
   L.push('## 1. Counts by kind and class', '', `| Kind | ${CLASSES.join(' | ')} | Total |`, `|---|${CLASSES.map(() => '---:').join('|')}|---:|`)
   for (const k of kinds) L.push(`| ${k} | ${CLASSES.map((c) => count((r) => r.kind === k && r.cls === c) || '').join(' | ')} | ${count((r) => r.kind === k)} |`)
   L.push(`| **all** | ${CLASSES.map((c) => `**${count((r) => r.cls === c)}**`).join(' | ')} | **${rows.length}** |`, '')
-  L.push('## 2. Gate A: Platform Admin decisions', '')
-  const paused = rows.filter((r) => r.decision === 'gate A: paused-job list')
-  L.push(`### 2.1 Paused jobs (${paused.length}; ${rules.gate_a.paused_reason})`, '', 'One decision for the list. The proposed class follows what each job calls: RETIRE means it calls only retiring objects; CORE means resuming it serves a kept route.', '')
-  L.push('| Job | Schedule | Proposed class | Calls |', '|---|---|---|---|')
-  for (const r of paused) L.push(`| ${r.name} | \`${r.job.schedule}\` | ${r.cls} | ${(r.calls || []).slice(0, 3).join(', ').replace(/\|/g, '/') || '—'} |`)
-  L.push('', `Proposed: ${CLASSES.map((c) => [c, paused.filter((r) => r.cls === c).length]).filter(([, n]) => n).map(([c, n]) => `${c} ${n}`).join(', ')}.`, '')
-  L.push('### 2.2 F7, the alert outbox', '', rules.gate_a.f7, '')
-  L.push('### 2.3 Reader container redeploy', '', rules.gate_a.container, '')
+  L.push('## 2. Gate A by chain (COORD-S1 release 56)', '', 'Each chain is returned and accepted on its own; its extraction (gate B) and core gaps start when it passes. There is one cutover at the end.', '')
+  for (const ch of rules.chains || []) {
+    const m = rows.filter((r) => r.chain === ch.id)
+    L.push(`### 2.1 Chain \`${ch.id}\`: ${ch.label}`, '', `Roots: ${ch.roots.map((x) => `\`${x}\``).join(', ')} (${ch.evidence}). Members: the roots and what they call, to ${rules.chain_depth ?? 2} steps (call graph). ${m.length} objects.`, '')
+    L.push('| Class | Objects | Held | Needs a disposition |', '|---|---:|---:|---:|')
+    for (const c of CLASSES) { const x = m.filter((r) => r.cls === c); if (x.length) L.push(`| ${c} | ${x.length} | ${x.filter((r) => r.holds.length).length} | ${c === 'UNPLACED' ? x.length : 0} |`) }
+    const un = m.filter((r) => r.cls === 'UNPLACED')
+    L.push('', `UNPLACED in this chain (each needs an evidence-bearing disposition before the chain is returned): ${un.length}`, '', '| Kind | Object | Rule | Holds |', '|---|---|---|---|')
+    for (const r of un) L.push(`| ${r.kind} | \`${r.sig}\` | ${r.rule} | ${r.holds.join(' ') || '—'} |`)
+    L.push('')
+  }
+  const paused = rows.filter((r) => r.kind === 'job' && r.decision)
+  L.push(`### 2.2 Paused jobs (${paused.length}): ${rules.gate_a.paused_reason}`, '', 'No decision is open. Each carries the hold paused-until-switchover; its class follows what it calls.', '')
+  L.push(`By class: ${CLASSES.map((c) => [c, paused.filter((r) => r.cls === c).length]).filter(([, n]) => n).map(([c, n]) => `${c} ${n}`).join(', ')}.`, '')
+  L.push('### 2.3 F7, the alert outbox', '', rules.gate_a.f7, '')
+  L.push('### 2.4 Reader container', '', rules.gate_a.container, '')
   L.push('## 3. CORE-GAP (phase 3 inputs)', '', '| Part | What is missing | Inputs from this inventory |', '|---|---|---|')
   for (const g of rules.core_gaps) L.push(`| ${g.id} | ${g.what} | ${g.inputs} |`)
   const cs = rows.filter((r) => r.cls === 'CONFIG-SOURCE')
@@ -406,7 +452,7 @@ export function markdown(rows, snap, rules, meta) {
   L.push('', `### 6.1 Holds: what blocks retirement`, '', `Class is architectural; a hold blocks retirement whatever the class. **Retire-eligible (RETIRE with no hold): ${elig.length} of ${ret.length}.** No object is retired from this file: every eligible object still gets a per-object usage check before any paste file.`, '')
   L.push('| Hold | Meaning | Objects | of which RETIRE |', '|---|---|---:|---:|')
   const HOLD_TEXT = { 'register-active': 'component register says active', 'future-grace': 'retiring, grace not yet passed', f7: 'alert interfaces held until the F7 decision', 'paused-target': 'called by a job in the paused-job list (pending decision)', 'paused-decision': 'job in the paused-job list',
-    'g3-dependency': 'reached from the frozen consumer API', 'g3-pattern-unlisted': 'consumer name or schema pattern, not in the G3 baseline', 'no-static-caller': 'no caller found by name; run-time or external calls not proven absent', 'kept-caller': 'a kept object or screen calls it',
+    'g3-dependency': 'reached from the frozen consumer API', 'g3-pattern-unlisted': 'consumer name or schema pattern, not in the G3 baseline', 'admin-read-unproven': 'admin read not proven read-only', 'active-job': 'an active cron job (held whatever its register)', 'paused-until-switchover': 'paused job; stays paused, non-core retire at switchover', 'config-source-edge-caller': 'named by a CONFIG-SOURCE edge function; held until that edge is replaced', 'named-object-held': 'names an object that is held or not eligible', 'no-static-caller': 'no caller found by name; run-time or external calls not proven absent', 'kept-caller': 'a kept object or screen calls it',
     'active-job-caller': 'an active job calls it', 'unresolved-reference': 'code calls an RPC with no function of that name' }
   const holdNames = [...new Set(rows.flatMap((r) => r.holds || []))].sort()
   for (const h of holdNames) L.push(`| ${h} | ${HOLD_TEXT[h] || ''} | ${rows.filter((r) => (r.holds || []).includes(h)).length} | ${ret.filter((r) => r.holds.includes(h)).length} |`)

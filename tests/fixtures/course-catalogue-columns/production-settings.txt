@@ -1,0 +1,5 @@
+effective_cache_size 3GB
+jit off
+max_parallel_workers_per_gather 1
+random_page_cost 1.1
+work_mem 7MB
