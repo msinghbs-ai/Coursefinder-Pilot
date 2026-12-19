@@ -32,7 +32,7 @@ begin
     if r->>'course_id' <> c.course_id::text then raise exception '(2) drained another course first'; end if;
     if (d->>'outcome' = 'would_rebind') <> (r->>'outcome' = 'rebound') then raise exception '(2) % drain % differs from the re-find dry run %', c.course_code, r->>'outcome', d->>'outcome'; end if;
     if r->>'outcome' <> 'rebound' and (select url from pipeline.coverage_course_pages where course_id = c.course_id) <> c.url then raise exception '(2) % binding moved without a rebind', c.course_code; end if;
-    if (select state from pipeline.official_link_binding_signals where course_id = c.course_id) <> case when r->>'outcome' in ('rebound', 'same_page') then 'settled' else 'held' end then
+    if (select state from pipeline.official_link_binding_signals where course_id = c.course_id) <> (case when r->>'outcome' in ('rebound', 'same_page') then 'settled' else 'held' end) then
       raise exception '(2) % signal state wrong', c.course_code; end if;
     v_note := v_note || c.course_code || '=' || (r->>'outcome') || ' ';
     n := n + 1;
