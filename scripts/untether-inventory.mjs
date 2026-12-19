@@ -80,6 +80,7 @@ export function readRepo() {
 }
 
 const tokens = (text, rx, known) => { const s = new Set(); for (const m of text.matchAll(rx)) if (known.has(m[0])) s.add(m[0]); return s }
+export const normSig = (s) => String(s).replace(/,\s+/g, ',').trim()
 const litKinds = (lit, kinds) => kinds.filter((k) => lit && lit[k] > 0)
 // The same literal kinds as scripts/untether/snapshot.sql, for edge function sources (counts only).
 const LIT_RX = {
@@ -105,7 +106,8 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const regIndex = new Map()
   for (const r of snap.register || []) regIndex.set(`${r.kind}|${r.n}`, r)
   const regOf = (kinds, names) => { for (const k of kinds) for (const n of names) { const r = regIndex.get(`${k}|${n}`); if (r) return r } return null }
-  const consumer = new Set((snap.consumer || []).map((c) => c.n.replace(/\s+/g, '')))
+  // Signatures compare with the space after each comma removed only (types such as "character varying" keep their own space).
+  const consumer = new Set((snap.consumer || []).map((c) => normSig(c.n)))
 
   for (const f of snap.functions) for (const r of f.refs || []) add(r, `fn:${f.s}.${f.n}`)
   for (const j of snap.jobs) { for (const r of j.refs || []) add(r, `job:${j.n}${j.active ? '' : ' (paused)'}`); if (j.edge_fn) add(`edge:${j.edge_fn}`, `job:${j.n}${j.active ? '' : ' (paused)'}`) }
@@ -134,7 +136,7 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const fam = (name) => rules.retireFamilies.find((f) => f.re.test(u(name)))
 
   for (const f of snap.functions) {
-    const sig = `${f.s}.${f.n}(${f.a})`
+    const sig = normSig(`${f.s}.${f.n}(${f.a})`)
     rows.push({ kind: 'function', schema: f.s, name: f.n, sig, key: `function|${sig}`, refName: f.n,
       lit: litKinds(f.lit, rules.strong_literals), weak: litKinds(f.lit, rules.weak_literals), litCounts: f.lit || {},
       g3: consumer.has(sig) || rules.consumer_schemas.includes(f.s) || rules.consumerNames.some((r) => r.test(f.n)),
@@ -269,9 +271,15 @@ export function parseCsv(text) {
 }
 export function compareCsv(oldText, rows) {
   const stable = (r) => CSV_COLS.filter((c) => !VOLATILE.has(c)).map((c) => r[c]).join('|')
-  const a = new Map(parseCsv(oldText).map((r) => [`${r.kind}|${r.object}`, stable(r)]))
-  const b = new Map(toCsvRows(rows).map((r) => [`${r.kind}|${r.object}`, stable(r)]))
   const diff = []
+  // An identity must appear once on each side; a repeated object is a difference even when its class agrees.
+  const index = (list, side) => {
+    const m = new Map()
+    for (const r of list) { const k = `${r.kind}|${r.object}`; if (m.has(k)) diff.push(`duplicate (${side}): ${k}`); else m.set(k, stable(r)) }
+    return m
+  }
+  const a = index(parseCsv(oldText), 'reviewed')
+  const b = index(toCsvRows(rows), 'current')
   for (const [k, v] of b) if (!a.has(k)) diff.push(`new: ${k}`); else if (a.get(k) !== v) diff.push(`changed: ${k}`)
   for (const k of a.keys()) if (!b.has(k)) diff.push(`gone: ${k}`)
   return diff
