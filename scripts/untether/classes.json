@@ -168,5 +168,17 @@
     "paused_reason": "Platform Admin maintenance pause, 2 Dec 2026 20:58 AEDT (testing database load)",
     "f7": "Alert outbox: the alert-delivery scheduled task was switched off by hand on 16 Dec 2026, with the telemetry check; alerts wait in the outbox. Decide: switch delivery off and hold (S1-Build recommendation), resume delivery, or drain and retire. The three alert interfaces are held out of every paste file until this is decided.",
     "container": "Reader container redeploy is on HOLD (c32e03af1086). C1 lands in the container, so phase 3 needs a decision on redeploying it."
+  },
+  "ui_roots": [
+    "src",
+    "admin/src",
+    "portal/src"
+  ],
+  "holds": {
+    "f7": [
+      "security.platform_alerts_take_v1(text)",
+      "security.platform_alerts_confirm_v1(bigint[],boolean,text)",
+      "security.queue_watch_alerts_take_v1(text,text)"
+    ]
   }
 }

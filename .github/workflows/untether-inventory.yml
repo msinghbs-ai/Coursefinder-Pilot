@@ -42,9 +42,10 @@ jobs:
           if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::error::Snapshot failed (HTTP $code): $(head -c 400 "$RUNNER_TEMP/snapshot.json" | tr -d '\n')"; exit 1; fi
           echo "Snapshot: $(wc -c < "$RUNNER_TEMP/snapshot.json") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
           code=$(curl -sS -o "$RUNNER_TEMP/deployed.json" -w '%{http_code}' "https://api.supabase.com/v1/projects/$REF/functions" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN")
-          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::warning::Deployed edge function list unavailable (HTTP $code)"; echo '[]' > "$RUNNER_TEMP/deployed.json"; fi
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::error::Deployed edge function list unavailable (HTTP $code): the inventory needs it (fail closed)"; exit 1; fi
       - name: Generate
         run: |
+          set -o pipefail
           node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --commit "$GITHUB_SHA" --out out | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -64,4 +65,5 @@ jobs:
         run: |
           code=$(curl -sS -o "$RUNNER_TEMP/admin.csv" -w '%{http_code}' "https://raw.githubusercontent.com/msinghbs-ai/coursefinder-admin/main/docs/platform/v743-untether/INVENTORY.csv")
           if [ "$code" != "200" ]; then echo "::error::Admin INVENTORY.csv not found (HTTP $code)"; exit 1; fi
-          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --check "$RUNNER_TEMP/admin.csv" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+          set -o pipefail
+          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --check "$RUNNER_TEMP/admin.csv" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

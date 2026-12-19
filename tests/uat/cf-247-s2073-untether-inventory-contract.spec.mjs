@@ -4,13 +4,14 @@
 // hand-started, read-only and has no schedule.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { buildInventory, loadRules, readSnapshot, csvText, compareCsv, markdown, CLASSES } from '../../scripts/untether-inventory.mjs'
 
 const snap = readSnapshot('tests/fixtures/untether/snapshot.sample.json')
 const rules = loadRules()
 const repo = {
   edges: ['website-api-v2', 'layer1-ca-example-programs', 'layer1-cricos', 'coverage-sweep', 'dead-probe'],
-  srcFiles: [{ file: 'src/A.jsx', text: 'svc.rpc("admin_reader_read")' }], guideFiles: [{ file: 'src/guide/g.js', text: 'layer3_validate_v1' }],
+  srcFiles: [{ file: 'src/A.jsx', text: 'svc.rpc("admin_reader_read")' }], guideFiles: [{ file: 'src/guide/g.js', text: 'layer3_report_v1' }],
   specFiles: [{ file: 'tests/uat/x.spec.mjs', text: '// Guards: x\nnobody_calls_me_v1' }],
   edgeText: { 'website-api-v2': 'api.courses_list', 'layer1-ca-example-programs': '', 'layer1-cricos': 'layer1_register_load_v1', 'coverage-sweep': '', 'dead-probe': '' }, sharedText: '' }
 const screens = [{ key: 'layer2', page: 'layer2', label: 'Layer 2/3' }, { key: 'courses', page: 'courses', label: 'Courses' }]
@@ -26,11 +27,13 @@ test('every object gets exactly one known class', () => {
 test('the class order: G3 first, register status, decided conversions, literals, use, admin, module', () => {
   const rows = build()
   expect(cls(rows, 'public.website_v2_course(text)')).toBe('CONSUMER')
-  expect(cls(rows, 'api.courses_list(uuid,text)')).toBe('CONSUMER')
+  // G3 is the exact baseline identity: a schema or name pattern alone is protected, never CONSUMER (PC 22:16)
+  const pat = rows.find((r) => r.sig === 'api.courses_list(uuid,text)')
+  expect(pat.cls).not.toBe('CONSUMER'); expect(pat.cls).not.toBe('RETIRE'); expect(pat.holds).toContain('g3-pattern-unlisted')
   expect(cls(rows, 'catalogue.campuses')).toBe('CONSUMER')
   expect(cls(rows, 'website-api-v2')).toBe('CONSUMER')
   expect(cls(rows, 'security.old_retiring_v1()')).toBe('RETIRE')
-  expect(cls(rows, 'security.layer3_validate_v1()')).toBe('RETIRE')
+  expect(cls(rows, 'security.layer3_report_v1()')).toBe('RETIRE')
   expect(cls(rows, 'layer1-ca-example-programs')).toBe('CONFIG-SOURCE')
   expect(cls(rows, 'layer1-cricos')).toBe('REGISTER')
   expect(cls(rows, 'security.layer1_register_load_v1(text)')).toBe('REGISTER')
@@ -58,7 +61,10 @@ test('jobs, settings, screens, specs and guides follow what they name; paused jo
   expect(cls(rows, 'register-loader')).toBe('REGISTER')
   const paused = rows.filter((r) => r.decision === 'gate A: paused-job list').map((r) => r.name).sort()
   expect(paused).toEqual(['legacy-layer3', 'paused-worker'])
-  expect(cls(rows, 'legacy-layer3')).toBe('RETIRE')
+  // a paused job's target is protected while the list is undecided: neither retired by its family name nor promoted (S3 QA-1 22:08)
+  expect(cls(rows, 'security.layer3_validate_v1()')).toBe('UNPLACED')
+  expect(rows.find((r) => r.sig === 'security.layer3_validate_v1()').holds).toContain('paused-target')
+  expect(rows.find((r) => r.sig === 'legacy-layer3').holds).toEqual(['paused-decision'])
   // a paused job keeps what it calls alive until the Platform Admin decides the list
   expect(cls(rows, 'security.paused_worker_v1()')).not.toBe('RETIRE')
   expect(cls(rows, 'pipeline.batch.d74')).toBe('CORE')
@@ -92,7 +98,7 @@ test('the live check passes on the same classes and fails on any class change', 
 })
 
 test('the snapshot is read-only and the workflow is hand-started with no schedule', () => {
-  const sql = fs.readFileSync('scripts/untether/snapshot.sql', 'utf8').replace(/--[^\n]*/g, '')
+  const sql = fs.readFileSync('scripts/untether/snapshot.sql', 'utf8').replace(/--[^\n]*/g, '').replace(/'(?:[^']|'')*'/g, "''")
   expect(sql).not.toMatch(/\b(insert|update|delete|create|alter|drop|truncate|grant|call|perform)\b/i)
   expect(sql).not.toMatch(/'src',\s*f\.src|prosrc'/)
   const wf = fs.readFileSync('.github/workflows/untether-inventory.yml', 'utf8')
@@ -104,4 +110,89 @@ test('the snapshot is read-only and the workflow is hand-started with no schedul
   const pushes = [...wf.matchAll(/git push[^\n]*/g)].map((m) => m[0])
   expect(pushes).toEqual(['git push -f origin untether-inventory-snapshot'])
   expect(wf).toMatch(/if: \$\{\{ inputs\.check != 'true' \}\}\n\s+run: \|\n\s+git config/)
+})
+
+// Gate A HOLD corrections (SS-Programme-Control 19 Dec 2026 21:16 and 22:16; S3-Build QA-1 22:08).
+const fnRow = (s, n, a = '', over = {}) => ({ s, n, a, k: 'f', lang: 'plpgsql', sd: true, len: 1, refs: [], lit: {}, ...over })
+const fresh = () => JSON.parse(JSON.stringify(snap))
+
+test('every UI root counts as a caller, and an RPC with no function is an unresolved reference with a hold', () => {
+  const s = fresh(); s.functions.push(fnRow('public', 'admin_other_screen_v1'))
+  const r = buildInventory(s, { ...repo, srcFiles: [...repo.srcFiles, { file: 'admin/src/screens/X.jsx', text: "useRpc('admin_other_screen_v1'); svc.rpc('admin_gone_v1')" }] }, rules, { screens })
+  const used = r.find((x) => x.sig === 'public.admin_other_screen_v1()')
+  expect(used.ui).toEqual(['admin/src/screens/X.jsx']); expect(used.cls).not.toBe('RETIRE')
+  const gone = r.find((x) => x.kind === 'unresolved_rpc' && x.sig === 'admin_gone_v1')
+  expect(gone.cls).toBe('UNPLACED'); expect(gone.holds).toEqual(['unresolved-reference']); expect(gone.ui).toEqual(['admin/src/screens/X.jsx'])
+  expect(rules.ui_roots).toEqual(['src', 'admin/src', 'portal/src'])
+})
+
+test('a mutating admin control is not ADMIN-READ; a read is', () => {
+  const s = fresh()
+  s.functions.push(fnRow('security', 'model_status_set_v1', '', { w: true }), fnRow('public', 'admin_model_status_v1', 'text', { refs: ['model_status_set_v1'] }), fnRow('public', 'admin_model_list_v1'))
+  const r = buildInventory(s, { ...repo, srcFiles: [{ file: 'src/M.jsx', text: "rpc('admin_model_status_v1'); rpc('admin_model_list_v1')" }] }, rules, { screens })
+  expect(cls(r, 'public.admin_model_status_v1(text)')).not.toBe('ADMIN-READ')
+  expect(cls(r, 'public.admin_model_list_v1()')).toBe('ADMIN-READ')
+})
+
+test('a kept caller outranks a retired family; register-active, F7, future grace and G3 dependencies are held', () => {
+  const s = fresh()
+  s.relations.push({ s: 'search', n: 'enrichment_gate_example', k: 'r', est: 1 })
+  s.functions.push(fnRow('security', 'd74_reads_gate_v1', '', { refs: ['enrichment_gate_example'] }))
+  s.jobs.push({ n: 'd74-gate-runner', active: true, schedule: '1 * * * *', refs: ['d74_reads_gate_v1'], edge_fn: null })
+  s.functions.push(fnRow('security', 'layer3_left_active_v1'))
+  s.functions.push(fnRow('security', 'platform_alerts_take_v1', 'text'))
+  s.functions.push(fnRow('security', 'old_with_grace_v1'))
+  s.functions.find((f) => f.n === 'website_v2_course').refs = ['consumer_helper_v1']
+  s.functions.push(fnRow('security', 'consumer_helper_v1'))
+  s.register.push({ kind: 'function', n: 'security.layer3_left_active_v1', status: 'active' }, { kind: 'function', n: 'security.platform_alerts_take_v1', status: 'retiring', retire_after: '2026-12-01' },
+    { kind: 'function', n: 'security.old_with_grace_v1', status: 'retiring', retire_after: '2099-01-01' })
+  const r = buildInventory(s, repo, rules, { screens })
+  const gate = r.find((x) => x.sig === 'search.enrichment_gate_example')
+  expect(gate.cls).not.toBe('RETIRE'); expect(gate.rule).toBe('family-kept')
+  const act = r.find((x) => x.sig === 'security.layer3_left_active_v1()')
+  expect(act.cls).toBe('RETIRE'); expect(act.holds).toContain('register-active'); expect(act.eligible).toBe(false)
+  expect(r.find((x) => x.sig === 'security.platform_alerts_take_v1(text)').holds).toContain('f7')
+  expect(r.find((x) => x.sig === 'security.old_with_grace_v1()').holds).toContain('future-grace')
+  const dep = r.find((x) => x.sig === 'security.consumer_helper_v1()')
+  expect(dep.holds).toContain('g3-dependency'); expect(dep.cls).not.toBe('RETIRE')
+  expect(r.find((x) => x.sig === 'security.layer3_report_v1()').eligible).toBe(true)
+})
+
+test('G3 is the exact baseline: an unlisted overload of a consumer-named function is not CONSUMER', () => {
+  const s = fresh(); s.functions.push(fnRow('public', 'website_v2_qa_exact', 'uuid'), fnRow('public', 'website_v2_qa_exact', 'text'))
+  s.consumer.push({ kind: 'function', n: 'public.website_v2_qa_exact(uuid)' })
+  const r = buildInventory(s, repo, rules, { screens })
+  expect(cls(r, 'public.website_v2_qa_exact(uuid)')).toBe('CONSUMER')
+  const other = r.find((x) => x.sig === 'public.website_v2_qa_exact(text)')
+  expect(other.cls).not.toBe('CONSUMER'); expect(other.cls).not.toBe('RETIRE'); expect(other.holds).toContain('g3-pattern-unlisted')
+})
+
+test('a register loader holding a strong literal is CONFIG-SOURCE, not REGISTER', () => {
+  const r = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'layer1-cricos': "if (row.country_code === 'XX') flag()" } }, rules, { screens })
+  expect(cls(r, 'layer1-cricos')).toBe('CONFIG-SOURCE')
+})
+
+test('the live check catches a deployment removal and a moved dependency; reviewed dispositions carry evidence', () => {
+  const rows = buildInventory(snap, repo, rules, { screens, deployed: ['coverage-sweep', 'website-api-v2'] })
+  const csv = csvText(rows)
+  const gone = buildInventory(snap, repo, rules, { screens, deployed: ['website-api-v2'] })
+  expect(compareCsv(csv, gone)).toContain('changed: edge_function|coverage-sweep')
+  const s = fresh(); s.functions.find((f) => f.n === 'd74_check_v1').refs = []; s.functions.find((f) => f.n === 'admin_reader_read').refs.push('reader_rule_set_v1')
+  expect(compareCsv(csv, buildInventory(s, repo, rules, { screens, deployed: ['coverage-sweep', 'website-api-v2'] }))).toContain('changed: function|security.reader_rule_set_v1(uuid,text,jsonb)')
+  const d = loadRules().dispositions
+  expect(d.length).toBeGreaterThan(0)
+  for (const x of d) { expect(x.evidence, x.object).toBeTruthy(); expect(CLASSES).toContain(x.class) }
+  expect(d.map((x) => x.object)).toEqual(expect.arrayContaining(['website-reference-cache', 'consumer-reference-bundle-refresh', 'fee-plausibility-guard', 'lessons-hold', 'mdg-evaluate', 'search.enrichment_source_gates']))
+})
+
+test('fail closed: a missing snapshot section, an empty deployed list and a hidden exit status all stop the run', () => {
+  const bad = JSON.parse(fs.readFileSync('tests/fixtures/untether/snapshot.sample.json', 'utf8')); delete bad[0].snapshot.triggers
+  fs.mkdirSync('test-results', { recursive: true }); fs.writeFileSync('test-results/untether-bad.json', JSON.stringify(bad)); fs.writeFileSync('test-results/untether-empty.json', '[]')
+  expect(() => readSnapshot('test-results/untether-bad.json')).toThrow(/triggers/)
+  let code = 0
+  try { execFileSync('node', ['scripts/untether-inventory.mjs', '--snapshot', 'tests/fixtures/untether/snapshot.sample.json', '--deployed', 'test-results/untether-empty.json', '--out', 'test-results/untether-out'], { stdio: 'pipe' }) } catch (e) { code = e.status }
+  expect(code).not.toBe(0)
+  const wf = fs.readFileSync('.github/workflows/untether-inventory.yml', 'utf8')
+  expect(wf).not.toContain("echo '[]'")
+  expect((wf.match(/set -o pipefail/g) || []).length).toBe(2)
 })

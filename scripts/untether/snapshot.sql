@@ -4,7 +4,7 @@
 with
 sch(n) as (values ('security'),('public'),('pipeline'),('api'),('l4_api'),('portal'),('scholarship'),('search'),('catalogue'),('admin_api'),('publishing'),('ref'),('ranking'),('private'),('hygiene'),('archive')),
 fns as (
-  select p.oid, n.nspname s, p.proname n, replace(oidvectortypes(p.proargtypes), ', ', ',') a, p.prokind k, l.lanname lang, p.prosecdef sd, p.prosrc src
+  select p.oid, n.nspname s, p.proname n, replace(oidvectortypes(p.proargtypes), ', ', ',') a, p.prokind k, l.lanname lang, p.prosecdef sd, p.provolatile vol, p.prosrc src
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
   where n.nspname in (select n from sch) and p.prokind in ('f','p')
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
@@ -38,7 +38,8 @@ jobs as (
 select jsonb_build_object(
   'taken_at', now(),
   'migration_head', (select max(version) from supabase_migrations.schema_migrations),
-  'functions', (select jsonb_agg(jsonb_build_object('s', f.s, 'n', f.n, 'a', f.a, 'k', f.k, 'lang', f.lang, 'sd', f.sd, 'len', length(f.src),
+  'functions', (select jsonb_agg(jsonb_build_object('s', f.s, 'n', f.n, 'a', f.a, 'k', f.k, 'lang', f.lang, 'sd', f.sd, 'len', length(f.src), 'vol', f.vol,
+                  'w', f.src ~* '\m(insert\s+into|update\s+[a-z_."]+\s+set|delete\s+from|merge\s+into|truncate|cron\.(schedule|alter_job|unschedule)|net\.http_post)\M',
                   'refs', coalesce(r.names, '{}'), 'lit', l.lit) order by f.s, f.n, f.a) from fns f left join refs r on r.oid = f.oid left join lits l on l.oid = f.oid),
   'relations', (select jsonb_agg(jsonb_build_object('s', s, 'n', n, 'k', k, 'est', est) order by s, n) from rels),
   'jobs', (select jsonb_agg(jsonb_build_object('n', n, 'active', active, 'schedule', schedule, 'refs', refs, 'edge_fn', edge_fn) order by n) from jobs),

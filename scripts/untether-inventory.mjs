@@ -27,6 +27,8 @@ const EDGE_ID = /[a-z0-9]+(?:-[a-z0-9]+)+/g
 
 export function loadRules(file = path.join(ROOT, 'scripts/untether/classes.json')) {
   const r = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const dfile = path.join(path.dirname(file), 'dispositions.json')
+  if (fs.existsSync(dfile)) r.dispositions = JSON.parse(fs.readFileSync(dfile, 'utf8')).dispositions || []
   const rx = (s) => new RegExp(s)
   return {
     ...r,
@@ -46,7 +48,9 @@ export function readSnapshot(file) {
   if (Array.isArray(s)) s = s[0]
   if (s && s.snapshot) s = s.snapshot
   if (typeof s === 'string') s = JSON.parse(s)
-  for (const k of ['functions', 'relations', 'jobs']) if (!Array.isArray(s?.[k])) throw new Error(`snapshot has no ${k} list`)
+  // Fail closed: every section must be present; the consumer baseline and the function list must not be empty.
+  for (const k of ['functions', 'relations', 'jobs', 'triggers', 'view_refs', 'rollup_targets', 'admission_rules', 'register', 'settings', 'consumer']) if (!Array.isArray(s?.[k])) throw new Error(`snapshot has no ${k} list`)
+  if (!s.functions.length || !s.consumer.length) throw new Error('snapshot functions or consumer baseline is empty')
   return s
 }
 
@@ -64,13 +68,15 @@ function walk(dir, keep) {
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/')
 
 // Repository side: edge functions, screens, specs and guides, each with the names of database objects and edge functions it uses.
-export function readRepo() {
+export function readRepo(opts = {}) {
   const fnDir = path.join(ROOT, 'supabase/functions')
   const edges = fs.existsSync(fnDir) ? fs.readdirSync(fnDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_')).map((d) => d.name).sort() : []
   const filesOf = (dirs, keep) => dirs.flatMap((d) => walk(path.join(ROOT, d), keep))
   const read = (f) => fs.readFileSync(f, 'utf8')
-  const srcFiles = filesOf(['src'], (p) => /\.(jsx?|tsx?)$/.test(p))
-  const guideFiles = srcFiles.filter((f) => rel(f).startsWith('src/guide/')).concat(filesOf(['docs/sops'], (p) => p.endsWith('.md')))
+  // Every UI root (the Admin app, the second admin shell and the Portal); see scripts/untether/classes.json ui_roots.
+  const uiRoots = (opts.rules?.ui_roots || ['src']).filter((d) => fs.existsSync(path.join(ROOT, d)))
+  const srcFiles = filesOf(uiRoots, (p) => /\.(jsx?|tsx?)$/.test(p))
+  const guideFiles = srcFiles.filter((f) => /(^|\/)guide\//.test(rel(f))).concat(filesOf(['docs/sops'], (p) => p.endsWith('.md')))
   const specFiles = filesOf(['tests'], (p) => /\.spec\.(mjs|js|ts)$/.test(p))
   const edgeFiles = Object.fromEntries(edges.map((e) => [e, filesOf([`supabase/functions/${e}`], (p) => /\.(ts|js)$/.test(p))]))
   const shared = filesOf(['supabase/functions/_shared'], (p) => /\.(ts|js)$/.test(p))
@@ -80,6 +86,8 @@ export function readRepo() {
 }
 
 const tokens = (text, rx, known) => { const s = new Set(); for (const m of text.matchAll(rx)) if (known.has(m[0])) s.add(m[0]); return s }
+// An RPC called by name from a screen or an edge function.
+const RPC_RX = /\b(?:use|call)?[Rr]pc\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g
 export const normSig = (s) => String(s).replace(/,\s+/g, ',').trim()
 const litKinds = (lit, kinds) => kinds.filter((k) => lit && lit[k] > 0)
 // The same literal kinds as scripts/untether/snapshot.sql, for edge function sources (counts only).
@@ -101,13 +109,15 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const relNames = new Set(snap.relations.map((r) => r.n))
   const known = new Set([...fnNames, ...relNames])
   const edgeSet = new Set([...repo.edges, ...(opts.deployed || [])])
-  const callers = new Map() // bare name -> Set of "kind:object"
+  const callers = new Map() // bare name or "edge:<name>" -> Set of "kind:object"
   const add = (name, who) => { if (!callers.has(name)) callers.set(name, new Set()); callers.get(name).add(who) }
   const regIndex = new Map()
   for (const r of snap.register || []) regIndex.set(`${r.kind}|${r.n}`, r)
   const regOf = (kinds, names) => { for (const k of kinds) for (const n of names) { const r = regIndex.get(`${k}|${n}`); if (r) return r } return null }
-  // Signatures compare with the space after each comma removed only (types such as "character varying" keep their own space).
+  // G3 is the exact baseline identity only (Decision 266); name and schema patterns are a protection, never a class.
   const consumer = new Set((snap.consumer || []).map((c) => normSig(c.n)))
+  const dispositions = new Map((rules.dispositions || []).map((d) => [`${d.kind}|${normSig(d.object)}`, d]))
+  const takenAt = snap.taken_at ? new Date(snap.taken_at) : new Date()
 
   for (const f of snap.functions) for (const r of f.refs || []) add(r, `fn:${f.s}.${f.n}`)
   for (const j of snap.jobs) { for (const r of j.refs || []) add(r, `job:${j.n}${j.active ? '' : ' (paused)'}`); if (j.edge_fn) add(`edge:${j.edge_fn}`, `job:${j.n}${j.active ? '' : ' (paused)'}`) }
@@ -116,14 +126,18 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   for (const t of snap.rollup_targets || []) for (const r of t.refs || []) add(r, `rollup:${t.n}${t.enabled ? '' : ' (off)'}`)
   for (const a of snap.admission_rules || []) for (const r of a.refs || []) add(r, `rule:${a.n}${a.enabled ? '' : ' (off)'}`)
   const ui = new Map(); const specs = new Map(); const addTo = (m, k, v) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(v) }
+  const unresolved = new Map() // RPC name the code calls with no function of that name -> Set of files
+  const rpcNames = (text) => [...text.matchAll(RPC_RX)].map((m) => m[1])
   for (const { file, text } of repo.srcFiles) {
     for (const n of tokens(text, ID, known)) addTo(ui, n, file)
     for (const e of tokens(text, EDGE_ID, edgeSet)) addTo(ui, `edge:${e}`, file)
+    for (const n of rpcNames(text)) if (!fnNames.has(n)) addTo(unresolved, n, file)
   }
   for (const e of repo.edges) {
-    const text = repo.edgeText[e]
+    const text = repo.edgeText[e] || ''
     for (const n of tokens(text, ID, known)) add(n, `edge:${e}`)
     for (const x of tokens(text, EDGE_ID, edgeSet)) if (x !== e) add(`edge:${x}`, `edge:${e}`)
+    for (const n of rpcNames(text)) if (!fnNames.has(n)) addTo(unresolved, n, `supabase/functions/${e}`)
   }
   for (const n of tokens(repo.sharedText || '', ID, known)) add(n, 'edge:_shared')
   for (const { file, text } of repo.specFiles) { for (const n of tokens(text, ID, known)) addTo(specs, n, file); for (const e of tokens(text, EDGE_ID, edgeSet)) addTo(specs, `edge:${e}`, file) }
@@ -134,64 +148,105 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const u = (name) => String(name).replace(/-/g, '_')
   const mod = (name) => (rules.moduleRx.find((m) => m.re.test(u(name))) || {}).module || ''
   const fam = (name) => rules.retireFamilies.find((f) => f.re.test(u(name)))
+  const g3Pattern = (s, n) => rules.consumer_schemas.includes(s) || rules.consumerNames.some((r) => r.test(n))
 
   for (const f of snap.functions) {
     const sig = normSig(`${f.s}.${f.n}(${f.a})`)
-    rows.push({ kind: 'function', schema: f.s, name: f.n, sig, key: `function|${sig}`, refName: f.n,
+    rows.push({ kind: 'function', schema: f.s, name: f.n, sig, key: `function|${sig}`, refName: f.n, fn: f,
       lit: litKinds(f.lit, rules.strong_literals), weak: litKinds(f.lit, rules.weak_literals), litCounts: f.lit || {},
-      g3: consumer.has(sig) || rules.consumer_schemas.includes(f.s) || rules.consumerNames.some((r) => r.test(f.n)),
-      reg: regOf(['function'], [sig, `${f.s}.${f.n}`, f.n]) })
+      g3: consumer.has(sig), g3p: !consumer.has(sig) && g3Pattern(f.s, f.n), reg: regOf(['function'], [sig, `${f.s}.${f.n}`, f.n]) })
   }
   for (const r of snap.relations) {
     const nm = `${r.s}.${r.n}`
-    rows.push({ kind: { r: 'table', p: 'table', v: 'view', m: 'view', f: 'table' }[r.k] || 'table', schema: r.s, name: r.n, sig: nm, key: `relation|${nm}`, refName: r.n,
-      lit: [], weak: [], litCounts: {}, est: r.est, g3: consumer.has(nm), reg: regOf(['table', 'view'], [nm, r.n]) })
+    rows.push({ kind: ['v', 'm'].includes(r.k) ? 'view' : 'table', schema: r.s, name: r.n, sig: nm, key: `${['v', 'm'].includes(r.k) ? 'view' : 'table'}|${nm}`, refName: r.n,
+      lit: [], weak: [], litCounts: {}, est: r.est, g3: consumer.has(nm), g3p: false, reg: regOf(['table', 'view'], [nm, r.n]) })
   }
   for (const e of [...edgeSet].sort()) {
     const lc = lastCall.get(e)
     const lc0 = literalCounts(repo.edgeText[e] || '')
     rows.push({ kind: 'edge_function', schema: '', name: e, sig: e, key: `edge_function|${e}`, refName: `edge:${e}`, lit: litKinds(lc0, rules.strong_literals), weak: litKinds(lc0, rules.weak_literals), litCounts: lc0,
-      g3: rules.consumer_edge.includes(e), reg: regOf(['edge_function'], [e]), inRepo: repo.edges.includes(e), deployed: (opts.deployed || []).includes(e),
+      g3: rules.consumer_edge.includes(e), g3p: false, reg: regOf(['edge_function'], [e]), inRepo: repo.edges.includes(e), deployed: (opts.deployed || []).includes(e),
       last: lc ? `${lc.calls} calls, last ${String(lc.last).slice(0, 10)}` : '' })
   }
-  for (const j of snap.jobs) rows.push({ kind: 'job', schema: 'cron', name: j.n, sig: j.n, key: `job|${j.n}`, refName: null, job: j, lit: [], weak: [], litCounts: {}, g3: false,
+  for (const j of snap.jobs) rows.push({ kind: 'job', schema: 'cron', name: j.n, sig: j.n, key: `job|${j.n}`, refName: null, job: j, lit: [], weak: [], litCounts: {}, g3: false, g3p: false,
     reg: regOf(['job'], [j.n]) })
+  for (const [n, files] of [...unresolved].sort()) rows.push({ kind: 'unresolved_rpc', schema: '', name: n, sig: n, key: `unresolved_rpc|${n}`, refName: null, lit: [], weak: [], litCounts: {},
+    g3: false, g3p: false, reg: null, unresolvedFiles: [...files].sort() })
 
   const byRef = new Map(); for (const r of rows) if (r.refName) { if (!byRef.has(r.refName)) byRef.set(r.refName, []); byRef.get(r.refName).push(r) }
-  const callerObj = (who) => { // the row a caller string names, when it is a database function or an edge function
-    const [k, v] = [who.slice(0, who.indexOf(':')), who.slice(who.indexOf(':') + 1).replace(/ \((paused|off)\)$/, '')]
+  const jobRow = new Map(rows.filter((x) => x.kind === 'job').map((x) => [x.name, x]))
+  const callerObj = (who) => {
+    const i = who.indexOf(':'); const k = who.slice(0, i); const v = who.slice(i + 1).replace(/ \((paused|off)\)$/, '')
     if (k === 'fn') return (byRef.get(v.split('.').slice(1).join('.')) || []).filter((r) => r.kind === 'function' && `${r.schema}.${r.name}` === v)
     if (k === 'edge') return byRef.get(`edge:${v}`) || []
+    if (k === 'job') return jobRow.has(v) ? [jobRow.get(v)] : []
+    if (k === 'view') return (byRef.get(v.split('.').slice(1).join('.')) || []).filter((r) => r.kind === 'view' && r.sig === v)
     return null
   }
+  // A caller is live unless it is a RETIRE object or a switched-off rollup target or admission rule.
+  const isLive = (w) => { if (/^(rollup|rule):.* \(off\)$/.test(w)) return false; const o = callerObj(w); return o === null || o.length === 0 || o.some((x) => x.cls !== 'RETIRE') }
+  const isKept = (w) => { const o = callerObj(w); return (o || []).some((x) => KEPT.has(x.cls)) || (o === null && !/ \(off\)$/.test(w)) }
 
-  const jobRow = new Map(rows.filter((x) => x.kind === 'job').map((x) => [x.name, x]))
-  // A caller is live unless it is a RETIRE object, a RETIRE job, or a switched-off rollup target or admission rule.
-  const isLive = (w) => {
-    if (/^(rollup|rule):.* \(off\)$/.test(w)) return false
-    if (w.startsWith('job:')) { const j = jobRow.get(w.slice(4).replace(/ \(paused\)$/, '')); return !j || j.cls !== 'RETIRE' }
-    const o = callerObj(w); return o === null || o.length === 0 || o.some((x) => x.cls !== 'RETIRE')
+  // Writes: a direct write statement in the body, or a call to a function that writes (to a fixed point).
+  const writes = new Map(rows.filter((r) => r.kind === 'function').map((r) => [r.key, Boolean(r.fn.w)]))
+  for (let pass = 0, changed = true; changed && pass < 30; pass++) {
+    changed = false
+    for (const r of rows.filter((x) => x.kind === 'function' && !writes.get(x.key)))
+      if ((r.fn.refs || []).some((n) => (byRef.get(n) || []).some((x) => x.kind === 'function' && writes.get(x.key)))) { writes.set(r.key, true); changed = true }
   }
-  // Classify, then repeat: an object whose only callers are RETIRE objects is itself unused. A fixed point is reached in a few passes.
+  // G3 dependency closure: everything a consumer object reaches by name, transitively.
+  const g3dep = new Set(); const queue = rows.filter((r) => r.g3 && r.kind !== 'edge_function')
+  const viewRefs = new Map(); for (const v of snap.view_refs || []) { if (!viewRefs.has(v.view)) viewRefs.set(v.view, []); viewRefs.get(v.view).push(v.ref) }
+  for (const e of rows.filter((r) => r.g3 && r.kind === 'edge_function')) queue.push({ ...e, edgeRefs: [...tokens(repo.edgeText[e.name] || '', ID, known)] })
+  while (queue.length) {
+    const r = queue.shift()
+    const next = r.edgeRefs || (r.kind === 'function' ? r.fn.refs || [] : viewRefs.get(r.sig) || [])
+    for (const n of next) for (const x of byRef.get(n) || []) if (!x.g3 && !g3dep.has(x.key)) { g3dep.add(x.key); queue.push(x) }
+  }
+  // Targets of paused jobs stay protected until the Platform Admin decides the paused-job list.
+  const pausedTargets = new Set()
+  for (const j of snap.jobs.filter((j) => !j.active)) {
+    const st = regOf(['job'], [j.n])?.status; if (st === 'retiring' || st === 'retired') continue
+    for (const n of j.refs || []) for (const x of byRef.get(n) || []) pausedTargets.add(x.key)
+    if (j.edge_fn) for (const x of byRef.get(`edge:${j.edge_fn}`) || []) pausedTargets.add(x.key)
+  }
+  const protectedBy = (r) => [g3dep.has(r.key) && 'g3-dependency', r.g3p && 'g3-pattern-unlisted', pausedTargets.has(r.key) && 'paused-target'].filter(Boolean)
+
   const classify = (r) => {
-    const live = [...(callers.get(r.refName) || [])].filter(isLive)
-    const uiRefs = ui.get(r.refName) || new Set()
-    r.callers = [...(callers.get(r.refName) || [])].sort(); r.ui = [...uiRefs].sort(); r.specs = [...(specs.get(r.refName) || [])].sort()
-    const status = r.reg?.status
     if (r.kind === 'job') return classifyJob(r)
-    if (r.g3) return ['CONSUMER', 'g3', 'frozen consumer API (G3)']
+    if (r.kind === 'unresolved_rpc') { r.callers = []; r.ui = r.unresolvedFiles; r.specs = []; return ['UNPLACED', 'unresolved', 'called by code but no function of this name exists'] }
+    const all = [...(callers.get(r.refName) || [])].sort()
+    const live = all.filter(isLive)
+    const uiRefs = ui.get(r.refName) || new Set()
+    r.callers = all; r.ui = [...uiRefs].sort(); r.specs = [...(specs.get(r.refName) || [])].sort()
+    r.kept = uiRefs.size > 0 || live.some(isKept)
+    const status = r.reg?.status
+    const d = dispositions.get(r.key)
+    if (r.g3) return ['CONSUMER', 'g3', 'frozen consumer API (G3 baseline identity)']
+    if (d) return [d.class, 'disposition', `${d.reason} [evidence: ${d.evidence}]`]
     if (status === 'retiring' || status === 'retired') return ['RETIRE', 'register', `component register: ${status}${r.reg.replaced_by ? `, replaced by ${r.reg.replaced_by}` : ''}`]
     if (r.schema === 'archive') return ['RETIRE', 'archive', 'kept in schema archive for recovery only']
     if (r.kind === 'edge_function') {
       const c = rules.configEdge.find((x) => x.re.test(r.name)); if (c) return ['CONFIG-SOURCE', 'decided', c.reason]
-      if (rules.registerEdge.test(r.name)) return ['REGISTER', 'register-loader', 'generic register loader']
+      if (rules.registerEdge.test(r.name)) return r.lit.length ? ['CONFIG-SOURCE', 'literals', `register loader holding ${r.lit.join(', ')} (route through C4/C5; gate B)`] : ['REGISTER', 'register-loader', 'generic register loader (no strong literal)']
     }
-    const f = fam(r.name); if (f) return ['RETIRE', 'family', f.reason]
-    if (r.kind === 'function' && rules.registerFn.test(r.name)) return r.lit.length ? ['CONFIG-SOURCE', 'literals', `register code holding ${r.lit.join(', ')}`] : ['REGISTER', 'register-loader', 'generic register loader']
+    if (r.kind === 'function' && rules.registerFn.test(r.name)) return r.lit.length ? ['CONFIG-SOURCE', 'literals', `register code holding ${r.lit.join(', ')} (route through C4/C5; gate B)`] : ['REGISTER', 'register-loader', 'generic register loader (no strong literal)']
     if (r.lit.length) return ['CONFIG-SOURCE', 'literals', `holds catalogue literals: ${r.lit.join(', ')}`]
-    if (live.length === 0 && uiRefs.size === 0 && !(r.kind === 'edge_function' && r.last)) return ['RETIRE', 'unused', r.specs.length ? 'no live caller, schedule, screen or call (named only by tests)' : 'no live caller, schedule, screen or call']
-    if (r.kind !== 'edge_function' && (rules.adminName.test(r.name) || rules.admin_read.schemas.includes(r.schema))) return ['ADMIN-READ', 'admin', 'admin or portal read']
+    const prot = protectedBy(r)
+    const f = fam(r.name)
+    if (f && !r.kept && !prot.length) return ['RETIRE', 'family', f.reason]
+    if (!live.length && !uiRefs.size && !(r.kind === 'edge_function' && r.last)) {
+      if (prot.length) return ['UNPLACED', 'protected', `no static caller found, but protected (${prot.join(', ')})`]
+      return ['RETIRE', 'unused', r.specs.length ? 'no static caller, schedule, screen or call (named only by tests)' : 'no static caller, schedule, screen or call']
+    }
+    // A retired-family name that is still used or protected is not promoted by a module rule: gate A places it.
+    if (f) return ['UNPLACED', 'family-kept', `${f.reason}; but ${r.kept ? 'a kept caller uses it' : `protected (${prot.join(', ')})`}`]
+    if (r.kind === 'function' && (rules.adminName.test(r.name) || rules.admin_read.schemas.includes(r.schema))) {
+      if (!writes.get(r.key)) return ['ADMIN-READ', 'admin', 'admin or portal read (no write found, directly or through what it calls)']
+    }
+    if (r.kind !== 'function' && r.kind !== 'edge_function' && rules.adminName.test(r.name)) return ['ADMIN-READ', 'admin', 'admin or portal read']
     const m = mod(r.name); if (m) return ['CORE', 'module', m]
+    if (r.kind === 'function' && writes.get(r.key) && rules.adminName.test(r.name)) return ['UNPLACED', 'admin-control', 'admin control that writes; not a read']
     return ['UNPLACED', 'none', 'no rule places it; gate A decides']
   }
   const classifyJob = (r) => {
@@ -200,6 +255,8 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     r.callers = []; r.ui = []; r.specs = []; r.calls = [...new Set(targets.map((t) => t.sig))].sort()
     const paused = !j.active && !(status === 'retiring' || status === 'retired')
     r.decision = paused ? 'gate A: paused-job list' : ''
+    const d = dispositions.get(r.key)
+    if (d) return [d.class, 'disposition', `${d.reason} [evidence: ${d.evidence}]`]
     if (status === 'retiring' || status === 'retired') return ['RETIRE', 'register', `component register: ${status}`]
     const cls = new Set(targets.map((t) => t.cls))
     const pick = ['CONSUMER', 'CORE', 'REGISTER', 'ADMIN-READ', 'CONFIG-SOURCE', 'UNPLACED'].find((c) => cls.has(c))
@@ -207,53 +264,71 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (!pick) return ['RETIRE', paused ? 'paused-legacy' : 'calls-retired', `${paused ? 'paused; ' : ''}calls only RETIRE objects`]
     return [pick === 'CONSUMER' ? 'CORE' : pick, paused ? 'paused-proposed' : 'calls', `${paused ? 'paused; proposed by what it calls: ' : 'calls '}${pick}`]
   }
-  for (let pass = 0; pass < 12; pass++) {
+  for (let pass = 0; pass < 20; pass++) {
     let changed = 0
-    for (const r of rows.filter((x) => x.kind !== 'job')) { const [c, rule, why] = classify(r); if (c !== r.cls) changed++; Object.assign(r, { cls: c, rule, why, module: c === 'CORE' ? why : mod(r.name) }) }
-    for (const r of rows.filter((x) => x.kind === 'job')) { const [c, rule, why] = classify(r); if (c !== r.cls) changed++; Object.assign(r, { cls: c, rule, why, module: mod(r.name) }) }
+    for (const r of rows) { const [c, rule, why] = classify(r); if (c !== r.cls) changed++; const d = dispositions.get(r.key); Object.assign(r, { cls: c, rule, why, module: d?.module || (c === 'CORE' && rule === 'module' ? why : mod(r.name)) }) }
     if (!changed && pass > 0) break
+  }
+
+  // Holds: what blocks retirement, separate from the architectural class.
+  const f7 = new Set(rules.holds?.f7 || [])
+  for (const r of rows) {
+    const h = []
+    if (r.kind === 'unresolved_rpc') h.push('unresolved-reference')
+    if (r.kind === 'job' && r.decision) h.push('paused-decision')
+    if (r.reg?.status === 'active' && r.cls === 'RETIRE') h.push('register-active')
+    if (r.reg?.status === 'retiring' && r.reg.retire_after && new Date(r.reg.retire_after) > takenAt) h.push('future-grace')
+    if (f7.has(r.sig) || f7.has(`${r.schema}.${r.name}`)) h.push('f7')
+    if (r.kind !== 'job') for (const p of protectedBy(r)) h.push(p)
+    if (r.rule === 'unused') h.push('no-static-caller')
+    if (r.cls === 'RETIRE' && r.kept) h.push('kept-caller')
+    if (r.cls === 'RETIRE' && (r.callers || []).some((c) => c.startsWith('job:') && !c.endsWith('(paused)') && jobRow.get(c.slice(4))?.cls !== 'RETIRE')) h.push('active-job-caller')
+    r.holds = [...new Set(h)].sort()
+    r.eligible = r.cls === 'RETIRE' && r.holds.length === 0
   }
 
   // Settings, screens, specs and guides take their class from what they name.
   const clsOfName = (n) => (byRef.get(n) || []).map((x) => x.cls)
+  const extra = (o) => ({ lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], holds: [], eligible: false, ...o, eligible: o.cls === 'RETIRE' })
   for (const s of snap.settings || []) {
     const named = [...new Set([...(s.used_by || '').matchAll(ID)].map((m) => m[0]).filter((n) => known.has(n)))]
     const cs = named.flatMap(clsOfName)
     const retire = cs.length > 0 && cs.every((c) => c === 'RETIRE')
-    rows.push({ kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`, lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [],
-      cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' })
+    rows.push(extra({ kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
+      cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }))
   }
   for (const p of opts.screens || []) {
     const retire = rules.screens_retire.pages.includes(p.page) || rules.screens_retire.tabs.includes(p.key)
-    rows.push({ kind: 'screen', schema: p.page, name: p.label, sig: p.key, key: `screen|${p.key}`, lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [],
-      cls: retire ? 'RETIRE' : 'ADMIN-READ', rule: retire ? 'screen-retired' : 'screen', why: retire ? 'retired by UI-V743-Navigation; address redirects' : 'admin screen', module: '' })
+    rows.push(extra({ kind: 'screen', schema: p.page, name: p.label, sig: p.key, key: `screen|${p.key}`,
+      cls: retire ? 'RETIRE' : 'ADMIN-READ', rule: retire ? 'screen-retired' : 'screen', why: retire ? 'retired by UI-V743-Navigation; address redirects' : 'admin screen', module: '' }))
   }
   const docRow = (kind, file, text, keptCls, keptWhy) => {
     const named = [...tokens(text, ID, known)]
     const cs = named.flatMap(clsOfName)
     const allRetired = cs.length > 0 && cs.every((c) => c === 'RETIRE')
     const retiredNamed = named.filter((n) => clsOfName(n).includes('RETIRE')).length
-    rows.push({ kind, schema: '', name: file, sig: file, key: `${kind}|${file}`, lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [],
-      cls: allRetired ? 'RETIRE' : keptCls, rule: allRetired ? 'names-only-retired' : kind, why: allRetired ? 'names only RETIRE objects' : `${keptWhy}${retiredNamed ? `; names ${retiredNamed} RETIRE object(s)` : ''}`, module: '' })
+    rows.push(extra({ kind, schema: '', name: file, sig: file, key: `${kind}|${file}`,
+      cls: allRetired ? 'RETIRE' : keptCls, rule: allRetired ? 'names-only-retired' : kind, why: allRetired ? 'names only RETIRE objects' : `${keptWhy}${retiredNamed ? `; names ${retiredNamed} RETIRE object(s)` : ''}`, module: '' }))
   }
   for (const s of repo.specFiles) docRow('spec', s.file, s.text, 'CORE', 'test (G4)')
   for (const g of repo.guideFiles) docRow('guide', g.file, g.text, 'ADMIN-READ', 'guide or SOP')
-  for (const g of rules.core_gaps) rows.push({ kind: 'core_gap', schema: '', name: g.id, sig: g.id, key: `core_gap|${g.id}`, lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [],
-    cls: 'CORE-GAP', rule: 'programme', why: g.what, module: '', inputs: g.inputs })
+  for (const g of rules.core_gaps) rows.push(extra({ kind: 'core_gap', schema: '', name: g.id, sig: g.id, key: `core_gap|${g.id}`, cls: 'CORE-GAP', rule: 'programme', why: g.what, module: '', inputs: g.inputs }))
   rows.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   return rows
 }
 
-const CSV_COLS = ['kind', 'schema', 'object', 'class', 'module', 'rule', 'reason', 'literal_kinds', 'review_literals', 'callers', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'register_status', 'last_call', 'decision']
+const CSV_COLS = ['kind', 'schema', 'object', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision']
 const VOLATILE = new Set(['callers', 'caller_sample', 'ui_refs', 'spec_refs', 'last_call', 'review_literals', 'reason'])
 const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 export function toCsvRows(rows) {
   return rows.map((r) => ({
     kind: r.kind, schema: r.schema, object: r.sig, class: r.cls, module: r.module || '', rule: r.rule, reason: r.why,
     literal_kinds: r.lit.map((k) => `${k}:${r.litCounts[k]}`).join(' '), review_literals: r.cls === 'CORE' || r.cls === 'ADMIN-READ' ? r.weak.join(' ') : '',
-    callers: r.callers.length, caller_sample: r.callers.slice(0, 6).join('; '),
+    holds: (r.holds || []).join(' '), retire_eligible: r.eligible ? 'yes' : '',
+    callers: r.callers.length, callers_md5: r.callers.length ? crypto.createHash('md5').update(r.callers.join('\n')).digest('hex').slice(0, 12) : '', caller_sample: r.callers.slice(0, 6).join('; '),
     schedules_or_calls: r.kind === 'job' ? `${r.job.schedule}${r.job.active ? '' : ' paused'} -> ${(r.calls || []).slice(0, 4).join('; ')}` : r.callers.filter((c) => c.startsWith('job:')).join('; '),
-    ui_refs: r.ui.length, spec_refs: r.specs.length, g3: r.g3 ? 'yes' : '', register_status: r.reg ? `${r.reg.status}${r.reg.retire_after ? ` (${String(r.reg.retire_after).slice(0, 10)})` : ''}` : '',
+    ui_refs: r.ui.length, spec_refs: r.specs.length, g3: r.g3 ? 'yes' : (r.g3p ? 'pattern only' : ''),
+    in_repo: r.kind === 'edge_function' ? (r.inRepo ? 'yes' : 'no') : '', deployed: r.kind === 'edge_function' ? (r.deployed ? 'yes' : 'no') : '', register_status: r.reg ? `${r.reg.status}${r.reg.retire_after ? ` (${String(r.reg.retire_after).slice(0, 10)})` : ''}` : '',
     last_call: r.last || '', decision: r.decision || '',
   }))
 }
@@ -292,7 +367,7 @@ export function markdown(rows, snap, rules, meta) {
   L.push('# v7.4.3 untether inventory (UNTETHER-01 phase 1)', '')
   L.push('**Generated by `scripts/untether-inventory.mjs` in Pilot. Never edit by hand; re-run it.** Full rows: `INVENTORY.csv` beside this file.', '')
   L.push(`- Snapshot taken: ${snap.taken_at || 'unknown'}; live migration head ${snap.migration_head || 'unknown'}; Pilot commit ${meta.commit || 'unknown'}`)
-  L.push(`- Class rules: \`scripts/untether/classes.json\` (md5 ${meta.rulesMd5}); generator md5 ${meta.genMd5}`)
+  L.push(`- Class rules: \`scripts/untether/classes.json\` (md5 ${meta.rulesMd5}); dispositions \`scripts/untether/dispositions.json\` (md5 ${meta.dispMd5 || 'none'}); generator md5 ${meta.genMd5}`)
   L.push(`- Edge call log starts ${snap.edge_calls_since || 'unknown'}: no call evidence exists before that date.`, '')
   L.push('## 1. Counts by kind and class', '', `| Kind | ${CLASSES.join(' | ')} | Total |`, `|---|${CLASSES.map(() => '---:').join('|')}|---:|`)
   for (const k of kinds) L.push(`| ${k} | ${CLASSES.map((c) => count((r) => r.kind === k && r.cls === c) || '').join(' | ')} | ${count((r) => r.kind === k)} |`)
@@ -327,6 +402,22 @@ export function markdown(rows, snap, rules, meta) {
   for (const [k, n] of Object.entries(byWhy).sort()) { const [rule, kind] = k.split('|'); L.push(`| ${rule} | ${kind} | ${n} |`) }
   const blocked = ret.filter((r) => r.callers.some((c) => c.startsWith('job:') && !c.endsWith('(paused)')))
   L.push('', `RETIRE objects still called by an active job (switch the job off first): ${blocked.length}${blocked.length ? `: ${blocked.slice(0, 20).map((r) => `\`${r.sig}\``).join(', ')}${blocked.length > 20 ? ', …' : ''}` : ''}.`, '')
+  const elig = ret.filter((r) => r.eligible)
+  L.push('', `### 6.1 Holds: what blocks retirement`, '', `Class is architectural; a hold blocks retirement whatever the class. **Retire-eligible (RETIRE with no hold): ${elig.length} of ${ret.length}.** No object is retired from this file: every eligible object still gets a per-object usage check before any paste file.`, '')
+  L.push('| Hold | Meaning | Objects | of which RETIRE |', '|---|---|---:|---:|')
+  const HOLD_TEXT = { 'register-active': 'component register says active', 'future-grace': 'retiring, grace not yet passed', f7: 'alert interfaces held until the F7 decision', 'paused-target': 'called by a job in the paused-job list (pending decision)', 'paused-decision': 'job in the paused-job list',
+    'g3-dependency': 'reached from the frozen consumer API', 'g3-pattern-unlisted': 'consumer name or schema pattern, not in the G3 baseline', 'no-static-caller': 'no caller found by name; run-time or external calls not proven absent', 'kept-caller': 'a kept object or screen calls it',
+    'active-job-caller': 'an active job calls it', 'unresolved-reference': 'code calls an RPC with no function of that name' }
+  const holdNames = [...new Set(rows.flatMap((r) => r.holds || []))].sort()
+  for (const h of holdNames) L.push(`| ${h} | ${HOLD_TEXT[h] || ''} | ${rows.filter((r) => (r.holds || []).includes(h)).length} | ${ret.filter((r) => r.holds.includes(h)).length} |`)
+  const disp = rows.filter((r) => r.rule === 'disposition')
+  L.push('', `## 6.2 Reviewed dispositions (${disp.length})`, '', 'From `scripts/untether/dispositions.json` (rules file `dispositions`): one decision per object, each with its live evidence. COORD-S1 and SS-Programme-Control review them at gate A.', '', '| Kind | Object | Class | Module | Evidence |', '|---|---|---|---|---|')
+  for (const r of disp) L.push(`| ${r.kind} | \`${r.sig}\` | ${r.cls} | ${r.module || ''} | ${String(r.why).replace(/\|/g, '/')} |`)
+  const unr = rows.filter((r) => r.kind === 'unresolved_rpc')
+  L.push('', `## 6.3 Unresolved RPC references (${unr.length})`, '', 'Code calls these by name, but the snapshot has no function of that name: removed, renamed, or created outside the scanned schemas. Each needs a disposition.', '', '| RPC | Called from |', '|---|---|')
+  for (const r of unr) L.push(`| \`${r.sig}\` | ${r.ui.slice(0, 4).join(', ')}${r.ui.length > 4 ? ', …' : ''} |`)
+  const g3p = rows.filter((r) => r.g3p)
+  L.push('', `G3 pattern-only objects (consumer name or schema pattern, **not** in the baseline; protected, never CONSUMER): ${g3p.length}.`, '')
   const un = rows.filter((r) => r.cls === 'UNPLACED')
   L.push(`## 7. UNPLACED (${un.length}): gate A places these`, '', 'No reviewed rule places them. By kind and name prefix:', '', '| Kind | Prefix | Count |', '|---|---|---:|')
   const byPfx = {}; for (const r of un) { const k = `${r.kind}|${String(r.name).split(/[_-]/)[0]}`; byPfx[k] = (byPfx[k] || 0) + 1 }
@@ -334,7 +425,11 @@ export function markdown(rows, snap, rules, meta) {
   L.push('', '## 8. Method and limits', '')
   L.push('- Callers are found by name in function bodies, cron commands, triggers, view dependencies, rollup targets, admission rules, edge function sources and screens. Overloads share a name. Calls built at run time (dynamic SQL, `format(\'%I\')`) are not seen; an object only reached that way can show as unused. Gate A checks every RETIRE (unused) object against this before a paste file is written.')
   L.push('- An object whose only callers are RETIRE objects is classed RETIRE too (computed to a fixed point).')
-  L.push('- A paused job is a live caller until the Platform Admin decides the paused-job list.')
+  L.push('- A paused job is a live caller, and its targets carry the hold paused-target, until the Platform Admin decides the paused-job list.')
+  L.push('- CONSUMER is the exact G3 baseline identity (75 functions and 48 relations held live) plus the five frozen edge functions. Everything those reach by name is held as g3-dependency.')
+  L.push('- A kept caller (a CORE, CONSUMER, ADMIN-READ or REGISTER object, a scheduled job, a trigger, a view or a screen) outranks a retired-family name and the unused rule.')
+  L.push('- ADMIN-READ needs read-only evidence: no write statement in the body or in anything it calls.')
+  L.push('- The live check compares class, rule, holds, eligibility, caller fingerprint, G3 and deployment membership.')
   L.push('- Literal kinds are counted by pattern and can over-count (for example a date in a comment). They decide CONFIG-SOURCE only for the strong kinds; weak kinds are flagged for review.')
   L.push('- Row counts are planner estimates. Nothing in this file is a value from the catalogue.')
   return L.join('\n') + '\n'
@@ -345,8 +440,9 @@ async function screensFromNav() {
     const nav = await import(pathToFileURL(path.join(ROOT, 'src/nav-map.js')).href)
     const out = []
     for (const [key, p] of Object.entries(nav.PAGES || {})) { if (!p?.label) continue; out.push({ key, page: key, label: p.label }); for (const t of p.tabs || []) if (t?.label) out.push({ key: `${key}.${t.key}`, page: key, label: `${p.label} › ${t.label}` }) }
+    if (!out.length) throw new Error('src/nav-map.js lists no screens')
     return out.sort((a, b) => a.key < b.key ? -1 : 1)
-  } catch { return [] }
+  } catch (e) { throw new Error(`cannot read the admin screens from src/nav-map.js: ${e.message}`) }
 }
 
 async function main(argv) {
@@ -356,10 +452,16 @@ async function main(argv) {
   if (!a.snapshot) { console.error('usage: --sql | --snapshot <file> [--deployed <file>] [--commit <sha>] (--out <dir> | --check <csv>)'); return 2 }
   const rules = loadRules(a.rules || undefined)
   const snap = readSnapshot(a.snapshot)
-  const deployed = a.deployed ? JSON.parse(fs.readFileSync(a.deployed, 'utf8')).map((f) => f.slug || f.name).filter(Boolean) : []
-  const rows = buildInventory(snap, readRepo(), rules, { deployed, screens: await screensFromNav() })
+  let deployed = []
+  if (a.deployed) {
+    const list = JSON.parse(fs.readFileSync(a.deployed, 'utf8'))
+    if (!Array.isArray(list) || !list.length) throw new Error('the deployed edge function list is empty or unreadable (fail closed)')
+    deployed = list.map((f) => f.slug || f.name).filter(Boolean)
+  }
+  const rows = buildInventory(snap, readRepo({ rules }), rules, { deployed, screens: await screensFromNav() })
   const md5 = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex')
-  const meta = { commit: a.commit || '', rulesMd5: md5(path.join(ROOT, 'scripts/untether/classes.json')), genMd5: md5(new URL(import.meta.url)) }
+  const dfile = path.join(ROOT, 'scripts/untether/dispositions.json')
+  const meta = { commit: a.commit || '', rulesMd5: md5(path.join(ROOT, 'scripts/untether/classes.json')), dispMd5: fs.existsSync(dfile) ? md5(dfile) : '', genMd5: md5(new URL(import.meta.url)) }
   if (a.check) {
     const diff = compareCsv(fs.readFileSync(a.check, 'utf8'), rows)
     if (diff.length) { console.error(`untether-inventory: ${diff.length} object(s) differ from ${a.check}`); for (const d of diff.slice(0, 50)) console.error(`  ${d}`); return 1 }

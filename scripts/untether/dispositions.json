@@ -1,0 +1,69 @@
+{
+  "about": "CF-247 UNTETHER-01 gate A: reviewed per-object dispositions for scripts/untether-inventory.mjs. Each entry is one decision with its live evidence; it outranks the class rules except the G3 baseline, and never removes a hold. Added only by a reviewed PR; COORD-S1 and SS-Programme-Control review each at gate A. Engine object names only.",
+  "dispositions": [
+    {
+      "kind": "job",
+      "object": "website-reference-cache",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "active job; builds the website API reference copy the consumer reference action reads",
+      "evidence": "cron 2-59/15 calls security.website_reference_cache_refresh_v1(); automation catalogue 'Website reference: build the copy' (Search and API); PC 22:16"
+    },
+    {
+      "kind": "job",
+      "object": "consumer-reference-bundle-refresh",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "active job; rebuilds the reference data the website API serves",
+      "evidence": "cron 51 * calls security.refresh_reference_bundle_cache_v1(); automation catalogue 'Rebuild API reference data' (Search and API); PC 22:16"
+    },
+    {
+      "kind": "job",
+      "object": "fee-plausibility-guard",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "active job; daily read-only plausibility check of active fees",
+      "evidence": "cron 41 17 calls security.fee_plausibility_check_v1(); automation catalogue 'Fee plausibility guard' (Fees, read-only); PC 22:16"
+    },
+    {
+      "kind": "job",
+      "object": "mdg-evaluate",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "active job; completeness evaluator over verified, ready, locked and Layer 4 masks",
+      "evidence": "cron */5 calls security.mdg_evaluate_tick_v1(); automation catalogue 'Completeness evaluator' (Platform upkeep); PC 22:16"
+    },
+    {
+      "kind": "job",
+      "object": "lessons-hold",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "active job; counts typed holds by reason and posts one relay above the configured share",
+      "evidence": "cron 41 * calls security.lessons_hold_tick_v1(); automation catalogue 'Lessons: hold reasons' (Platform upkeep); PC 22:16"
+    },
+    {
+      "kind": "table",
+      "object": "search.enrichment_source_gates",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "generic source gate of the search projection; the fee publication gate (s2071) and the projection refresh read it",
+      "evidence": "registered active; read by search.refresh_course_enrichment_core_v1 and _core_scoped_v1 and by security.fee_schedule_search_gate_open_v1; PC 22:16 ('retain generic source gate as CORE/UniPublish')"
+    },
+    {
+      "kind": "function",
+      "object": "search.refresh_course_enrichment_v1(boolean)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "projection refresh route of the search projection",
+      "evidence": "wraps search.refresh_course_enrichment_core_v1; PC 22:16 (projection wrappers have a documented UniPublish role)"
+    },
+    {
+      "kind": "function",
+      "object": "search.refresh_course_enrichment_scoped_v1(uuid[],boolean)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "scoped projection refresh route of the search projection",
+      "evidence": "wraps search.refresh_course_enrichment_core_scoped_v1; PC 22:16"
+    }
+  ]
+}
