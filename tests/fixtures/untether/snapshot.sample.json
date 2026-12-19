@@ -1,0 +1,37 @@
+[{"snapshot": {
+  "taken_at": "2026-12-19T10:00:00+00:00",
+  "migration_head": "20261217190400",
+  "edge_calls_since": "2026-12-17T09:29:41+00:00",
+  "functions": [
+    {"s": "api", "n": "courses_list", "a": "uuid,text", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": ["reader_rules"], "lit": {}},
+    {"s": "public", "n": "website_v2_course", "a": "text", "k": "f", "lang": "sql", "sd": true, "len": 100, "refs": [], "lit": {}},
+    {"s": "security", "n": "reader_rule_set_v1", "a": "uuid,text,jsonb", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": ["reader_rules"], "lit": {"pattern": 2}},
+    {"s": "security", "n": "d74_check_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": ["reader_rule_set_v1"], "lit": {}},
+    {"s": "security", "n": "fee_reader_one_uni_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": ["d74_check_v1"], "lit": {"uuid": 3, "host": 1}},
+    {"s": "security", "n": "old_retiring_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": [], "lit": {}},
+    {"s": "security", "n": "layer3_validate_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": [], "lit": {}},
+    {"s": "security", "n": "nobody_calls_me_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": ["only_called_by_unused_v1"], "lit": {}},
+    {"s": "security", "n": "only_called_by_unused_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": [], "lit": {}},
+    {"s": "public", "n": "admin_reader_read", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": ["reader_rules"], "lit": {}},
+    {"s": "security", "n": "mystery_thing_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": [], "lit": {}},
+    {"s": "security", "n": "layer1_register_load_v1", "a": "text", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": [], "lit": {}},
+    {"s": "security", "n": "paused_worker_v1", "a": "", "k": "f", "lang": "plpgsql", "sd": true, "len": 100, "refs": [], "lit": {}}
+  ],
+  "relations": [
+    {"s": "pipeline", "n": "reader_rules", "k": "r", "est": 10},
+    {"s": "catalogue", "n": "campuses", "k": "r", "est": 10},
+    {"s": "pipeline", "n": "orphan_table", "k": "r", "est": 0}
+  ],
+  "jobs": [
+    {"n": "d74-runner", "active": true, "schedule": "*/5 * * * *", "refs": ["d74_check_v1"], "edge_fn": null},
+    {"n": "uni-fee-reader", "active": true, "schedule": "0 3 * * *", "refs": ["fee_reader_one_uni_v1"], "edge_fn": null},
+    {"n": "paused-worker", "active": false, "schedule": "7 * * * *", "refs": ["paused_worker_v1"], "edge_fn": null},
+    {"n": "legacy-layer3", "active": false, "schedule": "9 * * * *", "refs": ["layer3_validate_v1"], "edge_fn": null},
+    {"n": "register-loader", "active": true, "schedule": "1 2 * * *", "refs": [], "edge_fn": "layer1-cricos"}
+  ],
+  "triggers": [], "view_refs": [], "rollup_targets": [], "admission_rules": [],
+  "register": [{"kind": "function", "n": "security.old_retiring_v1", "status": "retiring", "replaced_by": "d74_check_v1", "retire_after": "2026-12-01"}],
+  "settings": [{"toolset": "pipeline", "key": "batch.d74", "used_by": "d74_check_v1"}, {"toolset": "pipeline", "key": "batch.l3", "used_by": "layer3_validate_v1"}],
+  "edge_calls": [{"fn": "coverage-sweep", "calls": 4, "last": "2026-12-19T09:00:00+00:00"}],
+  "consumer": [{"kind": "function", "n": "public.website_v2_course(text)"}, {"kind": "relation", "n": "catalogue.campuses"}]
+}}]
