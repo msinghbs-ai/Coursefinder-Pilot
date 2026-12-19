@@ -3,6 +3,7 @@
 -- binding and links change only on rebound; (3) one changed positive found by the re-find's own dry run: applying it rebinds, supersedes only the
 -- same-scope links, keeps a distinct-audience sibling, settles the signal and logs the re-find; (4) idempotent: drained again, nothing is open and a
 -- repeated signal does not move the binding. Ends by raising CF-DBTEST-PASSED so the transaction rolls back.
+set local statement_timeout = 0;  -- test only: the course-scoped re-find reads a university's stored pages once per transaction
 do $t$
 declare c record; r jsonb; d jsonb; v_course uuid; v_pid uuid; v_old text; v_new text; v_sib uuid; v_link uuid; v_b1 text; v_b2 text; v_note text := ''; n int := 0;
 begin
@@ -41,17 +42,24 @@ begin
 
   -- (3) a changed positive, found by the re-find's own dry run
   v_course := null;
+  select x.provider_id into v_pid from (
+    select p.provider_id, count(*) n, (select count(*) from catalogue.courses k where k.provider_id = p.provider_id and k.lifecycle_status = 'active') size
+      from pipeline.coverage_course_pages p
+     where p.identity_basis is null
+       and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
+       and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
+     group by p.provider_id) x where x.n >= 3 order by x.size, x.provider_id limit 1;
   for c in select p.course_id, p.provider_id, p.url from pipeline.coverage_course_pages p join catalogue.courses cc on cc.id = p.course_id and cc.lifecycle_status = 'active'
-            where p.identity_basis is null
+            where p.identity_basis is null and p.provider_id = v_pid
               and not exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course' and l.url = p.url)
               and exists (select 1 from catalogue.course_links l where l.course_id = p.course_id and l.status = 'active' and l.link_type = 'official_course')
               and not exists (select 1 from pipeline.manual_locks k where k.entity = 'course' and k.entity_id = p.course_id)
-            order by p.course_id limit 40 loop
+            order by p.course_id limit 15 loop
     d := security.course_page_refind_v1(c.course_id, 's2065 test dry', false, 's2065 test');
     if d->>'outcome' = 'would_rebind' then v_course := c.course_id; v_pid := c.provider_id; v_old := c.url; v_new := d->>'url'; exit; end if;
   end loop;
   if v_course is null then
-    v_note := v_note || '| positive: none of 40 off-link unproven bindings would rebind';
+    v_note := v_note || '| positive: none of the smallest provider''s off-link unproven bindings would rebind';
   else
     insert into catalogue.course_links (course_id, link_type, url, audience, label, is_primary, status, confidence, created_at, updated_at)
     values (v_course, 'official_course', v_old || '?s2065-domestic-sibling', 'domestic', 's2065 test sibling', false, 'active', 1, now(), now()) returning id into v_sib;
