@@ -1,0 +1,73 @@
+// Untether-Core C1: the row streams an operation reads, from a stored copy's own bytes (Markdown, HTML or PDF). Generic markup handling only;
+// how an amount cell is printed (its footnote marks, a bare amount and the sign a registration adds to one) is configuration (reader rule keys).
+// The forms are the ones supabase/functions/fee-schedule-etl reads today (md-rows.ts, html-rows.ts, htmlTextLines and pdfRows in index.ts),
+// so a rolled-back comparison against that parser reads the same lines. No imports: a PDF document proxy is handed in by the caller.
+
+/** A Markdown capture's table rows: each row's cells joined with " | " (empty cells dropped); separators and lines outside a table are not rows. */
+export function markdownRows(md: string): string[] {
+  const rows: string[] = [];
+  for (const line of String(md || "").split(/\r?\n/)) {
+    const s = line.trim();
+    if (!s.startsWith("|") && (s.match(/\|/g) || []).length < 2) continue;
+    if (/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(s)) continue;
+    const cells = s.replace(/^\|/, "").replace(/\|$/, "").split("|")
+      .map((c) => c.replace(/\\([\\`*_{}[\]()#+.!-])/g, "$1").replace(/\*\*|__/g, "").replace(/<br\s*\/?>/gi, " ").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+    if (cells.length >= 2) rows.push(cells.join(" | "));
+  }
+  return rows;
+}
+
+const ENT: Record<string, string> = { "&amp;": "&", "&nbsp;": " ", "&#39;": "'", "&rsquo;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&ndash;": "-", "&#8211;": "-" };
+const cellText = (h: string) => h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, (e) => ENT[e.toLowerCase()] ?? " ").replace(/\s+/g, " ").trim();
+export type AmountCellForm = { footnote: RegExp[]; bare: RegExp[]; barePrefix: string };
+/**
+ * An HTML capture read as its tables: only a table whose header row matches the registration's header pattern is read. A cell that repeats its own
+ * column's header before its value is read without it. A footnote mark after an amount is dropped by the configured footnote patterns (capture
+ * group 1 is the amount as printed); for a registration that prints bare amounts, a cell wholly matching a configured bare-amount pattern gets the
+ * configured prefix.
+ */
+export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, form: AmountCellForm) {
+  const tables = [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map((m) => m[0]);
+  const rows: string[] = []; let tablesRead = 0;
+  for (const tb of tables) {
+    const trs = [...tb.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map((m) => m[0]);
+    if (!trs.length) continue;
+    const headCells = [...trs[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]));
+    if (!header.test(headCells.join(" | "))) continue;
+    tablesRead++;
+    for (const tr of trs.slice(1)) {
+      const cells = [...tr.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]))
+        .map((c, i) => (headCells[i] && c.length > headCells[i].length && c.startsWith(headCells[i] + " ") ? c.slice(headCells[i].length + 1).trim() : c))
+        .map((c) => { for (const f of form.footnote) { const m = c.match(f); if (m && m[1] !== undefined) return m[1]; } return c; })
+        .map((c) => (bareAmounts && form.bare.some((b) => b.test(c)) ? form.barePrefix + c : c));
+      if (cells.length) rows.push(cells.join(" | "));
+    }
+  }
+  return { tables: tables.length, tablesRead, rows };
+}
+/** An HTML capture's text lines (block ends become line breaks), for the heading proofs. */
+export function htmlTextLines(html: string): string[] {
+  return html.replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|li|tr|h[1-6]|div|td|th)>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'")
+    .split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line.length > 2);
+}
+/** A PDF's rows: text items within two units of height share a line, ordered left to right and joined with " | " (pdfRows in fee-schedule-etl). */
+// deno-lint-ignore no-explicit-any
+export async function pdfRows(doc: any, maxPages: number): Promise<{ numPages: number; pages: { page: number; rows: string[] }[] }> {
+  const pages: { page: number; rows: string[] }[] = [];
+  for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    const lines = new Map<number, { x: number; s: string }[]>();
+    // deno-lint-ignore no-explicit-any
+    for (const it of tc.items as any[]) {
+      const s = String(it.str ?? "").trim();
+      if (!s) continue;
+      const y = Math.round(it.transform[5] / 2) * 2;  // fixed: rows within 2 units share a line
+      if (!lines.has(y)) lines.set(y, []);
+      lines.get(y)!.push({ x: it.transform[4], s });
+    }
+    pages.push({ page: p, rows: [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a.x - b.x).map((x) => x.s).join(" | ")) });
+  }
+  return { numPages: doc.numPages, pages };
+}
