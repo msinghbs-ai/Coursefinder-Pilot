@@ -66,7 +66,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === table.OP) return { ...base, ...tableOp(req, bytes) };
   if (base.op === termRow.OP) return { ...base, ...termRowDeadline(req, bytes) };
   if (base.op === central.OP) return { ...base, ...centralDeadlineJoin(req, bytes) };
-  if (base.op === link.OP) return { ...base, ...officialLinkIdentity(req, bytes) };
+  if (base.op === link.OP) return { ...base, ...(await officialLinkIdentity(req, bytes, ctx)) };
   if (base.op === accordion.OP) return { ...base, ...(accordion.answer(req, bytes) as Out) };
   if (base.op === labelled.OP) return { ...base, ...(labelled.answer(req, bytes) as Out) };
   if (base.op === list.OP) return { ...base, ...(list.answer(req, bytes) as Out) };
@@ -363,4 +363,9 @@ function centralDeadlineJoin(req: OpRequest, bytes: Uint8Array): Out {
 }
 
 // ---- UI-10 order 3: official course link identity (op-official-link.ts answers it whole) ----------------------------------------------------------
-function officialLinkIdentity(req: OpRequest, bytes: Uint8Array): Out { return link.answer(req, bytes) as Out; }
+// COORD-S1 UI-25 §1: a PDF copy is read through the container's positioned pages (op 5's context), every other copy as before
+async function officialLinkIdentity(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<Out> {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (type === "application/pdf") return (await link.answerPdf(req, bytes, { maxPages: ctx.maxPages, pdfPositioned: ctx.pdfPositioned })) as Out;
+  return link.answer(req, bytes) as Out;
+}

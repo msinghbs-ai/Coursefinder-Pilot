@@ -14,6 +14,7 @@
 // No host, code, title, word or pattern of any university is written here.
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
 import { DEFAULT_CODES, readPageText } from "./op-page-text.ts";
+import { pdfBoxText, type PdfPage } from "./op-pdf.ts";
 
 export const OP = "official_link_identity";
 export const OP_VERSION = 1;
@@ -68,7 +69,7 @@ export function internationalView(url: string, views: string[]): string {
 export type LinkRules = { hosts: string[]; domestic: string[]; not_found: string[]; refuse: string[]; pref: string[]; query: string[]; views: string[]; year: string[];
   max_codes: number; head_chars: number; international_views: string[] };
 /** security.d74_link_page_refusal_v1: why this page cannot be the course's official page (null when it can be). */
-export function pageRefusal(R: LinkRules, url: string, title: string | null, text: string | null, codes: number, year: number): string | null {
+export function pageRefusal(R: LinkRules, url: string, title: string | null, text: string | null, codes: number, year: number, o: { pdf?: boolean } = {}): string | null {
   const vUrl = url.split("#")[0], host = hostPart(url), path = pathPart(url);
   const qPart = vUrl.split("?")[1] ?? "", query = qPart === "" ? null : qPart;
   const head = [title, text].filter((x) => x != null).join("\n").slice(0, Math.max(0, R.head_chars));
@@ -82,7 +83,7 @@ export function pageRefusal(R: LinkRules, url: string, title: string | null, tex
     && internationalView(vUrl.split("?")[0], R.international_views) !== vUrl) return "LINK_QUERY_PAGE";
   for (const m of path.matchAll(/(?:^|\/)((?:19|20)[0-9]{2})(?=\/|$)/g)) if (Number(m[1]) < year) return "LINK_OLD_YEAR";  // fixed: a year path segment
   for (const p of R.year) { const y = substringFrom(vUrl, p); if (y !== null && /^[0-9]{4}$/.test(y) && Number(y) < year) return "LINK_OLD_YEAR"; }
-  if (btrim(title ?? "") === "") return "LINK_NOT_COURSE_PAGE";
+  if (!o.pdf && btrim(title ?? "") === "") return "LINK_NOT_COURSE_PAGE";  // COORD-S1 UI-25 §1: the no-title check does not apply to a PDF copy
   if (codes > R.max_codes) return "LINK_NOT_COURSE_PAGE";
   if (R.pref.length > 0 && !prefHit) return "LINK_NOT_PAGE_OF_RECORD";
   return null;
@@ -185,6 +186,15 @@ const strMap = (v: unknown, each: (x: unknown) => boolean) => !!v && typeof v ==
 export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknown> {
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   if (!["text/html", "text/markdown", "text/plain"].includes(type)) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const checked = checkRequest(req);
+  if ("refusal" in checked) return checked;
+  const { F, keys } = checked, c = F.course;
+  const raw = new TextDecoder().decode(bytes);
+  const r = linkIdentity(raw, F, keys);
+  return htmlAnswer(r, raw, F, c);
+}
+/** The request's facts and rule keys, checked as the reading needs them (missing facts, PostgreSQL-only patterns, an unknown basis are refused). */
+function checkRequest(req: OpRequest): { F: Facts; keys: Record<string, unknown> } | { ok: false; refusal: string; detail?: string; key?: string } {
   const F = (req.input ?? {}) as Facts;
   const c = (F as { course?: { id?: unknown; codes?: unknown; title?: unknown } }).course;
   const missing = [
@@ -201,8 +211,9 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
   if (F.code_pattern && pgOnly(F.code_pattern)) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "code_pattern", detail: "a PostgreSQL-only pattern" };
   const bases = (keys["all.official_link_bases"] as string[]) ?? [];
   if (bases.some((b) => !BASES.includes(String(b)))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.official_link_bases" };
-  const raw = new TextDecoder().decode(bytes);
-  const r = linkIdentity(raw, F, keys);
+  return { F, keys };
+}
+function htmlAnswer(r: Identity, raw: string, F: Facts, c: Facts["course"]): Record<string, unknown> {
   if (r.hold !== null) return { ok: true, spans: [], unbacked_values: [], result: { hold: r.hold, course: c!.id, kind: F.kind, ...(r.detail ? { detail: r.detail } : {}) } };
   const spans: Span[] = [], unbacked: unknown[] = [];
   const text = pageText(raw, F);
@@ -223,4 +234,93 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
   const reason = r.refusal ?? (r.basis === null ? "IDENTITY_UNPROVED" : null);
   return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, course: c!.id, kind: F.kind, link_url: r.link_url, basis: r.basis, refusal: r.refusal, reason,
     layer4: r.basis === "partial_title", quote: r.quote, codes_on_page: r.page.codes.length, title: r.title } };
+}
+
+// ---- a PDF copy (COORD-S1 UI-25 §1 option A, inside the Untether-Core C1 approval) ----------------------------------------------------------------------
+// A stored PDF is read through the one PDF prover's positioned pages (op 5's context, the page allowance; a longer document is TRUNCATED, never a partial
+// read). Only the CRICOS-code basis (the code printed on the PDF's own text layer, its span the box of the item that prints it, owned by this course
+// alone) and the own-code basis (the address) are read from it; exact_title and partial_title are unavailable (a PDF has no heading of record, and its
+// metadata Title is not printed text, so it is never read). The no-title page check does not apply; every other page check does.
+export type PdfPositioned = (bytes: Uint8Array, maxPages: number) => Promise<{ numPages: number; pages: PdfPage[] }>;
+type PdfLine = { page: number; text: string; parts: { at: number; end: number; box: [number, number, number, number] }[] };
+/** The printed lines of the text layer: items on one baseline (within half the item height) in left-to-right order, each item's place kept. */
+export function pdfLines(pages: PdfPage[]): PdfLine[] {
+  const out: PdfLine[] = [];
+  for (const pg of pages) {
+    const its = pg.items.filter((i) => String(i.s || "").trim()).map((i) => ({ ...i, s: String(i.s).replace(/\s+/g, " ").trim() }))
+      .sort((a, b) => b.y - a.y || a.x - b.x);
+    let cur: typeof its = [];
+    const flush = () => {
+      if (!cur.length) return;
+      cur.sort((a, b) => a.x - b.x);
+      let text = ""; const parts: PdfLine["parts"] = [];
+      for (const it of cur) { if (text) text += " "; parts.push({ at: text.length, end: text.length + it.s.length, box: [it.x, it.y, it.x + it.w, it.y + it.h] }); text += it.s; }
+      out.push({ page: pg.p, text, parts }); cur = [];
+    };
+    for (const it of its) { if (cur.length && Math.abs(cur[0].y - it.y) > Math.max(1, cur[0].h / 2)) flush(); cur.push(it); }  // fixed: half a line height is one baseline
+    flush();
+  }
+  return out;
+}
+/** The registration codes printed on the text layer (the shared reader's default code patterns), each with the box of the items that print it. */
+export function pdfCodes(lines: PdfLine[]): { code: string; page: number; box: [number, number, number, number] }[] {
+  const out: { code: string; page: number; box: [number, number, number, number] }[] = [], seen = new Set<string>();
+  for (const p of DEFAULT_CODES) {
+    const rx = new RegExp(p.re, "g");
+    for (const l of lines) for (const m of l.text.matchAll(rx)) {
+      const code = String(m[1] ?? m[0]).trim(), at = m.index! + m[0].lastIndexOf(code), end = at + code.length;
+      const by = l.parts.filter((x) => x.at < end && x.end > at);
+      if (!code || !by.length || seen.has(code.toUpperCase())) continue;
+      seen.add(code.toUpperCase());
+      out.push({ code: code.toUpperCase(), page: l.page, box: [Math.min(...by.map((b) => b.box[0])), Math.min(...by.map((b) => b.box[1])), Math.max(...by.map((b) => b.box[2])), Math.max(...by.map((b) => b.box[3]))] });
+    }
+  }
+  return out;
+}
+/** The answer for a stored PDF copy (op-index dispatches here with the container's PDF context). */
+export async function answerPdf(req: OpRequest, bytes: Uint8Array, ctx: { maxPages: number; pdfPositioned?: PdfPositioned }): Promise<Record<string, unknown>> {
+  const checked = checkRequest(req);
+  if ("refusal" in checked) return checked;
+  const { F, keys } = checked, c = F.course;
+  if (!ctx.pdfPositioned) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED", detail: "no PDF reader in this build" };
+  if (!(ctx.maxPages >= 1)) return { ok: false, refusal: "TRUNCATED", detail: "no page allowance" };
+  let doc: { numPages: number; pages: PdfPage[] };
+  try { doc = await ctx.pdfPositioned(bytes, ctx.maxPages) } catch { return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED", detail: "not a readable PDF" } }
+  if (doc.numPages > ctx.maxPages) return { ok: false, refusal: "TRUNCATED", detail: `pages ${doc.numPages}, allowance ${ctx.maxPages}, read ${doc.pages.length}` };
+  const lines = pdfLines(doc.pages);
+  // a document with no text layer prints nothing to prove (no OCR)
+  if (!lines.length) return { ok: true, spans: [], unbacked_values: [], result: { hold: "NO_MATCH", detail: "no text layer", course: c.id, kind: F.kind } };
+  const ccodes = c.codes.map((x) => btrim(x).toUpperCase());
+  const unowned = ccodes.filter((cc) => !Object.prototype.hasOwnProperty.call(F.code_owners, cc));
+  if (unowned.length) return { ok: true, spans: [], unbacked_values: [], result: { hold: "OWNERSHIP_FACTS_INCOMPLETE", detail: unowned.join(" "), course: c.id, kind: F.kind } };
+  const printed = pdfCodes(lines), pcodes = [...new Set(printed.map((x) => x.code))].sort();
+  // a PDF copy carries its own address (or the fixed address to rebind); it is never a data copy
+  const linkUrl = F.kind === "rebind" || F.kind === "course_url" ? (F.fixed_url ?? null) : F.source_url;
+  if (linkUrl === null) return { ok: true, spans: [], unbacked_values: [], result: { hold: "LINK_DATA_COPY_NO_TEMPLATE", course: c.id, kind: F.kind } };
+  const bases = ((keys["all.official_link_bases"] as string[]) ?? []).map(String);
+  const stranger = pcodes.some((pc) => pc in F.code_owners && F.code_owners[pc] !== c.id);
+  const matched = pcodes.filter((x) => ccodes.includes(x));
+  let basis: string | null = null;
+  if (ccodes.length > 0 && matched.length > 0 && matched.every((m) => F.code_owners[m] === c.id) && !stranger && bases.includes("cricos_code")) basis = "cricos_code";
+  else if (F.code_pattern && bases.includes("adapter_code") && !stranger && ownCode(linkUrl, F) === c.id) basis = "adapter_code";
+  const text = lines.map((l) => l.text).join("\n");
+  const refusal = pageRefusal({ hosts: F.hosts, views: F.views, international_views: F.international_views, max_codes: F.max_codes, head_chars: F.head_chars,
+    domestic: list(keys, "all.domestic_view_patterns"), not_found: list(keys, "all.link_not_found_patterns"), refuse: list(keys, "all.link_refuse_url_patterns"),
+    pref: list(keys, "all.course_page_preference", String(F.year)), query: list(keys, "all.link_query_allowed_patterns"),
+    year: list(keys, "all.link_year_url_patterns") }, linkUrl, null, text, pcodes.length, F.year, { pdf: true });
+  const spans: Span[] = [], unbacked: unknown[] = [];
+  if (basis === "cricos_code") matched.forEach((code, i) => {
+    const at = printed.find((x) => x.code === code)!, pg = doc.pages.find((x) => x.p === at.page)!;
+    const back = pdfBoxText(pg, at.box);
+    spans.push({ id: `code${i}`, kind: "line", stream: "lines", row: 0, page: at.page, bbox: at.box, text: code });
+    if (!back.toUpperCase().includes(code)) unbacked.push({ code, span: `code${i}` });
+  });
+  if (basis === "adapter_code") {
+    const path = pathPart(linkUrl), at = linkUrl.indexOf(path);
+    spans.push({ id: "address", kind: "char", row: 0, start: at, end: at + path.length, text: path });
+    if (at < 0) unbacked.push({ address: path, span: "address" });
+  }
+  const reason = refusal ?? (basis === null ? "IDENTITY_UNPROVED" : null);
+  return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, course: c.id, kind: F.kind, link_url: linkUrl, basis, refusal, reason, layer4: false,
+    quote: basis === "cricos_code" ? matched.join(" ") : basis === "adapter_code" ? pathPart(linkUrl) : null, codes_on_page: printed.length, title: null, copy: "pdf" } };
 }

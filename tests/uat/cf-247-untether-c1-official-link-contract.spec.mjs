@@ -190,3 +190,47 @@ test('QA 03:27: no owner, shared, foreign and unique owners of the printed code;
   expect(a.result).toMatchObject({ hold: null, basis: 'cricos_code', quote: '012345A' })
   expect(a.spans).toEqual([expect.objectContaining({ id: 'code0', text: '012345A' })])
 })
+
+// Guards: COORD-S1 UI-25 §1 option A (Untether-Core C1; RULE 0 §3 GOLD2): a PDF copy is read only on the CRICOS-code and own-code bases; the code comes
+// from the PDF's printed text layer and its span is the box of the item that prints it; exact_title and partial_title are unavailable (metadata Title is
+// never read); the no-title page check does not apply and every other page check does; a longer document is TRUNCATED, a page with no text layer holds
+test('UI-25 option A: a PDF copy proves its own printed code; another course\'s code, a title alone or metadata never proves it; HTML is unchanged', async () => {
+  const it = (x, y, s, w = s.length * 5) => ({ x, y, w, h: 10, s })
+  const pdfPage = (items, p = 1) => ({ p, width: 600, height: 842, items, rules: [] })
+  const ctxFor = (pages, maxPages = 5, numPages = pages.length) => ({ build: 'test-build-0004', maxBytes: 1 << 26, maxPages, pdfPositioned: async (_b, n) => ({ numPages, pages: pages.slice(0, n) }) })
+  const pdfReq = (pages, facts = FACTS(), keys = {}) => { const r = req(JSON.stringify(pages), facts, keys, 'application/pdf', 'pdf'); return r }
+  const run = async (pages, facts, keys, ctx = ctxFor(pages)) => O.contract.sign(await O.ops.runOp(pdfReq(pages, facts, keys), ctx), KEY)
+  const T = FACTS().course.title
+  // positive: the course's own code printed on the text layer; the span is the item's box and re-slices to it
+  const own = [pdfPage([it(60, 800, T), it(60, 760, 'CRICOS code:'), it(130, 760, '012345A'), it(60, 740, 'Duration 3 years')])]
+  const a = await run(own)
+  expect(a.ok).toBe(true)
+  expect(a.result).toMatchObject({ hold: null, basis: 'cricos_code', reason: null, refusal: null, quote: '012345A', link_url: FACTS().source_url, title: null, copy: 'pdf', layer4: false })
+  expect(a.unbacked_values).toEqual([])
+  expect(a.spans).toEqual([{ id: 'code0', kind: 'line', stream: 'lines', row: 0, page: 1, bbox: [130, 760, 165, 770], text: '012345A' }])
+  // refused: the PDF prints another course's code (with or without the course's own)
+  for (const items of [[it(60, 800, T), it(60, 760, 'CRICOS 054321B')], [it(60, 800, T), it(60, 760, 'CRICOS 012345A and 054321B')]])
+    expect((await run([pdfPage(items)])).result, JSON.stringify(items)).toMatchObject({ hold: null, basis: null, reason: 'IDENTITY_UNPROVED' })
+  // refused: the exact title printed (as the metadata Title would be) and no printed code; title bases are unavailable for a PDF
+  const titled = [pdfPage([it(60, 800, T), it(60, 760, 'Duration 3 years')])]
+  expect((await run(titled)).result).toMatchObject({ basis: null, reason: 'IDENTITY_UNPROVED' })
+  expect((await run(titled, FACTS({ kind: 'no_link' }), { 'all.official_link_bases': ['exact_title'] })).result).toMatchObject({ basis: null, reason: 'IDENTITY_UNPROVED', layer4: false })
+  // the own-code basis is read from the address, as for any copy
+  const byAddress = await run(titled, FACTS({ source_url: 'https://example.edu/courses/ABC123.pdf' }))
+  expect(byAddress.result).toMatchObject({ basis: 'adapter_code', quote: '/courses/ABC123.pdf', reason: null })
+  // no title is no refusal for a PDF; the other page checks still apply
+  expect((await run(own, FACTS(), { 'all.link_not_found_patterns': ['duration 3 years'] })).result).toMatchObject({ basis: 'cricos_code', reason: 'LINK_NOT_FOUND_PAGE' })
+  expect((await run(own, FACTS({ source_url: 'https://other.example/x.pdf' }))).result.reason).toBe('LINK_NOT_OWN_HOST')
+  expect((await run(own, FACTS({ max_codes: 0 }))).result.reason).toBe('LINK_NOT_COURSE_PAGE')
+  // ownership facts are still required, a longer document is TRUNCATED, a document with no text layer holds, no PDF reader refuses
+  expect((await run(own, FACTS({ code_owners: {} }))).result).toMatchObject({ hold: 'OWNERSHIP_FACTS_INCOMPLETE', detail: '012345A' })
+  expect(await run(own, FACTS(), {}, ctxFor(own, 1, 3))).toMatchObject({ ok: false, refusal: 'TRUNCATED', detail: 'pages 3, allowance 1, read 1' })
+  expect((await run([pdfPage([])])).result).toMatchObject({ hold: 'NO_MATCH', detail: 'no text layer' })
+  expect(await answer(pdfReq(own))).toMatchObject({ ok: false, refusal: 'CONTENT_TYPE_UNSUPPORTED', detail: 'no PDF reader in this build' })
+  // HTML is unchanged: the same page in HTML gives the answer it gave before the PDF path
+  const h = await answer(req(html({ body: 'CRICOS code: 012345A. Duration 3 years.' }), FACTS()))
+  expect(h.result).toMatchObject({ basis: 'cricos_code', reason: null, title: T + ' | Example University' })
+  expect(h.result).not.toHaveProperty('copy')
+  // an HTML copy with no title is still a data copy (no feed template here), as before
+  expect((await basisOf(html({ title: '', h1: '', body: 'CRICOS code: 012345A.' }), FACTS())).hold).toBe('LINK_DATA_COPY_NO_TEMPLATE')
+})
