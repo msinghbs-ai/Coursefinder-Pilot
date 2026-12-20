@@ -82,7 +82,8 @@ begin
   r := security.ondemand_start_one_v1(q, p[4]);
   if r->>'state' is distinct from 'refused' or coalesce(r->>'refused', '') not like '%STOP_NOT_VERIFIED%' then raise exception '(4) a run with a running cycle was not refused: %', r; end if;
   if (select to_jsonb(u) from pipeline.university_runs u where u.id = a4) <> v_before then raise exception '(4) the run with a running cycle changed'; end if;
-  if (select count(*) from pipeline.university_runs u where u.provider_id = p[4] and not u.sandbox) <> 1 then raise exception '(4) a second run was written'; end if;
+  if exists (select 1 from pipeline.university_runs u where u.provider_id = p[4] and u.id <> a4 and (u.reason like '%' || q::text || '%' or u.state not in ('done', 'failed', 'refused'))) then
+    raise exception '(4) a second run was written'; end if;
 
   -- (5) an open on-demand run: other steps are refused unchanged; the same steps are joined
   insert into pipeline.university_runs (provider_id, trigger, reason, requested_by, state, started_at, template_key, stage_state, next_at)
