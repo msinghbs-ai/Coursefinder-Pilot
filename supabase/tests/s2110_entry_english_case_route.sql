@@ -296,5 +296,5 @@ begin
   exception when raise_exception then if sqlerrm <> 's2110-undo' then raise; end if;
   end;
 
-  raise notice 'CF-DBTEST-PASSED s2110';
+  raise exception 'CF-DBTEST-PASSED s2110: English and entry cases qualify and switch on; 44 English flag mutations and the English and entry refusals fail; scope, input and route checks hold';
 end $t$;
