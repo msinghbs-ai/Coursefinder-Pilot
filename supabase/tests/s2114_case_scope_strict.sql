@@ -12,7 +12,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare pv uuid; md text; ev uuid; cid uuid; oth uuid; oth2 uuid; p_url text; b text; ca timestamptz; q record; n int := 0; ev2 uuid; es uuid; esp uuid;
-        w jsonb; cs record; v_out text[] := '{}';
+        w jsonb; cs record; v_out text[] := '{}'; n_live int;
 begin
   b := security.reader_build_intended_v1() ->> 'build';
   ca := (security.reader_build_intended_v1() ->> 'confirmed_at')::timestamptz;
@@ -60,6 +60,8 @@ begin
     end loop;
   end loop;
   if n = 0 then raise exception 'test setup: no live cases qualification passes its switch-on check'; end if;
+
+  n_live := n;
 
   -- (2) an inactive sole binding
   begin
@@ -112,6 +114,8 @@ begin
   select s.evidence_id, s.provider_id into es, esp from pipeline.entry_matrix_sources s
    where s.status = 'read' and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = s.evidence_id and g.status = 'bound')
      and security.provider_page_host_v1(s.provider_id, (select e.source_url from pipeline.evidence_artifacts e where e.id = s.evidence_id)) = 'own'
+     and (select count(*) from pipeline.coverage_course_pages g2 join catalogue.courses co on co.id = g2.course_id
+           where co.provider_id = s.provider_id and co.lifecycle_status = 'active') >= 2
    order by s.evidence_id limit 1;
   if es is null then raise exception 'test setup: no unbound registered entry source on a university''s own site'; end if;
   if not security.case_evidence_in_scope_v1(esp, 'entry', es) then raise exception '(7) an unbound registered entry source was not in scope'; end if;
@@ -119,10 +123,12 @@ begin
     update pipeline.coverage_course_pages g set evidence_id = es, status = 'bound'
      where g.course_id in (select g2.course_id from pipeline.coverage_course_pages g2 join catalogue.courses co on co.id = g2.course_id
                             where co.provider_id = esp and co.lifecycle_status = 'active' order by g2.course_id limit 2);
+    get diagnostics n = row_count;
+    if n <> 2 then raise exception 'test setup: (7) did not bind two courses (% rows)', n; end if;
     if security.case_evidence_in_scope_v1(esp, 'entry', es) then raise exception '(7) an entry source bound to two courses was in scope'; end if;
     raise exception 's2114-undo';
   exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
   end;
 
-  raise exception 'CF-DBTEST-PASSED s2114: raw bindings first (inactive sole, two, disagreeing identity refuse); the GOLD2 identity path with no other binding of the address; entry source unbound only; % live passing qualification(s); live cases now out of scope by release 97 §6 only: %', n, coalesce(nullif(array_to_string(v_out, ', '), ''), 'none');
+  raise exception 'CF-DBTEST-PASSED s2114: raw bindings first (inactive sole, two, disagreeing identity refuse); the GOLD2 identity path with no other binding of the address; entry source unbound only; % live passing qualification(s); live cases now out of scope by release 97 §6 only: %', n_live, coalesce(nullif(array_to_string(v_out, ', '), ''), 'none');
 end $t$;
