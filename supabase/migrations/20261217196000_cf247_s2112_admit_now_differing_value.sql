@@ -6,10 +6,14 @@
 --     a36c39bd signs A$29,640 annual for 2027 (current build, exact identity, international, every fee check true), but two active 2027 annual
 --     rows exist (A$27,960 and A$29,640) and both consumers show A$27,960. Admit now examined 0 and called no writer. 7 such duplicate slots are
 --     known live.
+--   * Cause, second part: such a course's fees keys are settled (nothing ready or dirty), so the burst cohort does not even include them; an
+--     Admit now run of the university never examines the course.
 --   * Fix: new security.fee_canonical_differs_v1(course, evidence): true when the course holds a fee slot (audience, fee type, year, campus,
 --     basis) with more than one active row, or when a fee the container signed for that evidence (its latest fields_v1 read, d74_proof fees
 --     row, quote on page) matches no active canonical amount (as printed or annualised by security.fee_annualise_v1). In
---     security.mdg_cycle_start_v1 such a fees key keeps its truthful source outcome (UNCHANGED_EVIDENCE in source_check_outcomes) but is
+--     security.mdg_cycle_start_v1, before the bursts start, the settled fees keys of such a course are marked dirty through
+--     security.mdg_completeness_mark_v1 (event 's2112:canonical_differs'), so they enter the cohort; such a fees key keeps its truthful source outcome (UNCHANGED_EVIDENCE in
+--     source_check_outcomes) but is
 --     counted as fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS and its stored page is read in a fees reader job (container, stored copy, no fetch),
 --     unless the cycle already reads that page for fees. The existing governed writer (security.native_fee_admit_v1 through
 --     security.reader_job_admit_fees_governed_v1) then replaces the value or supersedes the duplicate (security.fee_slot_supersede_v1, s2093),
@@ -63,7 +67,8 @@ $ob$    v_src := jsonb_set(v_src, array[k.domain || ':' || (v_o->>'routed')], to
       v_ready := v_ready || jsonb_build_array(jsonb_build_object('e', k.evidence_id, 'p', k.provider_id, 'd', k.domain));
     end if;
   end loop;$ob$,
-$oc$     where case when v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes' then 'both' else r->>'d' end = g;$oc$],
+$oc$     where case when v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes' then 'both' else r->>'d' end = g;$oc$,
+$od$  foreach d in array array['fees', 'intakes'] loop$od$],
   array[
 $na$        j jsonb; v_pages int := 0;
         v_route text; v_differs jsonb := '[]'::jsonb;  -- CF-247 s2112$na$,
@@ -86,14 +91,25 @@ $nb$    v_route := v_o->>'routed';
                                    where not exists (select 1 from jsonb_array_elements(v_ready) r
                                                       where r->>'e' = x->>'e' and (r->>'d' = 'fees' or v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes'))),
                                  '[]'::jsonb);$nb$,
-$nc$     where case when r ? 'o' then r->>'d' when v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes' then 'both' else r->>'d' end = g;$nc$]);
+$nc$     where case when r ? 'o' then r->>'d' when v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes' then 'both' else r->>'d' end = g;$nc$,
+$nd$  -- CF-247 s2112 (release 95 §3): a settled fees key (nothing ready or dirty) of a course whose canonical fees need the writer is marked dirty through
+  -- the completeness path, so it enters this cycle's cohort and is judged below (a fresh container read of its stored page, then the writer)
+  perform security.mdg_completeness_mark_v1(e.entity_type, e.entity_id, e.domain, e.scope_payload, e.country_id, e.target_mask, e.target_mask, 's2112:canonical_differs')
+     from pipeline.entity_completeness e
+     join catalogue.courses c on c.id = e.entity_id and c.lifecycle_status = 'active'
+     join lateral (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = c.id and g.status = 'bound' and g.evidence_id is not null
+                    order by g.bound_at desc nulls last limit 1) g on true
+    where e.entity_type = 'course' and e.domain = 'fees' and e.ready_mask = 0 and e.dirty_mask = 0 and e.country_id is not distinct from v_country
+      and c.provider_id = any (array(select x.key::uuid from jsonb_each(v_plans) x where jsonb_typeof(x.value->'fees') = 'number'))
+      and security.fee_canonical_differs_v1(c.id, g.evidence_id);
+  foreach d in array array['fees', 'intakes'] loop$nd$]);
 
 -- read-back
 do $rb$
 declare d text := pg_get_functiondef('security.mdg_cycle_start_v1(uuid[],text,text,uuid)'::regprocedure);
 begin
   if strpos(d, 'security.fee_canonical_differs_v1(k.entity_id, k.evidence_id)') = 0 or strpos(d, 'UNCHANGED_EVIDENCE_CANONICAL_DIFFERS') = 0
-     or strpos(d, 'when r ? ''o'' then r->>''d''') = 0 then
+     or strpos(d, 'when r ? ''o'' then r->>''d''') = 0 or strpos(d, '''s2112:canonical_differs''') = 0 then
     raise exception 's2112 read-back: the cycle start does not hand a differing unchanged fees key to a reader job'; end if;
   if has_function_privilege('authenticated', 'security.fee_canonical_differs_v1(uuid,uuid)', 'execute') then
     raise exception 's2112 read-back: the helper is open to signed-in users'; end if;

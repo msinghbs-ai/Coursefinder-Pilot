@@ -23,6 +23,9 @@ test('a duplicate slot or a signed fee that matches no active amount needs the w
 test('the cycle start keeps the true source outcome and reads the stored page in a fees-only job', () => {
   expect(code).toContain("if v_route = 'UNCHANGED_EVIDENCE' and k.domain = 'fees' and k.evidence_id is not null and k.provider_id is not null")
   expect(code).toContain("v_route := 'UNCHANGED_EVIDENCE_CANONICAL_DIFFERS';")
+  // a settled key of such a course enters the cohort through the completeness path
+  expect(code).toContain("perform security.mdg_completeness_mark_v1(e.entity_type, e.entity_id, e.domain, e.scope_payload, e.country_id, e.target_mask, e.target_mask, 's2112:canonical_differs')")
+  expect(code).toContain("where e.entity_type = 'course' and e.domain = 'fees' and e.ready_mask = 0 and e.dirty_mask = 0 and e.country_id is not distinct from v_country")
   expect(code).toContain("jsonb_build_object('e', k.evidence_id, 'p', k.provider_id, 'd', 'fees', 'o', true)")
   expect(code).toContain("where case when r ? 'o' then r->>'d' when v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes' then 'both' else r->>'d' end = g;")
   // the source outcome itself is still recorded by security.mdg_source_outcome_v1 unchanged; only the count and the job differ
