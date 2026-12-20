@@ -13,7 +13,7 @@
 -- Generic: no catalogue value. G3 untouched. No new job, schedule or setting (the existing dispatcher and its tick budget). Nothing dropped or deleted.
 -- Spend: none.
 -- Replaces: the synchronous start of every university inside the request call
--- Retires: nothing
+-- Retires: nothing (registers Throwaway-GitHubRequestRoute as retiring, COORD-S1 release 74)
 -- Guards: md5 pre-checks; each edit point found exactly once. Spec: tests/uat/cf-247-s2083-ondemand-async-start-contract.spec.mjs.
 -- Rolled-back proof: supabase/tests/s2083_ondemand_async_start.sql (a 10-university request).
 
@@ -161,3 +161,12 @@ select pg_temp.cf_edit_def('security.ondemand_settle_v1(uuid)'::regprocedure, '4
   array[$oa$              and not exists (select 1 from pipeline.university_runs u where u.id = any(r.run_ids || r.joined_run_ids) and u.state not in ('done', 'failed', 'refused'))$oa$],
   array[$na$              and not exists (select 1 from pipeline.university_runs u where u.id = any(r.run_ids || r.joined_run_ids) and u.state not in ('done', 'failed', 'refused'))
               and not exists (select 1 from pipeline.ondemand_request_starts s where s.request_id = r.id and s.state = 'pending')  -- CF-247 s2083$na$]);
+
+-- COORD-S1 release 74: the GitHub request route is Throwaway-GitHubRequestRoute (admin repository workflow and script, outside the engine), retiring at
+-- the UNTETHER-01 cutover; recorded here so the component register lists it. (Throwaway-BasicAdmitNow registers its own rows in its own migration.)
+insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, replaced_by, introduced_in, note)
+values ('job', 'admin workflow On-demand request (ondemand-request.yml, scripts/ondemand-request.py)', 'L3 publish', 'Admission',
+        'Throwaway-GitHubRequestRoute: runs lane request files through the ondemand-run API for lanes without network access', 'retiring', '{}'::text[],
+        'ondemand-run API (Engine-OnDemandRunAPI)', 'Throwaway-GitHubRequestRoute',
+        'COORD-S1 release 74 (Platform Admin 20 Dec 2026 14:47): temporary, outside the engine and the core inventory; retires at the UNTETHER-01 cutover')
+on conflict (kind, name) do update set status = 'retiring', replaced_by = excluded.replaced_by, introduced_in = excluded.introduced_in, note = excluded.note, updated_at = now();
