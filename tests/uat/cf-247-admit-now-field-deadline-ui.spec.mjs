@@ -145,6 +145,55 @@ test('Admit now, all universities and chosen courses: the Deadline choice is nam
   expect(starts[1]).toEqual({ courses: ['C-1', 'C-2'], fields: ['deadline'] })
 })
 
+// Guards: UI-18 §2, UI-23 §2 and release 89 §2 (s2096; S3-Build QA 21 Dec 06:27): with chosen courses, the scope note, the "this request writes"
+// line and the posted fields come from one field choice: links, the deadline and intake replacement are the chosen courses' only; fees and empty
+// intake fills reach every course of their universities; the fresh read is stated on its own. Changing the choice in the card never leaves a stale line.
+test('Admit now, chosen courses C-1 and C-2: note, status line and posted fields agree for Deadline only, fees only, both, and all four', async ({ page }) => {
+  const starts = await admitServer(page)
+  const ac = await card(page)
+  await ac.locator('[data-admit-now-courses]').check()
+  await ac.locator('[data-admit-now-codes]').fill('C-1, C-2')
+  const note = ac.locator('[data-admit-now-course-scope]'), line = ac.locator('[data-admit-now-writes]')
+  const choose = async (want) => { for (const f of FIELDS) { const box = ac.locator(`[data-admit-now-field-option="${f}"] input`); if (want.includes(f)) await box.check(); else await box.uncheck() } }
+  const READ = 'The fresh read in the reader container covers each chosen course\'s whole university; it writes nothing by itself.'
+  const CASES = [
+    [['deadline'], 'This request writes the application deadline for the chosen courses only; no other field is written.', 'the application deadline', null],
+    [['fees'], 'This request writes fees for every course of their universities; no other field is written.', null, 'fees'],
+    [['fees', 'deadline'], 'This request writes the application deadline for the chosen courses only, and fees for every course of their universities; no other field is written.', 'the application deadline', 'fees'],
+    [FIELDS, 'This request writes the official link, the replacement of an intake\'s date and the application deadline for the chosen courses only, and fees and intake dates filled where empty for every course of their universities; no other field is written.',
+      'the official link, the replacement of an intake\'s date and the application deadline', 'fees and intake dates filled where empty'],
+  ]
+  // every choice in turn without leaving the card, then each posted
+  for (const [want, status, chosen, uni] of CASES) {
+    await choose(want)
+    await expect(line, want.join('+')).toHaveText(status)
+    await expect(line).toHaveAttribute('data-admit-now-writes', want.join(','))
+    await expect(note).toHaveAttribute('data-admit-now-course-scope', want.join(','))
+    if (chosen) await expect(note.locator('[data-admit-now-reach-chosen]')).toHaveText(`Limited to the chosen courses: ${chosen}.`)
+    else await expect(note.locator('[data-admit-now-reach-chosen]')).toHaveCount(0)
+    if (uni) await expect(note.locator('[data-admit-now-reach-university]')).toHaveText(`Admitted for every course of each chosen course's university, not only the chosen ones: ${uni}.`)
+    else await expect(note.locator('[data-admit-now-reach-university]')).toHaveCount(0)
+    await expect(note.locator('[data-admit-now-reach-read]')).toHaveText(READ)
+    // no stale wider-write promise: a fees-free choice never mentions fees; a deadline-free choice never mentions the deadline
+    for (const f of ['fees', 'deadline']) if (!want.includes(f)) { await expect(note).not.toContainText(f === 'fees' ? 'fees' : 'deadline'); await expect(line).not.toContainText(f === 'fees' ? 'fees' : 'deadline') }
+  }
+  for (const [n, [want]] of CASES.entries()) {
+    if (n > 0) await ac.getByRole('button', { name: 'New request' }).click()
+    await choose(want)
+    await ac.locator('[data-admit-now-btn]').click()
+    await done(ac, n + 1)
+    expect(starts[n]).toEqual({ courses: ['C-1', 'C-2'], fields: want })
+  }
+  // links alone: chosen courses only, and no fresh read
+  await ac.getByRole('button', { name: 'New request' }).click()
+  await choose(['links'])
+  await expect(line).toHaveText('This request writes the official link for the chosen courses only; no other field is written.')
+  await expect(note.locator('[data-admit-now-reach-read]')).toHaveCount(0)
+  await choose([])
+  await expect(line).toHaveText('Tick at least one field.')
+  await expect(note).toHaveText('Tick at least one field to see which courses it reaches.')
+})
+
 test('Reader workbench › Universities row: Admit now with Deadline alone asks for that university and that field', async ({ page }) => {
   const starts = await admitServer(page, 4, ROW_UNI)
   await page.goto('/#layer-2-discovery?tab=universities')
