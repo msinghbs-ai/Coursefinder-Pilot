@@ -109,10 +109,36 @@ export function headerRoles(t: Table, roles: Roles): { roles: (string | null)[];
 
 export type TableChoice = { ok: true; table: Table; roles: (string | null)[]; candidates: string[] } | { ok: false; hold: string; detail?: string; candidates: string[] };
 /**
- * The chosen table. A table qualifies when each required role is carried by exactly one header cell. With an anchor printed exactly once, the nearest
- * qualifying table after it; with none, the only qualifying table. Repeated header rows inside the table are dropped (TB3).
+ * Where an anchored block ends (QA-1 11:14): the printed block runs from its anchor to the next peer heading, never to the end of the document by
+ * default. The request proves the end one of two ways: block_end, a line printed exactly once after the anchor; or peers, the ordered peer headings
+ * the anchor belongs to (each printed exactly once, in that order), the block ending at the next peer, or at the document's end after the last peer.
+ * Anything else holds: a gap is better than a value read from the next block.
  */
-export function chooseTable(tables: Table[], lines: string[], roles: Roles, required: string[], anchor: string | null): TableChoice {
+export type BlockBound = { block_end?: string | null; peers?: string[] | null };
+export function blockEnd(lines: string[], at: number, anchor: string, bound: BlockBound): { ok: true; end: number } | { ok: false; hold: string; detail?: string } {
+  const once = (text: string) => { const want = ws(text); const hits = lines.map((l, i) => (ws(l) === want ? i : -1)).filter((i) => i >= 0); return hits };
+  if (typeof bound.block_end === "string" && bound.block_end.trim()) {
+    const hits = once(bound.block_end);
+    if (hits.length !== 1) return { ok: false, hold: hits.length ? "BLOCK_END_NOT_UNIQUE" : "BLOCK_END_NOT_PRINTED" };
+    if (hits[0] <= at) return { ok: false, hold: "BLOCK_END_BEFORE_ANCHOR" };
+    return { ok: true, end: hits[0] };
+  }
+  if (Array.isArray(bound.peers) && bound.peers.length) {
+    const peers = bound.peers.map(String), mine = peers.findIndex((p) => ws(p) === ws(anchor));
+    if (mine < 0) return { ok: false, hold: "ANCHOR_NOT_A_PEER" };
+    const pos: number[] = [];
+    for (const p of peers) { const hits = once(p); if (hits.length !== 1) return { ok: false, hold: hits.length ? "PEER_NOT_UNIQUE" : "PEER_NOT_PRINTED", detail: p }; pos.push(hits[0]); }
+    if (pos.some((x, i) => i > 0 && x <= pos[i - 1])) return { ok: false, hold: "PEERS_OUT_OF_ORDER" };
+    return { ok: true, end: mine + 1 < pos.length ? pos[mine + 1] : lines.length };
+  }
+  return { ok: false, hold: "BLOCK_END_NOT_PROVED" };
+}
+/**
+ * The chosen table. A table qualifies when each required role is carried by exactly one header cell. With an anchor printed exactly once, the nearest
+ * qualifying table inside the anchor's own printed block (blockEnd); with none, the only qualifying table. Repeated header rows inside the table are
+ * dropped (TB3).
+ */
+export function chooseTable(tables: Table[], lines: string[], roles: Roles, required: string[], anchor: string | null, bound: BlockBound = {}): TableChoice {
   const qualify = (t: Table) => {
     const h = headerRoles(t, roles);
     if (h.ambiguousCell !== null) return { ok: false as const, why: "header cell with two roles" };
@@ -127,8 +153,11 @@ export function chooseTable(tables: Table[], lines: string[], roles: Roles, requ
     const at = lines.map((l, i) => (ws(l) === want ? i : -1)).filter((i) => i >= 0);
     if (at.length === 0) return { ok: false, hold: "ANCHOR_NOT_PRINTED", candidates };
     if (at.length > 1) return { ok: false, hold: "ANCHOR_NOT_UNIQUE", candidates };
-    const after = results.filter((x) => x.t.at > at[0]).sort((a, b) => a.t.at - b.t.at);
-    if (!after.length) return { ok: false, hold: "NO_TABLE_AFTER_ANCHOR", candidates };
+    const block = blockEnd(lines, at[0], anchor, bound);
+    if (!block.ok) return { ok: false, hold: block.hold, ...(block.detail ? { detail: block.detail } : {}), candidates };
+    // stop at the block's end even when it holds no table: the next block's table is never this block's
+    const after = results.filter((x) => x.t.at > at[0] && x.t.at < block.end).sort((a, b) => a.t.at - b.t.at);
+    if (!after.length) return { ok: false, hold: "NO_TABLE_IN_BLOCK", candidates };
     pick = after[0];
     if (!pick.q.ok) return { ok: false, hold: "NEAREST_TABLE_LACKS_ROLES", detail: (pick.q as { why: string }).why, candidates };
   } else {

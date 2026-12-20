@@ -21,11 +21,11 @@ test.beforeAll(async () => {
 })
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 const hmac = (m) => crypto.createHmac('sha256', KEY).update(m).digest('hex')
-function req({ html, md, roles, required, anchor, row_labels, label_role, field = 'intakes', id = 'x' }) {
+function req({ html, md, roles, required, anchor, row_labels, label_role, peers, block_end, field = 'intakes', id = 'x' }) {
   const text = html ?? md
   const rules = { field, keys: { 'all.table_column_roles': roles } }
   return { op: 'table', op_version: 1, job_id: 'job-1', item_id: 'item-' + id, evidence: { evidence_id: 'ev-' + id, sha256: sha(text), content_type: html ? 'text/html' : 'text/markdown', text },
-    rules, rule_digest: sha(O.contract.canonicalJson(rules)), input: { identity: 'scope-' + id, required_roles: required, ...(anchor ? { anchor } : {}), ...(row_labels ? { row_labels, label_role } : {}) } }
+    rules, rule_digest: sha(O.contract.canonicalJson(rules)), input: { identity: 'scope-' + id, required_roles: required, ...(anchor ? { anchor } : {}), ...(peers ? { peers } : {}), ...(block_end ? { block_end } : {}), ...(row_labels ? { row_labels, label_role } : {}) } }
 }
 const answer = async (r) => O.contract.sign(await O.ops.runOp(r, { build: BUILD, maxBytes: 1 << 20, maxPages: 1 }), KEY)
 const verified = (a) => { const { signature, ...rest } = a; return signature === hmac('ss-reader-op-result-v1\n' + O.contract.canonicalJson(rest)) }
@@ -112,7 +112,7 @@ test('release 60: each term block\'s own table gives its offshore column as role
   const want = [['Sunday, 15 November 2026', 'Monday, 15 February 2027'], ['Thursday, 25 February 2027', 'Monday, 31 May 2027'], ['Thursday, 10 June 2027', 'Monday, 13 September 2027']]
   const lines = TERM_BLOCKS_MD.split('\n')
   for (const [i, anchor] of anchors.entries()) {
-    const a = await answer(req({ md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], anchor, row_labels: ['Application closing date', 'Term start'], label_role: 'label', id: 'b' + i }))
+    const a = await answer(req({ md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], anchor, peers: anchors, row_labels: ['Application closing date', 'Term start'], label_role: 'label', id: 'b' + i }))
     expect(a.result.hold).toBeNull()
     expect(a.result.table).toBe('t' + i)
     expect(byRole(a, 'deadline')).toEqual(want[i])
@@ -126,8 +126,63 @@ test('release 60: each term block\'s own table gives its offshore column as role
     expect(a.unbacked_values).toEqual([])
   }
 })
+// ---- S3-Build QA-1 11:14: a deadline belongs to its own block and column (draft adopted as written, then extended) ---------------------------------
+// Guards: UI-6 B C1 table, release 60, a deadline belongs to its own block and column
+for (const [name, md] of [
+  ['missing B table', TERM_BLOCKS_MD.split('\n').filter((_, i) => i < 11 || i > 14).join('\n')],
+  ['short B row', TERM_BLOCKS_MD.replace('Thursday, 25 February 2027 | ', '')],
+]) test(name, async () => {
+  const a = await answer(req({ md, roles: OFFSHORE_ROLES, required: ['label', 'deadline'],
+    anchor: anchors[1], row_labels: ['Application closing date'], label_role: 'label' }))
+  expect(a.result.hold).toEqual(expect.any(String))
+  expect(a.result.rows).toEqual([])
+})
+const termHtml = (blocks) => '<html><body>' + blocks.map(([h, table]) => `<p>${h}</p>${table ?? ''}`).join('') + '</body></html>'
+const htmlTable = (rows) => '<table><tr><th>Key dates</th><th>Offshore</th><th>Onshore</th></tr>' + rows.map((r) => '<tr>' + r.map((c) => `<td>${c}</td>`).join('') + '</tr>').join('') + '</table>'
+const HTML_PEERS = ['Term A 2027 application and offer key dates', 'Term B 2027 application and offer key dates', 'Term C 2027 application and offer key dates']
+const HTML_ROWS = [[['Application closing date', 'Sunday, 15 November 2026', 'Thursday, 14 January 2027']], [['Application closing date', 'Thursday, 25 February 2027', 'Thursday, 29 April 2027']],
+  [['Application closing date', 'Thursday, 10 June 2027', 'Thursday, 12 August 2027']]]
+test('QA-1 11:14: with its peer headings the block ends at the next peer: a missing B table or a short B row holds in Markdown and HTML; B, A and C stay correct', async () => {
+  const q = { roles: OFFSHORE_ROLES, required: ['label', 'deadline'], row_labels: ['Application closing date'], label_role: 'label' }
+  const deadline = (a) => a.result.rows[0]?.find((c) => c.role === 'deadline')?.text
+  // Markdown: the controls, then B's table gone (the next table is C's: never read), then B's offshore cell gone (the onshore date never shifts)
+  for (const [i, want] of [[0, 'Sunday, 15 November 2026'], [1, 'Thursday, 25 February 2027'], [2, 'Thursday, 10 June 2027']]) {
+    const a = await answer(req({ ...q, md: TERM_BLOCKS_MD, anchor: anchors[i], peers: anchors }))
+    expect([a.result.hold, deadline(a)]).toEqual([null, want])
+  }
+  const noB = await answer(req({ ...q, md: TERM_BLOCKS_MD.split('\n').filter((_, i) => i < 11 || i > 14).join('\n'), anchor: anchors[1], peers: anchors }))
+  expect(noB.result).toMatchObject({ hold: 'NO_TABLE_IN_BLOCK', rows: [] })
+  const shortB = await answer(req({ ...q, md: TERM_BLOCKS_MD.replace('Thursday, 25 February 2027 | ', ''), anchor: anchors[1], peers: anchors }))
+  expect(shortB.result).toMatchObject({ hold: 'ROW_WIDTH_NOT_HEADER_WIDTH', rows: [] })
+  // an explicitly empty offshore cell stays in place: the row keeps its width and the deadline is the empty cell, never the onshore date
+  const emptyB = await answer(req({ ...q, md: TERM_BLOCKS_MD.replace('Thursday, 25 February 2027', ''), anchor: anchors[1], peers: anchors }))
+  expect([emptyB.result.hold, deadline(emptyB)]).toEqual([null, ''])
+  // HTML: sibling headings, the same three cases, and a three-column header over two cells
+  const full = termHtml(HTML_PEERS.map((h, i) => [h, htmlTable(HTML_ROWS[i])]))
+  for (const [i, want] of [[0, 'Sunday, 15 November 2026'], [1, 'Thursday, 25 February 2027'], [2, 'Thursday, 10 June 2027']]) {
+    const a = await answer(req({ ...q, html: full, anchor: HTML_PEERS[i], peers: HTML_PEERS }))
+    expect([a.result.hold, deadline(a)]).toEqual([null, want])
+  }
+  const htmlNoB = termHtml([[HTML_PEERS[0], htmlTable(HTML_ROWS[0])], [HTML_PEERS[1], null], [HTML_PEERS[2], htmlTable(HTML_ROWS[2])]])
+  expect((await answer(req({ ...q, html: htmlNoB, anchor: HTML_PEERS[1], peers: HTML_PEERS }))).result).toMatchObject({ hold: 'NO_TABLE_IN_BLOCK', rows: [] })
+  const htmlShort = termHtml([[HTML_PEERS[0], htmlTable(HTML_ROWS[0])], [HTML_PEERS[1], htmlTable([['Application closing date', 'Thursday, 29 April 2027']])], [HTML_PEERS[2], htmlTable(HTML_ROWS[2])]])
+  expect((await answer(req({ ...q, html: htmlShort, anchor: HTML_PEERS[1], peers: HTML_PEERS }))).result).toMatchObject({ hold: 'ROW_WIDTH_NOT_HEADER_WIDTH', rows: [] })
+})
+test('QA-1 11:14: an anchored block must be proved: no peers or end, an anchor not among the peers, a peer printed twice or out of order, or an end before the anchor all hold', async () => {
+  const q = { md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], anchor: anchors[1] }
+  expect((await answer(req(q))).result.hold).toBe('BLOCK_END_NOT_PROVED')
+  expect((await answer(req({ ...q, peers: [anchors[0], anchors[2]] }))).result.hold).toBe('ANCHOR_NOT_A_PEER')
+  expect((await answer(req({ ...q, peers: [anchors[0], anchors[2], anchors[1]] }))).result.hold).toBe('PEERS_OUT_OF_ORDER')
+  expect((await answer(req({ ...q, peers: [...anchors, '- Term D 2027 application and offer key dates'] }))).result).toMatchObject({ hold: 'PEER_NOT_PRINTED' })
+  expect((await answer(req({ ...q, md: TERM_BLOCKS_MD.replace('# Example key dates', anchors[2]), peers: anchors }))).result.hold).toBe('PEER_NOT_UNIQUE')
+  expect((await answer(req({ ...q, block_end: anchors[0] }))).result.hold).toBe('BLOCK_END_BEFORE_ANCHOR')
+  // a verified end handed in with the request works like the next peer
+  const a = await answer(req({ ...q, block_end: anchors[2], row_labels: ['Application closing date'], label_role: 'label' }))
+  expect(a.result.rows[0].find((c) => c.role === 'deadline').text).toBe('Thursday, 25 February 2027')
+  expect((await answer(req({ ...q, md: TERM_BLOCKS_MD.split('\n').filter((_, i) => i < 11 || i > 14).join('\n'), block_end: anchors[2] }))).result.hold).toBe('NO_TABLE_IN_BLOCK')
+})
 test('release 60: without an anchor the three equal tables are AMBIGUOUS, never "the first"; an anchor printed twice, a row label printed twice, a missing or doubled offshore column all hold', async () => {
-  const base = { md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'] }
+  const base = { md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], peers: anchors }
   expect((await answer(req(base))).result).toMatchObject({ hold: 'AMBIGUOUS', rows: [], candidates: ['t0', 't1', 't2'] })
   const twice = TERM_BLOCKS_MD.replace('- **Term C 2027 application and offer key dates**', anchors[1])
   expect((await answer(req({ ...base, md: twice, anchor: anchors[1] }))).result.hold).toBe('ANCHOR_NOT_UNIQUE')
@@ -153,7 +208,7 @@ test('TB1, TB3, TB4: merged cells keep their text and name their source cell; a 
   expect([span(a.result.rows[2][0].span).hidden, span(a.result.rows[2][1].span).hidden, span(a.result.rows[2][2].span).hidden]).toEqual([true, true, undefined])
 })
 test('PC 06:16 binding: another job, item, anchor or scope gives another answer, and verifyFor refuses it crossed', async () => {
-  const r = req({ md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], anchor: anchors[0], id: 'bind' }), a = await answer(r)
+  const r = req({ md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], anchor: anchors[0], peers: anchors, id: 'bind' }), a = await answer(r)
   expect(await O.contract.verifyFor(a, r, KEY, BUILD)).toEqual({ ok: true })
   for (const mutate of [(x) => { x.job_id = 'job-2' }, (x) => { x.item_id = 'item-2' }, (x) => { x.input.anchor = anchors[2] }, (x) => { x.input.identity = 'scope-2' }]) {
     const other = structuredClone(r); mutate(other)

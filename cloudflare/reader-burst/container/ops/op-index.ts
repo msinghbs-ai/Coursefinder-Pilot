@@ -177,7 +177,7 @@ function termDateJoin(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | 
   return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, offering: input.offering, code: p.proof.code, code_span: "code", rows } };
 }
 
-type TableInput = { identity?: string; anchor?: string; required_roles?: string[]; label_role?: string; row_labels?: string[] };
+type TableInput = { identity?: string; anchor?: string; required_roles?: string[]; label_role?: string; row_labels?: string[]; block_end?: string; peers?: string[] };
 /**
  * Operation 3: one table of a stored HTML or Markdown copy, its columns named only by all.table_column_roles. The answer is the chosen table (block-bound
  * by the caller's anchor when given), its header roles and its cells, each with its own span; with row_labels, exactly those rows, each printed once.
@@ -195,7 +195,8 @@ function tableOp(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | "op_v
   const tables = type === "text/html" ? table.htmlTables(doc) : table.markdownTables(doc);
   const lines = type === "text/html" ? table.htmlLines(doc) : doc.split(/\r?\n/);
   const anchor = nonEmpty(input.anchor) ? String(input.anchor) : null;
-  const choice = table.chooseTable(tables, lines, roles, required, anchor);
+  const bound = { block_end: nonEmpty(input.block_end) ? String(input.block_end) : null, peers: Array.isArray(input.peers) ? input.peers.map(String) : null };
+  const choice = table.chooseTable(tables, lines, roles, required, anchor, bound);
   if (!choice.ok) return { ok: true, spans: [], unbacked_values: [], result: { hold: choice.hold, ...(choice.detail ? { detail: choice.detail } : {}), candidates: choice.candidates, rows: [] } };
   const t = choice.table;
   const spans: Span[] = [];
@@ -218,6 +219,14 @@ function tableOp(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | "op_v
       picked.push(hits[0]);
     }
     data = picked;
+  }
+  // QA-1 11:14: a selected row must have the header's width (merged cells already expanded, empty cells kept in place), so each role reads its own
+  // column; a short or long row is held before any role is assigned, never shifted onto the next column
+  const width = t.header.length;
+  const misaligned = data.find((r) => r.length !== width);
+  if (misaligned) return { ok: true, spans: [], unbacked_values: [], result: { hold: "ROW_WIDTH_NOT_HEADER_WIDTH", detail: `row ${misaligned[0]?.row ?? "?"}: ${misaligned.length} cells, header ${width}`, candidates: choice.candidates, rows: [] } };
+  for (const role of required) {
+    if (choice.roles.filter((x) => x === role).length !== 1) return { ok: true, spans: [], unbacked_values: [], result: { hold: "ROLE_NOT_ONE_CELL", detail: role, candidates: choice.candidates, rows: [] } };
   }
   const rows = data.map((r) => r.map((c) => ({ text: c.text, role: choice.roles[c.col] ?? null, span: spanOf(c, `${t.id}.r${c.row}c${c.col}`) })));
   // every span re-slices from a fresh read of the same bytes: a Markdown cell from its own line, an HTML cell from its table grid
