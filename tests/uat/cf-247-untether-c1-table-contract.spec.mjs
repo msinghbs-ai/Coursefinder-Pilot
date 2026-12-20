@@ -268,3 +268,43 @@ test('QA 03:27: the fee request builder makes no period proof without a register
   }
   await expect(R.feeScheduleInput('  ', { ...base, fee_period: 'year' })).rejects.toThrow('REQUEST_IDENTITY_MISSING')
 })
+
+// Guards: TB1, BL4 and GOLD2 (S3-Build QA 21 Dec 2026 07:31): a cell spans only by its own rowspan or colspan attribute, read on the cell's start tag
+// as the HTML tokeniser reads it; data-colspan, data-rowspan or "colspan=2" printed inside a title carry no cell, and a ">" inside a quoted value never
+// ends the tag (its words are never cell text). Real spans keep their source coordinates.
+test('QA 07:31: only real rowspan and colspan carry cells; attribute text is never a span or cell text', async () => {
+  const roles = { '^Group$': 'label' }
+  const grid = (cell3) => `<table><tr><th>Group</th><th>India</th><th>Nepal</th></tr><tr><td>Group 3</td>${cell3}</tr><tr><td>Group 4</td><td>70%</td><td>65%</td></tr></table>`
+  const read = async (html) => { const a = await answer(req({ html, roles, required: ['label'], id: 'qa0731' })); expect(a.ok).toBe(true); return a }
+  const cells = (a) => a.result.rows.map((r) => r.map((c) => c.text))
+  for (const fake of ['<td data-colspan="2">88%</td><td></td>', '<td title="colspan=2">88%</td><td></td>', '<td data-rowspan="2" title="x > colspan=2 rowspan=2">88%</td><td></td>',
+    '<td x-colspan=2 data-x="colspan=&quot;2&quot;">88%</td><td></td>']) {
+    const a = await read(grid(fake))
+    expect(cells(a), fake).toEqual([['Group 3', '88%', ''], ['Group 4', '70%', '65%']])
+    expect(a.spans.filter((s) => s.source), fake).toEqual([])
+    // the same grid with the whole attribute removed reads the same
+    expect(cells(await read(grid('<td>88%</td><td></td>'))), fake).toEqual(cells(a))
+  }
+  // positive controls: a real colspan (quoted, unquoted, upper case) carries the cell across with its source; a real rowspan carries it down
+  for (const real of ['<td colspan="2">88%</td>', '<td COLSPAN=2 title="x > y">88%</td>', "<td data-colspan='9' colspan='2'>88%</td>"]) {
+    const a = await read(grid(real))
+    expect(cells(a), real).toEqual([['Group 3', '88%', '88%'], ['Group 4', '70%', '65%']])
+    expect(a.spans.find((s) => s.id === a.result.rows[0][2].span).source, real).toEqual({ row: 1, col: 1 })
+  }
+  const down = await read('<table><tr><th>Group</th><th>India</th><th>Nepal</th></tr><tr><td>Group 3</td><td rowspan="2">88%</td><td></td></tr><tr><td>Group 4</td><td>65%</td></tr></table>')
+  expect(cells(down)).toEqual([['Group 3', '88%', ''], ['Group 4', '88%', '65%']])
+  expect(down.spans.find((s) => s.id === down.result.rows[1][1].span).source).toEqual({ row: 1, col: 1 })
+  // a ">" inside a quoted value: the cell is the printed words only, never the attribute's
+  const q = await read(grid('<td title="x > Z$99,000 per year">88%</td><td><span title=\'<td>99%</td>\'>60%</span></td>'))
+  expect(cells(q)).toEqual([['Group 3', '88%', '60%'], ['Group 4', '70%', '65%']])
+  // a hidden flag is the cell's own attribute only
+  const h = await read(grid('<td data-hidden="1" title="hidden">88%</td><td hidden>60%</td>'))
+  expect([h.result.rows[0][1].span, h.result.rows[0][2].span].map((id) => h.spans.find((s) => s.id === id).hidden)).toEqual([undefined, true])
+})
+test('QA 07:31: the tag boundary (op-html.ts) is copied into the image and holds no catalogue value', () => {
+  expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toMatch(/container\/ops\/op-html\.ts [^\n]*\.\/reader\/\n/)
+  expect(fs.readFileSync(`${OPS}/op-table.ts`, 'utf8')).toContain('from "./op-html.ts";')
+  const src = fs.readFileSync(`${OPS}/op-html.ts`, 'utf8').replace(/\/\/.*$/gm, '')
+  expect(src).not.toMatch(/import /)
+  expect(src).not.toMatch(/\$\s?\d|\b(19|20)\d\d\b|university|cricos|semester|tuition/i)
+})

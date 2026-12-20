@@ -218,3 +218,28 @@ test('QA 06:27: unknown, foreign, owned and no printed code, crossed with the ex
   // an unknown code beside a known foreign one: refused, as any page printing another course's code
   expect(await basisOf(html({ body: 'CRICOS 054321B and 098765D' }), FACTS(), titleOnly)).toMatchObject({ basis: null, reason: 'IDENTITY_UNPROVED' })
 })
+
+// Guards: GOLD2 (S3-Build QA 21 Dec 2026 07:31): a code or title inside an attribute value is not printed on the page, so it proves, holds and refuses
+// nothing, whatever the shared reader's text carries; the same page with the whole outer attribute removed reads the same. Printed in the body, the same
+// code and title prove as before (positive controls).
+test('QA 07:31: a CRICOS code or title only inside an attribute value never proves the course', async () => {
+  const away = { title: 'Not the target', h1: 'Not the target' }
+  const plain = await basisOf(html({ ...away, body: '<span>Course</span>' }), FACTS())
+  expect(plain).toMatchObject({ basis: null, reason: 'IDENTITY_UNPROVED' })
+  for (const body of ['<span title="x > CRICOS 012345A">Course</span>', "<span data-x='a > b' title=\"CRICOS 012345A\">Course</span>",
+    '<span title="x > CRICOS 054321B">Course</span>', '<span title="x > CRICOS 098765D">Course</span>']) {
+    const r = await basisOf(html({ ...away, body }), FACTS())
+    expect(r, body).toMatchObject({ hold: null, basis: null, reason: 'IDENTITY_UNPROVED', quote: null })
+  }
+  // a stranger's or an unowned code inside an attribute no longer stops the course's own printed code
+  expect((await basisOf(html({ ...away, body: 'CRICOS 012345A <span title="x > 054321B">Course</span>' }), FACTS())).basis).toBe('cricos_code')
+  expect((await basisOf(html({ ...away, body: 'CRICOS 012345A <span title="x > 098765D">Course</span>' }), FACTS())).hold).toBeNull()
+  // the exact title inside an attribute is not a printed title
+  const titled = html({ title: 'Not the target', h1: '<span title="x > Bachelor of Example Studies">Other</span>', body: 'No code.' })
+  expect((await basisOf(titled, FACTS({ course: { id: ME, codes: [], title: 'Bachelor of Example Studies' } }), { 'all.official_link_bases': ['exact_title'] })).basis).toBeNull()
+  // positive controls: printed in the body, the code proves; printed as the heading, the title proves
+  const r = await answer(req(html({ ...away, body: 'CRICOS <b>012345A</b>' }), FACTS()))
+  expect(r.result).toMatchObject({ basis: 'cricos_code', quote: '012345A' })
+  expect(r.unbacked_values).toEqual([])
+  expect((await basisOf(html({ title: 'Not the target', h1: 'Bachelor of Example Studies &amp; More', body: 'x' }), FACTS({ course: { id: ME, codes: [], title: 'Bachelor of Example Studies & More' }, title_owners: { bachelorofexamplestudiesmore: ME } }), { 'all.official_link_bases': ['exact_title'] })).basis).toBe('exact_title')
+})

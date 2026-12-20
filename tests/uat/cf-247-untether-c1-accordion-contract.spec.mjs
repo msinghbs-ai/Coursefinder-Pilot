@@ -203,3 +203,27 @@ test('QA 06:27: no phantom panel from quoted id text; an unquoted id counts and 
   // aria-controls text inside a quoted value names no panel
   expect((await answer(req(page(`<h3><button title='aria-controls="z"'>Fees</button></h3><div id="z"><p>Right</p></div>`)))).result.sections).toEqual([])
 })
+
+// Guards: AC1 and LV3 (S3-Build QA 21 Dec 2026 07:31): a ">" inside a quoted attribute value neither ends the panel's opening tag nor closes it, so the
+// panel's body is its printed words only, never an attribute's; the same page with the whole outer attribute removed reads the same. Printed in the
+// body, the same amount is read (positive control).
+test('QA 07:31: an attribute value with ">" in it is never part of a section heading or body', async () => {
+  const keys = { 'all.section_heading_patterns': ['^Fees$'] }
+  const page = (panel) => `<div><button aria-controls="x">Fees</button>${panel}</div><details><summary title="a > Hidden heading">Fees</summary><p title="b > Z$99,000">Z$20,000</p></details>`
+  const read = async (p) => { const a = await answer(req(p, keys)); expect(a.ok).toBe(true); return a }
+  const withAttr = await read(page('<div id="x" title="x > Z$99,000 per year">Z$10,000</div>'))
+  const without = await read(page('<div id="x">Z$10,000</div>'))
+  expect(view(withAttr)).toEqual([['Fees', 'Z$10,000', 1], ['Fees', 'Z$20,000', 1]])
+  expect(view(withAttr)).toEqual(view(without))
+  expect(withAttr.result.complete).toBe(true)
+  expect(JSON.stringify(withAttr)).not.toContain('99,000')
+  expect(withAttr.unbacked_values).toEqual([])
+  // every span re-slices from the stored page to the printed words
+  const text = page('<div id="x" title="x > Z$99,000 per year">Z$10,000</div>')
+  for (const s of withAttr.spans) expect(O.accordion.printed(text.slice(s.start, s.end))).toBe(s.text)
+  // a nested element of the same name with ">" in an attribute still closes where its own close tag is
+  const nested = await read('<button aria-controls="y">Fees</button><div id="y"><div title="c > </div>">Z$30,000</div> per year</div>')
+  expect(view(nested)).toEqual([['Fees', 'Z$30,000 per year', 1]])
+  // positive control: printed in the body, the amount is read
+  expect(view(await read(page('<div id="x">Z$10,000 <span>Z$99,000 per year</span></div>')))[0]).toEqual(['Fees', 'Z$10,000 Z$99,000 per year', 1])
+})

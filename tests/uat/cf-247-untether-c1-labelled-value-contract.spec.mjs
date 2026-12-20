@@ -260,3 +260,26 @@ test('QA 06:27: a basis between two clauses that is not printed directly after t
   // after the last amount but not directly after it: that amount alone is unresolved
   expect(amounts(await run('Tuition fee: Z$24,000 per year or Y$13,000, payable per semester')).map((x) => [x[1], x[3]])).toEqual([[['per year'], false], [[], true]])
 })
+
+// Guards: LV3 and GOLD2 (S3-Build QA 21 Dec 2026 07:31): an amount or basis printed only inside an attribute value is not page text: a ">" inside a
+// quoted value never ends the tag, so the page with the whole outer attribute reads exactly as it does without it. Printed in the body, the same amount
+// is read (positive control).
+test('QA 07:31: an amount inside an attribute value is never a value, a basis or a span', async () => {
+  const keys = { ...RULES, 'fees.basis_patterns': ['per[[:space:]]+year', 'per[[:space:]]+semester'] }
+  const run = async (body) => answer(req(page(body), keys))
+  const typed = (a) => a.result.values.filter((v) => v.type === 'amount').map((v) => [v.typed.amount, v.typed.currency, v.typed.basis_as_printed, v.typed.basis_unresolved])
+  for (const [withAttr, without] of [
+    ['<p>Tuition fee: <span title="x > Z$99,000 per year">Z$10,000 per year</span></p>', '<p>Tuition fee: <span>Z$10,000 per year</span></p>'],
+    ["<p>Tuition fee: <span data-a='1 > 2' title='Y$5,000 per semester'>Z$10,000</span> per year</p>", '<p>Tuition fee: <span>Z$10,000</span> per year</p>'],
+    ['<table><tr title="x > Z$99,000"><td>Tuition fee</td><td>Z$10,000 per year</td></tr></table>', '<table><tr><td>Tuition fee</td><td>Z$10,000 per year</td></tr></table>']]) {
+    const a = await run(withAttr), b = await run(without)
+    expect(typed(a), withAttr).toEqual([['10000', 'ZZD', ['per year'], false]])
+    expect(typed(a), withAttr).toEqual(typed(b))
+    expect(JSON.stringify(a), withAttr).not.toMatch(/99,000|99000|5,000|semester/)
+    expect(a.unbacked_values, withAttr).toEqual([])
+  }
+  // the page reading itself: a ">" inside a quoted value leaves no attribute words in the lines
+  expect(O.labelled.pageText(O.labelled.readLines('<p>A <span title="x > Z$99,000">B</span> C</p>'))).toBe('A B C')
+  // positive control: printed in the body, both amounts are read
+  expect(typed(await run('<p>Tuition fee: Z$10,000 per year or Z$99,000 per semester</p>')).map((x) => x[0])).toEqual(['10000', '99000'])
+})
