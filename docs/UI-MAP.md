@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 23 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 240 folds · 46 drawers and dialogs · 13 old addresses.
+**Counts:** 23 pages · 59 tabs (a page without tabs counts as one) · 26 sub-tab or view bars · 242 folds · 46 drawers and dialogs · 13 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -431,6 +431,7 @@ Tab key `universities` · Curator and above
   - Page fees against CRICOS (dry run) (card, `adapters.fee-rules`) — AdaptersWorkspace.jsx
   - Academic calendars by provider (card, `adapters.calendar-status`) — AdaptersWorkspace.jsx
   - Fee range and award link settings (card, `adapters.settings`) — AdaptersWorkspace.jsx
+  - What it never does (details) — RunNow.jsx
   - Reader settings (where this university keeps each field) (details) — FirecrawlWork.jsx
   - Advanced (Platform Admin) (details) — FirecrawlWork.jsx
   - Page data paths (details) — FirecrawlWork.jsx
@@ -498,10 +499,11 @@ Tab key `holds` · Curator and above
 
 Page key `delivery` · opens for Curator and above · no tabs
 
-- **Screen:** `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
+- **Screen:** `RunNowCard` (RunNow.jsx), `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
 - **Sub-tabs and view bars:**
   - Progress views: Overview · Journeys — Progress.jsx
 - **Folds:**
+  - What it never does (details) — RunNow.jsx
   - Approved Australian universities and active course counts (details) — IntakeRunValidate.jsx
   - Eligibility by university (bounded independent scans) (details) — IntakeRunValidate.jsx
   - Eligibility stops and missing evidence (details) — IntakeRunValidate.jsx
