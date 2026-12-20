@@ -102,8 +102,12 @@ function htmlLists(src: string): { lists: List[]; unclosed: number } {
     const end = it.end ?? src.length, first = it.kids.length ? it.kids[0][0] : end, last = it.kids.length ? it.kids[it.kids.length - 1][1] : -1;
     it.own = [it.inner, Math.min(first, end)];
     if (last >= 0 && last < end && printed(src.slice(last, end))) it.tail = [last, end];
-    for (const a of src.slice(it.own[0], it.own[1]).matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a\s*>/gi))
-      it.links.push({ href: a[1].replace(/&amp;/gi, "&"), text: printed(a[2]) });
+    // S3-Build QA 21 Dec 06:27: the link is the anchor's own href attribute, tokenised as HTML reads it (data-href or text inside another quoted
+    // value is not one); an anchor with no href is no link, and its words stay in the item's printed text
+    for (const a of src.slice(it.own[0], it.own[1]).matchAll(/<a((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?|\s*\/(?!>))*)\s*>([\s\S]*?)<\/a\s*>/gi)) {
+      const href = attr(a[1] ?? "", "href");
+      if (href !== null) it.links.push({ href: href.replace(/&amp;/gi, "&"), text: printed(a[2]) });
+    }
   }
   // the items of each top-level list in page order (a nested item after its parent)
   for (const l of lists) {
@@ -112,6 +116,13 @@ function htmlLists(src: string): { lists: List[]; unclosed: number } {
     l.items = order.map(([x]) => ({ ...x, parent: x.parent === null ? null : re.get(x.parent)! }));
   }
   return { lists, unclosed };
+}
+
+/** One attribute of a start tag's attribute text, by name (case-insensitive, the first of a repeated name, as HTML reads it), or null. */
+function attr(attrs: string, name: string): string | null {
+  for (const a of attrs.matchAll(/([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g))
+    if (a[1].toLowerCase() === name) return a[2] ?? a[3] ?? a[4] ?? "";
+  return null;
 }
 
 /** HTML headings and paragraphs, with their stretches of the page. A paragraph inside a list item belongs to the item, not to the page's blocks. */
