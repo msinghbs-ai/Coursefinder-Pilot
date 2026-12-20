@@ -359,12 +359,16 @@ export const PERIOD_PROOF_SOURCES = ["registration"];  // fixed: the contract's 
 export async function periodProofDigest(source: string, identity: string, feeYear: number, period: string): Promise<string> {
   return sha256Hex(canonicalJson({ fee_year: feeYear, identity, period, source }));
 }
+/** The registration's own period for a pinned proof: its nonblank fee_period, never a default (S3-Build QA 21 Dec 03:27: no annual basis is inferred). */
+export function registeredPeriod(sc: { fee_period?: unknown }): string {
+  return typeof sc.fee_period === "string" ? sc.fee_period.trim() : "";
+}
 /** The proof handed in, kept only when its source is a defined kind, it names the registration's period and its digest is the one recomputed here. */
 export async function verifiedPeriodProof(p: unknown, identity: string, sc: Schedule): Promise<PeriodProof> {
   const x = (p ?? {}) as { source?: unknown; digest?: unknown; period?: unknown };
   const source = typeof x.source === "string" ? x.source.trim() : "", digest = typeof x.digest === "string" ? x.digest.trim() : "";
-  const period = typeof x.period === "string" ? x.period.trim() : "", want = sc.fee_period || "year";
-  if (!PERIOD_PROOF_SOURCES.includes(source) || !/^[0-9a-f]{64}$/.test(digest) || period !== want) return null;
+  const period = typeof x.period === "string" ? x.period.trim() : "", want = registeredPeriod(sc);
+  if (!want || !PERIOD_PROOF_SOURCES.includes(source) || !/^[0-9a-f]{64}$/.test(digest) || period !== want) return null;
   return digest === await periodProofDigest(source, identity, sc.fee_year, period) ? { source, digest, period } : null;
 }
 /**
@@ -419,7 +423,9 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
     if (r.blockLine !== undefined) {
       // a split block: no printed period, so only a separately pinned proof of the registration's period may carry one
       // the proof is verified by verifiedPeriodProof before it reaches here; a blank or unknown source is never a proof
-      if (!periodProof || !PERIOD_PROOF_SOURCES.includes(periodProof.source) || !/^[0-9a-f]{64}$/.test(periodProof.digest) || periodProof.period !== want) { drop(r, "PERIOD_NOT_PRINTED_OR_PINNED"); continue; }
+      // the registration must name its own nonblank period: a missing or blank one is never read as a year (S3-Build QA 21 Dec 03:27)
+      const registered = registeredPeriod(sc);
+      if (!registered || !periodProof || !PERIOD_PROOF_SOURCES.includes(periodProof.source) || !/^[0-9a-f]{64}$/.test(periodProof.digest) || periodProof.period !== registered) { drop(r, "PERIOD_NOT_PRINTED_OR_PINNED"); continue; }
       const opener = P.rows[r.blockLine] ?? "", feeLine = P.rows[r.line] ?? "";
       const between = P.rows.slice(r.blockLine + 1, r.line);
       if (!(r.line > r.blockLine) || codesIn(R, opener).filter((c) => c === r.code).length !== 1 || between.some((l) => codesIn(R, l).length)

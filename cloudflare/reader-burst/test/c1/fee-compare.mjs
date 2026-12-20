@@ -187,6 +187,9 @@ export function qualifyAnswer({ today, answer, legacyDiff = [], unregistered = [
   for (const r of rows) {
     if (r.year !== year || r.period !== period) blocks.push(`ROW_YEAR_OR_PERIOD:${r.code}`)
     if (r.period_source === 'pinned' ? !r.period_proof?.source || !r.period_proof?.digest : r.period_source !== 'printed' || !r.heading_span) blocks.push(`MISSING_PROOF:${r.code}`)
+    // S3-Build QA 21 Dec 03:27: a pinned period stands only on the registration's own nonblank period, never on the year default above
+    const registered = typeof schedule.fee_period === 'string' ? schedule.fee_period.trim() : ''
+    if (r.period_source === 'pinned' && (!registered || r.period !== registered || r.period_proof?.period !== registered)) blocks.push(`PINNED_PERIOD_NOT_REGISTERED:${r.code}`)
     const c = spans.get(r.code_span), a = spans.get(r.span)
     if (!c || !a || !String(c.text).includes(r.code) || !numbersIn(a.text).includes(r.amount)) blocks.push(`SPAN_NOT_BACKED:${r.code}`)
     else if (!inEvidence(source, c) || !inEvidence(source, a)) blocks.push(`SPAN_NOT_IN_EVIDENCE:${r.code}`)
