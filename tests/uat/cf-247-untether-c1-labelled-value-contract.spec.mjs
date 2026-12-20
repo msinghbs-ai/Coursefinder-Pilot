@@ -211,3 +211,27 @@ test('the image carries the operation and its pattern reader beside the others; 
   for (const f of seen) expect(docker, f).toContain(`container/ops/${f}`)
   expect(fs.existsSync(`${OPS}/d74-proof.ts`)).toBe(false)
 })
+
+// Guards: C1 LV2 and LV3 (S3-Build QA 21 Dec 2026 03:27, adopted): with two independently priced clauses each amount keeps only its own currency and
+// the basis printed after it; a basis that could belong to either (in the label or before the first amount) leaves every amount explicitly unresolved
+test('QA 03:27: two priced clauses: each amount its own currency and basis span, in both orders; a shared basis is explicitly unresolved', async () => {
+  const keys = { ...RULES, 'fees.basis_patterns': ['per[[:space:]]+year', 'per[[:space:]]+semester'] }
+  const read = async (text) => (await answer(req(page(`<p>${text}</p>`), keys))).result.values.filter((v) => v.type === 'amount')
+  const spanText = async (text, id) => (await answer(req(page(`<p>${text}</p>`), keys))).spans.find((s) => s.id === id)?.text
+  for (const [text, want] of [
+    ['Tuition fee: Z$24,000 per year or Y$13,000 per semester', [['24000', 'ZZD', ['per year']], ['13000', 'YYD', ['per semester']]]],
+    ['Tuition fee: Y$13,000 per semester or Z$24,000 per year', [['13000', 'YYD', ['per semester']], ['24000', 'ZZD', ['per year']]]]]) {
+    const v = await read(text)
+    expect(v.map((x) => [x.typed.amount, x.typed.currency, x.typed.basis_as_printed]), text).toEqual(want)
+    expect(v.every((x) => x.typed.basis_unresolved === false && x.typed.basis_spans.length === 1)).toBe(true)
+    for (const x of v) expect(await spanText(text, x.typed.basis_spans[0])).toBe(x.typed.basis_as_printed[0])
+  }
+  // a basis before the first amount or in the label could be either amount's: both unresolved, no basis given to either
+  for (const text of ['Tuition fee per year: Z$24,000 or Y$13,000 per semester', 'Tuition fee: per year Z$24,000 or Y$13,000']) {
+    const v = await read(text)
+    expect(v.map((x) => [x.typed.amount, x.typed.basis_as_printed, x.typed.basis_unresolved]), text).toEqual([['24000', [], true], ['13000', [], true]])
+  }
+  // one amount keeps today's reading (its value and label); no basis printed after an amount is none, never borrowed
+  expect((await read('Tuition fee per year: Z$24,000')).map((x) => [x.typed.basis_as_printed, x.typed.basis_unresolved])).toEqual([[['per year'], false]])
+  expect((await read('Tuition fee: Z$24,000 or Y$13,000 per semester')).map((x) => x.typed.basis_as_printed)).toEqual([[], ['per semester']])
+})

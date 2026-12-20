@@ -8,7 +8,10 @@ type Schedule = { fee_year: number; fee_period?: string; [k: string]: unknown };
 /** The input of a fee_schedule_block request: the registration identity, its schedule and the registration's pinned period proof. */
 export async function feeScheduleInput(identity: string, schedule: Schedule) {
   if (!identity || !identity.trim()) throw Error("REQUEST_IDENTITY_MISSING: registration identity");
-  const period = (typeof schedule.fee_period === "string" && schedule.fee_period.trim()) ? schedule.fee_period.trim() : "year";  // the registration's own period (year when unset)
+  // S3-Build QA 21 Dec 03:27: the proof names only the registration's own nonblank period; with none registered no proof is made (a split block then
+  // holds as PERIOD_NOT_PRINTED_OR_PINNED), so an annual basis is never inferred from missing metadata
+  const period = typeof schedule.fee_period === "string" ? schedule.fee_period.trim() : "";
+  if (!period) return { identity, schedule };
   return { identity, schedule, period_proof: { source: "registration", period, digest: await periodProofDigest("registration", identity, schedule.fee_year, period) } };
 }
 

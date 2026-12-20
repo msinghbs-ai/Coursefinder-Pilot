@@ -46,8 +46,8 @@ function closeOf(src: string, at: number, tag: string): { innerStart: number; in
   return null;
 }
 
-export function readSections(raw: string): { sections: Section[]; unclosed: number } {
-  const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [];
+export function readSections(raw: string): { sections: Section[]; unclosed: number; duplicate_targets: string[] } {
+  const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [], duplicates = new Set<string>();
   let unclosed = 0;
   // <details> panels: open or collapsed alike; the summary is the first element inside
   for (const m of src.matchAll(/<details\b[^>]*>/gi)) {
@@ -61,11 +61,15 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
     if (heading && body) found.push({ kind: "details", heading, body, head: [hs, he], bodyAt: [bs, be] });
   }
   // ARIA accordions: a control with aria-controls naming a panel id on the same page (a hidden panel is read as a shown one)
-  for (const m of src.matchAll(/<(button|a|div|span|h[1-6]|li|dt)\b[^>]*\baria-controls\s*=\s*["']([^"'\s]+)["'][^>]*>/gi)) {
+  for (const m of src.matchAll(/<(button|a|div|span|h[1-6]|li|dt)\b[^>]*?\saria-controls\s*=\s*["']([^"'\s]+)["'][^>]*>/gi)) {
     const ctl = closeOf(src, m.index!, m[1]);
     if (!ctl) { unclosed++; continue; }
+    // S3-Build QA 21 Dec 03:27: the panel is the one element whose whole id attribute (not data-id or another *-id) carries exactly this value, case
+    // and all; two such elements are refused (held), never resolved to the first
     const id = m[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pm = src.match(new RegExp(`<([a-z][a-z0-9]*)\\b[^>]*\\bid\\s*=\\s*["']${id}["'][^>]*>`, "i"));
+    const targets = [...src.matchAll(new RegExp(`<([A-Za-z][A-Za-z0-9]*)(?=[\\s/>])[^>]*?\\s[iI][dD]\\s*=\\s*(["'])${id}\\2[^>]*>`, "g"))];
+    if (targets.length > 1) { duplicates.add(m[2]); continue; }
+    const pm = targets[0];
     if (!pm) continue;
     const panel = closeOf(src, pm.index!, pm[1]);
     if (!panel) { unclosed++; continue; }
@@ -81,7 +85,7 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
     const p = outer.sort((a, b) => (b.bodyAt[0] - a.bodyAt[0]) || (a.bodyAt[1] - b.bodyAt[1]))[0];
     if (p) { s.parent = p.id; p.children.push(s.id); }
   }
-  return { sections, unclosed };
+  return { sections, unclosed, duplicate_targets: [...duplicates].sort() };
 }
 
 /** The sections the rules select, by heading only. */
@@ -106,7 +110,7 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
   const lines = (keys["aer.heading_sections"] as string[]) ?? [];
   if (lines.some((x) => !/^(start|start_prefix|stop)=\S/.test(String(x)))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "aer.heading_sections", detail: "each line is start=, start_prefix= or stop=" };
   const raw = new TextDecoder().decode(bytes);
-  const { sections, unclosed } = readSections(raw);
+  const { sections, unclosed, duplicate_targets } = readSections(raw);
   const matched = matchSections(sections, keys);
   const spans: Span[] = [], unbacked: unknown[] = [];
   const out = sections.map((s) => {
@@ -118,5 +122,5 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
     return { id: s.id, kind: s.kind, heading: s.heading, heading_span: `${s.id}h`, body_text: s.body, body_span: `${s.id}b`, level: s.level, parent: s.parent, children: s.children };
   });
   return { ok: true, spans, unbacked_values: unbacked,
-    result: { hold: sections.length ? null : "no_sections", sections: out, matched, unclosed, complete: unclosed === 0 } };
+    result: { hold: sections.length ? null : "no_sections", sections: out, matched, unclosed, duplicate_targets, complete: unclosed === 0 && duplicate_targets.length === 0 } };
 }

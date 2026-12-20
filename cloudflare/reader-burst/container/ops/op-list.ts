@@ -244,7 +244,9 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
     return { id, kind: l.kind, ordered: l.ordered, heading: h ? h.text : null, heading_span: h ? `${id}h` : null, ...(l.kind === "inline" ? { block_span: `${id}b` } : {}),
       items, complete: l.unclosed === 0 };
   });
-  const matched = out.filter((l) => l.heading !== null && matchSections([{ id: l.id, heading: l.heading } as never], keys).length > 0).map((l) => l.id);
+  // S3-Build QA 21 Dec 03:27: an unfinished list is never a usable match; it stays in lists (diagnostic, complete false) and is named in held
+  const selected = out.filter((l) => l.heading !== null && matchSections([{ id: l.id, heading: l.heading } as never], keys).length > 0);
+  const matched = selected.filter((l) => l.complete).map((l) => l.id), held = selected.filter((l) => !l.complete).map((l) => ({ list: l.id, reason: "LIST_INCOMPLETE" }));
   return { ok: true, spans, unbacked_values: unbacked,
-    result: { hold: out.length ? null : "no_lists", lists: out, matched, inline_scope: scope, unclosed, complete: unclosed === 0 } };
+    result: { hold: out.length ? (selected.length && !matched.length ? "LIST_INCOMPLETE" : null) : "no_lists", lists: out, matched, held, inline_scope: scope, unclosed, complete: unclosed === 0 } };
 }
