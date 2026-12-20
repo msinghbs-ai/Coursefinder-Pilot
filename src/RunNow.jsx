@@ -87,13 +87,13 @@ function Result({request,names}){
     {(request.runs||[]).length>0&&<ul className="sd-desc" data-run-now-runs>{request.runs.map(run=><li key={run.run_id}>
       {uniName(names,run.provider_id,run.name)}: {run.joined?'joined the open run':'run'} {String(run.run_id).slice(0,8)}, {humanLabel(run.state)}{run.stage?`, ${stepLabel(run.stage)}`:''}
       {run.last_step?` (last: ${stepLabel(run.last_step.step)} ${run.last_step.status||''}${run.last_step.reason?`, ${reasonWords(run.last_step.reason)}`:''}, ${fmtNumber(run.last_step.n_out)} out, ${fmtDateTime(run.last_step.at)})`:''}</li>)}</ul>}
-    {rows.length>0?<div className="cf-table-wrap"><table className="cf-table" data-run-now-fields><thead><tr>
+    {rows.length>0?<div className="cf-table-wrap"><table className="cf-table run-now-fields" data-run-now-fields><thead><tr>
       {rows.some(x=>x.university)&&<th>University</th>}<th>Field</th><th className="num">Admitted</th>{rows.some(x=>x.newlyCoveredSent)&&<th className="num" data-run-now-newly-head>Newly covered</th>}<th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th><th>Receipts</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.university}|${x.field}|${i}`} data-run-now-field={x.field}>
-        {rows.some(y=>y.university)&&<td>{x.university}</td>}<td>{humanLabel(x.field)}</td><td className="num">{x.admitted==null?'—':fmtNumber(x.admitted)}</td>
-        {rows.some(y=>y.newlyCoveredSent)&&<td className="num" data-run-now-newly={x.newlyCovered==null?'unknown':x.newlyCovered}>{x.newlyCovered==null?'not known':fmtNumber(x.newlyCovered)}</td>}
-        <td>{x.held==null&&!x.reasons.length?'—':<>{x.held==null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc run-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</>}</td>
-        <td className="num">{x.unchanged==null?'—':fmtNumber(x.unchanged)}</td><td className="num">{x.failed==null?'—':fmtNumber(x.failed)}</td><td><Receipts row={x}/></td></tr>)}</tbody></table></div>
+        {rows.some(y=>y.university)&&<td data-label="University">{x.university}</td>}<td data-label="Field">{humanLabel(x.field)}</td><td className="num" data-label="Admitted">{x.admitted==null?'—':fmtNumber(x.admitted)}</td>
+        {rows.some(y=>y.newlyCoveredSent)&&<td className="num" data-label="Newly covered" data-run-now-newly={x.newlyCovered==null?'unknown':x.newlyCovered}>{x.newlyCovered==null?'not known':fmtNumber(x.newlyCovered)}</td>}
+        <td data-label="Held (reason)">{x.held==null&&!x.reasons.length?'—':<>{x.held==null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc run-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</>}</td>
+        <td className="num" data-label="Unchanged">{x.unchanged==null?'—':fmtNumber(x.unchanged)}</td><td className="num" data-label="Failed">{x.failed==null?'—':fmtNumber(x.failed)}</td><td data-label="Receipts"><Receipts row={x}/></td></tr>)}</tbody></table></div>
       :r?<p className="sl-sub" data-run-now-no-fields>The run finished without a per-field result{r.admitted||r.held?`: ${fmtNumber(r.admitted?.cycle_rows)} rows admitted, ${fmtNumber(r.held?.cycle_rows)} held`:''}.</p>
       :<p className="sl-sub">The result shows here when the run has finished.</p>}
   </div>

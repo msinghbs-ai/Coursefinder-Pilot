@@ -150,3 +150,77 @@ test('a receipt address whose field status cannot be read keeps the receipt id o
   await expect(fold.locator('[data-rt-error]')).toContainText('trace read failed')
   await expect(fold.locator('[data-rt-receipt-unread="rcpt-fees-0001"]')).toContainText('Opened from receipt rcpt-fees-0001 (fees)')
 })
+
+// Guards: UI-RunNowReceiptLinks and QA-10 (COORD-S1 UI-29 §3, S3-Build QA 21 Dec 2026 07:12): one named university, course and receipt followed from
+// both entry points (Data delivery card, Universities row) to the course's field-status fold; every result row names its university; at phone width
+// each Run now row is a stacked block, so the receipt and trace links are on screen with no sideways scroll. Fixture values: receipt_href, trace_href
+// and newly_covered are the server fields S1-Build adds (release 92 §2), mocked here, not read from the deployed server.
+const CHAIN = { id: 'p1', name: 'RMIT University', country: 'AU' }  // the provider of the course fixture (admin-fixtures.mjs courseDetail)
+const ROW = { id: 'u1', name: 'Example University', country: 'AU' }  // the first Universities row of the admin fixture
+const chainFields = { fees: { admitted: 2, newly_covered: 1, unchanged: 1, failed: 0, held: 0, receipts: [{ receipt_id: 'rcpt-fees-0001', receipt_href: RECEIPT_HREF, trace_href: TRACE_HREF }, { receipt_id: 'rcpt-fees-0002' }] },
+  intakes: { admitted: 1, newly_covered: 0, unchanged: 2, failed: 0, held_by_reason: { PROOF_NOT_FROM_CONTAINER: 1 }, receipts: [] } }
+async function runFor(page, uni, entry) {
+  await asRole(page, 4)
+  await page.route(`${RPC}admin_provider_pick_v1`, (r) => { const b = r.request().postDataJSON() || {}; return r.fulfill({ json: b.p_ids ? { named: b.p_ids.map((id) => ({ [CHAIN.id]: CHAIN, [ROW.id]: ROW })[id]).filter(Boolean) } : { found: [uni] } }) })
+  const runs = []
+  await page.route(`${RPC}admin_ondemand_run_v1`, (r) => {
+    const b = r.request().postDataJSON() || {}
+    if (b.p_mode !== 'run') return r.fulfill({ json: { available_steps: ['read', 'admit'], can_run: true, universities: [{ provider_id: uni.id, action: 'starts a run' }] } })
+    runs.push(b); return r.fulfill({ json: { request: 'req-L', state: 'running', refused: [] } })
+  })
+  await page.route(`${RPC}admin_ondemand_requests_v1`, (r) => r.fulfill({ json: { requests: [{ request: 'req-L', state: 'closed', runs: [], refused: [],
+    result: { universities: [{ provider_id: uni.id, name: uni.name, fields: chainFields }] } }] } }))
+  let scope
+  if (entry === 'card') {
+    await page.goto('/#data-delivery')
+    scope = page.locator('[data-run-now-card]')
+    await scope.locator('[data-provider-picker] input[type="search"]').fill(uni.name.split(' ')[0])
+    await scope.getByRole('option', { name: new RegExp(uni.name) }).click()
+  } else {
+    await page.goto('/#layer-2-discovery?tab=universities')
+    const row = page.locator('[data-adapter-row]').first()
+    expect(await row.getAttribute('data-adapter-row')).toBe(uni.id)
+    await row.locator(`[data-run-now-row="${uni.id}"]`).click()
+    scope = page.locator(`[data-run-now-row-panel="${uni.id}"]`)
+  }
+  await scope.locator('[data-run-now-preview-btn]').click()
+  await scope.locator('[data-run-now-run-btn]').click()
+  await expect(scope.locator('[data-run-now-result="req-L"]')).toHaveAttribute('data-run-now-state', 'closed')
+  expect(runs.length).toBe(1)
+  for (const f of ['fees', 'intakes']) await expect(scope.locator(`[data-run-now-field="${f}"] td`).first()).toHaveText(uni.name)
+  await expect(scope.locator('[data-run-now-receipt="rcpt-fees-0001"]')).toHaveAttribute('href', RECEIPT_HREF)
+  await expect(scope.locator('[data-run-now-trace="rcpt-fees-0001"]')).toHaveAttribute('href', TRACE_HREF)
+  await expect(scope.locator('[data-run-now-field="fees"] [data-run-now-newly]')).toHaveText('1')
+  return scope
+}
+test('Run now from both entry points names the university on every row; the receipt opens the named course\'s field-status fold', async ({ page }) => {
+  const row = await runFor(page, ROW, 'row')
+  await expect(row.locator('[data-run-now-fields]')).not.toContainText(CHAIN.name)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  const card = await runFor(page, CHAIN, 'card')
+  await expect(card.locator('[data-run-now-fields]')).not.toContainText(ROW.name)
+  await mockAdmin(page, { rank: 4 })
+  await page.route(`${RPC}admin_pim_record_trace_v1`, (r) => r.fulfill({ json: { course_id: COURSE, checked_at: '2026-12-21T00:00:00Z', consumer: null,
+    fields: [{ field: 'fees', label: 'Fees', diagnosis: { class: 'verified', detail: 'Fees detail' }, state: { completeness: 'verified' }, attempts: [], layer4: [], history: {} }] } }))
+  await card.locator('[data-run-now-receipt="rcpt-fees-0001"]').click()
+  await expect(page).toHaveURL(new RegExp(RECEIPT_HREF.replace(/[?&.]/g, '\\$&') + '$'))
+  await expect(page.getByText('Associate Degree in Business').first()).toBeVisible()
+  await expect(page.locator('[data-rt-fold="course"] [data-rt-receipt]')).toHaveText('Opened from receipt rcpt-fees-0001')
+})
+test('phone width: each Run now row is stacked and labelled; the receipt and trace links are on screen with no sideways scroll @responsive', async ({ page }) => {
+  expect(page.viewportSize().width).toBeLessThan(500)
+  const card = await runFor(page, CHAIN, 'card')
+  const fees = card.locator('[data-run-now-field="fees"]')
+  for (const td of await fees.locator('td').all()) expect(await td.getAttribute('data-label')).toBeTruthy()
+  for (const sel of ['[data-run-now-receipt="rcpt-fees-0001"]', '[data-run-now-trace="rcpt-fees-0001"]']) {
+    const el = card.locator(sel)
+    await el.scrollIntoViewIfNeeded()
+    await expect(el).toBeInViewport()
+    const box = await el.boundingBox()
+    expect(box.x + box.width, sel).toBeLessThanOrEqual(page.viewportSize().width)
+  }
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(over).toBeLessThanOrEqual(1)
+  const wrap = card.locator('[data-run-now-fields]')
+  expect(await wrap.evaluate((t) => t.parentElement.scrollWidth - t.parentElement.clientWidth)).toBeLessThanOrEqual(1)
+})
