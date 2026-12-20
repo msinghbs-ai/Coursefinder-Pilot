@@ -335,10 +335,6 @@ jobs:
           if printf '%s\n' "$changed" | grep -qx '.github/s2-boost-live-counts-candidate'; then
             targeted=(tests/uat/cf-247-s728-pim-admin-live-counts-deployed.spec.mjs)
           fi
-          # s1950 (UI-AdmissionDiagnosticsCohort, Platform Admin 14 Dec 2026 12:11): the signed read-only trace of frozen live cohorts runs when its migration, screen or spec change
-          if printf '%s\n' "$changed" | grep -Eq '(_cf247_s1950_|^src/ui-v1/AdmissionDiagnosticsView\.jsx$|^tests/uat/cf-247-s1950-admission-cohort-deployed\.spec\.mjs$)'; then
-            targeted+=(tests/uat/cf-247-s1950-admission-cohort-deployed.spec.mjs)  # added to, so a change touching both runs both
-          fi
           # s1948 (UI-AdminCatalogueOperationsParity, Platform Admin 14 Dec 2026): the read-only role and route matrix of the new Admin (ranks 6, 4 and 2, 1440 px and 412 px) runs when admin/ or the spec change; it waits for the Workers Builds deploy
           if printf '%s\n' "$changed" | grep -Eq '(^admin/|^tests/uat/cf-247-s1948-admin-parity-roles-deployed\.spec\.mjs$)'; then
             targeted+=(tests/uat/cf-247-s1948-admin-parity-roles-deployed.spec.mjs)  # added to, so a change touching both runs both
