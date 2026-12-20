@@ -7,6 +7,7 @@ import * as term from "./op-term-date-join.ts";
 import * as table from "./op-table.ts";
 import * as termRow from "./op-term-row-deadline.ts";
 import * as central from "./op-central-deadline.ts";
+import * as link from "./op-official-link.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -22,7 +23,8 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [term.OP]: { version: term.OP_VERSION, field: "intakes", keys: term.KEYS },
   [table.OP]: { version: table.OP_VERSION, field: table.FIELDS, keys: table.KEYS },
   [termRow.OP]: { version: termRow.OP_VERSION, field: "intakes", keys: termRow.KEYS },
-  [central.OP]: { version: central.OP_VERSION, field: "intakes", keys: central.KEYS } };
+  [central.OP]: { version: central.OP_VERSION, field: "intakes", keys: central.KEYS },
+  [link.OP]: { version: link.OP_VERSION, field: "all", keys: link.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -52,6 +54,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === table.OP) return { ...base, ...tableOp(req, bytes) };
   if (base.op === termRow.OP) return { ...base, ...termRowDeadline(req, bytes) };
   if (base.op === central.OP) return { ...base, ...centralDeadlineJoin(req, bytes) };
+  if (base.op === link.OP) return { ...base, ...officialLinkIdentity(req, bytes) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
@@ -341,3 +344,6 @@ function centralDeadlineJoin(req: OpRequest, bytes: Uint8Array): Out {
   }
   return { ok: true, spans, unbacked_values: unbacked, result };
 }
+
+// ---- UI-10 order 3: official course link identity (op-official-link.ts answers it whole) ----------------------------------------------------------
+function officialLinkIdentity(req: OpRequest, bytes: Uint8Array): Out { return link.answer(req, bytes) as Out; }

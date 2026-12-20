@@ -1,0 +1,170 @@
+// Guards: UNTETHER-01 C1 (COORD-S1 UI-10 order 3; UI-20 option A; RULE 0 §3 GOLD2; PC 06:16 binding; QA-1 11:14) the official course link identity
+// operation: one stored copy read in the container with the shared page reader (op-page-text.ts re-exports coverage-sweep page-text.ts, copied into
+// the image beside the operations), the GOLD2 basis in order (CRICOS, own course code, exact unique title; a partial title only as a Layer 4 item) and
+// today's page checks (security.d74_link_page_refusal_v1, link-goldens.json recorded by the read-only SELECT of link-corpus.mjs goldenSql), read only
+// with the link rule keys; no host, code, title or word of a university in the code.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import crypto from 'node:crypto'
+import { loadOps, SHARED_READERS } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+import { REFUSAL_CASES, goldenSql, ME, OTHER, html, FACTS, BASES_ALL } from '../../cloudflare/reader-burst/test/c1/link-corpus.mjs'
+
+const GOLD = JSON.parse(fs.readFileSync('cloudflare/reader-burst/test/c1/link-goldens.json', 'utf8'))
+const OPS = 'cloudflare/reader-burst/container/ops'
+const KEY = 'test-only-signing-key'  // the gateway's secret in production; a fixed test value here
+let O
+test.beforeAll(async () => { O = await loadOps() })
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
+function req(text, facts, keysOver = {}, type = 'text/html', id = 'x') {
+  const rules = { field: 'all', keys: { 'all.official_link_bases': BASES_ALL, ...keysOver } }
+  return { op: 'official_link_identity', op_version: 1, job_id: 'job-1', item_id: 'item-' + id, evidence: { evidence_id: 'ev-' + id, sha256: sha(text), content_type: type, text },
+    rules, rule_digest: sha(O.contract.canonicalJson(rules)), input: facts }
+}
+const answer = async (r) => O.contract.sign(await O.ops.runOp(r, { build: 'test-build-0004', maxBytes: 1 << 20, maxPages: 1 }), KEY)
+
+test('the page checks were recorded from today\'s function on exactly these cases, by a read-only SELECT', () => {
+  expect(Object.keys(GOLD).sort()).toEqual(REFUSAL_CASES.map((c) => c[0]).sort())
+  const q = goldenSql()
+  expect(q).toContain('security.d74_link_page_refusal_v1(null, r.j, c.url, c.title, c.txt, c.codes, c.yr)')
+  expect(q).not.toMatch(/\b(insert|update|delete)\b|from (pipeline|catalogue)\./i)
+})
+
+for (const [id, R, url, title, text, codes, year] of REFUSAL_CASES) test(`page check equals today: ${id}`, () => {
+  const got = O.link.pageRefusal({ ...R, international_views: [] }, url, title, text, codes, year)
+  expect(got ?? 'NULL').toBe(GOLD[id])
+})
+
+test('internationalView: the setting\'s "host|path prefix|query" view of an address, as course_link_international_view_v1 builds it', () => {
+  const v = ['www.example.edu|/courses/|audience=intl']
+  expect(O.link.internationalView('https://www.example.edu/courses/x', v)).toBe('https://www.example.edu/courses/x?audience=intl')
+  expect(O.link.internationalView('https://www.example.edu/courses/x?a=1#f', v)).toBe('https://www.example.edu/courses/x?a=1&audience=intl#f')
+  expect(O.link.internationalView('https://www.example.edu/courses/x?audience=dom', v)).toBe('https://www.example.edu/courses/x?audience=dom')  // already chosen
+  expect(O.link.internationalView('https://www.example.edu/other/x', v)).toBe('https://www.example.edu/other/x')
+  // the query page check lets the international view through (the address is exactly its own international view)
+  expect(O.link.pageRefusal({ hosts: ['example.edu'], domestic: [], not_found: [], refuse: [], pref: [], query: [], views: [], year: [], max_codes: 3, head_chars: 0, international_views: v },
+    'https://www.example.edu/courses/x?audience=intl', 'T', '', 1, 2027)).toBeNull()
+})
+
+const basisOf = async (page, facts, keysOver, type) => (await answer(req(page, facts, keysOver, type))).result
+test('GOLD2 order: the course\'s own CRICOS code printed and owned by it alone; a code another course owns, or one shared, stops every basis', async () => {
+  const a = await answer(req(html({ body: 'CRICOS code: 012345A. Duration 3 years.' }), FACTS()))
+  expect(a.ok).toBe(true)
+  expect(a.unbacked_values).toEqual([])
+  expect(a.result).toMatchObject({ basis: 'cricos_code', refusal: null, reason: null, quote: '012345A', layer4: false, link_url: FACTS().source_url })
+  expect(a.spans).toEqual([expect.objectContaining({ id: 'code0', kind: 'char', text: '012345A' })])
+  for (const other of ['054321B', '099999C']) {
+    const r = await basisOf(html({ body: `CRICOS code: 012345A. Also see ${other}.` }), FACTS())
+    expect(r, other).toMatchObject({ basis: null, reason: 'IDENTITY_UNPROVED' })
+  }
+  // a printed code the university does not hold at all is no stranger
+  expect((await basisOf(html({ body: 'CRICOS code: 012345A and 077777Z.' }), FACTS())).basis).toBe('cricos_code')
+  // with cricos_code not enabled, the exact title proves it instead
+  expect((await basisOf(html({ body: 'CRICOS code: 012345A.' }), FACTS(), { 'all.official_link_bases': ['exact_title'] })).basis).toBe('exact_title')
+})
+
+test('own course code: read from the address path with the university\'s pattern; one course only', async () => {
+  const page = html({ title: 'Courses', h1: 'Our courses' })
+  const f = (url) => FACTS({ source_url: url, course: { id: ME, codes: [], title: 'x' } })
+  expect(await basisOf(page, f('https://example.edu/courses/abc123'))).toMatchObject({ basis: 'adapter_code', quote: '/courses/abc123' })
+  expect((await basisOf(page, f('https://example.edu/courses/xyz999'))).basis).toBeNull()      // two courses carry it
+  expect((await basisOf(page, f('https://example.edu/courses/qqq000'))).basis).toBeNull()      // nobody carries it
+  expect((await basisOf(page, f('https://example.edu/courses/abc123'), { 'all.official_link_bases': ['cricos_code'] })).basis).toBeNull()
+})
+
+test('exact unique title: the page title before " | " or a level-1 heading; never a shared or short title; a partial title only for a course with no link, as Layer 4', async () => {
+  const f = (over) => FACTS({ course: { id: ME, codes: [], title: 'Bachelor of Example Studies' }, ...over })
+  expect(await basisOf(html(), f())).toMatchObject({ basis: 'exact_title', layer4: false })
+  expect((await basisOf(html({ title: 'Welcome', h1: 'Bachelor of Example Studies' }), f())).basis).toBe('exact_title')
+  expect((await basisOf(html(), f({ title_owners: { bachelorofexamplestudies: null } }))).basis).toBeNull()  // two courses share the title
+  expect((await basisOf(html({ title: 'Arts', h1: 'Arts' }), f({ course: { id: ME, codes: [], title: 'Arts' }, title_owners: { arts: ME } }))).basis).toBeNull()  // under 8
+  const longer = html({ title: 'Bachelor of Example Studies (Honours) | Example University', h1: 'Bachelor of Example Studies (Honours)' })
+  expect(await basisOf(longer, f({ kind: 'no_link' }))).toMatchObject({ basis: 'partial_title', layer4: true, reason: null })
+  expect((await basisOf(longer, f({ kind: 'read_page' }))).basis).toBeNull()
+  // markdown copies read their # heading as the title (the same reader)
+  expect((await basisOf('# Bachelor of Example Studies\n\nStudy with us.', f(), {}, 'text/markdown')).basis).toBe('exact_title')
+})
+
+test('the address the link carries: the page\'s own; a fixed address to rebind; a data copy only through the feed template on its own host', async () => {
+  const dataCopy = '{"course":"Bachelor of Example Studies","code":"012345A"}'
+  const f = (over) => FACTS({ kind: 'no_link', source_url: 'https://example.edu/api/courses/012345A.json', ...over })
+  expect((await answer(req(dataCopy, f(), {}, 'text/plain'))).result).toMatchObject({ hold: 'LINK_DATA_COPY_NO_TEMPLATE' })
+  const tpl = { 'all.feed_page_template': ['^https://example\\.edu/api/courses/([0-9A-Z]+)\\.json$', 'https://example.edu/courses/\\1'] }
+  expect((await answer(req(dataCopy, f(), tpl, 'text/plain'))).result).toMatchObject({ link_url: 'https://example.edu/courses/012345A' })
+  const away = { 'all.feed_page_template': ['^https://example\\.edu/api/', 'https://elsewhere.example.org/'] }
+  expect((await answer(req(dataCopy, f(), away, 'text/plain'))).result).toMatchObject({ hold: 'LINK_DATA_COPY_NO_TEMPLATE' })
+  const rebind = await answer(req(html({ body: 'CRICOS 012345A' }), FACTS({ kind: 'rebind', fixed_url: 'https://example.edu/courses/bachelor-of-example-studies?view=print' })))
+  expect(rebind.result).toMatchObject({ link_url: 'https://example.edu/courses/bachelor-of-example-studies?view=print', refusal: 'LINK_QUERY_PAGE', reason: 'LINK_QUERY_PAGE' })
+})
+
+test('page checks from the link rule keys win over a proven basis; a reason names the first that fails', async () => {
+  const page = html({ body: 'CRICOS code: 012345A.' })
+  expect((await basisOf(page, FACTS({ source_url: 'https://elsewhere.example.org/x' }))).reason).toBe('LINK_NOT_OWN_HOST')
+  expect((await basisOf(page, FACTS(), { 'all.course_page_preference': ['/study/{year}/'] })).reason).toBe('LINK_NOT_PAGE_OF_RECORD')
+  expect((await basisOf(page, FACTS({ source_url: 'https://example.edu/study/2027/x' }), { 'all.course_page_preference': ['/study/{year}/'] })).reason).toBeNull()
+  expect((await basisOf(html({ body: 'CRICOS 012345A, 011111A, 022222A, 033333A' }), FACTS())).reason).toBe('LINK_NOT_COURSE_PAGE')
+})
+
+test('refusals: missing facts, a PostgreSQL-only pattern, an unknown basis, a PDF', async () => {
+  const page = html()
+  const noHosts = FACTS(); delete noHosts.hosts
+  expect(await answer(req(page, noHosts))).toMatchObject({ ok: false, refusal: 'REQUEST_IDENTITY_MISSING', detail: 'hosts' })
+  expect(await answer(req(page, FACTS({ kind: 'guess' })))).toMatchObject({ ok: false, refusal: 'REQUEST_IDENTITY_MISSING', detail: 'kind' })
+  expect(await answer(req(page, FACTS({ kind: 'rebind' })))).toMatchObject({ ok: false, refusal: 'REQUEST_IDENTITY_MISSING', detail: 'fixed_url' })
+  for (const p of ['[[:alpha:]]+', '\\mcourse\\M', '***=x'])
+    expect(await answer(req(page, FACTS(), { 'all.link_refuse_url_patterns': [p] }))).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'all.link_refuse_url_patterns' })
+  expect(await answer(req(page, FACTS(), { 'all.official_link_bases': ['near_title'] }))).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'all.official_link_bases' })
+  expect(await answer(req(page, FACTS(), {}, 'application/pdf'))).toMatchObject({ ok: false, refusal: 'CONTENT_TYPE_UNSUPPORTED' })
+})
+
+test('PC 06:16 binding: another job, item, course or address gives another answer, and verifyFor refuses it crossed', async () => {
+  const r = req(html({ body: 'CRICOS 012345A' }), FACTS()), a = await answer(r)
+  for (const mutate of [(x) => { x.job_id = 'job-2' }, (x) => { x.item_id = 'item-2' }, (x) => { x.input.course.id = OTHER }, (x) => { x.input.source_url += '/other' }]) {
+    const r2 = structuredClone(r); mutate(r2)
+    expect((await answer(r2)).request.fingerprint).not.toBe(a.request.fingerprint)
+    expect(await O.contract.verifyFor(a, r2, KEY)).toMatchObject({ ok: false, reason: 'REQUEST_MISMATCH' })
+  }
+  expect((await O.contract.verifyFor(a, r, KEY)).ok).toBe(true)
+})
+
+test('UI-20 option A: one page reader, shared; the image carries it beside the operations and the specs build the same layout', () => {
+  const shim = fs.readFileSync(`${OPS}/op-page-text.ts`, 'utf8')
+  expect(shim).toContain('export { PAGE_TEXT_V1, readPageText, type PageText } from "./page-text.ts";')
+  expect(fs.readFileSync(`${OPS}/op-official-link.ts`, 'utf8')).toContain('import { DEFAULT_CODES, readPageText } from "./op-page-text.ts";')
+  const docker = fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')
+  for (const f of ['op-page-text.ts', 'op-official-link.ts']) expect(docker).toMatch(new RegExp(`container/ops/${f.replace('.', '\\.')} [^\\n]*\\./reader/\\n`))
+  for (const f of SHARED_READERS) expect(docker).toMatch(new RegExp(`COPY [^\\n]*supabase/functions/coverage-sweep/${f.replace('.', '\\.')}[^\\n]* \\./reader/\\n`))
+  // the operations folder holds no copy of the reader
+  for (const f of SHARED_READERS) expect(fs.existsSync(`${OPS}/${f}`)).toBe(false)
+  expect(fs.readFileSync(`${OPS}/op-index.ts`, 'utf8')).toContain('[link.OP]: { version: link.OP_VERSION, field: "all", keys: link.KEYS }')
+})
+
+test('C0: no host, code, title or word of a university in the operation; the GOLD2 basis names and the setting names are the only fixed words', () => {
+  const src = fs.readFileSync(`${OPS}/op-official-link.ts`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|[^:"'\\])\/\/.*$/, '$1')).join('\n')
+    .replace(/"all\.[a-z_]+"/g, '""').replace(/"(cricos_code|adapter_code|exact_title|partial_title)"/g, '""')
+    // the structural names: reason codes, today's rule-set field names (d74_link_rules_v1) and the setting and function they mirror
+    .replace(/"[A-Z_]+"/g, '""').replace(/\b(international_views|internationalView|domestic)\b/g, '')
+  expect(src).not.toMatch(/https?:\/\//)
+  expect(src).not.toMatch(/\b(edu|ac\.nz|ac\.uk|com\.au)\b/)
+  expect(src).not.toMatch(/international|domestic|cricos|tuition|semester|bachelor|master/i)
+  expect(src).not.toMatch(/\[0-9\]\{6\}|\\d\{6\}/)
+})
+
+// Guards: UI-6 B C1 proof of the actual operation (QA-1 11:14 evidence gate, applied to the link operation)
+test('pinned runner: dispatched answers decide; a refusal, a different basis or a reading reason that differs fails; a dispatcher reason needs no reading reason', async () => {
+  const { runLedger, caseSet } = await import('../../cloudflare/reader-burst/test/c1/pinned-link-compare.mjs')
+  const page = html({ body: 'CRICOS code: 012345A.' })
+  const keys = { 'all.official_link_bases': BASES_ALL }
+  const base = { evidence_id: 'ev-1', text: page, content_type: 'text/html', facts: FACTS(), keys }
+  const cases = [{ ...base, today: { url: FACTS().source_url, basis: 'cricos_code', reason: 'ROW_VERIFIED' } },
+    { ...base, evidence_id: 'ev-2', facts: FACTS({ source_url: 'https://elsewhere.example.org/x' }), today: { url: 'https://elsewhere.example.org/x', basis: 'cricos_code', reason: 'LINK_NOT_OWN_HOST' } },
+    { ...base, evidence_id: 'ev-3', today: { url: FACTS().source_url, basis: 'cricos_code', reason: 'MANUAL_LOCK' } }]
+  const good = await runLedger(cases, { O, pinned: caseSet(cases).digest })
+  expect(good.rows.map((r) => [r.equal, r.backed])).toEqual([[true, true], [true, true], [true, true]])
+  expect(good.status).toBe(0)
+  expect((await runLedger([{ ...cases[0], today: { ...cases[0].today, basis: 'exact_title' } }], { O })).status).toBe(1)
+  expect((await runLedger([{ ...cases[1], today: { ...cases[1].today, reason: 'LINK_QUERY_PAGE' } }], { O })).status).toBe(1)
+  const refused = await runLedger([{ ...cases[0], keys: { 'all.official_link_bases': ['near_title'] } }], { O })
+  expect(refused.rows[0]).toMatchObject({ equal: false, dispatched: false, answer: { refusal: 'RULE_VALUE_INVALID' } })
+  expect((await runLedger([...cases, cases[0]], { O })).status).toBe(2)
+  expect((await runLedger(cases, { O, pinned: '0'.repeat(64) })).status).toBe(2)
+})
