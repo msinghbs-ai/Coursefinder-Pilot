@@ -32,19 +32,39 @@ export type Section = { id: string; kind: "details" | "aria"; heading: string; b
   head: [number, number]; bodyAt: [number, number] };
 
 /** The element that opens at `at` (its tag name given) and the offset just after its matching close tag, counting nested elements of the same name. */
-function closeOf(src: string, at: number, tag: string): { innerStart: number; innerEnd: number; end: number } | null {
-  const open = src.slice(at).match(/^<[^>]*>/);
-  if (!open) return null;
+function closeOf(src: string, at: number, tag: string, openLen?: number): { innerStart: number; innerEnd: number; end: number } | null {
+  const len = openLen ?? src.slice(at).match(/^<[^>]*>/)?.[0].length;
+  if (!len) return null;
   const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
-  re.lastIndex = at + open[0].length;
+  re.lastIndex = at + len;
   let depth = 1;
   for (let m = re.exec(src); m; m = re.exec(src)) {
     if (m[0].endsWith("/>")) continue;
     depth += m[1] ? -1 : 1;
-    if (depth === 0) return { innerStart: at + open[0].length, innerEnd: m.index, end: m.index + m[0].length };
+    if (depth === 0) return { innerStart: at + len, innerEnd: m.index, end: m.index + m[0].length };
   }
   return null;
 }
+
+// S3-Build QA 21 Dec 06:27: attributes are read as the HTML tokeniser reads them, name by name, with double-quoted, single-quoted and unquoted values;
+// text inside a quoted value (title='fake id="z"') is never an attribute. Names are case-insensitive; the first of a repeated name counts, as in HTML.
+const START_TAG = /<([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?|\s*\/(?!>))*)\s*\/?>/g;
+const ATTR = /([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+export type StartTag = { at: number; len: number; tag: string; attrs: Map<string, string> };
+/** Every start tag of the (masked) page with its attributes, tokenised. */
+export function startTags(src: string): StartTag[] {
+  const out: StartTag[] = [];
+  for (const m of src.matchAll(START_TAG)) {
+    const attrs = new Map<string, string>();
+    for (const a of (m[2] ?? "").matchAll(ATTR)) {
+      const name = a[1].toLowerCase();
+      if (!attrs.has(name)) attrs.set(name, a[2] ?? a[3] ?? a[4] ?? "");
+    }
+    out.push({ at: m.index!, len: m[0].length, tag: m[1].toLowerCase(), attrs });
+  }
+  return out;
+}
+const CONTROL_TAGS = new Set(["button", "a", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dt"]);  // fixed: the elements read as ARIA controls
 
 export function readSections(raw: string): { sections: Section[]; unclosed: number; duplicate_targets: string[] } {
   const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [], duplicates = new Set<string>();
@@ -61,17 +81,19 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
     if (heading && body) found.push({ kind: "details", heading, body, head: [hs, he], bodyAt: [bs, be] });
   }
   // ARIA accordions: a control with aria-controls naming a panel id on the same page (a hidden panel is read as a shown one)
-  for (const m of src.matchAll(/<(button|a|div|span|h[1-6]|li|dt)\b[^>]*?\saria-controls\s*=\s*["']([^"'\s]+)["'][^>]*>/gi)) {
-    const ctl = closeOf(src, m.index!, m[1]);
+  const tags = startTags(src);
+  for (const t of tags) {
+    const target = t.attrs.get("aria-controls");
+    if (!CONTROL_TAGS.has(t.tag) || target === undefined || target === "" || /\s/.test(target)) continue;
+    const ctl = closeOf(src, t.at, t.tag, t.len);
     if (!ctl) { unclosed++; continue; }
-    // S3-Build QA 21 Dec 03:27: the panel is the one element whose whole id attribute (not data-id or another *-id) carries exactly this value, case
-    // and all; two such elements are refused (held), never resolved to the first
-    const id = m[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const targets = [...src.matchAll(new RegExp(`<([A-Za-z][A-Za-z0-9]*)(?=[\\s/>])[^>]*?\\s[iI][dD]\\s*=\\s*(["'])${id}\\2[^>]*>`, "g"))];
-    if (targets.length > 1) { duplicates.add(m[2]); continue; }
+    // S3-Build QA 21 Dec 03:27 and 06:27: the panel is the one element whose own id attribute (not data-id, another *-id, or text inside another
+    // attribute's quoted value) carries exactly this value, case and all; two such elements are refused (held), never resolved to either
+    const targets = tags.filter((x) => x.attrs.get("id") === target);
+    if (targets.length > 1) { duplicates.add(target); continue; }
     const pm = targets[0];
     if (!pm) continue;
-    const panel = closeOf(src, pm.index!, pm[1]);
+    const panel = closeOf(src, pm.at, pm.tag, pm.len);
     if (!panel) { unclosed++; continue; }
     const heading = printed(src.slice(ctl.innerStart, ctl.innerEnd)), body = printed(src.slice(panel.innerStart, panel.innerEnd));
     if (heading && body) found.push({ kind: "aria", heading, body, head: [ctl.innerStart, ctl.innerEnd], bodyAt: [panel.innerStart, panel.innerEnd] });
