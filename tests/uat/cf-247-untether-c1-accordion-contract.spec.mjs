@@ -183,3 +183,31 @@ test('QA 03:27: only the exact, unique id target supplies a panel body; data-id,
   const n = await answer(req(page('<h3><button data-aria-controls="x">Start dates</button></h3>' + right)))
   expect(n.result.sections).toEqual([])
 })
+
+// Guards: C1 accordion (S3-Build QA 21 Dec 06:27): attributes are tokenised as HTML reads them; id text inside another attribute's quoted value is
+// no target, an unquoted id is one, and a quoted duplicate beside it is counted
+test('QA 06:27: quoted id text is no phantom panel; an unquoted id is a target; an unquoted id beside a quoted duplicate is refused', async () => {
+  const ctl = (q = '"') => `<h3><button aria-expanded="false" aria-controls=${q}z${q}>Fees</button></h3>`
+  // id text inside another attribute's quoted value names nothing
+  for (const fake of [`<div title='fake id="z"'>Wrong</div>`, `<div title="fake id='z'">Wrong</div>`, `<div data-note='x id=z'>Wrong</div>`]) {
+    const a = await answer(req(page(ctl() + fake + '<div id="z"><p>Right</p></div>')))
+    expect(a.result.sections.map((s) => [s.heading, s.body_text]), fake).toEqual([['Fees', 'Right']])
+    expect(a.result, fake).toMatchObject({ complete: true, duplicate_targets: [] })
+    const only = await answer(req(page(ctl() + fake)))
+    expect(only.result.sections, fake).toEqual([])
+  }
+  // an unquoted id is a real target, and an unquoted aria-controls a real control
+  for (const q of ['"', "'", '']) {
+    const a = await answer(req(page(ctl(q) + '<div id=z><p>Right</p></div>')))
+    expect(a.result.sections.map((s) => s.body_text), `control quote ${q || 'none'}`).toEqual(['Right'])
+  }
+  // a real unquoted id beside a quoted duplicate: both count, in either order; neither body is read
+  for (const two of ['<div id=z>Other</div><div id="z">Later</div>', '<div id="z">Later</div><div id=z>Other</div>']) {
+    const d = await answer(req(page(ctl() + two)))
+    expect(d.result.sections, two).toEqual([])
+    expect(d.result, two).toMatchObject({ hold: 'no_sections', complete: false, duplicate_targets: ['z'] })
+  }
+  // a quoted value holding ">" does not end the tag early
+  const gt = await answer(req(page(ctl() + '<div title="a > b" id="z"><p>Right</p></div>')))
+  expect(gt.result.sections.map((s) => s.body_text)).toEqual(['Right'])
+})
