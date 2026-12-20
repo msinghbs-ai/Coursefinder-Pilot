@@ -11,13 +11,13 @@
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare pv uuid; md text; ev uuid; cid uuid; oth uuid; oth2 uuid; url text; b text; ca timestamptz; q record; n int := 0; ev2 uuid; es uuid; esp uuid;
+declare pv uuid; md text; ev uuid; cid uuid; oth uuid; oth2 uuid; p_url text; b text; ca timestamptz; q record; n int := 0; ev2 uuid; es uuid; esp uuid;
         w jsonb; cs record; v_out text[] := '{}';
 begin
   b := security.reader_build_intended_v1() ->> 'build';
   ca := (security.reader_build_intended_v1() ->> 'confirmed_at')::timestamptz;
   -- the planted copy
-  select c.provider_id, c.module, c.evidence_id, g.course_id, e.source_url into pv, md, ev, cid, url
+  select c.provider_id, c.module, c.evidence_id, g.course_id, e.source_url into pv, md, ev, cid, p_url
     from pipeline.mapping_qualify_cases_all_v1 c
     join pipeline.coverage_course_pages g on g.evidence_id = c.evidence_id and g.status = 'bound'
     join catalogue.courses co on co.id = g.course_id and co.provider_id = c.provider_id and co.lifecycle_status = 'active'
@@ -91,7 +91,7 @@ begin
     update pipeline.coverage_course_pages set status = 'unbound_s2114_test' where course_id = cid;
     update pipeline.coverage_course_pages g set status = 'unbound_s2114_test'
      where g.status = 'bound' and g.course_id <> cid
-       and g.evidence_id in (select e.id from pipeline.evidence_artifacts e where split_part(e.source_url, '#', 1) = split_part(url, '#', 1));
+       and g.evidence_id in (select e.id from pipeline.evidence_artifacts e where split_part(e.source_url, '#', 1) = split_part(p_url, '#', 1));
     if not security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(5) the GOLD2 identity path was refused'; end if;
     raise exception 's2114-undo';
   exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
