@@ -308,6 +308,10 @@ export async function answerPdf(req: OpRequest, bytes: Uint8Array, ctx: { maxPag
   const matched = pcodes.filter((x) => ccodes.includes(x));
   let basis: string | null = null;
   if (ccodes.length > 0 && matched.length > 0 && matched.every((m) => F.code_owners[m] === c.id) && !stranger && bases.includes("cricos_code")) basis = "cricos_code";
+  // S3-Build QA 21 Dec 06:27: a printed code the ownership facts do not name holds before the address basis (only a PDF printing no code, or only
+  // codes the facts name, reaches it)
+  else if (!stranger && unknownPrinted(pcodes, F).length)
+    return { ok: true, spans: [], unbacked_values: [], result: { hold: "OWNERSHIP_FACTS_INCOMPLETE", detail: "printed " + unknownPrinted(pcodes, F).join(" "), course: c.id, kind: F.kind, copy: "pdf" } };
   else if (F.code_pattern && bases.includes("adapter_code") && !stranger && ownCode(linkUrl, F) === c.id) basis = "adapter_code";
   const text = lines.map((l) => l.text).join("\n");
   const refusal = pageRefusal({ hosts: F.hosts, views: F.views, international_views: F.international_views, max_codes: F.max_codes, head_chars: F.head_chars,

@@ -257,3 +257,23 @@ test('UI-25 option A: a PDF copy proves its own printed code; another course\'s 
   // an HTML copy with no title is still a data copy (no feed template here), as before
   expect((await basisOf(html({ title: '', h1: '', body: 'CRICOS code: 012345A.' }), FACTS())).hold).toBe('LINK_DATA_COPY_NO_TEMPLATE')
 })
+
+// Guards: GOLD2 and UI-25 §1 (S3-Build QA 21 Dec 06:27): on a PDF copy too, a printed code the ownership facts do not name holds before the address
+// basis; only a PDF printing no code (or only codes the facts name) reaches it, and the course's own code still proves it
+test('QA 06:27 PDF: an unknown printed code holds before the address basis; a foreign one refuses; the owned code wins; no code keeps the address positive', async () => {
+  const it = (x, y, s, w = s.length * 5) => ({ x, y, w, h: 10, s })
+  const pg = (items) => [{ p: 1, width: 600, height: 842, items, rules: [] }]
+  const ctx = (pages) => ({ build: 'test-build-0004', maxBytes: 1 << 26, maxPages: 5, pdfPositioned: async (_b, n) => ({ numPages: pages.length, pages: pages.slice(0, n) }) })
+  const run = async (pages, facts) => O.contract.sign(await O.ops.runOp(req(JSON.stringify(pages), facts, {}, 'application/pdf', 'pdf'), ctx(pages)), KEY)
+  const T = FACTS().course.title, addr = FACTS({ source_url: 'https://example.edu/courses/ABC123.pdf' })
+  for (const [printed, want] of [
+    ['098765D', { hold: 'OWNERSHIP_FACTS_INCOMPLETE', detail: 'printed 098765D', copy: 'pdf' }],
+    ['054321B', { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' }],
+    ['054321B and 098765D', { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' }],
+    ['012345A', { hold: null, basis: 'cricos_code' }],
+    ['012345A and 098765D', { hold: null, basis: 'cricos_code' }],
+    [null, { hold: null, basis: 'adapter_code', quote: '/courses/ABC123.pdf' }]]) {
+    const items = [it(60, 800, T), ...(printed ? [it(60, 760, `CRICOS ${printed}`)] : [it(60, 760, 'Duration 3 years')])]
+    expect((await run(pg(items), addr)).result, printed ?? 'no code').toMatchObject(want)
+  }
+})
