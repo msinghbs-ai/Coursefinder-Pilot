@@ -7,6 +7,7 @@
 // policy.ts (one accordion item per test). The printed text is provider-document-structure's own reading (tags to spaces, &nbsp; and &amp;, spaces
 // collapsed). No heading, word or pattern of any university is written here.
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
+import { closeOf as closeTag, stripTags, tagList, type Tag } from "./op-html.ts";
 
 export const OP = "accordion";
 export const OP_VERSION = 1;
@@ -16,9 +17,10 @@ export const KEYS: KeySpec[] = [
   { key: "aer.heading_sections", kind: "text_list", required: false },             // start=, start_prefix=, stop= heading lines (live key)
 ];
 
-/** provider-document-structure.ts printed(): the words a browser shows, as today's accordion reader takes them. */
+/** provider-document-structure.ts printed(): the words a browser shows, as today's accordion reader takes them, with each tag ending where the HTML
+ *  tokeniser ends it (op-html.ts, S3-Build QA 21 Dec 07:31): words inside an attribute value are never printed text. */
 export const printed = (markup: string) =>
-  markup.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+  stripTags(markup, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
 /** aer-table-map.ts sectionKey(): a heading as the heading-section rules compare it. */
 const sectionKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s*:\s*$/, "").trim();
 const PG_ONLY = /\[\[:|\\[mMyY]|^\(\?[a-z]+\)|^\*\*\*/;
@@ -33,46 +35,35 @@ export type Section = { id: string; kind: "details" | "aria"; heading: string; b
 
 /** The elements an ARIA accordion control may be (fixed: HTML element names, not a catalogue value). */
 const CONTROL_TAGS = new Set(["button", "a", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dt"]);
-// one start tag as the HTML tokeniser reads it: its name, then attributes, each a name alone or with a double-quoted, single-quoted or unquoted value
-const START_TAG = /<([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
-const ATTR = /([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-/** An element's own attributes by lower-case name (the first of a repeated name wins, as in HTML); text inside a quoted value is never an attribute. */
-export function tagAttrs(attrText: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const m of attrText.matchAll(ATTR)) { const k = m[1].toLowerCase(); if (!out.has(k)) out.set(k, m[2] ?? m[3] ?? m[4] ?? ""); }
-  return out;
-}
-/** Every start tag of a (masked) page: its lower-case name, its offset and its attributes. */
+/** Every start tag of a (masked) page: its lower-case name, its offset and its attributes, read on the one quote-aware tag boundary (op-html.ts). */
 export function startTags(src: string): { name: string; at: number; attrs: Map<string, string> }[] {
-  return [...src.matchAll(START_TAG)].map((m) => ({ name: m[1].toLowerCase(), at: m.index!, attrs: tagAttrs(m[2] ?? "") }));
+  return tagList(src).filter((t) => !t.close && t.name !== "!").map((t) => ({ name: t.name, at: t.at, attrs: t.attrs }));
 }
-/** The element that opens at `at` (its tag name given) and the offset just after its matching close tag, counting nested elements of the same name. */
-function closeOf(src: string, at: number, tag: string): { innerStart: number; innerEnd: number; end: number } | null {
-  const open = src.slice(at).match(/^<[^>]*>/);
-  if (!open) return null;
-  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
-  re.lastIndex = at + open[0].length;
-  let depth = 1;
-  for (let m = re.exec(src); m; m = re.exec(src)) {
-    if (m[0].endsWith("/>")) continue;
-    depth += m[1] ? -1 : 1;
-    if (depth === 0) return { innerStart: at + open[0].length, innerEnd: m.index, end: m.index + m[0].length };
-  }
-  return null;
+/**
+ * The element that opens at `at` and the offset just after its matching close tag, counting nested elements of the same name, every tag read on the
+ * one quote-aware tag boundary (S3-Build QA 21 Dec 07:31): a ">" inside an attribute value neither ends the opening tag nor closes the element.
+ */
+function closeOf(tags: Tag[], at: number): { innerStart: number; innerEnd: number; end: number } | null {
+  const open = tags.find((t) => t.at === at && !t.close && t.name !== "!");
+  return open ? closeTag(tags, open) : null;
 }
 
 export function readSections(raw: string): { sections: Section[]; unclosed: number; duplicate_targets: string[] } {
   const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [], duplicates = new Set<string>();
+  const all = tagList(src);
   let unclosed = 0;
   // <details> panels: open or collapsed alike; the summary is the first element inside
-  for (const m of src.matchAll(/<details\b[^>]*>/gi)) {
-    const c = closeOf(src, m.index!, "details");
+  for (const d of all.filter((t) => !t.close && t.name === "details")) {
+    const c = closeOf(all, d.at);
     if (!c) { unclosed++; continue; }
-    const s = src.slice(c.innerStart, c.innerEnd).match(/^\s*<summary\b[^>]*>([\s\S]*?)<\/summary\s*>/i);
-    if (!s) continue;
-    const hs = c.innerStart + s[0].indexOf(s[1], s[0].indexOf(">") + 1), he = hs + s[1].length;
-    const bs = c.innerStart + s[0].length, be = c.innerEnd;
-    const heading = printed(s[1]), body = printed(src.slice(bs, be));
+    // the summary is the first tag inside, with only white space before it, and its own close tag
+    const first = all.find((t) => t.at >= c.innerStart && t.at < c.innerEnd);
+    if (!first || first.close || first.name !== "summary" || src.slice(c.innerStart, first.at).trim() !== "") continue;
+    const sc = closeTag(all, first);
+    if (!sc || sc.end > c.innerEnd) continue;
+    const hs = sc.innerStart, he = sc.innerEnd;
+    const bs = sc.end, be = c.innerEnd;
+    const heading = printed(src.slice(hs, he)), body = printed(src.slice(bs, be));
     if (heading && body) found.push({ kind: "details", heading, body, head: [hs, he], bodyAt: [bs, be] });
   }
   // ARIA accordions: a control with aria-controls naming a panel id on the same page (a hidden panel is read as a shown one)
@@ -84,13 +75,13 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
     if (!CONTROL_TAGS.has(t.name)) continue;
     const want = t.attrs.get("aria-controls");
     if (want === undefined || want === "" || /\s/.test(want)) continue;
-    const ctl = closeOf(src, t.at, t.name);
+    const ctl = closeOf(all, t.at);
     if (!ctl) { unclosed++; continue; }
     const targets = tags.filter((x) => x.attrs.get("id") === want);
     if (targets.length > 1) { duplicates.add(want); continue; }
     const pm = targets[0];
     if (!pm) continue;
-    const panel = closeOf(src, pm.at, pm.name);
+    const panel = closeOf(all, pm.at);
     if (!panel) { unclosed++; continue; }
     const heading = printed(src.slice(ctl.innerStart, ctl.innerEnd)), body = printed(src.slice(panel.innerStart, panel.innerEnd));
     if (heading && body) found.push({ kind: "aria", heading, body, head: [ctl.innerStart, ctl.innerEnd], bodyAt: [panel.innerStart, panel.innerEnd] });
