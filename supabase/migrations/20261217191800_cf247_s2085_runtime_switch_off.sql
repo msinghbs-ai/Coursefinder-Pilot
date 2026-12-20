@@ -15,7 +15,7 @@
 -- Retires: the 58 rollup targets and the lessons-hold cron job above (register status retiring; drop only by a paste file after the retention)
 -- Guards: tests/uat/cf-247-s2085-runtime-switch-off-contract.spec.mjs. Read-back in the migration.
 
-set local lock_timeout = '5s';  -- fixed: lock wait for the scheduler rows
+set local lock_timeout = '60s';  -- fixed: a target's row is locked while it runs (runs are held under their time budgets); wait for the run to end
 
 create temporary table cf_r83_off(code text primary key) on commit drop;
 insert into cf_r83_off(code) values
