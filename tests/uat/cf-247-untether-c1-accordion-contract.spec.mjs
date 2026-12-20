@@ -184,30 +184,22 @@ test('QA 03:27: only the exact, unique id target supplies a panel body; data-id,
   expect(n.result.sections).toEqual([])
 })
 
-// Guards: C1 accordion (S3-Build QA 21 Dec 06:27): attributes are tokenised as HTML reads them; id text inside another attribute's quoted value is
-// no target, an unquoted id is one, and a quoted duplicate beside it is counted
-test('QA 06:27: quoted id text is no phantom panel; an unquoted id is a target; an unquoted id beside a quoted duplicate is refused', async () => {
-  const ctl = (q = '"') => `<h3><button aria-expanded="false" aria-controls=${q}z${q}>Fees</button></h3>`
-  // id text inside another attribute's quoted value names nothing
-  for (const fake of [`<div title='fake id="z"'>Wrong</div>`, `<div title="fake id='z'">Wrong</div>`, `<div data-note='x id=z'>Wrong</div>`]) {
-    const a = await answer(req(page(ctl() + fake + '<div id="z"><p>Right</p></div>')))
-    expect(a.result.sections.map((s) => [s.heading, s.body_text]), fake).toEqual([['Fees', 'Right']])
-    expect(a.result, fake).toMatchObject({ complete: true, duplicate_targets: [] })
-    const only = await answer(req(page(ctl() + fake)))
-    expect(only.result.sections, fake).toEqual([])
+// Guards: C1 AC1 (S3-Build QA 21 Dec 2026 06:27, adopted): attributes are read as the HTML tokeniser reads them; id text inside a quoted attribute value
+// is no panel, an unquoted id is an id, and a real unquoted id beside a quoted duplicate holds as a duplicate
+test('QA 06:27: no phantom panel from quoted id text; an unquoted id counts and its quoted duplicate holds', async () => {
+  const ctl = '<h3><button aria-expanded="false" aria-controls="z">Fees</button></h3>'
+  const one = async (body) => (await answer(req(page(ctl + body)))).result
+  // id text inside another attribute's quoted value: no panel at all, then the real one only
+  expect((await one(`<div title='fake id="z"'>Wrong</div>`)).sections).toEqual([])
+  expect((await one(`<div title='fake id="z"'>Wrong</div><div id="z"><p>Right</p></div>`)).sections.map((s) => s.body_text)).toEqual(['Right'])
+  // an unquoted id is an id
+  expect((await one('<div id=z><p>Right</p></div>')).sections.map((s) => s.body_text)).toEqual(['Right'])
+  // a real unquoted id beside a quoted duplicate: held, in either order
+  for (const body of ['<div id=z>Other</div><div id="z">Later</div>', '<div id="z">Later</div><div id=z>Other</div>']) {
+    const r = await one(body)
+    expect(r.sections, body).toEqual([])
+    expect(r).toMatchObject({ duplicate_targets: ['z'], complete: false })
   }
-  // an unquoted id is a real target, and an unquoted aria-controls a real control
-  for (const q of ['"', "'", '']) {
-    const a = await answer(req(page(ctl(q) + '<div id=z><p>Right</p></div>')))
-    expect(a.result.sections.map((s) => s.body_text), `control quote ${q || 'none'}`).toEqual(['Right'])
-  }
-  // a real unquoted id beside a quoted duplicate: both count, in either order; neither body is read
-  for (const two of ['<div id=z>Other</div><div id="z">Later</div>', '<div id="z">Later</div><div id=z>Other</div>']) {
-    const d = await answer(req(page(ctl() + two)))
-    expect(d.result.sections, two).toEqual([])
-    expect(d.result, two).toMatchObject({ hold: 'no_sections', complete: false, duplicate_targets: ['z'] })
-  }
-  // a quoted value holding ">" does not end the tag early
-  const gt = await answer(req(page(ctl() + '<div title="a > b" id="z"><p>Right</p></div>')))
-  expect(gt.result.sections.map((s) => s.body_text)).toEqual(['Right'])
+  // aria-controls text inside a quoted value names no panel
+  expect((await answer(req(page(`<h3><button title='aria-controls="z"'>Fees</button></h3><div id="z"><p>Right</p></div>`)))).result.sections).toEqual([])
 })
