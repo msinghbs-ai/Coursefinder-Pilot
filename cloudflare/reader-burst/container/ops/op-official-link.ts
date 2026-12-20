@@ -142,6 +142,9 @@ export function linkIdentity(raw: string, F: Facts, keys: Record<string, unknown
   const matched = pcodes.filter((c) => ccodes.includes(c));
   // the printed code proves the course only when its owner is this course alone (positive unique owner match)
   if (ccodes.length > 0 && matched.length > 0 && matched.every((m) => F.code_owners[m] === F.course.id) && !stranger && bases.includes("cricos_code")) basis = "cricos_code";
+  // S3-Build QA 21 Dec 06:27: a printed code whose owner the facts do not give could be another course's; it holds the identity before any weaker
+  // basis (own code, title) is tried. Only a page printing no unowned code may use a weaker basis; the owned printed code above still proves it.
+  else if (!stranger && unknownPrinted(pcodes, F).length) return { hold: "OWNERSHIP_FACTS_INCOMPLETE", detail: unknownPrinted(pcodes, F).join(" ") };
   else if (F.code_pattern && bases.includes("adapter_code") && !stranger && ownCode(linkUrl, F) === F.course.id) basis = "adapter_code";
   else if (ct.length >= 8 && owner === F.course.id && ptitles.includes(ct) && !stranger && bases.includes("exact_title")) { basis = "exact_title"; titleHit = rawTitles[ptitles.indexOf(ct)]; }
   else if (F.kind === "no_link" && ct.length >= 12 && owner === F.course.id && !stranger) {
@@ -155,6 +158,11 @@ export function linkIdentity(raw: string, F: Facts, keys: Record<string, unknown
   const quote = basis === "cricos_code" ? matched.join(" ") : basis === "adapter_code" ? pathPart(linkUrl) : basis ? (title ?? page.title) : null;
   return { hold: null, link_url: linkUrl, basis, refusal, title, quote, matched_codes: matched, title_hit: titleHit,
     page: { codes: page.codes.map((c) => ({ code: c.code, quote: c.quote })), titles: rawTitles, title: page.title } };
+}
+/** The printed codes the ownership facts say nothing about (not one of the course's own codes and not in code_owners). */
+function unknownPrinted(pcodes: string[], F: Facts): string[] {
+  const own = F.course.codes.map((c) => btrim(c).toUpperCase());
+  return pcodes.filter((pc) => !own.includes(pc) && !Object.prototype.hasOwnProperty.call(F.code_owners, pc));
 }
 /** The one course whose own course code the address path carries (coalesce(path, '') read with the university's code pattern), or null. */
 function ownCode(linkUrl: string, F: Facts): string | null {

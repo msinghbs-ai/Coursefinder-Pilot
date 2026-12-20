@@ -190,3 +190,31 @@ test('QA 03:27: no owner, shared, foreign and unique owners of the printed code;
   expect(a.result).toMatchObject({ hold: null, basis: 'cricos_code', quote: '012345A' })
   expect(a.spans).toEqual([expect.objectContaining({ id: 'code0', text: '012345A' })])
 })
+
+// Guards: GOLD2 (S3-Build QA 21 Dec 2026 06:27, adopted): a printed code whose owner the facts do not give holds the identity before any weaker basis;
+// a known foreign code refuses; the course's own owned code wins; only a page printing no code may use a weaker authorised basis
+test('QA 06:27: unknown, foreign, owned and no printed code, crossed with the exact-title and own-address fallbacks', async () => {
+  const titleOnly = { 'all.official_link_bases': ['cricos_code', 'exact_title'] }
+  const addressOnly = { 'all.official_link_bases': ['cricos_code', 'adapter_code'] }
+  const atAddress = FACTS({ source_url: 'https://example.edu/courses/ABC123' })
+  const want = {
+    unknown: { hold: 'OWNERSHIP_FACTS_INCOMPLETE', detail: '098765D' },
+    foreign: { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' },
+    owned: { hold: null, basis: 'cricos_code', reason: null },
+  }
+  for (const [what, body] of [['unknown', 'CRICOS 098765D'], ['foreign', 'CRICOS 054321B'], ['owned', 'CRICOS 012345A'], ['none', 'No code printed.']]) {
+    const byTitle = await basisOf(html({ body }), FACTS(), titleOnly)
+    const byAddress = await basisOf(html({ body }), atAddress, addressOnly)
+    if (what === 'none') {
+      expect(byTitle, what).toMatchObject({ hold: null, basis: 'exact_title', reason: null })
+      expect(byAddress, what).toMatchObject({ hold: null, basis: 'adapter_code', reason: null })
+    } else {
+      expect(byTitle, `title ${what}`).toMatchObject(want[what])
+      expect(byAddress, `address ${what}`).toMatchObject(want[what])
+    }
+  }
+  // the owned code wins beside an unknown one (the code basis never needs the weaker fallback)
+  expect(await basisOf(html({ body: 'CRICOS 012345A and 098765D' }), FACTS())).toMatchObject({ hold: null, basis: 'cricos_code' })
+  // an unknown code beside a known foreign one: refused, as any page printing another course's code
+  expect(await basisOf(html({ body: 'CRICOS 054321B and 098765D' }), FACTS(), titleOnly)).toMatchObject({ basis: null, reason: 'IDENTITY_UNPROVED' })
+})
