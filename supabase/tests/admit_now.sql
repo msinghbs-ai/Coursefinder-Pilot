@@ -1,4 +1,4 @@
--- CF-247 Throwaway-BasicAdmitNow, rolled back (COORD-S1 UI-11 to UI-16, release 69 §2 and §3). Two runs through the real queue and the admit-now target:
+-- CF-247 Admit now (on-demand tool), rolled back (COORD-S1 UI-11 to UI-16, release 69 §2 and §3). Two runs through the real queue and the admit-now target:
 --   A. a whole university (of 20 to 250 active courses, the one most often held for a different fee this year: the university of S2-Build's first
 --      proof), all three fields, through the Admit now button's function as a signed Pipeline Operator (rank 4); the chunk size is set inside the
 --      test so links take at least three chunks.
@@ -175,7 +175,7 @@ begin
     raise exception '(6) B units %', left((sb->'universities')::text, 600); end if;
   if not exists (select 1 from pipeline.admit_now_requests q2 where q2.id = v_reqb and q2.lane = 'fixture_lane' and q2.requested_by = v_op) then raise exception '(6) B lane not recorded'; end if;
 
-  raise exception 'CF-DBTEST-PASSED Throwaway-BasicAdmitNow: A % (% courses, cycle bound as the read %, % s): links % fees % intakes %; B % and %: %',
+  raise exception 'CF-DBTEST-PASSED Admit now: A % (% courses, cycle bound as the read %, % s): links % fees % intakes %; B % and %: %',
     left(v_pid::text, 8), v_courses, v_cyc_at::date, v_ta, u->'links', u->'fees', u->'intakes', v_c1.identifier, v_c2.identifier,
     (select jsonb_agg(y->'links') from jsonb_array_elements(sb->'universities') y);
 end $t$;

@@ -1,13 +1,17 @@
-// Guards: CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-11 to UI-16, release 69 §2, §3 and §7; Platform Admin 20 Dec 2026 13:19 to 14:33): Admit now writes links, fees and
+// Guards: CF-247 Admit now, the on-demand admission tool (COORD-S1 UI-11 to UI-18, release 69 §2, §3 and §7; Platform Admin 20 Dec 2026 13:19 to 15:14;
+// MANDATE-ONDEMAND-V743): Admit now writes links, fees and
 // intakes for whole universities, "all" or chosen courses through the existing writers only, chunked on the server, with no reason anywhere; the
 // fees and intakes are admitted from a fresh stored-only read (the on-demand run) through the governed writers (UI-16), intakes replace a different
 // date of the same intake (release 69 §3); every replacement keeps the old value in its receipt; the three callers (button, the
-// on-demand API action admit_now with a lane key, the GitHub request file) share one request shape; everything is registered retiring; Rule 0.
+// on-demand API action admit_now with a lane key) share one request shape; it is a permanent on-demand tool, registered active (the earlier
+// temporary name is never used), and no operations route names GitHub; Rule 0.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217191500_cf247_throwaway_basic_admit_now.sql', 'utf8')
-const DBT = fs.readFileSync('supabase/tests/throwaway_basic_admit_now.sql', 'utf8')
+const DBT = fs.readFileSync('supabase/tests/admit_now.sql', 'utf8')
+const PERM = fs.readFileSync('supabase/migrations/20261217191700_cf247_admit_now_permanent.sql', 'utf8')
+const FN_ONDEMAND = fs.readFileSync('supabase/functions/ondemand-run/index.ts', 'utf8')
 const FN = fs.readFileSync('supabase/functions/ondemand-run/index.ts', 'utf8')
 const UI = fs.readFileSync('src/AdmitNow.jsx', 'utf8')
 const MAIN = fs.readFileSync('src/mature-main.jsx', 'utf8')
@@ -15,7 +19,7 @@ const UNIS = fs.readFileSync('src/AdaptersWorkspace.jsx', 'utf8')
 const RUN = fs.readFileSync('src/RunNow.jsx', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 
-test('housekeeping: replaces and retires lines, a comment on each new table, the job catalogued, settings with range and unit, all retiring', () => {
+test('housekeeping (first migration): replaces and retires lines, a comment on each new table, the job catalogued, settings with range and unit', () => {
   expect(MIG).toMatch(/^-- Replaces: .+$/m)
   expect(MIG).toMatch(/^-- Retires: nothing$/m)
   for (const t of ['admit_now_requests', 'admit_now_units', 'admit_now_request_units']) expect(code).toContain(`comment on table pipeline.${t} is`)
@@ -26,7 +30,6 @@ test('housekeeping: replaces and retires lines, a comment on each new table, the
   expect(code).toContain("security.pipeline_num_v1('admit_now.batch_courses', 200)")
   expect(code).toContain("security.pipeline_num_v1('admit_now.tick_seconds', 40)")
   expect(code).toContain("('pipeline', 'admit_now.read_check_seconds',")
-  expect(code).toContain("'retiring', '{}'::text[], 'ondemand-run API (Engine-OnDemandRunAPI)', 'Throwaway-BasicAdmitNow'")
   expect(code).not.toMatch(/\bdrop\s+(table|function|index)\b|\bdelete\s+from\b|\btruncate\b/i)
 })
 
@@ -104,7 +107,7 @@ test('the rolled-back proof admits a whole university in chunks and two courses 
   expect(DBT).toContain("raise exception '(4) a replacement without its old link")
   expect(DBT).toContain("raise exception '(2) the fresh read was not queued")
   expect(DBT).toContain("raise exception '(5) the planted replacement was not made with its old date in the receipt'")
-  expect(DBT).toContain("raise exception 'CF-DBTEST-PASSED Throwaway-BasicAdmitNow")
+  expect(DBT).toContain("raise exception 'CF-DBTEST-PASSED Admit now")
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })
 
@@ -118,4 +121,19 @@ test('Run now screen fixes (release 69 §7): empty choice never the whole workfl
   expect(RUN).toContain('const mine=++token.current')
   expect(RUN).toContain('<code data-run-now-receipt={id}>{id}</code>')
   expect(RUN).not.toMatch(/id\.slice\(0,8\)/)
+})
+
+test('Admit now is permanent (Platform Admin 20 Dec 15:03): kept at the cutover; its code, notes and screens never use the earlier temporary name', () => {
+  const perm = PERM.replace(/^\s*--.*$/gm, '')
+  expect(PERM).toMatch(/^-- Replaces: .+$/m)
+  expect(PERM).toMatch(/^-- Retires: nothing$/m)
+  expect(perm).toContain("raise exception 'Admit now naming: % would change outside its comments and receipt wording', f;")
+  expect(PERM).not.toMatch(/throwaway/i)
+  for (const src of [UI, MAIN, UNIS, FN_ONDEMAND, PERM]) expect(src).not.toMatch(/throwaway|retires at the UNTETHER/i)
+})
+
+test('no GitHub in operations (Platform Admin 20 Dec 15:14; UI-17): the Admit now screen, its API action and its notes name only the Admin button and the API', () => {
+  for (const src of [UI, FN_ONDEMAND]) expect(src).not.toMatch(/github|request file/i)
+  // the comments and catalogue text the migration writes (its read-back only searches for the word)
+  for (const line of PERM.split('\n').filter((l) => /comment on (table|function)|description = |set note = /.test(l))) expect(line).not.toMatch(/github/i)
 })

@@ -1,4 +1,5 @@
-// CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-11 to UI-15; Platform Admin 20 Dec 2026 13:19 to 13:33). TEMPORARY: retires at the UNTETHER-01 cutover.
+// CF-247 Admit now, the on-demand admission tool (COORD-S1 UI-11 to UI-18; Platform Admin 20 Dec 2026 13:19 to 15:14). It is permanent and is kept at
+// the UNTETHER-01 cutover (MANDATE-ONDEMAND-V743 §4). It is called from this button and from the on-demand API only.
 // Admit now writes the basic fields (official link, fees, intakes) for whole universities, every university ("All"), or pasted course codes, through
 // the existing writers, beside Run now: Admission › Data delivery (the card) and Reader workbench › Universities (a row action, that university).
 // No reason box. The server checks every rule again (public.admin_basic_admit_now_v1, Pipeline Operator and above), returns the request at once and
