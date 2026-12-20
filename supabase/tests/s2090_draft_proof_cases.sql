@@ -32,10 +32,10 @@ begin
      and (p.pr -> 'checks' ->> 'international_view') = 'true' and (p.pr -> 'checks' ->> 'domestic_view') = 'false'
      and not exists (select 1 from jsonb_array_elements(p.pr -> 'rows') w where (w -> 'checks' ->> 'quote_on_page') <> 'true' or (w -> 'checks' ->> 'read_date') <> 'true' or (w -> 'checks' ->> 'target_year') <> 'true')
      and jsonb_array_length(p.pr -> 'rows') = jsonb_array_length(x.output -> 'intakes')
+     and exists (select 1 from pipeline.evidence_artifacts e2 join pipeline.uni_adapter_mapping_versions v2 on v2.provider_id = pipeline.evidence_provider_v1(e2.entity_id, e2.metadata, e2.id) and v2.state in ('qualified', 'active') where e2.id = x.evidence_id)
    order by j.created_at desc limit 1;
   if v_job is null then raise exception 'test setup: no intake result with passing proofs'; end if;
-  select coalesce(e.entity_id, null) into v_pid from pipeline.evidence_artifacts e where e.id = v_ev;
-  select coalesce((select c.provider_id from catalogue.courses c where c.id = v_pid), v_pid) into v_pid;
+  select pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) into v_pid from pipeline.evidence_artifacts e where e.id = v_ev;
   select v.version into v_ver from pipeline.uni_adapter_mapping_versions v where v.provider_id = v_pid and v.state in ('qualified', 'active') order by v.version desc limit 1;
   if v_ver is null then raise exception 'test setup: the university has no qualified or active version'; end if;
 
@@ -64,9 +64,10 @@ begin
      and (p.pr -> 'checks' ->> 'international_view') = 'true' and (p.pr -> 'checks' ->> 'domestic_view') = 'false' and (p.pr -> 'checks' ->> 'year_disclaimer') = 'false'
      and (p.pr -> 'checks' ->> 'quote_on_page') = 'true' and (p.pr -> 'checks' ->> 'aud_value') = 'true' and (p.pr -> 'checks' ->> 'target_year') = 'true'
      and (p.pr -> 'checks' ->> 'period_allowed') = 'true' and (p.pr -> 'checks' ->> 'basis_proved') = 'true'
+     and exists (select 1 from pipeline.evidence_artifacts e2 join pipeline.uni_adapter_mapping_versions v2 on v2.provider_id = pipeline.evidence_provider_v1(e2.entity_id, e2.metadata, e2.id) and v2.state in ('qualified', 'active') where e2.id = x.evidence_id)
    order by j.created_at desc limit 1;
   if v_fjob is null then raise exception 'test setup: no fee result with passing proofs'; end if;
-  select coalesce((select c.provider_id from catalogue.courses c where c.id = e.entity_id), e.entity_id) into v_fpid from pipeline.evidence_artifacts e where e.id = v_fev;
+  select pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) into v_fpid from pipeline.evidence_artifacts e where e.id = v_fev;
   select v.version into v_fver from pipeline.uni_adapter_mapping_versions v where v.provider_id = v_fpid and v.state in ('qualified', 'active') order by v.version desc limit 1;
   perform security.mapping_qualify_case_set_v1(v_fpid, v_fver, 'fees', v_fev, jsonb_build_object('amount', (v_fout -> 'fee' ->> 'amount')::numeric, 'period', v_fout ->> 'fee_period'), false, 's2090 test: the fee the page prints');
   r := security.uni_adapter_mapping_qualify_v2(v_fpid, v_fver, v_fjob, 's2090 test', 'cases');
