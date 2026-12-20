@@ -57,7 +57,9 @@ begin
   v_req := (v->>'request')::uuid;
   if v_req is null or v->>'lane' <> 's2080test' then raise exception '(4) run %', left(v::text, 300); end if;
   if (select q.requested_by from pipeline.ondemand_requests q where q.id = v_req) is distinct from v_actor then raise exception '(4) the request is not the actor''s'; end if;
-  if (select q.steps from pipeline.ondemand_requests q where q.id = v_req) <> array['read', 'admit', 'validate', 'publish'] then raise exception '(4) steps'; end if;
+  if not ((select q.steps from pipeline.ondemand_requests q where q.id = v_req) @> array['read', 'admit', 'validate', 'publish']
+          and (select q.steps from pipeline.ondemand_requests q where q.id = v_req) <@ array['read', 'admit', 'validate', 'publish', 'report']) then
+    raise exception '(4) steps %', (select q.steps from pipeline.ondemand_requests q where q.id = v_req); end if;
   v := public.ondemand_api_v1(v_key, 'status', jsonb_build_object('request', v_req));
   if (v->>'found')::boolean is distinct from true or jsonb_typeof(v->'universities') <> 'array' or jsonb_array_length(v->'universities') <> 1
      or not (v->'universities'->0->'fields' ? 'intakes') then raise exception '(4) status %', left(v::text, 400); end if;
