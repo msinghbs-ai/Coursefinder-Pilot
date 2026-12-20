@@ -130,3 +130,24 @@ export function closeOf(tags: Tag[], open: Tag): { innerStart: number; innerEnd:
   }
   return null;
 }
+
+/** Elements whose contents a browser never shows as page text (fixed: HTML element names). */
+const UNSHOWN = new Set(["script", "style"]);
+/**
+ * The words a page prints: comments and every tag removed (to nothing, so a word split by an inline tag stays one word), the contents of script and
+ * style dropped, entities left as printed. Attribute values are never in it. Used to check that a value an operation credits is printed on the page.
+ */
+export function visibleText(src: string): string {
+  const tags = tagList(src);
+  let out = "", at = 0;
+  for (let k = 0; k < tags.length; k++) {
+    const t = tags[k];
+    out += src.slice(at, t.at);
+    at = t.end;
+    if (!t.close && !t.self && UNSHOWN.has(t.name)) {
+      const e = tags.findIndex((x, j) => j > k && x.close && x.name === t.name);
+      if (e > k) { at = tags[e].end; k = e; } else { at = src.length; break; }
+    }
+  }
+  return out + src.slice(at);
+}
