@@ -235,3 +235,28 @@ test('QA 03:27: two priced clauses: each amount its own currency and basis span,
   expect((await read('Tuition fee per year: Z$24,000')).map((x) => [x.typed.basis_as_printed, x.typed.basis_unresolved])).toEqual([[['per year'], false]])
   expect((await read('Tuition fee: Z$24,000 or Y$13,000 per semester')).map((x) => x.typed.basis_as_printed)).toEqual([[], ['per semester']])
 })
+
+// Guards: C1 labelled value (S3-Build QA 21 Dec 06:27): a basis is bound to the clause of the amount it is printed directly after; one whose owner
+// the layout does not settle leaves both neighbouring amounts unresolved, with no basis and no span
+test('QA 06:27: a basis between two clauses that is not printed directly after the first amount is unresolved for both, in either amount order', async () => {
+  const keys = { ...RULES, 'fees.basis_patterns': ['per[[:space:]]+year', 'per[[:space:]]+semester'] }
+  const run = async (text) => answer(req(page(`<p>${text}</p>`), keys))
+  const amounts = (a) => a.result.values.filter((v) => v.type === 'amount').map((x) => [x.typed.amount, x.typed.basis_as_printed, x.typed.basis_spans, x.typed.basis_unresolved])
+  for (const text of ['Tuition fee: Z$24,000 or per semester Y$13,000', 'Tuition fee: Z$24,000; per semester: Y$13,000',
+    'Tuition fee: Y$13,000 or per year Z$24,000', 'Tuition fee: Y$13,000; per year: Z$24,000']) {
+    const a = await run(text), v = amounts(a)
+    expect(v.map((x) => [x[1], x[2], x[3]]), text).toEqual([[[], [], true], [[], [], true]])
+    // no span names a basis the answer does not give
+    expect(a.spans.some((s) => /^per /.test(s.text)), text).toBe(false)
+  }
+  // the unambiguous suffix positives stay, each span re-sliced from its own clause
+  for (const [text, want] of [['Tuition fee: Z$24,000 per year or Y$13,000 per semester', [['per year'], ['per semester']]],
+    ['Tuition fee: Y$13,000 (per semester) or Z$24,000 per year', [['per semester'], ['per year']]]]) {
+    const a = await run(text), v = amounts(a)
+    expect(v.map((x) => x[1]), text).toEqual(want)
+    expect(v.every((x) => x[3] === false)).toBe(true)
+    for (const x of v) expect(a.spans.find((s) => s.id === x[2][0]).text).toBe(x[1][0])
+  }
+  // after the last amount but not directly after it: that amount alone is unresolved
+  expect(amounts(await run('Tuition fee: Z$24,000 per year or Y$13,000, payable per semester')).map((x) => [x[1], x[3]])).toEqual([[['per year'], false], [[], true]])
+})

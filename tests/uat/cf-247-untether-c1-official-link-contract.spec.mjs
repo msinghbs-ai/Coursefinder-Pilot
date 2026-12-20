@@ -46,6 +46,29 @@ test('internationalView: the setting\'s "host|path prefix|query" view of an addr
 })
 
 const basisOf = async (page, facts, keysOver, type) => (await answer(req(page, facts, keysOver, type))).result
+
+// Guards: GOLD2 and UI-25 §1 (S3-Build QA 21 Dec 06:27): a printed code the ownership facts do not name holds the identity before any weaker basis
+test('printed codes crossed with the weaker bases: unknown ownership holds, a foreign owner refuses, the owned code wins, only no code reaches a weaker basis', async () => {
+  const byAddress = { ...FACTS(), source_url: 'https://example.edu/courses/ABC123' }
+  const cases = [
+    // [printed, exact-title page, own-address page]
+    ['098765D', { hold: 'OWNERSHIP_FACTS_INCOMPLETE', detail: 'printed 098765D' }, { hold: 'OWNERSHIP_FACTS_INCOMPLETE', detail: 'printed 098765D' }],
+    ['054321B', { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' }, { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' }],
+    ['054321B and 098765D', { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' }, { hold: null, basis: null, reason: 'IDENTITY_UNPROVED' }],
+    ['012345A', { hold: null, basis: 'cricos_code' }, { hold: null, basis: 'cricos_code' }],
+    ['', { hold: null, basis: 'exact_title' }, { hold: null, basis: 'adapter_code' }],
+  ]
+  for (const [codes, exact, addr] of cases) {
+    const body = codes ? `CRICOS code: ${codes}.` : 'No code printed.'
+    expect(await basisOf(html({ body }), FACTS(), { 'all.official_link_bases': ['cricos_code', 'exact_title'] }), `exact title, ${codes || 'no code'}`).toMatchObject(exact)
+    expect(await basisOf(html({ title: 'Prospectus', h1: 'Prospectus', body }), byAddress, { 'all.official_link_bases': ['cricos_code', 'adapter_code'] }), `own address, ${codes || 'no code'}`).toMatchObject(addr)
+  }
+  // the hold names no basis and no address; the course's own code beside an unknown one still proves it (the strongest basis, not a fallback)
+  const held = await basisOf(html({ body: 'CRICOS code: 098765D.' }), FACTS())
+  expect(held.basis).toBeUndefined()
+  expect(held.link_url).toBeUndefined()
+  expect((await basisOf(html({ body: 'CRICOS code: 012345A and 098765D.' }), FACTS())).basis).toBe('cricos_code')
+})
 test('GOLD2 order: the course\'s own CRICOS code printed and owned by it alone; a code another course owns, or one shared, stops every basis', async () => {
   const a = await answer(req(html({ body: 'CRICOS code: 012345A. Duration 3 years.' }), FACTS()))
   expect(a.ok).toBe(true)
