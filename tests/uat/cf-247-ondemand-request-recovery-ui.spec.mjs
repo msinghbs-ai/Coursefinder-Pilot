@@ -8,6 +8,9 @@
 // closed and opened again before the first answer joins that start (one start); a row asks for the fields chosen; a finished result is cleared when the
 // scope changes; the chosen-course wording limits only links and intake replacement (UI-18 §2); one course and one receipt are singular, and the
 // receipt figure is never the examined count; a Run now result with receipts shows them, distinct from the no-receipt control.
+// QA-1 21 Dec 2026 00:09 (COORD-S1 UI-22 §1): a panel that joins a reserved request (before its start answers, or after its first status read failed)
+// shows the scope that was submitted (fields or steps, and universities), never the defaults; a change of fields clears a finished result; a new Run
+// now after it needs a fresh preview.
 import { test, expect } from '@playwright/test'
 import { asRole } from './support/role-fixtures.mjs'
 
@@ -382,3 +385,127 @@ test('Data delivery › Run now: a result with receipts lists them; a field with
   await expect(intakes.locator('[data-run-now-receipt]')).toHaveCount(0)
   await expect(intakes).toContainText('None')
 })
+
+// QA-1 21 Dec 2026 00:09 (COORD-S1 UI-22 §1): the submitted scope comes back with the reservation. Two paths: the start not yet answered (pre-id), and
+// the start answered but its first status read failed. Admit now on a Universities row and on the Data delivery card; Run now on the card with one
+// stored step. Each: exact payload, one start, the same id, only the submitted choice ticked on reopening, one result row; then a field change clears it.
+const away = async (page) => { await page.evaluate(() => { location.hash = '#layer-2-discovery?tab=universities' }); await expect(page.locator('[data-adapter-row]').first()).toBeVisible() }
+const back = async (page) => { await page.evaluate(() => { location.hash = '#data-delivery' }) }
+function scopedServers(page, { uni, gated, failFirst }) {
+  const adm = { starts: [], lookups: [] }, run = { starts: [], previews: [], lookups: [] }, gates = {}, opened = {}
+  const hold = (k) => gated ? new Promise((r) => { gates[k] = r; opened[k] = true }) : Promise.resolve()
+  return Promise.all([
+    page.route(`${RPC}admin_basic_admit_now_v1`, async (r) => {
+      adm.starts.push(r.request().postDataJSON() || {}); await hold('adm')
+      return r.fulfill({ json: { request_id: 'adm-A', state: 'running', refused: [] } })
+    }),
+    page.route(`${RPC}admit_now_status_v1`, (r) => {
+      const id = (r.request().postDataJSON() || {}).p_request; adm.lookups.push(id)
+      if (failFirst && adm.lookups.length === 1) return fail(r)
+      return r.fulfill({ json: { found: true, request_id: id, state: 'done', universities: [{ provider_id: uni.id, name: uni.name, courses: 2, state: 'done', receipts: 1, examined: 2, fees: { read: 2, filled: 1, replaced: 0, unchanged: 1, failed: 0, held: {} } }] } })
+    }),
+    page.route(`${RPC}admin_ondemand_run_v1`, async (r) => {
+      const b = r.request().postDataJSON() || {}
+      if (b.p_mode !== 'run') { run.previews.push(b); return r.fulfill({ json: { available_steps: ['read', 'admit', 'validate', 'publish'], can_run: true, universities: [{ provider_id: uni.id, action: 'starts a run' }] } }) }
+      run.starts.push(b); await hold('run')
+      return r.fulfill({ json: { request: 'req-A', state: 'running', refused: [] } })
+    }),
+    page.route(`${RPC}admin_ondemand_requests_v1`, (r) => {
+      const id = (r.request().postDataJSON() || {}).p_request; run.lookups.push(id)
+      if (failFirst && run.lookups.length === 1) return fail(r)
+      return r.fulfill({ json: { requests: [{ request: id, state: 'closed', runs: [], refused: [], result: { universities: [{ provider_id: uni.id, name: uni.name, fields: { read: { admitted: 1, held_by_reason: {}, unchanged: 0, failed: 0, receipts: [] } } }] } }] } })
+    }),
+  ]).then(() => ({ adm, run, gates, opened }))
+}
+const ticked = async (panel, want) => { for (const f of ['links', 'fees', 'intakes']) { const box = panel.locator(`[data-admit-now-field-option="${f}"] input`); if (want.includes(f)) await expect(box).toBeChecked(); else await expect(box).not.toBeChecked() } }
+
+for (const path of ['pre-id', 'failed first read']) {
+  test(`Admit now, Universities row, reopened ${path}: only Fees ticked, the fees-only payload, one start and the same id; a field change clears the result`, async ({ page }) => {
+    await base(page); const { adm, gates, opened } = await scopedServers(page, { uni: ROW_UNI, gated: path === 'pre-id', failFirst: path !== 'pre-id' })
+    await page.goto('/#layer-2-discovery?tab=universities')
+    const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
+    expect(pid).toBe(ROW_UNI.id)
+    const toggle = () => row.locator(`[data-admit-now-row="${pid}"]`).click()
+    const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
+    await toggle()
+    for (const f of ['links', 'intakes']) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
+    await ap.locator('[data-admit-now-btn]').click()
+    if (path === 'pre-id') await expect.poll(() => opened.adm === true).toBe(true)
+    else await expect(ap.locator('[data-admit-now-status-error]')).toContainText('adm-A')
+    await toggle(); await expect(ap).toHaveCount(0)
+    await toggle()
+    await ticked(ap, ['fees'])
+    if (path === 'pre-id') { await expect(ap.locator('[data-admit-now-btn]')).toBeDisabled(); await ap.locator('[data-admit-now-btn]').click({ force: true }); gates.adm() }
+    await expect(ap.locator('[data-admit-now-result="adm-A"]')).toHaveAttribute('data-admit-now-state', 'done')
+    await ticked(ap, ['fees'])
+    expect(adm.starts).toHaveLength(1)
+    expect(adm.starts[0].p_request).toEqual({ universities: [ROW_UNI.id], fields: ['fees'] })
+    expect(new Set(adm.lookups)).toEqual(new Set(['adm-A']))
+    await expect(ap.locator('[data-admit-now-field]')).toHaveCount(1)
+    await expect(ap.locator('[data-admit-now-field="fees"]')).toContainText(ROW_UNI.name)
+    // switching the choice to links: the fees result is not left beside the new choice
+    await ap.locator('[data-admit-now-field-option="links"] input').check()
+    await expect(ap.locator('[data-admit-now-result]')).toHaveCount(0)
+    await expect(ap.getByRole('button', { name: 'New request' })).toHaveCount(0)
+    await ap.locator('[data-admit-now-field-option="fees"] input').uncheck()
+    await ticked(ap, ['links'])
+    await expect(ap.locator('[data-admit-now-result]')).toHaveCount(0)
+    expect(adm.starts).toHaveLength(1)
+  })
+
+  test(`Data delivery cards, left and opened again ${path}: Admit now keeps the university and Fees alone; Run now keeps the university and its one stored step, then needs a fresh preview`, async ({ page }) => {
+    await base(page); const { adm, run, gates, opened } = await scopedServers(page, { uni: UNI, gated: path === 'pre-id', failFirst: path !== 'pre-id' })
+    await page.goto('/#data-delivery')
+    let ac = page.locator('[data-admit-now-card]'), rc = page.locator('[data-run-now-card]')
+    // Admit now
+    await ac.locator('[data-provider-picker] input[type="search"]').fill('Test')
+    await ac.getByRole('option', { name: /Test University/ }).click()
+    for (const f of ['links', 'intakes']) await ac.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
+    await ac.locator('[data-admit-now-btn]').click()
+    if (path === 'pre-id') await expect.poll(() => opened.adm === true).toBe(true)
+    else await expect(ac.locator('[data-admit-now-status-error]')).toContainText('adm-A')
+    await away(page); await back(page)
+    ac = page.locator('[data-admit-now-card]')
+    await expect(ac.locator(`[data-provider-chip="${UNI.id}"]`)).toContainText('Test University')
+    await ticked(ac, ['fees'])
+    if (path === 'pre-id') { await expect(ac.locator('[data-admit-now-btn]')).toBeDisabled(); gates.adm() }
+    await expect(ac.locator('[data-admit-now-result="adm-A"]')).toHaveAttribute('data-admit-now-state', 'done')
+    expect(adm.starts).toHaveLength(1)
+    expect(adm.starts[0].p_request).toEqual({ universities: [UNI.id], fields: ['fees'] })
+    expect(new Set(adm.lookups)).toEqual(new Set(['adm-A']))
+    await expect(ac.locator('[data-admit-now-field]')).toHaveCount(1)
+    await ac.locator('[data-admit-now-field-option="links"] input').check()
+    await expect(ac.locator('[data-admit-now-result]')).toHaveCount(0)
+    // Run now: one stored step (read)
+    await rc.locator('[data-provider-picker] input[type="search"]').fill('Test')
+    await rc.getByRole('option', { name: /Test University/ }).click()
+    await rc.locator('[data-run-now-preview-btn]').click()
+    for (const k of ['admit', 'validate', 'publish']) await rc.locator(`[data-run-now-step="${k}"] input`).uncheck()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeEnabled()
+    await rc.locator('[data-run-now-run-btn]').click()
+    if (path === 'pre-id') await expect.poll(() => opened.run === true).toBe(true)
+    else await expect(rc.locator('[data-run-now-status-error]')).toContainText('req-A')
+    await away(page); await back(page)
+    rc = page.locator('[data-run-now-card]')
+    await expect(rc.locator(`[data-provider-chip="${UNI.id}"]`)).toContainText('Test University')
+    await expect(rc.locator('[data-run-now-step]')).toHaveCount(1)
+    await expect(rc.locator('[data-run-now-step="read"] input')).toBeChecked()
+    await expect(rc.locator('[data-run-now-step="read"] input')).toBeDisabled()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeDisabled()
+    if (path === 'pre-id') gates.run()
+    await expect(rc.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
+    await expect(rc.locator('[data-run-now-field]')).toHaveCount(1)
+    expect(run.starts).toHaveLength(1)
+    expect(run.starts[0]).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'run' })
+    expect(new Set(run.lookups)).toEqual(new Set(['req-A']))
+    // a new run needs a fresh preview of the same choice
+    await rc.locator('[data-run-now-new]').click()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeDisabled()
+    const before = run.previews.length
+    await rc.locator('[data-run-now-preview-btn]').click()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeEnabled()
+    expect(run.previews.length).toBe(before + 1)
+    expect(run.previews.at(-1)).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'preview' })
+    expect(run.starts).toHaveLength(1)
+  })
+}

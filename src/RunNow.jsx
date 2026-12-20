@@ -8,7 +8,7 @@ import React,{useEffect,useRef,useState}from'react'
 import{Play,Eye,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
-import{held,joining,kept,release,reserve,statusTracker}from'./lib/ondemandRequests'
+import{held,joining,kept,release,reserve,scopeOf,statusTracker}from'./lib/ondemandRequests'
 import{parseList}from'./lib/settings-list.js'
 import ProviderListPicker,{useProviderNames}from'./ProviderListPicker'
 import{Button,SectionTitle,StatusChip,fmtNumber,fmtDateTime,humanLabel}from'./ui-kit'
@@ -110,7 +110,11 @@ function Preview({preview,names}){
 
 /** The Run now panel: universities (fixed for a row action), steps, Preview, Run and the result. */
 export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
-  const[ids,setIds]=useState(initial),[steps,setSteps]=useState(undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
+  const key=`run|${fixed?(initial[0]||''):'card'}`
+  // QA-1 21 Dec 00:09 item 1 (COORD-S1 UI-22): a panel that finds this action's reservation opens with the universities and steps that request was
+  // submitted with (kept immutably with the reservation), shown read-only while it is unsettled; a new run after it needs a fresh preview
+  const[given]=useState(()=>scopeOf(key))
+  const[ids,setIds]=useState(fixed?initial:(given?.ids??initial)),[steps,setSteps]=useState(given?given.steps:undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
   const[request,setRequest]=useState(null),[statusErr,setStatusErr]=useState('')
   // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried.
   // QA-1 17:09 items 1 and 2: reads are applied in order, a closed request stays closed, and the request is kept for the session above the panel
@@ -118,10 +122,10 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   // QA-1 22:11 item 2: a panel closed while its start is still pending does nothing more; the panel opened again joins that start (starting)
   const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   const[starting,setStarting]=useState(false)
-  const key=`run|${fixed?(initial[0]||''):'card'}`
   const names=useProviderNames(ids)
   const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:STORED_ONLY_STEPS
-  const available=choosableSteps(preview?.available_steps,rank,storedOnly)
+  // with no preview, a request held for this panel shows the steps it was submitted with
+  const available=preview?choosableSteps(preview.available_steps,rank,storedOnly):((request||starting)&&Array.isArray(steps)?steps:[])
   // below the Platform Admin the choice starts as every stored-only step; the Platform Admin starts from the whole workflow
   const chosen=steps===undefined?(rank>=RUN_NOW_SPEND_RANK?null:available):steps
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
@@ -144,7 +148,9 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
       }else setP(await ask(next===undefined?null:next))
     }catch(e){if(mine===token.current){setPreview(null);fail(e)}}finally{if(mine===token.current)setBusy('')}}
   // QA-1 15:09 item 3: a preview dropped by a new choice also clears its busy mark, so Preview is never left disabled
-  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setStatusErr('');tracker.current.stop();setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+  // a change of universities (not the first render, whose scope may be the one restored above) drops the preview, the result and the step choice
+  const shownIds=useRef(ids.join(','))
+  useEffect(()=>{if(ids.join(',')===shownIds.current)return;shownIds.current=ids.join(',');token.current++;setPreview(null);setRequest(null);setStatusErr('');tracker.current.stop();setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
   // a request this action started for this scope and has not seen close is found again (after the row was closed, or the page left)
   useEffect(()=>{const id=kept(key);if(id){begin({request:id,state:'open'});return}
     const p=joining(key);if(!p)return
@@ -163,7 +169,7 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const run=async()=>{if(busy||starting||request||held(key))return
     if(Array.isArray(chosen)&&chosen.length===0)return
     setBusy('run');setErr('');setStatusErr('')
-    const p=reserve(key,()=>call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen,p_mode:'run'}),s=>s?.request)
+    const p=reserve(key,()=>call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen,p_mode:'run'}),s=>s?.request,{ids,steps:chosen})
     if(!p){setBusy('');return}
     try{const started=await p;if(alive.current)await begin(started)}
     catch(e){if(alive.current)fail(e)}finally{if(alive.current)setBusy('')}}

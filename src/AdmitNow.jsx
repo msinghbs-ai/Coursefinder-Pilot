@@ -9,7 +9,7 @@ import React,{useEffect,useRef,useState}from'react'
 import{CheckCheck,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
-import{held,joining,kept,release,reserve,statusTracker}from'./lib/ondemandRequests'
+import{held,joining,kept,release,reserve,scopeOf,statusTracker}from'./lib/ondemandRequests'
 import{parseList}from'./lib/settings-list.js'
 import ProviderListPicker from'./ProviderListPicker'
 import{Button,SectionTitle,StatusChip,fmtNumber,fmtDateTime,humanLabel}from'./ui-kit'
@@ -70,7 +70,12 @@ function Status({status}){
 
 /** The Admit now panel: the scope (fixed to one university for a row action), the fields, the button and the result. */
 export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
-  const[scope,setScope]=useState('universities'),[ids,setIds]=useState(initial),[codes,setCodes]=useState(''),[fields,setFields]=useState(ADMIT_NOW_FIELDS)
+  const key=`admit|${fixed?(initial[0]||''):'card'}`
+  // QA-1 21 Dec 00:09 item 1 (COORD-S1 UI-22): a panel that finds this action's reservation (a start pending, or a request not yet seen settle) opens
+  // with the scope that request was submitted with, kept immutably with the reservation, not with the defaults
+  const[given]=useState(()=>scopeOf(key))
+  const[scope,setScope]=useState(fixed?'universities':(given?.scope??'universities')),[ids,setIds]=useState(fixed?initial:(given?.ids??initial))
+  const[codes,setCodes]=useState(fixed?'':(given?.codes??'')),[fields,setFields]=useState(given?.fields??ADMIT_NOW_FIELDS)
   const[busy,setBusy]=useState(false),[err,setErr]=useState(''),[status,setStatus]=useState(null),[statusErr,setStatusErr]=useState('')
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
   const ready=fields.length>0&&(scope==='all'||(scope==='courses'?parseList(codes).length>0:ids.length>0))
@@ -81,7 +86,6 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
   const tracker=useRef(null);if(!tracker.current)tracker.current=statusTracker()
   // QA-1 22:11 item 2: a panel closed while its start is still pending does nothing more; the panel opened again joins that start
   const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
-  const key=`admit|${fixed?(initial[0]||''):'card'}`
   const settledState=s=>s?.found!==false&&s?.state&&s.state!=='running'
   // QA-1 22:11 item 1: only this request's own settled answer settles it; another request's answer is dropped and the poll goes on
   const check=async id=>{const r=await tracker.current.read(id,()=>call('admit_now_status_v1',{p_request:id}),s=>s?.request_id===id&&settledState(s))
@@ -97,7 +101,8 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
     const p=joining(key);if(!p)return
     setBusy(true);p.then(s=>{if(alive.current)return begin(s)},e=>{if(alive.current)fail(e)}).finally(()=>{if(alive.current)setBusy(false)})},[])// eslint-disable-line react-hooks/exhaustive-deps
   const admit=async()=>{if(busy||(status&&status.state==='running')||held(key))return;setBusy(true);setErr('');setStatusErr('')
-    const p=reserve(key,()=>call('admin_basic_admit_now_v1',{p_request:admitNowRequest({scope:fixed?'universities':scope,ids,codes,fields})}),s=>s?.request_id)
+    const submitted={scope:fixed?'universities':scope,ids,codes,fields}
+    const p=reserve(key,()=>call('admin_basic_admit_now_v1',{p_request:admitNowRequest(submitted)}),s=>s?.request_id,submitted)
     if(!p){setBusy(false);return}
     try{const started=await p;if(alive.current)await begin(started)}
     catch(e){if(alive.current)fail(e)}finally{if(alive.current)setBusy(false)}}
@@ -108,7 +113,8 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
   // QA-1 22:11 visual: a finished result belongs to the scope it was asked for; changing the scope clears it (the scope is locked while one runs)
   const rescope=f=>v=>{if(status&&status.state!=='running')startOver();f(v)}
   if(rank<ADMIT_NOW_RANK)return null
-  const toggle=f=>setFields(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_FIELDS.filter(x=>x===f||cur.includes(x)))
+  // QA-1 21 Dec 00:09 item 2: a change of fields clears a finished result too, as a change of universities or courses does
+  const toggle=f=>rescope(setFields)(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_FIELDS.filter(x=>x===f||cur.includes(x)))
   return<div className="m-page-stack admit-now-panel" data-admit-now-panel data-admit-now-rank={rank}>
     {!fixed&&<fieldset className="m-page-stack" disabled={busy||status?.state==='running'} data-admit-now-scope>
       <legend>Which courses</legend>
