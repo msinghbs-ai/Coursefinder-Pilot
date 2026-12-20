@@ -61,7 +61,7 @@ begin
     select to_jsonb(u) into v_before from pipeline.university_runs u where u.id = case i when 2 then a2 else a3 end;
     if v_before->>'state' <> 'failed' or v_before->>'ended_at' is null or v_before->>'next_at' is not null
        or v_before #>> '{report,stop}' is distinct from 'SUPERSEDED by run ' || v_new or v_before #>> '{report,stopped_by_run}' is distinct from v_new::text
-       or v_before #>> '{report,stopped_state}' is distinct from case i when 2 then 'reading' else 'admitting' end then
+       or v_before #>> '{report,stopped_state}' is distinct from (array['reading', 'admitting'])[i - 1] then
       raise exception '(%) the open run was not stopped through the governed stop: %', i, v_before; end if;
     if (select count(*) from pipeline.admin_control_events c where c.area = 'engine' and c.action = 'run_stopped' and c.target = v_before->>'id'
           and c.detail->>'stopped_by_run' = v_new::text) <> 1 then raise exception '(%) no stop receipt bound to the new run', i; end if;
