@@ -7,8 +7,11 @@
 // heading whose header carries the required roles; the anchor must be printed exactly once. Without an anchor, the one table whose header carries the
 // required roles; two that do are AMBIGUOUS, never "the first". A role matched by two columns, a missing required role, or a required row label
 // printed more than once in the chosen table is refused. Values are returned as printed: dates and amounts are read by the calling operation.
-// No catalogue value here: no header word, role name, label or language. No imports beyond the contract.
+// Tags are read with the one quote-aware tag boundary (op-html.ts, S3-Build QA 21 Dec 07:31, TB1 and BL4): a ">" inside a quoted attribute value never
+// ends a tag, and rowspan and colspan are the cell's own attributes by exact name (data-colspan, or "colspan=2" inside a title, carries no cell).
+// No catalogue value here: no header word, role name, label or language. No imports beyond the contract and the tag boundary.
 import type { KeySpec } from "./op-contract.ts";
+import { intAttr, replaceTags, tagList, type Tag } from "./op-html.ts";
 
 export const OP = "table";
 export const OP_VERSION = 1;
@@ -22,49 +25,92 @@ export type Cell = { text: string; row: number; col: number; hidden?: boolean; s
 export type Table = { id: string; at: number; header: Cell[]; rows: Cell[][]; kind: "html" | "markdown"; lineOf?: number[] };
 
 const ws = (s: string) => s.replace(/\s+/g, " ").trim();
-// the cell text and the grid are today's coverage-sweep/entry-html-table.ts (text, htmlTableGrid), read the same way so the comparison is exact
-const text = (h: string) => String(h || "").replace(/<(script|style|noscript|svg|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>/gi, " ").replace(/<\/(p|li|div|h[1-6])>/gi, " ")
-  .replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, "\"").replace(/&#39;|&rsquo;|&lsquo;/gi, "'")
+// the cell text and the grid are today's coverage-sweep/entry-html-table.ts (text, htmlTableGrid), read the same way, except that a tag ends where the
+// HTML tokeniser ends it (op-html.ts): the comparison differs only where an attribute value carries a ">" or tag-like text (S3-Build QA 21 Dec 07:31)
+const RAW_BLOCK = new Set(["script", "style", "noscript", "svg", "template"]);
+/** Script, style, noscript, svg and template blocks dropped (to a space), then every tag to a space: the words a browser shows, tags read once. */
+const words = (h: string) => {
+  const src = String(h || ""), tags = tagList(src);
+  let out = "", at = 0;
+  for (let k = 0; k < tags.length; k++) {
+    const t = tags[k];
+    out += src.slice(at, t.at) + " ";
+    at = t.end;
+    if (!t.close && !t.self && RAW_BLOCK.has(t.name)) {
+      const e = tags.findIndex((x, j) => j > k && x.close && x.name === t.name);
+      if (e > k) { at = tags[e].end; k = e; }
+    }
+  }
+  return out + src.slice(at);
+};
+const text = (h: string) => words(h).replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, "\"").replace(/&#39;|&rsquo;|&lsquo;/gi, "'")
   .replace(/&ndash;/gi, "–").replace(/&mdash;/gi, "—").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/\s+/g, " ").trim();
-// TB4: a cell or row hidden by markup (the hidden attribute, or display:none in its style) is still read from the stored copy, and flagged
-const hiddenBy = (attrs: string) => /(^|\s)hidden(\s|=|$)/i.test(attrs) || /style\s*=\s*["'][^"']*display\s*:\s*none/i.test(attrs);
-/** The text lines of an HTML copy (block ends become line breaks), the stream an anchor is found in. */
+// TB4: a cell or row hidden by markup (its own hidden attribute, or display:none in its own style) is still read from the stored copy, and flagged
+const hiddenBy = (t: Tag) => t.attrs.has("hidden") || /display\s*:\s*none/i.test(t.attrs.get("style") ?? "");
+const LINE_END = new Set(["p", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "div", "td", "th", "dt", "dd", "caption"]);
+/** The text lines of an HTML copy (block ends and line breaks become line breaks), the stream an anchor is found in. */
 export function htmlLines(html: string): string[] {
-  return String(html || "").replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ").replace(/<\/(p|li|tr|h[1-6]|div|td|th|dt|dd|caption)>/gi, "\n")
-    .replace(/<br\s*\/?>/gi, "\n").split("\n").map((l) => text(l)).filter((l) => l.length > 0);
+  const src = String(html || "").replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ");
+  return replaceTags(src, (t) => ((t.close && LINE_END.has(t.name)) || (!t.close && t.name === "br") ? "\n" : " "))
+    .split("\n").map((l) => text(l)).filter((l) => l.length > 0);
 }
 /**
  * HTML tables as grids, read as today's htmlTableGrid reads them (merged cells carried: rowspan down, colspan across; rows with no text dropped;
- * fixed guards on spans), with each covered cell naming its source cell (TB1) and hidden cells flagged (TB4).
+ * fixed guards on spans), with each covered cell naming its source cell (TB1) and hidden cells flagged (TB4). Only real tags count: a table, row or
+ * cell is a start tag the tokeniser reads, and a span is that cell's own rowspan or colspan attribute.
  */
 export function htmlTables(html: string): Table[] {
-  const out: Table[] = [];
-  for (const [t, m] of [...String(html || "").matchAll(/<table\b[\s\S]*?<\/table>/gi)].entries()) {
+  const src = String(html || ""), tags = tagList(src), out: Table[] = [];
+  const isStart = (t: Tag, ...names: string[]) => !t.close && names.includes(t.name);
+  const isEnd = (t: Tag, ...names: string[]) => t.close && names.includes(t.name);
+  let n = 0;
+  for (let k = 0; k < tags.length; k++) {
+    if (!isStart(tags[k], "table")) continue;
+    // a table runs from its start tag to the first </table> after it (today's reading: a nested table ends the outer one)
+    const e = tags.findIndex((t, j) => j > k && isEnd(t, "table"));
+    if (e < 0) break;
+    const tableAt = tags[k].at, inner = tags.slice(k + 1, e + 1);
+    const t = n++;
+    k = e;
     const grid: Cell[][] = [];
     const carry: { left: number; cell: Cell }[] = [];
     let r = 0;
-    for (const tr of m[0].match(/<tr\b[\s\S]*?(?=<tr\b|<\/table>|<\/tbody>|<\/thead>|$)/gi) || []) {
-      const rowHidden = hiddenBy((tr.match(/^<tr\b([^>]*)>/i) || ["", ""])[1]);
+    for (let a = 0; a < inner.length; a++) {
+      const tr = inner[a];
+      if (!isStart(tr, "tr")) continue;
+      // a row runs to the next row, or to </table>, </tbody> or </thead>
+      let b = a + 1;
+      while (b < inner.length && !isStart(inner[b], "tr") && !isEnd(inner[b], "table", "tbody", "thead")) b++;
+      const rowHidden = hiddenBy(tr);
       const row: Cell[] = []; let col = 0;
-      const take = () => { while (carry[col]?.left > 0) { const src = carry[col].cell; row[col] = { ...src, row: r, col, source: src.source ?? { row: src.row, col: src.col } }; carry[col].left--; col++ } };
-      for (const c of tr.matchAll(/<(td|th)\b([^>]*)>([\s\S]*?)(?=<\/?(?:td|th|tr)\b|<\/table>|$)/gi)) {
+      const take = () => { while (carry[col]?.left > 0) { const s = carry[col].cell; row[col] = { ...s, row: r, col, source: s.source ?? { row: s.row, col: s.col } }; carry[col].left--; col++ } };
+      for (let c = a + 1; c < b; c++) {
+        const td = inner[c];
+        if (!isStart(td, "td", "th")) continue;
+        // a cell runs to the next cell or row tag (start or end), or to the row's end
+        let d = c + 1;
+        while (d < b && !["td", "th", "tr"].includes(inner[d].name)) d++;
+        const stop = d < b ? inner[d].at : (b < inner.length ? inner[b].at : src.length);
         take();
-        const rs = Math.max(1, Math.min(Number((c[2].match(/\browspan\s*=\s*["']?(\d+)/i) || [])[1] || 1), 200));  // fixed: guard against a malformed rowspan
-        const cs = Math.max(1, Math.min(Number((c[2].match(/\bcolspan\s*=\s*["']?(\d+)/i) || [])[1] || 1), 50));  // fixed: guard against a malformed colspan
-        const hidden = rowHidden || hiddenBy(c[2]);
+        const rs = Math.max(1, Math.min(intAttr(td, "rowspan") ?? 1, 200));  // fixed: guard against a malformed rowspan
+        const cs = Math.max(1, Math.min(intAttr(td, "colspan") ?? 1, 50));  // fixed: guard against a malformed colspan
+        const hidden = rowHidden || hiddenBy(td);
         const origin = { row: r, col };
-        for (let k = 0; k < cs; k++) {
-          const cell: Cell = { text: text(c[3]), row: r, col, ...(hidden ? { hidden: true } : {}), ...(k ? { source: origin } : {}) };
+        const body = text(src.slice(td.end, stop));
+        for (let q = 0; q < cs; q++) {
+          const cell: Cell = { text: body, row: r, col, ...(hidden ? { hidden: true } : {}), ...(q ? { source: origin } : {}) };
           row[col] = cell;
           if (rs > 1) carry[col] = { left: rs - 1, cell: { ...cell, source: origin } };
           col++;
         }
+        c = d - 1;
       }
       take();
       if (row.some((x) => x?.text)) { grid.push(Array.from({ length: row.length }, (_, j) => row[j] ?? { text: "", row: r, col: j })); r++; }
+      a = b - 1;
     }
     if (!grid.length) continue;
-    out.push({ id: `t${t}`, at: htmlLines(html.slice(0, m.index ?? 0)).length, header: grid[0], rows: grid.slice(1), kind: "html" });
+    out.push({ id: `t${t}`, at: htmlLines(src.slice(0, tableAt)).length, header: grid[0], rows: grid.slice(1), kind: "html" });
   }
   return out;
 }
