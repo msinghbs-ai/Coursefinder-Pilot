@@ -175,11 +175,12 @@ begin
     from pipeline.reader_job_items i
    where i.job_id = ejb and i.evidence_id = eev and x.evidence_id = i.evidence_id and x.route = i.route and x.reader_version = i.result_reader_version and x.status = 'ok';
   -- a second registered page of the same university, read by the same job, with no rows
-  select e.id into enev from pipeline.evidence_artifacts e
-   where e.id <> eev and e.source_url is not null and security.provider_page_host_v1(epv, e.source_url) = 'own'
-     and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = e.id)
-     and not exists (select 1 from pipeline.entry_matrix_sources s3 where s3.evidence_id = e.id)
-   order by e.id limit 1;
+  -- (another stored page on the registered source's own host: a constant prefix, so the source-address index is used)
+  select lower(split_part(x.source_url, '/', 1) || '//' || split_part(x.source_url, '/', 3) || '/') into got from pipeline.evidence_artifacts x where x.id = eev;
+  execute format('select e.id from pipeline.evidence_artifacts e where lower(e.source_url) like %L and e.id <> %L
+                    and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = e.id)
+                    and not exists (select 1 from pipeline.entry_matrix_sources s3 where s3.evidence_id = e.id)
+                    and security.provider_page_host_v1(%L, e.source_url) = ''own'' order by lower(e.source_url), e.id limit 1', got || '%', eev, epv) into enev;
   if enev is null then raise exception 'test setup: no other own page of the entry university'; end if;
   insert into pipeline.entry_matrix_sources (id, provider_id, url, status, evidence_id, found_via, created_at, updated_at)
   select gen_random_uuid(), epv, e.source_url || '#s2110-fixture', 'read', e.id, 'manual', now(), now() from pipeline.evidence_artifacts e where e.id = enev;
