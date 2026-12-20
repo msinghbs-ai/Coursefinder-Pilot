@@ -25,6 +25,7 @@ import{STEP,STOP,Journey,ReasonAction}from'./ProviderOnboarding'
 import{StatusChip}from'./ui-kit'
 import{hrefFor}from'./nav-map'
 import{RunNowRowButton,RunNowRowPanel}from'./RunNow' // COORD-S1 release 62, Amendment 4
+import{AdmitNowRowButton,AdmitNowRowPanel}from'./AdmitNow' // CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-11 to UI-15; temporary)
 import'./layer23.css'
 import{plainError}from'./lib/errors'
 // v2.15.300 (Platform Admin, 20 Oct 2026, Layer 2/3 "Operations first"): with merged, this is Layer 2/3 › Universities: the Adapters rows plus
@@ -67,7 +68,7 @@ function Fields({list,tone='success'}){return (list||[]).length?<span className=
 
 // ---- one university, open --------------------------------------------------------------------------------------------
 function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,onError,rangeOf,merged,canOnboard,lite,rank=0}){
-  const[d,setD]=useState(null),[busy,setBusy]=useState(false),[runNow,setRunNow]=useState(false)
+  const[d,setD]=useState(null),[busy,setBusy]=useState(false),[runNow,setRunNow]=useState(false),[admitNow,setAdmitNow]=useState(false)
   const pid=row.provider_id
   const load=()=>supabase.rpc('admin_adapters',{p_action:'detail',p_args:{provider_id:pid}}).then(({data,error})=>{if(error)throw error;setD(data)}).catch(e=>onError?.(errText(e)))
   useEffect(()=>{if(open&&!lite)load()},[open,pid])
@@ -101,9 +102,12 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
       {/* v2.15.306 Plan link: CF-247 UI-V743-Navigation retired the Enrichment plan screen (its address opens the Reader workbench) */}
       {/* COORD-S1 release 62 (Amendment 4): Run now, this university from its stored pages (Pipeline Operator and above; spend steps Platform Admin only) */}
       {merged&&<RunNowRowButton rank={rank} providerId={pid} name={row.name} open={runNow} onToggle={()=>setRunNow(!runNow)}/>}
+      {/* CF-247 Throwaway-BasicAdmitNow (temporary): Admit now, this university's links, fees and intakes through the existing writers */}
+      {merged&&<AdmitNowRowButton rank={rank} providerId={pid} name={row.name} open={admitNow} onToggle={()=>setAdmitNow(!admitNow)}/>}
       <Button compact onClick={()=>onOpen(open?null:pid)} aria-label={`${open?'Close':'Open'} ${row.name}`}>{open?'Close':'Open'}</Button>
     </div>
     {merged&&runNow&&<RunNowRowPanel rank={rank} providerId={pid} name={row.name} onClose={()=>setRunNow(false)} onError={onError}/>}
+    {merged&&admitNow&&<AdmitNowRowPanel rank={rank} providerId={pid} name={row.name} onClose={()=>setAdmitNow(false)} onError={onError}/>}
     {open&&<div className="adp-row-body" data-adapter-detail={pid}>
       {merged&&row.onboarding&&<Onboarding row={row} can={canOnboard} onDone={onChanged} onError={onError}/>}
       {lite?<p className="adp-note">The reader, its pages and its courses are shown to Pipeline Operators and above.</p>:
@@ -347,7 +351,7 @@ export default function AdaptersWorkspace({onError,merged=false,rank=6,routePara
 
   return <div className="m-page-stack" data-adapters-workspace>
     <section className="m-panel" data-adapters-list>
-      <SectionTitle title={merged?'Universities':'Readers'} subtitle={merged?'One row per university with a reader, in the Firecrawl targets or in onboarding: where it is in its journey, its reader and what waits in the Inbox. Open a row for everything about it; Run now runs that university from its stored pages; tick rows to act on many.':'One row per university with a reader or in the Firecrawl targets. Open a row for everything about that university. Tick rows to act on many.'}
+      <SectionTitle title={merged?'Universities':'Readers'} subtitle={merged?'One row per university with a reader, in the Firecrawl targets or in onboarding: where it is in its journey, its reader and what waits in the Inbox. Open a row for everything about it; Run now runs that university from its stored pages; Admit now writes its official links, fees and intakes now; tick rows to act on many.':'One row per university with a reader or in the Firecrawl targets. Open a row for everything about that university. Tick rows to act on many.'}
         action={<Button compact className="cf-icon-btn" title="Refresh" aria-label="Refresh" onClick={refresh} disabled={busy}><RefreshCw size={14}/></Button>}/>
       {err&&<div className="dq-alert"><span>{err}</span></div>}
       <div className="adp-filters" role="group" aria-label="Filter readers">

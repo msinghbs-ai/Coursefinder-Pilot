@@ -102,6 +102,7 @@ const IntakeRunValidate=lazyPage(()=>import('./IntakeRunValidate'))
 const ProviderFillFields=lazyPage(()=>import('./ProviderFillFields'))
 import{providerDescriptionRunApi}from'./provider-description-run-api'
 import{RunNowCard}from'./RunNow' // COORD-S1 release 62 (UI-OnDemandRunNow, Amendment 4): Run now on Admission › Data delivery
+import{AdmitNowCard}from'./AdmitNow' // CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-11 to UI-15; temporary): Admit now beside Run now
 const ProcessResults=lazyPage(()=>import('./ProcessResults'))
 const LaneFunnels=lazyPage(()=>import('./LaneFunnels'))
 const DataDelivery=lazyPage(()=>import('./DataDelivery'))
@@ -488,7 +489,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
             <AdaptersWorkspace merged rank={rank} actorId={actorId} onError={err} routeParams={routeParams}/></div>}
         return <div className="m-page-stack"><AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>
       // SS-020 step 4 (Decision 269): Operations takes in Progress (where the universities are, journeys, every hour); CF-247 UI-V743-Navigation: Admission › Data delivery
-      case'delivery':return <div className="m-page-stack"><RunNowCard rank={rank} onError={err}/><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section><DeliveryOperatorFolds rank={rank} routeParams={routeParams} onError={err}/></div>
+      case'delivery':return <div className="m-page-stack"><RunNowCard rank={rank} onError={err}/><AdmitNowCard rank={rank} onError={err}/><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section><DeliveryOperatorFolds rank={rank} routeParams={routeParams} onError={err}/></div>
       // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation and Layer 4 AI send-back tab retired; adapters admit the values.
       // v2.15.253 (Platform Admin, 12 Oct 2026): Flagged values, Fee rules, Attributes, Scholarship publishing and Blocks retired (old addresses redirect in nav-map.js).
       // v2.15.300 (Platform Admin, 20 Oct 2026): Review queue, AI could not decide and Websites to find retired into the Inbox kinds.

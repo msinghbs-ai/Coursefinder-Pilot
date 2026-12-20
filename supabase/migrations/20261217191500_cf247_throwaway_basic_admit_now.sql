@@ -65,8 +65,7 @@ create table if not exists pipeline.admit_now_requests (
   created_at timestamptz not null default now(),
   finished_at timestamptz
 );
-comment on table pipeline.admit_now_requests is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): one Admit now call (button, lane key or GitHub request file): who asked (account and lane), the scope (universities or courses) and fields asked, the ones refused, and the state.';
+comment on table pipeline.admit_now_requests is 'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): one Admit now call (button, lane key or GitHub request file): who asked (account and lane), the scope (universities or courses) and fields asked, the ones refused, and the state.';
 create table if not exists pipeline.admit_now_units (
   id uuid primary key default gen_random_uuid(),
   provider_id uuid not null references catalogue.providers(id),
@@ -87,8 +86,7 @@ create table if not exists pipeline.admit_now_units (
   started_at timestamptz,
   finished_at timestamptz
 );
-comment on table pipeline.admit_now_units is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the Admit now work for one university: the fields, the chosen courses (null: every active course), the chunk cursor (phase and last course), the per-field counts (filled, replaced, unchanged, failed, held by reason) and the receipts written. One university runs once at a time.';
+comment on table pipeline.admit_now_units is 'CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the Admit now work for one university: the fields, the chosen courses (null: every active course), the chunk cursor (phase and last course), the per-field counts (filled, replaced, unchanged, failed, held by reason) and the receipts written. One university runs once at a time.';
 create unique index if not exists admit_now_units_one_running on pipeline.admit_now_units (provider_id) where state = 'running';
 create index if not exists admit_now_units_state_idx on pipeline.admit_now_units (state, created_at);
 create table if not exists pipeline.admit_now_request_units (
@@ -97,8 +95,7 @@ create table if not exists pipeline.admit_now_request_units (
   joined boolean not null default false,
   primary key (request_id, unit_id)
 );
-comment on table pipeline.admit_now_request_units is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the universities of each Admit now request; joined is true when the request joined work already queued or running for that university.';
+comment on table pipeline.admit_now_request_units is 'CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the universities of each Admit now request; joined is true when the request joined work already queued or running for that university.';
 create index if not exists admit_now_request_units_unit_idx on pipeline.admit_now_request_units (unit_id);
 alter table pipeline.admit_now_requests enable row level security;
 alter table pipeline.admit_now_units enable row level security;
@@ -124,11 +121,11 @@ as $function$
                                                          union all select * from jsonb_each_text(coalesce(b->'held', '{}'::jsonb))) h group by h.key) x), '{}'::jsonb))
 $function$;
 
-create or replace function security.admit_now_hold_v1(p jsonb, p_reason text, p_n integer default 1)
+create or replace function security.admit_now_hold_v1(p jsonb, p_why text, p_n integer default 1)
 returns jsonb language sql immutable set search_path to ''
 as $function$
-  select jsonb_set(coalesce(p, security.admit_now_zero_v1()), array['held', p_reason],
-                   to_jsonb(coalesce((p->'held'->>p_reason)::int, 0) + coalesce(p_n, 1)), true)
+  select jsonb_set(coalesce(p, security.admit_now_zero_v1()), array['held', p_why],
+                   to_jsonb(coalesce((p->'held'->>p_why)::int, 0) + coalesce(p_n, 1)), true)
 $function$;
 revoke all on function security.admit_now_zero_v1(), security.admit_now_add_v1(jsonb, jsonb), security.admit_now_hold_v1(jsonb, text, integer) from public, anon, authenticated;
 
