@@ -69,6 +69,9 @@ begin
   select * into q from pipeline.ondemand_requests r where r.id = (v_unit.detail->>'read_request')::uuid;
   if q.id is null or q.requested_by is distinct from v_op or not (q.steps @> array['read', 'admit']) or q.steps && array['fetch', 'plan', 'uniscout', 'website_discover'] then
     raise exception '(2) the fresh read is not a stored-only on-demand request of the actor: %', to_jsonb(q) - 'preview' - 'result'; end if;
+  -- s2083: the request's universities are started by the workflow dispatcher, one per subtransaction; here, its per-university start directly
+  perform security.ondemand_start_one_v1(q.id, s.provider_id) from pipeline.ondemand_request_starts s where s.request_id = q.id and s.state = 'pending';
+  select * into q from pipeline.ondemand_requests r where r.id = q.id;
   select r.id into v_run from pipeline.university_runs r where r.provider_id = v_pid and r.id = any (coalesce(q.run_ids, '{}') || coalesce(q.joined_run_ids, '{}')) limit 1;
   if v_run is null then raise exception '(2) no run for the university: %', to_jsonb(q) - 'preview' - 'result'; end if;
   -- the container reads outside this transaction: bind the university's latest completed controller cycle to the run as its read, and close the request
