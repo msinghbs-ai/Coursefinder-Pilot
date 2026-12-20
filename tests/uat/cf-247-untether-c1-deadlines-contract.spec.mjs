@@ -135,6 +135,8 @@ test('C0: no term, heading, label, date or word of a university in the two opera
     expect(keys.length).toBeGreaterThan(0)
   }
   const idx = fs.readFileSync(`${OPS}/op-index.ts`, 'utf8')
+  // the container image carries both files beside op-index, so the image code hash covers them
+  for (const f of ['op-term-row-deadline.ts', 'op-central-deadline.ts']) expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toMatch(new RegExp(`container/ops/${f.replace('.', '\\.')} [^\\n]*\\./reader/\\n`))
   for (const must of ['[termRow.OP]: { version: termRow.OP_VERSION, field: "intakes", keys: termRow.KEYS }', '[central.OP]: { version: central.OP_VERSION, field: "intakes", keys: central.KEYS }'])
     expect(idx).toContain(must)
 })
