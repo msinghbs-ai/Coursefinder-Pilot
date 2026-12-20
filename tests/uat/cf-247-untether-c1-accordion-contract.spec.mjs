@@ -160,3 +160,26 @@ test('C0: no heading, word or pattern of a university in the operation; the rule
   expect(src).not.toMatch(/https?:\/\//)
   expect(src).not.toMatch(/\.edu\b|\.ac\.|university/i)
 })
+
+// Guards: C1 AC1 (S3-Build QA 21 Dec 2026 03:27, adopted): an ARIA control's panel is the one element whose whole id attribute carries exactly that
+// value, case and all; data-id, another *-id or another case never supplies the body, and two exact targets hold the page as incomplete
+test('QA 03:27: only the exact, unique id target supplies a panel body; data-id, a case variant or a duplicate never does', async () => {
+  const ctl = '<h3><button aria-expanded="false" aria-controls="x">Start dates</button></h3>'
+  const right = '<div id="x" role="region" hidden><p>right</p></div>'
+  for (const [what, before] of [['data-id', '<div data-id="x"><p>other</p></div>'], ['case', '<div id="X"><p>other</p></div>'], ['aria-id', '<div aria-id="x"><p>other</p></div>']]) {
+    const a = await answer(req(page(ctl + before + right)))
+    expect(a.result.sections.map((s) => [s.heading, s.body_text]), what).toEqual([['Start dates', 'right']])
+    expect(a.result).toMatchObject({ complete: true, duplicate_targets: [] })
+  }
+  // two exact targets: refused, held as incomplete, neither body read
+  const d = await answer(req(page(ctl + '<div id="x"><p>other</p></div>' + right)))
+  expect(d.result.sections).toEqual([])
+  expect(d.result).toMatchObject({ hold: 'no_sections', complete: false, duplicate_targets: ['x'] })
+  // beside a good panel, the duplicate still marks the page incomplete
+  const m = await answer(req(page(aria('ok', 'How to apply', 'Shown panel words.', false) + ctl + '<div id="x"><p>other</p></div>' + right)))
+  expect(m.result.sections.map((s) => s.body_text)).toEqual(['Shown panel words.'])
+  expect(m.result).toMatchObject({ hold: null, complete: false, duplicate_targets: ['x'] })
+  // a data-aria-controls attribute names no panel
+  const n = await answer(req(page('<h3><button data-aria-controls="x">Start dates</button></h3>' + right)))
+  expect(n.result.sections).toEqual([])
+})

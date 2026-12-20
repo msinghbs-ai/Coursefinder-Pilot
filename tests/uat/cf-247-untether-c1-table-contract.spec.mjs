@@ -246,3 +246,25 @@ test('release 82: the request builders carry the period proof and the block boun
   expect(src).toContain('throw Error("REQUEST_IDENTITY_MISSING: an anchored table needs peers or block_end")')
   expect(fs.readFileSync('cloudflare/reader-burst/test/c1/pinned-fee-compare.ts', 'utf8')).toContain('input: await feeScheduleInput(registration, schedule) }')
 })
+
+// Guards: release 82 §3 and GOLD2 (S3-Build QA 21 Dec 2026 03:27, adopted): the trusted caller's builder makes a period proof only from the
+// registration's own nonblank period; omitted, blank or whitespace gives no proof (never a year), and the operation's verifier refuses a year proof there
+test('QA 03:27: the fee request builder makes no period proof without a registered period, and each explicit period proves only itself', async () => {
+  const t = mkdtempSync(join(tmpdir(), 'c1-request-'))
+  execFileSync(resolve('node_modules/.bin/esbuild'), [resolve(`${OPS}/op-request.ts`), '--bundle', '--format=esm', '--platform=neutral', `--outfile=${join(t, 'request.mjs')}`], { stdio: 'pipe' })
+  const R = await import(join(t, 'request.mjs'))
+  const base = { fee_year: 2027, codes: ['990001A'] }
+  for (const schedule of [base, { ...base, fee_period: '' }, { ...base, fee_period: '   ' }, { ...base, fee_period: null }]) {
+    const input = await R.feeScheduleInput('reg-split-2', schedule)
+    expect(input, JSON.stringify(schedule)).not.toHaveProperty('period_proof')
+    const yearProof = { source: 'registration', period: 'year', digest: await O.fee.periodProofDigest('registration', 'reg-split-2', 2027, 'year') }
+    expect(await O.fee.verifiedPeriodProof(yearProof, 'reg-split-2', schedule)).toBeNull()
+  }
+  for (const period of ['year', 'semester']) {
+    const input = await R.feeScheduleInput('reg-split-2', { ...base, fee_period: ` ${period} ` })
+    expect(input.period_proof).toEqual({ source: 'registration', period, digest: await O.fee.periodProofDigest('registration', 'reg-split-2', 2027, period) })
+    expect(await O.fee.verifiedPeriodProof(input.period_proof, 'reg-split-2', { ...base, fee_period: period })).toEqual(input.period_proof)
+    expect(await O.fee.verifiedPeriodProof(input.period_proof, 'reg-split-2', { ...base, fee_period: period === 'year' ? 'semester' : 'year' })).toBeNull()
+  }
+  await expect(R.feeScheduleInput('  ', { ...base, fee_period: 'year' })).rejects.toThrow('REQUEST_IDENTITY_MISSING')
+})
