@@ -4,6 +4,10 @@
 // count the server does not give is shown as not known, never zero; a course-only Admit now says the fresh read and its fee admission cover the university.
 // QA-1 17:09 and 18:07 (COORD-S1 UI-20 item 2): a late reply never reopens a settled request; a Universities row keeps its unsettled request through
 // Close; an absent or null held map is not known; the receipt figures follow release 81 (filled plus replaced) with the row's own university.
+// QA-1 22:11 and 23:05: only a request's own settled answer settles it (B polls on until B settles); a start is reserved before it is sent, so a row
+// closed and opened again before the first answer joins that start (one start); a row asks for the fields chosen; a finished result is cleared when the
+// scope changes; the chosen-course wording limits only links and intake replacement (UI-18 §2); one course and one receipt are singular, and the
+// receipt figure is never the examined count; a Run now result with receipts shows them, distinct from the no-receipt control.
 import { test, expect } from '@playwright/test'
 import { asRole } from './support/role-fixtures.mjs'
 
@@ -52,7 +56,8 @@ async function admitNowServer(page, { uni = UNI, fees = FEES_81, receipts = 2, c
     const n = lookups.filter(x => x === id).length
     if (id === 'adm-A' && n === 1) return fail(route)
     if (id === 'adm-B' && n === 1) return route.fulfill({ json: { found: true, request_id: 'adm-A', state: 'done', universities: [] } })
-    return route.fulfill({ json: { found: true, request_id: id, state: 'done', universities: [{ provider_id: uni.id, name: uni.name, courses, state: 'done', receipts, fees }] } })
+    // QA-1 23:05: examined (9) differs from receipts, so a screen that showed examined as the receipt figure fails
+    return route.fulfill({ json: { found: true, request_id: id, state: 'done', universities: [{ provider_id: uni.id, name: uni.name, courses, state: 'done', receipts, examined: 9, fees }] } })
   })
   return { starts, lookups }
 }
@@ -88,6 +93,7 @@ test('Data delivery › Run now, rank 4: a failed first status read keeps reques
 })
 
 test('Data delivery › Admit now, rank 4: a failed first status read keeps request A, one start only, the choice locked; retry settles it; a late A reply never replaces B', async ({ page }) => {
+  await page.clock.install()
   await base(page); const { starts, lookups } = await admitNowServer(page)
   await page.goto('/#data-delivery')
   const card = page.locator('[data-admit-now-card]')
@@ -109,22 +115,45 @@ test('Data delivery › Admit now, rank 4: a failed first status read keeps requ
   await expect(card.locator('[data-admit-now-held="unknown"]')).toContainText('count not known')
   await expect(card.locator('[data-admit-now-university-line]')).toContainText('4 courses, Done')
   await expect(card.locator('[data-admit-now-university-line]')).toContainText('2 receipts for the university')
+  await expect(card.locator('[data-admit-now-university-line]')).not.toContainText('9')
   await expect(card.locator('[data-admit-now-field="fees"]')).toContainText('Test University')
   expect(new Set(lookups)).toEqual(new Set(['adm-A']))
   await card.getByRole('button', { name: 'New request' }).click()
   await card.locator('[data-admit-now-btn]').click()
   await expect(card.locator('[data-admit-now-result="adm-B"]')).toBeVisible()
   await expect(card.locator('[data-admit-now-result="adm-A"]')).toHaveCount(0)
+  // QA-1 22:11 item 1: B's first read answered for A (done) and was dropped without settling B; B's next poll settles B
+  await expect(card.locator('[data-admit-now-result="adm-B"]')).toHaveAttribute('data-admit-now-state', 'running')
+  await page.clock.runFor(11000)
+  await expect(card.locator('[data-admit-now-result="adm-B"]')).toHaveAttribute('data-admit-now-state', 'done')
+  await expect(card.locator('[data-admit-now-result="adm-A"]')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'New request' })).toBeEnabled()
+  const bReads = lookups.filter(x => x === 'adm-B').length
+  expect(bReads).toBe(2)
+  await page.clock.runFor(30000)
+  expect(lookups.filter(x => x === 'adm-B').length).toBe(bReads)  // settled: no more polls
   expect(starts).toHaveLength(2)
 })
 
-test('Admit now, chosen courses: the screen says the fresh read and what it admits cover the whole university', async ({ page }) => {
-  await base(page); await admitNowServer(page)
+test('Admit now, chosen courses: a finished university result is cleared; only links and intake replacement are limited to the chosen courses (UI-18 §2)', async ({ page }) => {
+  await base(page)
+  await page.route(`${RPC}admin_basic_admit_now_v1`, r => r.fulfill({ json: { request_id: 'adm-U', state: 'running', refused: [] } }))
+  await page.route(`${RPC}admit_now_status_v1`, r => r.fulfill({ json: { found: true, request_id: 'adm-U', state: 'done', universities: [{ provider_id: UNI.id, name: UNI.name, courses: 3, state: 'done', receipts: 0, examined: 3, fees: { read: 3, filled: 0, replaced: 0, unchanged: 3, failed: 0, held: {} } }] } }))
   await page.goto('/#data-delivery')
   const card = page.locator('[data-admit-now-card]')
+  await card.locator('[data-provider-picker] input[type="search"]').fill('Test')
+  await card.getByRole('option', { name: /Test University/ }).click()
+  await card.locator('[data-admit-now-btn]').click()
+  await expect(card.locator('[data-admit-now-result="adm-U"]')).toHaveAttribute('data-admit-now-state', 'done')
+  // QA-1 22:11 visual: the university request's result does not stay under an empty course selection
   await card.locator('[data-admit-now-courses]').check()
-  await expect(card.locator('[data-admit-now-course-scope]')).toContainText('Links and intakes are written for the chosen courses only')
-  await expect(card.locator('[data-admit-now-course-scope]')).toContainText('admitted for the university\'s other courses too')
+  await expect(card.locator('[data-admit-now-result]')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'New request' })).toHaveCount(0)
+  await expect(card.locator('[data-admit-now-btn]')).toBeDisabled()
+  const words = card.locator('[data-admit-now-course-scope]')
+  await expect(words).toContainText('Only links, and the replacement of an intake\'s date, are limited to the chosen courses')
+  await expect(words).toContainText('fees, and intake dates filled where empty, are admitted for its other courses too')
+  await expect(words).not.toContainText('Links and intakes are written for the chosen courses only')
 })
 
 const ROW_UNI = { id: 'u1', name: 'Example University' }  // the first Universities row of the admin fixture (admin-fixtures.mjs adaptersList)
@@ -144,6 +173,8 @@ test('Universities rows, rank 4: Run now and Admit now keep the started request 
   expect(run.starts).toHaveLength(1)
   await row.locator(`[data-admit-now-row="${pid}"]`).click()
   const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
+  // QA-1 22:11 visual: the row asks for the fields chosen (fees alone), and the result shows that field only
+  for (const f of ['links', 'intakes']) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
   await ap.locator('[data-admit-now-btn]').click()
   await expect(ap.locator('[data-admit-now-status-error]')).toContainText('adm-A')
   await expect(ap.locator('[data-admit-now-btn]')).toBeDisabled()
@@ -153,8 +184,9 @@ test('Universities rows, rank 4: Run now and Admit now keep the started request 
   expect(new Set(adm.lookups)).toEqual(new Set(['adm-A']))
   // QA-1 17:09: the submitted university, the returned one and the name shown are the row's own
   expect(pid).toBe(ROW_UNI.id)
-  expect(adm.starts[0].p_request).toMatchObject({ universities: [ROW_UNI.id] })
+  expect(adm.starts[0].p_request).toEqual({ universities: [ROW_UNI.id], fields: ['fees'] })
   await expect(ap.locator('[data-admit-now-field="fees"]')).toContainText(ROW_UNI.name)
+  await expect(ap.locator('[data-admit-now-field]')).toHaveCount(1)
   // an explicitly empty held map is a known zero
   await expect(ap.locator('[data-admit-now-held="0"]')).toHaveCount(1)
 })
@@ -164,7 +196,7 @@ test('release 81 control: a single fill gives one receipt; an absent or null hel
   await admitNowServer(page, { courses: 1, receipts: 1, fees: { read: 1, filled: 1, replaced: 0, unchanged: 0, failed: 0, held: {} } })
   await page.route(`${RPC}admit_now_status_v1`, async (route) => {
     const id = (route.request().postDataJSON() || {}).p_request
-    return route.fulfill({ json: { found: true, request_id: id, state: 'done', universities: [{ provider_id: UNI.id, name: UNI.name, courses: 1, state: 'done', receipts: 1,
+    return route.fulfill({ json: { found: true, request_id: id, state: 'done', universities: [{ provider_id: UNI.id, name: UNI.name, courses: 1, state: 'done', receipts: 1, examined: 3,
       links: { filled: 1, replaced: 0, unchanged: 0, failed: 0, held: {} }, fees: { read: 1, filled: 0, replaced: 0, unchanged: 1, failed: 0 }, intakes: { read: 1, filled: 0, replaced: 0, unchanged: 1, failed: 0, held: null } }] } })
   })
   await page.goto('/#data-delivery')
@@ -172,7 +204,11 @@ test('release 81 control: a single fill gives one receipt; an absent or null hel
   await card.locator('[data-provider-picker] input[type="search"]').fill('Test')
   await card.getByRole('option', { name: /Test University/ }).click()
   await card.locator('[data-admit-now-btn]').click()
-  await expect(card.locator('[data-admit-now-university-line]')).toContainText('1 receipts for the university')
+  // QA-1 23:05: one course and one receipt are singular; the examined count (3) is not the receipt figure
+  await expect(card.locator('[data-admit-now-university-line]')).toContainText('1 course, Done')
+  await expect(card.locator('[data-admit-now-university-line]')).toContainText('1 receipt for the university')
+  await expect(card.locator('[data-admit-now-university-line]')).not.toContainText('receipts')
+  await expect(card.locator('[data-admit-now-university-line]')).not.toContainText('3 receipt')
   await expect(card.locator('[data-admit-now-field="links"] [data-admit-now-held="0"]')).toHaveCount(1)
   await expect(card.locator('[data-admit-now-field="fees"] [data-admit-now-held="unknown"]')).toContainText('count not known')
   await expect(card.locator('[data-admit-now-field="intakes"] [data-admit-now-held="unknown"]')).toContainText('count not known')
@@ -256,4 +292,93 @@ test('Universities row: Close and reopen after a failed first status read recove
   await expect(rp.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
   await expect(rp.locator('[data-run-now-run-btn]')).toBeDisabled()
   expect(run.starts).toHaveLength(1)
+})
+
+// QA-1 22:11 item 2: the start is reserved before it is sent. A row closed and opened again while the first start is still unanswered joins that start:
+// a second press sends nothing, and when the answer comes the reopened row follows A through settlement. One start for each action.
+test('Universities row: Close and reopen before the start answers joins the pending start, one start only, A followed to the end (Admit now and Run now)', async ({ page }) => {
+  await base(page)
+  const gates = {}, opened = {}
+  const gate = (k) => new Promise((r) => { gates[k] = r })
+  const adm = { starts: 0, lookups: [] }, run = { starts: 0, lookups: [] }
+  await page.route(`${RPC}admin_basic_admit_now_v1`, async (r) => {
+    adm.starts++; const wait = gate('adm'); opened.adm = true; await wait
+    return r.fulfill({ json: { request_id: 'adm-A', state: 'running', refused: [] } })
+  })
+  await page.route(`${RPC}admit_now_status_v1`, (r) => {
+    adm.lookups.push((r.request().postDataJSON() || {}).p_request)
+    return r.fulfill({ json: { found: true, request_id: 'adm-A', state: 'done', universities: [{ provider_id: ROW_UNI.id, name: ROW_UNI.name, courses: 2, state: 'done', receipts: 1, examined: 2, fees: { read: 2, filled: 1, replaced: 0, unchanged: 1, failed: 0, held: {} } }] } })
+  })
+  await page.route(`${RPC}admin_ondemand_run_v1`, async (r) => {
+    const b = r.request().postDataJSON() || {}
+    if (b.p_mode !== 'run') return r.fulfill({ json: { available_steps: ['read', 'admit', 'validate', 'publish'], can_run: true, universities: [{ provider_id: ROW_UNI.id, action: 'starts a run' }] } })
+    run.starts++; const wait = gate('run'); opened.run = true; await wait
+    return r.fulfill({ json: { request: 'req-A', state: 'running', refused: [] } })
+  })
+  await page.route(`${RPC}admin_ondemand_requests_v1`, (r) => {
+    run.lookups.push((r.request().postDataJSON() || {}).p_request)
+    return r.fulfill({ json: { requests: [{ request: 'req-A', state: 'closed', runs: [], refused: [] }] } })
+  })
+  await page.goto('/#layer-2-discovery?tab=universities')
+  const row = page.locator('[data-adapter-row]').first()
+  const pid = await row.getAttribute('data-adapter-row')
+  expect(pid).toBe(ROW_UNI.id)
+  // Admit now
+  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
+  await ap.locator('[data-admit-now-btn]').click()
+  await expect.poll(() => opened.adm === true).toBe(true)
+  await row.locator(`[data-admit-now-row="${pid}"]`).click()   // Close while the start is unanswered
+  await expect(ap).toHaveCount(0)
+  await row.locator(`[data-admit-now-row="${pid}"]`).click()   // open again: it joins the pending start
+  await expect(ap.locator('[data-admit-now-btn]')).toBeDisabled()
+  await ap.locator('[data-admit-now-btn]').click({ force: true })   // a second press sends nothing
+  gates.adm()
+  await expect(ap.locator('[data-admit-now-result="adm-A"]')).toHaveAttribute('data-admit-now-state', 'done')
+  await expect(ap.getByRole('button', { name: 'New request' })).toBeEnabled()
+  expect(adm.starts).toBe(1)
+  expect(new Set(adm.lookups)).toEqual(new Set(['adm-A']))
+  // Run now
+  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  const rp = page.locator(`[data-run-now-row-panel="${pid}"]`)
+  await expect(rp.locator('[data-run-now-run-btn]')).toBeEnabled()
+  await rp.locator('[data-run-now-run-btn]').click()
+  await expect.poll(() => opened.run === true).toBe(true)
+  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await expect(rp).toHaveCount(0)
+  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await expect(rp.locator('[data-run-now-run-btn]')).toBeDisabled()
+  await rp.locator('[data-run-now-run-btn]').click({ force: true })
+  gates.run()
+  await expect(rp.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
+  await expect(rp.locator('[data-run-now-new]')).toBeEnabled()
+  expect(run.starts).toBe(1)
+  expect(new Set(run.lookups)).toEqual(new Set(['req-A']))
+})
+
+// QA-1 22:11 visual: a Run now result with receipts shows each receipt id, distinct from the no-receipt control ("None")
+test('Data delivery › Run now: a result with receipts lists them; a field with none says None', async ({ page }) => {
+  await base(page)
+  await page.route(`${RPC}admin_ondemand_run_v1`, (r) => {
+    const b = r.request().postDataJSON() || {}
+    if (b.p_mode !== 'run') return r.fulfill({ json: { available_steps: ['read', 'admit', 'validate', 'publish'], can_run: true, universities: [{ provider_id: UNI.id, action: 'starts a run' }] } })
+    return r.fulfill({ json: { request: 'req-R', state: 'running', refused: [] } })
+  })
+  await page.route(`${RPC}admin_ondemand_requests_v1`, (r) => r.fulfill({ json: { requests: [{ request: 'req-R', state: 'closed', runs: [], refused: [],
+    result: { universities: [{ provider_id: UNI.id, name: UNI.name, fields: {
+      fees: { admitted: 2, held_by_reason: {}, unchanged: 1, failed: 0, receipts: ['rcpt-fees-0001', 'rcpt-fees-0002'] },
+      intakes: { admitted: 0, held_by_reason: {}, unchanged: 3, failed: 0, receipts: [] } } }] } }] } }))
+  await page.goto('/#data-delivery')
+  const card = page.locator('[data-run-now-card]')
+  await card.locator('[data-provider-picker] input[type="search"]').fill('Test')
+  await card.getByRole('option', { name: /Test University/ }).click()
+  await card.locator('[data-run-now-preview-btn]').click()
+  await card.locator('[data-run-now-run-btn]').click()
+  await expect(card.locator('[data-run-now-result="req-R"]')).toHaveAttribute('data-run-now-state', 'closed')
+  const fees = card.locator('[data-run-now-field="fees"]'), intakes = card.locator('[data-run-now-field="intakes"]')
+  await expect(fees.locator('[data-run-now-receipt]')).toHaveCount(2)
+  await expect(fees.locator('[data-run-now-receipt="rcpt-fees-0001"]')).toHaveText('rcpt-fees-0001')
+  await expect(fees).not.toContainText('None')
+  await expect(intakes.locator('[data-run-now-receipt]')).toHaveCount(0)
+  await expect(intakes).toContainText('None')
 })
