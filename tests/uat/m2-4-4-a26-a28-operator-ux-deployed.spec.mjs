@@ -30,7 +30,7 @@ test.describe('M2.4.4 A26-A28 operator UX @deployed',()=>{
     const ws=await openLayer2Tab(page,'Adapters')
     await expect(ws.locator('[data-adapters-list]')).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     const tabs=await page.locator('.cf-page-tabs [role="tab"]').allTextContents()
-    expect(tabs.map(x=>x.trim())).toEqual(expect.arrayContaining(['Operations','Universities']))
+    expect(tabs.map(x=>x.trim())).toEqual(expect.arrayContaining(['Universities'])) // UI-V743-Navigation: Reader workbench › Universities
     for(const retired of ['Overview','Fetch an area','History','Source profiles'])expect(tabs.join('|')).not.toContain(retired)
     await expect(ws.getByText(/no manual per-Provider action is required/i)).toHaveCount(0)
     await expect(ws.getByText(/Meeting-ready Firecrawl example/i)).toHaveCount(0)

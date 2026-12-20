@@ -1,3 +1,4 @@
+import { PAGES } from '../../../src/nav-map.js' // UI-V743-Navigation: labels and addresses come from the menu map
 // v2.15.200: every card starts collapsed. Opens the collapsed cards on the page (top level first, then any that appear).
 export async function openCards(page, scope = 'body') {
   await page.locator(`${scope} .cf-card-toggle`).first().waitFor()
@@ -22,7 +23,7 @@ export async function openCard(page, id) {
 
 // v2.15.200: Layer 2 › Adapters. Opens one university's row and then the named blocks (switch, build, schedule, central, fees, hosted, firecrawl, history, courses).
 export async function openAdapter(page, id, blocks = []) {
-  await page.goto('/#layer-2-discovery?tab=universities') // v2.15.300: Layer 2/3 › Universities
+  await page.goto(`/#${PAGES.readers.slug}?tab=universities`) // UI-V743-Navigation: Reader workbench › Universities
   await page.locator('[data-adapters-list] select[aria-label="Provider kind"]').selectOption('any')
   const row = page.locator(`[data-adapter-row="${id}"]`)
   await row.locator('.adp-row-head .adp-row-name').click()

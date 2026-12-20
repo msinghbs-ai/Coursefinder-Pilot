@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { expect } from '@playwright/test'
+import { PAGES } from '../../../src/nav-map.js' // UI-V743-Navigation: labels and addresses come from the menu map
 
 const ARTIFACT_DIR = path.resolve('uat-artifacts')
 export const DETERMINISTIC_UI_TIMEOUT = 6_000
@@ -157,8 +158,8 @@ async function inViewport(locator,page){
 // Reference data list with a type filter (no tabs).
 const TABBED_NAV={
   'Jobs':['Scheduled jobs','Jobs'],'Scheduled Tasks':['Scheduled jobs',''],'Jobs & Schedules':['Scheduled jobs',''],
-  'Layer 1 — Operations':['Layer 1 Register','Sources'],'Layer 2 — Enrichment':['Layer 2/3 Build & enrich','Universities'],
-  'Layer 3 — AI Interpretation':['Layer 2/3 Build & enrich','Universities'],'Layer 4 — Human Resolution':['Layer 4 Review',''],
+  'Layer 1 — Operations':[PAGES.layer1.label,''],'Layer 2 — Enrichment':[PAGES.readers.label,'Universities'],
+  'Layer 3 — AI Interpretation':[PAGES.readers.label,'Universities'],'Layer 4 — Human Resolution':['Layer 4 Review',''],
   'Completeness':['Coverage & completeness',''],'Statistics & Rankings':['Rankings & statistics',''],'Compare':['Rankings & statistics','Compare'],
   'Campuses':['Providers','Campuses'],'Provider Contacts':['Provider contacts',''],'Important Dates':['Reference data',''],
   'Important Links':['Reference data',''],
