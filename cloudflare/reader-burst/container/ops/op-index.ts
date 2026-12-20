@@ -12,11 +12,14 @@ import * as accordion from "./op-accordion.ts";
 import * as labelled from "./op-labelled-value.ts";
 import * as list from "./op-list.ts";
 import * as ladder from "./op-band-ladder.ts";
+import * as pdfGrid from "./op-pdf-cell-grid.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
   // deno-lint-ignore no-explicit-any
-  pdf?: (bytes: Uint8Array) => Promise<any> };
+  pdf?: (bytes: Uint8Array) => Promise<any>;
+  // op 5 (PDF cell grid): the container's positioned pages of a stored PDF (unpdf and pdf.ts pdfPages), bounded by the page allowance
+  pdfPositioned?: pdfGrid.PdfPositioned };
 export type OpAnswer = { ok: boolean; op: string; op_version: number; evidence_sha256: string; rule_digest: string; build: string;
   request?: { fingerprint: string; job_id: string; item_id: string; evidence_id: string };
   refusal?: Refusal; detail?: string; key?: string; rows_digest?: string; result?: unknown; spans?: Span[]; unbacked_values?: unknown[] };
@@ -32,7 +35,8 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [accordion.OP]: { version: accordion.OP_VERSION, field: accordion.FIELDS, keys: accordion.KEYS },
   [labelled.OP]: { version: labelled.OP_VERSION, field: labelled.FIELDS, keys: labelled.KEYS },
   [list.OP]: { version: list.OP_VERSION, field: list.FIELDS, keys: list.KEYS },
-  [ladder.OP]: { version: ladder.OP_VERSION, field: ladder.FIELDS, keys: ladder.KEYS } };
+  [ladder.OP]: { version: ladder.OP_VERSION, field: ladder.FIELDS, keys: ladder.KEYS },
+  [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -67,6 +71,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === labelled.OP) return { ...base, ...(labelled.answer(req, bytes) as Out) };
   if (base.op === list.OP) return { ...base, ...(list.answer(req, bytes) as Out) };
   if (base.op === ladder.OP) return { ...base, ...(ladder.answer(req, bytes) as Out) };
+  if (base.op === pdfGrid.OP) return { ...base, ...((await pdfGrid.answer(req, bytes, ctx)) as Out) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
