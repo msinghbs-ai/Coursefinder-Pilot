@@ -301,20 +301,28 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
       const amounts = readAmounts(valueText, R.forms);
       if (!amounts.length) unread.push({ label: labelText, label_span, reason: "NO_AMOUNT_FORM" });
       let prev = 0;
-      for (const a of amounts) {
+      // S3-Build QA 21 Dec 03:27: with two or more amounts, each keeps only the basis printed after it and before the next amount; a basis printed
+      // before the first amount or in the label could belong to any of them, so every amount is then explicitly unresolved (never both bases each)
+      const many = amounts.length > 1;
+      const shared: string[] = [];
+      if (many) for (const [w0, w1] of [lab, [val[0], val[0] + amounts[0].from] as [number, number]]) for (const r of R.basis) for (const m of allMatches(r, text.slice(w0, w1))) if (m[0]) shared.push(m[0]);
+      for (const [ai, a] of amounts.entries()) {
         // the currency printed with this amount (in its label, for the first amount, and in the value up to the amount); one name, or none
         const windows: [number, number][] = [...(prev === 0 ? [lab] : []), [val[0] + prev, val[0] + a.to]];
         const names = new Map<string, string>();
         for (const [w0, w1] of windows) for (const [name, r] of R.currency) for (const m of allMatches(r, text.slice(w0, w1)))
           if (m[0]) names.set(name, names.get(name) ?? span(at, w0 + m.index, w0 + m.index + m[0].length));
         const basis: { text: string; span: string }[] = [];
-        for (const [w0, w1] of [val, lab]) for (const r of R.basis) for (const m of allMatches(r, text.slice(w0, w1)))
+        const own: [number, number][] = many ? [[val[0] + a.to, ai + 1 < amounts.length ? val[0] + amounts[ai + 1].from : val[1]]] : [val, lab];
+        for (const [w0, w1] of own) for (const r of R.basis) for (const m of allMatches(r, text.slice(w0, w1)))
           if (m[0] && !basis.some((b) => b.text === m[0])) basis.push({ text: m[0], span: span(at, w0 + m.index, w0 + m.index + m[0].length) });
+        const unresolved = many && (shared.length > 0 || basis.length > 1);
         const value_span = span(at, val[0] + a.from, val[0] + a.to);
         values.push({ label_as_printed: labelText, label_span, value_as_printed: valueText.slice(a.from, a.to), value_span, type: "amount", layout,
           key: "fees.autobuild_label_patterns", line,
           typed: { amount: a.amount, form: a.form, currency: names.size === 1 ? [...names.keys()][0] : null, currency_span: names.size === 1 ? [...names.values()][0] : null,
-            currency_conflict: names.size > 1, basis_as_printed: basis.map((b) => b.text), basis_spans: basis.map((b) => b.span) } });
+            currency_conflict: names.size > 1, basis_as_printed: unresolved ? [] : basis.map((b) => b.text), basis_spans: unresolved ? [] : basis.map((b) => b.span),
+            basis_unresolved: unresolved } });
         prev = a.to;
       }
     }

@@ -202,3 +202,21 @@ test('the image carries the operation beside the others; every operation file op
   for (const f of ['op-list.ts', 'op-accordion.ts', 'op-pg-regex.ts']) expect([...seen]).toContain(f)
   for (const f of seen) expect(docker, f).toContain(`container/ops/${f}`)
 })
+
+// Guards: C1 LI1 (S3-Build QA 21 Dec 2026 03:27, adopted): a selected list cut off inside an item is never a usable match; its items stay readable as
+// a diagnostic (complete false) and it is named as held; closing it again makes it the match with both items
+test('QA 03:27: an unfinished selected list is held, not matched; restored closure matches it with both items', async () => {
+  const cut = await answer(req('<html><body><h2>Steps</h2><ul><li>One</li><li>Tw'))
+  expect(cut.result.matched).toEqual([])
+  expect(cut.result).toMatchObject({ hold: 'LIST_INCOMPLETE', held: [{ list: 'l0', reason: 'LIST_INCOMPLETE' }], complete: false })
+  expect(cut.result.lists[0]).toMatchObject({ complete: false, heading: 'Steps' })
+  expect(texts(cut.result.lists[0])).toEqual(['One', 'Tw'])
+  const shut = await answer(req('<html><body><h2>Steps</h2><ul><li>One</li><li>Two</li></ul></body></html>'))
+  expect(shut.result).toMatchObject({ hold: null, matched: ['l0'], held: [], complete: true })
+  expect(texts(shut.result.lists[0])).toEqual(['One', 'Two'])
+  // beside a closed selected list, the unfinished one is held and the closed one still matches
+  const both = await answer(req('<html><body><h2>Things to bring</h2><ul><li>Photo identity</li></ul><h2>Steps</h2><ul><li>One<li>Tw'))
+  expect(both.result).toMatchObject({ hold: null, matched: ['l0'], held: [{ list: 'l1', reason: 'LIST_INCOMPLETE' }] })
+  // an unselected unfinished list is not held (it was never a match)
+  expect((await answer(req('<html><body><h2>Other</h2><ul><li>One<li>Tw'))).result).toMatchObject({ hold: null, matched: [], held: [] })
+})

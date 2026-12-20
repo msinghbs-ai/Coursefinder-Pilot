@@ -263,6 +263,36 @@ test('PC 06:16: a split block prints no period, so without a pinned proof no fee
   req.rule_digest = sha(O.contract.canonicalJson(req.rules))
   expect((await answer(req)).result.rows).toEqual([])
 })
+// Guards: release 82 §3 and GOLD2 (S3-Build QA 21 Dec 2026 03:27, adopted): a pinned period stands only on the registration's own nonblank period;
+// with it omitted, blank or whitespace, even a correct year proof signs no fee (an annual basis is never inferred from missing metadata)
+test('QA 03:27: no registered period, no pinned period: omitted, blank and whitespace fee_period sign no split fee; each explicit period restores only its own', async () => {
+  const { doc, keys } = generate().find((x) => x.id === 'split-2')
+  const { fee_period: _drop, ...bare } = doc.schedule
+  const run = async (schedule, period) => {
+    const r = withText(await request('shared-header', keys), doc.rows.join('\n'))
+    r.input = { identity: 'reg-split-2', schedule, ...(period ? { period_proof: { source: 'registration', digest: proofDigest('registration', 'reg-split-2', schedule.fee_year, period), period } } : {}) }
+    r.rule_digest = sha(O.contract.canonicalJson(r.rules))
+    return answer(r)
+  }
+  for (const schedule of [bare, { ...bare, fee_period: '' }, { ...bare, fee_period: '   ' }]) {
+    for (const period of ['year', 'semester', null]) {
+      const a = await run(schedule, period)
+      expect(a.result.rows, `${JSON.stringify(schedule)} ${period}`).toEqual([])
+      expect(a.result.excluded).toContainEqual(expect.objectContaining({ code: '9960237', reason: 'PERIOD_NOT_PRINTED_OR_PINNED' }))
+    }
+  }
+  for (const period of ['year', 'semester']) {
+    const a = await run({ ...bare, fee_period: period }, period)
+    const row = a.result.rows.find((r) => r.code === '9960237')
+    expect(row).toMatchObject({ amount: 31500, year: 2027, period, period_source: 'pinned' })
+    expect(a.result.rows.every((r) => r.period === period)).toBe(true)
+    const span = (id) => a.spans.find((s) => s.id === id)
+    expect(span(row.span)).toMatchObject({ stream: 'rows', row: 11, text: doc.rows[11] })
+  }
+  // the qualifier never takes a pinned row on the year default
+  const q = qualifyAnswer({ today: { ok: true, rows: [] }, answer: { ok: true, unbacked_values: [], result: { rows: [{ code: 'X', amount: 1, year: 2027, period: 'year', period_source: 'pinned', period_proof: { source: 'registration', digest: 'd', period: 'year' } }] }, spans: [] }, schedule: { fee_year: 2027 } })
+  expect(q.blocks).toContain('PINNED_PERIOD_NOT_REGISTERED:X')
+})
 // Guards: UI-6 B C1 fees, a split period needs a named proof source (S3-Build QA-1 11:14, adopted and extended)
 test('QA-1 11:14: a digest alone cannot prove a period: no source, a blank or unknown source, or a digest made for another registration, year or period', async () => {
   const { doc, keys } = generate().find((x) => x.id === 'split-2')
