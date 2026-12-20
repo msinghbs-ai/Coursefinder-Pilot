@@ -20,12 +20,12 @@ begin
   v_stage := array_remove(v_tpl.steps, 'currency_validator');
   v_all := v_stage = (select array_remove(security.ondemand_steps_v1(null), 'currency_validator'));
   select c.id into v_au from ref.countries c where c.iso_alpha2 = 'AU';
-  select array_agg(x.id order by x.id) into p from (
-    select pr.id from catalogue.providers pr
+  -- the universities with the most active courses and no run that is not finished (as s2083 picks them), so each run start can plan
+  select array_agg(x.id order by x.n desc, x.id) into p from (
+    select pr.id, count(*) n from catalogue.providers pr join catalogue.courses c on c.provider_id = pr.id and c.lifecycle_status = 'active'
      where pr.lifecycle_status = 'active' and coalesce(pr.website, '') <> ''
-       and exists (select 1 from catalogue.courses c where c.provider_id = pr.id and c.lifecycle_status = 'active')
        and not exists (select 1 from pipeline.university_runs u where u.provider_id = pr.id and not u.sandbox and u.state not in ('done', 'failed', 'refused'))
-     order by pr.id limit 6) x;
+     group by pr.id order by count(*) desc, pr.id limit 6) x;
   if cardinality(p) <> 6 then raise exception 'test setup: % universities with no open run', cardinality(p); end if;
 
   -- (1) ended runs are history
