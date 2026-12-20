@@ -133,7 +133,7 @@ for (const [name, md] of [
   ['short B row', TERM_BLOCKS_MD.replace('Thursday, 25 February 2027 | ', '')],
 ]) test(name, async () => {
   const a = await answer(req({ md, roles: OFFSHORE_ROLES, required: ['label', 'deadline'],
-    anchor: anchors[1], row_labels: ['Application closing date'], label_role: 'label' }))
+    anchor: anchors[1], peers: anchors, row_labels: ['Application closing date'], label_role: 'label' }))
   expect(a.result.hold).toEqual(expect.any(String))
   expect(a.result.rows).toEqual([])
 })
@@ -168,9 +168,10 @@ test('QA-1 11:14: with its peer headings the block ends at the next peer: a miss
   const htmlShort = termHtml([[HTML_PEERS[0], htmlTable(HTML_ROWS[0])], [HTML_PEERS[1], htmlTable([['Application closing date', 'Thursday, 29 April 2027']])], [HTML_PEERS[2], htmlTable(HTML_ROWS[2])]])
   expect((await answer(req({ ...q, html: htmlShort, anchor: HTML_PEERS[1], peers: HTML_PEERS }))).result).toMatchObject({ hold: 'ROW_WIDTH_NOT_HEADER_WIDTH', rows: [] })
 })
-test('QA-1 11:14: an anchored block must be proved: no peers or end, an anchor not among the peers, a peer printed twice or out of order, or an end before the anchor all hold', async () => {
+test('QA-1 11:14, release 82: an anchored block must be proved: no peers or end is refused; an anchor not among the peers, a peer printed twice or out of order, or an end before the anchor all hold', async () => {
   const q = { md: TERM_BLOCKS_MD, roles: OFFSHORE_ROLES, required: ['label', 'deadline'], anchor: anchors[1] }
-  expect((await answer(req(q))).result.hold).toBe('BLOCK_END_NOT_PROVED')
+  // COORD-S1 release 82 §3: the request itself must carry the bound; an anchored request with neither peers nor an end is refused before reading
+  expect(await answer(req(q))).toMatchObject({ ok: false, refusal: 'REQUEST_IDENTITY_MISSING', detail: 'an anchored table needs peers or block_end' })
   expect((await answer(req({ ...q, peers: [anchors[0], anchors[2]] }))).result.hold).toBe('ANCHOR_NOT_A_PEER')
   expect((await answer(req({ ...q, peers: [anchors[0], anchors[2], anchors[1]] }))).result.hold).toBe('PEERS_OUT_OF_ORDER')
   expect((await answer(req({ ...q, peers: [...anchors, '- Term D 2027 application and offer key dates'] }))).result).toMatchObject({ hold: 'PEER_NOT_PRINTED' })
@@ -235,4 +236,13 @@ test('equivalence: every generated HTML table reads as the same grid today\'s ht
   }
   expect(differences).toEqual([])
   expect(cellsCompared).toBeGreaterThan(1500)
+})
+
+// Guards: COORD-S1 release 82 §3: the trusted caller's builders send the registration's period proof with its defined digest, and refuse an anchored
+// table request without peer headings or a block end before it is sent
+test('release 82: the request builders carry the period proof and the block bound', async () => {
+  const src = fs.readFileSync('cloudflare/reader-burst/container/ops/op-request.ts', 'utf8')
+  expect(src).toContain('period_proof: { source: "registration", period, digest: await periodProofDigest("registration", identity, schedule.fee_year, period) }')
+  expect(src).toContain('throw Error("REQUEST_IDENTITY_MISSING: an anchored table needs peers or block_end")')
+  expect(fs.readFileSync('cloudflare/reader-burst/test/c1/pinned-fee-compare.ts', 'utf8')).toContain('input: await feeScheduleInput(registration, schedule) }')
 })

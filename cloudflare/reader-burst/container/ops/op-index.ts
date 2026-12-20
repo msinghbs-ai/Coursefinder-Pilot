@@ -196,6 +196,8 @@ function tableOp(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | "op_v
   const lines = type === "text/html" ? table.htmlLines(doc) : doc.split(/\r?\n/);
   const anchor = nonEmpty(input.anchor) ? String(input.anchor) : null;
   const bound = { block_end: nonEmpty(input.block_end) ? String(input.block_end) : null, peers: Array.isArray(input.peers) ? input.peers.map(String) : null };
+  // COORD-S1 release 82 §3: an anchored request must carry its block bound (peer headings or a block end); without one it is refused, not guessed
+  if (anchor !== null && !bound.block_end && !(bound.peers ?? []).some((x) => x.trim())) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "an anchored table needs peers or block_end" };
   const choice = table.chooseTable(tables, lines, roles, required, anchor, bound);
   if (!choice.ok) return { ok: true, spans: [], unbacked_values: [], result: { hold: choice.hold, ...(choice.detail ? { detail: choice.detail } : {}), candidates: choice.candidates, rows: [] } };
   const t = choice.table;
