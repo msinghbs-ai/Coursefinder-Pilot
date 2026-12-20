@@ -132,11 +132,16 @@ export function linkIdentity(raw: string, F: Facts, keys: Record<string, unknown
   if (linkUrl === null) return { hold: "LINK_DATA_COPY_NO_TEMPLATE" };
   const bases = ((keys["all.official_link_bases"] as string[]) ?? []).map(String);
   const ct = normTitle(F.course.title), ccodes = F.course.codes.map((c) => btrim(c).toUpperCase());
+  // S3-Build QA 21 Dec 03:27: ownership facts must name every one of the course's own codes; a code with no owner entry holds the identity before any
+  // weaker basis is tried (an empty or partial owner map never proves a printed code)
+  const unowned = ccodes.filter((cc) => !Object.prototype.hasOwnProperty.call(F.code_owners, cc));
+  if (unowned.length) return { hold: "OWNERSHIP_FACTS_INCOMPLETE", detail: unowned.join(" ") };
   const stranger = pcodes.some((pc) => pc in F.code_owners && F.code_owners[pc] !== F.course.id);
   const owner = F.title_owners[ct] ?? null;
   let basis: string | null = null, titleHit: string | null = null;
   const matched = pcodes.filter((c) => ccodes.includes(c));
-  if (ccodes.length > 0 && matched.length > 0 && !stranger && bases.includes("cricos_code")) basis = "cricos_code";
+  // the printed code proves the course only when its owner is this course alone (positive unique owner match)
+  if (ccodes.length > 0 && matched.length > 0 && matched.every((m) => F.code_owners[m] === F.course.id) && !stranger && bases.includes("cricos_code")) basis = "cricos_code";
   else if (F.code_pattern && bases.includes("adapter_code") && !stranger && ownCode(linkUrl, F) === F.course.id) basis = "adapter_code";
   else if (ct.length >= 8 && owner === F.course.id && ptitles.includes(ct) && !stranger && bases.includes("exact_title")) { basis = "exact_title"; titleHit = rawTitles[ptitles.indexOf(ct)]; }
   else if (F.kind === "no_link" && ct.length >= 12 && owner === F.course.id && !stranger) {
@@ -198,7 +203,7 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
   if (bases.some((b) => !BASES.includes(String(b)))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.official_link_bases" };
   const raw = new TextDecoder().decode(bytes);
   const r = linkIdentity(raw, F, keys);
-  if (r.hold !== null) return { ok: true, spans: [], unbacked_values: [], result: { hold: r.hold, course: c!.id, kind: F.kind } };
+  if (r.hold !== null) return { ok: true, spans: [], unbacked_values: [], result: { hold: r.hold, course: c!.id, kind: F.kind, ...(r.detail ? { detail: r.detail } : {}) } };
   const spans: Span[] = [], unbacked: unknown[] = [];
   const text = pageText(raw, F);
   if (r.basis === "cricos_code") r.matched_codes.forEach((code, i) => {
