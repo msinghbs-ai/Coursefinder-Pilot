@@ -1,4 +1,4 @@
-// Guards: COORD-S1 release 62 UI-OnDemandRunNow and UI spec Amendment 4. Only the previewed universities and steps may run. No implicit spend, crossed scope or lost university identity.
+// Guards: COORD-S1 releases 62, 66 and 69 §7, s2078/s2081, UI-OnDemandRunNow and UI spec Amendment 4. Only the previewed universities and steps may run. No implicit spend, crossed scope or lost university identity.
 import { test, expect } from '@playwright/test'
 import { asRole } from './support/role-fixtures.mjs'
 import { mockLaneFunnels } from './support/lane-funnel-mock.mjs'
@@ -14,7 +14,10 @@ const runButton = root => root.locator('[data-run-now-run-btn]')
 async function fixture(page, rank, { allow = true, waitForPreview } = {}) {
   // This file is strictly local. A deployed base must fail before navigation.
   expect(new URL(test.info().project.use.baseURL).hostname).toMatch(/^(127\.0\.0\.1|localhost)$/)
-  await asRole(page, rank)
+  // Pin the row IDs instead of relying on the unrelated adapters seed.
+  await asRole(page, rank, { universities: providers.map(({ id, name }) => ({
+    provider_id: id, name, university: true, country: 'AU', state: 'Test', pages: 1, pages_read: 1
+  })) })
   await mockLaneFunnels(page)
   await mockPim(page)
   const calls = []
@@ -25,22 +28,26 @@ async function fixture(page, rank, { allow = true, waitForPreview } = {}) {
   await page.route(rpc + 'admin_ondemand_run_v1', async route => {
     const body = route.request().postDataJSON()
     calls.push(body)
-    if (body.p_mode === 'run') return route.fulfill({ json: { request: 'req-1', state: 'open' } })
+    if (body.p_mode === 'run') return route.fulfill({ json: { request: 'req-1', state: 'running', starting: body.p_scope.provider_ids, runs: [], refused: [] } })
     if (waitForPreview) await waitForPreview()
     const universities = body.p_scope.provider_ids.map(provider_id => ({
       provider_id, name: providers.find(p => p.id === provider_id).name, action: 'starts a run', courses: 1, courses_with_official_link: 1
     }))
     return route.fulfill({ json: {
       can_run: allow && (rank === 6 || Boolean(body.p_steps?.length && body.p_steps.every(k => stored.includes(k)))),
-      available_steps: [...stored, ...extra, 'report'], universities, totals: { courses: universities.length,
+      stored_only_steps: [...stored, 'report'], available_steps: [...stored, ...extra, 'report'], universities, totals: { courses: universities.length,
         pages_to_capture: body.p_steps === null ? 1 : 0, container_items: universities.length,
         firecrawl_credits_max: body.p_steps === null ? 1 : 0, ai_calls: 0 }
     } })
   })
   await page.route(rpc + 'admin_ondemand_requests_v1', route => route.fulfill({ json: { requests: [{
-    request: 'req-1', state: 'closed', result: { universities: [{ provider_id: 'u1',
-      fields: { fees: { admitted: 0, held_by_reason: { PERIOD_CONTRADICTION: 1 }, unchanged: 0, failed: 0, receipts: [] } }
-    }] }
+    request: 'req-1', state: 'closed', refused: [],
+    runs: [{ provider_id: 'u1', run_id: 'run-1', state: 'done' }],
+    result: { universities: [{ provider_id: 'u1', run_id: 'run-1', fields: {
+      fees: { admitted: 0, held_by_reason: { PERIOD_CONTRADICTION: 1 }, unchanged: 0, failed: 0, receipts: [] },
+      intakes: { admitted: 1, first_fill: 0, refreshed: 1, unchanged: 0, failed: 0, held_by_reason: {},
+        jobs: ['job-9'], receipts: [{ receipt_id: 'intakes:row-19', course_id: 'course-1' }] }
+    } }] }
   }] } }))
   return calls
 }
@@ -75,6 +82,9 @@ for (const rank of [4, 5]) test('rank ' + rank + ' runs exactly the stored choic
   const fees = panel.locator('[data-run-now-field="fees"]')
   await expect(fees).toContainText('Example University')
   await expect(fees).toContainText(/period contradiction/i)
+  const receipt = panel.locator('[data-run-now-field="intakes"] [data-run-now-receipt]')
+  await expect(receipt).toHaveText('intakes:row-19')
+  await expect(receipt).toHaveAttribute('data-run-now-receipt', 'intakes:row-19')
 })
 
 test('an explicit can_run false keeps Run disabled despite valid stored steps', async ({ page }) => {
@@ -97,8 +107,9 @@ test('rank 6 clearing the final step must never select the whole workflow', asyn
   expect(calls.at(-1).p_steps).toEqual(['read'])
   const count = calls.length
   await read.uncheck()
-  await expect(read).toBeEnabled()
   await expect(runButton(panel)).toBeDisabled()
+  await expect(panel.getByRole('radio', { name: /whole workflow/i })).not.toBeChecked()
+  await expect(read).toBeEnabled()
   expect(calls.slice(count).some(c => c.p_steps === null || c.p_mode === 'run')).toBe(false)
 })
 
@@ -126,5 +137,9 @@ test('a late preview cannot authorise a different university selection', async (
   await expect(card.locator('[data-provider-chip]')).toHaveCount(2)
   await expect(runButton(card)).toBeDisabled()
   await expect(card.locator('[data-run-now-preview]')).toHaveCount(0)
+  await previewButton(card).click()
+  await expect(card.locator('[data-run-now-university]')).toHaveCount(2)
+  await expect(runButton(card)).toBeEnabled()
+  expect(calls.at(-1).p_scope.provider_ids).toEqual(['u1', 'u2'])
   expect(calls.some(c => c.p_mode === 'run')).toBe(false)
 })
