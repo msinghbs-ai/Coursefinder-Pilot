@@ -29,6 +29,8 @@ begin
    where i.status = 'active'
      and (select upper(r.output->>'cricos') from pipeline.reader_job_item_results r where r.evidence_id = i.evidence_id and r.status = 'ok' order by r.recorded_at desc limit 1) = upper(c.course_code)
      and not security.d74_domestic_course_url_v2(c.provider_id, e.source_url)
+     -- CF-247 s2100: the control also passes the reader's own variant, binding, audience and target-year checks
+     and security.intake_fill_gate_v1(i.id, array['alpha 1'], 'This course starts in Alpha 1 each year.', null, false, array['alpha', 'beta']) = '{}'::jsonb
    order by i.id limit 1;
   if v_ok is null then raise exception 'test setup: no intake on container-read own-code evidence'; end if;
   g := security.intake_fill_gate_v1(v_ok, array['alpha 1'], 'This course starts in Alpha 1 each year.', null, false, v_fam);
