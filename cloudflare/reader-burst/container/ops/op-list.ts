@@ -19,6 +19,7 @@
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
 import { masked, matchSections, printed } from "./op-accordion.ts";
 import { pgRegex } from "./op-pg-regex.ts";
+import { tagList, type Tag } from "./op-html.ts";
 
 export const OP = "list";
 export const OP_VERSION = 1;
@@ -32,10 +33,18 @@ const PG_ONLY = /\[\[:|\\[mMyY]|^\(\?[a-z]+\)|^\*\*\*/;
 
 type Cut = { text: string; at: [number, number][] };  // printed words, and for each character the stretch of the stored page it came from
 /** Op 4's printed() of src[s, e), with where each character came from (a tag is a space; &nbsp; is a space; &amp; is "&"; spaces collapsed). */
+// S3-Build QA 21 Dec 07:31 (LI1): every tag is read on the one quote-aware tag boundary (op-html.ts): a ">" inside an attribute value never ends a tag,
+// and a list, item, anchor, heading or paragraph is a real tag, never tag-like text inside another tag's attribute value.
+let tagCache: { src: string; tags: Tag[]; at: Map<number, Tag> } | null = null;
+function tagsOf(src: string): { tags: Tag[]; at: Map<number, Tag> } {
+  if (tagCache?.src !== src) { const tags = tagList(src); tagCache = { src, tags, at: new Map(tags.map((t) => [t.at, t])) }; }
+  return tagCache;
+}
 function printedAt(src: string, s: number, e: number, html: boolean): Cut {
   const raw: { c: string; s: number; e: number }[] = [];
+  const tagAt = html ? tagsOf(src).at : null;
   for (let i = s; i < e;) {
-    if (html && src[i] === "<") { const gt = src.indexOf(">", i); if (gt > i + 1 && gt < e) { raw.push({ c: " ", s: i, e: gt + 1 }); i = gt + 1; continue } }
+    if (tagAt && src[i] === "<") { const t = tagAt.get(i); if (t && t.end <= e) { raw.push({ c: " ", s: i, e: t.end }); i = t.end; continue } }
     if (html && src[i] === "&") {
       const m = src.slice(i, Math.min(e, i + 8)).match(/^&(?:nbsp|#160);/i) ?? src.slice(i, Math.min(e, i + 6)).match(/^&amp;/i);
       if (m) { raw.push({ c: /amp/i.test(m[0]) ? "&" : " ", s: i, e: i + m[0].length }); i += m[0].length; continue }
@@ -63,8 +72,9 @@ function htmlLists(src: string): { lists: List[]; unclosed: number } {
   let unclosed = 0;
   const closeItem = (o: Open, at: number) => { if (o.item) { o.item.end = at; o.item = null } };
   const all: (Item & { inner: number; kids: [number, number][]; end?: number })[] = [];
-  for (const m of src.matchAll(/<(\/?)(ul|ol|li)\b[^>]*>/gi)) {
-    const close = m[1] === "/", tag = m[2].toLowerCase(), at = m.index!, after = at + m[0].length;
+  const { tags } = tagsOf(src);
+  for (const m of tags.filter((t) => t.name === "ul" || t.name === "ol" || t.name === "li")) {
+    const close = m.close, tag = m.name, at = m.at, after = m.end;
     const top = stack[stack.length - 1];
     if (tag === "li") {
       if (!top) continue;  // an item outside any list is not a list
@@ -93,7 +103,7 @@ function htmlLists(src: string): { lists: List[]; unclosed: number } {
       closeItem(o, at);
       if (stack.length > k) { unclosed++; o.list.unclosed++ }
       const outer = stack[stack.length - 1]?.item;
-      if (outer) { const kid = outer.kids.find((x) => x[1] === -1); if (kid) kid[1] = m.index! + m[0].length }
+      if (outer) { const kid = outer.kids.find((x) => x[1] === -1); if (kid) kid[1] = m.end }
       if (stack.length === 0 || (o.level === 1)) o.list.end = after;
     }
   }
@@ -104,9 +114,15 @@ function htmlLists(src: string): { lists: List[]; unclosed: number } {
     if (last >= 0 && last < end && printed(src.slice(last, end))) it.tail = [last, end];
     // S3-Build QA 21 Dec 06:27: the link is the anchor's own href attribute, tokenised as HTML reads it (data-href or text inside another quoted
     // value is not one); an anchor with no href is no link, and its words stay in the item's printed text
-    for (const a of src.slice(it.own[0], it.own[1]).matchAll(/<a((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?|\s*\/(?!>))*)\s*>([\s\S]*?)<\/a\s*>/gi)) {
-      const href = attr(a[1] ?? "", "href");
-      if (href !== null) it.links.push({ href: href.replace(/&amp;/gi, "&"), text: printed(a[2]) });
+    // QA 07:31: only a real anchor tag of the item's own stretch, to the first </a> after it; an anchor printed inside another tag's attribute value is
+    // that value's text, never a link
+    const own = tags.filter((t) => t.at >= it.own[0] && t.end <= it.own[1]);
+    for (const [k, a] of own.entries()) {
+      if (a.close || a.name !== "a") continue;
+      const end = own.find((t, j) => j > k && t.close && t.name === "a");
+      if (!end) continue;
+      const href = a.attrs.get("href");
+      if (href !== undefined) it.links.push({ href: href.replace(/&amp;/gi, "&"), text: printed(src.slice(a.end, end.at)) });
     }
   }
   // the items of each top-level list in page order (a nested item after its parent)
@@ -118,28 +134,37 @@ function htmlLists(src: string): { lists: List[]; unclosed: number } {
   return { lists, unclosed };
 }
 
-/** One attribute of a start tag's attribute text, by name (case-insensitive, the first of a repeated name, as HTML reads it), or null. */
-function attr(attrs: string, name: string): string | null {
-  for (const a of attrs.matchAll(/([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g))
-    if (a[1].toLowerCase() === name) return a[2] ?? a[3] ?? a[4] ?? "";
-  return null;
-}
-
 /** HTML headings and paragraphs, with their stretches of the page. A paragraph inside a list item belongs to the item, not to the page's blocks. */
 function htmlBlocks(src: string, lists: List[]): { headings: Heading[]; paragraphs: [number, number][] } {
   const inList = (at: number) => lists.some((l) => l.kind === "markup" && l.start <= at && at < l.end);
+  const { tags } = tagsOf(src);
+  // an element from its real start tag to the first real end tag of its name after it (today's non-greedy reading), on the one tag boundary
+  const elements = (names: string[]) => tags.flatMap((t, k) => {
+    if (t.close || !names.includes(t.name)) return [];
+    const end = tags.find((x, j) => j > k && x.close && x.name === t.name);
+    return end ? [{ open: t, close: end, s: t.end, e: end.at }] : [];
+  });
   const headings: Heading[] = [];
-  for (const m of src.matchAll(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi)) {
-    const s = m.index! + m[0].indexOf(">") + 1, e = s + m[2].length, text = printed(m[2]);
-    if (text) headings.push({ at: [s, e], text });
+  for (const m of elements(["h1", "h2", "h3", "h4", "h5", "h6"])) {
+    const text = printed(src.slice(m.s, m.e));
+    if (text) headings.push({ at: [m.s, m.e], text });
   }
   const paragraphs: [number, number][] = [];
-  for (const m of src.matchAll(/<(p|dd)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) {
-    if (inList(m.index!)) continue;
-    const s = m.index! + m[0].indexOf(">") + 1, e = s + m[2].length;
-    const bold = m[1].toLowerCase() === "p" ? m[2].match(/^\s*<(strong|b)\b[^>]*>([\s\S]*?)<\/\1\s*>\s*$/i) : null;
-    if (bold && printed(bold[2])) { const bs = s + m[2].indexOf(bold[2], m[2].indexOf(">") + 1); headings.push({ at: [bs, bs + bold[2].length], text: printed(bold[2]) }); continue }
-    if (printed(m[2])) paragraphs.push([s, e]);
+  for (const m of elements(["p", "dd"])) {
+    if (inList(m.open.at)) continue;
+    const { s, e } = m;
+    // a paragraph printed wholly in bold: its first tag a <strong> or <b> with only white space before, closed by its own first end tag with only white
+    // space after
+    let bold: [number, number] | null = null;
+    if (m.open.name === "p") {
+      const k = tags.indexOf(m.open), first = tags[k + 1];
+      if (first && !first.close && (first.name === "strong" || first.name === "b") && first.end <= e && !src.slice(s, first.at).trim()) {
+        const bend = tags.find((x, j) => j > k + 1 && x.close && x.name === first.name);
+        if (bend && bend.end <= e && !src.slice(bend.end, e).trim()) bold = [first.end, bend.at];
+      }
+    }
+    if (bold && printed(src.slice(bold[0], bold[1]))) { headings.push({ at: bold, text: printed(src.slice(bold[0], bold[1])) }); continue }
+    if (printed(src.slice(s, e))) paragraphs.push([s, e]);
   }
   headings.sort((a, b) => a.at[0] - b.at[0]);
   return { headings, paragraphs };

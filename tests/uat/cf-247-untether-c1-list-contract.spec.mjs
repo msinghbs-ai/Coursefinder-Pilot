@@ -234,3 +234,25 @@ test('QA 06:27: only the real href is a link; data-href alone, before or after i
   const bare = await one('<a>Course</a>')
   expect([bare.text, bare.links]).toEqual(['Course', undefined])
 })
+
+// Guards: LI1 and GOLD2 (S3-Build QA 21 Dec 2026 07:31): a link, list or item is a real tag only; an anchor, <li> or <ul> printed inside another tag's
+// attribute value is that value's text, never a link, item or list, and a ">" inside a quoted value never ends a tag. The same page with the whole outer
+// attribute removed reads the same. A real anchor in the item is still its link (positive control).
+test('QA 07:31: tag-like text inside an attribute value is never a link, item, heading or list', async () => {
+  const one = async (a) => (await answer(req(`<h2>Things to bring</h2><ul><li>${a}</li><li>Two</li></ul>`))).result
+  for (const a of [`<span title='<a href="/wrong">Bad</a>'>Course</span>`, '<span title="x > <a href=/wrong>Bad</a>">Course</span>',
+    `<span data-x='</li><li>Extra'>Course</span>`, `<span title="</ul><ul><li>Extra">Course</span>`]) {
+    const r = await one(a), plain = await one('<span>Course</span>')
+    expect(texts(r.lists[0]), a).toEqual(['Course', 'Two'])
+    expect(r.lists[0].items[0].links, a).toBeUndefined()
+    expect(r.lists.length, a).toBe(1)
+    expect(JSON.stringify(r.lists), a).toEqual(JSON.stringify(plain.lists))
+    expect(JSON.stringify(r), a).not.toMatch(/wrong|Bad|Extra/)
+  }
+  // a heading word inside an attribute value never selects the list
+  const hidden = await answer(req('<h2 title="x > Things to bring">Other</h2><ul><li>One</li></ul>'))
+  expect(hidden.result.matched).toEqual([])
+  // positive controls: a real anchor beside the attribute is the link; a real heading selects the list
+  expect((await one(`<span title='<a href="/wrong">Bad</a>'>Course</span> <a href="/right">Form</a>`)).lists[0].items[0].links).toEqual([{ href: '/right', text: 'Form' }])
+  expect((await answer(req('<h2 title="x > y">Things to bring</h2><ul><li>One</li></ul>'))).result.matched).toEqual(['l0'])
+})

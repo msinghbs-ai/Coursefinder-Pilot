@@ -15,6 +15,7 @@
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
 import { DEFAULT_CODES, readPageText } from "./op-page-text.ts";
 import { pdfBoxText, type PdfPage } from "./op-pdf.ts";
+import { visibleText } from "./op-html.ts";
 
 export const OP = "official_link_identity";
 export const OP_VERSION = 1;
@@ -122,7 +123,12 @@ export function linkIdentity(raw: string, F: Facts, keys: Record<string, unknown
   // the stored page_text_v1 reading's fields, as d74_link_proofs_v1 reads them
   // the registration codes the shared reader prints (its own default pattern's kind; a code with no kind is one of them, as d74_link_proofs_v1 reads it)
   const kind = DEFAULT_CODES[0].kind;
-  const pcodes = [...new Set(page.codes.filter((c) => (c.kind ?? kind) === kind && btrim(c.code ?? "") !== "").map((c) => c.code.toUpperCase()))].sort();
+  // S3-Build QA 21 Dec 07:31 (GOLD2): a code counts only when the page prints it. The shared reader's text can carry words from inside an attribute
+  // value (a quoted ">" ends its tag early; S1-Build corrects page-meta.ts and prepareText), so each code it gives is checked against the page's
+  // visible text, read on the one quote-aware tag boundary (op-html.ts). A code found only inside an attribute proves, holds and refuses nothing.
+  const shown = visibleText(raw).toUpperCase();
+  const pcodes = [...new Set(page.codes.filter((c) => (c.kind ?? kind) === kind && btrim(c.code ?? "") !== "").map((c) => c.code.toUpperCase()))]
+    .filter((c) => shown.includes(c)).sort();
   const level1 = page.headings.filter((h) => (h.level ?? 1) === 1).map((h) => h.text);
   const rawTitles = [page.title, page.title == null ? null : page.title.split(" | ")[0], ...level1].filter((h) => (h ?? "") !== "") as string[];
   const ptitles = rawTitles.map(normTitle);
@@ -147,7 +153,7 @@ export function linkIdentity(raw: string, F: Facts, keys: Record<string, unknown
   // basis (own code, title) is tried. Only a page printing no unowned code may use a weaker basis; the owned printed code above still proves it.
   else if (!stranger && unknownPrinted(pcodes, F).length) return { hold: "OWNERSHIP_FACTS_INCOMPLETE", detail: unknownPrinted(pcodes, F).join(" ") };
   else if (F.code_pattern && bases.includes("adapter_code") && !stranger && ownCode(linkUrl, F) === F.course.id) basis = "adapter_code";
-  else if (ct.length >= 8 && owner === F.course.id && ptitles.includes(ct) && !stranger && bases.includes("exact_title")) { basis = "exact_title"; titleHit = rawTitles[ptitles.indexOf(ct)]; }
+  else if (ct.length >= 8 && owner === F.course.id && ptitles.includes(ct) && shownTitle(raw).includes(ct) && !stranger && bases.includes("exact_title")) { basis = "exact_title"; titleHit = rawTitles[ptitles.indexOf(ct)]; }
   else if (F.kind === "no_link" && ct.length >= 12 && owner === F.course.id && !stranger) {
     const k = ptitles.findIndex((tt) => tt !== ct && tt.includes(ct));
     if (k >= 0) { basis = "partial_title"; titleHit = rawTitles[k]; }
@@ -160,6 +166,12 @@ export function linkIdentity(raw: string, F: Facts, keys: Record<string, unknown
   return { hold: null, link_url: linkUrl, basis, refusal, title, quote, matched_codes: matched, title_hit: titleHit,
     page: { codes: page.codes.map((c) => ({ code: c.code, quote: c.quote })), titles: rawTitles, title: page.title } };
 }
+/** The page's visible words as titles compare them (QA 07:31, GOLD2): the common entities decoded, then normTitle. A title proves only when printed. */
+const shownTitle = (raw: string) => normTitle(visibleText(raw).replace(/&(nbsp|amp|quot|apos|lt|gt|#39|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
+  const k = e.toLowerCase();
+  if (k[0] === "#") { try { return String.fromCodePoint(k[1] === "x" ? parseInt(k.slice(2), 16) : Number(k.slice(1))) } catch { return m } }
+  return ({ nbsp: " ", amp: "&", quot: "\"", apos: "'", lt: "<", gt: ">" } as Record<string, string>)[k] ?? m;
+}));
 /** The printed codes the ownership facts say nothing about (not one of the course's own codes and not in code_owners). */
 function unknownPrinted(pcodes: string[], F: Facts): string[] {
   const own = F.course.codes.map((c) => btrim(c).toUpperCase());

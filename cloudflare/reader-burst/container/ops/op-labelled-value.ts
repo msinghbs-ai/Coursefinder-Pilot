@@ -20,6 +20,7 @@
 // No label, word, pattern, amount, currency or unit of any university is written here.
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
 import { amountFormsRx, pgRegex } from "./op-pg-regex.ts";
+import { tagList, type Tag } from "./op-html.ts";
 
 export const OP = "labelled_value";
 export const OP_VERSION = 1;
@@ -67,12 +68,21 @@ function decodeEntity(e: string): string | null {
 }
 
 /** The page's lines as text-prep-v3 prints them, each character with the stretch of the stored page it came from. */
+// S3-Build QA 21 Dec 07:31 (LV3): every tag, row and cell is read on the one quote-aware tag boundary (op-html.ts), so a ">" inside an attribute value
+// never ends a tag early and the words of an attribute value are never page text or an amount. Block ends, line breaks and cells keep text-prep-v3's
+// tests on each tag's exact text.
 export function readLines(raw: string): Line[] {
   const m = masked(raw);
+  const tags = tagList(m), tagAt = new Map<number, Tag>(tags.map((t) => [t.at, t]));
   const rows: [number, number, number, number][] = [];  // [row start, inner start, inner end, row end]
-  for (const r of m.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-    const open = r[0].indexOf(">") + 1;
-    rows.push([r.index!, r.index! + open, r.index! + open + r[1].length, r.index! + r[0].length]);
+  for (let k = 0; k < tags.length; k++) {
+    const t = tags[k];
+    if (t.close || t.name !== "tr") continue;
+    // a row runs to the first </tr> after it (text-prep-v3's reading), and the next row is looked for after that
+    const e = tags.findIndex((x, j) => j > k && x.close && x.name === "tr" && m.slice(x.at, x.end).toLowerCase() === "</tr>");
+    if (e < 0) break;
+    rows.push([t.at, t.end, tags[e].at, tags[e].end]);
+    k = e;
   }
   const atoms: Atom[] = [];
   const push = (c: string, s: number, e: number, cell = false) => {
@@ -84,9 +94,9 @@ export function readLines(raw: string): Line[] {
     while (i < to) {
       const ch = m[i];
       if (ch === "<") {
-        const t = /^<[^>]+>/.exec(m.slice(i, to));
-        if (t) {
-          const tag = t[0], end = i + tag.length;
+        const t = tagAt.get(i);
+        if (t && t.end <= to) {
+          const tag = m.slice(t.at, t.end), end = t.end;
           if (inRow) push(" ", i, end, CELL.test(tag));
           else push(BR.test(tag) || BLOCK_END.test(tag) ? "\n" : " ", i, end);
           i = end; continue;
