@@ -36,7 +36,10 @@ begin
   v_map := v_map || jsonb_build_object('fee', coalesce(case when jsonb_typeof(v_map->'fee') = 'object' then v_map->'fee' end, '{}'::jsonb) || jsonb_build_object('period', 'year'),
                                        'year_context', coalesce(v_map->'year_context', '[]'::jsonb));
   v_draft := (security.uni_adapter_mapping_save_v1(v_pid, v_map, 'draft', null, 's2097 test draft', 's2097 test')->>'version')::int;
-  update pipeline.reader_job_manifests set mappings = (select jsonb_agg(case when mm->>'provider_id' = v_pid::text then mm || jsonb_build_object('mapping_version', v_draft) else mm end)
+  -- CF-247 s2100: the job names the draft with the draft's own digest (a differing manifest digest is refused)
+  update pipeline.reader_job_manifests set mappings = (select jsonb_agg(case when mm->>'provider_id' = v_pid::text
+                                                                          then mm || jsonb_build_object('mapping_version', v_draft, 'mapping_sha256', encode(sha256(convert_to(v_map::text, 'UTF8')), 'hex'))
+                                                                          else mm end)
                                                          from jsonb_array_elements(mappings) mm) where job_id = v_job;
   update pipeline.reader_job_results r set output = r.output || jsonb_build_object('fee', jsonb_build_object('amount', 1234, 'year', '2027'), 'fee_period', 'year',
          'd74_proof', jsonb_build_object('rows', jsonb_build_array(jsonb_build_object('field', 'fees', 'checks', jsonb_build_object('quote_on_page', true)))))
