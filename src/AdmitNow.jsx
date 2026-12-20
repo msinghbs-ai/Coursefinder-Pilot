@@ -52,6 +52,25 @@ export function admitNowFieldsPhrase(fields){
   const w=ADMIT_NOW_SUPPORTED.filter(f=>fields.includes(f)).map(f=>FIELD_WORDS[f])
   return w.length<2?(w[0]||''):`${w.slice(0,-1).join(', ')} and ${w[w.length-1]}`
 }
+// S3-Build QA 21 Dec 06:27 (release 89 §2, s2096; COORD-S1 UI-18 §2, UI-23 §2): how far each ticked field reaches when courses are chosen, from the
+// server's scope rules. Links and the application deadline are written for the chosen courses only, and so is the replacement of an intake's date;
+// fees, and intake dates filled where empty, are admitted for every course of each chosen course's university. The fresh read (fees, intakes and
+// the deadline) covers the whole university and writes nothing by itself. Both the scope note and the "this request writes" line come from this.
+const COURSE_REACH={links:{chosen:'the official link'},fees:{university:'fees'},intakes:{chosen:"the replacement of an intake's date",university:'intake dates filled where empty'},deadline:{chosen:'the application deadline'}} // fixed: the server's per-field course scope (s2092, s2096)
+const FRESH_READ=['fees','intakes','deadline'] // fixed: the fields admitted after the fresh read in the reader container
+const listWords=w=>w.length<2?(w[0]||''):`${w.slice(0,-1).join(', ')} and ${w[w.length-1]}`
+export function admitNowReach({scope,fields,fixed=false}){
+  const f=ADMIT_NOW_SUPPORTED.filter(x=>fields.includes(x))
+  if(!f.length)return{fields:f,chosen:[],university:[],read:false,writes:'Tick at least one field.'}
+  const what=admitNowFieldsPhrase(f)
+  if(fixed||scope!=='courses'){
+    const where=fixed?'for every course of this university':scope==='all'?'for every active university':'for every course of the chosen universities'
+    return{fields:f,chosen:[],university:[],read:f.some(x=>FRESH_READ.includes(x)),writes:`This request writes ${what} ${where}; no other field is written.`}
+  }
+  const chosen=f.map(x=>COURSE_REACH[x].chosen).filter(Boolean),university=f.map(x=>COURSE_REACH[x].university).filter(Boolean)
+  const parts=[chosen.length&&`${listWords(chosen)} for the chosen courses only`,university.length&&`${listWords(university)} for every course of their universities`].filter(Boolean)
+  return{fields:f,chosen,university,read:f.some(x=>FRESH_READ.includes(x)),writes:`This request writes ${parts.join(', and ')}; no other field is written.`}
+}
 const known=n=>n===null||n===undefined?'not known':fmtNumber(n)
 // QA-1 23:05: singular for exactly one, plural for zero, several or a count not known
 const counted=(n,one,many)=>`${known(n)} ${Number(n)===1?one:many}`
@@ -125,6 +144,7 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
   const rescope=f=>v=>{if(status&&status.state!=='running')startOver();f(v)}
   if(rank<ADMIT_NOW_RANK)return null
   // QA-1 21 Dec 00:09 item 2: a change of fields clears a finished result too, as a change of universities or courses does
+  const reach=admitNowReach({scope:fixed?'universities':scope,fields,fixed})
   const toggle=f=>rescope(setFields)(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_SUPPORTED.filter(x=>x===f||cur.includes(x)))
   return<div className="m-page-stack admit-now-panel" data-admit-now-panel data-admit-now-rank={rank}>
     {!fixed&&<fieldset className="m-page-stack" disabled={busy||status?.state==='running'} data-admit-now-scope>
@@ -138,12 +158,17 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
       {scope==='courses'&&<label className="m-page-stack"><span>Course codes or ids, one a line or separated by commas (for example CRICOS course codes)</span>
         <textarea rows={3} value={codes} onChange={e=>rescope(setCodes)(e.target.value)} data-admit-now-codes/></label>}
       {scope==='all'&&<p className="sl-sub">Every active university is queued and worked through in turn.</p>}
-      {scope==='courses'&&<p className="sl-sub" data-admit-now-course-scope>Only links, and the replacement of an intake's date, are limited to the chosen courses. The fresh read and its admission cover the whole university: fees, and intake dates filled where empty, are admitted for its other courses too.</p>}
+      {scope==='courses'&&<div className="sl-sub" data-admit-now-course-scope={reach.fields.join(',')}>
+        {!reach.fields.length&&<p>Tick at least one field to see which courses it reaches.</p>}
+        {reach.chosen.length>0&&<p data-admit-now-reach-chosen>Limited to the chosen courses: {listWords(reach.chosen)}.</p>}
+        {reach.university.length>0&&<p data-admit-now-reach-university>Admitted for every course of each chosen course's university, not only the chosen ones: {listWords(reach.university)}.</p>}
+        {reach.read&&<p data-admit-now-reach-read>The fresh read in the reader container covers each chosen course's whole university; it writes nothing by itself.</p>}
+      </div>}
     </fieldset>}
     <fieldset disabled={busy||status?.state==='running'} data-admit-now-field-choice>
       <legend>Fields</legend>
       <div className="sd-actions" style={{flexWrap:'wrap',gap:'6px 18px'}}>{ADMIT_NOW_SUPPORTED.map(f=><label key={f} data-admit-now-field-option={f}><input type="checkbox" checked={fields.includes(f)} onChange={()=>toggle(f)}/> {FIELD_LABELS[f]}</label>)}</div>
-      <p className="sl-sub" role="status" data-admit-now-writes={ADMIT_NOW_SUPPORTED.filter(f=>fields.includes(f)).join(',')}>{fields.length?<>This request writes <strong>{admitNowFieldsPhrase(fields)}</strong>{fixed?' for every course of this university':scope==='all'?' for every active university':scope==='courses'?' for the chosen courses':' for every course of the chosen universities'}; no other field is written.</>:'Tick at least one field.'}</p>
+      <p className="sl-sub" role="status" data-admit-now-writes={reach.fields.join(',')}>{reach.writes}</p>
       <p className="sl-sub">Links run first: the course's bound page (proved by its CRICOS code or exact title) fills an empty link or replaces a different one. Fees and intakes: the university's stored pages are read again in the reader container with its current mapping and rules, then admitted: a fee for the same year replaces the old one; an intake's proved date replaces a different date of the same intake or fills an empty one, and the calendar fills empty dates. A university whose field is not switched on is held. A locked field is never changed; every write keeps the old value in its receipt.</p>
       <p className="sl-sub" data-admit-now-deadline-help>Application deadline (not ticked unless you choose it): after the same fresh read, the closing date the reader container proved fills an empty date or replaces a different one; a date proved anywhere else is held. A deadline is never used as a start date.</p>
     </fieldset>
