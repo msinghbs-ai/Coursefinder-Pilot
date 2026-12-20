@@ -168,3 +168,25 @@ test('pinned runner: dispatched answers decide; a refusal, a different basis or 
   expect((await runLedger([...cases, cases[0]], { O })).status).toBe(2)
   expect((await runLedger(cases, { O, pinned: '0'.repeat(64) })).status).toBe(2)
 })
+
+// Guards: UI-20 §1 and GOLD2 (S3-Build QA 21 Dec 2026 03:27, adopted): the printed code proves the course only by a positive unique owner match; an
+// owner map that does not name the course's own code holds the identity before any weaker basis (own code or title) is tried
+test('QA 03:27: no owner, shared, foreign and unique owners of the printed code; only the unique owner proves it, and missing ownership holds', async () => {
+  const page = html({ title: 'Another Example Title | Example University', h1: 'Another Example Title', body: 'CRICOS code: 012345A.' })
+  const owners = (o) => FACTS({ code_owners: o })
+  // QA's replay: the course's own code printed under another title, with an empty map and with the code removed from the map
+  for (const o of [{}, { '054321B': OTHER }]) {
+    const r = await basisOf(page, owners(o))
+    expect(r, JSON.stringify(o)).toMatchObject({ hold: 'OWNERSHIP_FACTS_INCOMPLETE', detail: '012345A' })
+    expect(r.basis).toBeUndefined()
+  }
+  // the hold comes before the weaker bases: the exact title would otherwise prove it
+  expect((await basisOf(html({ body: 'CRICOS code: 012345A.' }), owners({}))).hold).toBe('OWNERSHIP_FACTS_INCOMPLETE')
+  expect((await basisOf(html({ body: 'No code printed.' }), owners({}), { 'all.official_link_bases': ['exact_title'] })).hold).toBe('OWNERSHIP_FACTS_INCOMPLETE')
+  // shared and foreign owners: no positive identity
+  for (const o of [{ '012345A': null }, { '012345A': OTHER }]) expect((await basisOf(page, owners(o))), JSON.stringify(o)).toMatchObject({ hold: null, basis: null, reason: 'IDENTITY_UNPROVED' })
+  // only the unique owner proves this code
+  const a = await answer(req(page, owners({ '012345A': ME })))
+  expect(a.result).toMatchObject({ hold: null, basis: 'cricos_code', quote: '012345A' })
+  expect(a.spans).toEqual([expect.objectContaining({ id: 'code0', text: '012345A' })])
+})
