@@ -38,6 +38,8 @@ begin
   update pipeline.university_runs set stage_state = coalesce(stage_state, '{}'::jsonb) || jsonb_build_object('cycle', c1) where id = run;
   s := security.workflow_stage_v1(run, 'admit', '{}'::jsonb);
   if s->>'status' <> 'wait' or s->>'reason' <> 'receipt re-check' then raise exception '(1) the admit stage did not re-check: %', s; end if;
+  select * into y from pipeline.mdg_cycles where id = c1;
+  if (y.report->>'receipt_rechecks')::int <> 3 or y.state <> 'held' then raise exception '(1) the admit stage re-check was not counted: %', y.report; end if;
 
   -- (2) the wait ends: the hold is older than mdg.held_cycle_close_hours
   update pipeline.mdg_cycles set report = report || jsonb_build_object('receipt_held_at', (now() - make_interval(secs => (v_hours * 3600)::int + 60))::text)
@@ -46,7 +48,7 @@ begin
   select * into y from pipeline.mdg_cycles where id = c1;
   if a->>'recheck' <> 'wait_expired' or y.state <> 'held' or y.report->>'stop' not like 'HELD:INCOMPLETE_RECEIPT%' then
     raise exception '(2) an expired wait was not reported held: % %', a, y.state; end if;
-  if (y.report->>'receipt_rechecks')::int <> 2 then raise exception '(2) an expired wait re-checked the receipt'; end if;
+  if (y.report->>'receipt_rechecks')::int <> 3 then raise exception '(2) an expired wait re-checked the receipt'; end if;
   s := security.workflow_stage_v1(run, 'admit', '{}'::jsonb);
   if s->>'status' <> 'held' or s->>'reason' not like 'HELD:INCOMPLETE_RECEIPT%(receipt wait ended)' then raise exception '(2) the admit stage was not held: %', s; end if;
 
