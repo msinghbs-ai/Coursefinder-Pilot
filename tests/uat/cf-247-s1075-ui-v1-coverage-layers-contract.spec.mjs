@@ -55,8 +55,7 @@ test('Data delivery (was Layer 2/3 › Operations): notices and the stage tiles 
 test('phone @responsive: Coverage, Layer 1 Register and Layer 2/3 fit the phone width', async ({ page }) => {
   expect(page.viewportSize()?.width || 9999).toBeLessThanOrEqual(480)
   await mockAdmin(page, { rank: 6 })
-  await page.route('https://example.supabase.co/rest/v1/rpc/admin_coverage_telemetry_v1', r => r.fulfill({ json: T }))
-  for (const [hash, ready] of [['/#coverage', '[data-coverage-telemetry]'], ['/#layer1', '[data-l1-sources]'], ['/#layer2', 'h1']]) {
+  for (const [hash, ready] of [['/#coverage', '[data-coverage-courses]'], ['/#layer1', '[data-l1-sources]'], ['/#layer2', 'h1']]) {
     await page.goto(hash)
     await expect(page.locator(ready).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), hash).toBeLessThanOrEqual(1)
