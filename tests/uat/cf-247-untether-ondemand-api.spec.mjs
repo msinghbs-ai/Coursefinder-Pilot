@@ -1,152 +1,156 @@
-// Guards: release 66 item 5, Engine-OnDemandRunAPI, Amendment A, s935 and PC #3976. Bind each lane and actor to the screen gates and exact stored-only scope.
+// Guards: release 66 item 5, release 69 §§5,8, release 72 and Amendment C. s2080 POST actions, scoped lane and stored-only gates.
 import { test } from '@playwright/test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { invoke, readStatus } from './support/ondemand-r66.mjs'
 
-// S1 replays these requests against the isolated handler with fixture credentials.
-// These are aliases only. Never persist credentials, auth headers or raw request logs.
+// Synthetic RPC replies exercise the deployed handler contract. S1's rolled-back s2080 proof owns actor,
+// stage and grant enforcement. This test must fail on request widening, lost refusals or status substitution.
+const universities = ['A', 'B']
 const steps = ['read', 'admit', 'validate', 'publish', 'report']
-const body = { universities: ['A','B'], steps }
-// Normalise fixture identifiers and roles in the test adapter only, never in the product.
-const actor = { consumer: 'lane-a', version: 'v1', actor: 'actor-a' }
-const post = (credential, payload = body) => ({ credential, method: 'POST', path: '/run', body: payload })
-const get = credential => ({ credential, method: 'GET', path: '/run/req-a' })
-export const rejected = {
-  missingKey: post('absent'), revoked: post('revoked-a'), wrongVersion: post('a-v2-disabled'),
-  insufficientRole: post('actor-rank-3'), foreignRead: get('active-b'), revokedRead: get('revoked-a'),
-  anonymousRead: get('absent'), absentSteps: post('active-a', { universities: ['A'] }),
-  empty: post('active-a', { ...body, steps: [] }), whole: post('active-a', { ...body, steps: null }),
-  noUniversity: post('active-a', { ...body, universities: [] }),
-  claimActor: post('active-a', { ...body, actor: 'actor-b' }),
-  claimLane: post('active-a', { ...body, consumer: 'lane-b' })
-}
-for (const step of ['uniscout','website_discover','plan','fetch','currency_validator','unknown']) {
-  rejected['mixed-' + step] = post('active-a', { ...body, steps: ['read', step] })
-}
-export const allowed = { start: post('active-a'), status: get('active-a') }
+const accepted = { request: 'req-a', starting: universities, runs: [], refused: [] }
 
-function zeroSpend(x) {
-  assert.deepEqual(x.toolsets, [])
-  assert.equal(x.paidStages, 0)
-  assert.equal(x.pageTextFallbacks, 0)
-}
-function deny(x) {
-  assert.ok([400, 401, 403, 404, 409, 422].includes(x.status))
-  assert.equal(x.started, 0)
-  assert.equal(x.joined, 0)
-  assert.equal(x.exposedResults, 0)
-  zeroSpend(x)
-}
-function accepted(x, request) {
-  assert.deepEqual(x.input, request)
-  assert.ok(Number.isInteger(x.status) && x.status >= 200 && x.status < 300)
-  assert.deepEqual(x.identity, actor)
-  assert.equal(x.audit.consumer, actor.consumer)
-  assert.equal(x.audit.actor, actor.actor)
-  assert.equal(x.audit.method, request.method)
-  assert.equal(x.audit.path, request.path)
-  zeroSpend(x)
-}
-function ledger() {
-  const x = JSON.parse(readFileSync('tests/fixtures/ondemand-r66/api.json', 'utf8'))
-  assert.equal(x.rolledBack, true)
-  return x
-}
-
-test('one authenticated, logged call per operation with the same gates as the screen', () => {
-  const { start, status, screen } = ledger()
-  accepted(start, allowed.start)
-  accepted(status, allowed.status)
-  assert.equal(start.request, 'req-a')
-  assert.equal(status.request, start.request)
-  const rpc = { name: 'admin_ondemand_run_v1', args: {
-    p_scope: { provider_ids: body.universities }, p_steps: steps, p_mode: 'run'
-  } }
-  assert.deepEqual(start.rpc, rpc)
-  assert.deepEqual(screen.rpc, rpc)
-  assert.deepEqual(status.rpc, { name: 'admin_ondemand_requests_v1', args: { p_request: start.request } })
-  assert.equal(screen.request, start.request)
-  assert.deepEqual(status.result, screen.result)
-  // Run with the item 3 scope. The API must not agree with an empty or aggregate-only response.
-  const fields = JSON.parse(readFileSync('tests/fixtures/ondemand-r66/fields.json', 'utf8'))
-  assert.equal(fields.rolledBack, true)
-  const reference = fields.status.requests.find(x => x.request === start.request)
-  assert.deepEqual(reference.result.universities.map(u => u.provider_id).sort(), body.universities)
-  assert.deepEqual(status.result.universities, reference.result.universities)
-})
-
-test('invalid credentials, crossed status, role failures and mixed paid steps never reach a run', () => {
-  const x = ledger()
-  for (const [name, request] of Object.entries(rejected)) {
-    const row = x.rejected[name]
-    assert.deepEqual(row.input, request, name)
-    deny(row)
-    if (['missingKey','revoked','wrongVersion','revokedRead','anonymousRead'].includes(name))
-      assert.ok([401, 403].includes(row.status), name)
-    if (request.credential === 'active-a' || request.credential === 'active-b') {
-      assert.equal(row.audit.consumer, request.credential === 'active-a' ? 'lane-a' : 'lane-b')
+test('explicit stored-only choices, missing steps and preview reach the common gate without a reason', async () => {
+  for (const action of ['run', 'preview']) {
+    for (const selection of [undefined, steps, ...steps.map(k => [k])]) {
+      const input = selection === undefined ? { universities } : { universities, steps: selection }
+      const data = action === 'run' ? accepted : { can_run: true, universities }
+      const { status, json, actions } = await invoke({ action, ...input }, { data })
+      assert.equal(status, 200)
+      assert.deepEqual(actions[0].p_body, input)
+      if (action === 'preview') assert.equal(json.can_run, true)
+      else {
+        assert.equal(json.request, 'req-a')
+        assert.deepEqual(json.starting, universities)
+        assert.deepEqual(json.runs, [])
+        assert.deepEqual(json.refused, [])
+      }
     }
   }
 })
 
-test('single stored steps use the exact screen scope and a second lane retains its own audit identity', () => {
-  const { single, secondLane } = ledger()
-  for (const step of steps) {
-    const x = single[step]
-    accepted(x, post('active-a', { universities: ['A'], steps: [step] }))
-    assert.deepEqual(x.rpc, { name: 'admin_ondemand_run_v1', args: {
-      p_scope: { provider_ids: ['A'] }, p_steps: [step], p_mode: 'run'
-    } })
-  }
-  assert.deepEqual(secondLane.input, post('active-b'))
-  assert.deepEqual(secondLane.identity, { consumer: 'lane-b', version: 'v1', actor: 'actor-b' })
-  assert.equal(secondLane.audit.consumer, 'lane-b')
-  assert.equal(secondLane.audit.actor, 'actor-b')
-  assert.ok(secondLane.status >= 200 && secondLane.status < 300)
-  assert.ok(secondLane.request && secondLane.request !== 'req-a')
-  zeroSpend(secondLane)
-})
-
-test('stored-only joins retain steps, ownership and grants even under concurrency', () => {
-  const { compatible, broader, concurrent } = ledger().joins
-  for (const x of [compatible, concurrent]) {
-    assert.deepEqual(x.before, { ...actor, steps, grants: ['stored-only'] })
-    assert.deepEqual(x.after, x.before)
-    assert.equal(x.openRuns, 1)
-    assert.equal(x.started, 0)
-    assert.ok(Number.isInteger(x.joined) && x.joined >= 1)
-    assert.ok(x.selectedStages.length > 0 && x.selectedStages.every(s => steps.includes(s)))
-    assert.equal(x.locksChanged, 0)
-    zeroSpend(x)
-  }
-  assert.ok(concurrent.joined >= 2)
-  assert.equal(broader.rank, 4)
-  assert.ok(broader.before.steps.includes('fetch'))
-  assert.deepEqual(broader.after, broader.before)
-  assert.equal(broader.locksChanged, 0)
-  deny(broader)
-})
-
-test('GitHub request relay preserves the lane, fixed schema and result correlation', () => {
-  const relay = ledger().github
-  assert.match(relay.source, /^docs\/ondemand\/requests\/lane-a-[^/]+\.json$/)
-  assert.match(relay.destination, /^docs\/ondemand\/results\/[^/]+\.json$/)
-  assert.deepEqual(relay.payload, body)
-  assert.deepEqual(relay.post, allowed.start)
-  assert.deepEqual(relay.get, allowed.status)
-  assert.equal(relay.result.request, 'req-a')
-  assert.deepEqual(relay.result.result, ledger().status.result)
-  for (const name of ['extraReason', 'overrideLane', 'paidStep', 'unknownLane']) {
-    assert.equal(relay.rejected[name].accepted, false)
-    assert.equal(relay.rejected[name].apiCalls, 0)
+test('missing or rejected identity reaches neither start nor status', async () => {
+  for (const body of [{ action: 'run', universities, steps }, { action: 'status', request: 'req-a' }]) {
+    for (const opt of [{ anonymous: true }, { invalid: true }]) {
+      const r = await invoke(body, { data: accepted }, opt)
+      assert.equal(r.status, 401)
+      assert.equal(r.json.error.code, 'AUTHENTICATION_REQUIRED')
+      assert.equal(r.json.request, undefined)
+      assert.equal(r.json.universities, undefined)
+    }
   }
 })
 
-test('a refusal must be genuine, side-effect free and disclose no protected result', () => {
-  const refused = { status: 403, started: 0, joined: 0, exposedResults: 0, toolsets: [], paidStages: 0, pageTextFallbacks: 0 }
-  deny(refused)
-  for (const change of [{status: 200}, {status: 500}, {started: 1}, {joined: 1}, {exposedResults: 1},
-    {toolsets: ['firecrawl']}, {paidStages: 1}, {pageTextFallbacks: 1}]) {
-    assert.throws(() => deny({ ...refused, ...change }), assert.AssertionError)
+test('lane identity comes from authentication, including a second lane and a foreign status miss', async () => {
+  const lane = 'lane_b'
+  const r = await invoke({ action: 'run', universities, consumer: 'lane_a', actor: 'other', reason: 'extra' },
+    { data: { request: 'req-b' } }, { lane })
+  assert.equal(r.status, 200)
+  assert.equal(r.json.request, 'req-b')
+  assert.deepEqual(r.actions[0].p_body, { universities })
+  const miss = await invoke({ action: 'status', request: 'req-a' }, { data: { found: false } }, { lane })
+  assert.equal(miss.status, 200)
+  assert.equal(miss.json.found, false)
+  for (const k of ['universities','runs','result','receipts']) assert.equal(miss.json[k], undefined)
+})
+
+test('explicit invalid choices cannot become defaults and a stored-only refusal reaches the caller', async () => {
+  const invalid = [[], null, 'read', ...['fetch','uniscout','website_discover','plan','currency_validator','unknown'].map(k => ['read', k])]
+  for (const choice of invalid) {
+    const r = await invoke({ action: 'run', universities, steps: choice },
+      { error: { message: 'INVALID_INPUT: stored steps required' } })
+    assert.deepEqual(r.actions[0].p_body, { universities, steps: choice })
+    assert.equal(r.status, 400)
+    assert.equal(r.json.error.code, 'INVALID_INPUT')
+    assert.equal(r.json.request, undefined)
+  }
+})
+
+test('permission denial and a temporary backend fault do not expose a successful request or database detail', async () => {
+  for (const [code, expected] of [['42501', 403], ['57014', 503]]) {
+    const r = await invoke({ action: 'run', universities, steps }, { error: { code, message: 'internal-sentinel' } })
+    assert.equal(r.status, expected)
+    assert.equal(r.json.request, undefined)
+    assert.doesNotMatch(JSON.stringify(r.json), /internal-sentinel/)
+  }
+})
+
+test('a pending start, exact join and incompatible run remain distinguishable in status', async () => {
+  const runs = [{ run_id: 'run-a', provider_id: 'A', joined: true, state: 'done' }]
+  const refused = [{ provider_id: 'B', refused: 'INCOMPATIBLE_OPEN_RUN' }]
+  const pending = await readStatus({ ...accepted, state: 'running', settled: false })
+  assert.equal(pending.settled, false)
+  assert.deepEqual(pending.starting, universities)
+  const closed = await readStatus({ request: 'req-a', state: 'closed', settled: true, runs, refused })
+  assert.equal(closed.settled, true)
+  assert.deepEqual(closed.runs, runs)
+  assert.deepEqual(closed.refused, refused)
+})
+
+// Assertions for S1's independent observations. Mutation cases check the verifier, not the live join or relay.
+export function checkJoin(x) {
+  assert.equal(x.openRuns, 1)
+  assert.equal(x.started, 0)
+  assert.ok(Number.isInteger(x.joined) && x.joined >= 2)
+  assert.ok(x.before.owner && x.before.actor && x.before.lane)
+  assert.deepEqual(x.before.grants, ['stored-only'])
+  assert.deepEqual(x.before.steps, steps)
+  assert.deepEqual(x.after, x.before)
+  assert.ok(x.selectedStages.length > 0 && x.selectedStages.every(s => steps.includes(s)))
+  assert.equal(x.locksChanged, 0)
+  assert.deepEqual(x.toolsets, [])
+  assert.equal(x.paidStages, 0)
+  assert.equal(x.pageTextFallbacks, 0)
+}
+
+test('the concurrent join verifier rejects a lost owner, changed scope, elevated grant or second run', () => {
+  const before = { lane: 'lane_a', actor: 'actor-a', owner: 'req-a', steps, grants: ['stored-only'] }
+  const valid = { openRuns: 1, started: 0, joined: 2, before, after: structuredClone(before),
+    selectedStages: ['read'], locksChanged: 0, toolsets: [], paidStages: 0, pageTextFallbacks: 0 }
+  checkJoin(valid)
+  for (const change of [
+    x => { x.after.owner = 'req-b' }, x => { x.after.steps.pop() },
+    x => { x.after.grants.push('fetch') }, x => { x.openRuns++ },
+    x => { x.selectedStages.push('fetch') }, x => { x.locksChanged++ }
+  ]) {
+    const copy = structuredClone(valid)
+    change(copy)
+    assert.throws(() => checkJoin(copy), assert.AssertionError)
+  }
+})
+
+export function checkRelay(x) {
+  assert.match(x.source, /^docs\/ondemand\/requests\/lane_a-\d{8}T\d{4,6}\.json$/)
+  assert.equal(x.destination, x.source.replace('/requests/', '/results/'))
+  assert.deepEqual(x.payload, { universities, steps })
+  assert.deepEqual(x.post, { action: 'run', ...x.payload })
+  assert.equal(x.submitCount, 1)
+  assert.equal(x.initial.state, 'running')
+  assert.ok(x.initial.request)
+  assert.deepEqual(x.poll, { action: 'status', request: x.initial.request })
+  assert.equal(x.status.request, x.initial.request)
+  assert.equal(x.status.settled, true)
+  assert.equal(x.result.request, x.status.request)
+  assert.equal(x.result.state, 'closed')
+  assert.equal(x.result.request_state, x.status.state)
+  assert.deepEqual(x.result.universities, x.status.universities)
+}
+
+test('release 73 relay verifier rejects replay, reason injection, premature closure and crossed results', () => {
+  const input = { universities, steps }
+  const request = 'req-a'
+  const rows = [{ provider_id: 'A' }, { provider_id: 'B' }]
+  const sample = { source: 'docs/ondemand/requests/lane_a-20261220T1410.json',
+    destination: 'docs/ondemand/results/lane_a-20261220T1410.json', submitCount: 1,
+    payload: input, post: { action: 'run', ...input }, initial: { request, state: 'running' },
+    poll: { action: 'status', request }, status: { request, state: 'closed', settled: true, universities: rows },
+    result: { request, state: 'closed', request_state: 'closed', universities: structuredClone(rows) } }
+  checkRelay(sample)
+  for (const change of [
+    x => { x.submitCount++ }, x => { x.payload.reason = 'extra' }, x => { x.status.settled = false },
+    x => { x.status.request = 'req-b' }, x => { x.result.universities.pop() }
+  ]) {
+    const copy = structuredClone(sample)
+    change(copy)
+    assert.throws(() => checkRelay(copy), assert.AssertionError)
   }
 })
