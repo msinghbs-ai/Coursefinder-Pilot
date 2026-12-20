@@ -9,6 +9,7 @@ import React,{useEffect,useRef,useState}from'react'
 import{CheckCheck,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
+import{keep,kept,release,statusTracker}from'./lib/ondemandRequests'
 import{parseList}from'./lib/settings-list.js'
 import ProviderListPicker from'./ProviderListPicker'
 import{Button,SectionTitle,StatusChip,fmtNumber,fmtDateTime,humanLabel}from'./ui-kit'
@@ -34,8 +35,9 @@ export function admitNowRows(status){
   return(status?.universities||[]).flatMap(u=>ADMIT_NOW_FIELDS.filter(f=>u[f]).map(f=>{const x=u[f]||{}
     // a reason whose count the server does not know (null) is still shown, as "count not known"
     const reasons=Object.entries(x.held||{}).filter(([,n])=>n===null||n===undefined||Number(n)>0)
-    // QA-1 15:09 item 4: a figure the server did not give is not known, never zero; one unknown reason makes the held total not known too
-    const held=reasons.some(([,n])=>n===null||n===undefined)?null:reasons.reduce((a,[,n])=>a+Number(n),0)
+    // QA-1 15:09 item 4 and 17:09 item 3: a figure the server did not give is not known, never zero: an absent or null held map, or one unknown reason,
+    // makes the held total not known; only an explicitly empty map, or reasons all counted, give a number
+    const held=x.held==null||typeof x.held!=='object'||reasons.some(([,n])=>n===null||n===undefined)?null:reasons.reduce((a,[,n])=>a+Number(n),0)
     return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses??null,state:u.state,phase:u.phase,receipts:u.receipts??null,
       read:x.read??null,filled:x.filled??null,replaced:x.replaced??null,unchanged:x.unchanged??null,failed:x.failed??null,reasons,held}}))
 }
@@ -72,19 +74,28 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
   const ready=fields.length>0&&(scope==='all'||(scope==='courses'?parseList(codes).length>0:ids.length>0))
   // QA-1 16:08: the started request is kept the moment the server returns it, so a failed status read never loses it or lets a second press start
   // another; a reply for any other request is dropped; only the status read is retried.
-  const current=useRef(null)
-  const settle=s=>{if(s?.found!==false&&s?.request_id&&s.request_id===current.current){setStatus(s);setStatusErr('')}}
-  const check=async id=>{try{settle(await call('admit_now_status_v1',{p_request:id}))}catch(e){if(id===current.current)setStatusErr(plainError(e))}}
-  const admit=async()=>{if(busy||(status&&status.state==='running'))return;setBusy(true);setErr('');setStatusErr('')
+  // QA-1 17:09 items 1 and 2: reads are applied in order and a settled request stays settled (statusTracker); the started request is kept for the
+  // session above the panel (ondemandRequests), so closing a Universities row and opening it again finds it, and no second one starts
+  const tracker=useRef(null);if(!tracker.current)tracker.current=statusTracker()
+  const key=`admit|${fixed?(initial[0]||''):'card'}`
+  const settledState=s=>s?.found!==false&&s?.state&&s.state!=='running'
+  const check=async id=>{const r=await tracker.current.read(id,()=>call('admit_now_status_v1',{p_request:id}),settledState)
+    if(!r)return
+    if(r.kind==='error'){setStatusErr(plainError(r.error));return}
+    const s=r.value;if(s?.found===false||s?.request_id!==id)return
+    setStatus(s);setStatusErr('');if(settledState(s))release(key,id)}
+  const follow=id=>{tracker.current.start(id);setStatus({request_id:id,state:'running',refused:[],universities:[],started:true});check(id)}
+  useEffect(()=>{const id=kept(key);if(id)follow(id)},[])// eslint-disable-line react-hooks/exhaustive-deps
+  const admit=async()=>{if(busy||(status&&status.state==='running')||kept(key))return;setBusy(true);setErr('');setStatusErr('')
     try{const started=await call('admin_basic_admit_now_v1',{p_request:admitNowRequest({scope:fixed?'universities':scope,ids,codes,fields})})
-      current.current=started.request_id
+      keep(key,started.request_id);tracker.current.start(started.request_id)
       setStatus({request_id:started.request_id,state:'running',refused:started.refused||[],universities:[],started:true})
       await check(started.request_id)}
     catch(e){fail(e)}finally{setBusy(false)}}
   useEffect(()=>{if(!status||status.state!=='running')return undefined
     const t=setInterval(()=>{check(status.request_id)},WATCH_MS)
-    return()=>clearInterval(t)},[status])// eslint-disable-line react-hooks/exhaustive-deps
-  const startOver=()=>{current.current=null;setStatus(null);setStatusErr('')}
+    return()=>clearInterval(t)},[status?.request_id,status?.state])// eslint-disable-line react-hooks/exhaustive-deps
+  const startOver=()=>{if(status?.request_id)release(key,status.request_id);tracker.current.stop();setStatus(null);setStatusErr('')}
   if(rank<ADMIT_NOW_RANK)return null
   const toggle=f=>setFields(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_FIELDS.filter(x=>x===f||cur.includes(x)))
   return<div className="m-page-stack admit-now-panel" data-admit-now-panel data-admit-now-rank={rank}>

@@ -8,6 +8,7 @@ import React,{useEffect,useRef,useState}from'react'
 import{Play,Eye,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
+import{keep,kept,release,statusTracker}from'./lib/ondemandRequests'
 import{parseList}from'./lib/settings-list.js'
 import ProviderListPicker,{useProviderNames}from'./ProviderListPicker'
 import{Button,SectionTitle,StatusChip,fmtNumber,fmtDateTime,humanLabel}from'./ui-kit'
@@ -111,8 +112,10 @@ function Preview({preview,names}){
 export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const[ids,setIds]=useState(initial),[steps,setSteps]=useState(undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
   const[request,setRequest]=useState(null),[statusErr,setStatusErr]=useState('')
-  // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried
-  const current=useRef(null)
+  // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried.
+  // QA-1 17:09 items 1 and 2: reads are applied in order, a closed request stays closed, and the request is kept for the session above the panel
+  const tracker=useRef(null);if(!tracker.current)tracker.current=statusTracker()
+  const key=`run|${fixed?(initial[0]||''):'card'}`
   const names=useProviderNames(ids)
   const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:STORED_ONLY_STEPS
   const available=choosableSteps(preview?.available_steps,rank,storedOnly)
@@ -138,24 +141,29 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
       }else setP(await ask(next===undefined?null:next))
     }catch(e){if(mine===token.current){setPreview(null);fail(e)}}finally{if(mine===token.current)setBusy('')}}
   // QA-1 15:09 item 3: a preview dropped by a new choice also clears its busy mark, so Preview is never left disabled
-  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setStatusErr('');current.current=null;setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setStatusErr('');tracker.current.stop();setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+  // a request this action started for this scope and has not seen close is found again (after the row was closed, or the page left)
+  useEffect(()=>{const id=kept(key);if(id){tracker.current.start(id);setRequest({request:id,state:'open',runs:[],refused:[]});check(id)}},[])// eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{if(fixed&&ids.length)runPreview(undefined)},[])// eslint-disable-line react-hooks/exhaustive-deps
   const toggle=k=>{const cur=new Set(chosen||[]);cur.has(k)?cur.delete(k):cur.add(k);const next=available.filter(x=>cur.has(x));setSteps(next);runPreview(next)}
-  const check=async id=>{try{const r=(await call('admin_ondemand_requests_v1',{p_request:id}))?.requests?.[0]
-      if(r&&r.request===id&&id===current.current){setRequest(r);setStatusErr('')}}
-    catch(e){if(id===current.current)setStatusErr(plainError(e))}}
-  const run=async()=>{if(busy||request)return
+  const closed=v=>v?.requests?.[0]?.request!=null&&v.requests[0].state==='closed'
+  const check=async id=>{const res=await tracker.current.read(id,()=>call('admin_ondemand_requests_v1',{p_request:id}),v=>closed(v)&&v.requests[0].request===id)
+    if(!res)return
+    if(res.kind==='error'){setStatusErr(plainError(res.error));return}
+    const r=res.value?.requests?.[0]
+    if(r&&r.request===id){setRequest(r);setStatusErr('');if(r.state==='closed')release(key,id)}}
+  const run=async()=>{if(busy||request||kept(key))return
     if(Array.isArray(chosen)&&chosen.length===0)return
     setBusy('run');setErr('');setStatusErr('')
     try{const started=await call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen,p_mode:'run'})
-      current.current=started.request
+      keep(key,started.request);tracker.current.start(started.request)
       setRequest({request:started.request,state:started.state==='closed'?'closed':'open',runs:[],refused:started.refused||[]})
       await check(started.request)}
     catch(e){fail(e)}finally{setBusy('')}}
   useEffect(()=>{if(!request||request.state==='closed')return undefined
     const t=setInterval(()=>{check(request.request)},WATCH_MS)
-    return()=>clearInterval(t)},[request])// eslint-disable-line react-hooks/exhaustive-deps
-  const startOver=()=>{current.current=null;token.current++;setRequest(null);setPreview(null);setStatusErr('')}
+    return()=>clearInterval(t)},[request?.request,request?.state])// eslint-disable-line react-hooks/exhaustive-deps
+  const startOver=()=>{if(request?.request)release(key,request.request);tracker.current.stop();token.current++;setRequest(null);setPreview(null);setStatusErr('')}
   const open=Boolean(request)&&request.state!=='closed'
   if(rank<RUN_NOW_PREVIEW_RANK)return null
   // release 69 §7: the server's preview decides too (can_run false keeps Run off)
