@@ -9,6 +9,7 @@ const RPC = 'https://example.supabase.co/rest/v1/rpc/'
 const UNI = { id: 'p-a', name: 'Test University', country: 'AU' }
 const ROW_UNI = { id: 'u1', name: 'Example University' } // the first Universities row of the admin fixture (admin-fixtures.mjs adaptersList)
 const FIELDS = ['links', 'fees', 'intakes', 'deadline']
+// each field's fixture writes; the university's receipts are the filled plus replaced rows of the fields asked for (release 81: one receipt per write)
 const COUNTS = {
   links: { filled: 1, replaced: 0, unchanged: 3, failed: 0, held: {} },
   fees: { read: 4, filled: 1, replaced: 1, unchanged: 2, failed: 0, held: {} },
@@ -16,11 +17,13 @@ const COUNTS = {
   deadline: { read: 4, filled: 1, replaced: 1, unchanged: 1, failed: 0, held: { PROOF_NOT_FROM_CONTAINER: 1 } },
 }
 
+const receiptsFor = (fields) => fields.reduce((n, f) => n + COUNTS[f].filled + COUNTS[f].replaced, 0)
 async function admitServer(page, rank = 4, uni = UNI) {
   await asRole(page, rank)
   await page.route(`${RPC}admin_provider_pick_v1`, (route) => {
     const b = route.request().postDataJSON() || {}
-    return route.fulfill({ json: b.p_ids ? { named: b.p_ids.map((id) => ({ ...UNI, id })) } : { found: [UNI] } })
+    // QA-1 02:18: each id is named as its own university, never as the card's
+    return route.fulfill({ json: b.p_ids ? { named: b.p_ids.map((id) => ({ [UNI.id]: UNI, [ROW_UNI.id]: { ...ROW_UNI, country: 'AU' } })[id]).filter(Boolean) } : { found: [UNI] } })
   })
   const starts = []
   await page.route(`${RPC}admin_basic_admit_now_v1`, (r) => {
@@ -32,7 +35,7 @@ async function admitServer(page, rank = 4, uni = UNI) {
     const id = (r.request().postDataJSON() || {}).p_request
     const asked = starts[Number(String(id).split('-')[1]) - 1]?.fields || ['links', 'fees', 'intakes']
     return r.fulfill({ json: { found: true, request_id: id, state: 'done', fields: asked,
-      universities: [{ provider_id: uni.id, name: uni.name, courses: 4, state: 'done', receipts: 2, ...Object.fromEntries(asked.map((f) => [f, COUNTS[f]])) }] } })
+      universities: [{ provider_id: uni.id, name: uni.name, courses: 4, state: 'done', receipts: receiptsFor(asked), ...Object.fromEntries(asked.map((f) => [f, COUNTS[f]])) }] } })
   })
   return starts
 }
@@ -50,6 +53,8 @@ async function card(page) {
   return ac
 }
 const done = (panel, n) => expect(panel.locator(`[data-admit-now-result="adm-${n}"]`)).toHaveAttribute('data-admit-now-state', 'done')
+// QA-1 02:18: the receipt total shown is the explicit total of the fixture's writes for the fields asked for
+const receiptsShown = (panel, n) => expect(panel.locator('[data-admit-now-university-line]')).toContainText(`${n} ${n === 1 ? 'receipt' : 'receipts'} for the university`)
 
 test('Data delivery › Admit now: Deadline is offered and not ticked; the default sends no fields (the three basic fields) and shows three rows', async ({ page }) => {
   const starts = await admitServer(page)
@@ -62,6 +67,7 @@ test('Data delivery › Admit now: Deadline is offered and not ticked; the defau
   await done(ac, 1)
   expect(starts).toEqual([{ universities: [UNI.id] }])
   expect(Object.keys(starts[0])).not.toContain('fields')
+  await receiptsShown(ac, 4)  // links 1, fees 2, intakes 1
   await expect(ac.locator('[data-admit-now-field]')).toHaveCount(3)
   await expect(ac.locator('[data-admit-now-field="deadline"]')).toHaveCount(0)
 })
@@ -75,6 +81,7 @@ test('Data delivery › Admit now: Deadline alone sends fields ["deadline"] and 
   await ac.locator('[data-admit-now-btn]').click()
   await done(ac, 1)
   expect(starts).toEqual([{ universities: [UNI.id], fields: ['deadline'] }])
+  await receiptsShown(ac, 2)  // deadline: filled 1, replaced 1
   const row = ac.locator('[data-admit-now-field="deadline"]')
   await expect(ac.locator('[data-admit-now-field]')).toHaveCount(1)
   const cells = row.locator('td')
@@ -95,6 +102,7 @@ test('Data delivery › Admit now: all four round-trip exactly (never an omissio
   await ac.locator('[data-admit-now-btn]').click()
   await done(ac, 1)
   expect(starts[0]).toEqual({ universities: [UNI.id], fields: ['links', 'fees', 'intakes', 'deadline'] })
+  await receiptsShown(ac, 6)  // links 1, fees 2, intakes 1, deadline 2
   await expect(ac.locator('[data-admit-now-field]')).toHaveCount(4)
   await expect(ac.locator('[data-admit-now-fields] tbody tr').last()).toHaveAttribute('data-admit-now-field', 'deadline')
   // a field change clears the finished result; then Fees and Deadline only
@@ -105,6 +113,7 @@ test('Data delivery › Admit now: all four round-trip exactly (never an omissio
   await ac.locator('[data-admit-now-btn]').click()
   await done(ac, 2)
   expect(starts[1]).toEqual({ universities: [UNI.id], fields: ['fees', 'deadline'] })
+  await receiptsShown(ac, 4)  // fees 2, deadline 2
   // unticking Deadline from the basic three plus Deadline returns to no fields at all
   await ac.getByRole('button', { name: 'New request' }).click()
   for (const f of ['links', 'intakes']) await ac.locator(`[data-admit-now-field-option="${f}"] input`).check()
@@ -113,6 +122,7 @@ test('Data delivery › Admit now: all four round-trip exactly (never an omissio
   await ac.locator('[data-admit-now-btn]').click()
   await done(ac, 3)
   expect(starts[2]).toEqual({ universities: [UNI.id] })
+  await receiptsShown(ac, 4)
 })
 
 test('Admit now, all universities and chosen courses: the Deadline choice is named for every scope', async ({ page }) => {
@@ -146,6 +156,9 @@ test('Reader workbench › Universities row: Admit now with Deadline alone asks 
   await done(ap, 1)
   expect(starts).toEqual([{ universities: [ROW_UNI.id], fields: ['deadline'] }])
   await expect(ap.locator('[data-admit-now-field="deadline"]')).toContainText(ROW_UNI.name)
+  await expect(ap).toHaveAttribute('aria-label', `Admit now: ${ROW_UNI.name}`)
+  await expect(ap.locator('[data-admit-now-result]')).not.toContainText(UNI.name)
+  await receiptsShown(ap, 2)
 })
 
 for (const rank of [1, 2, 3]) {
