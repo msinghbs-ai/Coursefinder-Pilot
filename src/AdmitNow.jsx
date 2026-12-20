@@ -5,7 +5,7 @@
 // No reason box. The server checks every rule again (public.admin_basic_admit_now_v1, Pipeline Operator and above), returns the request at once and
 // works it in chunks; this panel re-reads public.admit_now_status_v1 and shows, per university and field: filled, replaced, held with the reason,
 // unchanged, failed and the receipts written; for fees and intakes also how many items the fresh read returned (COORD-S1 UI-16). Nothing is counted on the screen that the server did not count.
-import React,{useEffect,useState}from'react'
+import React,{useEffect,useRef,useState}from'react'
 import{CheckCheck,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
@@ -33,10 +33,13 @@ export function admitNowRequest({scope,ids=[],codes='',fields=ADMIT_NOW_FIELDS})
 export function admitNowRows(status){
   return(status?.universities||[]).flatMap(u=>ADMIT_NOW_FIELDS.filter(f=>u[f]).map(f=>{const x=u[f]||{}
     // a reason whose count the server does not know (null) is still shown, as "count not known"
-    const reasons=Object.entries(x.held||{}).filter(([,n])=>n===null||Number(n)>0)
-    return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses,state:u.state,phase:u.phase,receipts:u.receipts,
-      read:x.read??0,filled:x.filled??0,replaced:x.replaced??0,unchanged:x.unchanged??0,failed:x.failed??0,reasons,held:reasons.reduce((a,[,n])=>a+Number(n||0),0)}}))
+    const reasons=Object.entries(x.held||{}).filter(([,n])=>n===null||n===undefined||Number(n)>0)
+    // QA-1 15:09 item 4: a figure the server did not give is not known, never zero; one unknown reason makes the held total not known too
+    const held=reasons.some(([,n])=>n===null||n===undefined)?null:reasons.reduce((a,[,n])=>a+Number(n),0)
+    return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses??null,state:u.state,phase:u.phase,receipts:u.receipts??null,
+      read:x.read??null,filled:x.filled??null,replaced:x.replaced??null,unchanged:x.unchanged??null,failed:x.failed??null,reasons,held}}))
 }
+const known=n=>n===null||n===undefined?'not known':fmtNumber(n)
 
 const stateTone=s=>s==='done'?'success':s==='failed'?'danger':'warn'
 const stateLabel=s=>s==='done'?'Finished':s==='failed'?'Failed':'Running'
@@ -52,10 +55,11 @@ function Status({status}){
     {rows.length>0&&<div className="cf-table-wrap"><table className="cf-table" data-admit-now-fields><thead><tr>
       <th>University</th><th>Field</th><th className="num">Read</th><th className="num">Filled</th><th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.providerId}|${x.field}|${i}`} data-admit-now-field={x.field}>
-        <td>{x.university}{x.field==='links'&&<small className="sl-sub"> {fmtNumber(x.courses)} courses, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {fmtNumber(x.receipts)} receipts</small>}</td>
-        <td>{FIELD_LABELS[x.field]}</td><td className="num">{x.field==='links'?'—':fmtNumber(x.read)}</td><td className="num">{fmtNumber(x.filled)}</td><td className="num">{fmtNumber(x.replaced)}</td>
-        <td>{fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
-        <td className="num">{fmtNumber(x.unchanged)}</td><td className="num">{fmtNumber(x.failed)}</td></tr>)}</tbody></table></div>}
+        {/* the university's line (courses, state, receipts) is on its first row, whichever fields were asked for; the server counts receipts by university, not by field */}
+        <td>{x.university}{(i===0||rows[i-1].providerId!==x.providerId)&&<small className="sl-sub" data-admit-now-university-line> {known(x.courses)} courses, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {known(x.receipts)} receipts for the university</small>}</td>
+        <td>{FIELD_LABELS[x.field]}</td><td className="num">{x.field==='links'?'—':known(x.read)}</td><td className="num">{known(x.filled)}</td><td className="num">{known(x.replaced)}</td>
+        <td data-admit-now-held={x.held===null?'unknown':x.held}>{x.held===null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
+        <td className="num">{known(x.unchanged)}</td><td className="num">{known(x.failed)}</td></tr>)}</tbody></table></div>}
     {status.state==='running'&&<p className="sl-sub">The universities are worked through in turn, in chunks of courses; fees and intakes wait for the fresh read; the figures update as each step finishes.</p>}
   </div>
 }
@@ -63,16 +67,24 @@ function Status({status}){
 /** The Admit now panel: the scope (fixed to one university for a row action), the fields, the button and the result. */
 export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const[scope,setScope]=useState('universities'),[ids,setIds]=useState(initial),[codes,setCodes]=useState(''),[fields,setFields]=useState(ADMIT_NOW_FIELDS)
-  const[busy,setBusy]=useState(false),[err,setErr]=useState(''),[status,setStatus]=useState(null)
+  const[busy,setBusy]=useState(false),[err,setErr]=useState(''),[status,setStatus]=useState(null),[statusErr,setStatusErr]=useState('')
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
   const ready=fields.length>0&&(scope==='all'||(scope==='courses'?parseList(codes).length>0:ids.length>0))
-  const admit=async()=>{setBusy(true);setErr('')
+  // QA-1 16:08: the started request is kept the moment the server returns it, so a failed status read never loses it or lets a second press start
+  // another; a reply for any other request is dropped; only the status read is retried.
+  const current=useRef(null)
+  const settle=s=>{if(s?.found!==false&&s?.request_id&&s.request_id===current.current){setStatus(s);setStatusErr('')}}
+  const check=async id=>{try{settle(await call('admit_now_status_v1',{p_request:id}))}catch(e){if(id===current.current)setStatusErr(plainError(e))}}
+  const admit=async()=>{if(busy||(status&&status.state==='running'))return;setBusy(true);setErr('');setStatusErr('')
     try{const started=await call('admin_basic_admit_now_v1',{p_request:admitNowRequest({scope:fixed?'universities':scope,ids,codes,fields})})
-      setStatus(await call('admit_now_status_v1',{p_request:started.request_id}))}
+      current.current=started.request_id
+      setStatus({request_id:started.request_id,state:'running',refused:started.refused||[],universities:[],started:true})
+      await check(started.request_id)}
     catch(e){fail(e)}finally{setBusy(false)}}
   useEffect(()=>{if(!status||status.state!=='running')return undefined
-    const t=setInterval(()=>{call('admit_now_status_v1',{p_request:status.request_id}).then(s=>{if(s?.found)setStatus(s)}).catch(()=>{})},WATCH_MS)
-    return()=>clearInterval(t)},[status])
+    const t=setInterval(()=>{check(status.request_id)},WATCH_MS)
+    return()=>clearInterval(t)},[status])// eslint-disable-line react-hooks/exhaustive-deps
+  const startOver=()=>{current.current=null;setStatus(null);setStatusErr('')}
   if(rank<ADMIT_NOW_RANK)return null
   const toggle=f=>setFields(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_FIELDS.filter(x=>x===f||cur.includes(x)))
   return<div className="m-page-stack admit-now-panel" data-admit-now-panel data-admit-now-rank={rank}>
@@ -87,6 +99,7 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
       {scope==='courses'&&<label className="m-page-stack"><span>Course codes or ids, one a line or separated by commas (for example CRICOS course codes)</span>
         <textarea rows={3} value={codes} onChange={e=>setCodes(e.target.value)} data-admit-now-codes/></label>}
       {scope==='all'&&<p className="sl-sub">Every active university is queued and worked through in turn.</p>}
+      {scope==='courses'&&<p className="sl-sub" data-admit-now-course-scope>Links and intakes are written for the chosen courses only. Fees come from a fresh read of the whole university: what that read admits, such as fees, is admitted for the university's other courses too.</p>}
     </fieldset>}
     <fieldset disabled={busy||status?.state==='running'} data-admit-now-field-choice>
       <legend>Fields</legend>
@@ -95,9 +108,11 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
     </fieldset>
     <div className="sd-actions">
       <Button compact variant="primary" disabled={!ready||busy||status?.state==='running'} onClick={admit} data-admit-now-btn>{busy?<RefreshCw size={13}/>:<CheckCheck size={13}/>} Admit now</Button>
-      {status&&status.state!=='running'&&<Button compact onClick={()=>setStatus(null)}>New request</Button>}
+      {status&&status.state!=='running'&&<Button compact onClick={startOver}>New request</Button>}
     </div>
     {err&&<p className="fr-error" role="alert">{err}</p>}
+    {statusErr&&status&&<p className="fr-error" role="alert" data-admit-now-status-error>Request <code>{String(status.request_id)}</code> was started, but its status could not be read: {statusErr}
+      {' '}<Button compact onClick={()=>check(status.request_id)} data-admit-now-status-retry><RefreshCw size={13}/> Check status again</Button></p>}
     {status&&<Status status={status}/>}
   </div>
 }

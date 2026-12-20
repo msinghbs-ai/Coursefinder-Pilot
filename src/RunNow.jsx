@@ -49,7 +49,8 @@ export function fieldRows(result,names={}){
   if(!result||typeof result!=='object')return[]
   const one=(uni,field,x)=>{
     const reasons=x?.held_by_reason||(x?.held&&typeof x.held==='object'?x.held:null)
-    const held=typeof x?.held==='number'?x.held:reasons?Object.values(reasons).reduce((a,n)=>a+Number(n||0),0):null
+    // a reason whose count the server does not give makes the held total not known (never zero)
+    const held=typeof x?.held==='number'?x.held:reasons?(Object.values(reasons).some(n=>n===null||n===undefined)?null:Object.values(reasons).reduce((a,n)=>a+Number(n),0)):null
     const receipts=Array.isArray(x?.receipts)?x.receipts:[]
     return{university:uni,field,admitted:x?.admitted??null,held,reasons:reasons?Object.entries(reasons):[],unchanged:x?.unchanged??null,failed:x?.failed??null,
       receipts,receiptCount:typeof x?.receipts==='number'?x.receipts:receipts.length}
@@ -82,7 +83,7 @@ function Result({request,names}){
       {rows.some(x=>x.university)&&<th>University</th>}<th>Field</th><th className="num">Admitted</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th><th>Receipts</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.university}|${x.field}|${i}`} data-run-now-field={x.field}>
         {rows.some(y=>y.university)&&<td>{x.university}</td>}<td>{humanLabel(x.field)}</td><td className="num">{x.admitted==null?'—':fmtNumber(x.admitted)}</td>
-        <td>{x.held==null?'—':<>{fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc run-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {fmtNumber(n)}</li>)}</ul>}</>}</td>
+        <td>{x.held==null&&!x.reasons.length?'—':<>{x.held==null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc run-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</>}</td>
         <td className="num">{x.unchanged==null?'—':fmtNumber(x.unchanged)}</td><td className="num">{x.failed==null?'—':fmtNumber(x.failed)}</td><td><Receipts row={x}/></td></tr>)}</tbody></table></div>
       :r?<p className="sl-sub" data-run-now-no-fields>The run finished without a per-field result{r.admitted||r.held?`: ${fmtNumber(r.admitted?.cycle_rows)} rows admitted, ${fmtNumber(r.held?.cycle_rows)} held`:''}.</p>
       :<p className="sl-sub">The result shows here when the run has finished.</p>}
@@ -109,7 +110,9 @@ function Preview({preview,names}){
 /** The Run now panel: universities (fixed for a row action), steps, Preview, Run and the result. */
 export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const[ids,setIds]=useState(initial),[steps,setSteps]=useState(undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
-  const[request,setRequest]=useState(null)
+  const[request,setRequest]=useState(null),[statusErr,setStatusErr]=useState('')
+  // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried
+  const current=useRef(null)
   const names=useProviderNames(ids)
   const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:STORED_ONLY_STEPS
   const available=choosableSteps(preview?.available_steps,rank,storedOnly)
@@ -134,23 +137,31 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
         if(!list.length&&mine===token.current)setErr('This university\'s workflow has no step that reads only stored pages.')
       }else setP(await ask(next===undefined?null:next))
     }catch(e){if(mine===token.current){setPreview(null);fail(e)}}finally{if(mine===token.current)setBusy('')}}
-  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setSteps(undefined)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+  // QA-1 15:09 item 3: a preview dropped by a new choice also clears its busy mark, so Preview is never left disabled
+  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setStatusErr('');current.current=null;setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{if(fixed&&ids.length)runPreview(undefined)},[])// eslint-disable-line react-hooks/exhaustive-deps
   const toggle=k=>{const cur=new Set(chosen||[]);cur.has(k)?cur.delete(k):cur.add(k);const next=available.filter(x=>cur.has(x));setSteps(next);runPreview(next)}
-  const run=async()=>{setBusy('run');setErr('')
-    try{if(Array.isArray(chosen)&&chosen.length===0)return
-      const started=await call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen,p_mode:'run'})
-      const read=await call('admin_ondemand_requests_v1',{p_request:started.request})
-      setRequest(read?.requests?.[0]||{request:started.request,state:started.state,runs:[],refused:started.refused})}
+  const check=async id=>{try{const r=(await call('admin_ondemand_requests_v1',{p_request:id}))?.requests?.[0]
+      if(r&&r.request===id&&id===current.current){setRequest(r);setStatusErr('')}}
+    catch(e){if(id===current.current)setStatusErr(plainError(e))}}
+  const run=async()=>{if(busy||request)return
+    if(Array.isArray(chosen)&&chosen.length===0)return
+    setBusy('run');setErr('');setStatusErr('')
+    try{const started=await call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen,p_mode:'run'})
+      current.current=started.request
+      setRequest({request:started.request,state:started.state==='closed'?'closed':'open',runs:[],refused:started.refused||[]})
+      await check(started.request)}
     catch(e){fail(e)}finally{setBusy('')}}
   useEffect(()=>{if(!request||request.state==='closed')return undefined
-    const t=setInterval(()=>{call('admin_ondemand_requests_v1',{p_request:request.request}).then(r=>{if(r?.requests?.[0])setRequest(r.requests[0])}).catch(()=>{})},WATCH_MS)
-    return()=>clearInterval(t)},[request])
+    const t=setInterval(()=>{check(request.request)},WATCH_MS)
+    return()=>clearInterval(t)},[request])// eslint-disable-line react-hooks/exhaustive-deps
+  const startOver=()=>{current.current=null;token.current++;setRequest(null);setPreview(null);setStatusErr('')}
+  const open=Boolean(request)&&request.state!=='closed'
   if(rank<RUN_NOW_PREVIEW_RANK)return null
   // release 69 §7: the server's preview decides too (can_run false keeps Run off)
   const canRun=mayRun(chosen,rank,storedOnly)&&Boolean(preview)&&preview?.can_run!==false&&!busy
   return<div className="m-page-stack run-now-panel" data-run-now-panel data-run-now-rank={rank}>
-    {!fixed&&<label className="run-now-unis"><span>Universities</span><ProviderListPicker label="Universities" value={ids.join(', ')} onChange={v=>setIds(parseList(v))} emptyText="Choose one or more universities"/></label>}
+    {!fixed&&<fieldset className="run-now-unis-lock" style={{border:0,padding:0,margin:0,minWidth:0}} disabled={busy==='run'||open} data-run-now-scope-lock><label className="run-now-unis"><span>Universities</span><ProviderListPicker label="Universities" value={ids.join(', ')} onChange={v=>setIds(parseList(v))} emptyText="Choose one or more universities"/></label></fieldset>}
     <fieldset className="m-page-stack" disabled={Boolean(busy)||Boolean(request)} data-run-now-steps>
       <legend>Steps</legend>
       {rank>=RUN_NOW_SPEND_RANK&&<label><input type="radio" name="run-now-whole" checked={chosen===null} onChange={()=>{setSteps(null);runPreview(null)}}/> Whole workflow and the currency validator</label>}
@@ -163,7 +174,10 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
     <div className="sd-actions">
       <Button compact disabled={!ids.length||Boolean(busy)||Boolean(request)} onClick={()=>runPreview()} data-run-now-preview-btn>{busy==='preview'?<RefreshCw size={13}/>:<Eye size={13}/>} Preview</Button>
       <Button compact variant="primary" disabled={!canRun||Boolean(request)} onClick={run} data-run-now-run-btn>{busy==='run'?<RefreshCw size={13}/>:<Play size={13}/>} Run</Button>
+      {request&&request.state==='closed'&&<Button compact onClick={startOver} data-run-now-new>New request</Button>}
     </div>
+    {statusErr&&request&&<p className="fr-error" role="alert" data-run-now-status-error>Request <code>{String(request.request)}</code> was started, but its status could not be read: {statusErr}
+      {' '}<Button compact onClick={()=>check(request.request)} data-run-now-status-retry><RefreshCw size={13}/> Check status again</Button></p>}
     {preview&&!request&&<Preview preview={preview} names={names}/>}
     {err&&<p className="fr-error" role="alert">{err}</p>}
     {request&&<Result request={request} names={names}/>}
