@@ -294,7 +294,7 @@ begin
         why := 'overall differs';
       elsif jsonb_typeof(pr -> 'minimum_band') is distinct from 'number' or (pr ->> 'minimum_band')::numeric is distinct from (c.expected ->> 'minimum_band')::numeric then
         why := 'minimum band differs';
-      elsif c.expected ? 'components' and not coalesce(jsonb_typeof(pr -> 'components') = 'object' and pr -> 'components' @> c.expected -> 'components', false) then
+      elsif c.expected ? 'components' and not coalesce(jsonb_typeof(pr -> 'components') = 'object' and (pr -> 'components') @> (c.expected -> 'components'), false) then
         why := 'components differ';
       elsif jsonb_typeof(pr -> 'checks') is distinct from 'object' or pr -> 'checks' = '{}'::jsonb then why := 'empty proof checks (no vacuous pass)';
       elsif exists (select 1 from unnest(v_en_true) k where (pr -> 'checks' -> k) is distinct from 'true'::jsonb) then
