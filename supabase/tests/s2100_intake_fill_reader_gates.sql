@@ -20,15 +20,23 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare v_fam text[] := array['alpha', 'beta']; v_ok uuid; v_course uuid; v_pid uuid; v_ev uuid; v_code text; v_y int; v_other_course uuid; g jsonb; g1 jsonb;
-        v_job uuid; v_ver int; v_draft int; v_e1 uuid; v_e2 uuid; v_unrel uuid; v_map jsonb; v_build text; v_n int; r jsonb; v_qp uuid;
+        c0 record; v_job uuid; v_ver int; v_draft int; v_e1 uuid; v_e2 uuid; v_unrel uuid; v_map jsonb; v_build text; v_n int; r jsonb; v_qp uuid;
 begin
   -- ---------- item 1 ----------
-  select i.id, i.course_id, c.provider_id, i.evidence_id, c.course_code, i.intake_year into v_ok, v_course, v_pid, v_ev, v_code, v_y
-    from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id and c.lifecycle_status = 'active'
-   where i.status = 'active' and i.intake_year is not null
-     and (select upper(r.output->>'cricos') from pipeline.reader_job_item_results r where r.evidence_id = i.evidence_id and r.status = 'ok' order by r.recorded_at desc limit 1) = upper(c.course_code)
-     and security.intake_fill_gate_v2(i.id, array['alpha 1'], 'This course starts in Alpha 1 each year.', null, false, v_fam, null) = '{}'::jsonb
-   order by i.id limit 1;
+  -- a bounded set of cheap candidates (own code printed, international view, the row's year printed), then the first that passes every gate
+  for c0 in
+    select i.id, i.course_id, c.provider_id, i.evidence_id, c.course_code, i.intake_year
+      from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id and c.lifecycle_status = 'active'
+      cross join lateral (select r.output from pipeline.reader_job_item_results r where r.evidence_id = i.evidence_id and r.status = 'ok' order by r.recorded_at desc limit 1) o
+     where i.status = 'active' and i.intake_year is not null and upper(o.output->>'cricos') = upper(c.course_code)
+       and o.output->'international_view' = 'true'::jsonb and (o.output->'year_presence'->'intake_years') @> to_jsonb(i.intake_year)
+     order by i.id limit 60
+  loop
+    if security.intake_fill_gate_v2(c0.id, array['alpha 1'], 'This course starts in Alpha 1 each year.', null, false, v_fam, null) = '{}'::jsonb then
+      v_ok := c0.id; v_course := c0.course_id; v_pid := c0.provider_id; v_ev := c0.evidence_id; v_code := c0.course_code; v_y := c0.intake_year;
+      exit;
+    end if;
+  end loop;
   if v_ok is null then raise exception 'test setup: no intake passing every gate'; end if;
 
   -- (1) the current positive, through both signatures

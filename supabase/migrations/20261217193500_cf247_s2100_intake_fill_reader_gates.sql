@@ -80,16 +80,18 @@ begin
   -- 3a. audience (s2100): the container proved the international view, as the reader path requires
   if v_out->'international_view' is distinct from 'true'::jsonb then return jsonb_build_object('hold', 'INTERNATIONAL_VIEW_UNPROVED'); end if;
   -- 3b. audience (s2100): the page does not exclude international students (rule key all.capture_domestic_patterns; no row: no words)
-  select t.output->>'text' into v_text from pipeline.reader_job_results t
-   where t.evidence_id = i.evidence_id and t.evidence_sha256 = v_hash and t.route = 'page_text_v1' and t.status = 'ok' and nullif(t.output->>'text', '') is not null
-   order by t.recorded_at desc limit 1;
-  v_text := coalesce(v_text, p_page_text);
   v_excl := security.mapping_autobuild_alt_v1(security.reader_rule_v1(i.provider_id, 'all', 'capture_domestic_patterns', '[]'::jsonb));
+  v_years := v_out->'year_presence'->'intake_years';
+  if v_excl is not null or jsonb_typeof(v_years) is distinct from 'array' then
+    -- the retained page reading (on the primary key: evidence and route), only when a check needs the page text
+    select (array_agg(t.output->>'text' order by t.recorded_at desc))[1] into v_text from pipeline.reader_job_results t
+     where t.evidence_id = i.evidence_id and t.route = 'page_text_v1' and t.evidence_sha256 = v_hash and t.status = 'ok' and nullif(t.output->>'text', '') is not null;
+    v_text := coalesce(v_text, p_page_text);
+  end if;
   if v_excl is not null and coalesce(v_text, '') ~* v_excl then return jsonb_build_object('hold', 'AUDIENCE_INTERNATIONAL_EXCLUDED'); end if;
   -- 3c. target year (s2100): the year being dated is one the page prints; a page that prints no year keeps the calendar's year
   v_year := coalesce(p_year, i.intake_year,
                      case when pg_input_is_valid(v_out->'year_presence'->>'target_year', 'integer') then (v_out->'year_presence'->>'target_year')::int end);
-  v_years := v_out->'year_presence'->'intake_years';
   if v_year is null then return jsonb_build_object('hold', 'TARGET_YEAR_UNPROVED'); end if;
   if jsonb_typeof(v_years) = 'array' then
     if jsonb_array_length(v_years) > 0 and not (v_years @> to_jsonb(v_year)) then return jsonb_build_object('hold', 'TARGET_YEAR_UNPROVED'); end if;
