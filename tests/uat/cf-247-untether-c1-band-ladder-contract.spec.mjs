@@ -249,3 +249,40 @@ test('QA 03:27: conflicting values for one role refuse the row with both spans i
   expect(t.result.ladders).toEqual([])
   expect(t.result.refusals).toEqual([expect.objectContaining({ reason: 'AMBIGUOUS', test: 'Alpha Test', roles: ['overall', 'writing'] })])
 })
+
+// Guards: TB1, BL4 and UI-28 (S3-Build QA 21 Dec 2026 07:31): only a cell's real rowspan or colspan carries it into another board's column.
+// data-colspan, data-rowspan or "colspan=2" inside a title never fill the empty Nepal cell; GCE and NCUK stay separate boards; a second row is read on
+// its own. A real colspan does carry the cell, with its source coordinates (positive control).
+test('QA 07:31: an empty board cell stays empty unless a real span covers it; board names, values and cell spans exact', async () => {
+  const head = '<tr><th>Group</th><th>India</th><th>Nepal</th><th>GCE</th><th>NCUK</th></tr>'
+  const g4 = '<tr><td>Group 4</td><td>70%</td><td>65%</td><td>80%</td><td>72%</td></tr>'
+  const page = (g3) => `<html><body><h2>Entry</h2><table>${head}<tr><td>Group 3</td>${g3}<td>75%</td><td>71%</td></tr>${g4}</table></body></html>`
+  const boards = async (html) => { const a = await answer(req(html, AER, { field: 'aer' })); expect(a.ok).toBe(true); return a }
+  const view = (a) => a.result.boards.map((x) => [x.row_label, x.board_as_printed, x.value, x.span])
+  const want = [['Group 3', 'India', 88, 't0.r1.c1'], ['Group 3', 'GCE', 75, 't0.r1.c3'], ['Group 3', 'NCUK', 71, 't0.r1.c4'],
+    ['Group 4', 'India', 70, 't0.r2.c1'], ['Group 4', 'Nepal', 65, 't0.r2.c2'], ['Group 4', 'GCE', 80, 't0.r2.c3'], ['Group 4', 'NCUK', 72, 't0.r2.c4']]
+  for (const fake of ['<td data-colspan="2">88%</td><td></td>', '<td title="colspan=2">88%</td><td></td>', '<td data-rowspan="2" title="x > colspan=2">88%</td><td></td>']) {
+    const a = await boards(page(fake))
+    expect(view(a), fake).toEqual(want)
+    expect(view(a), fake).toEqual(view(await boards(page('<td>88%</td><td></td>'))))
+    expect(a.spans.filter((s) => s.source), fake).toEqual([])
+  }
+  // a real colspan covers Nepal and names its source cell
+  const real = await boards(page('<td colspan="2">88%</td>'))
+  expect(view(real).filter((x) => x[0] === 'Group 3')).toEqual([['Group 3', 'India', 88, 't0.r1.c1'], ['Group 3', 'Nepal', 88, 't0.r1.c2'], ['Group 3', 'GCE', 75, 't0.r1.c3'], ['Group 3', 'NCUK', 71, 't0.r1.c4']])
+  expect(real.spans.find((s) => s.id === 't0.r1.c2').source).toEqual({ row: 1, col: 1 })
+})
+
+// Guards: BL4 and release 95 §5 (S3-Build QA 21 Dec 2026 07:31, AE-9): a bare number in a board column is read only when the university's configured
+// minimum patterns name that form (configuration, never code): without such a rule it is omitted (a gap), with one it is read with its cell span; the
+// empty Nepal cell stays empty and GCE and NCUK stay separate either way. The rule value here is a test value, not a catalogue value.
+test('QA 07:31: a bare board-column number needs a configured minimum pattern; an empty cell never gets one', async () => {
+  const html = '<html><body><table><tr><th>Group</th><th>CBSE</th><th>Nepal</th><th>GCE</th><th>NCUK</th></tr><tr><td>Group 3</td><td>16</td><td></td><td>75%</td><td>71%</td></tr></table></body></html>'
+  const view = (a) => a.result.boards.map((x) => [x.board_as_printed, x.value, x.scale, x.span])
+  const without = await answer(req(html, AER, { field: 'aer' }))
+  expect(view(without)).toEqual([['GCE', 75, 'percentage', 't0.r1.c3'], ['NCUK', 71, 'percentage', 't0.r1.c4']])
+  const configured = { ...AER, 'aer.minimum_patterns': [...AER['aer.minimum_patterns'], 'aggregate=^\\s*(\\d{1,2})\\s*$'] }
+  const withRule = await answer(req(html, configured, { field: 'aer' }))
+  expect(view(withRule)).toEqual([['CBSE', 16, 'aggregate', 't0.r1.c1'], ['GCE', 75, 'percentage', 't0.r1.c3'], ['NCUK', 71, 'percentage', 't0.r1.c4']])
+  expect(withRule.unbacked_values).toEqual([])
+})
