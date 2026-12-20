@@ -135,5 +135,6 @@ test('Admit now is permanent (Platform Admin 20 Dec 15:03): registered active an
 
 test('no GitHub in operations (Platform Admin 20 Dec 15:14; UI-17): the Admit now screen, its API action and its notes name only the Admin button and the API', () => {
   for (const src of [UI, FN_ONDEMAND]) expect(src).not.toMatch(/github|request file/i)
-  expect(PERM.replace(/^\s*--.*$/gm, '')).not.toMatch(/github/i)
+  // the comments and catalogue text the migration writes (its read-back only searches for the word)
+  for (const line of PERM.split('\n').filter((l) => /comment on (table|function)|description = |set note = /.test(l))) expect(line).not.toMatch(/github/i)
 })
