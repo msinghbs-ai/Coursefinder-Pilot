@@ -46,6 +46,12 @@ export function admitNowRows(status){
     return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses??null,state:u.state,phase:u.phase,receipts:u.receipts??null,
       read:x.read??null,filled:x.filled??null,replaced:x.replaced??null,unchanged:x.unchanged??null,failed:x.failed??null,reasons,held}}))
 }
+// QA 21 Dec 03:27: the words for the fields a request writes, from the choice itself (never the basic three when only some are ticked)
+const FIELD_WORDS={links:'the official link',fees:'fees',intakes:'intakes',deadline:'the application deadline'}
+export function admitNowFieldsPhrase(fields){
+  const w=ADMIT_NOW_SUPPORTED.filter(f=>fields.includes(f)).map(f=>FIELD_WORDS[f])
+  return w.length<2?(w[0]||''):`${w.slice(0,-1).join(', ')} and ${w[w.length-1]}`
+}
 const known=n=>n===null||n===undefined?'not known':fmtNumber(n)
 // QA-1 23:05: singular for exactly one, plural for zero, several or a count not known
 const counted=(n,one,many)=>`${known(n)} ${Number(n)===1?one:many}`
@@ -61,14 +67,14 @@ function Status({status}){
       {status.finished_at&&<small className="sl-sub">, finished {fmtDateTime(status.finished_at)}</small>}</p>
     {(status.refused||[]).length>0&&<p className="fr-error" role="alert" data-admit-now-refused>Not matched: {status.refused.map(x=>`${x.value}: ${reasonWords(x.reason)}`).join('; ')}</p>}
     {unis.length>1&&<p className="sl-sub" data-admit-now-progress>{fmtNumber(unis.filter(u=>u.state==='done'||u.state==='failed').length)} of {fmtNumber(unis.length)} universities finished.</p>}
-    {rows.length>0&&<div className="cf-table-wrap"><table className="cf-table" data-admit-now-fields><thead><tr>
+    {rows.length>0&&<div className="cf-table-wrap"><table className="cf-table admit-now-fields" data-admit-now-fields><thead><tr>
       <th>University</th><th>Field</th><th className="num">Read</th><th className="num">Filled</th><th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.providerId}|${x.field}|${i}`} data-admit-now-field={x.field}>
         {/* the university's line (courses, state, receipts) is on its first row, whichever fields were asked for; the server counts receipts by university, not by field */}
-        <td>{x.university}{(i===0||rows[i-1].providerId!==x.providerId)&&<small className="sl-sub" data-admit-now-university-line> {counted(x.courses,'course','courses')}, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {counted(x.receipts,'receipt','receipts')} for the university</small>}</td>
-        <td>{FIELD_LABELS[x.field]}</td><td className="num">{x.field==='links'?'—':known(x.read)}</td><td className="num">{known(x.filled)}</td><td className="num">{known(x.replaced)}</td>
-        <td data-admit-now-held={x.held===null?'unknown':x.held}>{x.held===null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
-        <td className="num">{known(x.unchanged)}</td><td className="num">{known(x.failed)}</td></tr>)}</tbody></table></div>}
+        <td data-label="University">{x.university}{(i===0||rows[i-1].providerId!==x.providerId)&&<small className="sl-sub" data-admit-now-university-line> {counted(x.courses,'course','courses')}, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {counted(x.receipts,'receipt','receipts')} for the university</small>}</td>
+        <td data-label="Field">{FIELD_LABELS[x.field]}</td><td className="num" data-label="Read">{x.field==='links'?'—':known(x.read)}</td><td className="num" data-label="Filled">{known(x.filled)}</td><td className="num" data-label="Replaced">{known(x.replaced)}</td>
+        <td data-label="Held (reason)" data-admit-now-held={x.held===null?'unknown':x.held}>{x.held===null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
+        <td className="num" data-label="Unchanged">{known(x.unchanged)}</td><td className="num" data-label="Failed">{known(x.failed)}</td></tr>)}</tbody></table></div>}
     {status.state==='running'&&<p className="sl-sub">The universities are worked through in turn, in chunks of courses; fees and intakes wait for the fresh read; the figures update as each step finishes.</p>}
   </div>
 }
@@ -137,6 +143,7 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
     <fieldset disabled={busy||status?.state==='running'} data-admit-now-field-choice>
       <legend>Fields</legend>
       <div className="sd-actions" style={{flexWrap:'wrap',gap:'6px 18px'}}>{ADMIT_NOW_SUPPORTED.map(f=><label key={f} data-admit-now-field-option={f}><input type="checkbox" checked={fields.includes(f)} onChange={()=>toggle(f)}/> {FIELD_LABELS[f]}</label>)}</div>
+      <p className="sl-sub" role="status" data-admit-now-writes={ADMIT_NOW_SUPPORTED.filter(f=>fields.includes(f)).join(',')}>{fields.length?<>This request writes <strong>{admitNowFieldsPhrase(fields)}</strong>{fixed?' for every course of this university':scope==='all'?' for every active university':scope==='courses'?' for the chosen courses':' for every course of the chosen universities'}; no other field is written.</>:'Tick at least one field.'}</p>
       <p className="sl-sub">Links run first: the course's bound page (proved by its CRICOS code or exact title) fills an empty link or replaces a different one. Fees and intakes: the university's stored pages are read again in the reader container with its current mapping and rules, then admitted: a fee for the same year replaces the old one; an intake's proved date replaces a different date of the same intake or fills an empty one, and the calendar fills empty dates. A university whose field is not switched on is held. A locked field is never changed; every write keeps the old value in its receipt.</p>
       <p className="sl-sub" data-admit-now-deadline-help>Application deadline (not ticked unless you choose it): after the same fresh read, the closing date the reader container proved fills an empty date or replaces a different one; a date proved anywhere else is held. A deadline is never used as a start date.</p>
     </fieldset>
@@ -155,7 +162,7 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
 export function AdmitNowCard({rank,onError}){
   if(rank<ADMIT_NOW_RANK)return null
   return<section className="m-panel" data-admit-now-card>
-    <SectionTitle icon={CheckCheck} title="Admit now" subtitle="Write the official link, fees and intakes now, and the application deadline when you tick it, for chosen universities, all universities or pasted course codes, from their bound pages and the reader containers' proven values. Each field shows what was filled, replaced, held and why, and unchanged."/>
+    <SectionTitle icon={CheckCheck} title="Admit now" subtitle="Write the fields you tick below (the official link, fees and intakes are ticked at first; the application deadline only when you tick it), for chosen universities, all universities or pasted course codes, from their bound pages and the reader containers' proven values. Each field shows what was filled, replaced, held and why, and unchanged."/>
     <AdmitNowPanel rank={rank} onError={onError}/>
   </section>
 }
@@ -163,12 +170,12 @@ export function AdmitNowCard({rank,onError}){
 /** Reader workbench › Universities: the Admit now action on a university row (beside Run now; the panel below the row head, that university chosen). */
 export function AdmitNowRowButton({rank,providerId,name,open,onToggle}){
   if(rank<ADMIT_NOW_RANK)return null
-  return<Button compact aria-expanded={open} onClick={onToggle} data-admit-now-row={providerId} title={`Admit ${name}'s links, fees and intakes now`}><CheckCheck size={13}/> Admit now</Button>
+  return<Button compact aria-expanded={open} onClick={onToggle} data-admit-now-row={providerId} title={`Admit now for ${name}: choose the fields`}><CheckCheck size={13}/> Admit now</Button>
 }
 export function AdmitNowRowPanel({rank,providerId,name,onClose,onError}){
   if(rank<ADMIT_NOW_RANK)return null
   return<div className="adp-row-body admit-now-row" role="region" aria-label={`Admit now: ${name}`} data-admit-now-row-panel={providerId}>
-    <SectionTitle title={`Admit now: ${name}`} subtitle="Every course of this university: the official link, fees and intakes, filled or replaced from its bound pages; held values show why." action={<Button compact onClick={onClose}>Close</Button>}/>
+    <SectionTitle title={`Admit now: ${name}`} subtitle="Every course of this university: the fields you tick below, filled or replaced from its bound pages; held values show why." action={<Button compact onClick={onClose}>Close</Button>}/>
     <AdmitNowPanel rank={rank} providerIds={[providerId]} fixed onError={onError}/>
   </div>
 }
