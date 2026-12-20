@@ -8,7 +8,7 @@
 --   (3) the page prints only the prior year: held TARGET_YEAR_UNPROVED; a wrong explicit year is held too; a page printing no year keeps the
 --       calendar's year;
 --   (4) a different variant (the printed code also belongs to another course of the university): held VARIANT_MISMATCH;
---   (5) no active official page of the course: held OFFICIAL_COURSE_BINDING_MISSING;
+--   (5) the page is not the course's official page (another address on the same site): held OFFICIAL_COURSE_BINDING_MISSING;
 --   (6) a hedged companion closing sentence is held; a course-specific closing sentence (it names the course's own code) is taken.
 -- Item 2, on a finished fields_v1 job on the intended reader build, made to read a draft:
 --   (7) the same provider, version and build with a different manifest mapping digest is refused, with no successor;
@@ -20,7 +20,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare v_fam text[] := array['alpha', 'beta']; v_ok uuid; v_course uuid; v_pid uuid; v_ev uuid; v_code text; v_y int; v_other_course uuid; g jsonb; g1 jsonb;
-        c0 record; v_job uuid; v_ver int; v_draft int; v_e1 uuid; v_e2 uuid; v_unrel uuid; v_map jsonb; v_build text; v_n int; r jsonb; v_qp uuid;
+        c0 record; v_url text; v_job uuid; v_ver int; v_draft int; v_e1 uuid; v_e2 uuid; v_unrel uuid; v_map jsonb; v_build text; v_n int; r jsonb; v_qp uuid;
 begin
   -- ---------- item 1 ----------
   -- a bounded set of cheap candidates (own code printed, international view, the row's year printed), then the first that passes every gate
@@ -90,11 +90,12 @@ begin
   if g->>'hold' is distinct from 'VARIANT_MISMATCH' then raise exception 'a different variant was not held: %', g; end if;
   delete from catalogue.course_registrations where course_id = v_other_course and lower(scheme) = 'cricos' and upper(registration_code) = upper(v_code);  -- rolled back
 
-  -- (5) no active official page of the course
-  update catalogue.course_links set status = 'inactive' where course_id = v_course and status = 'active' and link_type in ('official_course', 'official');
+  -- (5) the page is another address on the same site, not the course's official page
+  select e.source_url into v_url from pipeline.evidence_artifacts e where e.id = v_ev;
+  update pipeline.evidence_artifacts set source_url = regexp_replace(source_url, '[?#].*$', '') || '/s2100-another-page' where id = v_ev;
   g := security.intake_fill_gate_v2(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam, v_y);
   if g->>'hold' is distinct from 'OFFICIAL_COURSE_BINDING_MISSING' then raise exception 'an unbound page was not held: %', g; end if;
-  update catalogue.course_links set status = 'active' where course_id = v_course and status = 'inactive' and link_type in ('official_course', 'official');
+  update pipeline.evidence_artifacts set source_url = v_url where id = v_ev;
   g := security.intake_fill_gate_v2(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam, v_y);
   if g <> '{}'::jsonb then raise exception 'the control did not pass again after the fixtures: %', g; end if;
 
