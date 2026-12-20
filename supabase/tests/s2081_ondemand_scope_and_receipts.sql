@@ -25,7 +25,7 @@ begin
    where c.lifecycle_status = 'active'
      and not exists (select 1 from pipeline.university_runs u where u.provider_id = c.provider_id and not u.sandbox and u.state not in ('done', 'failed', 'refused'))
    group by 1 order by count(*) desc limit 1;
-  select u.id into v_run from pipeline.university_runs u where u.template_key is not null and not u.sandbox and u.state in ('done', 'failed') order by u.started_at desc limit 1;
+  select u.id into v_run from pipeline.university_runs u where u.template_key = 'university.standard' and not u.sandbox and u.state in ('done', 'failed') order by u.started_at desc limit 1;
   if v_user is null or v_pid is null or v_run is null then raise exception 'fixture: operator %, university %, run %', v_user, v_pid, v_run; end if;
   -- (A) the borrowed run becomes this university's open on-demand run with four stored-only steps
   update pipeline.university_runs set provider_id = v_pid, state = 'admitting', ended_at = null, lease_until = null, next_at = now() + interval '1 hour',
