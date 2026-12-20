@@ -25,13 +25,13 @@ begin
 
   -- (2) an intake result whose page and row proofs pass
   select x.job_id, x.evidence_id, x.output into v_job, v_ev, v_out
-    from pipeline.reader_job_item_results x join pipeline.reader_jobs j on j.id = x.job_id and j.route = 'fields_v1' and j.state = 'done'
+    from (select j0.* from pipeline.reader_jobs j0 where j0.route = 'fields_v1' and j0.state = 'done' and j0.created_at > now() - interval '7 days' order by j0.created_at desc limit 300) j
+    join pipeline.reader_job_item_results x on x.job_id = j.id
    cross join lateral (select e from jsonb_array_elements(x.output -> 'd74_proof' -> 'rows') e where e ->> 'field' = 'intakes' limit 1) p(pr)
    where x.status = 'ok' and jsonb_typeof(x.output -> 'intakes') = 'array' and jsonb_array_length(x.output -> 'intakes') between 1 and 4
      and (p.pr -> 'checks' ->> 'international_view') = 'true' and (p.pr -> 'checks' ->> 'domestic_view') = 'false'
      and not exists (select 1 from jsonb_array_elements(p.pr -> 'rows') w where (w -> 'checks' ->> 'quote_on_page') <> 'true' or (w -> 'checks' ->> 'read_date') <> 'true' or (w -> 'checks' ->> 'target_year') <> 'true')
      and jsonb_array_length(p.pr -> 'rows') = jsonb_array_length(x.output -> 'intakes')
-     and j.created_at > now() - interval '30 days'
    order by j.created_at desc limit 1;
   if v_job is null then raise exception 'test setup: no intake result with passing proofs'; end if;
   select coalesce(e.entity_id, null) into v_pid from pipeline.evidence_artifacts e where e.id = v_ev;
@@ -57,13 +57,13 @@ begin
 
   -- a fee result whose proof passes
   select x.job_id, x.evidence_id, x.output into v_fjob, v_fev, v_fout
-    from pipeline.reader_job_item_results x join pipeline.reader_jobs j on j.id = x.job_id and j.route = 'fields_v1' and j.state = 'done'
+    from (select j0.* from pipeline.reader_jobs j0 where j0.route = 'fields_v1' and j0.state = 'done' and j0.created_at > now() - interval '7 days' order by j0.created_at desc limit 300) j
+    join pipeline.reader_job_item_results x on x.job_id = j.id
    cross join lateral (select e from jsonb_array_elements(x.output -> 'd74_proof' -> 'rows') e where e ->> 'field' = 'fees' limit 1) p(pr)
    where x.status = 'ok' and jsonb_typeof(x.output -> 'fee') = 'object' and jsonb_typeof(x.output -> 'fee' -> 'amount') = 'number'
      and (p.pr -> 'checks' ->> 'international_view') = 'true' and (p.pr -> 'checks' ->> 'domestic_view') = 'false' and (p.pr -> 'checks' ->> 'year_disclaimer') = 'false'
      and (p.pr -> 'checks' ->> 'quote_on_page') = 'true' and (p.pr -> 'checks' ->> 'aud_value') = 'true' and (p.pr -> 'checks' ->> 'target_year') = 'true'
      and (p.pr -> 'checks' ->> 'period_allowed') = 'true' and (p.pr -> 'checks' ->> 'basis_proved') = 'true'
-     and j.created_at > now() - interval '30 days'
    order by j.created_at desc limit 1;
   if v_fjob is null then raise exception 'test setup: no fee result with passing proofs'; end if;
   select coalesce((select c.provider_id from catalogue.courses c where c.id = e.entity_id), e.entity_id) into v_fpid from pipeline.evidence_artifacts e where e.id = v_fev;
