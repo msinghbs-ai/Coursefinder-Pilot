@@ -205,3 +205,48 @@ test('QA-1 06:07: every positive proof of the corpus has an identity span printi
   }
   expect(positives).toBe(14)
 })
+
+// ---- S3-Build QA-1 11:14: the pinned term comparison is decided by the dispatched answer, never by the helper (draft adopted as written) ----------
+// Guards: UI-6 B C1 term comparison must fail on a refused operation
+function registerPinnedTerm(runLedger) {
+  test('a dispatch refusal cannot qualify a matching helper proof', async () => {
+    const f = S3_TERM['month-format']
+    const c = { ...f.input, text: f.text, layout: f.layout, formats: DATE_FORMATS,
+      evidence_id: 'fixture', intake_id: 'intake-1', today: { hold: null, proof: {
+        section: 'Example section for international applicants', code: '990001A',
+        rows: [{ term: 'T1', line: 4, quote: 'T1 — March', month_only: true }] } } }
+    const bad = structuredClone(ENGLISH)
+    bad['all.month_names'][11] = 'March'
+    const failed = await runLedger([c], bad)
+    expect(failed.status).toBe(1)
+    expect(failed.row).toMatchObject({ equal: false, backed: false,
+      answer: { refusal: 'RULE_VALUE_INVALID' } })
+    const good = await runLedger([c], ENGLISH)
+    expect(good.status).toBe(0)
+    expect(good.row.answer.result.rows[0].day).toBeNull()
+    expect(good.row.answer.spans.map(s => [s.id, s.row]))
+      .toEqual([['section', 1], ['code', 5], ['t0', 3]])
+  })
+}
+// the test adapter: the cases and month keys go to the runner; back come its exit status and its single ledger row
+registerPinnedTerm(async (cases, keys) => {
+  const { runLedger } = await import('../../cloudflare/reader-burst/test/c1/pinned-term-compare.mjs')
+  const r = await runLedger(cases, keys, { O })
+  return { status: r.status, row: r.rows[0] }
+})
+// Guards: UI-6 B C1 term comparison pins the whole case set before comparing (S3-Build QA-1 11:14)
+test('QA-1 11:14: the case set is checked whole before anything is compared; a different set from the pinned one never runs', async () => {
+  const { runLedger, caseSet } = await import('../../cloudflare/reader-burst/test/c1/pinned-term-compare.mjs')
+  const f = S3_TERM['month-format']
+  const c = { ...f.input, text: f.text, layout: f.layout, formats: DATE_FORMATS, evidence_id: 'fixture', intake_id: 'intake-1',
+    today: { hold: null, proof: { section: 'Example section for international applicants', code: '990001A', rows: [{ term: 'T1', line: 4, quote: 'T1 — March', month_only: true }] } } }
+  const { today, ...noToday } = c
+  for (const cases of [[], [noToday], [c, { ...c }]]) expect((await runLedger(cases, ENGLISH, { O })).status).toBe(2)
+  const set = caseSet([c])
+  expect(set.ok).toBe(true)
+  expect((await runLedger([c], ENGLISH, { O, pinned: set.digest })).status).toBe(0)
+  expect((await runLedger([c], ENGLISH, { O, pinned: '0'.repeat(64) })).status).toBe(2)
+  // a different hold from today's, or today's proof with another line, is a difference even when the dispatch succeeded
+  expect((await runLedger([{ ...c, today: { hold: 'different_start' } }], ENGLISH, { O })).status).toBe(1)
+  expect((await runLedger([{ ...c, today: { ...c.today, proof: { ...c.today.proof, rows: [{ ...c.today.proof.rows[0], line: 5 }] } } }], ENGLISH, { O })).status).toBe(1)
+})
