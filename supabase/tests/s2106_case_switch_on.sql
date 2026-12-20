@@ -67,9 +67,9 @@ begin
         update pipeline.platform_toolset_settings set value = to_jsonb((q.result #>> '{modules,fees,must_be_empty}')::int + 1)
          where toolset_key = 'pipeline' and key = 'mapping.case_min_must_be_empty';
       elsif k = 'case_set_changed' then
-        update pipeline.mapping_qualify_cases set must_be_empty = not must_be_empty
+        update pipeline.mapping_qualify_cases set must_be_empty = true, expected = null  -- a positive turned into a must-be-empty case
          where (provider_id, version, module, evidence_id) = (select c.provider_id, c.version, c.module, c.evidence_id from pipeline.mapping_qualify_cases c
-                                                               where c.provider_id = pv and c.version = src and c.module = 'fees' order by c.evidence_id limit 1);
+                                                               where c.provider_id = pv and c.version = src and c.module = 'fees' and not c.must_be_empty order by c.evidence_id limit 1);
       elsif k = 'recheck' then
         update pipeline.reader_job_item_results x
            set output = jsonb_set(x.output, '{d74_proof,rows}',
