@@ -271,6 +271,9 @@ export function readAmounts(text: string, forms: string[]): AmountHit[] {
 type Value = { label_as_printed: string; label_span: string; value_as_printed: string; value_span: string; type: "amount" | "duration" | "mode" | "text";
   typed: Record<string, unknown>; layout: "same_line" | "two_cell" | "next_line" | "pattern"; key: string; line: number };
 
+/** What may stand between an amount and the basis printed directly after it: spaces, an opening bracket or a dash (fixed: printed layout only). */
+const ADJACENT = /^[\s([\u2013\u2014-]*$/;
+
 export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknown> {
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   if (type !== "text/html" && type !== "text/markdown") return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
@@ -306,22 +309,37 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
       const many = amounts.length > 1;
       const shared: string[] = [];
       if (many) for (const [w0, w1] of [lab, [val[0], val[0] + amounts[0].from] as [number, number]]) for (const r of R.basis) for (const m of allMatches(r, text.slice(w0, w1))) if (m[0]) shared.push(m[0]);
+      // S3-Build QA 21 Dec 06:27: a basis between two amounts is the earlier amount's only when it is printed directly after it (spaces or an opening
+      // bracket or dash between); anywhere else in that stretch ("…000 or per semester Y$…", "…000; per semester: Y$…") it could be either amount's
+      // clause, so both neighbours are unresolved (no basis, no span). A basis after the last amount but not directly after it leaves that amount
+      // unresolved. The bound is the printed layout only; no word of any language or provider is read here.
+      const unclear = new Set<number>();
+      const own_after = (ai: number): [number, number] => [val[0] + amounts[ai].to, ai + 1 < amounts.length ? val[0] + amounts[ai + 1].from : val[1]];
+      if (many) for (let ai = 0; ai < amounts.length; ai++) {
+        const [w0, w1] = own_after(ai);
+        for (const r of R.basis) for (const m of allMatches(r, text.slice(w0, w1))) if (m[0] && !ADJACENT.test(text.slice(w0, w0 + m.index))) {
+          unclear.add(ai);
+          if (ai + 1 < amounts.length) unclear.add(ai + 1);
+        }
+      }
       for (const [ai, a] of amounts.entries()) {
         // the currency printed with this amount (in its label, for the first amount, and in the value up to the amount); one name, or none
         const windows: [number, number][] = [...(prev === 0 ? [lab] : []), [val[0] + prev, val[0] + a.to]];
         const names = new Map<string, string>();
         for (const [w0, w1] of windows) for (const [name, r] of R.currency) for (const m of allMatches(r, text.slice(w0, w1)))
           if (m[0]) names.set(name, names.get(name) ?? span(at, w0 + m.index, w0 + m.index + m[0].length));
-        const basis: { text: string; span: string }[] = [];
-        const own: [number, number][] = many ? [[val[0] + a.to, ai + 1 < amounts.length ? val[0] + amounts[ai + 1].from : val[1]]] : [val, lab];
+        const found: { text: string; from: number; to: number }[] = [];
+        const own: [number, number][] = many ? [own_after(ai)] : [val, lab];
         for (const [w0, w1] of own) for (const r of R.basis) for (const m of allMatches(r, text.slice(w0, w1)))
-          if (m[0] && !basis.some((b) => b.text === m[0])) basis.push({ text: m[0], span: span(at, w0 + m.index, w0 + m.index + m[0].length) });
-        const unresolved = many && (shared.length > 0 || basis.length > 1);
+          if (m[0] && !found.some((b) => b.text === m[0])) found.push({ text: m[0], from: w0 + m.index, to: w0 + m.index + m[0].length });
+        const unresolved = many && (shared.length > 0 || found.length > 1 || unclear.has(ai));
+        // an unresolved basis has no span in the answer at all (a span is made only for a basis the answer gives)
+        const basis = unresolved ? [] : found.map((b) => ({ text: b.text, span: span(at, b.from, b.to) }));
         const value_span = span(at, val[0] + a.from, val[0] + a.to);
         values.push({ label_as_printed: labelText, label_span, value_as_printed: valueText.slice(a.from, a.to), value_span, type: "amount", layout,
           key: "fees.autobuild_label_patterns", line,
           typed: { amount: a.amount, form: a.form, currency: names.size === 1 ? [...names.keys()][0] : null, currency_span: names.size === 1 ? [...names.values()][0] : null,
-            currency_conflict: names.size > 1, basis_as_printed: unresolved ? [] : basis.map((b) => b.text), basis_spans: unresolved ? [] : basis.map((b) => b.span),
+            currency_conflict: names.size > 1, basis_as_printed: basis.map((b) => b.text), basis_spans: basis.map((b) => b.span),
             basis_unresolved: unresolved } });
         prev = a.to;
       }

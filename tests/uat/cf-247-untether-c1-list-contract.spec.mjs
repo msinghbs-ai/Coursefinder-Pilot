@@ -220,3 +220,17 @@ test('QA 03:27: an unfinished selected list is held, not matched; restored closu
   // an unselected unfinished list is not held (it was never a match)
   expect((await answer(req('<html><body><h2>Other</h2><ul><li>One<li>Tw'))).result).toMatchObject({ hold: null, matched: [], held: [] })
 })
+
+// Guards: C1 list (S3-Build QA 21 Dec 06:27): a link is the anchor's own href attribute only; data-href never is one, alone or on either side of a
+// real href; an anchor with no href keeps its words in the item and reports no link
+test('QA 06:27: only the real href is a link; data-href alone, before or after it, or inside another quoted value is not', async () => {
+  const one = async (a) => (await answer(req(`<h2>Things to bring</h2><ul><li>${a}</li><li>Two</li></ul>`))).result.lists[0].items[0]
+  const alone = await one('<a data-href="/wrong">Course</a>')
+  expect(alone.text).toBe('Course')
+  expect(alone.links).toBeUndefined()  // an item with no link carries no links field
+  for (const a of ['<a data-href="/wrong" href="/right">Course</a>', '<a href="/right" data-href="/wrong">Course</a>',
+    '<a title=\'x href="/wrong"\' href="/right">Course</a>', '<a HREF=/right>Course</a>', '<a data-x-href=/wrong href=\'/right\'>Course</a>'])
+    expect((await one(a)).links, a).toEqual([{ href: '/right', text: 'Course' }])
+  const bare = await one('<a>Course</a>')
+  expect([bare.text, bare.links]).toEqual(['Course', undefined])
+})
