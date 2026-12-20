@@ -221,3 +221,31 @@ test('the image carries the operation and its import of entry-cells.ts beside th
   expect(docker).toMatch(/COPY [^\n]*supabase\/functions\/coverage-sweep\/entry-cells\.ts[^\n]*\.\/reader\//)
   expect(fs.readFileSync(`${OPS}/op-entry-cells.ts`, 'utf8')).toContain('from "./entry-cells.ts"')
 })
+
+// Guards: C1 BL1 and BL2 (S3-Build QA 21 Dec 2026 03:27, adopted): two columns of one role with different values refuse that test's row as AMBIGUOUS with
+// both spans, in either order, for the overall and for a band; a heading that matches two distinct roles names neither; an unrelated valid test is kept
+test('QA 03:27: conflicting values for one role refuse the row with both spans in both orders; a two-role heading is never chosen lexically', async () => {
+  const table = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`
+  const run = (head, rows, keys = RULES) => answer(req(`<html><body>${table(head, rows)}</body></html>`, keys))
+  for (const [head, a, b] of [[['Test', 'Overall', 'Total'], '6.5', '7.5'], [['Test', 'Overall', 'Total'], '7.5', '6.5'], [['Test', 'Total', 'Overall'], '6.5', '7.5']]) {
+    const r = await run(head, [['Alpha Test', a, b], ['Beta Test', '65', '65']])
+    expect(r.result.ladders.map((l) => [l.test, l.overall]), head.join()).toEqual([['Beta Test', 65]])
+    const x = r.result.refusals.find((z) => z.test === 'Alpha Test')
+    expect(x).toMatchObject({ reason: 'AMBIGUOUS', role: 'overall' })
+    expect(x.spans.map((id) => r.spans.find((s) => s.id === id)?.text)).toEqual([a, b])
+  }
+  // the same for a band: two Reading columns that differ
+  const keys = { ...RULES, 'english.observation_table_headers': [...RULES['english.observation_table_headers'], 'reading=^reading score$'] }
+  for (const [a, b] of [['6.0', '6.5'], ['6.5', '6.0']]) {
+    const r = await run(['Test', 'Overall', 'Reading', 'Reading score'], [['Alpha Test', '7.0', a, b], ['Beta Test', '65', '58', '58']], keys)
+    expect(r.result.refusals.find((z) => z.test === 'Alpha Test')).toMatchObject({ reason: 'AMBIGUOUS', role: 'reading' })
+    expect(r.result.ladders.map((l) => [l.test, l.overall, l.bands.reading])).toEqual([['Beta Test', 65, 58]])
+  }
+  // equal values in two columns of one role are no conflict
+  expect((await run(['Test', 'Overall', 'Total'], [['Alpha Test', '6.5', '6.5']])).result.ladders.map((l) => l.overall)).toEqual([6.5])
+  // a heading matching two distinct roles: its cells refuse the row (both roles named), never the lexically first role
+  const two = { ...RULES, 'english.observation_table_headers': [...RULES['english.observation_table_headers'], 'writing=^overall$'] }
+  const t = await run(['Test', 'Overall', 'Reading'], [['Alpha Test', '6.5', '6.0']], two)
+  expect(t.result.ladders).toEqual([])
+  expect(t.result.refusals).toEqual([expect.objectContaining({ reason: 'AMBIGUOUS', test: 'Alpha Test', roles: ['overall', 'writing'] })])
+})

@@ -86,7 +86,7 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
 }
 
 type SpanOf = (t: Table, c: Cell, id: string) => string;
-type Refused = { reason: string; table: string; row: number; test?: string | null; role?: string; value?: number; range?: [number, number]; span: string };
+type Refused = { reason: string; table: string; row: number; test?: string | null; role?: string; value?: number; range?: [number, number]; span: string; spans?: string[]; roles?: string[] };
 
 function ladders(keys: Record<string, unknown>, tables: Table[], spans: Span[], unbacked: unknown[], spanOf: SpanOf): Record<string, unknown> {
   // the header roles: "role=pattern", the pattern a PostgreSQL pattern on the lower-case header (the database function's ~, case kept)
@@ -116,7 +116,10 @@ function ladders(keys: Record<string, unknown>, tables: Table[], spans: Span[], 
     const k = mention ? MENTION_KEYS[mention]?.[band ? 1 : 0] : null; const v = k ? keys[k] as number[] | undefined : undefined;
     return Array.isArray(v) ? [Number(v[0]), Number(v[1])] : null;
   };
-  const roleOf = (h: string) => headerRules.filter((r) => r.rx.test(lower(h))).map((r) => r.role).sort()[0] ?? null;
+  // S3-Build QA 21 Dec 03:27: a heading that matches two distinct roles names neither (no lexical choice); its cells refuse the row as AMBIGUOUS
+  const AMBIGUOUS_ROLE = "\u0000ambiguous";  // fixed: an internal marker, never a role name (ROLE_NAME refuses it)
+  const rolesOf = (h: string) => [...new Set(headerRules.filter((r) => r.rx.test(lower(h))).map((r) => r.role))].sort();
+  const roleOf = (h: string) => { const rs = rolesOf(h); return rs.length > 1 ? AMBIGUOUS_ROLE : rs[0] ?? null };
   const minimumIn = (text: string): { n: number; at: string } | "two" | null => {
     const found = new Set<string>();
     for (const rx of minimum as RegExp[]) for (const m of lower(text).matchAll(new RegExp(rx.source, rx.flags.replace("g", "") + "g"))) if (m[1] !== undefined) found.add(m[1]);
@@ -157,16 +160,25 @@ function ladders(keys: Record<string, unknown>, tables: Table[], spans: Span[], 
         if (ladder.every_band !== null && ladder.every_band !== m.n) { refused ??= { reason: "AMBIGUOUS", table: t.id, row: row[0].row, test: named[0], role: "every_band", span }; return }
         ladder.every_band = m.n; sp.every_band = span; check("every_band", m.n, span);
       };
+      // S3-Build QA 21 Dec 03:27: two columns of one role with different values refuse the row as AMBIGUOUS with both spans (never the last one read)
+      const seen: Record<string, { n: number; span: string }> = {};
+      const conflict = (role: string, n: number, span: string, row: number): boolean => {
+        const was = seen[role];
+        if (was && was.n !== n) { refused ??= { reason: "AMBIGUOUS", table: t.id, row, test: named[0], role, span: was.span, spans: [was.span, span] }; return true }
+        seen[role] ??= { n, span }; return false;
+      };
       for (const [i, c] of row.entries()) {
         const role = roles[i]; if (!role || !c?.text) continue;
         const id = spanOf(t, c, `${rid}.c${i}`);
+        if (role === AMBIGUOUS_ROLE) { refused ??= { reason: "AMBIGUOUS", table: t.id, row: c.row, test: named[0], span: id, roles: rolesOf(t.header[i].text) }; continue }
         let n: number | null = null;
         if (NUMBER.test(c.text)) n = Number(c.text);
         else if ((role === OVERALL || role === EVERY) && LEAD.test(c.text)) { n = Number(LEAD.exec(c.text)![1]); every(c.text.slice(LEAD.exec(c.text)![0].length), id, role) }
         if (n === null) { refused ??= { reason: "VALUE_NOT_A_NUMBER", table: t.id, row: c.row, test: named[0], role, span: id }; continue }
-        if (role === OVERALL) { ladder.overall = n; sp.overall = id }
+        if (role !== EVERY && conflict(role, n, id, c.row)) continue;
+        if (role === OVERALL) { if (ladder.overall === null) { ladder.overall = n; sp.overall = id } }
         else if (role === EVERY) { if (ladder.every_band !== null && ladder.every_band !== n) refused ??= { reason: "AMBIGUOUS", table: t.id, row: c.row, test: named[0], role, span: id }; ladder.every_band = n; sp.every_band = id }
-        else { (ladder.bands as Record<string, number | null>)[role] = n; sp[role] = id }
+        else if ((ladder.bands as Record<string, number | null>)[role] == null) { (ladder.bands as Record<string, number | null>)[role] = n; sp[role] = id }
         check(role, n, id);
       }
       every(label, labelSpan, "label");
