@@ -68,6 +68,7 @@ begin
   end if;
 
   -- (3) the step with no fresh read
+  update pipeline.admit_now_units set state = 'done' where id = v_unit;  -- one running unit per university
   insert into pipeline.admit_now_units (provider_id, fields, state, field_step, courses) values (v_pid, array['deadline'], 'running', 'deadline', 3) returning id into v_unit2;
   r := security.admit_now_chunk_v1(v_unit2, 10);
   if r->>'state' <> 'done' then raise exception 'step: %', r; end if;
@@ -86,6 +87,7 @@ begin
    order by y.started_at desc limit 1;
   if v_cycle is not null then
     v_src := security.d74_proof_source_v1(v_pid, v_job, 'deadline', security.d74_reporting_year_v1());
+    update pipeline.admit_now_units set state = 'done' where provider_id = v_pid and state = 'running' and id in (v_unit, v_unit2);
     insert into pipeline.admit_now_units (provider_id, fields, state, field_step, detail) values (v_pid, array['deadline'], 'running', 'deadline', jsonb_build_object('read_cycle', v_cycle))
     returning id into v_unit3;
     select count(*) into v_events from pipeline.admin_control_events;
