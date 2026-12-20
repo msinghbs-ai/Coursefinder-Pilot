@@ -127,25 +127,25 @@ end $f$;
 
 -- admin_ondemand_run_v1: the per-university loop becomes pending starts; the call returns at once
 select pg_temp.cf_edit_between('public.admin_ondemand_run_v1(jsonb,text[],text)'::regprocedure, '96c2681c65ca845b23df89e292b415f8',
-$m1$  if cardinality(v_stage_steps) > 0 then
-    foreach p in array v_providers loop$m1$,
-$m2$  update pipeline.ondemand_requests set run_ids = v_runs, joined_run_ids = v_joined, refused = v_refused, window_id = (v_win->>'id')::uuid where id = v_req;$m2$,
-$n1$  -- CF-247 s2083 (COORD-S1 release 72): each university is started or joined by the workflow dispatcher, one per transaction
+$ma$  if cardinality(v_stage_steps) > 0 then
+    foreach p in array v_providers loop$ma$,
+$mb$  update pipeline.ondemand_requests set run_ids = v_runs, joined_run_ids = v_joined, refused = v_refused, window_id = (v_win->>'id')::uuid where id = v_req;$mb$,
+$na$  -- CF-247 s2083 (COORD-S1 release 72): each university is started or joined by the workflow dispatcher, one per transaction
   -- (security.ondemand_start_one_v1), so the request is recorded and answered at once and a slow university never rolls back the others
   if cardinality(v_stage_steps) > 0 then
     insert into pipeline.ondemand_request_starts (request_id, provider_id) select v_req, x from unnest(v_providers) x on conflict do nothing;
   end if;
-$n1$);
+$na$);
 select pg_temp.cf_edit_def('public.admin_ondemand_run_v1(jsonb,text[],text)'::regprocedure,
   md5(replace(pg_get_functiondef('public.admin_ondemand_run_v1(jsonb,text[],text)'::regprocedure), chr(13), '')),
-  array[$o1$                            'window', v_win, 'steps', to_jsonb(v_steps), 'stored_only', v_stored, 'route', v_route,$o1$],
-  array[$n1$                            'window', v_win, 'steps', to_jsonb(v_steps), 'stored_only', v_stored, 'route', v_route,
-                            'starting', case when cardinality(v_stage_steps) > 0 then to_jsonb(v_providers) else '[]'::jsonb end,  -- CF-247 s2083$n1$]);
+  array[$oa$                            'window', v_win, 'steps', to_jsonb(v_steps), 'stored_only', v_stored, 'route', v_route,$oa$],
+  array[$na$                            'window', v_win, 'steps', to_jsonb(v_steps), 'stored_only', v_stored, 'route', v_route,
+                            'starting', case when cardinality(v_stage_steps) > 0 then to_jsonb(v_providers) else '[]'::jsonb end,  -- CF-247 s2083$na$]);
 
 -- the dispatcher takes pending starts first, each in its own subtransaction, inside its tick budget
 select pg_temp.cf_edit_def('security.workflow_dispatch_tick_v1()'::regprocedure, '988ef252246db650826ced09e64569ab',
-  array[$o1$  perform security.workflow_stage_error_watch_v1();$o1$],
-  array[$n1$  perform security.workflow_stage_error_watch_v1();
+  array[$oa$  perform security.workflow_stage_error_watch_v1();$oa$],
+  array[$na$  perform security.workflow_stage_error_watch_v1();
   -- CF-247 s2083: pending on-demand starts first, oldest first, one per subtransaction inside the tick budget
   for r in select s.request_id, s.provider_id from pipeline.ondemand_request_starts s where s.state = 'pending' order by s.queued_at, s.request_id, s.provider_id loop
     exit when extract(epoch from clock_timestamp() - t0) >= v_max;
@@ -154,10 +154,10 @@ select pg_temp.cf_edit_def('security.workflow_dispatch_tick_v1()'::regprocedure,
     exception when others then
       v_out := v_out || jsonb_build_object('start', r.request_id, 'provider_id', r.provider_id, 'error', left(sqlerrm, 200));
     end;
-  end loop;$n1$]);
+  end loop;$na$]);
 
 -- settle: a request with a start still pending is not settled
 select pg_temp.cf_edit_def('security.ondemand_settle_v1(uuid)'::regprocedure, '41d8ecdd0f2af382b397d936b819b4ae',
-  array[$o1$              and not exists (select 1 from pipeline.university_runs u where u.id = any(r.run_ids || r.joined_run_ids) and u.state not in ('done', 'failed', 'refused'))$o1$],
-  array[$n1$              and not exists (select 1 from pipeline.university_runs u where u.id = any(r.run_ids || r.joined_run_ids) and u.state not in ('done', 'failed', 'refused'))
-              and not exists (select 1 from pipeline.ondemand_request_starts s where s.request_id = r.id and s.state = 'pending')  -- CF-247 s2083$n1$]);
+  array[$oa$              and not exists (select 1 from pipeline.university_runs u where u.id = any(r.run_ids || r.joined_run_ids) and u.state not in ('done', 'failed', 'refused'))$oa$],
+  array[$na$              and not exists (select 1 from pipeline.university_runs u where u.id = any(r.run_ids || r.joined_run_ids) and u.state not in ('done', 'failed', 'refused'))
+              and not exists (select 1 from pipeline.ondemand_request_starts s where s.request_id = r.id and s.state = 'pending')  -- CF-247 s2083$na$]);
