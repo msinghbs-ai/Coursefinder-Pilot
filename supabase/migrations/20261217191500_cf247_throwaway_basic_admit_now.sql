@@ -13,8 +13,8 @@
 -- The call returns at once with a request id. The work is queued per university (pipeline.admit_now_units) and done in chunks of
 -- admit_now.batch_courses courses by the admit-now target of the rollup scheduler (group B, every minute, returns at once when nothing is queued): each
 -- chunk runs in its own subtransaction, so a failed chunk is recorded and does not undo the chunks before it; each minute's run commits its chunks.
--- A university already queued or running for the fields asked joins that work (nothing is written twice). Links run first (fees read from the linked
--- page), then fees, then intakes. A request whose writes all fail ends 'failed', never 'done'.
+-- A university already queued or running for the fields asked joins that work (nothing is written twice). Links run first (the read uses the linked
+-- page), then the fresh read and its admission, then intakes. A request whose writes all fail ends 'failed', never 'done'.
 --   * links (UI-12): the course's official link is set to the URL of its bound page (pipeline.coverage_course_pages status bound), only when the page's
 --     identity was proved by CRICOS code or exact title, there is stored evidence, the country allows that proof for the official link, the page is
 --     not a domestic page, the link has no manual lock, no Layer 4 course-link review is pending and the address is not a replaced, rejected or held
@@ -22,13 +22,14 @@
 --     way the existing link writers write it: catalogue.courses.course_url, the active official_course row of catalogue.course_links (the previous one
 --     set inactive), pipeline.course_url_fills, one pilot_write_v1 receipt per course in pipeline.admin_control_events, then publish and a search
 --     refresh request.
---   * fees (UI-11): the university's latest container candidates (pipeline.d74_proved_candidates: this reporting year, one course, no why, proof
---     source 'candidates') through security.bulk_admit_v1 (unchanged). The overwrite rule, for Admit now only: a candidate bulk_admit_v1 held ONLY for
---     BULK_DIFFERENT_VALUE (every other check passed: year, the course's own bound page, manual locks, the proof rules, the field contract) replaces
---     the live value through security.native_fee_admit_v1 in a governed fence, when the live row's fee basis is the new one's; the receipt keeps the
---     old value. Every other caller of bulk_admit_v1 still holds a different value.
---   * intakes (UI-11): security.intake_dates_apply_v1 (unchanged) with the chunk's course ids. It fills empty dates only and never invents a day.
--- Settings (G2): admit_now.batch_courses, admit_now.tick_seconds. Job (G1): rollup target admit-now, catalogued; no cron row.
+--   * fees and intakes (UI-16; COORD-S1 release 69 §2 and §3): first a FRESH container read of the university: its stored-only on-demand run (read,
+--     admit, validate, publish) through public.admin_ondemand_run_v1 as the request's actor: the reader container reads the bound stored pages
+--     (fields_v1) with the current active mapping and rules, and the controller cycle admits through the governed writers. A fee for the same year
+--     replaces the old one (the native fee writer annualises, so the basis is the same); the fee gate is kept (a module that is not active is held).
+--     When the run has closed, its per-field result (s2081) gives read, filled, replaced, unchanged, failed and held by reason.
+--   * intakes then: each intake row the fresh read wrote replaces a different date of the same intake (course, label, year, campus) or fills an empty
+--     one, unless locked; the old row is set inactive and kept in the receipt; then security.intake_dates_apply_v1 fills empty dates of the chunk.
+-- Settings (G2): admit_now.batch_courses, admit_now.tick_seconds, admit_now.read_check_seconds. Job (G1): rollup target admit-now, catalogued; no cron row.
 -- API (s935): no new endpoint or version; Admit now is an action of the on-demand API v1 (ondemand-run) with the same lane key.
 -- The UniAdmit key (ondemand-v1-uniadmit, Supabase Vault secret ondemand_api_key_uniadmit) is issued here by security.ondemand_api_key_issue_v1 when the
 -- key platform check allows 'ondemand' (admin docs/paste/PASTE-S2080-ONDEMAND-KEY-PLATFORM.sql); until then this migration records that it is held.
@@ -50,7 +51,11 @@ values
   ('pipeline', 'admit_now.tick_seconds', 'Admit now: seconds a run',
    'How long one run of the admit-now target keeps taking chunks before it stops for the next minute.',
    'number', '40'::jsonb, 5, 90, 'seconds', 3952, 'CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-14, Platform Admin 20 Dec 2026 13:33)', 'Admit now',
-   'security.admit_now_tick_v1 (rollup target admit-now)', now())
+   'security.admit_now_tick_v1 (rollup target admit-now)', now()),
+  ('pipeline', 'admit_now.read_check_seconds', 'Admit now: seconds between looks at a fresh read',
+   'How long a university waiting for its fresh container read (its on-demand run) waits before the admit-now target looks at it again.',
+   'number', '60'::jsonb, 15, 3600, 'seconds', 3953, 'CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-16, Platform Admin 20 Dec 2026 14:33)', 'Admit now',
+   'security.admit_now_chunk_v1 (rollup target admit-now)', now())
 on conflict (toolset_key, key) do nothing;
 
 -- 2. the queue
@@ -74,8 +79,10 @@ create table if not exists pipeline.admit_now_units (
   actor uuid,
   lane text,
   state text not null default 'queued' check (state in ('queued', 'running', 'done', 'failed')),
-  phase text check (phase in ('links', 'fees', 'intakes')),
+  phase text check (phase in ('links', 'read', 'intakes')),
   after_course uuid,
+  next_check_at timestamptz,
+  detail jsonb not null default '{}'::jsonb,
   courses integer not null default 0,
   counts jsonb not null default '{}'::jsonb,
   receipts integer not null default 0,
@@ -105,13 +112,14 @@ revoke all on table pipeline.admit_now_requests, pipeline.admit_now_units, pipel
 -- 3. counts helpers
 create or replace function security.admit_now_zero_v1()
 returns jsonb language sql immutable set search_path to ''
-as $function$ select '{"filled": 0, "replaced": 0, "unchanged": 0, "failed": 0, "held": {}}'::jsonb $function$;
+as $function$ select '{"read": 0, "filled": 0, "replaced": 0, "unchanged": 0, "failed": 0, "held": {}}'::jsonb $function$;
 
 create or replace function security.admit_now_add_v1(a jsonb, b jsonb)
 returns jsonb language sql immutable set search_path to ''
 as $function$
   -- CF-247 Throwaway-BasicAdmitNow: adds two per-field counts (filled, replaced, unchanged, failed, held by reason)
   select jsonb_build_object(
+    'read', coalesce((a->>'read')::int, 0) + coalesce((b->>'read')::int, 0),
     'filled', coalesce((a->>'filled')::int, 0) + coalesce((b->>'filled')::int, 0),
     'replaced', coalesce((a->>'replaced')::int, 0) + coalesce((b->>'replaced')::int, 0),
     'unchanged', coalesce((a->>'unchanged')::int, 0) + coalesce((b->>'unchanged')::int, 0),
@@ -226,184 +234,219 @@ comment on function security.admit_now_links_v1(uuid, uuid[], uuid, uuid) is
   'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): sets each course''s official link to its bound page (CRICOS code or exact title, stored evidence, no lock, no pending Layer 4 review); fills or replaces, receipt per course; service only.';
 revoke all on function security.admit_now_links_v1(uuid, uuid[], uuid, uuid) from public, anon, authenticated;
 
--- 5. fees for a chunk (UI-11): the existing bulk writer, then the overwrite rule
-create or replace function security.admit_now_fees_v1(p_provider uuid, p_courses uuid[], p_unit uuid, p_actor uuid)
+-- 5. the fresh read and its admission (UI-16; release 69 §2 and §3): the university's stored-only on-demand run (read, admit, validate, publish) through
+--    public.admin_ondemand_run_v1 as the request's actor: the reader container reads its bound stored pages (fields_v1) with the current active
+--    mapping and rules, and the controller cycle admits fees and intakes through the governed writers (a fee for the same year and basis replaces the
+--    old one; the fee gate is kept: a module that is not active is held). When the run has closed, its per-field result (s2081) is taken: read,
+--    filled (first fill), replaced (refreshed), unchanged, failed and held by reason; the intake rows it wrote go to the intake step below.
+create or replace function security.admit_now_read_v1(p_unit uuid)
 returns jsonb
 language plpgsql
 security definer
 set search_path to ''
 as $function$
--- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the chunk's latest container fee candidates through security.bulk_admit_v1, with the overwrite rule
-declare v jsonb := security.admit_now_zero_v1(); v_year integer := security.d74_reporting_year_v1(); v_rows jsonb; v_with uuid[] := '{}'; v_res jsonb; x jsonb; c record;
-        v_key text := 'admit_now:' || p_unit || ':' || gen_random_uuid(); v_conf numeric := security.pipeline_num_v1('structured_intake.confidence_verified', 0.9);
-        v_reqs jsonb := '[]'::jsonb; v_rep jsonb := '[]'::jsonb; v_fence jsonb; v_fee jsonb; r record; w jsonb; o jsonb; v_ace bigint; v_receipts int := 0;
+-- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): starts, then reads back, the fresh stored-only read of one unit's university
+declare u pipeline.admit_now_units; q pipeline.ondemand_requests; v jsonb; v_claims text; v_sub text; v_role text; v_run uuid; v_fields jsonb; f text; x jsonb;
+        o jsonb; v_cycle uuid; v_read bigint; v_rows uuid[] := '{}'; v_counts jsonb := '{}'::jsonb; v_receipts int := 0; v_refused text;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
-  -- the latest candidate of each course; the proof source of its reading job decides, as for the bulk-admit job (one look-up per job)
-  for c in
-    with c0 as (
-      select pc.*, pc.identity->'course_ids'->>0 cid_t from pipeline.d74_proved_candidates pc
-       where pc.provider_id = p_provider and pc.field = 'fees' and pc.reporting_year = v_year and pc.why is null
-         and jsonb_typeof(pc.identity->'course_ids') = 'array' and jsonb_array_length(pc.identity->'course_ids') = 1),
-    c1 as (select distinct on (c0.cid_t) c0.* from c0 where pg_input_is_valid(c0.cid_t, 'uuid') and c0.cid_t::uuid = any (p_courses) order by c0.cid_t, c0.id desc),
-    s as (select j.job, security.d74_proof_source_v1(p_provider, j.job, 'fees', v_year) src from (select distinct c1.stored_by_job job from c1) j)
-    select c1.*, s.src from c1 left join s on s.job is not distinct from c1.stored_by_job order by c1.id
-  loop
-    v_with := v_with || c.cid_t::uuid;
-    if c.src = 'candidates' then
-      v_rows := coalesce(v_rows, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('candidate_id', c.id, 'course_id', c.cid_t, 'field', c.field, 'year', c.reporting_year,
-                  'value', c.value, 'evidence_id', c.evidence_id, 'quote', c.quote, 'checks', c.checks, 'identity', c.identity));
-    else
-      v := security.admit_now_hold_v1(v, 'PROOF_SOURCE_' || upper(coalesce(c.src, 'unknown')));
-    end if;
-  end loop;
-  if cardinality(p_courses) - cardinality(v_with) > 0 then
-    v := security.admit_now_hold_v1(v, 'NO_PROVEN_FEE_CANDIDATE', cardinality(p_courses) - cardinality(v_with));
-  end if;
-  if v_rows is null then return v || jsonb_build_object('receipts', 0); end if;
-  v_res := security.bulk_admit_v1(v_rows, 'admit_now');
-  for x in select * from jsonb_array_elements(coalesce(v_res->'receipts', '[]'::jsonb)) loop
-    v_receipts := v_receipts + 1;
-    if x->>'outcome' = 'admitted' then v := jsonb_set(v, '{filled}', to_jsonb((v->>'filled')::int + 1));
-    elsif x->>'outcome' = 'same' then v := jsonb_set(v, '{unchanged}', to_jsonb((v->>'unchanged')::int + 1));
-    elsif x->'reasons' = '["BULK_DIFFERENT_VALUE"]'::jsonb then null;  -- the overwrite rule below decides
-    else v := security.admit_now_hold_v1(v, coalesce(x->'reasons'->>0, upper(coalesce(x->>'outcome', 'held'))));
-    end if;
-  end loop;
-  -- the overwrite rule: rows held ONLY for a different live value (every other check passed) replace it through the existing fee writer
-  for r in
-    select br.candidate_id, br.course_id, br.reporting_year yr, br.evidence_id, br.value val, br.detail->'existing' existing, dc.quote, co.course_code,
-           case lower(co.duration_unit) when 'years' then co.duration_value when 'semesters' then co.duration_value / 2
-                                        when 'months' then co.duration_value / 12 when 'weeks' then co.duration_value / 52 end course_years
-      from pipeline.bulk_admission_receipts br
-      join pipeline.d74_proved_candidates dc on dc.id = br.candidate_id
-      join catalogue.courses co on co.id = br.course_id
-     where br.batch_key = v_res->>'batch_key' and br.field = 'fees' and br.outcome = 'held' and br.reasons = array['BULK_DIFFERENT_VALUE']
-  loop
-    w := security.fee_annualise_v1((r.val->>'amount')::numeric, coalesce(r.val->>'period', 'year'), null, r.course_years);
-    if w->>'held' is not null then v := security.admit_now_hold_v1(v, 'REPLACE_' || upper(w->>'held')); continue; end if;
-    -- the fee basis proof: the live row must be on the new value's basis (never an annual fee over a semester or credit fee)
-    if exists (select 1 from catalogue.course_fees f where f.course_id = r.course_id and f.status = 'active' and f.audience = 'international'
-                 and f.fee_type = 'provider_current_tuition' and f.fee_year = r.yr and f.basis is distinct from w->>'basis') then
-      v := security.admit_now_hold_v1(v, 'REPLACE_BASIS_DIFFERS'); continue;
-    end if;
-    if security.coverage_sweep_source(p_provider) is null or r.course_code is null then v := security.admit_now_hold_v1(v, 'REPLACE_SOURCE_OR_CODE_MISSING'); continue; end if;
-    -- the same request bulk_admit_v1 gives the fee writer for a new value
-    v_reqs := v_reqs || jsonb_build_array(jsonb_build_object('course_id', r.course_id, 'amount', r.val->'amount', 'audience', 'international',
-      'fee_type', 'provider_current_tuition', 'fee_year', r.yr, 'period', r.val->>'period', 'currency_code', r.val->>'currency_code',
-      'source_id', security.coverage_sweep_source(p_provider), 'evidence_id', r.evidence_id, 'row_text', r.quote,
-      'source_fee_key', upper(r.course_code) || ':d74:' || r.yr,
-      'notes', 'Admit now (CF-247 Throwaway-BasicAdmitNow): container-proven international fee replacing a different live value, as printed',
-      'confidence', v_conf, 'course_years', r.course_years));
-    v_rep := v_rep || jsonb_build_array(jsonb_build_object('candidate_id', r.candidate_id, 'course_id', r.course_id, 'year', r.yr, 'evidence_id', r.evidence_id,
-      'value', r.val, 'before', coalesce((
-        select jsonb_agg(jsonb_build_object('fee_id', f.id, 'amount', f.amount, 'basis', f.basis, 'currency_code', f.currency_code, 'source_fee_key', f.source_fee_key,
-                                            'evidence_id', f.evidence_id, 'source_id', f.source_id, 'status', f.status))
-          from catalogue.course_fees f where f.course_id = r.course_id and f.status = 'active' and f.audience = 'international'
-           and f.fee_type = 'provider_current_tuition' and f.fee_year = r.yr), r.existing)));
-  end loop;
-  if jsonb_array_length(v_reqs) > 0 then
+  select * into u from pipeline.admit_now_units where id = p_unit;
+  if u.detail->>'read_request' is null then
+    -- the run is the request's own: started as its actor, so the screen's rank and step rules apply (stored-only steps from Pipeline Operator)
+    v_claims := current_setting('request.jwt.claims', true); v_sub := current_setting('request.jwt.claim.sub', true); v_role := current_setting('request.jwt.claim.role', true);
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', u.actor, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claim.sub', coalesce(u.actor::text, ''), true);
+    perform set_config('request.jwt.claim.role', 'authenticated', true);
     begin
-      v_fence := security.mdg_governed_begin_v1(v_key, (select array_agg(distinct (q->>'course_id')::uuid) from jsonb_array_elements(v_reqs) q), array['fees'], null);
-      v_fee := security.native_fee_admit_v1(v_reqs, v_fence, v_key);
-      perform security.mdg_governed_end_v1(v_fence, 'admit_now_fees');
+      v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(u.provider_id)), array['read', 'admit', 'validate', 'publish'], 'run');
     exception when others then
-      v_fee := jsonb_build_object('failed', left(sqlerrm, 200));
+      v := jsonb_build_object('error', left(sqlerrm, 200));
     end;
-    for o in select * from jsonb_array_elements(v_rep) loop
-      w := (select f from jsonb_array_elements(coalesce(v_fee->'rows', '[]'::jsonb)) f where f->>'course_id' = o->>'course_id' limit 1);
-      if w->>'outcome' = 'admitted' then
-        insert into pipeline.admin_control_events (area, action, target, detail, actor)
-        values ('fees', 'admit_now_fee_replace', w->>'fee_id',
-                jsonb_build_object('contract', 'pilot_write_v1', 'by', 'admit_now', 'unit', p_unit, 'batch', v_key, 'table', 'catalogue.course_fees',
-                                   'row_id', w->>'fee_id', 'course_id', o->>'course_id', 'provider_id', p_provider, 'candidate_id', o->'candidate_id', 'write', 'replace',
-                                   'before', o->'before', 'after', o->'value', 'evidence', jsonb_build_object('id', o->>'evidence_id'), 'reversible', true,
-                                   'reverse', jsonb_build_object('restore', o->'before'), 'decision', 'COORD-S1 UI-11 overwrite rule (Platform Admin 20 Dec 2026 13:19)'), p_actor)
-        returning id into v_ace;
-        insert into pipeline.bulk_admission_receipts (batch_key, by, candidate_id, provider_id, course_id, field, reporting_year, evidence_id, outcome, reasons, value, detail)
-        values (v_key, 'admit_now (replace)', (o->>'candidate_id')::bigint, p_provider, (o->>'course_id')::uuid, 'fees', (o->>'year')::int,
-                (o->>'evidence_id')::uuid, 'admitted', '{}', o->'value', jsonb_build_object('replaced', o->'before', 'writer', w, 'event', v_ace));
-        perform security.field_check_apply_v1(jsonb_build_array(jsonb_build_object('course_id', o->>'course_id', 'field', 'fees', 'reporting_year', (o->>'year')::int,
-          'provider_id', p_provider, 'evidence_id', o->>'evidence_id', 'outcome', 'new', 'value_after', o->'value', 'changed_by', 'engine',
-          'source_kind', 'bulk_admit', 'source_id', v_key, 'detail', jsonb_build_object('replaced', o->'before', 'candidate_id', o->'candidate_id'))));
-        v_receipts := v_receipts + 1;
-        v := jsonb_set(v, '{replaced}', to_jsonb((v->>'replaced')::int + 1));
-      elsif w->>'outcome' = 'unchanged' then v := jsonb_set(v, '{unchanged}', to_jsonb((v->>'unchanged')::int + 1));
-      elsif v_fee ? 'failed' or w->>'outcome' = 'failed' or w is null then
-        v := jsonb_set(v, '{failed}', to_jsonb((v->>'failed')::int + 1)) || jsonb_build_object('error', coalesce(v_fee->>'failed', w->>'reason', 'no writer row'));
-      else v := security.admit_now_hold_v1(v, 'REPLACE_' || upper(coalesce(w->>'outcome', 'held')) || coalesce('_' || upper(w->>'reason'), ''));
-      end if;
-    end loop;
+    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+    perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+    perform set_config('request.jwt.claim.role', coalesce(v_role, ''), true);
+    v_refused := coalesce(v->>'error', (select x2->>'refused' from jsonb_array_elements(case when jsonb_typeof(v->'refused') = 'array' then v->'refused' else '[]'::jsonb end) x2
+                                          where x2->>'provider_id' = u.provider_id::text limit 1));
+    if v_refused is not null or v->>'request' is null then
+      for f in select unnest(array['fees', 'intakes']) loop
+        continue when not f = any (u.fields);
+        v_counts := v_counts || jsonb_build_object(f, security.admit_now_hold_v1(security.admit_now_zero_v1(), 'READ_NOT_STARTED: ' || upper(coalesce(v_refused, 'no request'))));
+      end loop;
+      return jsonb_build_object('state', 'done', 'counts', v_counts, 'receipts', 0, 'detail', jsonb_build_object('read_refused', coalesce(v_refused, 'no request')));
+    end if;
+    return jsonb_build_object('state', 'waiting', 'detail', jsonb_build_object('read_request', v->>'request', 'read_started_at', now()));
   end if;
-  return v || jsonb_build_object('receipts', v_receipts);
+  select * into q from pipeline.ondemand_requests r where r.id = (u.detail->>'read_request')::uuid;
+  if q.id is null or q.state <> 'closed' then return jsonb_build_object('state', 'waiting'); end if;
+  -- the run of this university (its own, or the one it joined)
+  select r.id into v_run from pipeline.university_runs r
+   where r.provider_id = u.provider_id and r.id = any (coalesce(q.run_ids, '{}'::uuid[]) || coalesce(q.joined_run_ids, '{}'::uuid[])) order by r.started_at desc limit 1;
+  v_fields := case when v_run is not null then security.ondemand_run_fields_v1(v_run, q.preview->'route') end;
+  if pg_input_is_valid((select r.stage_state->>'cycle' from pipeline.university_runs r where r.id = v_run), 'uuid') then
+    v_cycle := (select (r.stage_state->>'cycle')::uuid from pipeline.university_runs r where r.id = v_run);
+  end if;
+  for f in select unnest(array['fees', 'intakes']) loop
+    continue when not f = any (u.fields);
+    o := coalesce(v_fields->f, jsonb_build_object('held_by_reason', jsonb_build_object('NOT_READ', null)));
+    -- read: the items of this field's (or both fields') container jobs that came back with a result
+    select coalesce(sum(rc.results_ok), 0) into v_read
+      from pipeline.mdg_cycles y cross join lateral jsonb_array_elements_text(coalesce(y.jobs, '[]'::jsonb)) j(job)
+      join pipeline.reader_job_receipts_v1 rc on rc.job_id::text = j.job
+     where y.id = v_cycle and coalesce(y.job_domains->>j.job, 'both') in (f, 'both');
+    x := jsonb_build_object('read', v_read, 'filled', case when f = 'fees' then coalesce((o->>'first_fill')::int, 0) else 0 end,
+                            'replaced', case when f = 'fees' then coalesce((o->>'refreshed')::int, 0) else 0 end,
+                            'unchanged', coalesce((o->>'unchanged')::int, 0), 'failed', coalesce((o->>'failed')::int, 0),
+                            'held', coalesce(o->'held_by_reason', '{}'::jsonb));
+    v_counts := v_counts || jsonb_build_object(f, x);
+    if f = 'fees' then v_receipts := v_receipts + coalesce(jsonb_array_length(o->'receipts'), 0); end if;
+    -- the intake rows the cycle wrote: filled or replacing a different date of the same intake in the intake step (counted there)
+    if f = 'intakes' then
+      v_rows := array(select split_part(r2->>'receipt_id', ':', 2)::uuid from jsonb_array_elements(coalesce(o->'receipts', '[]'::jsonb)) r2
+                       where pg_input_is_valid(split_part(r2->>'receipt_id', ':', 2), 'uuid'));
+    end if;
+  end loop;
+  return jsonb_build_object('state', 'done', 'counts', v_counts, 'receipts', v_receipts,
+                            'detail', jsonb_build_object('read_run', v_run, 'read_cycle', v_cycle, 'read_closed_at', q.closed_at, 'intake_rows', to_jsonb(v_rows)));
 end $function$;
-comment on function security.admit_now_fees_v1(uuid, uuid[], uuid, uuid) is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): the chunk''s latest container fee candidates through security.bulk_admit_v1, then the Admit now overwrite rule through security.native_fee_admit_v1; service only.';
-revoke all on function security.admit_now_fees_v1(uuid, uuid[], uuid, uuid) from public, anon, authenticated;
+comment on function security.admit_now_read_v1(uuid) is
+  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): the fresh stored-only read and governed admission of one university (an on-demand run as the request''s actor), then its per-field result; service only.';
+revoke all on function security.admit_now_read_v1(uuid) from public, anon, authenticated;
 
--- 6. intakes for a chunk (UI-11): the existing writer with the chunk's course ids
+-- 6. intakes for a chunk (release 69 §3): the intake rows the fresh read wrote replace a different date of the same intake (course, label, year, campus)
+--    or fill an empty one, unless locked; the old row is kept in the receipt (set inactive, never deleted); then the intake dates writer fills empty dates
 create or replace function security.admit_now_intakes_v1(p_provider uuid, p_courses uuid[], p_unit uuid, p_actor uuid)
 returns jsonb
 language plpgsql
 security definer
 set search_path to ''
 as $function$
--- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): security.intake_dates_apply_v1 for the chunk's courses (fills empty dates only; every decision is an event row)
-declare v jsonb := security.admit_now_zero_v1(); v_res jsonb; h record; v_none int;
+-- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): replacement of the same intake's different date, then security.intake_dates_apply_v1 for the chunk
+declare v jsonb := security.admit_now_zero_v1(); v_res jsonb; h record; v_none int; n record; v_old jsonb; v_fence jsonb; v_held uuid[] := '{}'; v_receipts int := 0;
+        v_rows uuid[]; v_courses uuid[]; v_dated int;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  select array(select (r #>> '{}')::uuid from jsonb_array_elements(coalesce(u.detail->'intake_rows', '[]'::jsonb)) r) into v_rows
+    from pipeline.admit_now_units u where u.id = p_unit;
+  v_courses := array(select distinct i.course_id from catalogue.course_intakes i where i.id = any (coalesce(v_rows, '{}'::uuid[])) and i.course_id = any (p_courses));
+  if cardinality(v_courses) > 0 then
+    v_fence := security.mdg_governed_begin_v1('admit_now:' || p_unit, v_courses, array['intakes'], null);
+    perform security.mdg_present_v1(v_fence);
+    -- a course is governed only when the fence claimed it; any other is held for the writer that holds it
+    v_held := array(select c from unnest(v_courses) c where not c = any (array(select x::uuid from jsonb_array_elements_text(coalesce(v_fence->'claimed', '[]'::jsonb)) x)));
+    for n in select i.* from catalogue.course_intakes i where i.id = any (v_rows) and i.course_id = any (v_courses) and i.status = 'active' order by i.course_id, i.start_date loop
+      if n.course_id = any (v_held) then v := security.admit_now_hold_v1(v, 'HELD:FENCED'); continue; end if;
+      select jsonb_agg(jsonb_build_object('intake_id', o.id, 'start_date', o.start_date, 'application_deadline', o.application_deadline, 'status', o.status,
+                                          'evidence_id', o.evidence_id, 'source_intake_key', o.source_intake_key) order by o.id),
+             count(*) filter (where o.start_date is not null)
+        into v_old, v_dated
+        from catalogue.course_intakes o
+       where o.course_id = n.course_id and o.id <> n.id and o.status = 'active'
+         and lower(btrim(o.intake_label)) = lower(btrim(n.intake_label)) and o.intake_year is not distinct from n.intake_year
+         and o.campus_id is not distinct from n.campus_id and o.start_date is distinct from n.start_date;
+      if v_old is not null then
+        if exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = n.course_id and m.field in ('intakes', 'all')) then
+          v := security.admit_now_hold_v1(v, 'MANUAL_LOCK'); continue;
+        end if;
+        update catalogue.course_intakes o set status = 'inactive' where o.id in (select (z->>'intake_id')::uuid from jsonb_array_elements(v_old) z) and o.status = 'active';
+      end if;
+      insert into pipeline.admin_control_events (area, action, target, detail, actor)
+      values ('intakes', 'admit_now_intake_' || case when v_dated > 0 then 'replace' else 'fill' end, n.id::text,
+              jsonb_build_object('contract', 'pilot_write_v1', 'by', 'admit_now', 'unit', p_unit, 'table', 'catalogue.course_intakes', 'field', 'intakes',
+                                 'write', case when v_dated > 0 then 'replace' else 'fill' end, 'row_id', n.id, 'course_id', n.course_id, 'provider_id', p_provider,
+                                 'before', coalesce(v_old, '[]'::jsonb),
+                                 'after', jsonb_build_object('intake_id', n.id, 'intake_label', n.intake_label, 'intake_year', n.intake_year, 'start_date', n.start_date,
+                                                             'campus_id', n.campus_id, 'evidence_id', n.evidence_id),
+                                 'evidence', jsonb_build_object('id', n.evidence_id), 'reversible', true,
+                                 'reverse', jsonb_build_object('reactivate', coalesce(v_old, '[]'::jsonb), 'deactivate', n.id),
+                                 'decision', 'COORD-S1 release 69 §3 (Platform Admin overwrite rule): the same intake''s proved date replaces a different one'), p_actor);
+      v_receipts := v_receipts + 1;
+      if v_dated > 0 then v := jsonb_set(v, '{replaced}', to_jsonb((v->>'replaced')::int + 1));
+      else v := jsonb_set(v, '{filled}', to_jsonb((v->>'filled')::int + 1)); end if;
+    end loop;
+    perform security.mdg_governed_end_v1(v_fence, 'admit_now_intakes');
+  end if;
+  -- then the empty dates the intake dates writer can fill (the course's page and the university's calendar; a day is never inferred)
   v_res := security.intake_dates_apply_v1(null, p_courses);
   if not coalesce((v_res->>'enabled')::boolean, false) then
-    return security.admit_now_hold_v1(v, 'INTAKE_APPLY_SWITCHED_OFF', cardinality(p_courses)) || jsonb_build_object('receipts', 0);
+    v := security.admit_now_hold_v1(v, 'INTAKE_APPLY_SWITCHED_OFF', cardinality(p_courses));
+  else
+    v := jsonb_set(v, '{filled}', to_jsonb((v->>'filled')::int + coalesce((v_res->>'filled')::int, 0)));
+    v_receipts := v_receipts + coalesce((v_res->>'looked_at')::int, 0);
+    for h in select x.key, x.value from jsonb_array_elements(coalesce(v_res->'by_provider', '[]'::jsonb)) p, jsonb_each_text(coalesce(p->'held_by_reason', '{}'::jsonb)) x loop
+      v := security.admit_now_hold_v1(v, upper(h.key), h.value::int);
+    end loop;
   end if;
-  v := jsonb_set(v, '{filled}', to_jsonb(coalesce((v_res->>'filled')::int, 0)));
   select count(*) into v_none from unnest(p_courses) x(id)
    where not exists (select 1 from catalogue.course_intakes i where i.course_id = x.id and i.status = 'active');
   if v_none > 0 then v := security.admit_now_hold_v1(v, 'NO_INTAKE_ROW', v_none); end if;
-  for h in select x.key, x.value from jsonb_array_elements(coalesce(v_res->'by_provider', '[]'::jsonb)) p, jsonb_each_text(coalesce(p->'held_by_reason', '{}'::jsonb)) x loop
-    v := security.admit_now_hold_v1(v, upper(h.key), h.value::int);
-  end loop;
-  return v || jsonb_build_object('receipts', coalesce((v_res->>'looked_at')::int, 0));
+  return v || jsonb_build_object('receipts', v_receipts);
 end $function$;
 comment on function security.admit_now_intakes_v1(uuid, uuid[], uuid, uuid) is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): security.intake_dates_apply_v1 for one chunk of a university''s courses; service only.';
+  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): the fresh read''s intake rows replace a different date of the same intake or fill an empty one (old row inactive, kept in the receipt), then security.intake_dates_apply_v1 for the chunk; service only.';
 revoke all on function security.admit_now_intakes_v1(uuid, uuid[], uuid, uuid) from public, anon, authenticated;
 
--- 7. one chunk of one university, in its own subtransaction
+-- 7. one step of one university: a chunk of courses (links, intakes) in its own subtransaction, or a look at its fresh read (read)
+create or replace function security.admit_now_phases_v1(p_fields text[])
+returns text[] language sql immutable set search_path to ''
+as $function$
+  -- links first; a fresh read (and its governed admission) before fees and intakes; then the intake step
+  select array(select p from unnest(array['links', 'read', 'intakes']) with ordinality a(p, i)
+                where (p = 'links' and 'links' = any (p_fields)) or (p = 'read' and (p_fields && array['fees', 'intakes'])) or (p = 'intakes' and 'intakes' = any (p_fields))
+                order by i)
+$function$;
+revoke all on function security.admit_now_phases_v1(text[]) from public, anon, authenticated;
+
 create or replace function security.admit_now_chunk_v1(p_unit uuid, p_batch integer)
 returns jsonb
 language plpgsql
 security definer
 set search_path to ''
 as $function$
--- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the next chunk of one unit (phase links, then fees, then intakes); a failed chunk is recorded, never undone
-declare u pipeline.admit_now_units; v_courses uuid[]; v_next text; r jsonb; v_ok bigint; v_failed bigint;
+-- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the next step of one unit; a failed chunk is recorded, never undone
+declare u pipeline.admit_now_units; v_courses uuid[]; v_next text; r jsonb; v_ok bigint; v_failed bigint; v_phases text[];
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   select * into u from pipeline.admit_now_units where id = p_unit and state = 'running' for update;
   if u.id is null then return jsonb_build_object('unit', p_unit, 'state', 'not_running'); end if;
+  v_phases := security.admit_now_phases_v1(u.fields);
+  if u.phase = 'read' then
+    begin
+      r := security.admit_now_read_v1(u.id);
+    exception when others then
+      r := jsonb_build_object('state', 'done', 'receipts', 0, 'error', left(sqlerrm, 300),
+             'counts', (select jsonb_object_agg(f, jsonb_set(security.admit_now_zero_v1(), '{failed}', to_jsonb(u.courses))) from unnest(u.fields) f where f in ('fees', 'intakes')));
+    end;
+    if r->>'state' = 'waiting' then
+      update pipeline.admit_now_units set detail = detail || coalesce(r->'detail', '{}'::jsonb),
+             next_check_at = now() + make_interval(secs => security.pipeline_num_v1('admit_now.read_check_seconds', 60))
+       where id = u.id;
+      return jsonb_build_object('unit', u.id, 'phase', 'read', 'state', 'waiting');
+    end if;
+    update pipeline.admit_now_units
+       set counts = counts || coalesce((select jsonb_object_agg(k.key, security.admit_now_add_v1(counts->k.key, k.value)) from jsonb_each(coalesce(r->'counts', '{}'::jsonb)) k), '{}'::jsonb),
+           receipts = receipts + coalesce((r->>'receipts')::int, 0), detail = detail || coalesce(r->'detail', '{}'::jsonb), next_check_at = null,
+           last_error = coalesce(r->>'error', last_error), chunks = chunks + 1,
+           phase = (select p from unnest(v_phases) with ordinality a(p, i) where i > array_position(v_phases, 'read') order by i limit 1), after_course = null
+     where id = u.id;
+    select phase into v_next from pipeline.admit_now_units where id = u.id;
+    if v_next is null then perform security.admit_now_finish_v1(u.id); end if;
+    return jsonb_build_object('unit', u.id, 'phase', 'read', 'state', 'read', 'result', r);
+  end if;
   v_courses := array(select c.id from catalogue.courses c where c.provider_id = u.provider_id and c.lifecycle_status = 'active'
                        and (u.course_ids is null or c.id = any (u.course_ids))
                        and (u.after_course is null or c.id > u.after_course) order by c.id limit greatest(p_batch, 1));
   if cardinality(v_courses) = 0 then
-    v_next := (select f from unnest(array['links', 'fees', 'intakes']) with ordinality a(f, i)
-                where f = any (u.fields) and i > (select i2 from unnest(array['links', 'fees', 'intakes']) with ordinality b(f2, i2) where f2 = u.phase)
-                order by i limit 1);
+    v_next := (select p from unnest(v_phases) with ordinality a(p, i) where i > array_position(v_phases, u.phase) order by i limit 1);
     if v_next is not null then
       update pipeline.admit_now_units set phase = v_next, after_course = null where id = u.id;
       return jsonb_build_object('unit', u.id, 'phase', v_next);
     end if;
-    -- finished: a university whose writes all failed ends failed, never done
-    select coalesce(sum((f.value->>'filled')::int + (f.value->>'replaced')::int + (f.value->>'unchanged')::int + coalesce((select sum(h.value::int) from jsonb_each_text(f.value->'held') h), 0)), 0),
-           coalesce(sum((f.value->>'failed')::int), 0)
-      into v_ok, v_failed from jsonb_each(u.counts) f;
-    update pipeline.admit_now_units set state = case when v_failed > 0 and v_ok = 0 then 'failed' else 'done' end, finished_at = now(), phase = null where id = u.id;
+    perform security.admit_now_finish_v1(u.id);
     return jsonb_build_object('unit', u.id, 'state', 'finished');
   end if;
   begin
     r := case u.phase
            when 'links' then security.admit_now_links_v1(u.provider_id, v_courses, u.id, u.actor)
-           when 'fees' then security.admit_now_fees_v1(u.provider_id, v_courses, u.id, u.actor)
            when 'intakes' then security.admit_now_intakes_v1(u.provider_id, v_courses, u.id, u.actor) end;
   exception when others then
     r := jsonb_set(security.admit_now_zero_v1(), '{failed}', to_jsonb(cardinality(v_courses))) || jsonb_build_object('receipts', 0, 'error', left(sqlerrm, 300), 'chunk_failed', true);
@@ -417,8 +460,26 @@ begin
   return jsonb_build_object('unit', u.id, 'phase', u.phase, 'courses', cardinality(v_courses), 'result', r);
 end $function$;
 comment on function security.admit_now_chunk_v1(uuid, integer) is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): the next chunk of one university''s Admit now work, in its own subtransaction; service only.';
+  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): the next step of one university''s Admit now work (a chunk of courses in its own subtransaction, or a look at its fresh read); service only.';
 revoke all on function security.admit_now_chunk_v1(uuid, integer) from public, anon, authenticated;
+
+create or replace function security.admit_now_finish_v1(p_unit uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+-- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): a university whose writes all failed ends failed, never done
+declare v_ok bigint; v_failed bigint;
+begin
+  select coalesce(sum((f.value->>'filled')::int + (f.value->>'replaced')::int + (f.value->>'unchanged')::int
+                      + coalesce((select sum(h.value::int) from jsonb_each_text(f.value->'held') h), 0)), 0),
+         coalesce(sum((f.value->>'failed')::int), 0)
+    into v_ok, v_failed from pipeline.admit_now_units u, jsonb_each(u.counts) f where u.id = p_unit;
+  update pipeline.admit_now_units set state = case when v_failed > 0 and v_ok = 0 then 'failed' else 'done' end, finished_at = now(), phase = null, next_check_at = null
+   where id = p_unit and state = 'running';
+end $function$;
+revoke all on function security.admit_now_finish_v1(uuid) from public, anon, authenticated;
 
 -- 8. requests settle when their universities are finished
 create or replace function security.admit_now_settle_v1()
@@ -442,7 +503,7 @@ begin
 end $function$;
 revoke all on function security.admit_now_settle_v1() from public, anon, authenticated;
 
--- 9. the target: takes chunks until admit_now.tick_seconds; returns at once when nothing is queued
+-- 9. the target: takes steps until admit_now.tick_seconds; a university waiting for its fresh read is looked at again after admit_now.read_check_seconds
 create or replace function security.admit_now_tick_v1()
 returns jsonb
 language plpgsql
@@ -451,7 +512,7 @@ set search_path to ''
 as $function$
 -- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): rollup target admit-now (group B, every minute)
 declare v_t0 timestamptz := clock_timestamp(); v_budget numeric := security.pipeline_num_v1('admit_now.tick_seconds', 40);
-        v_batch integer := security.pipeline_num_v1('admit_now.batch_courses', 200)::int; v_id uuid; v_chunks int := 0; v_started int := 0;
+        v_batch integer := security.pipeline_num_v1('admit_now.batch_courses', 200)::int; v_id uuid; v_chunks int := 0; v_started int := 0; v_seen uuid[] := '{}'; r jsonb;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if not exists (select 1 from pipeline.admit_now_units where state in ('queued', 'running')) then
@@ -460,11 +521,13 @@ begin
   if not pg_try_advisory_xact_lock(hashtext('cf247.admit_now_tick')) then return jsonb_build_object('busy', true); end if;
   loop
     exit when extract(epoch from clock_timestamp() - v_t0) >= v_budget;
-    select u.id into v_id from pipeline.admit_now_units u where u.state = 'running' order by u.started_at, u.id limit 1;
+    -- a running university that is not waiting for its read (a waiting one is looked at once a run, when its check is due)
+    select u.id into v_id from pipeline.admit_now_units u
+     where u.state = 'running' and (u.next_check_at is null or u.next_check_at <= now()) and not u.id = any (v_seen)
+     order by u.started_at, u.id limit 1;
     if v_id is null then
       update pipeline.admit_now_units u
-         set state = 'running', started_at = now(), after_course = null,
-             phase = (select f from unnest(array['links', 'fees', 'intakes']) with ordinality a(f, i) where f = any (u.fields) order by i limit 1),
+         set state = 'running', started_at = now(), after_course = null, phase = (security.admit_now_phases_v1(u.fields))[1],
              courses = (select count(*) from catalogue.courses c where c.provider_id = u.provider_id and c.lifecycle_status = 'active'
                           and (u.course_ids is null or c.id = any (u.course_ids)))
        where u.id = (select q.id from pipeline.admit_now_units q
@@ -474,15 +537,16 @@ begin
       exit when v_id is null;
       v_started := v_started + 1;
     end if;
-    perform security.admit_now_chunk_v1(v_id, v_batch);
+    r := security.admit_now_chunk_v1(v_id, v_batch);
+    if r->>'state' = 'waiting' then v_seen := v_seen || v_id; end if;
     v_chunks := v_chunks + 1;
     v_id := null;
   end loop;
-  return jsonb_build_object('chunks', v_chunks, 'started', v_started, 'settled', security.admit_now_settle_v1(),
+  return jsonb_build_object('steps', v_chunks, 'started', v_started, 'waiting', cardinality(v_seen), 'settled', security.admit_now_settle_v1(),
                             'seconds', round(extract(epoch from clock_timestamp() - v_t0)::numeric, 1));
 end $function$;
 comment on function security.admit_now_tick_v1() is
-  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): rollup target admit-now: takes Admit now chunks for admit_now.tick_seconds, then settles finished requests; returns at once when nothing is queued.';
+  'CF-247 Throwaway-BasicAdmitNow (TEMPORARY, retires at the UNTETHER-01 cutover): rollup target admit-now: takes Admit now steps for admit_now.tick_seconds (a university waiting for its fresh read is looked at when its check is due), then settles finished requests; returns at once when nothing is queued.';
 revoke all on function security.admit_now_tick_v1() from public, anon, authenticated;
 
 -- 10. enqueue: one request, a unit per university (or the work already queued or running for it)
@@ -739,8 +803,11 @@ select v.kind, v.name, 'L3 publish', 'Admission', v.purpose, 'retiring', '{}'::t
     ('function', 'security.admit_now_chunk_v1', 'One chunk of one university'),
     ('function', 'security.admit_now_settle_v1', 'Settles finished requests'),
     ('function', 'security.admit_now_links_v1', 'Links from bound pages (fill and replace)'),
-    ('function', 'security.admit_now_fees_v1', 'Fees through bulk admission with the overwrite rule'),
-    ('function', 'security.admit_now_intakes_v1', 'Intakes through the intake dates writer'),
+    ('function', 'security.admit_now_read_v1', 'The fresh read and governed admission of one university (an on-demand run), then its per-field result'),
+    ('function', 'security.admit_now_intakes_v1', 'The same intake''s different date replaced or empty one filled, then the intake dates writer'),
+    ('function', 'security.admit_now_phases_v1', 'The steps of a unit'),
+    ('function', 'security.admit_now_finish_v1', 'Finishes a unit (failed when every write failed)'),
+    ('setting', 'admit_now.read_check_seconds', 'Seconds between looks at a fresh read'),
     ('function', 'security.admit_now_zero_v1', 'Counts helper'),
     ('function', 'security.admit_now_add_v1', 'Counts helper'),
     ('function', 'security.admit_now_hold_v1', 'Counts helper')) v(kind, name, purpose)
@@ -760,10 +827,10 @@ begin
     raise exception 'Throwaway-BasicAdmitNow read-back: the admit-now target is not registered live';
   end if;
   if not exists (select 1 from pipeline.automation_catalogue where jobname = 'admit-now') then raise exception 'Throwaway-BasicAdmitNow read-back: admit-now not catalogued'; end if;
-  if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key in ('admit_now.batch_courses', 'admit_now.tick_seconds')) <> 2 then
+  if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key in ('admit_now.batch_courses', 'admit_now.tick_seconds', 'admit_now.read_check_seconds')) <> 3 then
     raise exception 'Throwaway-BasicAdmitNow read-back: settings missing';
   end if;
-  if (select count(*) from pipeline.component_register where introduced_in = 'Throwaway-BasicAdmitNow' and status = 'retiring') <> 19 then
+  if (select count(*) from pipeline.component_register where introduced_in = 'Throwaway-BasicAdmitNow' and status = 'retiring') <> 22 then
     raise exception 'Throwaway-BasicAdmitNow read-back: not registered as retiring';
   end if;
 end $rb$;
