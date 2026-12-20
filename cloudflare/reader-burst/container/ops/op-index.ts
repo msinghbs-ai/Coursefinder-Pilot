@@ -10,6 +10,7 @@ import * as central from "./op-central-deadline.ts";
 import * as link from "./op-official-link.ts";
 import * as accordion from "./op-accordion.ts";
 import * as labelled from "./op-labelled-value.ts";
+import * as list from "./op-list.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -28,7 +29,8 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [central.OP]: { version: central.OP_VERSION, field: "intakes", keys: central.KEYS },
   [link.OP]: { version: link.OP_VERSION, field: "all", keys: link.KEYS },
   [accordion.OP]: { version: accordion.OP_VERSION, field: accordion.FIELDS, keys: accordion.KEYS },
-  [labelled.OP]: { version: labelled.OP_VERSION, field: labelled.FIELDS, keys: labelled.KEYS } };
+  [labelled.OP]: { version: labelled.OP_VERSION, field: labelled.FIELDS, keys: labelled.KEYS },
+  [list.OP]: { version: list.OP_VERSION, field: list.FIELDS, keys: list.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -61,6 +63,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === link.OP) return { ...base, ...officialLinkIdentity(req, bytes) };
   if (base.op === accordion.OP) return { ...base, ...(accordion.answer(req, bytes) as Out) };
   if (base.op === labelled.OP) return { ...base, ...(labelled.answer(req, bytes) as Out) };
+  if (base.op === list.OP) return { ...base, ...(list.answer(req, bytes) as Out) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
