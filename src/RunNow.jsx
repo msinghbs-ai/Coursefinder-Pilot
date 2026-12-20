@@ -64,7 +64,8 @@ function Receipts({row}){
 }
 
 function Result({request,names}){
-  const rows=fieldRows(request?.result,names),r=request?.result
+  // s2078: while the request runs, the live per-field figures (by_university); once settled, the result's
+  const rows=fieldRows(request?.result||(Array.isArray(request?.by_university)?{universities:request.by_university}:null),names),r=request?.result
   return<div className="m-page-stack" data-run-now-result={request.request} data-run-now-state={request.state}>
     <p>Request <code>{String(request.request).slice(0,8)}</code>: <StatusChip value={request.state==='closed'?'finished':'running'} tone={request.state==='closed'?'good':'warn'} label={request.state==='closed'?'Finished':'Running'}/>
       {request.requested_at&&<small className="sl-sub"> started {fmtDateTime(request.requested_at)}</small>}</p>
