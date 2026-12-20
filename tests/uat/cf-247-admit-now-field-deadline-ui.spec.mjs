@@ -1,0 +1,162 @@
+// Guards: AdmitNow-Field-Deadline, the button side (COORD-S1 UI-23 §2, 21 Dec 2026; Platform Admin approval by name 20 Dec 2026 22:55; S3-Build
+// QA-1 21 Dec 01:08; S1-Build s2092): Admit now offers the application deadline beside the three basic fields and never ticks it by default; a request
+// without fields still means the three basic fields; any choice with the deadline names its fields (deadline alone, and all four exactly, never an
+// omission); the deadline's counts show as their own result row; ranks below Pipeline Operator see no Admit now.
+import { test, expect } from '@playwright/test'
+import { asRole } from './support/role-fixtures.mjs'
+
+const RPC = 'https://example.supabase.co/rest/v1/rpc/'
+const UNI = { id: 'p-a', name: 'Test University', country: 'AU' }
+const ROW_UNI = { id: 'u1', name: 'Example University' } // the first Universities row of the admin fixture (admin-fixtures.mjs adaptersList)
+const FIELDS = ['links', 'fees', 'intakes', 'deadline']
+const COUNTS = {
+  links: { filled: 1, replaced: 0, unchanged: 3, failed: 0, held: {} },
+  fees: { read: 4, filled: 1, replaced: 1, unchanged: 2, failed: 0, held: {} },
+  intakes: { read: 4, filled: 0, replaced: 1, unchanged: 3, failed: 0, held: {} },
+  deadline: { read: 4, filled: 1, replaced: 1, unchanged: 1, failed: 0, held: { PROOF_NOT_FROM_CONTAINER: 1 } },
+}
+
+async function admitServer(page, rank = 4, uni = UNI) {
+  await asRole(page, rank)
+  await page.route(`${RPC}admin_provider_pick_v1`, (route) => {
+    const b = route.request().postDataJSON() || {}
+    return route.fulfill({ json: b.p_ids ? { named: b.p_ids.map((id) => ({ ...UNI, id })) } : { found: [UNI] } })
+  })
+  const starts = []
+  await page.route(`${RPC}admin_basic_admit_now_v1`, (r) => {
+    starts.push((r.request().postDataJSON() || {}).p_request)
+    return r.fulfill({ json: { request_id: `adm-${starts.length}`, state: 'running', refused: [] } })
+  })
+  // the status answers with the fields the request asked for (the three basic fields when it named none), as public.admit_now_status_v1 does
+  await page.route(`${RPC}admit_now_status_v1`, (r) => {
+    const id = (r.request().postDataJSON() || {}).p_request
+    const asked = starts[Number(String(id).split('-')[1]) - 1]?.fields || ['links', 'fees', 'intakes']
+    return r.fulfill({ json: { found: true, request_id: id, state: 'done', fields: asked,
+      universities: [{ provider_id: uni.id, name: uni.name, courses: 4, state: 'done', receipts: 2, ...Object.fromEntries(asked.map((f) => [f, COUNTS[f]])) }] } })
+  })
+  return starts
+}
+const ticked = async (panel, want) => {
+  for (const f of FIELDS) {
+    const box = panel.locator(`[data-admit-now-field-option="${f}"] input`)
+    if (want.includes(f)) await expect(box).toBeChecked(); else await expect(box).not.toBeChecked()
+  }
+}
+async function card(page) {
+  await page.goto('/#data-delivery')
+  const ac = page.locator('[data-admit-now-card]')
+  await ac.locator('[data-provider-picker] input[type="search"]').fill('Test')
+  await ac.getByRole('option', { name: /Test University/ }).click()
+  return ac
+}
+const done = (panel, n) => expect(panel.locator(`[data-admit-now-result="adm-${n}"]`)).toHaveAttribute('data-admit-now-state', 'done')
+
+test('Data delivery › Admit now: Deadline is offered and not ticked; the default sends no fields (the three basic fields) and shows three rows', async ({ page }) => {
+  const starts = await admitServer(page)
+  const ac = await card(page)
+  await expect(ac.locator('[data-admit-now-field-option]')).toHaveCount(4)
+  await expect(ac.locator('[data-admit-now-field-option="deadline"]')).toContainText('Application deadline')
+  await ticked(ac, ['links', 'fees', 'intakes'])
+  await expect(ac.locator('[data-admit-now-deadline-help]')).toContainText('never used as a start date')
+  await ac.locator('[data-admit-now-btn]').click()
+  await done(ac, 1)
+  expect(starts).toEqual([{ universities: [UNI.id] }])
+  expect(Object.keys(starts[0])).not.toContain('fields')
+  await expect(ac.locator('[data-admit-now-field]')).toHaveCount(3)
+  await expect(ac.locator('[data-admit-now-field="deadline"]')).toHaveCount(0)
+})
+
+test('Data delivery › Admit now: Deadline alone sends fields ["deadline"] and shows its own counts with the held reason', async ({ page }) => {
+  const starts = await admitServer(page)
+  const ac = await card(page)
+  for (const f of ['links', 'fees', 'intakes']) await ac.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
+  await ac.locator('[data-admit-now-field-option="deadline"] input').check()
+  await ticked(ac, ['deadline'])
+  await ac.locator('[data-admit-now-btn]').click()
+  await done(ac, 1)
+  expect(starts).toEqual([{ universities: [UNI.id], fields: ['deadline'] }])
+  const row = ac.locator('[data-admit-now-field="deadline"]')
+  await expect(ac.locator('[data-admit-now-field]')).toHaveCount(1)
+  const cells = row.locator('td')
+  await expect(cells.nth(1)).toHaveText('Application deadline')
+  await expect(cells.nth(2)).toHaveText('4') // read
+  await expect(cells.nth(3)).toHaveText('1') // filled
+  await expect(cells.nth(4)).toHaveText('1') // replaced
+  await expect(row.locator('[data-admit-now-held="1"]')).toContainText('Proof not from container: 1')
+  await expect(cells.nth(6)).toHaveText('1') // unchanged
+  await expect(cells.nth(7)).toHaveText('0') // failed
+})
+
+test('Data delivery › Admit now: all four round-trip exactly (never an omission); Fees and Deadline send just those two, in order', async ({ page }) => {
+  const starts = await admitServer(page)
+  const ac = await card(page)
+  await ac.locator('[data-admit-now-field-option="deadline"] input').check()
+  await ticked(ac, FIELDS)
+  await ac.locator('[data-admit-now-btn]').click()
+  await done(ac, 1)
+  expect(starts[0]).toEqual({ universities: [UNI.id], fields: ['links', 'fees', 'intakes', 'deadline'] })
+  await expect(ac.locator('[data-admit-now-field]')).toHaveCount(4)
+  await expect(ac.locator('[data-admit-now-fields] tbody tr').last()).toHaveAttribute('data-admit-now-field', 'deadline')
+  // a field change clears the finished result; then Fees and Deadline only
+  await ac.locator('[data-admit-now-field-option="links"] input').uncheck()
+  await expect(ac.locator('[data-admit-now-result]')).toHaveCount(0)
+  await ac.locator('[data-admit-now-field-option="intakes"] input').uncheck()
+  await ticked(ac, ['fees', 'deadline'])
+  await ac.locator('[data-admit-now-btn]').click()
+  await done(ac, 2)
+  expect(starts[1]).toEqual({ universities: [UNI.id], fields: ['fees', 'deadline'] })
+  // unticking Deadline from the basic three plus Deadline returns to no fields at all
+  await ac.getByRole('button', { name: 'New request' }).click()
+  for (const f of ['links', 'intakes']) await ac.locator(`[data-admit-now-field-option="${f}"] input`).check()
+  await ac.locator('[data-admit-now-field-option="deadline"] input').uncheck()
+  await ticked(ac, ['links', 'fees', 'intakes'])
+  await ac.locator('[data-admit-now-btn]').click()
+  await done(ac, 3)
+  expect(starts[2]).toEqual({ universities: [UNI.id] })
+})
+
+test('Admit now, all universities and chosen courses: the Deadline choice is named for every scope', async ({ page }) => {
+  const starts = await admitServer(page)
+  const ac = await card(page)
+  await ac.locator('[data-admit-now-all]').check()
+  await ac.locator('[data-admit-now-field-option="deadline"] input').check()
+  await ac.locator('[data-admit-now-btn]').click()
+  await done(ac, 1)
+  expect(starts[0]).toEqual({ universities: 'all', fields: ['links', 'fees', 'intakes', 'deadline'] })
+  await ac.getByRole('button', { name: 'New request' }).click()
+  await ac.locator('[data-admit-now-courses]').check()
+  await ac.locator('[data-admit-now-codes]').fill('C-1, C-2')
+  for (const f of ['links', 'fees', 'intakes']) await ac.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
+  await ac.locator('[data-admit-now-btn]').click()
+  await expect.poll(() => starts.length).toBe(2)
+  expect(starts[1]).toEqual({ courses: ['C-1', 'C-2'], fields: ['deadline'] })
+})
+
+test('Reader workbench › Universities row: Admit now with Deadline alone asks for that university and that field', async ({ page }) => {
+  const starts = await admitServer(page, 4, ROW_UNI)
+  await page.goto('/#layer-2-discovery?tab=universities')
+  const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
+  expect(pid).toBe(ROW_UNI.id)
+  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
+  await ticked(ap, ['links', 'fees', 'intakes'])
+  for (const f of ['links', 'fees', 'intakes']) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
+  await ap.locator('[data-admit-now-field-option="deadline"] input').check()
+  await ap.locator('[data-admit-now-btn]').click()
+  await done(ap, 1)
+  expect(starts).toEqual([{ universities: [ROW_UNI.id], fields: ['deadline'] }])
+  await expect(ap.locator('[data-admit-now-field="deadline"]')).toContainText(ROW_UNI.name)
+})
+
+for (const rank of [1, 2, 3]) {
+  test(`rank ${rank}: no Admit now card on Data delivery and no Admit now on a Universities row, so no Deadline choice`, async ({ page }) => {
+    const starts = await admitServer(page, rank)
+    await page.goto('/#data-delivery')
+    await expect(page.locator('h1, [data-page-title]').first()).toBeVisible()
+    await expect(page.locator('[data-admit-now-card]')).toHaveCount(0)
+    await expect(page.locator('[data-admit-now-field-option="deadline"]')).toHaveCount(0)
+    await page.goto('/#layer-2-discovery?tab=universities')
+    await expect(page.locator('[data-admit-now-row]')).toHaveCount(0)
+    expect(starts).toHaveLength(0)
+  })
+}
