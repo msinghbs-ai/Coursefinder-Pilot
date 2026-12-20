@@ -234,23 +234,31 @@ security definer
 set search_path to ''
 as $function$
 -- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): the chunk's latest container fee candidates through security.bulk_admit_v1, with the overwrite rule
-declare v jsonb := security.admit_now_zero_v1(); v_year integer := security.d74_reporting_year_v1(); v_rows jsonb; v_with uuid[]; v_res jsonb; x jsonb;
+declare v jsonb := security.admit_now_zero_v1(); v_year integer := security.d74_reporting_year_v1(); v_rows jsonb; v_with uuid[] := '{}'; v_res jsonb; x jsonb; c record;
         v_key text := 'admit_now:' || p_unit || ':' || gen_random_uuid(); v_conf numeric := security.pipeline_num_v1('structured_intake.confidence_verified', 0.9);
         v_reqs jsonb := '[]'::jsonb; v_rep jsonb := '[]'::jsonb; v_fence jsonb; v_fee jsonb; r record; w jsonb; o jsonb; v_ace bigint; v_receipts int := 0;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
-  with c0 as (
-    select c.*, c.identity->'course_ids'->>0 cid_t from pipeline.d74_proved_candidates c
-     where c.provider_id = p_provider and c.field = 'fees' and c.reporting_year = v_year and c.why is null
-       and jsonb_typeof(c.identity->'course_ids') = 'array' and jsonb_array_length(c.identity->'course_ids') = 1),
-  c1 as (select distinct on (c0.cid_t) c0.* from c0 where pg_input_is_valid(c0.cid_t, 'uuid') and c0.cid_t::uuid = any (p_courses) order by c0.cid_t, c0.id desc)
-  select jsonb_agg(jsonb_build_object('candidate_id', c1.id, 'course_id', c1.cid_t, 'field', c1.field, 'year', c1.reporting_year, 'value', c1.value,
-                                      'evidence_id', c1.evidence_id, 'quote', c1.quote, 'checks', c1.checks, 'identity', c1.identity) order by c1.id),
-         array_agg(c1.cid_t::uuid)
-    into v_rows, v_with
-    from c1 where security.d74_proof_source_v1(c1.provider_id, c1.stored_by_job, c1.field, v_year) = 'candidates';
-  if cardinality(p_courses) - coalesce(cardinality(v_with), 0) > 0 then
-    v := security.admit_now_hold_v1(v, 'NO_PROVEN_FEE_CANDIDATE', cardinality(p_courses) - coalesce(cardinality(v_with), 0));
+  -- the latest candidate of each course; the proof source of its reading job decides, as for the bulk-admit job (one look-up per job)
+  for c in
+    with c0 as (
+      select x.*, x.identity->'course_ids'->>0 cid_t from pipeline.d74_proved_candidates x
+       where x.provider_id = p_provider and x.field = 'fees' and x.reporting_year = v_year and x.why is null
+         and jsonb_typeof(x.identity->'course_ids') = 'array' and jsonb_array_length(x.identity->'course_ids') = 1),
+    c1 as (select distinct on (c0.cid_t) c0.* from c0 where pg_input_is_valid(c0.cid_t, 'uuid') and c0.cid_t::uuid = any (p_courses) order by c0.cid_t, c0.id desc),
+    s as (select j.job, security.d74_proof_source_v1(p_provider, j.job, 'fees', v_year) src from (select distinct c1.stored_by_job job from c1) j)
+    select c1.*, s.src from c1 left join s on s.job is not distinct from c1.stored_by_job order by c1.id
+  loop
+    v_with := v_with || c.cid_t::uuid;
+    if c.src = 'candidates' then
+      v_rows := coalesce(v_rows, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('candidate_id', c.id, 'course_id', c.cid_t, 'field', c.field, 'year', c.reporting_year,
+                  'value', c.value, 'evidence_id', c.evidence_id, 'quote', c.quote, 'checks', c.checks, 'identity', c.identity));
+    else
+      v := security.admit_now_hold_v1(v, 'PROOF_SOURCE_' || upper(coalesce(c.src, 'unknown')));
+    end if;
+  end loop;
+  if cardinality(p_courses) - cardinality(v_with) > 0 then
+    v := security.admit_now_hold_v1(v, 'NO_PROVEN_FEE_CANDIDATE', cardinality(p_courses) - cardinality(v_with));
   end if;
   if v_rows is null then return v || jsonb_build_object('receipts', 0); end if;
   v_res := security.bulk_admit_v1(v_rows, 'admit_now');
@@ -341,7 +349,7 @@ security definer
 set search_path to ''
 as $function$
 -- CF-247 Throwaway-BasicAdmitNow (TEMPORARY): security.intake_dates_apply_v1 for the chunk's courses (fills empty dates only; every decision is an event row)
-declare v jsonb := security.admit_now_zero_v1(); v_res jsonb; h record;
+declare v jsonb := security.admit_now_zero_v1(); v_res jsonb; h record; v_none int;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   v_res := security.intake_dates_apply_v1(null, p_courses);
@@ -349,6 +357,9 @@ begin
     return security.admit_now_hold_v1(v, 'INTAKE_APPLY_SWITCHED_OFF', cardinality(p_courses)) || jsonb_build_object('receipts', 0);
   end if;
   v := jsonb_set(v, '{filled}', to_jsonb(coalesce((v_res->>'filled')::int, 0)));
+  select count(*) into v_none from unnest(p_courses) x(id)
+   where not exists (select 1 from catalogue.course_intakes i where i.course_id = x.id and i.status = 'active');
+  if v_none > 0 then v := security.admit_now_hold_v1(v, 'NO_INTAKE_ROW', v_none); end if;
   for h in select x.key, x.value from jsonb_array_elements(coalesce(v_res->'by_provider', '[]'::jsonb)) p, jsonb_each_text(coalesce(p->'held_by_reason', '{}'::jsonb)) x loop
     v := security.admit_now_hold_v1(v, upper(h.key), h.value::int);
   end loop;

@@ -1,5 +1,5 @@
 -- CF-247 Throwaway-BasicAdmitNow, rolled back (COORD-S1 UI-11 to UI-15). Two runs through the real queue and the admit-now target:
---   A. a whole university (of 20 to 60 active courses, the one with the most current container fee candidates), all three fields, through the Admit now button's
+--   A. a whole university (of 20 to 250 active courses, the one most often held for a different fee this year), all three fields, through the Admit now button's
 --      function as a signed Pipeline Operator (rank 4); the chunk size is set inside the test so each field takes at least three chunks;
 --   B. two courses of two other universities, named by their course codes, through the on-demand API action admit_now with a fixture lane (the lane
 --      is recorded), then read with the API's status action.
@@ -17,12 +17,12 @@ do $t$
 declare v_pid uuid; v_year int := security.d74_reporting_year_v1(); v_op uuid; v_cur uuid; v jsonb; s jsonb; f text; x jsonb; u jsonb; v_t0 timestamptz := clock_timestamp();
         v_ev bigint; v_n int; v_req uuid; v_courses int; v_c1 record; v_c2 record; v_reqb uuid; v_ticks int := 0; v_sum int; sb jsonb; v_ta numeric;
 begin
-  -- the university: the most current container fee candidates among universities small enough for one test request (the Management API answers
-  -- within 100 seconds); the queue and chunks are the same for any size
-  select c.provider_id into v_pid from pipeline.d74_proved_candidates c join catalogue.providers p on p.id = c.provider_id and p.lifecycle_status = 'active'
-   where c.field = 'fees' and c.reporting_year = v_year and c.why is null
-     and (select count(*) from catalogue.courses k where k.provider_id = c.provider_id and k.lifecycle_status = 'active') between 20 and 60
-   group by 1 order by count(distinct c.identity->'course_ids'->>0) desc, 1 limit 1;
+  -- the university: the one whose container fees were most often held for a different live value this year (so the overwrite rule is exercised),
+  -- among universities small enough for one test request (the Management API answers within 100 seconds); the queue is the same for any size
+  select r.provider_id into v_pid from pipeline.bulk_admission_receipts r join catalogue.providers p on p.id = r.provider_id and p.lifecycle_status = 'active'
+   where r.field = 'fees' and r.reporting_year = v_year and r.reasons = array['BULK_DIFFERENT_VALUE']
+     and (select count(*) from catalogue.courses k where k.provider_id = r.provider_id and k.lifecycle_status = 'active') between 20 and 250
+   group by 1 order by count(*) desc, 1 limit 1;
   if v_pid is null then raise exception 'fixture: no university with current fee candidates'; end if;
   select count(*) into v_courses from catalogue.courses c where c.provider_id = v_pid and c.lifecycle_status = 'active';
   select coalesce(max(id), 0) into v_ev from pipeline.admin_control_events;
