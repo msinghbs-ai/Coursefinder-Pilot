@@ -1,7 +1,7 @@
-<!-- sop-export: id=operator-sop; version=2.38; reviewed-release=2.17.0; source-commit=fb6ab39be74e; content-sha256=6e0caeabcdea521f598663cd7c9665c31babc41396bb10c5654ac42a47c1dd78 -->
+<!-- sop-export: id=operator-sop; version=2.39; reviewed-release=2.17.0; source-commit=5d8c2f712cb1+local; content-sha256=d1ada429c14cca8da16b4bd83aa317fef6b25b430811c552ecf5e6f741febe30 -->
 # StudySearch – Operator SOP
 
-**Version:** 2.38 (reviewed for platform release v2.17.0)  
+**Version:** 2.39 (reviewed for platform release v2.17.0)  
 **Audience:** Curator (rank 3), Pipeline Operator (rank 4), PIM Admin (rank 5)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Operator SOP.
@@ -81,7 +81,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 ## 6. Weekly
 
 - **Pipeline Operator:** 10-minute field check. Admission › Data delivery › Fill the gaps and stalled fields: Fill now on each Not moving row whose cause is "Pages not read for it yet"; note the universities listed for "Pages read do not state it" for the PIM Admin (Builder) and the Platform Admin (Release holds and fill). _(Data delivery)_
-- **Pipeline Operator:** 10-minute field check. Every field by country: a country far behind on a field; Fill the gaps (Scheduled jobs › Task manager): a run in the last 6 hours and values filled in 7 days; Cross-check differences: keep held or take page value; Platform health: no stalled-field warning older than a week. _(Coverage & completeness › Attributes)_
+- **Pipeline Operator:** 10-minute field check. Coverage & completeness (Course coverage): a field low across a country's universities; Fill the gaps (Scheduled jobs › Task manager): a run in the last 6 hours and values filled in 7 days; Platform health: no stalled-field warning older than a week. _(Coverage & completeness)_
 - **Pipeline Operator:** Field fill plan (its tasks show in Scheduled jobs › Task manager): for a university that needs attention, read each plan's steps and estimate; to run it now, use Run now on the new Admin's Autonomy › University funnel (v7.2: no Run now on the plan). Follow the run on the plan. Plans that need a person lists finished plans with a step that did not get through, and what to do. _(Scheduled jobs › Task manager)_
 - **Curator:** Rankings & statistics: ranked universities not linked in a country we hold; link from the suggestions or mark "Not this one". _(Rankings & statistics)_
 - **PIM Admin:** Reader workbench › Universities › Builder: for universities needing a person, test the reader on sample pages and mark values, so the Platform Admin can admit. _(Reader workbench › Reader workbench)_
@@ -127,6 +127,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.39 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only (no Attributes tab, no sections below the dashboard). The 10-minute field check reads Course coverage for the low fields, then Fill the gaps on Admission › Data delivery. |
 | 2.38 | 22 Nov 2026 | v2.16.84 | Rankings: how each ranking arrives (THE and ARWU read by Layer 1 readers; QS by annual file upload), how to prepare and upload a file, and linking universities that did not match, so the next edition matches by itself. |
 | 2.37 | 20 Nov 2026 | v2.16.71 | Layer 4 Review: work Human Action Required; leave System Queues (Auto-Recovering) to the platform unless a card offers Re-read from stored copy ($0). Every card: the Main hold reason in plain English and one action bar. Preview & Settle Batch on a rule group settles it with one decision, one reason and the typed confirmation. |
 | 2.36 | 20 Nov 2026 | v2.16.68 | Layer 4 Review opens on Review by rule: the rule groups cover the whole queue, one card at a time with Previous and Next, Preview the batch lists the exact records; By university, By kind, Grid and Decided are under Other views. Cards: amber Main hold reason, banned words marked in yellow, the cleaned text above Remove "word" & Admit, and one bar (Save Edit & Admit, Approve As-Is, Reject on the right). The Dashboard no longer lists Waiting for you. |

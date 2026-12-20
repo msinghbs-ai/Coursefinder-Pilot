@@ -111,13 +111,6 @@ test.describe('browser: fee schedules panel', () => {
     await expect(fs.getByRole('button', { name: 'Approve' })).toHaveCount(0)
   })
 
-  test('viewer: no fee schedules panel', async ({ page }) => {
-    const { mockAdmin } = await import('./support/admin-mock.mjs')
-    await mockAdmin(page, { rank: 1 })
-    await page.goto('/#coverage?tab=attributes')
-    await expect(page.getByText('By area: providers, courses, campuses and scholarships')).toBeVisible()
-    await expect(page.locator('[data-fee-schedules]')).toHaveCount(0)
-  })
 })
 
 test('database: provider facts scheduled; Firecrawl guard follows the balance Firecrawl reports', () => {

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 // "All on Coverage; queue for readable ones".
 const m = fs.readFileSync('supabase/migrations-archive/20261021110000_cf247_field_register_gap_queue.sql', 'utf8')
 const ui = fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')
-const cov = fs.readFileSync('src/ui-v1/CourseCoverageView.jsx', 'utf8')
+// UI-CoverageCompletenessSimplification (20 Dec 2026): CourseCoverageView (the attribute table) is retired with the Attributes tab
 
 test('field register holds every course and provider field with a target', () => {
   for (const f of ['official_url', 'level', 'field_of_study', 'duration', 'delivery', 'campus', 'campus_city', 'international', 'provider_tuition',
@@ -53,8 +53,6 @@ test('Coverage › Attributes shows every field, the queue and the cross-check',
   expect(ui).toContain("call('target_set'")
   expect(ui).toContain("call('queue_set'")
   expect(ui).toContain("call('run_now')")
-  expect(cov).toContain("in_queue:'In the fill queue (field fill)',no_reader:'No reader yet'") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): wording only
-  for (const f of ['level', 'field_of_study', 'delivery', 'campus_city', 'international', 'deadline', 'academic_entry', 'description']) expect(cov).toContain(`${f}:{label:`)
 })
 
 // v2.15.304 (Platform Admin, 21 Oct 2026 08:42): "go ahead with next step for Field Stalled and action to resolve it. and 10-min check up -
@@ -78,7 +76,8 @@ test('stalled fields: daily history, rules from settings, health check, actions,
   expect(health).toContain("field_stalled:['#data-delivery?fold=fill-gaps','Admission › Data delivery › Fill the gaps and stalled fields']") // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor // v2.16.42: Stalled fields left Coverage › Attributes
   expect(sops).toContain('10-minute field check, 1 of 4.')
   expect(sops).toContain("role: 'Pipeline Operator', do: '10-minute field check.")
-  expect(guide).toContain('The 10-minute check (weekly)')
+  // UI-CoverageCompletenessSimplification (20 Dec 2026): the Coverage page guide no longer describes Attributes; the check itself is in the SOPs
+  expect(sops).toContain('10-minute field check, 2 of 4. Admission › Data delivery › Fill the gaps and stalled fields')
 })
 
 // v2.15.305 (Platform Admin, 21 Oct 2026 "Keep two, fix reader"): blended is a mix inside one course; on campus or online is a choice

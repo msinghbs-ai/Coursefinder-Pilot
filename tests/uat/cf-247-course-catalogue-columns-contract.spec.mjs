@@ -49,7 +49,7 @@ test('a saved layout is made safe before use; show, hide and move keep the cours
 const ALL_CSS = (() => { const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.css') ? [path.join(d, e.name)] : []); return walk('src').map(f => fs.readFileSync(f, 'utf8')).join('\n') })()
 test('no class of the Columns screen is defined by another stylesheet (the v2.15.486 collision cannot come back)', () => {
   expect(collisions()).toEqual([])
-  expect(selectorClasses(fs.readFileSync('src/data-quality.css', 'utf8')).has('cc-bar')).toBe(true) // the class that clipped the panel is still data quality's
+  expect(fs.existsSync('src/data-quality.css')).toBe(false) // UI-CoverageCompletenessSimplification (20 Dec 2026): data quality's stylesheet (where cc-bar clipped the panel) is retired
   expect([...selectorClasses(fs.readFileSync('src/catalogue-columns.css', 'utf8'))].filter(c => c.startsWith('cc-'))).toEqual([])
   expect(JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts.prebuild).toContain('node scripts/verify-css-class-collisions.mjs')
 })

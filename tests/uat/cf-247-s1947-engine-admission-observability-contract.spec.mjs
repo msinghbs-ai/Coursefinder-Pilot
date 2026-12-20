@@ -3,29 +3,10 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { mockAdmin } from './support/admin-mock.mjs'
-import { age, identity, toCsv, CLASS } from '../../src/ui-v1/admissionDiagnostics.js'
 
 const read = p => fs.readFileSync(p, 'utf8')
 const SQL = 'supabase/migrations/20261217030000_cf247_s1947_engine_admission_observability.sql'
 
-test('helpers: unknown age is never zero; identity says when the page row was decided for another course; CSV is redacted-row safe', () => {
-  expect(age(null)).toBe('unknown')
-  expect(age(0)).toBe('0 min')
-  expect(age(7200)).toBe('2 h')
-  expect(age(70 * 3600)).toBe('3 days')
-  // reproductions from the existing records (PC-OD3-20261213-08): a queued code decided for a sibling, a genuine hold, an unresolved proof
-  expect(identity({ queued_code: 'Q1', resolved_codes: ['S1'] })).toBe('differs')
-  expect(identity({ queued_code: 'Q1', resolved_codes: ['Q1'] })).toBe('same')
-  expect(identity({ queued_code: 'Q1', resolved_codes: ['Q1', 'S1'] })).toBe('shared')
-  expect(identity({ queued_code: null, unresolved: true, resolved_codes: [] })).toBe('unresolved')
-  expect(identity({ queued_code: 'Q1', resolved_codes: [] })).toBe('no decision')
-  const csv = toCsv([{ trace: 'ar:1', reason: 'NO_ROW_OFFERED', receipts: null }, { trace: 'bk:2', reason: '=cmd', receipts: [5, 6], note: 'a "b", c' }])
-  const lines = csv.split('\r\n')
-  expect(lines[0]).toBe('trace,reason,receipts,note')
-  expect(lines[1]).toBe('ar:1,NO_ROW_OFFERED,,')
-  expect(lines[2]).toBe(`bk:2,'=cmd,"[5,6]","a ""b"", c"`)
-  expect(Object.keys(CLASS)).toEqual(['admitted', 'unchanged', 'policy_hold', 'evidence', 'identity', 'no_offer', 'unfinished', 'failure', 'unclassified'])
-})
 
 test('database: one bounded read, rank 6 on the server, attempts kept idempotently, nothing about admission changed', () => {
   const sql = read(SQL)
@@ -71,16 +52,6 @@ test('database: one bounded read, rank 6 on the server, attempts kept idempotent
   expect(sql).not.toMatch(/university of|\bUNSW\b|Monash/i)
 })
 
-test('screen: one section for the operational rank, filters from the live summary, both exports, no reason list written in', () => {
-  const page = read('src/ui-v1/StudySearchCoverage/index.jsx')
-  expect(page).toContain("const AdmissionDiagnostics = lazy(() => import('../AdmissionDiagnosticsView'))")
-  expect(page).toContain('{operational && <Section id="diagnostics" title="Admission diagnostics"')
-  const view = read('src/ui-v1/AdmissionDiagnosticsView.jsx')
-  expect(view).toContain("supabase.rpc('admin_course_delivery_v1',{p_section:'diagnostics',p_args:args})")
-  expect(view).toContain("const opts=key=>[...new Set(classes.map(c=>c[key]).filter(Boolean))].sort()")
-  for (const s of ['Export cohort CSV', 'Export cohort JSON', 'Export trace', 'data-diag-timeline', 'data-diag-gaps', 'data-identity={identity(s)}', 'data-diag-unresolved']) expect(view).toContain(s)  // s1950: the list exports the whole frozen cohort
-  for (const gone of ['NO_ROW_OFFERED', 'FIELD_ALREADY_FILLED', 'UniFinder', 'Layer 4 reviewer']) expect(view).not.toContain(gone)
-})
 
 const DIAG = {
   summary: { view: 'summary', as_of: '2026-12-13T11:00:00Z', release: { migration_head: '20261217030000', build_key: 'k' }, unresolved: 2, page_size: 50,
@@ -98,36 +69,4 @@ const DIAG = {
     gaps: ['the page row was decided for another course (queued and resolved identities differ)'] }
 }
 
-test('browser: Platform Admin finds the class, opens the example and sees the sibling decision; a lower rank never reads it', async ({ page }) => {
-  const asked = []
-  await mockAdmin(page, { rank: 6 })
-  await page.route('**/rest/v1/rpc/admin_course_delivery_v1', async route => {
-    const body = JSON.parse(route.request().postData() || '{}')
-    if (body.p_section !== 'diagnostics') return route.fallback()
-    asked.push(body.p_args?.view)
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(DIAG[body.p_args?.view] || {}) })
-  })
-  await page.goto('/#coverage')
-  const panel = page.locator('[data-admission-diagnostics]')
-  await expect(panel.locator('[data-diag-classes] tr[data-class="no_offer"]')).toContainText('NO_ROW_OFFERED')
-  await expect(panel.locator('[data-diag-sources]')).toContainText('Not recorded')
-  await expect(panel.locator('[data-diag-unresolved]')).toContainText('rollup-scheduler 4')
-  await panel.locator('[data-diag-classes] tr[data-class="no_offer"]').getByRole('button', { name: 'Example' }).click()
-  await expect(panel.locator('[data-diag-resolved][data-identity="differs"]')).toContainText('S1')
-  await expect(panel.locator('[data-diag-gaps]')).toContainText('queued and resolved identities differ')
-  expect(asked).toEqual(expect.arrayContaining(['summary', 'list', 'trace']))
-})
 
-test('browser: a rank below 6 gets no Admission diagnostics section and sends no diagnostics read', async ({ page }) => {
-  const asked = []
-  await mockAdmin(page, { rank: 4 })
-  await page.route('**/rest/v1/rpc/admin_course_delivery_v1', async route => {
-    const body = JSON.parse(route.request().postData() || '{}')
-    if (body.p_section === 'diagnostics') asked.push(body)
-    return route.fallback()
-  })
-  await page.goto('/#coverage')
-  await expect(page.locator('[data-coverage-section="fields"]')).toBeVisible()
-  await expect(page.locator('[data-coverage-section="diagnostics"]')).toHaveCount(0)
-  expect(asked).toEqual([])
-})

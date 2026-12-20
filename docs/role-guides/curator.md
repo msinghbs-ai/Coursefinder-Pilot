@@ -31,7 +31,7 @@ Keep the catalogue right: decide what waits for a person, correct records by han
 - **Scholarships**: Scholarships, Coverage
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
-- **Coverage & completeness**: Courses, Attributes
+- **Coverage & completeness**
 - **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**

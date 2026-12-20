@@ -28,7 +28,7 @@ Read and search the catalogue: courses, providers, campuses, scholarships, entry
 - **Scholarships**: Scholarships
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
-- **Coverage & completeness**: Courses, Attributes
+- **Coverage & completeness**
 - **Provider contacts**
 - **Guides**: Platform guide, Role guides
 
