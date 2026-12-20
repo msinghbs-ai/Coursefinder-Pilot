@@ -387,19 +387,19 @@ begin
   elsif p_module = 'intakes' and not (jsonb_typeof(p_expected) = 'array' and jsonb_array_length(p_expected) > 0
                                       and not exists (select 1 from jsonb_array_elements(p_expected) x where jsonb_typeof(x) <> 'object' or x = '{}'::jsonb)) then
     raise exception 'INVALID_INPUT: an intake case expects an array of row objects' using errcode = '22023';
-  elsif p_module = 'english' and not (jsonb_typeof(p_expected) = 'object' and jsonb_typeof(p_expected -> 'overall') = 'number'
+  elsif p_module = 'english' and not coalesce(jsonb_typeof(p_expected) = 'object' and jsonb_typeof(p_expected -> 'overall') = 'number'
                                       and jsonb_typeof(p_expected -> 'minimum_band') = 'number'
                                       and (p_expected ->> 'minimum_band')::numeric <= (p_expected ->> 'overall')::numeric
                                       and (not p_expected ? 'components' or (jsonb_typeof(p_expected -> 'components') = 'object' and p_expected -> 'components' <> '{}'::jsonb))
-                                      and not exists (select 1 from jsonb_object_keys(p_expected) k where k not in ('overall', 'minimum_band', 'components'))) then
+                                      and not exists (select 1 from jsonb_object_keys(p_expected) k where k not in ('overall', 'minimum_band', 'components')), false) then
     raise exception 'INVALID_INPUT: an English case expects an object with numeric overall and minimum_band (at most the overall) and optional components' using errcode = '22023';
-  elsif p_module = 'entry' and not (jsonb_typeof(p_expected) = 'object' and jsonb_typeof(p_expected -> 'rows') = 'array' and jsonb_array_length(p_expected -> 'rows') > 0
+  elsif p_module = 'entry' and not coalesce(jsonb_typeof(p_expected) = 'object' and jsonb_typeof(p_expected -> 'rows') = 'array' and jsonb_array_length(p_expected -> 'rows') > 0
                                     and not exists (select 1 from jsonb_array_elements(p_expected -> 'rows') x where jsonb_typeof(x) <> 'object' or x = '{}'::jsonb)
                                     and (not p_expected ? 'absent' or (jsonb_typeof(p_expected -> 'absent') = 'array'
                                          and not exists (select 1 from jsonb_array_elements(p_expected -> 'absent') x where jsonb_typeof(x) <> 'object' or x = '{}'::jsonb)))
                                     and (not p_expected ? 'row_count' or (jsonb_typeof(p_expected -> 'row_count') = 'number' and (p_expected ->> 'row_count') ~ '^[0-9]+$'
                                          and (p_expected ->> 'row_count')::int >= jsonb_array_length(p_expected -> 'rows')))
-                                    and not exists (select 1 from jsonb_object_keys(p_expected) k where k not in ('rows', 'absent', 'row_count'))) then
+                                    and not exists (select 1 from jsonb_object_keys(p_expected) k where k not in ('rows', 'absent', 'row_count')), false) then
     raise exception 'INVALID_INPUT: an entry case expects an object with a non-empty rows array of row objects, optional absent row objects and an optional row_count' using errcode = '22023';
   end if;
   -- CF-247 s2097: the case is bound to the module digest of the version it is set for
