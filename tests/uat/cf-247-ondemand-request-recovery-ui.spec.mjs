@@ -16,13 +16,17 @@ import { asRole } from './support/role-fixtures.mjs'
 
 const RPC = 'https://example.supabase.co/rest/v1/rpc/'
 const UNI = { id: 'p-a', name: 'Test University', country: 'AU' }
+// the first Universities row of the admin fixture (admin-fixtures.mjs adaptersList). QA-1 02:18: the name lookup resolves each id to its own university,
+// so a row's panel can never show the card's university under the row's id
+const ROW_UNI = { id: 'u1', name: 'Example University', country: 'AU' }
+const KNOWN = { [UNI.id]: UNI, [ROW_UNI.id]: ROW_UNI }
 const fail = route => route.fulfill({ status: 500, json: { message: 'status read failed', code: 'XX000' } })
 
 async function base(page, rank = 4) {
   await asRole(page, rank)  // QA-1 17:09: the rank's own role (Pipeline Operator at 4), not a viewer with a rank
   await page.route(`${RPC}admin_provider_pick_v1`, route => {
     const b = route.request().postDataJSON() || {}
-    return route.fulfill({ json: b.p_ids ? { named: b.p_ids.map(id => ({ ...UNI, id })) } : { found: [UNI] } })
+    return route.fulfill({ json: b.p_ids ? { named: b.p_ids.filter((id) => KNOWN[id]).map((id) => KNOWN[id]) } : { found: [UNI] } })
   })
 }
 
@@ -40,7 +44,7 @@ async function runNowServer(page) {
     const n = lookups.filter(x => x === id).length
     if (id === 'req-A' && n === 1) return fail(route)
     if (id === 'req-B' && n === 1) return route.fulfill({ json: { requests: [{ request: 'req-A', state: 'closed', runs: [], refused: [] }] } })
-    return route.fulfill({ json: { requests: [{ request: id, state: 'closed', runs: [], refused: [], result: { fields: { fees: { admitted: 1, held_by_reason: { NOT_ACTIVE: null }, receipts: [] } } } }] } })
+    return route.fulfill({ json: { requests: [{ request: id, state: 'closed', runs: [], refused: [], result: { fields: { fees: { admitted: 1, held_by_reason: { NOT_ACTIVE: null }, receipts: ['rcpt-fees-a001'] } } } }] } })
   })
   return { starts, lookups }
 }
@@ -159,7 +163,6 @@ test('Admit now, chosen courses: a finished university result is cleared; only l
   await expect(words).not.toContainText('Links and intakes are written for the chosen courses only')
 })
 
-const ROW_UNI = { id: 'u1', name: 'Example University' }  // the first Universities row of the admin fixture (admin-fixtures.mjs adaptersList)
 test('Universities rows, rank 4: Run now and Admit now keep the started request when the first status read fails, and retry the status only', async ({ page }) => {
   await base(page); const run = await runNowServer(page); const adm = await admitNowServer(page, { uni: ROW_UNI, fees: { ...FEES_81, held: {} }, receipts: 2 })
   await page.goto('/#layer-2-discovery?tab=universities')
@@ -570,5 +573,46 @@ for (const rank of [4, 5, 6]) {
     await rc.locator('[data-run-now-run-btn]').click()
     await expect.poll(() => run.starts.length).toBe(2)
     expect(run.starts[1]).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'run' })
+  })
+}
+
+// QA-1 21 Dec 2026 02:18: on a Universities row the university is the row's own at every step: the row, the preview, the request sent, the status read
+// and the result shown carry the same id and name (Example University, u1), never the card's (Test University). Ranks 4, 5 and 6.
+for (const rank of [4, 5, 6]) {
+  test(`Universities row, rank ${rank}: Run now keeps the row's own university id and name from selection to preview, submission, status and result`, async ({ page }) => {
+    await base(page, rank)
+    const previews = [], starts = [], lookups = []
+    await page.route(`${RPC}admin_ondemand_run_v1`, (r) => {
+      const b = r.request().postDataJSON() || {}
+      if (b.p_mode !== 'run') { previews.push(b); return r.fulfill({ json: { available_steps: ['read', 'admit', 'validate', 'publish'], can_run: true, universities: (b.p_scope?.provider_ids || []).map((id) => ({ provider_id: id, action: 'starts a run', courses: 2, courses_with_official_link: 2 })) } }) }
+      starts.push(b); return r.fulfill({ json: { request: 'req-U', state: 'running', refused: [] } })
+    })
+    await page.route(`${RPC}admin_ondemand_requests_v1`, (r) => {
+      const id = (r.request().postDataJSON() || {}).p_request; lookups.push(id)
+      const pid = starts[0]?.p_scope?.provider_ids?.[0]
+      return r.fulfill({ json: { requests: [{ request: id, state: 'closed', runs: [], refused: [], result: { universities: [{ provider_id: pid, name: KNOWN[pid]?.name,
+        fields: { fees: { admitted: 1, held_by_reason: {}, unchanged: 1, failed: 0, receipts: ['rcpt-row-0001'] } } }] } }] } })
+    })
+    await page.goto('/#layer-2-discovery?tab=universities')
+    const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
+    expect(pid).toBe(ROW_UNI.id)
+    await expect(row).toContainText(ROW_UNI.name)
+    await row.locator(`[data-run-now-row="${pid}"]`).click()
+    const rp = page.locator(`[data-run-now-row-panel="${pid}"]`)
+    await expect(rp).toHaveAttribute('aria-label', `Run now: ${ROW_UNI.name}`)
+    const pv = rp.locator(`[data-run-now-university="${ROW_UNI.id}"]`)
+    await expect(pv).toContainText(ROW_UNI.name)
+    await expect(rp.locator('[data-run-now-preview]')).not.toContainText(UNI.name)
+    expect(previews.length).toBeGreaterThan(0)
+    for (const p of previews) expect(p.p_scope).toEqual({ provider_ids: [ROW_UNI.id] })
+    await rp.locator('[data-run-now-run-btn]').click()
+    await expect(rp.locator('[data-run-now-result="req-U"]')).toHaveAttribute('data-run-now-state', 'closed')
+    expect(starts).toHaveLength(1)
+    expect(starts[0].p_scope).toEqual({ provider_ids: [ROW_UNI.id] })
+    expect(new Set(lookups)).toEqual(new Set(['req-U']))
+    const fees = rp.locator('[data-run-now-field="fees"]')
+    await expect(fees.locator('td').first()).toHaveText(ROW_UNI.name)
+    await expect(fees.locator('[data-run-now-receipt="rcpt-row-0001"]')).toHaveCount(1)
+    await expect(rp.locator('[data-run-now-result]')).not.toContainText(UNI.name)
   })
 }
