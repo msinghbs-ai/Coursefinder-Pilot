@@ -183,3 +183,23 @@ test('QA 03:27: only the exact, unique id target supplies a panel body; data-id,
   const n = await answer(req(page('<h3><button data-aria-controls="x">Start dates</button></h3>' + right)))
   expect(n.result.sections).toEqual([])
 })
+
+// Guards: C1 AC1 (S3-Build QA 21 Dec 2026 06:27, adopted): attributes are read as the HTML tokeniser reads them; id text inside a quoted attribute value
+// is no panel, an unquoted id is an id, and a real unquoted id beside a quoted duplicate holds as a duplicate
+test('QA 06:27: no phantom panel from quoted id text; an unquoted id counts and its quoted duplicate holds', async () => {
+  const ctl = '<h3><button aria-expanded="false" aria-controls="z">Fees</button></h3>'
+  const one = async (body) => (await answer(req(page(ctl + body)))).result
+  // id text inside another attribute's quoted value: no panel at all, then the real one only
+  expect((await one(`<div title='fake id="z"'>Wrong</div>`)).sections).toEqual([])
+  expect((await one(`<div title='fake id="z"'>Wrong</div><div id="z"><p>Right</p></div>`)).sections.map((s) => s.body_text)).toEqual(['Right'])
+  // an unquoted id is an id
+  expect((await one('<div id=z><p>Right</p></div>')).sections.map((s) => s.body_text)).toEqual(['Right'])
+  // a real unquoted id beside a quoted duplicate: held, in either order
+  for (const body of ['<div id=z>Other</div><div id="z">Later</div>', '<div id="z">Later</div><div id=z>Other</div>']) {
+    const r = await one(body)
+    expect(r.sections, body).toEqual([])
+    expect(r).toMatchObject({ duplicate_targets: ['z'], complete: false })
+  }
+  // aria-controls text inside a quoted value names no panel
+  expect((await answer(req(page(`<h3><button title='aria-controls="z"'>Fees</button></h3><div id="z"><p>Right</p></div>`)))).result.sections).toEqual([])
+})

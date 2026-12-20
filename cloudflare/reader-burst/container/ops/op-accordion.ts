@@ -31,6 +31,21 @@ export function masked(html: string): string {
 export type Section = { id: string; kind: "details" | "aria"; heading: string; body: string; level: number; parent: string | null; children: string[];
   head: [number, number]; bodyAt: [number, number] };
 
+/** The elements an ARIA accordion control may be (fixed: HTML element names, not a catalogue value). */
+const CONTROL_TAGS = new Set(["button", "a", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dt"]);
+// one start tag as the HTML tokeniser reads it: its name, then attributes, each a name alone or with a double-quoted, single-quoted or unquoted value
+const START_TAG = /<([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
+const ATTR = /([^\s"'>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+/** An element's own attributes by lower-case name (the first of a repeated name wins, as in HTML); text inside a quoted value is never an attribute. */
+export function tagAttrs(attrText: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of attrText.matchAll(ATTR)) { const k = m[1].toLowerCase(); if (!out.has(k)) out.set(k, m[2] ?? m[3] ?? m[4] ?? ""); }
+  return out;
+}
+/** Every start tag of a (masked) page: its lower-case name, its offset and its attributes. */
+export function startTags(src: string): { name: string; at: number; attrs: Map<string, string> }[] {
+  return [...src.matchAll(START_TAG)].map((m) => ({ name: m[1].toLowerCase(), at: m.index!, attrs: tagAttrs(m[2] ?? "") }));
+}
 /** The element that opens at `at` (its tag name given) and the offset just after its matching close tag, counting nested elements of the same name. */
 function closeOf(src: string, at: number, tag: string): { innerStart: number; innerEnd: number; end: number } | null {
   const open = src.slice(at).match(/^<[^>]*>/);
@@ -61,17 +76,21 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
     if (heading && body) found.push({ kind: "details", heading, body, head: [hs, he], bodyAt: [bs, be] });
   }
   // ARIA accordions: a control with aria-controls naming a panel id on the same page (a hidden panel is read as a shown one)
-  for (const m of src.matchAll(/<(button|a|div|span|h[1-6]|li|dt)\b[^>]*?\saria-controls\s*=\s*["']([^"'\s]+)["'][^>]*>/gi)) {
-    const ctl = closeOf(src, m.index!, m[1]);
+  // S3-Build QA 21 Dec 03:27 and 06:27: attributes are read as the HTML tokeniser reads them (startTags), so id text inside another attribute's quoted
+  // value, data-id or a *-id never counts; the panel is the one element whose own id attribute carries exactly this value, case and all, quoted or
+  // unquoted; two such elements are refused (held), never resolved to one of them
+  const tags = startTags(src);
+  for (const t of tags) {
+    if (!CONTROL_TAGS.has(t.name)) continue;
+    const want = t.attrs.get("aria-controls");
+    if (want === undefined || want === "" || /\s/.test(want)) continue;
+    const ctl = closeOf(src, t.at, t.name);
     if (!ctl) { unclosed++; continue; }
-    // S3-Build QA 21 Dec 03:27: the panel is the one element whose whole id attribute (not data-id or another *-id) carries exactly this value, case
-    // and all; two such elements are refused (held), never resolved to the first
-    const id = m[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const targets = [...src.matchAll(new RegExp(`<([A-Za-z][A-Za-z0-9]*)(?=[\\s/>])[^>]*?\\s[iI][dD]\\s*=\\s*(["'])${id}\\2[^>]*>`, "g"))];
-    if (targets.length > 1) { duplicates.add(m[2]); continue; }
+    const targets = tags.filter((x) => x.attrs.get("id") === want);
+    if (targets.length > 1) { duplicates.add(want); continue; }
     const pm = targets[0];
     if (!pm) continue;
-    const panel = closeOf(src, pm.index!, pm[1]);
+    const panel = closeOf(src, pm.at, pm.name);
     if (!panel) { unclosed++; continue; }
     const heading = printed(src.slice(ctl.innerStart, ctl.innerEnd)), body = printed(src.slice(panel.innerStart, panel.innerEnd));
     if (heading && body) found.push({ kind: "aria", heading, body, head: [ctl.innerStart, ctl.innerEnd], bodyAt: [panel.innerStart, panel.innerEnd] });
