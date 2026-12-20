@@ -499,7 +499,7 @@ Tab key `holds` · Curator and above
 
 Page key `delivery` · opens for Curator and above · no tabs
 
-- **Screen:** `RunNowCard` (RunNow.jsx), `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
+- **Screen:** `RunNowCard` (RunNow.jsx), `AdmitNowCard` (AdmitNow.jsx), `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
 - **Sub-tabs and view bars:**
   - Progress views: Overview · Journeys — Progress.jsx
 - **Folds:**
