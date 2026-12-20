@@ -413,9 +413,23 @@ function scopedServers(page, { uni, gated, failFirst }) {
     page.route(`${RPC}admin_ondemand_requests_v1`, (r) => {
       const id = (r.request().postDataJSON() || {}).p_request; run.lookups.push(id)
       if (failFirst && run.lookups.length === 1) return fail(r)
-      return r.fulfill({ json: { requests: [{ request: id, state: 'closed', runs: [], refused: [], result: { universities: [{ provider_id: uni.id, name: uni.name, fields: { read: { admitted: 1, held_by_reason: {}, unchanged: 0, failed: 0, receipts: [] } } }] } }] } })
+      // QA-1 21 Dec 01:08 (COORD-S1 UI-23 §1): a read-only run writes nothing, so its result is a real field (fees) with nothing admitted and no
+      // receipts (s2081 counts written rows); the positive write case with receipts is the separate Run now receipts test above
+      return r.fulfill({ json: { requests: [{ request: id, state: 'closed', runs: [], refused: [], result: { universities: [{ provider_id: uni.id, name: uni.name, fields: { fees: { admitted: 0, held_by_reason: {}, unchanged: 2, failed: 0, receipts: [] } } }] } }] } })
     }),
   ]).then(() => ({ adm, run, gates, opened }))
+}
+// the read-only run's one row: the fees field, nothing admitted, two unchanged, nothing failed, no receipts
+const expectReadOnlyResult = async (panel) => {
+  const row = panel.locator('[data-run-now-field="fees"]')
+  await expect(row).toHaveCount(1)
+  const cells = row.locator('td')
+  await expect(cells.nth(1)).toHaveText('Fees')
+  await expect(cells.nth(2)).toHaveText('0')
+  await expect(cells.nth(4)).toHaveText('2')
+  await expect(cells.nth(5)).toHaveText('0')
+  await expect(row.locator('[data-run-now-receipt]')).toHaveCount(0)
+  await expect(cells.nth(6)).toHaveText('None')
 }
 const ticked = async (panel, want) => { for (const f of ['links', 'fees', 'intakes']) { const box = panel.locator(`[data-admit-now-field-option="${f}"] input`); if (want.includes(f)) await expect(box).toBeChecked(); else await expect(box).not.toBeChecked() } }
 
@@ -495,6 +509,7 @@ for (const path of ['pre-id', 'failed first read']) {
     if (path === 'pre-id') gates.run()
     await expect(rc.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
     await expect(rc.locator('[data-run-now-field]')).toHaveCount(1)
+    await expectReadOnlyResult(rc)
     expect(run.starts).toHaveLength(1)
     expect(run.starts[0]).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'run' })
     expect(new Set(run.lookups)).toEqual(new Set(['req-A']))
@@ -507,5 +522,53 @@ for (const path of ['pre-id', 'failed first read']) {
     expect(run.previews.length).toBe(before + 1)
     expect(run.previews.at(-1)).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'preview' })
     expect(run.starts).toHaveLength(1)
+  })
+}
+
+// QA-1 21 Dec 2026 01:08 (COORD-S1 UI-23 §1): after a one-step run, New request and a fresh Preview, clearing the last step keeps the offered steps on
+// screen (the preview and the permission to run are dropped, no preview is asked for and nothing is sent as the whole workflow); choosing a step again
+// asks for a fresh preview of exactly that step before Run is allowed. Ranks 4, 5 and 6.
+for (const rank of [4, 5, 6]) {
+  test(`Run now, rank ${rank}: clearing every step after New request keeps the offered steps; reselecting needs a fresh preview, never a null choice`, async ({ page }) => {
+    await base(page, rank); const { run } = await scopedServers(page, { uni: UNI, gated: false, failFirst: false })
+    await page.goto('/#data-delivery')
+    const rc = page.locator('[data-run-now-card]')
+    await rc.locator('[data-provider-picker] input[type="search"]').fill('Test')
+    await rc.getByRole('option', { name: /Test University/ }).click()
+    await rc.locator('[data-run-now-preview-btn]').click()
+    await expect(rc.locator('[data-run-now-step]')).toHaveCount(4)
+    // one step, read: below the Platform Admin every stored step starts ticked; the Platform Admin starts from the whole workflow
+    if (rank < 6) { for (const k of ['admit', 'validate', 'publish']) await rc.locator(`[data-run-now-step="${k}"] input`).uncheck() }
+    else await rc.locator('[data-run-now-step="read"] input').check()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeEnabled()
+    await rc.locator('[data-run-now-run-btn]').click()
+    await expect(rc.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
+    expect(run.starts[0]).toMatchObject({ p_steps: ['read'], p_mode: 'run' })
+    await rc.locator('[data-run-now-new]').click()
+    await rc.locator('[data-run-now-preview-btn]').click()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeEnabled()
+    expect(run.previews.at(-1)).toMatchObject({ p_steps: ['read'], p_mode: 'preview' })
+    const before = run.previews.length, nulls = run.previews.filter(p => p.p_steps === null).length
+    // clear the last step: the four offered steps stay, the empty-choice message shows, Preview and Run are off, nothing is asked for
+    await rc.locator('[data-run-now-step="read"] input').uncheck()
+    await expect(rc.locator('[data-run-now-step]')).toHaveCount(4)
+    for (const k of ['read', 'admit', 'validate', 'publish']) { await expect(rc.locator(`[data-run-now-step="${k}"] input`)).not.toBeChecked(); await expect(rc.locator(`[data-run-now-step="${k}"] input`)).toBeEnabled() }
+    await expect(rc.locator('[data-run-now-no-step]')).toBeVisible()
+    await expect(rc.locator('[data-run-now-preview]')).toHaveCount(0)
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeDisabled()
+    await expect(rc.locator('[data-run-now-preview-btn]')).toBeDisabled()
+    await rc.locator('[data-run-now-preview-btn]').click({ force: true })
+    await rc.locator('[data-run-now-run-btn]').click({ force: true })
+    expect(run.previews.length).toBe(before)
+    expect(run.starts).toHaveLength(1)
+    // choose read again: one fresh preview of exactly that step, then Run is allowed and sends it
+    await rc.locator('[data-run-now-step="read"] input').check()
+    await expect(rc.locator('[data-run-now-run-btn]')).toBeEnabled()
+    expect(run.previews.length).toBe(before + 1)
+    expect(run.previews.at(-1)).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'preview' })
+    expect(run.previews.filter(p => p.p_steps === null).length).toBe(nulls)
+    await rc.locator('[data-run-now-run-btn]').click()
+    await expect.poll(() => run.starts.length).toBe(2)
+    expect(run.starts[1]).toMatchObject({ p_scope: { provider_ids: [UNI.id] }, p_steps: ['read'], p_mode: 'run' })
   })
 }

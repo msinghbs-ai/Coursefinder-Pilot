@@ -123,9 +123,12 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
   const[starting,setStarting]=useState(false)
   const names=useProviderNames(ids)
-  const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:STORED_ONLY_STEPS
-  // with no preview, a request held for this panel shows the steps it was submitted with
-  const available=preview?choosableSteps(preview.available_steps,rank,storedOnly):((request||starting)&&Array.isArray(steps)?steps:[])
+  // QA-1 21 Dec 01:08 (COORD-S1 UI-23 §1): the steps the last successful preview offered for these universities and this rank. Clearing every step drops
+  // the preview (and so the permission to run) but keeps these choices on screen, so a step can be chosen again; a fresh preview is still needed to run
+  const[offered,setOffered]=useState(null)
+  const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:(offered?.storedOnly||STORED_ONLY_STEPS)
+  // with no preview, a request held for this panel shows the steps it was submitted with; otherwise the last offered steps
+  const available=preview?choosableSteps(preview.available_steps,rank,storedOnly):((request||starting)&&Array.isArray(steps)?steps:(offered?.steps||[]))
   // below the Platform Admin the choice starts as every stored-only step; the Platform Admin starts from the whole workflow
   const chosen=steps===undefined?(rank>=RUN_NOW_SPEND_RANK?null:available):steps
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
@@ -136,21 +139,22 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const runPreview=async(next=steps)=>{if(!ids.length)return;const mine=++token.current;setErr('')
     if(Array.isArray(next)&&next.length===0){setPreview(null);setBusy('');return}
     setBusy('preview')
-    const setP=p=>{if(mine===token.current)setPreview(p)}
+    const offer=p=>{const own=Array.isArray(p?.stored_only_steps)?p.stored_only_steps:STORED_ONLY_STEPS;setOffered({steps:choosableSteps(p?.available_steps,rank,own),storedOnly:own})}
+    const setP=p=>{if(mine===token.current){setPreview(p);if(p)offer(p)}}
     try{
       if(next===undefined&&rank<RUN_NOW_SPEND_RANK){
         // the first preview learns the workflow's steps (a preview records nothing); below the Platform Admin the choice is then every stored-only step
         const first=await ask(null),own=Array.isArray(first?.stored_only_steps)?first.stored_only_steps:STORED_ONLY_STEPS
         const list=choosableSteps(first?.available_steps,rank,own)
         if(mine!==token.current)return
-        setSteps(list);setP(list.length?await ask(list):null)
+        offer(first);setSteps(list);setP(list.length?await ask(list):null)
         if(!list.length&&mine===token.current)setErr('This university\'s workflow has no step that reads only stored pages.')
       }else setP(await ask(next===undefined?null:next))
     }catch(e){if(mine===token.current){setPreview(null);fail(e)}}finally{if(mine===token.current)setBusy('')}}
   // QA-1 15:09 item 3: a preview dropped by a new choice also clears its busy mark, so Preview is never left disabled
   // a change of universities (not the first render, whose scope may be the one restored above) drops the preview, the result and the step choice
   const shownIds=useRef(ids.join(','))
-  useEffect(()=>{if(ids.join(',')===shownIds.current)return;shownIds.current=ids.join(',');token.current++;setPreview(null);setRequest(null);setStatusErr('');tracker.current.stop();setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(ids.join(',')===shownIds.current)return;shownIds.current=ids.join(',');token.current++;setPreview(null);setOffered(null);setRequest(null);setStatusErr('');tracker.current.stop();setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
   // a request this action started for this scope and has not seen close is found again (after the row was closed, or the page left)
   useEffect(()=>{const id=kept(key);if(id){begin({request:id,state:'open'});return}
     const p=joining(key);if(!p)return
@@ -193,7 +197,7 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
     </fieldset>
     {preview&&preview.can_run===false&&<p className="fr-error" role="alert" data-run-now-cannot-run>This choice cannot be run from your account{preview.reason?`: ${reasonWords(preview.reason)}`:''}. Preview only.</p>}
     <div className="sd-actions">
-      <Button compact disabled={!ids.length||Boolean(busy)||starting||Boolean(request)} onClick={()=>runPreview()} data-run-now-preview-btn>{busy==='preview'?<RefreshCw size={13}/>:<Eye size={13}/>} Preview</Button>
+      <Button compact disabled={!ids.length||Boolean(busy)||starting||Boolean(request)||(Array.isArray(steps)&&steps.length===0)} onClick={()=>runPreview()} data-run-now-preview-btn>{busy==='preview'?<RefreshCw size={13}/>:<Eye size={13}/>} Preview</Button>
       <Button compact variant="primary" disabled={!canRun||Boolean(request)} onClick={run} data-run-now-run-btn>{busy==='run'||starting?<RefreshCw size={13}/>:<Play size={13}/>} Run</Button>
       {request&&request.state==='closed'&&<Button compact onClick={startOver} data-run-now-new>New request</Button>}
     </div>
