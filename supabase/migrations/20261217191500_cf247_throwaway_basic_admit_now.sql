@@ -786,7 +786,7 @@ end $key$;
 
 -- 15. retiring from day one
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, replaced_by, introduced_in, note)
-select v.kind, v.name, 'L3 publish', 'Admission', v.purpose, 'retiring', '{}'::text[], 'UNTETHER-01 cutover (the on-demand run)', 'Throwaway-BasicAdmitNow',
+select v.kind, v.name, 'L3 publish', 'Admission', v.purpose, 'retiring', '{}'::text[], 'ondemand-run API (Engine-OnDemandRunAPI)', 'Throwaway-BasicAdmitNow',
        'COORD-S1 UI-11 to UI-14: temporary; retires at the UNTETHER-01 cutover'
   from (values
     ('table', 'pipeline.admit_now_requests', 'Admit now requests (button, lane key, GitHub request file)'),

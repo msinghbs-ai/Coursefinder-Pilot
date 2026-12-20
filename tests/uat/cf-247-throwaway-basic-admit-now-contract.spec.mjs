@@ -26,7 +26,7 @@ test('housekeeping: replaces and retires lines, a comment on each new table, the
   expect(code).toContain("security.pipeline_num_v1('admit_now.batch_courses', 200)")
   expect(code).toContain("security.pipeline_num_v1('admit_now.tick_seconds', 40)")
   expect(code).toContain("('pipeline', 'admit_now.read_check_seconds',")
-  expect(code).toContain("'retiring', '{}'::text[], 'UNTETHER-01 cutover (the on-demand run)', 'Throwaway-BasicAdmitNow'")
+  expect(code).toContain("'retiring', '{}'::text[], 'ondemand-run API (Engine-OnDemandRunAPI)', 'Throwaway-BasicAdmitNow'")
   expect(code).not.toMatch(/\bdrop\s+(table|function|index)\b|\bdelete\s+from\b|\btruncate\b/i)
 })
 
