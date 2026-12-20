@@ -102,7 +102,7 @@ const IntakeRunValidate=lazyPage(()=>import('./IntakeRunValidate'))
 const ProviderFillFields=lazyPage(()=>import('./ProviderFillFields'))
 import{providerDescriptionRunApi}from'./provider-description-run-api'
 import{RunNowCard}from'./RunNow' // COORD-S1 release 62 (UI-OnDemandRunNow, Amendment 4): Run now on Admission › Data delivery
-import{AdmitNowCard}from'./AdmitNow' // CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-11 to UI-15; temporary): Admit now beside Run now
+import{AdmitNowCard}from'./AdmitNow' // CF-247 Admit now, the on-demand admission tool (COORD-S1 UI-11 to UI-18): beside Run now
 const ProcessResults=lazyPage(()=>import('./ProcessResults'))
 const LaneFunnels=lazyPage(()=>import('./LaneFunnels'))
 const DataDelivery=lazyPage(()=>import('./DataDelivery'))

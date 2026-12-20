@@ -25,7 +25,7 @@ import{STEP,STOP,Journey,ReasonAction}from'./ProviderOnboarding'
 import{StatusChip}from'./ui-kit'
 import{hrefFor}from'./nav-map'
 import{RunNowRowButton,RunNowRowPanel}from'./RunNow' // COORD-S1 release 62, Amendment 4
-import{AdmitNowRowButton,AdmitNowRowPanel}from'./AdmitNow' // CF-247 Throwaway-BasicAdmitNow (COORD-S1 UI-11 to UI-15; temporary)
+import{AdmitNowRowButton,AdmitNowRowPanel}from'./AdmitNow' // CF-247 Admit now, the on-demand admission tool (COORD-S1 UI-11 to UI-18)
 import'./layer23.css'
 import{plainError}from'./lib/errors'
 // v2.15.300 (Platform Admin, 20 Oct 2026, Layer 2/3 "Operations first"): with merged, this is Layer 2/3 › Universities: the Adapters rows plus
@@ -102,7 +102,7 @@ function Row({row,settings,can,canQualify,picked,onPick,open,onOpen,onChanged,on
       {/* v2.15.306 Plan link: CF-247 UI-V743-Navigation retired the Enrichment plan screen (its address opens the Reader workbench) */}
       {/* COORD-S1 release 62 (Amendment 4): Run now, this university from its stored pages (Pipeline Operator and above; spend steps Platform Admin only) */}
       {merged&&<RunNowRowButton rank={rank} providerId={pid} name={row.name} open={runNow} onToggle={()=>setRunNow(!runNow)}/>}
-      {/* CF-247 Throwaway-BasicAdmitNow (temporary): Admit now, this university's links, fees and intakes through the existing writers */}
+      {/* CF-247 Admit now (on-demand tool): this university's links, fees and intakes through the existing writers */}
       {merged&&<AdmitNowRowButton rank={rank} providerId={pid} name={row.name} open={admitNow} onToggle={()=>setAdmitNow(!admitNow)}/>}
       <Button compact onClick={()=>onOpen(open?null:pid)} aria-label={`${open?'Close':'Open'} ${row.name}`}>{open?'Close':'Open'}</Button>
     </div>

@@ -4,8 +4,8 @@
 //   POST { "action": "preview", "universities": [...], "steps": [...] }                                                       -> what a run would do
 //   POST { "action": "status",  "request": "<request id>" }                                    -> state and the per-field result per university
 //   POST { "action": "admit_now", "universities": ["<provider id or code>", ...] | "all", "fields": ["links", "fees", "intakes"] }  -> the request id
-//   POST { "action": "admit_now", "courses": ["<course id or code>", ...], "fields": [...] }    -> the request id (CF-247 Throwaway-BasicAdmitNow,
-//        temporary: links, fees and intakes through the existing writers, chunked on the server; status answers it in the Admit now shape)
+//   POST { "action": "admit_now", "courses": ["<course id or code>", ...], "fields": [...] }    -> the request id (CF-247 Admit now,
+//        the on-demand admission tool: links, fees and intakes through the existing writers, chunked on the server; status answers it in the Admit now shape)
 // Signing in: the lane's own key (s935: one key per consumer and version; platform ondemand, version v1) as "Authorization: Bearer <key>" or
 // "x-api-key: <key>". The key acts as the actor it names (a Pipeline Operator account), so only stored-only steps run, through the same server
 // functions as the Run now screen (public.ondemand_api_v1). Every call is logged with its key (public.api_request_log_v1). Errors carry fixed codes
