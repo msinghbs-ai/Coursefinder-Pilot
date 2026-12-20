@@ -49,7 +49,10 @@ begin
     if coalesce((v #>> '{sources,fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS}')::int, 0) < 1 then raise exception '(2) the differing key was not counted: %', v->'sources'; end if;
     jobs := array(select (x #>> '{}')::uuid from jsonb_array_elements(v->'jobs') x);
     dom := v->'job_domains';
-    if not exists (select 1 from pipeline.reader_job_items i where i.job_id = any (jobs) and i.evidence_id = ev and dom->>(i.job_id::text) in ('fees', 'both')) then
+    -- a job's items are its input manifest (pipeline.reader_job_manifests) until the reader opens it; a reused reading is an item at once
+    if not exists (select 1 from pipeline.reader_job_manifests m cross join lateral jsonb_array_elements(m.items) x
+                    where m.job_id = any (jobs) and x->>'evidence_id' = ev::text and dom->>(m.job_id::text) in ('fees', 'both'))
+       and not exists (select 1 from pipeline.reader_job_items i where i.job_id = any (jobs) and i.evidence_id = ev and dom->>(i.job_id::text) in ('fees', 'both')) then
       raise exception '(2) no fees reader job of the cycle reads the stored page: %', v; end if;
     raise exception 's2112-undo';
   exception when raise_exception then if sqlerrm <> 's2112-undo' then raise; end if;
@@ -64,7 +67,9 @@ begin
     if coalesce((v #>> '{sources,fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS}')::int, 0) <> 0 then raise exception '(2) an equal one-row slot was counted differing: %', v->'sources'; end if;
     jobs := array(select (x #>> '{}')::uuid from jsonb_array_elements(v->'jobs') x);
     dom := v->'job_domains';
-    if exists (select 1 from pipeline.reader_job_items i where i.job_id = any (jobs) and i.evidence_id = ev and dom->>(i.job_id::text) = 'fees') then
+    if exists (select 1 from pipeline.reader_job_manifests m cross join lateral jsonb_array_elements(m.items) x
+                where m.job_id = any (jobs) and x->>'evidence_id' = ev::text and dom->>(m.job_id::text) = 'fees')
+       or exists (select 1 from pipeline.reader_job_items i where i.job_id = any (jobs) and i.evidence_id = ev and dom->>(i.job_id::text) = 'fees') then
       raise exception '(2) an unchanged equal page was read in a fees-only job'; end if;
     raise exception 's2112-undo';
   exception when raise_exception then if sqlerrm <> 's2112-undo' then raise; end if;
