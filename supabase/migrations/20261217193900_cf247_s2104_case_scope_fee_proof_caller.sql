@@ -6,8 +6,9 @@
 --     course link, or a page of the course identified by its stored copy (CRICOS, then the university's own code, then the exact title) such as
 --     the course's fees page. UNSW v25, Melbourne v59 and UTS v32 all failed on scope alone.
 --   * Fix 1: new security.case_evidence_in_scope_v1(provider, field, evidence): the university's own page, and either bound to one of its courses
---     (as before), or tied to exactly one of its active courses: the stored copy's identity names one course (and agrees with any address tie),
---     or, with no identity, the address ties (same address as a bound page; an active official link to the same course page) name one course.
+--     (as before), or tied to exactly one of its active courses: the stored copy's identity names one course (and agrees with any bound copy of
+--     the same address), or, with no identity, the address names one course (a bound copy of the same address, else an active official link to
+--     the same course page).
 --     A page that is only another field's configured companion page is refused. Another university's page, evidence that is not an item of the
 --     job, and a page tied to two courses are refused.
 --   * Defect 2 (QA 04:12, QA-8): a fees positive passed on the keys present: a single quote_on_page true could pass; checks were read as text
@@ -51,18 +52,21 @@ begin
               where g.evidence_id = p_evidence and g.status = 'bound' and co.provider_id = p_provider) then
     return true;
   end if;
+  -- GOLD2 order: the stored copy's identity (CRICOS, own code, exact title) decides; it must name one course and agree with any bound address
   v_ident := array(select distinct s.course_id from security.stored_copy_identity_v1(p_provider, p_evidence) s
                      join catalogue.courses co on co.id = s.course_id and co.provider_id = p_provider and co.lifecycle_status = 'active');
-  v_tied := array(select distinct z.course_id from (
-                    select g.course_id from pipeline.coverage_course_pages g join pipeline.evidence_artifacts e2 on e2.id = g.evidence_id
-                      join catalogue.courses co on co.id = g.course_id and co.provider_id = p_provider and co.lifecycle_status = 'active'
-                     where g.status = 'bound' and split_part(e2.source_url, '#', 1) = split_part(v_url, '#', 1)
-                    union
-                    select l.course_id from catalogue.course_links l
+  if cardinality(v_ident) > 1 then return false; end if;
+  v_tied := array(select distinct g.course_id from pipeline.coverage_course_pages g join pipeline.evidence_artifacts e2 on e2.id = g.evidence_id
+                    join catalogue.courses co on co.id = g.course_id and co.provider_id = p_provider and co.lifecycle_status = 'active'
+                   where g.status = 'bound' and split_part(e2.source_url, '#', 1) = split_part(v_url, '#', 1));
+  if cardinality(v_ident) = 1 then return cardinality(v_tied) = 0 or v_ident[1] = any (v_tied); end if;
+  -- no identity: the address must name one course (a bound address, else an active official link to the same course page)
+  if cardinality(v_tied) = 0 then
+    v_tied := array(select distinct l.course_id from catalogue.course_links l
                       join catalogue.courses co on co.id = l.course_id and co.provider_id = p_provider and co.lifecycle_status = 'active'
-                     where l.status = 'active' and l.link_type in ('official_course', 'official') and security.d74_same_course_page_v1(p_provider, l.url, v_url)) z);
-  return (cardinality(v_ident) = 1 and (cardinality(v_tied) = 0 or v_ident[1] = any (v_tied)))
-      or (cardinality(v_ident) = 0 and cardinality(v_tied) = 1);
+                     where l.status = 'active' and l.link_type in ('official_course', 'official') and security.d74_same_course_page_v1(p_provider, l.url, v_url));
+  end if;
+  return cardinality(v_tied) = 1;
 end $f$;
 comment on function security.case_evidence_in_scope_v1(uuid, text, uuid) is
   'CF-247 s2104: true when a qualification case''s evidence is a page the read path uses for one course of the university and that field (own page; bound, or tied to exactly one active course by stored-copy identity or address).';
