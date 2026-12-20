@@ -242,9 +242,9 @@ begin
   -- the latest candidate of each course; the proof source of its reading job decides, as for the bulk-admit job (one look-up per job)
   for c in
     with c0 as (
-      select x.*, x.identity->'course_ids'->>0 cid_t from pipeline.d74_proved_candidates x
-       where x.provider_id = p_provider and x.field = 'fees' and x.reporting_year = v_year and x.why is null
-         and jsonb_typeof(x.identity->'course_ids') = 'array' and jsonb_array_length(x.identity->'course_ids') = 1),
+      select pc.*, pc.identity->'course_ids'->>0 cid_t from pipeline.d74_proved_candidates pc
+       where pc.provider_id = p_provider and pc.field = 'fees' and pc.reporting_year = v_year and pc.why is null
+         and jsonb_typeof(pc.identity->'course_ids') = 'array' and jsonb_array_length(pc.identity->'course_ids') = 1),
     c1 as (select distinct on (c0.cid_t) c0.* from c0 where pg_input_is_valid(c0.cid_t, 'uuid') and c0.cid_t::uuid = any (p_courses) order by c0.cid_t, c0.id desc),
     s as (select j.job, security.d74_proof_source_v1(p_provider, j.job, 'fees', v_year) src from (select distinct c1.stored_by_job job from c1) j)
     select c1.*, s.src from c1 left join s on s.job is not distinct from c1.stored_by_job order by c1.id
