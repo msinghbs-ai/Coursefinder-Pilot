@@ -14,6 +14,8 @@
 --       is absent, a course name that is no exact active title, an expected row not read, rows on a must-be-empty page;
 --   (5) scope and input: an inactive registration is out of scope for entry; the registered source is not an English page; malformed English and
 --       entry expectations are refused; a job whose route reads none of the version's case modules is refused.
+-- s2117 (release 97 §3(b)-(c)): the planted empty page is in the reader's valid empty form (proven false: the route's proven is rows > 0), and the
+-- row-count refusal asserts matched JSON false with its reason.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -185,7 +187,7 @@ begin
   insert into pipeline.entry_matrix_sources (id, provider_id, url, status, evidence_id, found_via, created_at, updated_at)
   select gen_random_uuid(), epv, e.source_url || '#s2110-fixture', 'read', e.id, 'manual', now(), now() from pipeline.evidence_artifacts e where e.id = enev;
   insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, evidence_sha256, reader_build, settings_sha256)
-  select enev, 'entry_tables_v1', i.result_reader_version, ejb, 'ok', '{"ok": true, "proven": true, "result": {"rows": []}}'::jsonb,
+  select enev, 'entry_tables_v1', i.result_reader_version, ejb, 'ok', '{"ok": true, "proven": false, "result": {"rows": []}}'::jsonb,
          (select e.content_hash from pipeline.evidence_artifacts e where e.id = enev), ej.reader_build, ej.settings_sha256
     from pipeline.reader_job_items i where i.job_id = ejb and i.evidence_id = eev;
   insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status)
@@ -249,7 +251,10 @@ begin
   perform security.mapping_qualify_case_set_v1(epv, ever, 'entry', eev,
     jsonb_build_object('rows', jsonb_build_array((select jsonb_object_agg(kv.key, kv.value) from jsonb_each(rows_ok->0) kv where kv.key in ('country_code', 'qualification_name', 'min_grade'))),
                        'row_count', jsonb_array_length(rows_ok) + 1), false, 's2110 rolled-back wrong row count');
-  if security.mapping_case_verdict_v1(epv, ever, 'entry', ejb, eev)->>'why' not like 'row count differs%' then raise exception '(4) a different row count was not refused'; end if;
+  -- s2117 (release 97 §3(c)): matched is JSON false and the reason is present, so a missing reason never passes
+  if security.mapping_case_verdict_v1(epv, ever, 'entry', ejb, eev)->'matched' is distinct from 'false'::jsonb
+     or coalesce(security.mapping_case_verdict_v1(epv, ever, 'entry', ejb, eev)->>'why', '') not like 'row count differs%' then
+    raise exception '(4) a different row count was not refused'; end if;
   perform security.mapping_qualify_case_set_v1(epv, ever, 'entry', eev,
     jsonb_build_object('rows', jsonb_build_array((select jsonb_object_agg(kv.key, kv.value) from jsonb_each(rows_ok->0) kv where kv.key in ('country_code', 'qualification_name', 'min_grade'))),
                        'absent', jsonb_build_array(jsonb_build_object('country_code', rows_ok->1->'country_code'))), false, 's2110 rolled-back absent row read');
