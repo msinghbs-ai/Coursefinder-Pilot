@@ -15,7 +15,8 @@
 --   (8) an unrelated finished job is refused, with no successor;
 --   (9) a wrong explicit year and (10) a wrong explicit period do not pass, with no successor;
 --   (11) the job with the version's own digest and correct cases qualifies a successor.
--- Ends with CF-DBTEST-PASSED. Everything is rolled back.
+-- Container results are changed through pipeline.reader_job_results (the view reader_job_item_results reads them). Ends with CF-DBTEST-PASSED.
+-- Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare v_fam text[] := array['alpha', 'beta']; v_ok uuid; v_course uuid; v_pid uuid; v_ev uuid; v_code text; v_y int; v_other_course uuid; g jsonb; g1 jsonb;
@@ -36,12 +37,14 @@ begin
   if g <> '{}'::jsonb or g1 <> '{}'::jsonb then raise exception 'the current positive was held: % / %', g, g1; end if;
 
   -- (2a) the international view is not proved
-  update pipeline.reader_job_item_results set output = output || '{"international_view": false}'::jsonb where evidence_id = v_ev and status = 'ok';
+  update pipeline.reader_job_results rr set output = rr.output || '{"international_view": false}'::jsonb
+    from pipeline.reader_job_items i where i.evidence_id = v_ev and rr.evidence_id = i.evidence_id and rr.route = i.route and rr.reader_version = i.result_reader_version;
   g := security.intake_fill_gate_v2(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam, v_y);
   g1 := security.intake_fill_gate_v1(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam);
   if g->>'hold' is distinct from 'INTERNATIONAL_VIEW_UNPROVED' or g1->>'hold' is distinct from 'INTERNATIONAL_VIEW_UNPROVED' then
     raise exception 'an unproved international view was not held: % / %', g, g1; end if;
-  update pipeline.reader_job_item_results set output = output || '{"international_view": true}'::jsonb where evidence_id = v_ev and status = 'ok';
+  update pipeline.reader_job_results rr set output = rr.output || '{"international_view": true}'::jsonb
+    from pipeline.reader_job_items i where i.evidence_id = v_ev and rr.evidence_id = i.evidence_id and rr.route = i.route and rr.reader_version = i.result_reader_version;
 
   -- (2b) the page excludes international students (configured words)
   delete from pipeline.reader_rules where field = 'all' and rule_key = 'capture_domestic_patterns';  -- rolled back: a clean slate for the test
@@ -57,16 +60,16 @@ begin
   if g <> '{}'::jsonb then raise exception 'changing the configured exclusion words did not change the outcome: %', g; end if;
 
   -- (3) target year
-  update pipeline.reader_job_item_results set output = output || jsonb_build_object('year_presence', jsonb_build_object('intake_years', jsonb_build_array(v_y - 1), 'target_year', v_y))
-   where evidence_id = v_ev and status = 'ok';
+  update pipeline.reader_job_results rr set output = rr.output || jsonb_build_object('year_presence', jsonb_build_object('intake_years', jsonb_build_array(v_y - 1), 'target_year', v_y))
+    from pipeline.reader_job_items i where i.evidence_id = v_ev and rr.evidence_id = i.evidence_id and rr.route = i.route and rr.reader_version = i.result_reader_version;
   g := security.intake_fill_gate_v2(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam, v_y);
   if g->>'hold' is distinct from 'TARGET_YEAR_UNPROVED' then raise exception 'a prior-year-only page was not held: %', g; end if;
-  update pipeline.reader_job_item_results set output = output || jsonb_build_object('year_presence', jsonb_build_object('intake_years', jsonb_build_array(v_y), 'target_year', v_y))
-   where evidence_id = v_ev and status = 'ok';
+  update pipeline.reader_job_results rr set output = rr.output || jsonb_build_object('year_presence', jsonb_build_object('intake_years', jsonb_build_array(v_y), 'target_year', v_y))
+    from pipeline.reader_job_items i where i.evidence_id = v_ev and rr.evidence_id = i.evidence_id and rr.route = i.route and rr.reader_version = i.result_reader_version;
   g := security.intake_fill_gate_v2(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam, v_y + 5);
   if g->>'hold' is distinct from 'TARGET_YEAR_UNPROVED' then raise exception 'a wrong explicit year was not held: %', g; end if;
-  update pipeline.reader_job_item_results set output = output || jsonb_build_object('year_presence', jsonb_build_object('intake_years', '[]'::jsonb, 'target_year', v_y))
-   where evidence_id = v_ev and status = 'ok';
+  update pipeline.reader_job_results rr set output = rr.output || jsonb_build_object('year_presence', jsonb_build_object('intake_years', '[]'::jsonb, 'target_year', v_y))
+    from pipeline.reader_job_items i where i.evidence_id = v_ev and rr.evidence_id = i.evidence_id and rr.route = i.route and rr.reader_version = i.result_reader_version;
   g := security.intake_fill_gate_v2(v_ok, array['alpha 1'], 'alpha 1', null, false, v_fam, v_y);
   if g <> '{}'::jsonb then raise exception 'a page printing no year did not keep the calendar year: %', g; end if;
 
