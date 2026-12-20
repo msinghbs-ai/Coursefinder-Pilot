@@ -1,0 +1,113 @@
+-- CF-247 s2114 strict qualification case scope (COORD-S1 release 96 §2, release 97 §3(a) and §6; QA-10 and QA-11 fixtures), rolled back.
+-- Nothing is named: the planted copy is a live case page bound to exactly one active course whose stored identity names that course; the "other"
+-- course is another active course of the same university that has a page row. Every change is planted inside a sub-block that is rolled back.
+--   (1) control: the copy is in scope; every live passing cases qualification still passes its switch-on check (re-checked through the verdict);
+--   (2) an inactive sole binding refuses (no fall-through to the identity or the official link);
+--   (3) two active bindings refuse, though the identity names one of them;
+--   (4) a single active binding that the identity disagrees with refuses;
+--   (5) no binding, the identity naming one active course and no other binding of the address: in scope (the GOLD2 path);
+--   (6) no binding, but the same address bound to another course through another stored copy: refused;
+--   (7) entry: a registered entry source with no binding is in scope; bound to two courses it is refused.
+-- Ends with CF-DBTEST-PASSED. Everything is rolled back.
+set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
+do $t$
+declare pv uuid; md text; ev uuid; cid uuid; oth uuid; oth2 uuid; url text; b text; ca timestamptz; q record; n int := 0; ev2 uuid; es uuid; esp uuid;
+begin
+  b := security.reader_build_intended_v1() ->> 'build';
+  ca := (security.reader_build_intended_v1() ->> 'confirmed_at')::timestamptz;
+  -- the planted copy
+  select c.provider_id, c.module, c.evidence_id, g.course_id, e.source_url into pv, md, ev, cid, url
+    from pipeline.mapping_qualify_cases_all_v1 c
+    join pipeline.coverage_course_pages g on g.evidence_id = c.evidence_id and g.status = 'bound'
+    join catalogue.courses co on co.id = g.course_id and co.provider_id = c.provider_id and co.lifecycle_status = 'active'
+    join pipeline.evidence_artifacts e on e.id = c.evidence_id
+   where c.module in ('fees', 'intakes')
+     and (select count(*) from pipeline.coverage_course_pages g2 where g2.evidence_id = c.evidence_id and g2.status = 'bound') = 1
+     and array(select distinct s.course_id from security.stored_copy_identity_v1(c.provider_id, c.evidence_id) s) = array[g.course_id]
+     and security.case_evidence_in_scope_v1(c.provider_id, c.module, c.evidence_id)
+   order by c.evidence_id limit 1;
+  if ev is null then raise exception 'test setup: no live case page bound to one active course with an agreeing identity'; end if;
+  select g.course_id into oth from pipeline.coverage_course_pages g join catalogue.courses co on co.id = g.course_id
+   where co.provider_id = pv and co.lifecycle_status = 'active' and g.course_id <> cid
+     and not exists (select 1 from security.stored_copy_identity_v1(pv, ev) s where s.course_id = g.course_id)
+   order by g.course_id limit 1;
+  select g.course_id into oth2 from pipeline.coverage_course_pages g join catalogue.courses co on co.id = g.course_id
+   where co.provider_id = pv and co.lifecycle_status = 'active' and g.course_id not in (cid, oth) order by g.course_id limit 1;
+  if oth is null or oth2 is null then raise exception 'test setup: the university has no two other active courses with a page row'; end if;
+
+  -- (1) control
+  if not security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(1) the control copy is not in scope'; end if;
+  for q in select distinct on (x.provider_id, x.version, x.module) x.provider_id, x.version, x.module
+             from pipeline.mapping_module_qualifications x where x.baseline = 'cases' order by x.provider_id, x.version, x.module, x.saved_at desc, x.id desc loop
+    if security.mapping_case_switch_v1(q.provider_id, q.module, q.version, b, ca) ->> 'why' is null then n := n + 1;
+    elsif security.mapping_case_switch_v1(q.provider_id, q.module, q.version, b, ca) ->> 'why' like 'CASE_RECHECK_FAILED:%cross-scope%' then
+      raise exception '(1) a live passing qualification now fails on scope: % v%', q.module, q.version;
+    end if;
+  end loop;
+  if n = 0 then raise exception 'test setup: no live cases qualification passes its switch-on check'; end if;
+
+  -- (2) an inactive sole binding
+  begin
+    update catalogue.courses set lifecycle_status = 'inactive' where id = cid;
+    if security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(2) an inactive sole binding was in scope'; end if;
+    raise exception 's2114-undo';
+  exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
+  end;
+
+  -- (3) two active bindings, the identity naming one of them
+  begin
+    update pipeline.coverage_course_pages set evidence_id = ev, status = 'bound' where course_id = oth;
+    if security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(3) a copy bound to two active courses was in scope'; end if;
+    raise exception 's2114-undo';
+  exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
+  end;
+
+  -- (4) one active binding that the identity disagrees with
+  begin
+    update pipeline.coverage_course_pages set status = 'unbound_s2114_test' where course_id = cid;
+    update pipeline.coverage_course_pages set evidence_id = ev, status = 'bound' where course_id = oth;
+    if security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(4) a binding the identity disagrees with was in scope'; end if;
+    raise exception 's2114-undo';
+  exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
+  end;
+
+  -- (5) no binding: the identity names one active course and no other binding of the address exists
+  begin
+    update pipeline.coverage_course_pages set status = 'unbound_s2114_test' where course_id = cid;
+    update pipeline.coverage_course_pages g set status = 'unbound_s2114_test'
+     where g.status = 'bound' and g.course_id <> cid
+       and g.evidence_id in (select e.id from pipeline.evidence_artifacts e where split_part(e.source_url, '#', 1) = split_part(url, '#', 1));
+    if not security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(5) the GOLD2 identity path was refused'; end if;
+    raise exception 's2114-undo';
+  exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
+  end;
+
+  -- (6) no binding, but the same address bound to another course through another stored copy
+  begin
+    update pipeline.coverage_course_pages set status = 'unbound_s2114_test' where course_id = cid;
+    insert into pipeline.evidence_artifacts (evidence_type, source_url, content_hash, captured_at)
+    select e.evidence_type, e.source_url, e.content_hash, now() from pipeline.evidence_artifacts e where e.id = ev returning id into ev2;
+    update pipeline.coverage_course_pages set evidence_id = ev2, status = 'bound' where course_id = oth;
+    if security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(6) an address bound to another course was in scope'; end if;
+    raise exception 's2114-undo';
+  exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
+  end;
+
+  -- (7) entry: a registered entry source with no binding, then bound to two courses
+  select s.evidence_id, s.provider_id into es, esp from pipeline.entry_matrix_sources s
+   where s.status = 'read' and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = s.evidence_id and g.status = 'bound')
+     and security.provider_page_host_v1(s.provider_id, (select e.source_url from pipeline.evidence_artifacts e where e.id = s.evidence_id)) = 'own'
+   order by s.evidence_id limit 1;
+  if es is null then raise exception 'test setup: no unbound registered entry source on a university''s own site'; end if;
+  if not security.case_evidence_in_scope_v1(esp, 'entry', es) then raise exception '(7) an unbound registered entry source was not in scope'; end if;
+  begin
+    update pipeline.coverage_course_pages g set evidence_id = es, status = 'bound'
+     where g.course_id in (select g2.course_id from pipeline.coverage_course_pages g2 join catalogue.courses co on co.id = g2.course_id
+                            where co.provider_id = esp and co.lifecycle_status = 'active' order by g2.course_id limit 2);
+    if security.case_evidence_in_scope_v1(esp, 'entry', es) then raise exception '(7) an entry source bound to two courses was in scope'; end if;
+    raise exception 's2114-undo';
+  exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
+  end;
+
+  raise exception 'CF-DBTEST-PASSED s2114: raw bindings first (inactive sole, two, disagreeing identity refuse); the GOLD2 identity path with no other binding of the address; entry source unbound only; % live passing qualification(s) unaffected', n;
+end $t$;
