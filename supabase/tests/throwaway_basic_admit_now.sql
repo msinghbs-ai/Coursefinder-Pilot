@@ -96,18 +96,21 @@ begin
   if v_n <> (u->'fees'->>'replaced')::int then raise exception '(5) % fee replacement receipts for % replaced', v_n, u->'fees'->>'replaced'; end if;
 
   -- (6) B: two courses of two other universities by their course codes, through the on-demand API with a fixture lane
+  create temporary table admit_now_unique_codes on commit drop as
+    select upper(btrim(i.identifier)) u from catalogue.course_identifiers i
+      join ref.identifier_schemes sc on sc.scheme = i.scheme and sc.entity_type = 'course' and sc.official group by 1 having count(*) = 1;
   select c.id, c.provider_id, i.identifier into v_c1 from catalogue.courses c
     join catalogue.course_identifiers i on i.course_id = c.id join ref.identifier_schemes sc on sc.scheme = i.scheme and sc.entity_type = 'course' and sc.official
     join pipeline.coverage_course_pages p on p.course_id = c.id and p.status = 'bound' and p.identity_basis in ('cricos_code', 'exact_title') and p.evidence_id is not null
    where c.lifecycle_status = 'active' and c.provider_id <> v_pid and c.course_url is null
-     and (select count(*) from catalogue.course_identifiers i2 where upper(i2.identifier) = upper(i.identifier)) = 1
+     and upper(btrim(i.identifier)) in (select x.u from pg_temp.admit_now_unique_codes x)
    order by c.id limit 1;
   select c.id, c.provider_id, i.identifier into v_c2 from catalogue.courses c
     join catalogue.course_identifiers i on i.course_id = c.id join ref.identifier_schemes sc on sc.scheme = i.scheme and sc.entity_type = 'course' and sc.official
     join pipeline.coverage_course_pages p on p.course_id = c.id and p.status = 'bound' and p.identity_basis in ('cricos_code', 'exact_title') and p.evidence_id is not null
    where c.lifecycle_status = 'active' and c.provider_id not in (v_pid, coalesce(v_c1.provider_id, v_pid)) and c.course_url is not null
      and security.course_link_norm_v1(c.course_url) <> security.course_link_norm_v1(btrim(coalesce(nullif(p.candidates->>'final_url', ''), p.url)))
-     and (select count(*) from catalogue.course_identifiers i2 where upper(i2.identifier) = upper(i.identifier)) = 1
+     and upper(btrim(i.identifier)) in (select x.u from pg_temp.admit_now_unique_codes x)
    order by c.id limit 1;
   if v_c1.id is null or v_c2.id is null then raise exception 'fixture: two courses of two other universities with unique course codes and bound pages'; end if;
   insert into pipeline.ondemand_api_actors (key_name, lane, actor_user_id, vault_secret_name) values ('ondemand-v1-fixture_lane', 'fixture_lane', v_op, 'fixture_not_a_secret');
