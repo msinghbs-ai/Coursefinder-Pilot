@@ -15,7 +15,7 @@ export default function AdminShell({ sections, pages, rank, canOpen, hrefFor, ac
         {version && <span className="ui-brand-version">PIM Admin v{version}</span>}
       </div>
       <span className="ui-topbar-spacer" />
-      <span className="ui-topbar-user" title={email}>{roleLabel}{email ? ` · ${email}` : ''}</span>
+      <span className="ui-topbar-user" title={email} data-topbar-role={roleLabel}>{roleLabel}{email && <span className="ui-topbar-email">{` · ${email}`}</span>}</span>
       <button type="button" className="ui-btn ui-btn-sm" title="Sign out" onClick={onSignOut}>Sign out</button>
     </header>
     <nav className="ui-nav" aria-label="Main menu" data-ui-admin-nav>
