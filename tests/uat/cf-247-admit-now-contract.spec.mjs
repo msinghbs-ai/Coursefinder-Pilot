@@ -10,7 +10,7 @@ import { test, expect } from '@playwright/test'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217191500_cf247_throwaway_basic_admit_now.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/admit_now.sql', 'utf8')
-const PERM = fs.readFileSync('supabase/migrations/20261217191600_cf247_admit_now_permanent.sql', 'utf8')
+const PERM = fs.readFileSync('supabase/migrations/20261217191700_cf247_admit_now_permanent.sql', 'utf8')
 const FN_ONDEMAND = fs.readFileSync('supabase/functions/ondemand-run/index.ts', 'utf8')
 const FN = fs.readFileSync('supabase/functions/ondemand-run/index.ts', 'utf8')
 const UI = fs.readFileSync('src/AdmitNow.jsx', 'utf8')
