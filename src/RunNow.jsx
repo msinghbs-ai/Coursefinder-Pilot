@@ -4,7 +4,7 @@
 // action, that university chosen). Preview first, then Run; no reason box. The database checks every rule again (public.admin_ondemand_run_v1):
 // the stored-only steps for Pipeline Operator and above, the fetch and AI steps for the Platform Admin only. The result shows each university's fields:
 // admitted, held with the reason, unchanged and failed, with their receipts, as public.admin_ondemand_requests_v1 returns them.
-import React,{useEffect,useState}from'react'
+import React,{useEffect,useRef,useState}from'react'
 import{Play,Eye,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
@@ -25,6 +25,8 @@ export const stepLabel=k=>STEP_LABELS[k]||humanLabel(k)
 // a held or step reason as words (the server's reason codes are upper or snake case)
 const reasonWords=r=>humanLabel(String(r??'').toLowerCase())
 const call=async(name,args)=>{const{data,error}=await supabase.rpc(name,args);if(error)throw error;return data}
+/** A university's name as text: the server's name, else the picker's looked-up name, else the id (release 69 §7: never an object on screen). */
+export function uniName(names,id,given){const n=names?.[id];return String(given||(n&&typeof n==='object'?n.name:n)||id||'University')}
 
 /** The steps a person of this rank may choose, from what the preview offers (report is always kept by the server and not offered). */
 export function choosableSteps(available,rank,storedOnly=STORED_ONLY_STEPS){
@@ -32,6 +34,8 @@ export function choosableSteps(available,rank,storedOnly=STORED_ONLY_STEPS){
 }
 /** Whether this rank may run this choice: the Platform Admin any choice; below, only a named choice of stored-only steps. */
 export function mayRun(steps,rank,storedOnly=STORED_ONLY_STEPS){
+  // release 69 §7: an empty choice is no step, never the whole workflow; null (the Platform Admin's whole-workflow choice) is the only whole run
+  if(Array.isArray(steps)&&steps.length===0)return false
   if(rank>=RUN_NOW_SPEND_RANK)return true
   return rank>=RUN_NOW_PREVIEW_RANK&&Array.isArray(steps)&&steps.length>0&&steps.every(k=>storedOnly.includes(k))
 }
@@ -51,7 +55,7 @@ export function fieldRows(result,names={}){
       receipts,receiptCount:typeof x?.receipts==='number'?x.receipts:receipts.length}
   }
   const unis=Array.isArray(result.universities)?result.universities:[]
-  if(unis.some(u=>u?.fields))return unis.flatMap(u=>Object.entries(u.fields||{}).map(([f,x])=>one(u.name||names[u.provider_id]||u.provider_id,f,x)))
+  if(unis.some(u=>u?.fields))return unis.flatMap(u=>Object.entries(u.fields||{}).map(([f,x])=>one(uniName(names,u.provider_id,u.name),f,x)))
   const whole=result.fields||result.by_field
   return whole&&typeof whole==='object'?Object.entries(whole).map(([f,x])=>one(null,f,x)):[]
 }
@@ -60,7 +64,8 @@ function Receipts({row}){
   if(!row.receiptCount)return<span className="sl-sub">None</span>
   if(!row.receipts.length)return<span>{fmtNumber(row.receiptCount)}</span>
   return<span className="run-now-receipts">{row.receipts.map((r,i)=>{const id=String(r?.receipt_id||r?.id||r?.trace||r||'')
-    return<React.Fragment key={id||i}>{i>0&&', '}{r?.href?<a className="cf-link" href={r.href} data-run-now-receipt={id}>{id.slice(0,8)||'receipt'}</a>:<code data-run-now-receipt={id} title={id}>{id.slice(0,8)}</code>}</React.Fragment>})}</span>
+    // release 69 §7: the full receipt id, so it can be found
+    return<React.Fragment key={id||i}>{i>0&&', '}{r?.href?<a className="cf-link" href={r.href} data-run-now-receipt={id}>{id||'receipt'}</a>:<code data-run-now-receipt={id}>{id}</code>}</React.Fragment>})}</span>
 }
 
 function Result({request,names}){
@@ -69,9 +74,9 @@ function Result({request,names}){
   return<div className="m-page-stack" data-run-now-result={request.request} data-run-now-state={request.state}>
     <p>Request <code>{String(request.request).slice(0,8)}</code>: <StatusChip value={request.state==='closed'?'finished':'running'} tone={request.state==='closed'?'good':'warn'} label={request.state==='closed'?'Finished':'Running'}/>
       {request.requested_at&&<small className="sl-sub"> started {fmtDateTime(request.requested_at)}</small>}</p>
-    {(request.refused||[]).length>0&&<p className="fr-error" role="alert" data-run-now-refused>Refused: {request.refused.map(x=>`${names[x.provider_id]?.name||x.provider_id}: ${x.refused}`).join('; ')}</p>}
+    {(request.refused||[]).length>0&&<p className="fr-error" role="alert" data-run-now-refused>Refused: {request.refused.map(x=>`${uniName(names,x.provider_id,x.name)}: ${x.refused}`).join('; ')}</p>}
     {(request.runs||[]).length>0&&<ul className="sd-desc" data-run-now-runs>{request.runs.map(run=><li key={run.run_id}>
-      {names[run.provider_id]?.name||'University'}: {run.joined?'joined the open run':'run'} {String(run.run_id).slice(0,8)}, {humanLabel(run.state)}{run.stage?`, ${stepLabel(run.stage)}`:''}
+      {uniName(names,run.provider_id,run.name)}: {run.joined?'joined the open run':'run'} {String(run.run_id).slice(0,8)}, {humanLabel(run.state)}{run.stage?`, ${stepLabel(run.stage)}`:''}
       {run.last_step?` (last: ${stepLabel(run.last_step.step)} ${run.last_step.status||''}${run.last_step.reason?`, ${reasonWords(run.last_step.reason)}`:''}, ${fmtNumber(run.last_step.n_out)} out, ${fmtDateTime(run.last_step.at)})`:''}</li>)}</ul>}
     {rows.length>0?<div className="cf-table-wrap"><table className="cf-table" data-run-now-fields><thead><tr>
       {rows.some(x=>x.university)&&<th>University</th>}<th>Field</th><th className="num">Admitted</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th><th>Receipts</th></tr></thead>
@@ -94,7 +99,7 @@ function Preview({preview,names}){
       <div><dt>Page-capture credits (at most)</dt><dd>{fmtNumber(t.firecrawl_credits_max)}</dd></div>
       <div><dt>AI calls</dt><dd>{fmtNumber(t.ai_calls)}</dd></div>
     </dl>
-    {(preview?.universities||[]).map(u=><p key={u.provider_id} data-run-now-university={u.provider_id}><strong>{u.name||names[u.provider_id]?.name}</strong>: {u.action}
+    {(preview?.universities||[]).map(u=><p key={u.provider_id} data-run-now-university={u.provider_id}><strong>{uniName(names,u.provider_id,u.name)}</strong>: {u.action}
       {u.open_run?` (joins the open run at ${stepLabel(u.open_run.stage)}, started ${fmtDateTime(u.open_run.started_at)})`:''}. {fmtNumber(u.courses)} courses, {fmtNumber(u.courses_with_official_link)} with an official link.
       {u.notes&&<small className="sl-sub"> {u.notes}</small>}</p>)}
     {(preview?.will_not_do||[]).length>0&&<details><summary>What it never does</summary><ul className="sd-desc">{preview.will_not_do.map(l=><li key={l}>{l}</li>)}</ul></details>}
@@ -111,22 +116,30 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   // below the Platform Admin the choice starts as every stored-only step; the Platform Admin starts from the whole workflow
   const chosen=steps===undefined?(rank>=RUN_NOW_SPEND_RANK?null:available):steps
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
-  const ask=steps=>call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:steps&&steps.length?steps:null,p_mode:'preview'})
-  const runPreview=async(next=steps)=>{if(!ids.length)return;setBusy('preview');setErr('')
+  // release 69 §7: null is the whole workflow; an empty list is no step and is never sent as the whole workflow
+  const ask=steps=>call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:steps,p_mode:'preview'})
+  // release 69 §7: a scope token, so a preview answered for an earlier choice of universities or steps is dropped
+  const token=useRef(0)
+  const runPreview=async(next=steps)=>{if(!ids.length)return;const mine=++token.current;setErr('')
+    if(Array.isArray(next)&&next.length===0){setPreview(null);setBusy('');return}
+    setBusy('preview')
+    const setP=p=>{if(mine===token.current)setPreview(p)}
     try{
       if(next===undefined&&rank<RUN_NOW_SPEND_RANK){
         // the first preview learns the workflow's steps (a preview records nothing); below the Platform Admin the choice is then every stored-only step
         const first=await ask(null),own=Array.isArray(first?.stored_only_steps)?first.stored_only_steps:STORED_ONLY_STEPS
         const list=choosableSteps(first?.available_steps,rank,own)
-        setSteps(list);setPreview(list.length?await ask(list):null)
-        if(!list.length)setErr('This university\'s workflow has no step that reads only stored pages.')
-      }else setPreview(await ask(next===undefined?null:next))
-    }catch(e){setPreview(null);fail(e)}finally{setBusy('')}}
-  useEffect(()=>{setPreview(null);setRequest(null);setSteps(undefined)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+        if(mine!==token.current)return
+        setSteps(list);setP(list.length?await ask(list):null)
+        if(!list.length&&mine===token.current)setErr('This university\'s workflow has no step that reads only stored pages.')
+      }else setP(await ask(next===undefined?null:next))
+    }catch(e){if(mine===token.current){setPreview(null);fail(e)}}finally{if(mine===token.current)setBusy('')}}
+  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setSteps(undefined)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{if(fixed&&ids.length)runPreview(undefined)},[])// eslint-disable-line react-hooks/exhaustive-deps
   const toggle=k=>{const cur=new Set(chosen||[]);cur.has(k)?cur.delete(k):cur.add(k);const next=available.filter(x=>cur.has(x));setSteps(next);runPreview(next)}
   const run=async()=>{setBusy('run');setErr('')
-    try{const started=await call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen&&chosen.length?chosen:null,p_mode:'run'})
+    try{if(Array.isArray(chosen)&&chosen.length===0)return
+      const started=await call('admin_ondemand_run_v1',{p_scope:{provider_ids:ids},p_steps:chosen,p_mode:'run'})
       const read=await call('admin_ondemand_requests_v1',{p_request:started.request})
       setRequest(read?.requests?.[0]||{request:started.request,state:started.state,runs:[],refused:started.refused})}
     catch(e){fail(e)}finally{setBusy('')}}
@@ -134,7 +147,8 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
     const t=setInterval(()=>{call('admin_ondemand_requests_v1',{p_request:request.request}).then(r=>{if(r?.requests?.[0])setRequest(r.requests[0])}).catch(()=>{})},WATCH_MS)
     return()=>clearInterval(t)},[request])
   if(rank<RUN_NOW_PREVIEW_RANK)return null
-  const canRun=mayRun(chosen,rank,storedOnly)&&Boolean(preview)&&!busy
+  // release 69 §7: the server's preview decides too (can_run false keeps Run off)
+  const canRun=mayRun(chosen,rank,storedOnly)&&Boolean(preview)&&preview?.can_run!==false&&!busy
   return<div className="m-page-stack run-now-panel" data-run-now-panel data-run-now-rank={rank}>
     {!fixed&&<label className="run-now-unis"><span>Universities</span><ProviderListPicker label="Universities" value={ids.join(', ')} onChange={v=>setIds(parseList(v))} emptyText="Choose one or more universities"/></label>}
     <fieldset className="m-page-stack" disabled={Boolean(busy)||Boolean(request)} data-run-now-steps>
@@ -143,7 +157,9 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
       {available.length>0?<div className="sd-actions" style={{flexWrap:'wrap',gap:'6px 18px'}}>{available.map(k=><label key={k} data-run-now-step={k}><input type="checkbox" checked={(chosen||[]).includes(k)} onChange={()=>toggle(k)}/> {stepLabel(k)}{!storedOnly.includes(k)&&<small className="sl-sub">&nbsp;(fetches or uses AI)</small>}</label>)}</div>
         :<p className="sl-sub">{ids.length?'Preview to see the steps this university\'s workflow has.':'Choose a university first.'}</p>}
       {rank<RUN_NOW_SPEND_RANK&&<p className="sl-sub" data-run-now-stored-only>You can run the steps that read only stored pages. Finding and capturing pages and AI steps are for the Platform Admin.</p>}
+      {Array.isArray(chosen)&&chosen.length===0&&available.length>0&&<p className="sl-sub" data-run-now-no-step>Choose at least one step to preview and run.</p>}
     </fieldset>
+    {preview&&preview.can_run===false&&<p className="fr-error" role="alert" data-run-now-cannot-run>This choice cannot be run from your account{preview.reason?`: ${reasonWords(preview.reason)}`:''}. Preview only.</p>}
     <div className="sd-actions">
       <Button compact disabled={!ids.length||Boolean(busy)||Boolean(request)} onClick={()=>runPreview()} data-run-now-preview-btn>{busy==='preview'?<RefreshCw size={13}/>:<Eye size={13}/>} Preview</Button>
       <Button compact variant="primary" disabled={!canRun||Boolean(request)} onClick={run} data-run-now-run-btn>{busy==='run'?<RefreshCw size={13}/>:<Play size={13}/>} Run</Button>

@@ -5,8 +5,8 @@
 --      The fresh read is queued for real: the target starts the university's stored-only on-demand run (read, admit, validate, publish) through
 --      public.admin_ondemand_run_v1 as the request's actor, and the unit waits for it. The reader container works outside this transaction, so its
 --      read cannot finish inside a rolled-back test: the test binds the university's latest completed controller cycle to that run as its read and
---      closes the request, then the target takes the run's per-field result and runs the intake step (replace a different date of the same intake,
---      fill an empty one) on the intake rows that cycle wrote, against today's rows.
+--      closes the request, then the target takes the run's per-field result. For the intake step, a proved row for the same intake with a different
+--      date is planted on a real course of the university (as the fresh read's governed writer would write it); the step replaces the old date.
 --   B. two courses of two other universities, named by their course codes, links only, through the on-demand API action admit_now with a fixture
 --      lane (the lane is recorded), then read with the API's status action.
 -- Checks:
@@ -22,7 +22,7 @@ set local statement_timeout = '95s';  -- fixed: below the Management API's 100-s
 do $t$
 declare v_pid uuid; v_year int := security.d74_reporting_year_v1(); v_op uuid; v_cur uuid; v jsonb; s jsonb; f text; x jsonb; u jsonb; v_t0 timestamptz := clock_timestamp();
         v_ev bigint; v_n int; v_req uuid; v_courses int; v_c1 record; v_c2 record; v_reqb uuid; v_ticks int := 0; v_sum int; sb jsonb; v_ta numeric;
-        v_unit pipeline.admit_now_units; q pipeline.ondemand_requests; v_run uuid; v_cyc uuid; v_cyc_at timestamptz;
+        v_unit pipeline.admit_now_units; q pipeline.ondemand_requests; v_run uuid; v_cyc uuid; v_cyc_at timestamptz; v_old catalogue.course_intakes; v_new uuid; v_fence jsonb;
 begin
   select r.provider_id into v_pid from pipeline.bulk_admission_receipts r join catalogue.providers p on p.id = r.provider_id and p.lifecycle_status = 'active'
    where r.field = 'fees' and r.reporting_year = v_year and r.reasons = array['BULK_DIFFERENT_VALUE']
@@ -77,6 +77,27 @@ begin
   update pipeline.university_runs r set stage_state = coalesce(r.stage_state, '{}'::jsonb) || jsonb_build_object('cycle', v_cyc), state = 'done' where r.id = v_run;
   update pipeline.ondemand_requests r set state = 'closed', closed_at = now() where r.id = q.id;
   update pipeline.admit_now_units set next_check_at = null where id = v_unit.id;
+  -- the read step: takes the run's per-field result and moves on to the intake step
+  perform security.admit_now_chunk_v1(v_unit.id, 1);
+  select * into v_unit from pipeline.admit_now_units where id = v_unit.id;
+  if v_unit.phase is distinct from 'intakes' or not (v_unit.counts ? 'fees') then raise exception '(2) the read step did not finish: % %', v_unit.phase, v_unit.counts; end if;
+  -- planted for the intake step (the replacement rule on a real course of this university): a proved row for the same intake with a different
+  -- date, as the fresh read's writer would write it inside its governed fence; the intake step must set the old row inactive and keep it in the receipt
+  select i.* into v_old from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id and c.provider_id = v_pid and c.lifecycle_status = 'active'
+   where i.status = 'active' and i.start_date is not null and i.intake_label is not null
+     and not exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = i.course_id)
+     and (select count(*) from catalogue.course_intakes o where o.course_id = i.course_id and o.status = 'active' and lower(btrim(o.intake_label)) = lower(btrim(i.intake_label))
+            and o.intake_year is not distinct from i.intake_year and o.campus_id is not distinct from i.campus_id) = 1
+   order by i.course_id, i.id limit 1;
+  if v_old.id is null then raise exception 'fixture: no dated intake row of the university to replace'; end if;
+  v_fence := security.mdg_governed_begin_v1('admit-now-proof', array[v_old.course_id], array['intakes'], null);
+  insert into catalogue.course_intakes (course_id, intake_year, intake_label, start_date, campus_id, status, source_id, evidence_id, confidence, source_intake_key)
+  values (v_old.course_id, v_old.intake_year, v_old.intake_label, v_old.start_date + 7, v_old.campus_id, 'active', v_old.source_id, v_old.evidence_id, 0.9,
+          'admit-now-proof:' || v_old.id)
+  returning id into v_new;
+  perform security.mdg_governed_end_v1(v_fence, 'admit_now_proof');
+  if v_new is null then raise exception 'fixture: the planted intake row was not stored'; end if;
+  update pipeline.admit_now_units set detail = detail || jsonb_build_object('intake_rows', jsonb_build_array(v_new)) where id = v_unit.id;
   v_ticks := 0;
   while (select q2.state from pipeline.admit_now_requests q2 where q2.id = v_req) = 'running' and v_ticks < 30 loop
     perform security.admit_now_tick_v1(); v_ticks := v_ticks + 1;
@@ -113,6 +134,10 @@ begin
   end loop;
   select count(*) into v_n from pipeline.admin_control_events e where e.id > v_ev and e.action = 'admit_now_intake_replace';
   if v_n <> (u->'intakes'->>'replaced')::int then raise exception '(5) % intake replacement receipts for % replaced', v_n, u->'intakes'->>'replaced'; end if;
+  if (select i.status from catalogue.course_intakes i where i.id = v_old.id) <> 'inactive'
+     or not exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.action = 'admit_now_intake_replace' and e.target = v_new::text
+                      and e.detail->'before'->0->>'intake_id' = v_old.id::text and (e.detail->'before'->0->>'start_date')::date = v_old.start_date) then
+    raise exception '(5) the planted replacement was not made with its old date in the receipt'; end if;
 
   -- (6) B: two courses of two other universities by their course codes, links only, through the on-demand API with a fixture lane
   create temporary table admit_now_unique_codes on commit drop as

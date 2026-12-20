@@ -3,7 +3,7 @@
 // the existing writers, beside Run now: Admission › Data delivery (the card) and Reader workbench › Universities (a row action, that university).
 // No reason box. The server checks every rule again (public.admin_basic_admit_now_v1, Pipeline Operator and above), returns the request at once and
 // works it in chunks; this panel re-reads public.admit_now_status_v1 and shows, per university and field: filled, replaced, held with the reason,
-// unchanged, failed and the receipts written. Nothing is counted on the screen that the server did not count.
+// unchanged, failed and the receipts written; for fees and intakes also how many items the fresh read returned (COORD-S1 UI-16). Nothing is counted on the screen that the server did not count.
 import React,{useEffect,useState}from'react'
 import{CheckCheck,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -31,9 +31,10 @@ export function admitNowRequest({scope,ids=[],codes='',fields=ADMIT_NOW_FIELDS})
 /** The per-university, per-field rows of a status answer (UI-14 shape). */
 export function admitNowRows(status){
   return(status?.universities||[]).flatMap(u=>ADMIT_NOW_FIELDS.filter(f=>u[f]).map(f=>{const x=u[f]||{}
-    const reasons=Object.entries(x.held||{}).filter(([,n])=>Number(n)>0)
+    // a reason whose count the server does not know (null) is still shown, as "count not known"
+    const reasons=Object.entries(x.held||{}).filter(([,n])=>n===null||Number(n)>0)
     return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses,state:u.state,phase:u.phase,receipts:u.receipts,
-      filled:x.filled??0,replaced:x.replaced??0,unchanged:x.unchanged??0,failed:x.failed??0,reasons,held:reasons.reduce((a,[,n])=>a+Number(n||0),0)}}))
+      read:x.read??0,filled:x.filled??0,replaced:x.replaced??0,unchanged:x.unchanged??0,failed:x.failed??0,reasons,held:reasons.reduce((a,[,n])=>a+Number(n||0),0)}}))
 }
 
 const stateTone=s=>s==='done'?'success':s==='failed'?'danger':'warn'
@@ -48,13 +49,13 @@ function Status({status}){
     {(status.refused||[]).length>0&&<p className="fr-error" role="alert" data-admit-now-refused>Not matched: {status.refused.map(x=>`${x.value}: ${reasonWords(x.reason)}`).join('; ')}</p>}
     {unis.length>1&&<p className="sl-sub" data-admit-now-progress>{fmtNumber(unis.filter(u=>u.state==='done'||u.state==='failed').length)} of {fmtNumber(unis.length)} universities finished.</p>}
     {rows.length>0&&<div className="cf-table-wrap"><table className="cf-table" data-admit-now-fields><thead><tr>
-      <th>University</th><th>Field</th><th className="num">Filled</th><th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
+      <th>University</th><th>Field</th><th className="num">Read</th><th className="num">Filled</th><th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.providerId}|${x.field}|${i}`} data-admit-now-field={x.field}>
         <td>{x.university}{x.field==='links'&&<small className="sl-sub"> {fmtNumber(x.courses)} courses, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {fmtNumber(x.receipts)} receipts</small>}</td>
-        <td>{FIELD_LABELS[x.field]}</td><td className="num">{fmtNumber(x.filled)}</td><td className="num">{fmtNumber(x.replaced)}</td>
-        <td>{fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {fmtNumber(n)}</li>)}</ul>}</td>
+        <td>{FIELD_LABELS[x.field]}</td><td className="num">{x.field==='links'?'—':fmtNumber(x.read)}</td><td className="num">{fmtNumber(x.filled)}</td><td className="num">{fmtNumber(x.replaced)}</td>
+        <td>{fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
         <td className="num">{fmtNumber(x.unchanged)}</td><td className="num">{fmtNumber(x.failed)}</td></tr>)}</tbody></table></div>}
-    {status.state==='running'&&<p className="sl-sub">The universities are worked through in turn, in chunks of courses; the figures update as each chunk finishes.</p>}
+    {status.state==='running'&&<p className="sl-sub">The universities are worked through in turn, in chunks of courses; fees and intakes wait for the fresh read; the figures update as each step finishes.</p>}
   </div>
 }
 
@@ -89,7 +90,7 @@ export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError})
     <fieldset disabled={busy||status?.state==='running'} data-admit-now-field-choice>
       <legend>Fields</legend>
       <div className="sd-actions" style={{flexWrap:'wrap',gap:'6px 18px'}}>{ADMIT_NOW_FIELDS.map(f=><label key={f} data-admit-now-field-option={f}><input type="checkbox" checked={fields.includes(f)} onChange={()=>toggle(f)}/> {FIELD_LABELS[f]}</label>)}</div>
-      <p className="sl-sub">Links run first: the course's bound page (proved by its CRICOS code or exact title) fills an empty link or replaces a different one. Fees: the latest container-proven fee for the year, replacing a different one on the same basis. Intakes: empty dates from the course's page and the university's calendar. A locked field is never changed; every write keeps the old value in its receipt.</p>
+      <p className="sl-sub">Links run first: the course's bound page (proved by its CRICOS code or exact title) fills an empty link or replaces a different one. Fees and intakes: the university's stored pages are read again in the reader container with its current mapping and rules, then admitted: a fee for the same year replaces the old one; an intake's proved date replaces a different date of the same intake or fills an empty one, and the calendar fills empty dates. A university whose field is not switched on is held. A locked field is never changed; every write keeps the old value in its receipt.</p>
     </fieldset>
     <div className="sd-actions">
       <Button compact variant="primary" disabled={!ready||busy||status?.state==='running'} onClick={admit} data-admit-now-btn>{busy?<RefreshCw size={13}/>:<CheckCheck size={13}/>} Admit now</Button>
