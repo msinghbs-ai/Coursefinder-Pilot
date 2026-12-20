@@ -219,6 +219,42 @@ test('Reader workbench › Universities row: Admit now with Deadline alone asks 
   await receiptsShown(ap, 2)
 })
 
+// Guards: UI-24 §3 and Amendment 3 (S3-Build QA 21 Dec 2026 07:31): the Universities row's all-four request names that row's university only.
+// Select u1, tick all four on its row: the request carries u1 and the four fields, the status for that request answers u1, every result row names
+// Example University, the card's fixture name never appears, and the panel shows the six receipts once. Desktop here; the phone run is the
+// @responsive twin below (it first asserts phone width).
+async function rowAllFour(page) {
+  const starts = await admitServer(page, 4, ROW_UNI)
+  await page.goto('/#layer-2-discovery?tab=universities')
+  const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
+  expect(pid).toBe(ROW_UNI.id)
+  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
+  await ap.locator('[data-admit-now-field-option="deadline"] input').check()
+  await ticked(ap, FIELDS)
+  await expect(ap.locator('[data-admit-now-writes]')).toHaveText('This request writes the official link, fees, intakes and the application deadline for every course of this university; no other field is written.')
+  await ap.locator('[data-admit-now-btn]').click()
+  await done(ap, 1)
+  expect(starts).toEqual([{ universities: [ROW_UNI.id], fields: FIELDS }])
+  await expect(ap).toHaveAttribute('aria-label', `Admit now: ${ROW_UNI.name}`)
+  for (const f of FIELDS) await expect(ap.locator(`[data-admit-now-field="${f}"]`), f).toContainText(ROW_UNI.name)
+  await expect(ap.locator('[data-admit-now-result]')).not.toContainText(UNI.name)
+  await expect(page.getByText(UNI.name)).toHaveCount(0)
+  await receiptsShown(ap, receiptsFor(FIELDS))
+  await expect(ap.locator('[data-admit-now-university-line]')).toHaveCount(1)
+  await expect(ap.getByText(`${receiptsFor(FIELDS)} receipts for the university`)).toHaveCount(1)
+  return ap
+}
+test('Reader workbench › Universities row: Admit now with all four fields asks for that university only, and every result row names it', async ({ page }) => {
+  expect(receiptsFor(FIELDS)).toBe(6)
+  await rowAllFour(page)
+})
+test('phone width: the Universities row all-four result names the row university on every row, six receipts once @responsive', async ({ page }) => {
+  expect(page.viewportSize().width).toBeLessThan(500)
+  const ap = await rowAllFour(page)
+  for (const f of FIELDS) await expect(ap.locator(`[data-admit-now-field="${f}"]`), f).toBeVisible()
+})
+
 for (const rank of [1, 2, 3]) {
   test(`rank ${rank}: no Admit now card on Data delivery and no Admit now on a Universities row, so no Deadline choice`, async ({ page }) => {
     const starts = await admitServer(page, rank)
