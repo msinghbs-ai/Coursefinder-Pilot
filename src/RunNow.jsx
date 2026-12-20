@@ -53,7 +53,8 @@ export function fieldRows(result,names={}){
     // a reason whose count the server does not give makes the held total not known (never zero)
     const held=typeof x?.held==='number'?x.held:reasons?(Object.values(reasons).some(n=>n===null||n===undefined)?null:Object.values(reasons).reduce((a,n)=>a+Number(n),0)):null
     const receipts=Array.isArray(x?.receipts)?x.receipts:[]
-    return{university:uni,field,admitted:x?.admitted??null,held,reasons:reasons?Object.entries(reasons):[],unchanged:x?.unchanged??null,failed:x?.failed??null,
+    // UI-26 §3 (release 92 §2): the server's count of courses that had no value of this field before; absent until the server sends it
+    return{university:uni,field,admitted:x?.admitted??null,newlyCovered:typeof x?.newly_covered==='number'?x.newly_covered:null,newlyCoveredSent:x!=null&&Object.prototype.hasOwnProperty.call(x,'newly_covered'),held,reasons:reasons?Object.entries(reasons):[],unchanged:x?.unchanged??null,failed:x?.failed??null,
       receipts,receiptCount:typeof x?.receipts==='number'?x.receipts:receipts.length}
   }
   const unis=Array.isArray(result.universities)?result.universities:[]
@@ -62,12 +63,18 @@ export function fieldRows(result,names={}){
   return whole&&typeof whole==='object'?Object.entries(whole).map(([f,x])=>one(null,f,x)):[]
 }
 
+/** A receipt address as the server gives it (UI-RunNowReceiptLinks, COORD-S1 UI-25 §2): an in-app address (#...) or an https address, else none. The
+ * screen never builds an address from an id. */
+export const receiptAddress=v=>typeof v==='string'&&(/^#[a-z0-9-]/i.test(v)||/^https:\/\//i.test(v))?v:null
 function Receipts({row}){
   if(!row.receiptCount)return<span className="sl-sub">None</span>
   if(!row.receipts.length)return<span>{fmtNumber(row.receiptCount)}</span>
-  return<span className="run-now-receipts">{row.receipts.map((r,i)=>{const id=String(r?.receipt_id||r?.id||r?.trace||r||'')
-    // release 69 §7: the full receipt id, so it can be found
-    return<React.Fragment key={id||i}>{i>0&&', '}{r?.href?<a className="cf-link" href={r.href} data-run-now-receipt={id}>{id||'receipt'}</a>:<code data-run-now-receipt={id}>{id}</code>}</React.Fragment>})}</span>
+  return<ul className="run-now-receipts" data-run-now-receipts>{row.receipts.map((r,i)=>{const id=String(r?.receipt_id||r?.id||r?.trace||r||'')
+    // release 69 §7: the full receipt id, so it can be found; UI-25 §2: the receipt and its trace open the addresses the server gives (receipt_href,
+    // trace_href); a receipt without an address shows its full id, as before
+    const at=receiptAddress(r?.receipt_href)??receiptAddress(r?.href),trace=receiptAddress(r?.trace_href)
+    return<li key={id||i}>{at?<a className="cf-link" href={at} data-run-now-receipt={id} data-run-now-receipt-link>{id||'receipt'}</a>:<code data-run-now-receipt={id}>{id}</code>}
+      {trace&&<>{' '}<a className="cf-link" href={trace} data-run-now-trace={id}>trace</a></>}</li>})}</ul>
 }
 
 function Result({request,names}){
@@ -81,9 +88,10 @@ function Result({request,names}){
       {uniName(names,run.provider_id,run.name)}: {run.joined?'joined the open run':'run'} {String(run.run_id).slice(0,8)}, {humanLabel(run.state)}{run.stage?`, ${stepLabel(run.stage)}`:''}
       {run.last_step?` (last: ${stepLabel(run.last_step.step)} ${run.last_step.status||''}${run.last_step.reason?`, ${reasonWords(run.last_step.reason)}`:''}, ${fmtNumber(run.last_step.n_out)} out, ${fmtDateTime(run.last_step.at)})`:''}</li>)}</ul>}
     {rows.length>0?<div className="cf-table-wrap"><table className="cf-table" data-run-now-fields><thead><tr>
-      {rows.some(x=>x.university)&&<th>University</th>}<th>Field</th><th className="num">Admitted</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th><th>Receipts</th></tr></thead>
+      {rows.some(x=>x.university)&&<th>University</th>}<th>Field</th><th className="num">Admitted</th>{rows.some(x=>x.newlyCoveredSent)&&<th className="num" data-run-now-newly-head>Newly covered</th>}<th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th><th>Receipts</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.university}|${x.field}|${i}`} data-run-now-field={x.field}>
         {rows.some(y=>y.university)&&<td>{x.university}</td>}<td>{humanLabel(x.field)}</td><td className="num">{x.admitted==null?'—':fmtNumber(x.admitted)}</td>
+        {rows.some(y=>y.newlyCoveredSent)&&<td className="num" data-run-now-newly={x.newlyCovered==null?'unknown':x.newlyCovered}>{x.newlyCovered==null?'not known':fmtNumber(x.newlyCovered)}</td>}
         <td>{x.held==null&&!x.reasons.length?'—':<>{x.held==null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc run-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</>}</td>
         <td className="num">{x.unchanged==null?'—':fmtNumber(x.unchanged)}</td><td className="num">{x.failed==null?'—':fmtNumber(x.failed)}</td><td><Receipts row={x}/></td></tr>)}</tbody></table></div>
       :r?<p className="sl-sub" data-run-now-no-fields>The run finished without a per-field result{r.admitted||r.held?`: ${fmtNumber(r.admitted?.cycle_rows)} rows admitted, ${fmtNumber(r.held?.cycle_rows)} held`:''}.</p>
