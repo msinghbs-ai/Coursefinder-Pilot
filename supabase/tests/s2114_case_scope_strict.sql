@@ -1,7 +1,7 @@
 -- CF-247 s2114 strict qualification case scope (COORD-S1 release 96 §2, release 97 §3(a) and §6; QA-10 and QA-11 fixtures), rolled back.
 -- Nothing is named: the planted copy is a live case page bound to exactly one active course whose stored identity names that course; the "other"
 -- course is another active course of the same university that has a page row. Every change is planted inside a sub-block that is rolled back.
---   (1) control: the copy is in scope; every live passing cases qualification still passes its switch-on check (re-checked through the verdict);
+--   (1) control: the copy is in scope; a live case the strict rule now refuses is only ever the release 97 §6 refusal (listed in the result);
 --   (2) an inactive sole binding refuses (no fall-through to the identity or the official link);
 --   (3) two active bindings refuse, though the identity names one of them;
 --   (4) a single active binding that the identity disagrees with refuses;
@@ -12,6 +12,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare pv uuid; md text; ev uuid; cid uuid; oth uuid; oth2 uuid; url text; b text; ca timestamptz; q record; n int := 0; ev2 uuid; es uuid; esp uuid;
+        w jsonb; cs record; v_out text[] := '{}';
 begin
   b := security.reader_build_intended_v1() ->> 'build';
   ca := (security.reader_build_intended_v1() ->> 'confirmed_at')::timestamptz;
@@ -37,12 +38,26 @@ begin
 
   -- (1) control
   if not security.case_evidence_in_scope_v1(pv, md, ev) then raise exception '(1) the control copy is not in scope'; end if;
+  -- every case behind a live cases qualification: a case the strict rule now refuses must be exactly the release 97 §6 refusal (no raw binding,
+  -- the identity naming one active course, the same address bound to another course); any other reason fails the test
   for q in select distinct on (x.provider_id, x.version, x.module) x.provider_id, x.version, x.module
              from pipeline.mapping_module_qualifications x where x.baseline = 'cases' order by x.provider_id, x.version, x.module, x.saved_at desc, x.id desc loop
-    if security.mapping_case_switch_v1(q.provider_id, q.module, q.version, b, ca) ->> 'why' is null then n := n + 1;
-    elsif security.mapping_case_switch_v1(q.provider_id, q.module, q.version, b, ca) ->> 'why' like 'CASE_RECHECK_FAILED:%cross-scope%' then
-      raise exception '(1) a live passing qualification now fails on scope: % v%', q.module, q.version;
-    end if;
+    w := security.mapping_case_switch_v1(q.provider_id, q.module, q.version, b, ca);
+    if w ->> 'why' is null then n := n + 1; end if;
+    for cs in select c.evidence_id from pipeline.mapping_qualify_cases_all_v1 c
+               where c.provider_id = q.provider_id and c.module = q.module and c.version = (w #>> '{figures,version_tested}')::int
+                 and not security.case_evidence_in_scope_v1(c.provider_id, c.module, c.evidence_id) loop
+      if exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = cs.evidence_id and g.status = 'bound')
+         or (select count(distinct s.course_id) from security.stored_copy_identity_v1(q.provider_id, cs.evidence_id) s
+              join catalogue.courses co on co.id = s.course_id and co.lifecycle_status = 'active') <> 1
+         or not exists (select 1 from pipeline.coverage_course_pages g join pipeline.evidence_artifacts e2 on e2.id = g.evidence_id
+                         join pipeline.evidence_artifacts e on e.id = cs.evidence_id
+                        where g.status = 'bound' and split_part(e2.source_url, '#', 1) = split_part(e.source_url, '#', 1)
+                          and g.course_id not in (select s.course_id from security.stored_copy_identity_v1(q.provider_id, cs.evidence_id) s)) then
+        raise exception '(1) a live case left scope for a reason other than release 97 §6: % v% %', q.module, q.version, cs.evidence_id;
+      end if;
+      v_out := v_out || (q.module || ' v' || q.version || ' ' || left(cs.evidence_id::text, 8));
+    end loop;
   end loop;
   if n = 0 then raise exception 'test setup: no live cases qualification passes its switch-on check'; end if;
 
@@ -109,5 +124,5 @@ begin
   exception when raise_exception then if sqlerrm <> 's2114-undo' then raise; end if;
   end;
 
-  raise exception 'CF-DBTEST-PASSED s2114: raw bindings first (inactive sole, two, disagreeing identity refuse); the GOLD2 identity path with no other binding of the address; entry source unbound only; % live passing qualification(s) unaffected', n;
+  raise exception 'CF-DBTEST-PASSED s2114: raw bindings first (inactive sole, two, disagreeing identity refuse); the GOLD2 identity path with no other binding of the address; entry source unbound only; % live passing qualification(s); live cases now out of scope by release 97 §6 only: %', n, coalesce(nullif(array_to_string(v_out, ', '), ''), 'none');
 end $t$;

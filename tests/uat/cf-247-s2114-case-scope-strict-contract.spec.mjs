@@ -26,7 +26,7 @@ test('no binding: entry source, then the GOLD2 identity path with no other bindi
 })
 
 test('the rolled-back database test plants every strict negative and the controls', () => {
-  for (const k of ["'(1) the control copy is not in scope'", "'(1) a live passing qualification now fails on scope: % v%'", "'(2) an inactive sole binding was in scope'",
+  for (const k of ["'(1) the control copy is not in scope'", "'(1) a live case left scope for a reason other than release 97 §6: % v% %'", "'(2) an inactive sole binding was in scope'",
     "'(3) a copy bound to two active courses was in scope'", "'(4) a binding the identity disagrees with was in scope'", "'(5) the GOLD2 identity path was refused'",
     "'(6) an address bound to another course was in scope'", "'(7) an unbound registered entry source was not in scope'",
     "'(7) an entry source bound to two courses was in scope'", 'CF-DBTEST-PASSED s2114']) expect(DBT).toContain(k)
