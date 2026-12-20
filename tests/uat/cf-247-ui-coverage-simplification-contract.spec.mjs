@@ -56,3 +56,42 @@ test('browser: the page opens on Course coverage with no tab selector and sends 
   expect(calls.filter((c) => c.fn === 'admin_read' && RETIRED_READS.includes(c.body?.p_operation)).map((c) => c.body.p_operation)).toEqual([])
   expect(calls.filter((c) => c.fn === 'admin_course_delivery_v1').map((c) => c.body?.p_section).sort()).toEqual(['activity', 'coverage', 'readers'])
 })
+
+// Guards: COORD-S1 UI-19 (20 Dec 2026): the Attributes tab's three controls are kept, moved unchanged to Settings › Pipeline settings as one fold
+test('source: the fold "Field targets and checks" on Pipeline settings renders the same three controls with the same component and rank', () => {
+  const ps = read('src/PipelineSettings.jsx')
+  expect(ps).toContain("const FieldCoverage=lazy(()=>import('./ui-v1/FieldCoverageView.jsx'))")
+  expect(ps).toContain('<strong>Field targets and checks</strong>')
+  expect(ps).toContain('<FieldCoverage part="measures" rank={rank} onError={onError}/>')
+  expect(read('src/mature-main.jsx')).toContain('<PipelineSettings rank={rank} onError={err}/>')
+  const fc = read('src/ui-v1/FieldCoverageView.jsx')
+  for (const kept of ['<FieldMatrix data={data} rank={rank}', '<CrossCheck data={data} scope={scope} rank={rank}', '<DeliveryWording onError={onError}/>',
+    "call('target_set'", "call('finding_decide'", "save('wording_set'", "save('wording_off'"]) expect(fc).toContain(kept)
+})
+
+test('browser: Platform Admin opens Settings › Pipeline settings › Field targets and checks; the controls load only when the fold opens', async ({ page }) => {
+  const calls = []
+  await mockAdmin(page, { rank: 6 })
+  await page.route('https://example.supabase.co/rest/v1/rpc/admin_field_coverage', (r) => {
+    const b = r.request().postDataJSON?.() || {}; calls.push(b.p_action)
+    if (b.p_action === 'overview') return r.fulfill({ json: { register: [{ field: 'duration', label: 'Duration', level: 'course', group: 'Course', reader: 'register', fills: 'CRICOS', target_pct: 80 }],
+      courses_by_country: [{ field: 'duration', country: 'AU', total: 10, filled: 6 }], providers_by_country: [], crosscheck: [{ field: 'duration', state: 'open', n: 0 }], can_manage: true, can_decide: true } })
+    if (b.p_action === 'findings') return r.fulfill({ json: { items: [] } })
+    if (b.p_action === 'wording_list') return r.fulfill({ json: { items: [], can_edit: true } })
+    return r.fallback()
+  })
+  await page.goto('/#environment')
+  const fold = page.locator('[data-field-targets-checks]')
+  await expect(fold.locator('summary')).toContainText('Field targets and checks')
+  await page.waitForTimeout(300)
+  expect(calls).toEqual([])
+  await fold.locator('summary').click()
+  // the three cards keep their own fold buttons, as on the Attributes tab
+  for (const card of ['coverage.fields', 'coverage.crosscheck', 'coverage.delivery-wording']) await fold.locator(`[data-card="${card}"] .cf-card-toggle`).click()
+  await expect(fold.locator('[data-field-matrix="course"]')).toBeVisible()
+  await expect(fold.getByRole('button', { name: 'Change the target for Duration' })).toBeVisible()
+  await expect(fold.locator('[data-crosscheck]')).toBeVisible()
+  await expect(fold.locator('[data-delivery-wording]')).toBeVisible()
+  await expect(fold.locator('[data-wording-form]')).toBeVisible()
+  expect(calls).toEqual(expect.arrayContaining(['overview', 'findings', 'wording_list']))
+})

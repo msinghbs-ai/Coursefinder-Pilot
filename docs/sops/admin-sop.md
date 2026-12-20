@@ -1,4 +1,4 @@
-<!-- sop-export: id=admin-sop; version=2.102; reviewed-release=2.17.0; source-commit=5d8c2f712cb1+local; content-sha256=c2e141c4197e074107fe5f19cec10f015c6ef998b2e6f19200846e7dda72ecb5 -->
+<!-- sop-export: id=admin-sop; version=2.102; reviewed-release=2.17.0; source-commit=28a318576058+local; content-sha256=294b59993fcec04f5fcf5fbb48cdc1d539bf898c5f375fa90c05a26add647499 -->
 # StudySearch – Platform Admin SOP
 
 **Version:** 2.102 (reviewed for platform release v2.17.0)  
@@ -164,7 +164,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
-| 2.102 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only: the Attributes tab, Every registered field, Pipeline and field ETA, the completeness score and daily trend, Admission diagnostics and Link refresh are retired from it. The 10-minute field check reads Course coverage, then Admission › Data delivery › Fill the gaps and stalled fields. |
+| 2.102 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only: the Attributes tab, Every registered field, Pipeline and field ETA, the completeness score and daily trend, Admission diagnostics and Link refresh are retired from it; the Attributes tab's field targets, cross-check differences and delivery wording are on Settings › Pipeline settings › Field targets and checks. The 10-minute field check reads Course coverage, then Admission › Data delivery › Fill the gaps and stalled fields. |
 | 2.101 | 7 Dec 2026 | v2.17.0 | Entry requirements: with a student's education country chosen, Global qualifications shows the provider's IB, Cambridge, Pearson and other international qualifications that apply, are not yet confirmed, or are not for that country. |
 | 2.100 | 7 Dec 2026 | v2.17.0 | Check Workflow & automations in the new Admin: where each step runs, each university’s last run, and the retiring and paused Supabase jobs. |
 | 2.99 | 7 Dec 2026 | v2.17.0 | Read admitted but not served and the cost per admitted row on the new Admin Home. |

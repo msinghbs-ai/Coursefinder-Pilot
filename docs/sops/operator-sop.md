@@ -1,4 +1,4 @@
-<!-- sop-export: id=operator-sop; version=2.39; reviewed-release=2.17.0; source-commit=5d8c2f712cb1+local; content-sha256=d1ada429c14cca8da16b4bd83aa317fef6b25b430811c552ecf5e6f741febe30 -->
+<!-- sop-export: id=operator-sop; version=2.39; reviewed-release=2.17.0; source-commit=28a318576058+local; content-sha256=d1ada429c14cca8da16b4bd83aa317fef6b25b430811c552ecf5e6f741febe30 -->
 # StudySearch – Operator SOP
 
 **Version:** 2.39 (reviewed for platform release v2.17.0)  
