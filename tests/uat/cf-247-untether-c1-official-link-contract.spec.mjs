@@ -281,6 +281,8 @@ test('QA 06:27 PDF: an unknown printed code holds before the address basis; a fo
     const items = [it(60, 800, T), ...(printed ? [it(60, 760, `CRICOS ${printed}`)] : [it(60, 760, 'Duration 3 years')])]
     expect((await run(pg(items), addr)).result, printed ?? 'no code').toMatchObject(want)
   }
+})
+
 // Guards: GOLD2 (S3-Build QA 21 Dec 2026 07:31): a code or title inside an attribute value is not printed on the page, so it proves, holds and refuses
 // nothing, whatever the shared reader's text carries; the same page with the whole outer attribute removed reads the same. Printed in the body, the same
 // code and title prove as before (positive controls).
