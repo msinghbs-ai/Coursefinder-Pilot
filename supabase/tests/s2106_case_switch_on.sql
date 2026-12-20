@@ -14,7 +14,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare q pipeline.mapping_module_qualifications%rowtype; pv uuid; ver int; src int; jb uuid; bld text; conf timestamptz; prev int; r jsonb; s jsonb;
-        ev uuid; k text; mu text; n_ok int := 0; got text; other_course uuid; ident uuid; g_id uuid; a boolean; b boolean;
+        ev uuid; k text; mu text; n_ok int := 0; got text; other_course uuid; ident uuid; a boolean; b boolean;
         jb3 uuid; pv3 uuid; vv3 int; n_q int;
 begin
   -- the Charles Sturt cases qualification
@@ -129,26 +129,31 @@ begin
               where (j.id::text like '2ac032b8%' or j.id::text like '1cf4bae3%' or j.id::text like '849890a3%' or j.id::text like '24a16429%')
                 and not security.case_evidence_in_scope_v1(c.provider_id, c.module, c.evidence_id)) then
     raise exception '(4) a case page of the four jobs is out of scope'; end if;
-  -- a bound page whose stored copy names another course
-  select c.evidence_id, s2.course_id, g.id into ev, ident, g_id from pipeline.mapping_qualify_cases c
+  -- a bound page whose stored copy names another course (coverage_course_pages holds one row a course)
+  select c.evidence_id, s2.course_id into ev, ident from pipeline.mapping_qualify_cases c
     join pipeline.coverage_course_pages g on g.evidence_id = c.evidence_id and g.status = 'bound'
     cross join lateral (select s.course_id from security.stored_copy_identity_v1(pv, c.evidence_id) s limit 1) s2
    where c.provider_id = pv and c.version = src and c.module = 'fees' and g.course_id = s2.course_id order by c.evidence_id limit 1;
   if ev is null then raise exception 'test setup: no bound case page with an identity'; end if;
-  select co.id into other_course from catalogue.courses co where co.provider_id = pv and co.lifecycle_status = 'active' and co.id <> ident order by co.id limit 1;
+  select g2.course_id into other_course from pipeline.coverage_course_pages g2 join catalogue.courses co on co.id = g2.course_id
+   where co.provider_id = pv and co.lifecycle_status = 'active' and g2.course_id <> ident order by g2.course_id limit 1;
   begin
-    update pipeline.coverage_course_pages set course_id = other_course where id = g_id;
+    update pipeline.coverage_course_pages set status = 'mismatch' where course_id = ident;
+    update pipeline.coverage_course_pages set evidence_id = ev, status = 'bound' where course_id = other_course;
     if security.case_evidence_in_scope_v1(pv, 'fees', ev) then raise exception '(4) a page bound to one course that prints another is in scope'; end if;
     raise exception 's2106-undo';
   exception when raise_exception then if sqlerrm <> 's2106-undo' then raise; end if;
   end;
   -- an inactive binding counts as no binding
-  select co.id into other_course from catalogue.courses co where co.provider_id = pv and co.lifecycle_status <> 'active' order by co.id limit 1;
+  other_course := null;
+  select g2.course_id into other_course from pipeline.coverage_course_pages g2 join catalogue.courses co on co.id = g2.course_id
+   where co.provider_id = pv and co.lifecycle_status <> 'active' order by g2.course_id limit 1;
   if other_course is not null then
     begin
-      update pipeline.coverage_course_pages set course_id = other_course where id = g_id;
+      update pipeline.coverage_course_pages set status = 'mismatch' where course_id = ident;
+      update pipeline.coverage_course_pages set evidence_id = ev, status = 'bound' where course_id = other_course;
       a := security.case_evidence_in_scope_v1(pv, 'fees', ev);
-      update pipeline.coverage_course_pages set status = 'mismatch' where id = g_id;
+      update pipeline.coverage_course_pages set status = 'mismatch' where course_id = other_course;
       b := security.case_evidence_in_scope_v1(pv, 'fees', ev);
       if a is distinct from b then raise exception '(4) an inactive binding is counted (% with it, % without it)', a, b; end if;
       raise exception 's2106-undo';
