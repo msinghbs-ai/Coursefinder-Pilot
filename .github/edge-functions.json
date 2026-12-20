@@ -54,6 +54,7 @@
     "layer3-provider-control": true,
     "ondemand-crawl": false,
     "ondemand-reader-callback": false,
+    "ondemand-run": false,
     "platform-environment-control": false,
     "prisms-au-etl": false,
     "provider-asset-access": true,

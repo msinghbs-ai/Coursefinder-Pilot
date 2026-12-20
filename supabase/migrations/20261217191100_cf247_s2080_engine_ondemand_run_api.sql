@@ -34,8 +34,7 @@ create table if not exists pipeline.ondemand_api_actors (
   created_by text not null default current_user,
   note text
 );
-comment on table pipeline.ondemand_api_actors is
-  'CF-247 s2080 Engine-OnDemandRunAPI: each on-demand API lane key, the lane, the actor it acts as (a Pipeline Operator account) and the Supabase Vault secret name that keeps the key for the GitHub request route. Never the key value.';
+comment on table pipeline.ondemand_api_actors is 'CF-247 s2080 Engine-OnDemandRunAPI: each on-demand API lane key, the lane, the actor it acts as (a Pipeline Operator account) and the Supabase Vault secret name that keeps the key for the GitHub request route. Never the key value.';
 alter table pipeline.ondemand_api_actors enable row level security;
 revoke all on table pipeline.ondemand_api_actors from public, anon, authenticated;
 
