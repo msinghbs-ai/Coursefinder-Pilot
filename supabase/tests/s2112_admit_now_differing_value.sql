@@ -11,7 +11,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare cid uuid; pv uuid; ev uuid; amt numeric; keep uuid; other uuid; other_amt numeric; v jsonb; n int; rc jsonb; src uuid; skey text;
-        jobs uuid[]; dom jsonb;
+        jobs uuid[]; dom jsonb; n_diff1 int; k1 int;
 begin
   select c.id, c.provider_id, g.evidence_id into cid, pv, ev
     from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound'
@@ -46,7 +46,9 @@ begin
     select c.entity_type, c.entity_id, c.domain, c.scope_key, 'changed', 'READY', 'changed', c.target_mask, ev, e.content_hash, now()
       from pipeline.entity_completeness c, pipeline.evidence_artifacts e where c.entity_id = cid and c.domain = 'fees' and e.id = ev;
     v := security.mdg_cycle_start_v1(array[pv], 's2112 rolled-back test');
-    if coalesce((v #>> '{sources,fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS}')::int, 0) < 1 then raise exception '(2) the differing key was not counted: %', v->'sources'; end if;
+    n_diff1 := coalesce((v #>> '{sources,fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS}')::int, 0);
+    select count(*) into k1 from pipeline.mdg_burst_cohort c where c.burst_id = (v #>> '{bursts,fees,burst_id}')::uuid and c.entity_id = cid;
+    if k1 < 1 or n_diff1 < k1 then raise exception '(2) the differing key was not counted (% of % keys): %', n_diff1, k1, v->'sources'; end if;
     jobs := array(select (x #>> '{}')::uuid from jsonb_array_elements(v->'jobs') x);
     dom := v->'job_domains';
     -- a job's items are its input manifest (pipeline.reader_job_manifests) until the reader opens it; a reused reading is an item at once
@@ -54,8 +56,10 @@ begin
                     where m.job_id = any (jobs) and x->>'evidence_id' = ev::text and dom->>(m.job_id::text) in ('fees', 'both'))
        and not exists (select 1 from pipeline.reader_job_items i where i.job_id = any (jobs) and i.evidence_id = ev and dom->>(i.job_id::text) in ('fees', 'both')) then
       raise exception '(2) no fees reader job of the cycle reads the stored page: %', v; end if;
-    raise exception 's2112-undo';
-  exception when raise_exception then if sqlerrm <> 's2112-undo' then raise; end if;
+    raise exception 's2112-undo:%:%', n_diff1, k1;
+  exception when raise_exception then
+    if sqlerrm not like 's2112-undo:%' then raise; end if;
+    n_diff1 := split_part(sqlerrm, ':', 2)::int; k1 := split_part(sqlerrm, ':', 3)::int;
   end;
   begin
     update catalogue.course_fees set status = 'superseded' where id = other;
@@ -64,7 +68,9 @@ begin
     select c.entity_type, c.entity_id, c.domain, c.scope_key, 'changed', 'READY', 'changed', c.target_mask, ev, e.content_hash, now()
       from pipeline.entity_completeness c, pipeline.evidence_artifacts e where c.entity_id = cid and c.domain = 'fees' and e.id = ev;
     v := security.mdg_cycle_start_v1(array[pv], 's2112 rolled-back test (control)');
-    if coalesce((v #>> '{sources,fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS}')::int, 0) <> 0 then raise exception '(2) an equal one-row slot was counted differing: %', v->'sources'; end if;
+    -- the other courses of the university are as before; only this course's keys leave the differing count
+    if coalesce((v #>> '{sources,fees:UNCHANGED_EVIDENCE_CANONICAL_DIFFERS}')::int, 0) <> n_diff1 - k1 then
+      raise exception '(2) an equal one-row slot was counted differing (expected %): %', n_diff1 - k1, v->'sources'; end if;
     jobs := array(select (x #>> '{}')::uuid from jsonb_array_elements(v->'jobs') x);
     dom := v->'job_domains';
     if exists (select 1 from pipeline.reader_job_manifests m cross join lateral jsonb_array_elements(m.items) x

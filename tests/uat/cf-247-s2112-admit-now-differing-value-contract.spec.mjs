@@ -31,8 +31,8 @@ test('the cycle start keeps the true source outcome and reads the stored page in
 
 test('the rolled-back database test covers the helper, the cycle start, its control and the writer', () => {
   for (const k of ["'(1) the duplicate slot was not reported'", "'(1) an equal value in a one-row slot was reported'",
-    "'(1) a canonical amount that differs from the signed fee was not reported'", "'(2) the differing key was not counted: %'",
-    "'(2) no fees reader job of the cycle reads the stored page: %'", "'(2) an equal one-row slot was counted differing: %'",
+    "'(1) a canonical amount that differs from the signed fee was not reported'", "'(2) the differing key was not counted (% of % keys): %'",
+    "'(2) no fees reader job of the cycle reads the stored page: %'", "'(2) an equal one-row slot was counted differing (expected %): %'",
     "'(3) the slot does not hold one active row at the signed amount: % rows; %'", "'(3) the receipt does not keep the superseded value: %'",
     "'(3) the equal one-row value was not unchanged: %'", 'CF-DBTEST-PASSED s2112']) expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
