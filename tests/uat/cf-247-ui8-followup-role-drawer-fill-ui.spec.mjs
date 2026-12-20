@@ -50,9 +50,12 @@ for (const rank of [4, 6]) test(`phone, rank ${rank}: the drawer shows its first
   const toggle = page.getByRole('button', { name: 'Open menu' })
   await toggle.click()
   const nav = page.locator('[data-ui-admin-nav]'), entries = nav.locator('[data-nav-page]')
+  // S3-Build QA 21 Dec 07:31: on the screen, not only rendered: the first entry in the viewport when the drawer opens, the last after scrolling to it
   await expect(entries.first()).toBeVisible()
+  await expect(entries.first()).toBeInViewport()
   await entries.last().scrollIntoViewIfNeeded()
   await expect(entries.last()).toBeVisible()
+  await expect(entries.last()).toBeInViewport()
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   // closed means off the screen or hidden: nothing of the drawer overlaps the title once its transition ends
@@ -62,8 +65,16 @@ for (const rank of [4, 6]) test(`phone, rank ${rank}: the drawer shows its first
   }, { timeout: 5000 }).toBe(true)
   const t = await title.boundingBox()
   expect(t.x, 'the title starts on the screen').toBeGreaterThanOrEqual(0)
-  const atLeft = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('h1') !== null, { x: t.x + 2, y: t.y + t.height / 2 })
-  expect(atLeft, 'the title, not the drawer, is at its own left edge').toBe(true)
+  // S3-Build QA 21 Dec 07:31: an element must be found there (null never passes), and its closest h1 must be the tested title itself
+  const want = (await title.innerText()).trim()
+  expect(want.length).toBeGreaterThan(0)
+  const atLeft = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y)
+    if (!el) return { found: false, h1: null }
+    const h = el.closest('h1')
+    return { found: true, h1: h ? h.innerText.trim() : null }
+  }, { x: t.x + 2, y: t.y + t.height / 2 })
+  expect(atLeft, 'the title, not the drawer, is at its own left edge').toEqual({ found: true, h1: want })
 })
 
 test('Stalled fields: Fill now shows its outcome above the rows; Release holds and fill waits for a reason', async ({ page }) => {
