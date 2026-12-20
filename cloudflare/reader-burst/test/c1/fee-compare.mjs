@@ -39,7 +39,7 @@ export async function loadOps(root = process.cwd()) {
   for (const f of SHARED_READERS) copyFileSync(resolve(root, 'supabase/functions/coverage-sweep', f), join(reader, f))
   const mods = {}
   for (const [name, f] of [['ops', 'index'], ['contract', 'contract'], ['fee', 'fee-schedule-block'], ['rows', 'rows'], ['term', 'term-date-join'], ['table', 'table'],
-    ['termRow', 'term-row-deadline'], ['central', 'central-deadline'], ['link', 'official-link']]) {
+    ['termRow', 'term-row-deadline'], ['central', 'central-deadline'], ['link', 'official-link'], ['accordion', 'accordion']]) {
     execFileSync(ESBUILD(root), [join(reader, `op-${f}.ts`), '--bundle', '--format=esm', '--platform=neutral', `--outfile=${join(t, f + '.mjs')}`], { stdio: 'pipe' })
     mods[name] = await import(join(t, f + '.mjs'))
   }

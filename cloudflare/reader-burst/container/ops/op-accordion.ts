@@ -1,0 +1,122 @@
+// Untether-Core C1 operation 4: accordion (UNTETHER-01 phase 3; COORD-S1 UI-21 order 1; AER v2 HTML_ACCORDION, Charter §1). One stored page's
+// collapsible sections, read in the container: every <details>/<summary> panel (open or collapsed, nested or not) and every ARIA accordion (a
+// control naming its panel with aria-controls, the panel found by its id, hidden or shown), each with its heading, its body as printed, its level and
+// its parent, and spans into the stored page that re-slice to the same words. A section is matched only by its heading, read with the rule keys
+// (all.section_heading_patterns, and the start / start_prefix / stop lines of aer.heading_sections): the words of a body never select a section.
+// Baseline: provider-document-structure.ts (its <details> accordions, which refuse a nested panel), entry-chunks.ts (the accordion label as context) and
+// policy.ts (one accordion item per test). The printed text is provider-document-structure's own reading (tags to spaces, &nbsp; and &amp;, spaces
+// collapsed). No heading, word or pattern of any university is written here.
+import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
+
+export const OP = "accordion";
+export const OP_VERSION = 1;
+export const FIELDS = ["aer", "english", "intakes", "fees"];
+export const KEYS: KeySpec[] = [
+  { key: "all.section_heading_patterns", kind: "pattern_list", required: false },  // NEW: headings that select a section (C1 spec §11)
+  { key: "aer.heading_sections", kind: "text_list", required: false },             // start=, start_prefix=, stop= heading lines (live key)
+];
+
+/** provider-document-structure.ts printed(): the words a browser shows, as today's accordion reader takes them. */
+export const printed = (markup: string) =>
+  markup.replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+/** aer-table-map.ts sectionKey(): a heading as the heading-section rules compare it. */
+const sectionKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s*:\s*$/, "").trim();
+const PG_ONLY = /\[\[:|\\[mMyY]|^\(\?[a-z]+\)|^\*\*\*/;
+
+/** Comments, scripts, styles, templates and noscript blocks are blanked to spaces of the same length, so every offset is the stored page's own. */
+export function masked(html: string): string {
+  return html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => " ".repeat(m.length));
+}
+
+export type Section = { id: string; kind: "details" | "aria"; heading: string; body: string; level: number; parent: string | null; children: string[];
+  head: [number, number]; bodyAt: [number, number] };
+
+/** The element that opens at `at` (its tag name given) and the offset just after its matching close tag, counting nested elements of the same name. */
+function closeOf(src: string, at: number, tag: string): { innerStart: number; innerEnd: number; end: number } | null {
+  const open = src.slice(at).match(/^<[^>]*>/);
+  if (!open) return null;
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+  re.lastIndex = at + open[0].length;
+  let depth = 1;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    if (m[0].endsWith("/>")) continue;
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return { innerStart: at + open[0].length, innerEnd: m.index, end: m.index + m[0].length };
+  }
+  return null;
+}
+
+export function readSections(raw: string): { sections: Section[]; unclosed: number } {
+  const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [];
+  let unclosed = 0;
+  // <details> panels: open or collapsed alike; the summary is the first element inside
+  for (const m of src.matchAll(/<details\b[^>]*>/gi)) {
+    const c = closeOf(src, m.index!, "details");
+    if (!c) { unclosed++; continue; }
+    const s = src.slice(c.innerStart, c.innerEnd).match(/^\s*<summary\b[^>]*>([\s\S]*?)<\/summary\s*>/i);
+    if (!s) continue;
+    const hs = c.innerStart + s[0].indexOf(s[1], s[0].indexOf(">") + 1), he = hs + s[1].length;
+    const bs = c.innerStart + s[0].length, be = c.innerEnd;
+    const heading = printed(s[1]), body = printed(src.slice(bs, be));
+    if (heading && body) found.push({ kind: "details", heading, body, head: [hs, he], bodyAt: [bs, be] });
+  }
+  // ARIA accordions: a control with aria-controls naming a panel id on the same page (a hidden panel is read as a shown one)
+  for (const m of src.matchAll(/<(button|a|div|span|h[1-6]|li|dt)\b[^>]*\baria-controls\s*=\s*["']([^"'\s]+)["'][^>]*>/gi)) {
+    const ctl = closeOf(src, m.index!, m[1]);
+    if (!ctl) { unclosed++; continue; }
+    const id = m[2].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pm = src.match(new RegExp(`<([a-z][a-z0-9]*)\\b[^>]*\\bid\\s*=\\s*["']${id}["'][^>]*>`, "i"));
+    if (!pm) continue;
+    const panel = closeOf(src, pm.index!, pm[1]);
+    if (!panel) { unclosed++; continue; }
+    const heading = printed(src.slice(ctl.innerStart, ctl.innerEnd)), body = printed(src.slice(panel.innerStart, panel.innerEnd));
+    if (heading && body) found.push({ kind: "aria", heading, body, head: [ctl.innerStart, ctl.innerEnd], bodyAt: [panel.innerStart, panel.innerEnd] });
+  }
+  found.sort((a, b) => a.head[0] - b.head[0] || a.kind.localeCompare(b.kind));
+  const sections: Section[] = found.map((f, i) => ({ ...f, id: `sec${i}`, level: 1, parent: null, children: [] }));
+  // nesting: a section whose heading sits inside another section's body is its child (the innermost such section is its parent)
+  for (const s of sections) {
+    const outer = sections.filter((o) => o !== s && o.bodyAt[0] <= s.head[0] && s.head[1] <= o.bodyAt[1]);
+    s.level = outer.length + 1;
+    const p = outer.sort((a, b) => (b.bodyAt[0] - a.bodyAt[0]) || (a.bodyAt[1] - b.bodyAt[1]))[0];
+    if (p) { s.parent = p.id; p.children.push(s.id); }
+  }
+  return { sections, unclosed };
+}
+
+/** The sections the rules select, by heading only. */
+export function matchSections(sections: Section[], keys: Record<string, unknown>): string[] {
+  const pats = ((keys["all.section_heading_patterns"] as string[]) ?? []).map((p) => new RegExp(p, "i"));
+  const lines = ((keys["aer.heading_sections"] as string[]) ?? []).map(String);
+  const role = (r: string) => lines.filter((x) => x.startsWith(r + "=")).map((x) => sectionKey(x.slice(r.length + 1)));
+  const starts = new Set(role("start")), prefixes = role("start_prefix"), stops = role("stop");
+  return sections.filter((s) => {
+    const k = sectionKey(s.heading);
+    if (stops.some((w) => k === w || k.startsWith(w))) return false;
+    return pats.some((p) => p.test(s.heading)) || starts.has(k) || prefixes.some((p) => k.startsWith(p));
+  }).map((s) => s.id);
+}
+
+/** The answer (op-index dispatches here). */
+export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknown> {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (type !== "text/html") return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const keys = req.rules.keys || {};
+  for (const p of ((keys["all.section_heading_patterns"] as string[]) ?? [])) if (PG_ONLY.test(String(p))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.section_heading_patterns", detail: "a PostgreSQL-only pattern" };
+  const lines = (keys["aer.heading_sections"] as string[]) ?? [];
+  if (lines.some((x) => !/^(start|start_prefix|stop)=\S/.test(String(x)))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "aer.heading_sections", detail: "each line is start=, start_prefix= or stop=" };
+  const raw = new TextDecoder().decode(bytes);
+  const { sections, unclosed } = readSections(raw);
+  const matched = matchSections(sections, keys);
+  const spans: Span[] = [], unbacked: unknown[] = [];
+  const out = sections.map((s) => {
+    spans.push({ id: `${s.id}h`, kind: "char", row: 0, start: s.head[0], end: s.head[1], text: s.heading });
+    spans.push({ id: `${s.id}b`, kind: "char", row: 0, start: s.bodyAt[0], end: s.bodyAt[1], text: s.body });
+    // the spans re-slice from the stored page to the same printed words
+    const src = masked(raw);
+    if (printed(src.slice(s.head[0], s.head[1])) !== s.heading || printed(src.slice(s.bodyAt[0], s.bodyAt[1])) !== s.body) unbacked.push({ section: s.id });
+    return { id: s.id, kind: s.kind, heading: s.heading, heading_span: `${s.id}h`, body_text: s.body, body_span: `${s.id}b`, level: s.level, parent: s.parent, children: s.children };
+  });
+  return { ok: true, spans, unbacked_values: unbacked,
+    result: { hold: sections.length ? null : "no_sections", sections: out, matched, unclosed, complete: unclosed === 0 } };
+}
