@@ -30,7 +30,7 @@ Find the right course and scholarship for a student, and check what they need to
 - **Scholarships**: Scholarships
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
-- **Coverage & completeness**: Courses, Attributes
+- **Coverage & completeness**
 - **Provider contacts**
 - **Guides**: Platform guide, Role guides
 

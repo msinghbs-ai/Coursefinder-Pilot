@@ -86,26 +86,7 @@ test.describe('mocked browser', () => {
     await expect.poll(() => reads.some(b => b.p_operation === 'courses_page' && b.p_args?.applicant === 'domestic_only')).toBe(true)
   })
 
-  test('coverage: link refresh schedules (the portal rows retired 18 Nov 2026)', async ({ page }) => {
-    await mockAdmin(page)
-    page.on('dialog', d => d.accept())
-    await page.goto('/#coverage')
-    const lr = page.locator('[data-link-refresh]')
-    await expect(lr).toContainText('295 links re-confirmed')
-    await expect(lr.locator('[data-portals]')).toHaveCount(0) // v2.16.42 (Platform Admin 18 Nov 2026 12:19): the portals that supply course links are retired from Coverage
-    await lr.getByRole('button', { name: 'Add schedule' }).click()
-    await lr.getByLabel('Country').selectOption('NZ')
-    await lr.getByLabel('Every how many days').fill('14')
-    await lr.getByRole('button', { name: 'Save' }).click()
-    await expect.poll(() => page.l3calls.find(c => c.linkRefresh?.p_action === 'save_policy')?.linkRefresh?.p_args).toEqual({ country: 'NZ', link_type: 'official_course', every_days: '14' })
-  })
 
-  test('viewer: links shown, no editing', async ({ page }) => {
-    await mockAdmin(page, { rank: 1 })
-    await page.goto('/#coverage')
-    await expect(page.locator('[data-link-refresh]')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Add schedule' })).toHaveCount(0)
-  })
 })
 
 test('worker: course-link search runs in coverage-sweep, bounded and budgeted; the old tick stops sending when switched', () => {

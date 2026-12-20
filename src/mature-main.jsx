@@ -47,7 +47,6 @@ import{JobsMonitor}from'./PimJobsMonitor' // s1283: job and lane monitoring on S
 import{PimBacklink}from'./PimDelivery' // s1217: the way back to Data Delivery › Autonomous PIM
 import IntegrationQueue,{PipelineYield}from'./IntegrationQueue'
 import CourseSources from'./CourseSources'
-import{DomainReadiness}from'./data-quality-entry'
 import CreditBanner from'./CreditBanner'
 import{CourseEvidenceOverlay}from'./CourseAudit'
 import{ProviderRankings,RankingLinkPicker}from'./RankingLinks'
@@ -93,9 +92,7 @@ const HumanEditsAudit=lazyPage(()=>import('./HumanEditsAudit')) // CF-247 s804/s
 const Automations=lazyPage(()=>import('./ui-v1/AutomationsView.jsx'))
 const SearchCapCard=lazyPage(()=>import('./SearchCapCard'))
 const PipelineSettings=lazyPage(()=>import('./PipelineSettings'))
-const CoverageView=lazyPage(()=>import('./ui-v1/CourseCoverageView'),'CoverageView')
 // CF-247 AER Phase B (mandate 2 Nov 2026 §13): academic entry requirements on Coverage & completeness › Attributes, Curator and above
-const AerCoverage=lazyPage(()=>import('./ui-v1/AerCoverageView'))
 const AdaptersWorkspace=lazyPage(()=>import('./AdaptersWorkspace'))
 const IntakeRunValidate=lazyPage(()=>import('./IntakeRunValidate'))
 // CF-247 Fill fields (Platform Admin directive 9-10 Nov 2026): the on-demand description panel on the Provider Catalogue and Provider Detail; it loads when first opened
@@ -239,10 +236,6 @@ function ReferenceList({routeParams,navigate,onError}){
     {type!=='links'&&<KeyDates onError={onError}/>}
     {type!=='dates'&&<ReferenceSources onError={onError}/>}</>}
   </div>
-}
-function CoverageAttributes({rank}){
-  const[scope,setScope]=useState({country:'',provider:null})
-  return <div className="m-page-stack"><CoverageView view="attributes" onScope={setScope} belowFilters={({country,provider})=><FieldCoverage rank={rank} country={country} provider={provider}/>}/><details className="m-admin-advanced cov-by-area"><summary>By area: providers, courses, campuses and scholarships</summary><DomainReadiness rank={rank}/></details>{rank>=4&&<p className="sd-desc" data-attributes-moved>Fee schedules, English policies and academic calendars are approved in <a className="cf-link" href="#layer-2-discovery?tab=builder">Reader workbench</a> (1.3) for one university, or across universities on <a className="cf-link" href="#data-delivery" data-bulk-approvals-link>Admission › Data delivery</a>.</p>}{rank>=3&&<AerCoverage rank={rank}/>}</div>
 }
 
 // v2.15.253 (Platform Admin, 12 Oct 2026): Layer 4 › Attributes retired. Fee schedules, English policies and academic calendars are
@@ -470,7 +463,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
         return <StatisticsRankings onError={onError} navigate={navigate} rank={rank} routeParams={routeParams}/>
       // v2.15.301: Flags moved to Layer 2/3 › Flags
       // CF-247 s1946 UI-CoverageCompleteness (Platform Admin 13 Dec 2026 19:53): Courses is one screen (dashboard, every field, ETA, trend, link refresh)
-      case'coverage':return tab==='attributes'?<CoverageAttributes rank={rank}/>:<StudySearchCoverage rank={rank} onError={err}/>
+      case'coverage':return <StudySearchCoverage rank={rank} onError={err}/> // UI-CoverageCompletenessSimplification: Course coverage only
       // v2.15.301 (Platform Admin, 20 Oct 2026, "Merge into one Sources page"): one Sources page with a layer filter; registers first
       case'layer1':return <SourcesPage routeParams={routeParams} navigate={navigate}/>
       // v2.15.301 (Platform Admin, 20 Oct 2026, "One list with a type filter"): Key dates and Reference sources in one list
@@ -504,7 +497,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
       case'evidence':return tab==='pages'?<CourseSources rank={rank} onError={err}/>:<EvidenceWorkspace onError={onError} navigate={navigate} routeParams={routeParams}/>
       // CF-247 (16 Oct 2026): calls to the API version URLs (zoho-api-v2 first), by key and action; v2.15.301 Settings › API usage
       // v2.16.12 (Platform Admin 16 Nov 2026 08:22): Environment & integrations moved to its own Integrations tab; the Settings tab is the settings only
-      case'environment':if(tab==='api')return <ApiUsagePanel onError={onError}/>;if(tab==='backup')return rank>=6?<SettingsBackup onError={err}/>:null;if(tab==='portal')return rank>=6?<PortalBrandingSettings onError={err}/>:null;if(tab==='engine')return rank>=6?<EngineControl onError={err}/>:null;if(tab==='integrations')return rank>=6?<div className="m-page-stack" data-settings-integrations><EnvironmentMigrationWorkspace rank={rank} onError={onError} view="integrations"/></div>:null;return <><PipelineSettings onError={err}/><p className="l3v-note" data-integrations-moved>Keys for outside services, platform resources and the services overview are on <a className="cf-link" href={hrefFor('environment','integrations')}>Settings › Integrations</a>.</p></>
+      case'environment':if(tab==='api')return <ApiUsagePanel onError={onError}/>;if(tab==='backup')return rank>=6?<SettingsBackup onError={err}/>:null;if(tab==='portal')return rank>=6?<PortalBrandingSettings onError={err}/>:null;if(tab==='engine')return rank>=6?<EngineControl onError={err}/>:null;if(tab==='integrations')return rank>=6?<div className="m-page-stack" data-settings-integrations><EnvironmentMigrationWorkspace rank={rank} onError={onError} view="integrations"/></div>:null;return <><PipelineSettings rank={rank} onError={err}/><p className="l3v-note" data-integrations-moved>Keys for outside services, platform resources and the services overview are on <a className="cf-link" href={hrefFor('environment','integrations')}>Settings › Integrations</a>.</p></>
       // Clean-up batch 2 (9 Oct 2026): Source profiles and the Layer 2 workload defaults were retired; the provider registry and keys stay.
       // v2.15.300 (Platform Admin, 20 Oct 2026): Scrapers & fetchers is Models & services › Fetchers
       // v2.16.0 (Platform Admin 13 Nov 2026 19:14 to 19:36): the AI tab is one page of four panes (OpenRouter key and usage, Models, Services,

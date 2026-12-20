@@ -37,7 +37,7 @@ test('step 1 changes no role: the pages it touched keep their minimum roles', ()
   expect(PAGES.services.min).toBe(3)
   expect(PAGES.migration.min).toBe(6)
   expect(PAGES.health.tabs.find((t) => t.key === 'checks').min).toBe(3)
-  expect(PAGES.coverage.tabs.find((t) => t.key === 'attributes').min).toBe(1)
+  expect(PAGES.coverage.min).toBe(1) // UI-CoverageCompletenessSimplification (20 Dec 2026): no tabs; the page keeps its minimum role
 })
 
 test('browser: Health checks shows no Layer 3 block and links Capacity to the Go-live checklist', async ({ page }) => {

@@ -66,12 +66,11 @@ test('role gates are unchanged from the screens they came from', () => {
 })
 
 test('no screen draws its own shell; one layout in the kit', () => {
-  const kit = read('src/ui-kit.jsx'), html = read('index.html'), dq = read('src/data-quality-entry.jsx'), main = read('src/mature-main.jsx')
+  const kit = read('src/ui-kit.jsx'), html = read('index.html'), main = read('src/mature-main.jsx')
   for (const c of ['export function PageHeader', 'export function PageTabs', 'export function PageLayout', 'export function StatusDot']) expect(kit).toContain(c)
   expect(html).not.toContain('data-quality-root')
   expect(html).not.toContain('data-quality-entry')
-  expect(dq).not.toContain('dq-shell')
-  expect(dq).not.toContain('createRoot')
+  expect(fs.existsSync('src/data-quality-entry.jsx')).toBe(false) // UI-CoverageCompletenessSimplification: Readiness by area retired with Attributes
   expect(main).toContain('<PageLayout tabs={tabs} active={tab} onTab={onTab}')
   expect(main).not.toContain('m-admin-subnav')
   expect(main).not.toContain('m-subtabs')
@@ -98,17 +97,11 @@ test.describe('mocked browser', () => {
     await expect(page.locator('[data-ui-admin-nav]')).toBeVisible()
     await expect(page.locator('.dq-shell')).toHaveCount(0)
     await expect(page.locator('.m-topbar h1')).toHaveText('Coverage & completeness')
-    await expect(page.getByRole('tab', { name: 'Attributes' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('By area: providers, courses, campuses and scholarships')).toBeVisible()
-    await page.getByRole('tab', { name: 'Courses' }).click()
-    await expect(page).toHaveURL(/#coverage$/)
-    await expect(page.getByText('Course completeness score').first()).toBeVisible()
-    await expect(page.getByText('Completeness by attribute')).toHaveCount(0)
-    await page.getByRole('tab', { name: 'Attributes' }).click()
-    await expect(page).toHaveURL(/#coverage\?tab=attributes$/)
-    await expect(page.getByText('Completeness by attribute')).toBeVisible()
-    await expect(page.getByText('Coverage by pipeline stage')).toBeVisible()
-    await expect(page.getByText('Course completeness score')).toHaveCount(0)
+    // UI-CoverageCompletenessSimplification (Platform Admin direction 20 Dec 2026): Course coverage only; the old Attributes address opens it
+    await expect(page.getByRole('tab', { name: 'Attributes' })).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: 'Courses' })).toHaveCount(0)
+    await expect(page.locator('[data-coverage-courses]')).toBeVisible()
+    await expect(page.locator('[data-coverage-section]')).toHaveCount(0)
   })
 
   test('Platform health shows status, issues, checks and history; dot in the top bar', async ({ page }) => {

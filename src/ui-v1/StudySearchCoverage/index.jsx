@@ -1,32 +1,18 @@
-import React, {lazy, Suspense, useCallback, useEffect, useRef, useState} from 'react'
+import React, {useCallback, useEffect, useRef, useState} from 'react'
 import {supabase} from '../../lib/supabase'
 import Dashboard from './dashboard.jsx'
 import {readDashboard, OPERATIONAL_RANK} from './report.js'
 import {when} from './coverage.js'
 import {cx} from './styles.js'
-import {Loading} from '../kit.jsx'
 
-// CF-247 s1946 UI-CoverageCompleteness (Platform Admin, 13 Dec 2026 19:53, PC-COVERAGE-20261213-01): Coverage & completeness > Courses.
-// One screen: the provider coverage dashboard leads (coverage for everyone who can open the page; reader status and hourly admissions
-// for the operational rank, enforced by public.admin_course_delivery_v1). The features with no equivalent in the dashboard follow it once
-// each: every registered field (readiness, 0 to N bands, targets, trends, action links), pipeline and field ETA, the course completeness
-// score and daily trend, and link refresh. Attributes (its own tab) is unchanged.
-const CoverageTelemetry = lazy(() => import('../CoverageTelemetryView'))
-const PipelineEta = lazy(() => import('../PipelineEtaView'))
-const LinkRefresh = lazy(() => import('../LinkRefreshView'))
-const CompletenessTrend = lazy(() => import('../CourseCoverageView').then(m => ({default: m.CompletenessTrend})))
-// CF-247 s1947 Engine-AdmissionObservability: Admission diagnostics for the operational rank (the server refuses the read below it).
-const AdmissionDiagnostics = lazy(() => import('../AdmissionDiagnosticsView'))
+// CF-247 s1946 UI-CoverageCompleteness (Platform Admin, 13 Dec 2026 19:53, PC-COVERAGE-20261213-01): Coverage & completeness is Course coverage.
+// The provider coverage dashboard: coverage for everyone who can open the page; reader status and hourly admissions for the operational rank
+// (enforced by public.admin_course_delivery_v1).
+// UI-CoverageCompletenessSimplification (Platform Admin direction, 20 Dec 2026; COORD-S1 release 71; spec Amendment 5): Course coverage only. Every
+// registered field, Pipeline and field ETA, Completeness score and daily trend, Admission diagnostics and Link refresh are retired from this
+// screen, with their frontend code; nothing else is read when the page opens.
 
-const TIMEOUT_MS = 30000  // fixed: browser wait for the three report reads
-
-function Section({id, title, help, children}) {
-  return <details className="m-admin-advanced" data-coverage-section={id} open>
-    <summary>{title}</summary>
-    {help && <p className="sd-desc">{help}</p>}
-    <Suspense fallback={<Loading label={'Loading ' + title.toLowerCase() + '…'}/>}>{children}</Suspense>
-  </details>
-}
+const TIMEOUT_MS = 30000  // fixed: browser wait for the coverage report reads
 
 export default function StudySearchCoverage({rank, onError}) {
   const [report, setReport] = useState(null)
@@ -98,25 +84,5 @@ export default function StudySearchCoverage({rank, onError}) {
         {!busy && <div className={cx('actions')}><button type="button" className={cx('btn primary')} onClick={refresh}>Retry</button></div>}
       </div>}
     </div>
-    <Section id="fields" title="Every registered field"
-      help="Every field in the field register, for every course and provider in every country: readiness by country, courses by fields admitted, each field against its target, and its trend.">
-      <CoverageTelemetry onError={onError}/>
-    </Section>
-    <Section id="eta" title="Pipeline and field ETA"
-      help="Each field: admitted now, still in the pipeline, still needing a source, how fast it is filling and when it should be complete, by country or by university.">
-      <PipelineEta onError={onError}/>
-    </Section>
-    <Section id="trend" title="Completeness score and daily trend"
-      help="The course completeness score, the share accounted for and fully complete courses, with one row per day.">
-      <CompletenessTrend/>
-    </Section>
-    {operational && <Section id="diagnostics" title="Admission diagnostics"
-      help="Why a course field was or was not admitted: sources and freshness, exception classes with owner and retry condition, a search across both writer paths, and one trace from capture to the website and Zoho. Exports are redacted.">
-      <AdmissionDiagnostics/>
-    </Section>}
-    <Section id="link-refresh" title="Link refresh"
-      help="When official course links are checked again, and which comes first. Changing the schedule needs the same permission as before.">
-      <LinkRefresh/>
-    </Section>
   </div>
 }

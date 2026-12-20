@@ -93,15 +93,13 @@ test('server: coverage from rank 3, readers and activity rank 6, no country writ
   expect(sql).toMatch(/^-- Replaces: /m)
   expect(sql).toMatch(/^-- Retires: /m)
   const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
-  expect(main).toContain("case'coverage':return tab==='attributes'?<CoverageAttributes rank={rank}/>:<StudySearchCoverage rank={rank} onError={err}/>")
+  expect(main).toContain("case'coverage':return <StudySearchCoverage rank={rank} onError={err}/>") // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only
   for (const gone of ["import('./ui-v1/CoverageTelemetryView')", "import('./ui-v1/PipelineEtaView')", "import('./ui-v1/LinkRefreshView')"]) expect(main).not.toContain(gone)
   const dir = 'src/ui-v1/StudySearchCoverage/'
   const ui = fs.readdirSync(dir).map(f => fs.readFileSync(dir + f, 'utf8')).join('\n')
   for (const gone of ['openOriginal', 'Existing tools', 'fallback={original}', 'setLegacy', '"AU"', 'CRICOS', 'NZQA', 'Newcastle']) expect(ui).not.toContain(gone)
   const page = fs.readFileSync(dir + 'index.jsx', 'utf8')
-  for (const part of ['<CoverageTelemetry onError={onError}/>', '<PipelineEta onError={onError}/>', '<CompletenessTrend/>', '<LinkRefresh/>']) expect(page).toContain(part)
-  // CoverageView keeps the Attributes tab; its former Courses branch now lives once, in CompletenessTrend
-  const cov = fs.readFileSync('src/ui-v1/CourseCoverageView.jsx', 'utf8')
-  expect(cov).toContain('export function CompletenessTrend()')
-  expect(cov).not.toContain("{view!=='attributes'&&<>")
+  // UI-CoverageCompletenessSimplification (20 Dec 2026): the sections below the dashboard are retired with their frontend code
+  for (const part of ['<CoverageTelemetry', '<PipelineEta', '<CompletenessTrend', '<LinkRefresh', '<AdmissionDiagnostics', 'data-coverage-section']) expect(page).not.toContain(part)
+  expect(fs.existsSync('src/ui-v1/CourseCoverageView.jsx')).toBe(false)
 })

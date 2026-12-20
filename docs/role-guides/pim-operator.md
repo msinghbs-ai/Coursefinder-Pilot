@@ -25,7 +25,7 @@ Manage records: add and archive providers and courses, approve fee rules, reader
 - **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
-- **Coverage & completeness**: Courses, Attributes
+- **Coverage & completeness**
 - **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**

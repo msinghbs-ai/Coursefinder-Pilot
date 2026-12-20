@@ -39,15 +39,15 @@ test('Readiness is flat: Capacity, gates and UAT on Go-live (v2.15.301); Layer 4
 })
 
 test('v2.15.124: Readiness by area is part of Attributes; the cross-layer Sources list is under Operations', () => {
-  expect(PAGES.coverage.tabs.map(t => t.key)).toEqual(['courses', 'attributes']) /* SS-020 step 4: Progress is on Layer 2/3 › Operations */ // v2.15.301: Flags is Layer 2/3 › Flags // v2.15.300: Counsellor reports in the Inbox /* v2.15.282: Flags; v2.15.292: Counsellor reports */ // v2.15.266: Progress; v2.15.200 Decision 254: Universities retired into Layer 2 › Adapters
-  expect(resolveTarget('coverage', new URLSearchParams({ tab: 'domains' })).tab).toBe('attributes')
+  expect(PAGES.coverage.tabs).toBeUndefined() // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only; before: ['courses', 'attributes'] /* SS-020 step 4: Progress is on Layer 2/3 › Operations */ // v2.15.301: Flags is Layer 2/3 › Flags // v2.15.300: Counsellor reports in the Inbox /* v2.15.282: Flags; v2.15.292: Counsellor reports */ // v2.15.266: Progress; v2.15.200 Decision 254: Universities retired into Layer 2 › Adapters
+  expect(resolveTarget('coverage', new URLSearchParams({ tab: 'domains' })).tab).toBe('') // UI-CoverageCompletenessSimplification: Readiness by area retired; the old tab opens Course coverage
   expect(resolveTarget('data-quality-readiness').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
   expect(PAGES.layer1.tabs).toBeUndefined() // v2.15.301: one Sources page with a layer filter (registers first); v2.15.246: one Sources list
   expect(SECTIONS.find(s => s.label === 'Operations').pages).toEqual(['health', 'jobs']) // v2.15.301: Sources is Layer 1, API usage is a Settings tab; UI-V743-Navigation: Evidence is Sources › University pages & captures
   expect(SECTIONS.find(s => s.label === 'Sources').pages).toContain('evidence')
   expect(resolveTarget('layer-1-register', new URLSearchParams({ tab: 'sources' })).page).toBe('layer1')
   expect(resolveTarget('pipeline-sources').unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
-  expect(read('src/data-quality-entry.jsx')).not.toContain('No single completeness score')
+  expect(fs.existsSync('src/data-quality-entry.jsx')).toBe(false) // UI-CoverageCompletenessSimplification: Readiness by area retired
 })
 
 test('v2.15.124: Schedules folded into Automations; the copied job list is gone (history is on Jobs)', () => {

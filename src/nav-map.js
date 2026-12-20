@@ -51,14 +51,9 @@ export const PAGES = {
     { key: 'datasets', label: 'Datasets', min: 1 },
   ] },
 
-  coverage: { label: 'Coverage & completeness', slug: 'coverage', icon: 'check', subtitle: 'How complete each course is, and each attribute across all courses.', tabs: [
-    { key: 'courses', label: 'Courses', min: 1 },
-    { key: 'attributes', label: 'Attributes', min: 1 },
-    // v2.15.266 Progress (Overview, Journeys): SS-020 step 4 (Decision 269, 3 Nov 2026) moved it to Layer 2/3 › Operations (overview, journeys,
-    // hourly history) and Models & services › Services & limits (Firecrawl and AI today); its old addresses open Operations (resolveTarget).
-    // v2.15.282 (15 Oct 2026) Flags: v2.15.301 moved to Layer 2/3 › Flags (old address redirects)
-    // v2.15.292 (19 Oct 2026) Counsellor reports: v2.15.300 retired as a tab; each report is an Inbox kind (Layer 4 › Inbox, Counsellor report)
-  ] },
+  // UI-CoverageCompletenessSimplification (Platform Admin direction, 20 Dec 2026; COORD-S1 release 71; spec Amendment 5): one screen, Course coverage
+  // by university. The Courses and Attributes tabs are retired (no tab selector); old #coverage?tab=… addresses open Course coverage.
+  coverage: { label: 'Coverage & completeness', slug: 'coverage', icon: 'check', min: 1, subtitle: 'Course coverage by university: each field filled, missing and one short, with the readers behind them.' },
   // v2.15.246 (Platform Admin bugs 11/10-3, Feature 2): Runs and Source settings are one Sources list (expandable rows, settings
   // edited in place, + Add source); Manual batch runs is retired (each source has Run now, recorded as one job).
   // v2.15.301 (Platform Admin, 20 Oct 2026, "Merge into one Sources page"): Layer 1 is the one Sources page with a layer filter. It opens on
@@ -278,7 +273,7 @@ export const LEGACY_ADMIN_SECTIONS = {
   'provider-assets': { page: 'providers', tab: 'assets' },
   'layer2-sources': { page: 'readers', tab: 'universities' },
   'onboarding': { page: 'readers', tab: 'universities' },
-  'pim': { page: 'coverage', tab: 'attributes' },
+  'pim': { page: 'coverage' },  // UI-CoverageCompletenessSimplification: Attributes is retired
   'users-roles': { page: 'users' },
   'environment-migration': { page: 'environment' },
   'platform': { page: 'migration' },
@@ -388,7 +383,8 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   // v2.15.124: Readiness by area is part of Attributes; Layer 1 › Sources is Operations › Sources.
   // SS-020 follow-up (4 Nov 2026): the old Schedules tab (refresh schedules) opens Layer 1 › Sources, which edits them now
   if (hit.page === 'jobs' && tab === 'schedules') return { page: 'layer1', tab: '', params: p }
-  if (hit.page === 'coverage' && tab === 'domains') return { page: 'coverage', tab: 'attributes', params: p }
+  // UI-CoverageCompletenessSimplification: Coverage has no tabs; the old Courses, Attributes and Readiness by area addresses open Course coverage
+  if (hit.page === 'coverage' && ['courses', 'attributes', 'domains'].includes(tab)) return { page: 'coverage', tab: '', params: p }
   // v2.15.200 (Decision 254): Coverage › Universities and the retired Layer 2 tabs open Layer 2 › Adapters.
   if (hit.page === 'coverage' && tab === 'universities') return { page: 'readers', tab: 'universities', params: p }
   // v2.15.300: Counsellor reports, Priority queue and Scrapers & fetchers retired
