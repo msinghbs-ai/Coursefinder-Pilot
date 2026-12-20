@@ -123,11 +123,10 @@ test('Run now screen fixes (release 69 §7): empty choice never the whole workfl
   expect(RUN).not.toMatch(/id\.slice\(0,8\)/)
 })
 
-test('Admit now is permanent (Platform Admin 20 Dec 15:03): registered active and kept at the cutover; its code and screens never use the earlier temporary name', () => {
+test('Admit now is permanent (Platform Admin 20 Dec 15:03): kept at the cutover; its code, notes and screens never use the earlier temporary name', () => {
   const perm = PERM.replace(/^\s*--.*$/gm, '')
   expect(PERM).toMatch(/^-- Replaces: .+$/m)
   expect(PERM).toMatch(/^-- Retires: nothing$/m)
-  expect(perm).toContain("set status = 'active', replaced_by = null, retire_after = null, introduced_in = 'Admit now',")
   expect(perm).toContain("raise exception 'Admit now naming: % would change outside its comments and receipt wording', f;")
   expect(PERM).not.toMatch(/throwaway/i)
   for (const src of [UI, MAIN, UNIS, FN_ONDEMAND, PERM]) expect(src).not.toMatch(/throwaway|retires at the UNTETHER/i)

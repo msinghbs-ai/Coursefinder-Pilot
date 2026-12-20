@@ -1,13 +1,13 @@
 -- CF-247 Admit now is a permanent on-demand tool (Platform Admin 20 Dec 2026 15:03: "i'm not retiring it i'm keeping this ondemand script"; 15:14: no
 -- GitHub in operations; MANDATE-ONDEMAND-V743 §3 and §4; COORD-S1 UI-17 and UI-18).
---   * Admit now's objects are registered active in pipeline.component_register (they were 'retiring'): they are kept at the UNTETHER-01 cutover and
---     are not in its retirement list. Their register rows, catalogue entry, scheduler note, setting reasons, table comments and function comments
---     name it "Admit now" and say how it is called: the Admin button and the on-demand API. Nothing names a GitHub route.
+--   * Admit now is kept at the UNTETHER-01 cutover. Its catalogue entry, scheduler note, setting reasons, table comments and function comments name
+--     it "Admit now" and say how it is called: the Admin button and the on-demand API. Nothing names a GitHub route. (Its component register rows
+--     are set active by S1-Build under COORD-S1 release 80 §2; not here.)
 --   * The code comments inside Admit now's functions, and the two Admit now lines inside security.ondemand_api_v1, are reworded the same way, as is
 --     the 'decision' text a request receipt keeps. Each function is replaced only when its new definition differs from the live one in comments and
 --     that receipt text alone (checked below, before it is executed), so no behaviour changes.
 -- Generic: no catalogue value. G3 untouched. No setting value changed. Nothing dropped or deleted. Spend: none.
--- Replaces: the 'retiring' registration and the temporary wording of Admit now (20261217191500)
+-- Replaces: the temporary wording of Admit now in its comments, notes and receipt text (20261217191500)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-admit-now-contract.spec.mjs.
 
@@ -83,19 +83,9 @@ update pipeline.platform_toolset_settings
  where toolset_key = 'pipeline' and key in ('admit_now.batch_courses', 'admit_now.tick_seconds', 'admit_now.read_check_seconds')
    and reason like '%' || 'Throw' || 'away-BasicAdmitNow' || '%';
 
--- 5. the register: active, not retiring, kept at the cutover
-update pipeline.component_register
-   set status = 'active', replaced_by = null, retire_after = null, introduced_in = 'Admit now',
-       note = 'Admit now: permanent on-demand tool (Platform Admin 20 Dec 2026 15:03; MANDATE-ONDEMAND-V743 §4); kept at the UNTETHER-01 cutover', updated_at = now()
- where introduced_in = 'Throw' || 'away-BasicAdmitNow';
-
 -- read-back
 do $rb$
 begin
-  if exists (select 1 from pipeline.component_register where introduced_in = 'Admit now' and status <> 'active')
-     or (select count(*) from pipeline.component_register where introduced_in = 'Admit now') < 20 then
-    raise exception 'Admit now read-back: the register rows are not all active';
-  end if;
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname in ('security', 'public') and (p.proname like '%admit_now%' or p.proname = 'ondemand_api_v1')
                 and (pg_get_functiondef(p.oid) ilike '%' || 'throw' || 'away%' or coalesce(obj_description(p.oid, 'pg_proc'), '') ilike '%' || 'throw' || 'away%')) then
