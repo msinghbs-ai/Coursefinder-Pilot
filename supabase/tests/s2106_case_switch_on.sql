@@ -175,5 +175,5 @@ begin
    where x.provider_id = pv3 and x.module = 'fees' and x.job_id = jb3 and x.saved_at = now();
   if n_q <> 0 then raise exception '(5) a UTS fees qualification row was saved'; end if;
 
-  raise notice 'CF-DBTEST-PASSED s2106';
+  raise exception 'CF-DBTEST-PASSED s2106: CSU cases qualification switches on; eleven planted refusals keep the active version; 32 fee flag mutations fail; scope identity and inactive binding; UTS intakes pass and non-job fees cases refused';
 end $t$;
