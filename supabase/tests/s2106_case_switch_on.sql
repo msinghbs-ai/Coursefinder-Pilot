@@ -71,11 +71,12 @@ begin
          where (provider_id, version, module, evidence_id) = (select c.provider_id, c.version, c.module, c.evidence_id from pipeline.mapping_qualify_cases c
                                                                where c.provider_id = pv and c.version = src and c.module = 'fees' and not c.must_be_empty order by c.evidence_id limit 1);
       elsif k = 'recheck' then
-        update pipeline.reader_job_item_results x
+        update pipeline.reader_job_results x
            set output = jsonb_set(x.output, '{d74_proof,rows}',
                                   (select jsonb_agg(case when e->>'field' = 'fees' then e #- '{checks,international_view}' else e end)
                                      from jsonb_array_elements(x.output->'d74_proof'->'rows') e))
-         where x.job_id = jb and x.status = 'ok'
+          from pipeline.reader_job_items i  -- the stored result the job item points at
+         where i.job_id = jb and x.evidence_id = i.evidence_id and x.route = i.route and x.reader_version = i.result_reader_version and x.status = 'ok'
            and x.evidence_id = (select c.evidence_id from pipeline.mapping_qualify_cases c where c.provider_id = pv and c.version = src and c.module = 'fees'
                                    and not c.must_be_empty order by c.evidence_id limit 1);
       end if;
@@ -101,7 +102,7 @@ begin
   foreach k in array array['international_view', 'target_year', 'quote_on_page', 'aud_value', 'period_allowed', 'basis_proved', 'domestic_view', 'year_disclaimer'] loop
     foreach mu in array array['remove', 'null', 'string', 'reverse'] loop
       begin
-        update pipeline.reader_job_item_results x
+        update pipeline.reader_job_results x
            set output = jsonb_set(x.output, '{d74_proof,rows}',
                  (select jsonb_agg(case when e->>'field' <> 'fees' then e
                                         when mu = 'remove' then e #- array['checks', k]
@@ -109,7 +110,8 @@ begin
                                         when mu = 'string' then jsonb_set(e, array['checks', k], to_jsonb(e->'checks'->>k))
                                         else jsonb_set(e, array['checks', k], to_jsonb(not (e->'checks'->>k)::boolean)) end)
                     from jsonb_array_elements(x.output->'d74_proof'->'rows') e))
-         where x.job_id = jb and x.evidence_id = ev and x.status = 'ok';
+          from pipeline.reader_job_items i
+         where i.job_id = jb and i.evidence_id = ev and x.evidence_id = i.evidence_id and x.route = i.route and x.reader_version = i.result_reader_version and x.status = 'ok';
         if (security.mapping_case_verdict_v1(pv, src, 'fees', jb, ev)->>'matched')::boolean is not false then
           raise exception '(3) % % still matched', k, mu; end if;
         n_ok := n_ok + 1;
