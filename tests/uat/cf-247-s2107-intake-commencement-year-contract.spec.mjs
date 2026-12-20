@@ -28,8 +28,8 @@ test('Admit now re-proves from the current bound evidence, keeps the old receipt
   expect(code).toContain("m.field in ('intakes', 'all')")
   expect(code).toContain("v := security.admit_now_hold_v1(v, 'NOT_PROVED_BY_CURRENT_EVIDENCE');")
   expect(code).toContain("'admit_now_intake_reproof'")
-  expect(code).toContain("select max(ev.id) into v_prev_receipt from pipeline.course_intake_date_events ev where ev.intake_id = r.id;")
-  expect(code).toContain("'before', jsonb_build_object('evidence_id', r.evidence_id, 'intake_date_event', v_prev_receipt),")
+  expect(code).toContain("select max(ev.id) into v_prev_receipt from pipeline.course_intake_date_events ev where ev.intake_id = rp.id;")
+  expect(code).toContain("'before', jsonb_build_object('evidence_id', rp.evidence_id, 'intake_date_event', v_prev_receipt),")
   expect(code).toContain("perform security.mdg_governed_end_v1(v_rp_fence, 'admit_now_intakes_reproof');")
 })
 

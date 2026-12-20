@@ -85,7 +85,7 @@ $oc$        v_rows uuid[]; v_courses uuid[]; v_dated int;$oc$,
 $od$  -- then the empty dates the intake dates writer can fill (the course's page and the university's calendar; a day is never inferred)$od$],
   array[
 $nc$        v_rows uuid[]; v_courses uuid[]; v_dated int;
-        r record; v_fams text[]; v_gate jsonb; v_rp_courses uuid[]; v_rp_fence jsonb; v_prev_receipt bigint; v_ev uuid;  -- CF-247 s2107$nc$,
+        rp record; v_fams text[]; v_gate jsonb; v_rp_courses uuid[]; v_rp_fence jsonb; v_prev_receipt bigint; v_ev uuid;  -- CF-247 s2107$nc$,
 $nd$  -- CF-247 s2107 (release 94 §2): re-proof. Each active dated calendar fill of the chosen courses that this unit did not write is checked with
   -- every gate against the course's current bound evidence. A newer bound copy that proves it takes the row (re-proof receipt, previous evidence
   -- and receipt kept; the value is unchanged). A value the current evidence does not prove is held NOT_PROVED_BY_CURRENT_EVIDENCE, never counted
@@ -99,7 +99,7 @@ $nd$  -- CF-247 s2107 (release 94 §2): re-proof. Each active dated calendar fil
                      where s.kind = 'start' and s.period ~ '^[a-z][a-z _-]*[0-9]+$');
     v_rp_fence := security.mdg_governed_begin_v1('admit_now_reproof:' || p_unit, v_rp_courses, array['intakes'], null);
     perform security.mdg_present_v1(v_rp_fence);
-    for r in select i.id, i.course_id, i.evidence_id, i.intake_year, i.start_date, i.intake_label, d.periods, g.evidence_id bound_ev, e.source_url bound_url
+    for rp in select i.id, i.course_id, i.evidence_id, i.intake_year, i.start_date, i.intake_label, d.periods, g.evidence_id bound_ev, e.source_url bound_url
                from catalogue.course_intakes i
                join pipeline.course_intake_dates d on d.intake_id = i.id and d.outcome = 'filled'
                left join pipeline.coverage_course_pages g on g.course_id = i.course_id and g.status = 'bound'
@@ -107,24 +107,24 @@ $nd$  -- CF-247 s2107 (release 94 §2): re-proof. Each active dated calendar fil
               where i.course_id = any (v_rp_courses) and i.status = 'active' and i.start_date is not null
                 and i.course_id = any (array(select x::uuid from jsonb_array_elements_text(coalesce(v_rp_fence->'claimed', '[]'::jsonb)) x))
               order by i.course_id, i.start_date loop
-      v_ev := coalesce(r.bound_ev, r.evidence_id);
-      if v_ev is distinct from r.evidence_id then
-        update catalogue.course_intakes set evidence_id = v_ev where id = r.id;  -- the gate reads the row's evidence; reverted below if it holds
+      v_ev := coalesce(rp.bound_ev, rp.evidence_id);
+      if v_ev is distinct from rp.evidence_id then
+        update catalogue.course_intakes set evidence_id = v_ev where id = rp.id;  -- the gate reads the row's evidence; reverted below if it holds
       end if;
-      v_gate := security.intake_fill_gate_v2(r.id, r.periods, security.intake_page_wording_v1(r.course_id, v_ev, r.bound_url), null, false, v_fams, r.intake_year);
+      v_gate := security.intake_fill_gate_v2(rp.id, rp.periods, security.intake_page_wording_v1(rp.course_id, v_ev, rp.bound_url), null, false, v_fams, rp.intake_year);
       if v_gate ? 'hold' then
-        if v_ev is distinct from r.evidence_id then update catalogue.course_intakes set evidence_id = r.evidence_id where id = r.id; end if;
+        if v_ev is distinct from rp.evidence_id then update catalogue.course_intakes set evidence_id = rp.evidence_id where id = rp.id; end if;
         v := security.admit_now_hold_v1(v, 'NOT_PROVED_BY_CURRENT_EVIDENCE');
-      elsif v_ev is distinct from r.evidence_id then
-        select max(ev.id) into v_prev_receipt from pipeline.course_intake_date_events ev where ev.intake_id = r.id;  -- the fill's own receipt
+      elsif v_ev is distinct from rp.evidence_id then
+        select max(ev.id) into v_prev_receipt from pipeline.course_intake_date_events ev where ev.intake_id = rp.id;  -- the fill's own receipt
         insert into pipeline.admin_control_events (area, action, target, detail, actor)
-        values ('intakes', 'admit_now_intake_reproof', r.id::text,
+        values ('intakes', 'admit_now_intake_reproof', rp.id::text,
                 jsonb_build_object('contract', 'pilot_write_v1', 'by', 'admit_now', 'unit', p_unit, 'table', 'catalogue.course_intakes', 'field', 'intakes',
-                                   'write', 'reproof', 'row_id', r.id, 'course_id', r.course_id, 'provider_id', p_provider,
-                                   'value', jsonb_build_object('intake_label', r.intake_label, 'intake_year', r.intake_year, 'start_date', r.start_date),
-                                   'before', jsonb_build_object('evidence_id', r.evidence_id, 'intake_date_event', v_prev_receipt),
+                                   'write', 'reproof', 'row_id', rp.id, 'course_id', rp.course_id, 'provider_id', p_provider,
+                                   'value', jsonb_build_object('intake_label', rp.intake_label, 'intake_year', rp.intake_year, 'start_date', rp.start_date),
+                                   'before', jsonb_build_object('evidence_id', rp.evidence_id, 'intake_date_event', v_prev_receipt),
                                    'after', jsonb_build_object('evidence_id', v_ev), 'evidence', jsonb_build_object('id', v_ev),
-                                   'reversible', true, 'reverse', jsonb_build_object('evidence_id', r.evidence_id),
+                                   'reversible', true, 'reverse', jsonb_build_object('evidence_id', rp.evidence_id),
                                    'decision', 'COORD-S1 release 94 §2: an equal value re-proved from newer valid evidence; the previous receipt is kept'), p_actor);
         v_receipts := v_receipts + 1;
       end if;
