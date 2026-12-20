@@ -2,6 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { attachRuntimeEvidence, assertNoServerErrors, DETERMINISTIC_UI_TIMEOUT, loginAsUatUser, milestoneScreenshot, observeRuntime, writeRunEnvironment, clickPrimaryNav } from './support/runtime-evidence.mjs'
 import { openRetiredLayer3, openLayer4 } from './support/navigation.mjs'
+import { PAGES } from '../../src/nav-map.js' // UI-V743-Navigation: labels and addresses come from the menu map
 
 async function finish(testInfo,runtime){await attachRuntimeEvidence(testInfo,runtime);assertNoServerErrors(runtime)}
 
@@ -43,7 +44,7 @@ const NO_SECRETS=/sb_secret_|service_role|SUPABASE_SERVICE_ROLE_KEY/i
   await expect(page.locator('.cf-page-tabs [role="tab"]').filter({hasText:'Providers'}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
   await expect(page.locator('.cf-page-tabs [role="tab"]').filter({hasText:'Onboarding'})).toHaveCount(0)
   await page.evaluate(()=>{location.hash='#providers?tab=onboarding'})
-  await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities$/,{timeout:DETERMINISTIC_UI_TIMEOUT})
+  await expect(page).toHaveURL(new RegExp(`#${PAGES.readers.slug}\\?tab=universities$`),{timeout:DETERMINISTIC_UI_TIMEOUT}) // UI-V743-Navigation
   await expect(page.locator('.cf-page-tabs [role="tab"][aria-selected="true"]')).toHaveText('Universities')
   await expect(page.locator('[data-adapters-workspace]')).toBeVisible({timeout:20_000})
   await milestoneScreenshot(page,testInfo,'m2-3-onboarding-administration')

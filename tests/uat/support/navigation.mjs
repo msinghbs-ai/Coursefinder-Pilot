@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import { clickPrimaryNav, DETERMINISTIC_UI_TIMEOUT } from './runtime-evidence.mjs'
+import { PAGES } from '../../../src/nav-map.js' // UI-V743-Navigation: labels and addresses come from the menu map
 
 const ui = { timeout: DETERMINISTIC_UI_TIMEOUT }
 // Workspaces drawn from a data read (Universities: admin_layer23 'universities_page', one page since W33; Fetchers: the provider registry) appear
@@ -21,7 +22,7 @@ export async function openLayer1(page) {
   await expect(workspace).toBeVisible(ui)
   await expect(workspace.locator('[data-l1-source]').first()).toBeVisible(ui)
   // Decision 133: the screen title is the page title (the embedded panel no longer repeats it).
-  await expect(page.getByRole('heading', { name: 'Layer 1 Register' }).first()).toBeVisible(ui)
+  await expect(page.getByRole('heading', { name: PAGES.layer1.label }).first()).toBeVisible(ui)
   return workspace
 }
 
@@ -30,7 +31,7 @@ export async function openLayer1(page) {
 // 'Adapters' is accepted as the old name of Universities so the specs keep reading as they were written.
 export async function openLayer2Tab(page, tab) {
   if (!tab || tab === 'Adapters' || tab === 'Universities') return openLayer2(page)
-  await clickPrimaryNav(page, 'Layer 2/3 Build & enrich')
+  await clickPrimaryNav(page, PAGES.readers.label)
   await page.locator('.cf-page-tabs [role="tab"]').filter({ hasText: tab }).first().click(ui)
   const workspace = page.locator('main').first()
   await expect(workspace).toBeVisible(ui)
@@ -42,7 +43,7 @@ export async function openLayer2(page) {
   const workspace = page.locator('[data-adapters-workspace]')
   await visibleOrExplain(workspace, page, 'Layer 2/3 › Universities')
   // Decision 133: the screen title is the page title (Layer panels no longer repeat it).
-  await expect(page.getByRole('heading', { name: 'Layer 2/3 Build & enrich' }).first()).toBeVisible(ui)
+  await expect(page.getByRole('heading', { name: PAGES.readers.label }).first()).toBeVisible(ui)
   return workspace
 }
 
@@ -81,9 +82,9 @@ export async function openLayer2Trials(page) {
 export async function openRetiredLayer3(page, address = '/#layer-3-ai') {
   await page.goto(address)
   await expect(page).toHaveURL(/#dashboard$/, ui)
-  await page.goto('/#layer-2-discovery?tab=universities')
-  await expect(page).toHaveURL(/#layer-2-discovery\?tab=universities$/, ui)
-  await expect(page.locator('.m-topbar h1')).toHaveText('Layer 2/3 Build & enrich', ui)
+  await page.goto(`/#${PAGES.readers.slug}?tab=universities`)
+  await expect(page).toHaveURL(new RegExp(`#${PAGES.readers.slug}\\?tab=universities$`), ui)
+  await expect(page.locator('.m-topbar h1')).toHaveText(PAGES.readers.label, ui)
   await expect(page.locator('[data-adapters-workspace]')).toBeVisible(data)
   await expect(page.locator('[data-ui-admin-nav]').getByRole('link', { name: 'Layer 3 AI validation', exact: true })).toHaveCount(0)
   return page.locator('main').first()
