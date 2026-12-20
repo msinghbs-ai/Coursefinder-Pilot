@@ -15,14 +15,15 @@
 // and the operation's own answer (rows, exclusions, spans, build and request fingerprint) with its spans re-sliced from the bytes.
 // A format today's parser does not read, a rule read error, a truncated document or a stored copy whose hash differs is NOT_RUN. A NEW key not yet
 // registered is read with the value today's code holds and the row is marked qualifying: false (fixture fallbacks never qualify).
-// The run exits non-zero unless every pair ran and qualified.
+// The run exits non-zero unless every pair ran and qualified. Qualification is the final answer's (QA-1 11:14, fee-compare.mjs qualifyAnswer): a refusal
+// to run, a row without its proof or its spans in the stored copy, an unbacked value or a difference from today without a typed class never qualifies.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { KEYS } from "../../container/ops/op-fee-schedule-block.ts";
 import { runOp } from "../../container/ops/op-index.ts";
 import { canonicalJson, sha256Hex } from "../../container/ops/op-contract.ts";
 // @ts-ignore: plain module
-import { baselineRead, diff, NEW_KEYS_FROM_TODAYS_LITERALS, opRead } from "./fee-compare.mjs";
+import { baselineRead, diff, NEW_KEYS_FROM_TODAYS_LITERALS, opRead, qualifyAnswer } from "./fee-compare.mjs";
 import * as fee from "../../container/ops/op-fee-schedule-block.ts";
 import * as rows from "../../container/ops/op-rows.ts";
 
@@ -86,15 +87,15 @@ for (const p of pairs) {
     if (!type) throw Error("NOT_RUN: a format today's parser does not read");
     const schedule = { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: reg.fee_period } : {}), ...(Array.isArray(reg.codes) ? { codes: reg.codes } : {}),
       ...(reg.amountHeader ? { amount_header: reg.amountHeader } : {}), ...(reg.header ? { header: reg.header } : {}), ...(reg.bareAmounts ? { bare_amounts: true } : {}) };
-    let doc: Record<string, unknown>;
+    let doc: Record<string, unknown>, source: Record<string, unknown>;
     if (isPdf) {
       const opRows = await rows.pdfRows(await getDocumentProxy(b.slice()), MAX_PAGES);
       if (opRows.numPages > MAX_PAGES) throw Error(`NOT_RUN: TRUNCATED ${opRows.numPages} pages`);
       const today = (await B.pdfRows(b.slice(), MAX_PAGES)).pages.flatMap((x: { rows: string[] }) => x.rows);
       const mine = opRows.pages.flatMap((x) => x.rows);
       if (canonicalJson(today) !== canonicalJson(mine)) throw Error("NOT_RUN: PDF_ROWS_DIFFER");
-      doc = { type, schedule, rows: mine };
-    } else doc = { type, schedule, text: new TextDecoder().decode(b) };
+      doc = { type, schedule, rows: mine }; source = { rows: mine };
+    } else { doc = { type, schedule, text: new TextDecoder().decode(b) }; source = { text: doc.text }; }
     const a = baselineRead(B, keys, doc), o = opRead(fee, rows, keys, doc);
     const d = diff(a, o);
     // the operation's own answer: the reading, the per-row binding, the spans and the request fingerprint
@@ -104,12 +105,15 @@ for (const p of pairs) {
       rules, rule_digest: await sha256Hex(canonicalJson(rules)), input: { identity: registration, schedule } };
     // deno-lint-ignore no-explicit-any
     const ans: any = await runOp(req as any, { build: "pinned-comparison", maxBytes: 200 * 1024 * 1024, maxPages: MAX_PAGES, pdf: (x) => getDocumentProxy(x) });
-    const spansBacked = !ans.ok || (Array.isArray(ans.unbacked_values) && ans.unbacked_values.length === 0);
-    const qualifying = d.length === 0 && spansBacked && unregistered.length === 0;
-    Object.assign(row, { outcome_today: a.ok ? "read" : a.reason, outcome_c1: ans.ok ? "read" : `${ans.refusal}${ans.detail ? ":" + ans.detail : ""}`, legacy_equal: d.length === 0,
+    // QA-1 11:14: the final answer against today's reader decides (rows, holds, exclusions, spans re-sliced from the stored copy); the helper equality
+    // is kept as its own column; a refusal, a missing proof or an unclassified difference never qualifies
+    const q = qualifyAnswer({ today: a, answer: ans, legacyDiff: d, unregistered, schedule, source });
+    const qualifying = q.qualifying;
+    Object.assign(row, { outcome_today: a.ok ? "read" : a.reason, outcome_c1: ans.ok ? "read" : `${ans.refusal}${ans.detail ? ":" + ans.detail : ""}`, legacy_equal: q.legacy_equal,
       baseline_output_digest: await sha256Hex(canonicalJson(a)), c1_output_digest: await sha256Hex(canonicalJson(ans)),
-      answer: { rows: ans.result?.rows ?? [], excluded: ans.result?.excluded ?? [], spans: ans.spans ?? [], build: ans.build, request: ans.request },
-      spans_backed: spansBacked, qualifying, class: d.length ? "UNCLASSIFIED" : null,
+      answer: { ok: ans.ok, refusal: ans.refusal ?? null, rows: ans.result?.rows ?? [], excluded: ans.result?.excluded ?? [], skipped: ans.result?.skipped ?? null,
+        spans: ans.spans ?? [], unbacked_values: ans.unbacked_values ?? null, build: ans.build, request: ans.request },
+      qualifying, class: q.class, deltas: q.deltas, blocks: q.blocks,
       note: unregistered.length ? `fixture values for unregistered keys (not qualifying): ${unregistered.join(", ")}` : null, ...(d.length ? { diff: d.slice(0, 20) } : {}) });
     if (!qualifying) failures++;
   } catch (e) {

@@ -152,3 +152,55 @@ export function opRequest(contract, keys, doc, id, extra = {}) {
     evidence: { evidence_id: 'ev-' + id, sha256: sha256(text), content_type: doc.type, text }, rules, rule_digest: sha256(contract.canonicalJson(rules)),
     input: { identity: 'reg-' + id, schedule: doc.schedule, ...extra } }
 }
+
+// ---- QA-1 11:14 evidence gate: the operation's final answer decides, never a helper -------------------------------------------------------------------
+const flatText = (x) => String(x ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+const numbersIn = (t) => (String(t ?? '').match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, '')))
+/** Whether a span's text is in the stored copy itself: the PDF row it names, or the document's own text (re-sliced, independently of the operation). */
+function inEvidence(source, span) {
+  if (!source || !span) return false
+  if (Array.isArray(source.rows)) return span.stream === 'rows' && flatText(source.rows[span.row]).includes(flatText(span.text))
+  return flatText(source.text).includes(flatText(span.text))
+}
+/** The kinds of refusal that are a held read of the document (the same outcome as today's reader not reading it), not a failure to run. */
+export const DATA_HOLDS = ['NO_MATCH']
+/**
+ * One pinned pair's qualification (S3-Build QA-1 11:14): the final operation answer (rows: code, amount, period, year; holds; exclusions; source spans)
+ * against today's reader. A refusal to run, a row without its proof or spans in the stored copy, an unbacked value, an unregistered key, a helper port
+ * that differs from today's code, or any difference from today without a typed class blocks qualification. Classified differences are listed for
+ * COORD-S1 and PC: a row today kept that the operation excludes with a typed reason (EXCLUDED:<reason>), and a row today held as differing that the
+ * operation keeps after binding the other row away (SCOPE_BEFORE_CONFLICT).
+ */
+export function qualifyAnswer({ today, answer, legacyDiff = [], unregistered = [], schedule = {}, source = null }) {
+  const blocks = [], deltas = []
+  if (legacyDiff.length) blocks.push('LEGACY_HELPER_DIFFERS')
+  if (unregistered.length) blocks.push('UNREGISTERED_KEYS')
+  if (!answer || answer.ok !== true) {
+    const held = answer && DATA_HOLDS.includes(answer.refusal) && today && today.ok === false
+    if (!held) blocks.push(`C1_REFUSED:${answer?.refusal ?? 'NO_ANSWER'}`)
+    return { qualifying: blocks.length === 0, class: held ? 'BOTH_HELD' : 'REFUSED', deltas, blocks, legacy_equal: legacyDiff.length === 0 }
+  }
+  if (!Array.isArray(answer.unbacked_values) || answer.unbacked_values.length) blocks.push('UNBACKED_VALUES')
+  const res = answer.result ?? {}, rows = Array.isArray(res.rows) ? res.rows : [], excluded = Array.isArray(res.excluded) ? res.excluded : []
+  const spans = new Map((answer.spans ?? []).map((s) => [s.id, s]))
+  const year = Number(schedule.fee_year), period = schedule.fee_period || 'year'
+  for (const r of rows) {
+    if (r.year !== year || r.period !== period) blocks.push(`ROW_YEAR_OR_PERIOD:${r.code}`)
+    if (r.period_source === 'pinned' ? !r.period_proof?.source || !r.period_proof?.digest : r.period_source !== 'printed' || !r.heading_span) blocks.push(`MISSING_PROOF:${r.code}`)
+    const c = spans.get(r.code_span), a = spans.get(r.span)
+    if (!c || !a || !String(c.text).includes(r.code) || !numbersIn(a.text).includes(r.amount)) blocks.push(`SPAN_NOT_BACKED:${r.code}`)
+    else if (!inEvidence(source, c) || !inEvidence(source, a)) blocks.push(`SPAN_NOT_IN_EVIDENCE:${r.code}`)
+  }
+  if (!today || today.ok !== true) { if (rows.length) deltas.push({ code: null, today: today?.reason ?? null, c1: rows.length, class: null }) }
+  else {
+    const t = new Map(today.rows.map((x) => [x.code, x.amount])), f = new Map(rows.map((x) => [x.code, x.amount]))
+    for (const [code, amount] of t) {
+      if (!f.has(code)) { const ex = excluded.find((x) => x.code === code); deltas.push({ code, today: amount, c1: null, class: ex?.reason ? `EXCLUDED:${ex.reason}` : null }) }
+      else if (f.get(code) !== amount) deltas.push({ code, today: amount, c1: f.get(code), class: null })
+    }
+    for (const [code, amount] of f) if (!t.has(code)) deltas.push({ code, today: null, c1: amount, class: (today.skipped?.differing_fees ?? []).includes(code) ? 'SCOPE_BEFORE_CONFLICT' : null })
+  }
+  const unclassified = deltas.filter((d) => !d.class)
+  return { qualifying: blocks.length === 0 && unclassified.length === 0, class: unclassified.length ? 'UNCLASSIFIED' : deltas.length ? 'CLASSIFIED' : 'EQUAL',
+    deltas, blocks, legacy_equal: legacyDiff.length === 0 }
+}

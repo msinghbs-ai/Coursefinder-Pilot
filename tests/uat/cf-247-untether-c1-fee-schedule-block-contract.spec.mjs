@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
-import { loadBaseline, loadOps, EQUIVALENCE_RULES, NEW_KEYS_FROM_TODAYS_LITERALS, FEES_SCOPED_CODE_PATTERNS, baselineRead, opRead, diff, fakePdf, opRequest } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+import { loadBaseline, loadOps, EQUIVALENCE_RULES, NEW_KEYS_FROM_TODAYS_LITERALS, FEES_SCOPED_CODE_PATTERNS, baselineRead, opRead, diff, fakePdf, opRequest, qualifyAnswer } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { generate, S3_FEE } from '../../cloudflare/reader-burst/test/c1/fee-corpus.mjs'
 
 const OPS = 'cloudflare/reader-burst/container/ops'
@@ -233,9 +233,11 @@ test('PC 06:16: no silent page cap: a document longer than the page allowance is
   expect(both.result.skipped.differing_fees).toEqual(['990001A'])
   expect(both.spans.filter((x) => x.id === 'a0')[0].page).toBe(1)
 })
+// the digest a pinned period proof carries (QA-1 11:14): the dispatcher computes it from the stored registration, the operation recomputes it
+const proofDigest = (source, identity, fee_year, period) => sha(O.contract.canonicalJson({ fee_year, identity, period, source }))
 test('QA-1 06:07: split-2 binds the correct opener even when a neighbour has the same price; the code and the amount have their own spans', async () => {
   const { doc, keys } = generate().find((x) => x.id === 'split-2')
-  const proof = { source: 'registration', digest: sha('registration split-2 period'), period: 'year' }
+  const proof = { source: 'registration', digest: proofDigest('registration', 'reg-split-2', 2027, 'year'), period: 'year' }
   const req = withText(await request('shared-header', keys), doc.rows.join('\n')); req.input = { identity: 'reg-split-2', schedule: doc.schedule, period_proof: proof }
   req.rule_digest = sha(O.contract.canonicalJson(req.rules))
   const a = await answer(req)
@@ -257,9 +259,50 @@ test('PC 06:16: a split block prints no period, so without a pinned proof no fee
   }
   // a proof for another period than the registration's is no proof
   const req = withText(await request('shared-header', keys), doc.rows.join('\n'))
-  req.input = { identity: 'reg-split-2', schedule: { ...doc.schedule, fee_period: 'semester' }, period_proof: { source: 'registration', digest: sha('x'), period: 'year' } }
+  req.input = { identity: 'reg-split-2', schedule: { ...doc.schedule, fee_period: 'semester' }, period_proof: { source: 'registration', digest: proofDigest('registration', 'reg-split-2', 2027, 'year'), period: 'year' } }
   req.rule_digest = sha(O.contract.canonicalJson(req.rules))
   expect((await answer(req)).result.rows).toEqual([])
+})
+// Guards: UI-6 B C1 fees, a split period needs a named proof source (S3-Build QA-1 11:14, adopted and extended)
+test('QA-1 11:14: a digest alone cannot prove a period: no source, a blank or unknown source, or a digest made for another registration, year or period', async () => {
+  const { doc, keys } = generate().find((x) => x.id === 'split-2')
+  const good = proofDigest('registration', 'reg-split-2', 2027, 'year')
+  for (const period_proof of [
+    { digest: sha('registration split-2 period'), period: 'year' },                     // QA-1's draft: no source
+    { source: '', digest: good, period: 'year' }, { source: '   ', digest: good, period: 'year' },
+    { source: 'manual', digest: proofDigest('manual', 'reg-split-2', 2027, 'year'), period: 'year' },
+    { source: 'registration', digest: proofDigest('registration', 'reg-other', 2027, 'year'), period: 'year' },
+    { source: 'registration', digest: proofDigest('registration', 'reg-split-2', 2026, 'year'), period: 'year' },
+    { source: 'registration', digest: proofDigest('registration', 'reg-split-2', 2027, 'semester'), period: 'year' },
+    { source: 'registration', digest: good.toUpperCase(), period: 'year' }]) {
+    const r = withText(await request('shared-header', keys), doc.rows.join('\n'))
+    r.input = { identity: 'reg-split-2', schedule: doc.schedule, period_proof }
+    r.rule_digest = sha(O.contract.canonicalJson(r.rules))
+    const a = await answer(r)
+    expect(a.result.rows, JSON.stringify(period_proof)).toEqual([])
+    expect(a.result.excluded).toContainEqual(expect.objectContaining({ code: '9960237', reason: 'PERIOD_NOT_PRINTED_OR_PINNED' }))
+  }
+})
+// Guards: UI-6 B C1 fees, conflicts are decided within one proven scope (S3-Build QA-1 11:14)
+test('QA-1 11:14: scope before conflicts: a code printed again under another audience is bound away, not a conflict; a same-scope conflict is still held', async () => {
+  const keysOver = { 'fees.schedule_other_audience_patterns': ['domestic'] }
+  const head = ['Fee schedule', '2027 International tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Example Studies | 990001A | $13,000', 'Bachelor of Sample Arts | 990002B | $13,000']
+  const r = withText(await request('shared-header', keysOver), [...head, '2027 Domestic tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Sample Arts | 990002B | $27,000'].join('\n'))
+  r.input = { identity: 'reg-qa', schedule: { fee_year: 2027, fee_period: 'semester' } }
+  const a = await answer(r)
+  expect(a.result.rows.map((x) => [x.code, x.amount])).toEqual([['990001A', 13000], ['990002B', 13000]])
+  expect(a.result.excluded).toEqual([{ code: '990002B', row: 7, reason: 'OTHER_AUDIENCE' }])
+  expect(a.result.skipped.differing_fees).toEqual([])
+  expect(a.unbacked_values).toEqual([])
+  // today's reading (kept for the comparison) still holds B as differing: the difference is returned for classification, never hidden
+  const today = O.fee.readSchedule(O.fee.compileRules(r.rules.keys), [...head, '2027 Domestic tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Sample Arts | 990002B | $27,000'], [...head, '2027 Domestic tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Sample Arts | 990002B | $27,000'], r.input.schedule, true)
+  expect(today.skipped.differing_fees).toEqual(['990002B'])
+  // the same code with two amounts under one proven heading stays held
+  const same = withText(await request('shared-header', keysOver), [...head, 'Bachelor of Example Studies | 990001A | $14,500'].join('\n'))
+  same.input = { identity: 'reg-qa', schedule: { fee_year: 2027, fee_period: 'semester' } }
+  const b = await answer(same)
+  expect(b.result.rows.map((x) => x.code)).toEqual(['990002B'])
+  expect(b.result.skipped.differing_fees).toEqual(['990001A'])
 })
 // QA-1 07:06 F1/F6/F11: fee year, audience and period belong to the same block, in every format
 const SECOND = ['2027 Domestic tuition fees per semester', '2026 International tuition fees per semester', '2027 International tuition fees per year']
@@ -314,8 +357,45 @@ test('pinned stored evidence: the manifest pins the 36 registration and evidence
   expect(new Set(m.pairs.map((p) => p.evidence_id)).size).toBe(34)
   const runner = fs.readFileSync('cloudflare/reader-burst/test/c1/pinned-fee-compare.ts', 'utf8')
   for (const forbidden of [/\.insert\(/, /\.update\(/, /\.upsert\(/, /\.delete\(/, /\.upload\(/, /_apply|_register|_set_v1/]) expect(runner).not.toMatch(forbidden)
-  // exact coverage, NOT_RUN instead of fabricated equality, rule errors never read as missing, fixture fallbacks never qualify, the real answer compared
-  for (const must of ['coverage: "FAILED"', 'NOT_RUN: a format today\'s parser does not read', 'an error is never read as a missing value', 'qualifying = d.length === 0 && spansBacked && unregistered.length === 0',
-    'await runOp(req', 'if (failures) Deno.exit(1)']) expect(runner).toContain(must)
+  // exact coverage and fail-closed exits stay; qualification is decided by qualifyAnswer on the operation's own answer (behaviour tested below)
+  for (const must of ['coverage: "FAILED"', 'NOT_RUN: a format today\'s parser does not read', 'an error is never read as a missing value', 'await runOp(req',
+    'qualifyAnswer({ today: a, answer: ans, legacyDiff: d, unregistered, schedule, source })', 'if (failures) Deno.exit(1)']) expect(runner).toContain(must)
   expect(runner).not.toContain('FORMAT_NOT_READ')
+  expect(runner).not.toContain('spansBacked')
+})
+// Guards: UI-6 B C1 proof of the actual operation (S3-Build QA-1 11:14 evidence gate; G4 reason: the source-string check of the runner is replaced by behaviour)
+test('QA-1 11:14 evidence gate: the final answer decides; a helper equal to today never qualifies a different final answer, a refusal or a missing proof', async () => {
+  const lines = ['Fee schedule', '2027 International tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Example Studies | 990001A | $13,000', 'Bachelor of Sample Arts | 990002B | $13,000']
+  const keysOver = { 'fees.schedule_other_audience_patterns': ['domestic'] }
+  const doc = { type: 'application/pdf', schedule: { fee_year: 2027, fee_period: 'semester' } }
+  const run = async (rowsIn) => { const r = withText(await request('shared-header', keysOver), rowsIn.join('\n')); r.input = { identity: 'reg-qa', schedule: doc.schedule }; return answer(r) }
+  const todayOf = (rowsIn) => baselineRead(B, { ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': FEES_SCOPED_CODE_PATTERNS, ...keysOver }, { ...doc, rows: rowsIn })
+  // equal: today and the operation keep the same two rows, every span is in the stored rows
+  const a = await run(lines)
+  expect(qualifyAnswer({ today: todayOf(lines), answer: a, schedule: doc.schedule, source: { rows: lines } })).toMatchObject({ qualifying: true, class: 'EQUAL', blocks: [] })
+  // helper equal (no legacy difference), final answer different: a row today kept is missing with no typed exclusion: UNCLASSIFIED, never qualifying
+  const dropped = { ...a, result: { ...a.result, rows: a.result.rows.slice(0, 1), excluded: [] } }
+  expect(qualifyAnswer({ today: todayOf(lines), answer: dropped, legacyDiff: [], schedule: doc.schedule, source: { rows: lines } }))
+    .toMatchObject({ qualifying: false, class: 'UNCLASSIFIED', deltas: [{ code: '990002B', today: 13000, c1: null, class: null }] })
+  // an amount changed in the final answer is unclassified too
+  const changed = { ...a, result: { ...a.result, rows: [a.result.rows[0], { ...a.result.rows[1], amount: 14000 }] } }
+  expect(qualifyAnswer({ today: todayOf(lines), answer: changed, schedule: doc.schedule, source: { rows: lines } }).qualifying).toBe(false)
+  // an unexpected refusal never qualifies, even with the helper equal; only a held read that today also did not read is the same outcome
+  for (const refusal of ['RULE_KEY_MISSING', 'TRUNCATED', 'REQUEST_IDENTITY_MISSING', 'CONTENT_TYPE_UNSUPPORTED'])
+    expect(qualifyAnswer({ today: todayOf(lines), answer: { ok: false, refusal }, legacyDiff: [], schedule: doc.schedule })).toMatchObject({ qualifying: false, class: 'REFUSED' })
+  expect(qualifyAnswer({ today: { ok: false, reason: 'NO_TABLE_ROWS' }, answer: { ok: false, refusal: 'NO_MATCH' }, schedule: doc.schedule })).toMatchObject({ qualifying: true, class: 'BOTH_HELD' })
+  // a missing proof, a span not in the stored copy, an unbacked value, an unregistered key or a differing helper port each block
+  const noHeading = { ...a, result: { ...a.result, rows: a.result.rows.map((r) => ({ ...r, heading_span: undefined })) } }
+  expect(qualifyAnswer({ today: todayOf(lines), answer: noHeading, schedule: doc.schedule, source: { rows: lines } }).blocks).toContain('MISSING_PROOF:990001A')
+  expect(qualifyAnswer({ today: todayOf(lines), answer: a, schedule: doc.schedule, source: { rows: lines.map((l) => l.replace('$13,000', '$31,000')) } }).blocks).toContain('SPAN_NOT_IN_EVIDENCE:990001A')
+  expect(qualifyAnswer({ today: todayOf(lines), answer: { ...a, unbacked_values: undefined }, schedule: doc.schedule, source: { rows: lines } }).blocks).toContain('UNBACKED_VALUES')
+  expect(qualifyAnswer({ today: todayOf(lines), answer: a, unregistered: ['fees.x'], schedule: doc.schedule, source: { rows: lines } }).qualifying).toBe(false)
+  expect(qualifyAnswer({ today: todayOf(lines), answer: a, legacyDiff: [{ path: '$.rows' }], schedule: doc.schedule, source: { rows: lines } }).blocks).toContain('LEGACY_HELPER_DIFFERS')
+  // typed differences are classified for COORD-S1 and PC: a scope-before-conflict rescue, and a row the operation excludes with its reason
+  const scoped = [...lines, '2027 Domestic tuition fees per semester', 'Course | CRICOS | Fee', 'Bachelor of Sample Arts | 990002B | $27,000']
+  expect(qualifyAnswer({ today: todayOf(scoped), answer: await run(scoped), schedule: doc.schedule, source: { rows: scoped } }))
+    .toMatchObject({ qualifying: true, class: 'CLASSIFIED', deltas: [{ code: '990002B', today: null, c1: 13000, class: 'SCOPE_BEFORE_CONFLICT' }] })
+  const unit = [...lines.slice(0, 4), 'Bachelor of Sample Arts | 990002B | $13,000 / year']
+  const u = qualifyAnswer({ today: todayOf(unit), answer: await run(unit), schedule: doc.schedule, source: { rows: unit } })
+  expect(u.deltas).toEqual([{ code: '990002B', today: 13000, c1: null, class: 'EXCLUDED:PERIOD_CONTRADICTION' }])
 })

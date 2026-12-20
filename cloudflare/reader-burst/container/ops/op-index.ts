@@ -54,7 +54,8 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   const sc: fee.Schedule = { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: String(reg.fee_period) } : {}),
     ...(Array.isArray(reg.codes) ? { codes: reg.codes.map(String) } : {}), ...(reg.amount_header ? { amount_header: String(reg.amount_header) } : {}) };
   if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" };  // fixed: a calendar year
-  const proof = input.period_proof && nonEmpty(input.period_proof.digest) ? { source: String(input.period_proof.source ?? ""), digest: String(input.period_proof.digest), period: String(input.period_proof.period ?? "") } : null;
+  // QA-1 11:14: a pinned period proof counts only with a defined source and the digest recomputed for this registration, year and period
+  const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
   if (type === "text/markdown") {
@@ -81,10 +82,13 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
     const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
   } else return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
-  const read = fee.readSchedule(R, rows, headings, sc, true);
+  // QA-1 11:14 scope before conflicts: every candidate row is bound to its own proven heading first; conflicts are decided among the bound rows only
+  const read = fee.readSchedule(R, rows, headings, sc, true, false);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
-  const bound = fee.bindRows(R, read.rows, { rows, headings, place, header }, sc, proof);
+  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header }, sc, proof);
+  const resolved = fee.resolveBound(binding.rows);
+  const bound = { rows: resolved.rows, excluded: binding.excluded };
   const spans: Span[] = [];
   const unbacked: unknown[] = [];
   const cellOf = (row: number, col: number) => (rows[row] ?? "").split(" | ").map((x) => x.trim()).filter(Boolean)[col];
@@ -126,5 +130,5 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   }
   return { ok: true, rows_digest: rowsDigest, spans, unbacked_values: unbacked,
     result: { rows: out, excluded: bound.excluded.map((x) => ({ code: x.code, row: x.line, reason: x.reason })), rejected: read.rejected.map((x) => ({ row: x.line, text: x.raw })),
-      skipped: read.skipped, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
+      skipped: { ...read.skipped, differing_fees: resolved.differing }, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
 }

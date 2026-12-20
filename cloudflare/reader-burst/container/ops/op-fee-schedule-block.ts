@@ -14,7 +14,7 @@
 //   - s2013/s2017/s2020: a listed-code schedule reads only the proven table block; codes not printed exactly once there, or on a contradicting row, are held;
 //   - s2061: a split-block list is read block by block; year and audience come from the document's opening.
 // No imports beyond ./contract.ts: the same module runs in the container (Deno) and in the specs (Node).
-import type { KeySpec } from "./op-contract.ts";
+import { canonicalJson, sha256Hex, type KeySpec } from "./op-contract.ts";
 
 export const OP = "fee_schedule_block";
 export const OP_VERSION = 1;
@@ -133,10 +133,15 @@ export function parseRows(R: FeeRules, rows: string[]): { rows: Row[]; rejected:
   return { rows: out.filter((r) => !conflict.has(r.code)), rejected, held };
 }
 
-/** Ranges skipped, codes with differing amounts skipped, one row per code; the amount is never converted (PR-A A5). */
-export function scheduleRules(R: FeeRules, p: { rows: Row[]; rejected: { line: number; raw: string }[]; held?: Held[] }, period: string) {
+/**
+ * Ranges skipped, codes with differing amounts skipped, one row per code; the amount is never converted (PR-A A5).
+ * resolve false (QA-1 11:14, scope before conflicts): ranges are still skipped, but every candidate row is kept, so the operation binds each one to its
+ * own proven heading first and decides conflicts only between rows of the same proven scope (resolveBound). Today's reading is resolve true.
+ */
+export function scheduleRules(R: FeeRules, p: { rows: Row[]; rejected: { line: number; raw: string }[]; held?: Held[] }, period: string, resolve = true) {
   const ranges: string[] = [];
   let rows = p.rows.filter((r) => { if (R.rangeText.some((x) => x.test(r.raw))) { ranges.push(r.code); return false } return true });
+  if (!resolve) return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: [] as string[], held_identity: p.held ?? [] }, period };
   const amounts = new Map<string, Set<number>>();
   for (const r of rows) amounts.set(r.code, (amounts.get(r.code) || new Set()).add(r.amount));
   const differing = [...amounts].filter(([, a]) => a.size > 1).map(([k]) => k);
@@ -295,11 +300,11 @@ export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]
  * The whole read of one schedule (the fee-schedule-etl dry run's reading, without any database call):
  * rows are the table rows; heading rows are the document's text lines (the same as rows for a PDF). retained: the read is of a stored copy.
  */
-export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean) {
+export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean, resolve = true) {
   const period = sc.fee_period || "year";
   const split = retained && R.split ? splitBlockRead(R, rows, sc.fee_year) : null;
   if (split && !split.context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", detail: split.reason };
-  let parsed = split ? scheduleRules(R, { rows: split.rows, rejected: split.rejected, held: split.held }, period) : scheduleRules(R, parseRows(R, rows), period);
+  let parsed = split ? scheduleRules(R, { rows: split.rows, rejected: split.rejected, held: split.held }, period, resolve) : scheduleRules(R, parseRows(R, rows), period, resolve);
   const ctx = split ? { context: split.context, start: -1 } : retained ? yearContext(R, headingRows, sc, sc.amount_header) : { context: null, start: -1 };
   let header: string[] | null = null, table: string | null = null;
   if (!split && retained && sc.codes?.length && ctx.context) {
@@ -307,7 +312,7 @@ export function readSchedule(R: FeeRules, rows: string[], headingRows: string[],
     if (scope.hold) return { ok: false as const, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", detail: scope.hold };
     const inner = parseRows(R, scope.rows);
     const shifted = { ...inner, rows: inner.rows.map((r) => ({ ...r, line: r.line + scope.from })), rejected: inner.rejected.map((x) => ({ ...x, line: x.line + scope.from })) };
-    const inScope = scheduleRules(R, shifted, period);
+    const inScope = scheduleRules(R, shifted, period, resolve);
     const plain = scope.excluded.filter((x) => !scope.contradicted.includes(x));
     parsed = { ...inScope, rows: inScope.rows.filter((r) => !scope.excluded.includes(r.code)),
       skipped: { ...inScope.skipped, held_identity: [...inScope.skipped.held_identity,
@@ -325,7 +330,8 @@ export function readSchedule(R: FeeRules, rows: string[], headingRows: string[],
   if (retained && !ctx.context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED" };
   const only = sc.codes ? new Set(sc.codes) : null;
   const kept = only ? parsed.rows.filter((r) => only.has(r.code)) : parsed.rows;
-  const parked = only ? parsed.rows.filter((r) => !only.has(r.code)).map((r) => r.code) : [];
+  const parkedAll = only ? parsed.rows.filter((r) => !only.has(r.code)).map((r) => r.code) : [];
+  const parked = resolve ? parkedAll : [...new Set(parkedAll)];  // candidates may print a code twice; today's reading is unchanged
   return { ok: true as const, period, year_context: ctx.context, table, amount_header: sc.amount_header ? amountHeader : undefined,
     rows: kept, rejected: parsed.rejected, skipped: parsed.skipped, parked };
 }
@@ -343,6 +349,35 @@ export type Window = { start: number; end: number; text: string };
 export type Bound = Row & { period_source: "printed" | "pinned"; heading?: Window };
 export type Excluded = { code: string; line: number; reason: string };
 export type PeriodProof = { source: string; digest: string; period: string } | null;
+/** The kinds of separately pinned period proof the contract defines (QA-1 11:14): the registration's own pinned period. */
+export const PERIOD_PROOF_SOURCES = ["registration"];  // fixed: the contract's closed set of proof kinds, not a catalogue value
+/**
+ * The digest a pinned period proof must carry: SHA-256 of the canonical JSON of its source, the registration identity, the registration's fee year and
+ * the period. The dispatcher computes it from the stored registration; the operation recomputes it, so a digest made for another registration, year,
+ * period or source, or a digest with no source, proves nothing (QA-1 11:14 "a digest alone cannot prove a period").
+ */
+export async function periodProofDigest(source: string, identity: string, feeYear: number, period: string): Promise<string> {
+  return sha256Hex(canonicalJson({ fee_year: feeYear, identity, period, source }));
+}
+/** The proof handed in, kept only when its source is a defined kind, it names the registration's period and its digest is the one recomputed here. */
+export async function verifiedPeriodProof(p: unknown, identity: string, sc: Schedule): Promise<PeriodProof> {
+  const x = (p ?? {}) as { source?: unknown; digest?: unknown; period?: unknown };
+  const source = typeof x.source === "string" ? x.source.trim() : "", digest = typeof x.digest === "string" ? x.digest.trim() : "";
+  const period = typeof x.period === "string" ? x.period.trim() : "", want = sc.fee_period || "year";
+  if (!PERIOD_PROOF_SOURCES.includes(source) || !/^[0-9a-f]{64}$/.test(digest) || period !== want) return null;
+  return digest === await periodProofDigest(source, identity, sc.fee_year, period) ? { source, digest, period } : null;
+}
+/**
+ * Conflicts decided after binding (QA-1 11:14): among the rows kept under their own proven headings, a code with two amounts is held as differing and
+ * a code printed twice with one amount is kept once (its first row). A row bound away (another audience, year or period) never makes a conflict.
+ */
+export function resolveBound(rows: Bound[]): { rows: Bound[]; differing: string[] } {
+  const amounts = new Map<string, Set<number>>();
+  for (const r of rows) amounts.set(r.code, (amounts.get(r.code) || new Set()).add(r.amount));
+  const differing = [...amounts].filter(([, a]) => a.size > 1).map(([k]) => k);
+  const seen = new Set<string>();
+  return { rows: rows.filter((r) => { if (differing.includes(r.code) || seen.has(r.code)) return false; seen.add(r.code); return true }), differing };
+}
 
 /** Every heading window that proves the registration's year, fee word and period, and its audience (its own, or the document's opening). */
 export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }): Window[] {
@@ -383,7 +418,8 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
   for (const r of kept) {
     if (r.blockLine !== undefined) {
       // a split block: no printed period, so only a separately pinned proof of the registration's period may carry one
-      if (!periodProof || !/^[0-9a-f]{64}$/.test(periodProof.digest) || periodProof.period !== want) { drop(r, "PERIOD_NOT_PRINTED_OR_PINNED"); continue; }
+      // the proof is verified by verifiedPeriodProof before it reaches here; a blank or unknown source is never a proof
+      if (!periodProof || !PERIOD_PROOF_SOURCES.includes(periodProof.source) || !/^[0-9a-f]{64}$/.test(periodProof.digest) || periodProof.period !== want) { drop(r, "PERIOD_NOT_PRINTED_OR_PINNED"); continue; }
       const opener = P.rows[r.blockLine] ?? "", feeLine = P.rows[r.line] ?? "";
       const between = P.rows.slice(r.blockLine + 1, r.line);
       if (!(r.line > r.blockLine) || codesIn(R, opener).filter((c) => c === r.code).length !== 1 || between.some((l) => codesIn(R, l).length)
