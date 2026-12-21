@@ -111,7 +111,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.94"; // v1.0.94 (3 Dec 2026, CF-247 s1588, S1-Build; consolidated handover 21:10): ondemand.ts D11 (page-stated year for session and month intakes), D13 (fee year from the page), html_scope (international fee block by markup) and period_by_label (the fee label decides the period); the engine fee read honours html_scope and period_by_label.
+const WORKER = "coverage-sweep-worker-v1.0.95"; // v1.0.95 (22 Dec 2026, CF-247 s2150, S1-Build; COORD-S1 release 126 third addendum): openrouter_balance records the balance from the key's own limit_remaining (GET /api/v1/key); /api/v1/credits only with a management key (it answers a normal key with 403).
+// const WORKER = "coverage-sweep-worker-v1.0.94"; // v1.0.94 (3 Dec 2026, CF-247 s1588, S1-Build; consolidated handover 21:10): ondemand.ts D11 (page-stated year for session and month intakes), D13 (fee year from the page), html_scope (international fee block by markup) and period_by_label (the fee label decides the period); the engine fee read honours html_scope and period_by_label.
 // const WORKER = "coverage-sweep-worker-v1.0.93"; // v1.0.93 (3 Dec 2026, CF-247 s1581, S1-Build; SS-Pilot finding 17:55): ondemand.ts prepareText (text-prep-v2) is the one text preparation for the edge engine and the reader container: a table row is one line, its cells joined by single spaces; readFields says why nothing was read (fee_status, intake_status) and reads intake patterns by kind (dated, row, named).
 // const WORKER = "coverage-sweep-worker-v1.0.92"; // v1.0.92 (3 Dec 2026, CF-247 s1575, S1-Build; Murdoch trial finding): ondemand_engine fetches only bound pages that match the mapping's url_pattern (others are held as url_outside_mapping, no spend), reads every CRICOS code a page gives for itself (mapping pattern, cricos meta tag, a code within ondemand.cricos_window_chars after a CRICOS label) and sends the course's own code, page address and stored copy with each row so svc_ondemand_admit_v1 records the page identity read C28 accepts.
 // const WORKER = "coverage-sweep-worker-v1.0.91"; // v1.0.91 (3 Dec 2026, CF-247 s1569, S1-Build; Platform Admin direction 13:15, Stage 4b): new mode ondemand_engine runs one bounded, self-chaining, metered and gated OnDemand engine call for one university: it confirms its dispatch receipt, reads each course's stored capture first ($0) with the university's qualified mapping (ondemand.ts: year-anchored patterns, C32), fetches a page only when no stored copy gives the fee and only after reserving its worst case (svc_spend_reserve_v1; settled once with the credits Firecrawl reports), stores a fetched page before reading it (a refused storage write fails that course, C31), heartbeats the run's fence, admits rows through svc_ondemand_admit_v1 (native GDAM writer, C26-C30) and finishes or chains through svc_ondemand_finish_v1. Other modes unchanged.
@@ -1067,30 +1068,52 @@ async function handle(req: Request): Promise<Response> {
     // admits it only as a provider-level route (re-tested weekly, paused on a failure), never a model-cascade step.
     // fc_extract_qualify: retired 18 Oct 2026 (nothing ran it in 30 days; Platform Admin 11:58 "retire what is not used").
     // v0.21.1 (bug 12/10-01): the OpenRouter balance, every 15 minutes (job openrouter-balance), recorded for the AI limits and notices
+    // v1.0.95 (22 Dec 2026, CF-247 s2150 Engine-UniFinderRoute; COORD-S1 release 126 third addendum, Platform Admin 06:38 "Key was working
+    // and expecting to work as usual in all context"): OpenRouter's GET /api/v1/credits now needs a management key and answers the platform's
+    // normal API key with 403, so no balance had been recorded since 4 Dec and security.ai_route_v1 held every route balance_stale. The key's
+    // own reading (GET /api/v1/key) is read first and recorded as before; the balance reading is then (a) /api/v1/credits only when a management
+    // key is configured (secret OPENROUTER_MANAGEMENT_KEY) and it answers, else (b) the key's limit_remaining, recorded through the same
+    // svc_openrouter_balance_record with its source, limit, limit_reset and usage. A key with no limit gives no limit_remaining: nothing is
+    // recorded and the route stays held (never opened without a fresh reading). The credit floor and the ceilings apply unchanged. No key
+    // value, label or account id is returned, logged or stored.
     if (mode === "openrouter_balance") {
       let key = Deno.env.get("OPENROUTER_API_KEY") || "";
       if (!key) { const prof = await rpc("layer3_routing_profile_service", { p_code: AI_MATCH_PROFILE }); const { data } = await c.rpc("layer3_provider_credential_resolve_service", { p_profile_id: prof?.id }); key = typeof data === "string" ? data : "" }
       if (!key) return j({ ok: false, mode, error: "OpenRouter credential unavailable", workerVersion: VERSION }, 503);
-      const r = await fetch("https://openrouter.ai/api/v1/credits", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000) });
-      const d = (await r.json().catch(() => ({})))?.data || {};
-      if (!r.ok || !Number.isFinite(Number(d.total_credits)) || !Number.isFinite(Number(d.total_usage))) return j({ ok: false, mode, http: r.status, error: "no balance in the reply", workerVersion: VERSION, worker: WORKER }, 502);
-      const rec = await rpc("svc_openrouter_balance_record", { p_payload: { total_credits: Number(d.total_credits), total_usage: Number(d.total_usage) } });
+      const num = (v: unknown) => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
       // v1.0.3 (Platform Admin 15 Nov 2026 12:53): the key's own limit and the budget that blocks it first (GET /api/v1/key, not counted against
-      // the rate limits), recorded beside the balance for security.ai_route_v1 and Health. Only the limit figures are kept: never the key, its
-      // label or the account ids. A failed reading is reported and never stops the balance reading.
-      let keyRec: unknown = null;
+      // the rate limits), recorded for security.ai_route_v1 and Health. Only the limit figures are kept: never the key, its label or the account ids.
+      let keyRec: unknown = null; let k: any = null; let keyHttp = 0;
       try {
         const rk = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15000) });  // fixed: API time-out
-        const k = (await rk.json().catch(() => ({})))?.data;
-        if (!rk.ok || !k || typeof k !== "object") throw Error(`HTTP ${rk.status}: no key data in the reply`);
-        const num = (v: unknown) => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+        keyHttp = rk.status;
+        k = (await rk.json().catch(() => ({})))?.data;
+        if (!rk.ok || !k || typeof k !== "object") { k = null; throw Error(`HTTP ${rk.status}: no key data in the reply`) }
         const budget = (b: any) => b && typeof b === "object" ? { scope: String(b.scope ?? ""), limit_usd: num(b.limit_usd), spend_usd: num(b.spend_usd), remaining_usd: num(b.remaining_usd),
           reset_interval: b.reset_interval == null ? null : String(b.reset_interval), resets_at: b.resets_at == null ? null : String(b.resets_at) } : null;
         keyRec = await rpc("svc_openrouter_key_record_v1", { p_source: "poll", p_payload: { http: rk.status, limit: num(k.limit), limit_remaining: num(k.limit_remaining),
           limit_reset: k.limit_reset == null ? null : String(k.limit_reset), usage: num(k.usage), usage_daily: num(k.usage_daily), usage_weekly: num(k.usage_weekly),
           usage_monthly: num(k.usage_monthly), effective_budget: budget(k.effective_budget), budgets: Array.isArray(k.budgets) ? k.budgets.map(budget) : [], worker: WORKER } });
       } catch (e) { keyRec = { error: (e instanceof Error ? e.message : String(e)).slice(0, 200) } }
-      return j({ ok: true, mode, ...rec, key: keyRec, workerVersion: VERSION, worker: WORKER });
+      // (a) the account's credits, only with a management key
+      const mgmt = Deno.env.get("OPENROUTER_MANAGEMENT_KEY") || "";
+      let creditsHttp: number | null = null;
+      if (mgmt) {
+        const r = await fetch("https://openrouter.ai/api/v1/credits", { headers: { authorization: `Bearer ${mgmt}` }, signal: AbortSignal.timeout(15000) });  // fixed: API time-out
+        creditsHttp = r.status;
+        const d = (await r.json().catch(() => ({})))?.data || {};
+        if (r.ok && Number.isFinite(Number(d.total_credits)) && Number.isFinite(Number(d.total_usage))) {
+          const rec = await rpc("svc_openrouter_balance_record", { p_payload: { source: "credits", total_credits: Number(d.total_credits), total_usage: Number(d.total_usage) } });
+          return j({ ok: true, mode, source: "credits", ...rec, key: keyRec, workerVersion: VERSION, worker: WORKER });
+        }
+      }
+      // (b) the room the platform's own key may still spend
+      const rem = k ? num(k.limit_remaining) : null;
+      if (rem == null) return j({ ok: false, mode, http: keyHttp || null, credits_http: creditsHttp, key: keyRec,
+        error: k ? "the key reports no limit_remaining and no management key answered: no balance reading recorded" : "no key data in the reply", workerVersion: VERSION, worker: WORKER }, 502);
+      const rec = await rpc("svc_openrouter_balance_record", { p_payload: { source: "key_limit_remaining", total_credits: rem, total_usage: 0, limit: num(k.limit),
+        limit_remaining: rem, limit_reset: k.limit_reset == null ? null : String(k.limit_reset), usage: num(k.usage), credits_http: creditsHttp, worker: WORKER } });
+      return j({ ok: true, mode, source: "key_limit_remaining", ...rec, key: keyRec, workerVersion: VERSION, worker: WORKER });
     }
     // openrouter_key: retired 18 Oct 2026 (nothing ran it in 30 days; Platform Admin 11:58 "retire what is not used").
     // v0.10.1: reference lists read as a whole file (Hipo university-domains-list, MIT), stored as evidence, loaded as

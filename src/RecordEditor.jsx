@@ -12,6 +12,7 @@ import{Button,Loading,StatusChip,fmtDateTime,fmtMoney,fmtNumber}from'./ui-kit'
 import{CourseLinks,CURRENCY_BY_COUNTRY,ProviderApplicants}from'./CourseLinks'
 import CourseAudit from'./CourseAudit'
 import{CourseEntryRequirements}from'./EntryRequirements'
+import{CourseArchiveChecklist}from'./CourseArchive'
 import{plainError}from'./lib/errors'
 
 export const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December']
@@ -105,6 +106,8 @@ export function CourseEditor({courseId,onChanged,onError,inline=false}){
   useEffect(()=>{if(!courseId)return;supabase.rpc('admin_course_links_read',{p_course_id:courseId}).then(({data:d})=>setCountry(d?.applicants?.country||'')).catch(()=>{})},[courseId])
   if(!data)return busy?<section className="m-detail-section re-panel"><Loading label="Loading editable values…"/></section>:null
   const c=data.course||{},locks=data.locks||{},can=Boolean(data.can_edit)&&!busy
+  const reloadCourse=async()=>{setBusy(true);try{const{data:d,error}=await supabase.rpc('admin_course_edit_read',{p_course_id:courseId});if(error)throw error;setData(d);onChanged?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
+  const restoreCourse=async()=>{setBusy(true);try{const{error}=await supabase.rpc('admin_course_restore_v1',{p_course_ids:[courseId],p_note:'Restored by hand'});if(error)throw error}catch(e){onError?.(errText(e))}finally{setBusy(false)};await reloadCourse()}
   const act=async(action,args={},confirmText)=>{if(confirmText&&!window.confirm(confirmText))return;setBusy(true);try{const{data:d,error}=await supabase.rpc('admin_course_edit',{p_course_id:courseId,p_action:action,p_args:{...args,...(reason.trim()?{reason:reason.trim()}:{})}});if(error)throw error;setData(d);setEditing('');onChanged?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
   const release=f=>act('release',{field:f},`Let automation update ${FIELD[f]||f} again? The next automated value may replace this one.`)
   const ed=k=>({editing:editing===k,setEditing:x=>setEditing(x?k:'')})
@@ -153,8 +156,10 @@ export function CourseEditor({courseId,onChanged,onError,inline=false}){
         <span className="re-desc">{c.description||'—'}</span>
       </Row>
       {data.can_manage&&<div className="re-manage"><span>Course status: <StatusChip value={c.lifecycle_status} tone={c.lifecycle_status==='active'?'success':'warning'} label={c.lifecycle_status==='active'?'Active':'Archived'}/></span>
-        {c.lifecycle_status==='active'?<Button compact variant="danger" onClick={()=>act('archive',{},'Archive this course? It stops being searched for and processed. You can restore it later.')} disabled={busy}><Archive size={13}/>Archive course</Button>
-          :<Button compact onClick={()=>act('restore')} disabled={busy}><RotateCcw size={13}/>Restore course</Button>}</div>}
+        {/* CF-247 s2146 (release 123): archive shows what happens first, closes the course's Layer 4 items as "course archived" and keeps an audit
+            record; restore reopens them (Courses › Archived courses lists every archived course) */}
+        {c.lifecycle_status==='active'?<CourseArchiveChecklist courseId={courseId} busy={busy} onError={onError} onDone={reloadCourse}/>
+          :<Button compact onClick={restoreCourse} disabled={busy}><RotateCcw size={13}/>Restore course</Button>}</div>}
       <HistoryList rows={data.history}/>
       {/* v2.15.322: Read with AI. CF-247 A1 (29 Oct 2026): what happened to this course moved to the evidence overlay (drawer header) */}
       <CourseAudit courseId={courseId} onChanged={onChanged} onError={onError}/>
