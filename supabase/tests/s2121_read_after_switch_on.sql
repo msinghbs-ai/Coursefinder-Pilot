@@ -45,7 +45,8 @@ begin
                       and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
                                                      where v.provider_id = cc.provider_id and v.version = s.active_version))
        and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer') and rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes' is not null
-       and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version)
+       and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version
+                    and security.mapping_module_digest_v1(cc.provider_id, v.version, 'intakes') is distinct from security.mapping_module_digest_v1(cc.provider_id, s.active_version, 'intakes'))
        and rr.recorded_at < now() - interval '2 hours'
        and rr.recorded_at >= coalesce(security.engine_yearly_refresh_since_v1(), '-infinity'::timestamptz)
        and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id
@@ -66,7 +67,9 @@ begin
   if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1a) a fully held page read under its switched-on version was not skipped: %', r; end if;
   -- (1b) another version switched on
   select v.version, encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into oth, oth_sha
-    from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version <> act order by v.version desc limit 1;
+    from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version <> act
+     and security.mapping_module_digest_v1(p, v.version, 'intakes') is distinct from security.mapping_module_digest_v1(p, act, 'intakes')  -- another intakes block
+   order by v.version desc limit 1;
   update pipeline.mapping_module_state set active_version = oth, updated_at = clock_timestamp() where provider_id = p and module = 'intakes';
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
