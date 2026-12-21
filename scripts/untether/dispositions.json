@@ -372,10 +372,10 @@
     {
       "kind": "job",
       "object": "openrouter-balance",
-      "class": "RETIRE",
-      "module": "Platform",
-      "reason": "paused AI credit probe (mode openrouter_balance through the coverage-sweep edge); not an engine step; stays paused, retires at switchover (release 56)",
-      "evidence": "run 50516358442: cron */15 * * * * paused -> pipeline.svc_pilot_submit_nonce(text,jsonb); scholarship.coverage; paused (release 56: stays paused; classified here; non-core retire at switchover); holds kept: paused-until-switchover"
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "the OpenRouter balance reading every AI route needs (security.ai_route_v1 holds every route balance_stale without a reading under openrouter.balance_max_age_minutes); switched on again by COORD-S1 on the Platform Admin's word (22 Dec 2026 06:26, release 126 second addendum); reads the key's own limit_remaining from worker v1.0.95 (s2150, release 126 third addendum); stays on at switchover",
+      "evidence": "run 50516358442: cron */15 * * * * -> coverage-sweep mode openrouter_balance; switched on 22 Dec 2026 06:26 AEDT (security.job_switch_v1, event 445730, release 126 second addendum); was paused 2 Dec 2026 (release 56 held it paused until switchover, superseded by release 126)"
     },
     {
       "kind": "table",
