@@ -1,12 +1,16 @@
-// Guards: COORD (S2-COORD) release 100 §1 and release 101 §1 (Engine-ReaderGateMaintenance): a chosen-course Admit now request writes only its
-// chosen courses and fields (the read may cover the whole university); everything else with a reading is counted out_of_scope, not written; a
-// fees-only request writes no intake; a whole-university request writes as before; a cycle is credited only with the rows its writers wrote.
+// Guards: COORD (S2-COORD) release 100 §1 and release 101 §1 (Engine-ReaderGateMaintenance; S3-Build QA 21 Dec 11:13): a chosen-course Admit now
+// request writes only its chosen courses and fields, per field (a join never broadens across fields: A fees with B intakes, in both orders, writes
+// exactly A fees and B intakes; all fees with B intakes writes intakes for B only; an empty list denies; no scope is the unrestricted control);
+// everything else with a reading is counted out_of_scope, not written; one replacement keeps its old value in its receipt; two status reads are
+// identical with no null total; a cycle is credited only with the rows its writers wrote, an older cycle only through a row-linked writer receipt.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217196700_cf247_s2117_admit_now_write_scope.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2117_admit_now_write_scope.sql', 'utf8')
+const DBTB = fs.readFileSync('supabase/tests/s2117b_admit_now_scope_control.sql', 'utf8')
+const DBTC = fs.readFileSync('supabase/tests/s2117c_admit_now_scope_join.sql', 'utf8')
 
 test('every live definition is edited or replaced where it was read', () => {
   for (const [sig, md5] of [
@@ -75,15 +79,31 @@ test('attribution: the ledger, and for older cycles only the job\'s own field wi
   expect(code).toContain('revoke all on table pipeline.mdg_cycle_writes from public, anon, authenticated;')
 })
 
-test('the rolled-back database test covers the chosen course, the fees-only request, the whole-university control and the request side', () => {
+// G4 (QA 11:13, release 101 §1): the database proof is split in three rolled-back tests, one cycle each, so each stays inside the answer limit;
+// the chosen-course replacement, the status reads, the five-write control, the joins and row-linked older-cycle credit are each asserted.
+test('the rolled-back database tests cover the chosen course, the control, the joins and older-cycle attribution', () => {
   for (const k of ["'(1) the fee writer wrote other courses than the chosen one: % (chosen %) %'", "'(1) fees out_of_scope is not the other courses with a reading: % (expected %)'",
-    "'(1) another course''s fee rows changed'", "'(1) a fees-only request wrote an intake: % ledger rows'",
+    "'(1) the replacement has no receipt keeping the old value % %: %'", "'(1) another course''s fee rows changed'", "'(1) a fees-only request wrote an intake: % ledger rows'",
     "'(1) the attribution view does not give the cycle exactly its ledger rows: % view, % ledger'", "'(1) another cycle is credited with this cycle''s rows: %'",
-    "'(1) a repeated admit changed the totals: % % %'", "'(2) a whole-university admit did not write five courses: % (jobs tried %)'", "'(2) a whole-university admit reported a scope: % %'",
-    "'(3) a course of another university was accepted'", "'(3) a whole-university join did not make the run unlimited: %'",
-    "'(3) a join broadened across fields: %'", "'(3) all fees with B intakes gave intakes beyond B: %'", "'(4) out_of_scope is not added'", 'CF-DBTEST-PASSED s2117'])
+    "'(1) two status reads differ: % / %'", "'(1) a status read has a null total: %'", "'(1) the status names another course than the chosen one: %'",
+    "'(1) a repeated admit changed the totals: % % %'", "'(3) a course of another university was accepted'", "'(3) a whole-university join did not make the run unlimited: %'",
+    "'(3) a join broadened across fields: %'", "'(3) all fees with B intakes gave intakes beyond B: %'",
+    "'(3) an empty list, an unnamed field or no scope is not read as written'", "'(4) out_of_scope is not added'", 'CF-DBTEST-PASSED s2117 '])
     expect(DBT).toContain(k)
-  expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
+  for (const k of ["'(2) a whole-university admit did not write every eligible course: % of % (%)'", "'(2) a whole-university admit reported a scope: % %'",
+    "'(2) two status reads differ or carry a null total: % / %'", "'(5) an older cycle was not credited with exactly its receipted intake: % (new %, old %)'",
+    "'(5) polling changed the older cycle''s intake credit: % then %'", "'(5) the status credits the old intake: %'",
+    "'(5) an older cycle was credited with a fee row that names none of its jobs'", 'CF-DBTEST-PASSED s2117b'])
+    expect(DBTB).toContain(k)
+  for (const k of ["'(6) the joined scope depends on the order: % / %'", "'(6) the joined scope is not A fees and B intakes: %'",
+    "'(7) the writers were not called for exactly one course each: fees %, intakes % (%)'", "'(7) the fee writer did not write A only: % (A %)'",
+    "'(7) the intake writer wrote another course than B: % (B %)'", "'(7) a fee of a course other than A changed'", "'(7) an intake of a course other than B changed'",
+    "'(7) the status names an opposite pair: %'", 'CF-DBTEST-PASSED s2117c'])
+    expect(DBTC).toContain(k)
+  for (const t of [DBT, DBTB, DBTC]) {
+    expect(t).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
+    expect(t).toContain("set local statement_timeout = '95s';")
+  }
 })
 
 test('no catalogue value, no drop or delete, no consumer API change', () => {
