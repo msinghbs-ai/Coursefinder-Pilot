@@ -20,6 +20,10 @@ test('the rebind asks for the page text of the newest stored copy when the addre
   expect(code).toContain("and r.evidence_sha256 = e.content_hash")
   expect(code).toContain('and i.result_reader_version = r.reader_version and i.fenced)')
   expect(code).toContain("if v_res !~ '^(relinked|read again|kept): '")
+  // a read is in flight from its manifest on (not yet claimed included), inside the existing wait window setting
+  expect(code).toContain("'security.page_text_ensure_v1(uuid,uuid[],text,integer)'::regprocedure, 'a284d997db813daf001172bb45d6d47a'")
+  expect(code).toContain('pipeline.reader_job_manifests m left join pipeline.reader_jobs j on j.id = m.job_id')
+  expect(code).toContain("and coalesce(j.created_at, m.created_at) >= now() - make_interval(mins => security.pipeline_num_v1('reader.page_text_ensure_wait_minutes', 30)::integer)")
   expect(code).toContain("raise exception using errcode = 'P0001', message = 'S1988_KEEP_HEALTHY', detail = v_res;")
   // the caller's identity word is never an identity: the binding's identity is still set only by course_page_rebind_v1
   expect(code).not.toMatch(/update pipeline\.coverage_course_pages/i)

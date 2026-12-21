@@ -82,7 +82,9 @@ begin
      or r not like '%read requested 0, in flight 1%' then
     raise exception '(3) a read in flight was sent again: %', r; end if;
 
-  -- (4) exact title: the read lands, signed and fenced, on the same bytes
+  -- (4) exact title: the container claims the requested job and the read lands, signed and fenced, on the same bytes
+  insert into pipeline.reader_jobs (id, route, reader_version, slot, items_total, items_done, state, requested_by, reason, created_at, finished_at)
+  values (j, 'page_text_v1', ver, 's2134-test', 1, 1, 'done', 'ondemand-submit', 's2134 rolled-back test', now(), now());
   insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, recorded_at, evidence_sha256)
   select e, 'page_text_v1', ver, j, 'ok',
          jsonb_build_object('title', ttl || ' - s2134 university', 'headings', jsonb_build_array(jsonb_build_object('level', 1, 'text', ttl)), 'codes', '[]'::jsonb, 'text', ttl),

@@ -10,7 +10,11 @@
 --         on the copy, so it is not used as one; 12 of the 49 copies that do have page text are the university's course-search or
 --         page-unavailable page, and two of the 49 share one title.
 --       - a NULL address binds: course_page_rebind_v1 writes a coverage_course_pages row with url NULL and status bound (release 120 §2).
+--       - security.page_text_ensure_v1 counts a read in flight only once the container has claimed its job (an inner join to reader_jobs), so a
+--         second call before the claim sends the same copy again (found by this change's rolled-back test).
 --   * Fix:
+--       - page_text_ensure_v1: a page_text_v1 manifest naming the copy is in flight from its creation (left join; the job's created_at, else the
+--         manifest's, inside the existing reader.page_text_ensure_wait_minutes window);
 --       - course_page_rebind_v1: a NULL or blank address is refused with INVALID_INPUT (SQLSTATE 22023) before any read or write (every caller:
 --         rebind_v2, course_page_refind_v1, course_page_refind_reverse_v1, which already skips a NULL address);
 --       - course_page_rebind_v2: when the new address is not proved and its newest stored copy has no signed (fenced, same bytes) page_text_v1
@@ -38,6 +42,16 @@ begin
   end loop;
   if coalesce(array_length(p_old, 1), 0) > 0 then execute v_def; end if;
 end $f$;
+
+-- (0) security.page_text_ensure_v1: a read is in flight from its manifest on, not only once the container has claimed it (a manifest has no
+--     reader_jobs row until it is claimed, so a second call in that gap sent the same copy again); the wait window setting is unchanged
+select pg_temp.cf_edit_def('security.page_text_ensure_v1(uuid,uuid[],text,integer)'::regprocedure, 'a284d997db813daf001172bb45d6d47a',
+  array[
+$o0a$pipeline.reader_job_manifests m join pipeline.reader_jobs j on j.id = m.job_id$o0a$,
+$o0b$and j.created_at >= now() - make_interval(mins => security.pipeline_num_v1('reader.page_text_ensure_wait_minutes', 30)::integer)$o0b$],
+  array[
+$n0a$pipeline.reader_job_manifests m left join pipeline.reader_jobs j on j.id = m.job_id  -- CF-247 s2134: not yet claimed is in flight too$n0a$,
+$n0b$and coalesce(j.created_at, m.created_at) >= now() - make_interval(mins => security.pipeline_num_v1('reader.page_text_ensure_wait_minutes', 30)::integer)$n0b$]);
 
 -- (1) course_page_rebind_v1: an address is required
 select pg_temp.cf_edit_def('security.course_page_rebind_v1(uuid,text,text,text)'::regprocedure, 'db9a874637267e7d2401e0ebf78e010a',
@@ -131,4 +145,6 @@ begin
   if strpos(d2, 'security.page_text_ensure_v1(v_pid, array[v_ev]') = 0 then
     raise exception 's2134 read-back: the rebind does not ask for the page text its exact-title proof needs'; end if;
   if strpos(d2, 'S1988_KEEP_HEALTHY') = 0 then raise exception 's2134 read-back: the healthy-binding guard is gone'; end if;
+  if strpos(pg_get_functiondef('security.page_text_ensure_v1(uuid,uuid[],text,integer)'::regprocedure), 'coalesce(j.created_at, m.created_at) >= now()') = 0 then
+    raise exception 's2134 read-back: an unclaimed page text read is still sent twice'; end if;
 end $rb$;
