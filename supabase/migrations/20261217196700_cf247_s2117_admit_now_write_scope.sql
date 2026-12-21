@@ -191,8 +191,9 @@ begin
   -- with a course limit the fence also names the scope's courses, and the row builder takes only those
   v_out := security.reader_job_admit_fees_v1(p_job, v_fence || case when p_courses is null then '{}'::jsonb else jsonb_build_object('scope_courses', to_jsonb(v_courses)) end);
   perform security.mdg_governed_end_v1(v_fence, 'reader_job_admit');
+  -- QA HOLD 21 Dec 14:47: the fenced courses are kept by course and field, so a unit of chosen courses counts only its own holds
   return jsonb_build_object('job', p_job, 'governed', true, 'claimed', jsonb_array_length(v_fence->'claimed'), 'held', jsonb_array_length(v_fence->'held'),
-                            'out_of_scope', v_oos, 'admit', v_out);
+                            'held_courses', coalesce(v_fence->'held', '[]'::jsonb), 'out_of_scope', v_oos, 'admit', v_out);
 end $function$;
 comment on function security.reader_job_admit_fees_governed_v2(uuid, text, uuid[]) is
   'CF-247 s2117: the governed fee admit of one fields job, limited to the given courses (null: every course); others counted out_of_scope.';
@@ -220,7 +221,7 @@ begin
   v_out := security.reader_job_admit_intakes_v1(p_job, v_fence || case when p_courses is null then '{}'::jsonb else jsonb_build_object('scope_courses', to_jsonb(v_courses)) end);
   perform security.mdg_governed_end_v1(v_fence, 'reader_job_admit_intakes');
   return jsonb_build_object('job', p_job, 'governed', true, 'claimed', jsonb_array_length(v_fence->'claimed'), 'held', jsonb_array_length(v_fence->'held'),
-                            'out_of_scope', v_oos, 'admit', v_out);
+                            'held_courses', coalesce(v_fence->'held', '[]'::jsonb), 'out_of_scope', v_oos, 'admit', v_out);
 end $function$;
 comment on function security.reader_job_admit_intakes_governed_v2(uuid, text, uuid[]) is
   'CF-247 s2117: the governed intake admit of one fields job, limited to the given courses (null: every course); others counted out_of_scope.';
@@ -325,8 +326,8 @@ $n7$  -- CF-247 s2117 (release 100 §1): the write scope of the on-demand run th
               from jsonb_array_elements(case when jsonb_typeof(v_i #> '{admit,rows}') = 'array' then v_i #> '{admit,rows}' else '[]'::jsonb end) e) z
      where z.r->>'outcome' = 'admitted' and pg_input_is_valid(z.r->>z.k, 'uuid') and pg_input_is_valid(z.r->>'course_id', 'uuid')
     on conflict do nothing;$n7$,
-$n8$jsonb_build_array(jsonb_build_object('job', jb, 'out_of_scope', v_f->'out_of_scope', 'claimed', v_f->'claimed',$n8$,
-$n9$jsonb_build_array(jsonb_build_object('job', jb, 'out_of_scope', v_i->'out_of_scope', 'claimed', v_i->'claimed',$n9$,
+$n8$jsonb_build_array(jsonb_build_object('job', jb, 'out_of_scope', v_f->'out_of_scope', 'held_courses', v_f->'held_courses', 'claimed', v_f->'claimed',$n8$,
+$n9$jsonb_build_array(jsonb_build_object('job', jb, 'out_of_scope', v_i->'out_of_scope', 'held_courses', v_i->'held_courses', 'claimed', v_i->'claimed',$n9$,
 $n10$  end loop;
   -- s1619 (C23 source outcomes): every cohort key of the cycle's bursts has one (recorded at start, counted in cy.sources)$n10$,
 $n11$report = report || jsonb_build_object('fees', v_fees, 'intakes', v_int, 'readback_not_showing', v_wrong, 'c23', v_c23, 'stop', v_stop,
@@ -353,6 +354,33 @@ $n15$         set stage_state = security.ondemand_run_write_scope_join_v1(  -- C
 $n16$               'request', q.id, 'override', true, 'steps', case when v_all then null else to_jsonb(v_stage_steps) end,
                'write_scope', security.ondemand_write_scope_v1(q.scope, q.provider_ids, p_provider)))),  -- CF-247 s2117$n16$]);
 
+create or replace function security.admit_now_unit_project_v1(p_o jsonb, p_cycle uuid, p_field text, p_courses uuid[])
+returns jsonb
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  -- CF-247 s2117 (release 100 §1; QA 11:13 and HOLD 21 Dec 14:47): one field's run answer projected onto a unit of chosen courses: its receipts
+  -- and admitted count are its own courses' receipts; its HELD:FENCED count is the number of its own courses the cycle's writers of this field
+  -- found fenced (kept by course and field in the cycle report), replacing the shared count; other courses' holds are never copied
+  with o as (select coalesce(p_o, '{}'::jsonb) o),
+  rc as (select coalesce(jsonb_agg(r4), '[]'::jsonb) receipts, count(distinct r4->>'course_id') n
+           from o, jsonb_array_elements(case when jsonb_typeof(o.o->'receipts') = 'array' then o.o->'receipts' else '[]'::jsonb end) r4
+          where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (p_courses)),
+  fh as (select count(distinct h->>'course_id') n
+           from pipeline.mdg_cycles y
+           cross join lateral jsonb_array_elements(case when jsonb_typeof(y.report->p_field) = 'array' then y.report->p_field else '[]'::jsonb end) e
+           cross join lateral jsonb_array_elements(case when jsonb_typeof(e->'held_courses') = 'array' then e->'held_courses' else '[]'::jsonb end) h
+          where y.id = p_cycle and pg_input_is_valid(h->>'course_id', 'uuid') and (h->>'course_id')::uuid = any (p_courses))
+  select o.o || jsonb_build_object('receipts', rc.receipts, 'admitted', rc.n,
+           'held_by_reason', (coalesce(case when jsonb_typeof(o.o->'held_by_reason') = 'object' then o.o->'held_by_reason' end, '{}'::jsonb) - 'HELD:FENCED')
+                             || case when fh.n > 0 then jsonb_build_object('HELD:FENCED', fh.n) else '{}'::jsonb end)
+    from o, rc, fh
+$function$;
+revoke all on function security.admit_now_unit_project_v1(jsonb, uuid, text, uuid[]) from public, anon, authenticated;
+comment on function security.admit_now_unit_project_v1(jsonb, uuid, text, uuid[]) is
+  'CF-247 s2117: projects one field''s run answer onto a unit of chosen courses: its own receipts and admitted count, and HELD:FENCED counted from its own fenced courses in the cycle report (never the shared count).';
+
 -- Admit now: the unit's chosen courses (none for a whole university) and fields travel with its read; its counts carry out_of_scope
 select pg_temp.cf_edit_def('security.admit_now_read_v1(uuid)'::regprocedure, 'd67989520c997ed33f1733a5fcf9d1ec',
   array[
@@ -377,11 +405,8 @@ $n18$'held', coalesce(o->'held_by_reason', '{}'::jsonb),
 $n18b$    o := coalesce(v_fields->f, jsonb_build_object('held_by_reason', jsonb_build_object('NOT_READ', null)));
     -- CF-247 s2117 (release 100 §1; QA 11:13): a unit of chosen courses is answered for its own courses only (a run joined by another request
     -- may write more): its receipts, and so its filled and replaced counts, are those of its own courses
-    if u.course_ids is not null and jsonb_typeof(o->'receipts') = 'array' then
-      o := o || jsonb_build_object('receipts', coalesce((select jsonb_agg(r4) from jsonb_array_elements(o->'receipts') r4
-                                                          where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (u.course_ids)), '[]'::jsonb));
-      o := o || jsonb_build_object('admitted', (select count(distinct r4->>'course_id') from jsonb_array_elements(o->'receipts') r4));
-    end if;$n18b$]);
+    -- QA HOLD 21 Dec 14:47: its fenced holds too are its own courses' (kept by course and field in the cycle report), never the shared count
+    if u.course_ids is not null then o := security.admit_now_unit_project_v1(o, v_cycle, f, u.course_ids); end if;$n18b$]);
 
 select pg_temp.cf_edit_def('security.admit_now_zero_v1()'::regprocedure, '5a1b3c78780c00215bc060d621187e6f',
   array[$o19$'{"read": 0, "filled": 0, "replaced": 0, "unchanged": 0, "failed": 0, "held": {}}'$o19$],
