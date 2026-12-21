@@ -79,7 +79,7 @@ test('the rolled-back database test covers the chosen course, the fees-only requ
   for (const k of ["'(1) the fee writer wrote other courses than the chosen one: % (chosen %) %'", "'(1) fees out_of_scope is not the other courses with a reading: % (expected %)'",
     "'(1) another course''s fee rows changed'", "'(1) a fees-only request wrote an intake: % ledger rows'",
     "'(1) the attribution view does not give the cycle exactly its ledger rows: % view, % ledger'", "'(1) another cycle is credited with this cycle''s rows: %'",
-    "'(1) a repeated admit changed the totals: % % %'", "'(2) a whole-university admit did not write several courses: % (jobs tried %)'", "'(2) a whole-university admit reported a scope: % %'",
+    "'(1) a repeated admit changed the totals: % % %'", "'(2) a whole-university admit did not write five courses: % (jobs tried %)'", "'(2) a whole-university admit reported a scope: % %'",
     "'(3) a course of another university was accepted'", "'(3) a whole-university join did not make the run unlimited: %'",
     "'(3) a join broadened across fields: %'", "'(3) all fees with B intakes gave intakes beyond B: %'", "'(4) out_of_scope is not added'", 'CF-DBTEST-PASSED s2117'])
     expect(DBT).toContain(k)
