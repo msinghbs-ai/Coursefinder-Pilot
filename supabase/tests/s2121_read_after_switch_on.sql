@@ -45,8 +45,6 @@ begin
                       and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
                                                      where v.provider_id = cc.provider_id and v.version = s.active_version))
        and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer') and rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes' is not null
-       and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version
-                    and security.mapping_module_digest_v1(cc.provider_id, v.version, 'intakes') is distinct from security.mapping_module_digest_v1(cc.provider_id, s.active_version, 'intakes'))
        and rr.recorded_at < now() - interval '2 hours'
        and rr.recorded_at >= coalesce(security.engine_yearly_refresh_since_v1(), '-infinity'::timestamptz)
        and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id
@@ -66,10 +64,12 @@ begin
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1a) a fully held page read under its switched-on version was not skipped: %', r; end if;
   -- (1b) another version switched on
-  select v.version, encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into oth, oth_sha
-    from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version <> act
-     and security.mapping_module_digest_v1(p, v.version, 'intakes') is distinct from security.mapping_module_digest_v1(p, act, 'intakes')  -- another intakes block
-   order by v.version desc limit 1;
+  -- a fresh stored version whose intakes block differs (no read of these bytes ever used it)
+  select coalesce(max(v.version), 0) + 1 into oth from pipeline.uni_adapter_mapping_versions v where v.provider_id = p;
+  insert into pipeline.uni_adapter_mapping_versions select * from jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions,
+    (select to_jsonb(v) || jsonb_build_object('version', oth, 'state', 'qualified', 'mapping', v.mapping || jsonb_build_object('intake_block_re', 's2121 switched-on block'))
+       from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = act));
+  select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into oth_sha from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = oth;
   update pipeline.mapping_module_state set active_version = oth, updated_at = clock_timestamp() where provider_id = p and module = 'intakes';
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
@@ -144,8 +144,8 @@ begin
   -- submitted 10:00, a rule retired 10:01, the result recorded 10:02 (times relative to now)
   update pipeline.reader_jobs set created_at = clock_timestamp() - interval '3 minutes' where id = nj;
   select created_at into jat from pipeline.reader_jobs where id = nj;
-  insert into pipeline.reader_rules select * from jsonb_populate_record(null::pipeline.reader_rules,
-    (select to_jsonb(x) || jsonb_build_object('id', gen_random_uuid(), 'provider_id', p, 'scope', 'provider', 'state', 'retired', 'rule_key', 's2121_test_rule',
+  insert into pipeline.reader_rules overriding system value select * from jsonb_populate_record(null::pipeline.reader_rules,
+    (select to_jsonb(x) || jsonb_build_object('id', (select max(y.id) + 1000000 from pipeline.reader_rules y), 'provider_id', p, 'scope', 'provider', 'state', 'retired', 'rule_key', 's2121_test_rule',
                                                 'created_at', jat + interval '1 minute', 'retired_at', jat + interval '1 minute')
        from pipeline.reader_rules x limit 1));
   update pipeline.reader_job_results set recorded_at = jat + interval '2 minutes' where job_id = nj and evidence_id = ev and route = 'fields_v1';

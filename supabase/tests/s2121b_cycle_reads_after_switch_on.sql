@@ -29,8 +29,6 @@ begin
                     where m.job_id = rr.job_id and a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text
                       and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
                                                      where v.provider_id = cc.provider_id and v.version = s.active_version))
-       and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version
-                    and security.mapping_module_digest_v1(cc.provider_id, v.version, 'intakes') is distinct from security.mapping_module_digest_v1(cc.provider_id, s.active_version, 'intakes'))
        and jsonb_typeof((security.mdg_cycle_module_plan_v1(cc.provider_id, null)) -> 'intakes') = 'number'
        and exists (select 1 from pipeline.entity_completeness k where k.entity_type = 'course' and k.entity_id = cc.id and k.domain = 'intakes')
        and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id
@@ -66,8 +64,13 @@ begin
 
   -- (2) switched on now
   begin
-    update pipeline.mapping_module_state s set active_version = (select max(v.version) from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version <> s.active_version
-                                                                    and security.mapping_module_digest_v1(p, v.version, 'intakes') is distinct from security.mapping_module_digest_v1(p, s.active_version, 'intakes')),
+    -- a fresh stored version whose intakes block differs (no read of these bytes ever used it) is switched on
+    insert into pipeline.uni_adapter_mapping_versions select * from jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions,
+      (select to_jsonb(v) || jsonb_build_object('version', (select max(w.version) + 1 from pipeline.uni_adapter_mapping_versions w where w.provider_id = p), 'state', 'qualified',
+                                                 'mapping', v.mapping || jsonb_build_object('intake_block_re', 's2121b switched-on block'))
+         from pipeline.uni_adapter_mapping_versions v join pipeline.mapping_module_state s on s.provider_id = v.provider_id and s.module = 'intakes' and s.active_version = v.version
+        where v.provider_id = p));
+    update pipeline.mapping_module_state s set active_version = (select max(v.version) from pipeline.uni_adapter_mapping_versions v where v.provider_id = p),
            updated_at = clock_timestamp()
      where s.provider_id = p and s.module = 'intakes';
     insert into pipeline.source_check_outcomes (entity_type, entity_id, domain, scope_key, outcome, routed, reason, field_mask, evidence_id, content_sha256, checked_at)
