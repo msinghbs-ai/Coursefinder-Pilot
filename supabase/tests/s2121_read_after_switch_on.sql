@@ -233,10 +233,11 @@ begin
     join ref.english_tests t on t.id = x.english_test_id and t.code = 'IELTS'
     join catalogue.courses cc on cc.id = x.course_id
     join pipeline.evidence_artifacts e on e.id = x.evidence_id
-    cross join lateral (select r.job_id, r.recorded_at, r.output from pipeline.reader_job_results r
+    cross join lateral (select r.job_id, r.recorded_at, r.output, r.reader_build from pipeline.reader_job_results r
                          where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
                          order by r.recorded_at desc limit 1) rr
    where x.status = 'active' and x.overall_score is not null and rr.recorded_at < now() - interval '2 hours'
+     and rr.reader_build = security.reader_build_intended_v1() ->> 'build'
      and rr.output -> 'd74_proof' -> 'field_shas' ->> 'english' is null
      and not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = cc.provider_id and s.module = 'english' and s.active_version is not null)
      and not exists (select 1 from pipeline.reader_rules q where q.provider_id = cc.provider_id)
