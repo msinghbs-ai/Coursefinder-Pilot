@@ -14,43 +14,51 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare c uuid; p uuid; url text; e0 uuid; e1 uuid; jb uuid; d date; other_ev uuid; other_p uuid; r jsonb; ev1 bigint; ev2 bigint; n int;
-        why text; expect text; bld text := security.reader_build_intended_v1() ->> 'build';
+        cand record; why text; expect text; bld text := security.reader_build_intended_v1() ->> 'build';
 begin
-  select z.course_id, z.provider_id, z.url, z.e0, z.e1, z.job_id, z.d into c, p, url, e0, e1, jb, d from (
-    select g.course_id, g.provider_id, g.url, g.evidence_id e0, e.id e1, a.job_id,
-           (select min((i ->> 'date')::date) from jsonb_array_elements(ri.output -> 'intakes') i
-             where pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
-               and not exists (select 1 from catalogue.course_intakes x where x.course_id = g.course_id and x.status = 'active' and x.start_date = (i ->> 'date')::date)) d
-      from (select s.provider_id, s.active_version v, encode(sha256(convert_to(m.mapping::text, 'UTF8')), 'hex') sha
-              from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions m on m.provider_id = s.provider_id and m.version = s.active_version
-             where s.module = 'intakes' and nullif(btrim(m.mapping -> 'page_view' ->> 'marker'), '') is not null
-               and coalesce(m.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found')) av
-      join pipeline.coverage_course_pages g on g.provider_id = av.provider_id and g.status = 'bound' and g.evidence_id is not null
-      join catalogue.courses cc on cc.id = g.course_id and cc.lifecycle_status = 'active' and nullif(btrim(cc.course_code), '') is not null
-      cross join lateral (select r.output from pipeline.reader_job_results r join pipeline.evidence_artifacts e0 on e0.id = r.evidence_id
-                           where r.evidence_id = g.evidence_id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e0.content_hash
-                           order by r.recorded_at desc limit 1) b
-      join pipeline.evidence_artifacts e on e.source_url = g.url and e.id <> g.evidence_id and e.storage_path is not null and (e.valid_to is null or e.valid_to > now())
-                                         and (e.entity_id = g.course_id or e.entity_id = g.provider_id or (e.entity_id is null and e.metadata ->> 'provider_id' = g.provider_id::text))
-      cross join lateral (select r.output, r.job_id from pipeline.reader_job_results r join pipeline.reader_job_manifests m on m.job_id = r.job_id
-                           where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash and r.reader_build = bld
-                             and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route
-                                           and i.result_reader_version = r.reader_version and i.fenced)
-                             and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) x
-                                          where x ->> 'provider_id' = g.provider_id::text and x ->> 'mapping_version' = av.v::text and x ->> 'mapping_sha256' = av.sha)
-                           order by r.recorded_at desc limit 1) a
-      join pipeline.reader_job_item_results ri on ri.job_id = a.job_id and ri.evidence_id = e.id and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
-     where b.output -> 'international_view' is distinct from 'true'::jsonb
-       and a.output -> 'international_view' = 'true'::jsonb
-       and jsonb_typeof(a.output -> 'cricos_codes') = 'array' and (a.output -> 'cricos_codes') ? upper(cc.course_code)
-       and security.cricos_code_ok_v1(g.provider_id, upper(cc.course_code))
-       and jsonb_typeof(ri.output -> 'intakes') = 'array'
-       and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = g.course_id)
-       and not exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = g.course_id and i.status = 'pending'
-                         and i.field_code in ('official_course_link', 'official_course_url', 'course_link'))
-       and not exists (select 1 from pipeline.course_page_blocks k where k.course_id = g.course_id and k.url = g.url)
-     limit 40) z
-   where z.d is not null and (security.course_page_check_v1(z.course_id, z.url, null, 'cricos_code') ->> 'verdict') = 'pass' limit 1;
+  -- the search starts from recent signed international readings on the intended build (a bounded, fixed sample) and checks each in turn
+  for cand in
+    select r.evidence_id e1, r.job_id, e.source_url, e.entity_id, e.metadata, r.output
+      from pipeline.reader_job_results r join pipeline.evidence_artifacts e on e.id = r.evidence_id
+     where r.route = 'fields_v1' and r.status = 'ok' and r.reader_build = bld and r.output -> 'international_view' = 'true'::jsonb
+       and r.recorded_at > now() - interval '30 days' and r.evidence_sha256 = e.content_hash and e.storage_path is not null
+       and (e.valid_to is null or e.valid_to > now()) and jsonb_typeof(r.output -> 'cricos_codes') = 'array'
+     order by r.recorded_at desc limit 600  -- fixed: test sample size
+  loop
+    select g.course_id, g.provider_id, g.evidence_id into c, p, e0 from pipeline.coverage_course_pages g
+      join catalogue.courses cc on cc.id = g.course_id and cc.lifecycle_status = 'active'
+     where g.url = cand.source_url and g.status = 'bound' and g.evidence_id is not null and g.evidence_id <> cand.e1
+       and (cand.output -> 'cricos_codes') ? upper(cc.course_code)
+       and (cand.entity_id = g.course_id or cand.entity_id = g.provider_id or (cand.entity_id is null and cand.metadata ->> 'provider_id' = g.provider_id::text))
+     limit 1;
+    continue when c is null;
+    if (select r.output -> 'international_view' from pipeline.reader_job_results r join pipeline.evidence_artifacts x on x.id = r.evidence_id
+         where r.evidence_id = e0 and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = x.content_hash order by r.recorded_at desc limit 1) = 'true'::jsonb
+       or not security.cricos_code_ok_v1(p, (select upper(course_code) from catalogue.courses where id = c))
+       or exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = c)
+       or exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = c and i.status = 'pending'
+                    and i.field_code in ('official_course_link', 'official_course_url', 'course_link'))
+       or exists (select 1 from pipeline.course_page_blocks k where k.course_id = c and k.url = cand.source_url)
+       -- the reading's job read the switched-on declared-view intakes version with its current digest, and the reading is fenced
+       or not exists (select 1 from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions m on m.provider_id = s.provider_id and m.version = s.active_version
+                       join pipeline.reader_job_manifests jm on jm.job_id = cand.job_id
+                       cross join lateral jsonb_array_elements(case when jsonb_typeof(jm.mappings) = 'array' then jm.mappings else '[]'::jsonb end) x
+                      where s.provider_id = p and s.module = 'intakes' and nullif(btrim(m.mapping -> 'page_view' ->> 'marker'), '') is not null
+                        and coalesce(m.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found')
+                        and x ->> 'provider_id' = p::text and x ->> 'mapping_version' = s.active_version::text
+                        and x ->> 'mapping_sha256' = encode(sha256(convert_to(m.mapping::text, 'UTF8')), 'hex'))
+       or not exists (select 1 from pipeline.reader_job_items i where i.job_id = cand.job_id and i.evidence_id = cand.e1 and i.route = 'fields_v1' and i.fenced)
+       or (security.course_page_check_v1(c, cand.source_url, null, 'cricos_code') ->> 'verdict') is distinct from 'pass' then
+      c := null; continue;
+    end if;
+    select min((i ->> 'date')::date) into d from pipeline.reader_job_item_results ri, jsonb_array_elements(case when jsonb_typeof(ri.output -> 'intakes') = 'array' then ri.output -> 'intakes' else '[]'::jsonb end) i
+     where ri.job_id = cand.job_id and ri.evidence_id = cand.e1 and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
+       and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
+       and not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = (i ->> 'date')::date);
+    if d is null then c := null; continue; end if;
+    e1 := cand.e1; jb := cand.job_id; url := cand.source_url;
+    exit;
+  end loop;
   if c is null then raise exception 'test setup: no course bound to a non-international copy with a verified international copy of its address'; end if;
   select x.id into other_p from catalogue.providers x where x.id <> p limit 1;
 
