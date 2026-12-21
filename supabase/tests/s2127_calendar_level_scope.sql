@@ -26,8 +26,11 @@
 --       corrected, the row stays active, no correction receipt (QA HOLD 5);
 --  (16) correct_newer_read: the older signed read holds the out-of-scope date, a newer signed read of the same bytes omits it: refused
 --       no_entry_for_row, unchanged, nothing re-admitted (QA HOLD 3);
---  (17) readback: the consumer read-back verdict with a second active row: ok only when both consumers answer and both show the date; a failed
---       Website or Zoho answer is never ok (QA HOLD 6).
+--  (17) correct_unknown_campus: an all-campus row whose newest read holds only an out-of-scope same-date entry naming a campus the university
+--       does not have: refused no_entry_for_row, the row stays active, no correction receipt (QA HOLD #2464 23:17:50, s2135);
+--  (18) readback: the consumer read-back verdict with a second active row: ok only when both consumers answer and both show the date; a failed
+--       Website or Zoho answer is never ok (QA HOLD 6); with no other row, an intakes value that is not a list ({} or absent) in either consumer
+--       is never ok, and two empty lists are (QA HOLD #2464 23:17:50, s2135).
 -- A missing prerequisite fails the test (s2127-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 
@@ -129,7 +132,7 @@ begin
 
   for k in select unnest(array['in_scope', 'no_scope', 'out_of_scope', 'unrecognised', 'scalar_levels', 'object_levels', 'stamp_mismatch',
                                'stamp_mismatch_month', 'month_only', 'gate', 'correct', 'correct_no_fault', 'correct_not_page_row', 'correct_identity',
-                               'correct_campus', 'correct_newer_read', 'readback']) loop
+                               'correct_campus', 'correct_newer_read', 'correct_unknown_campus', 'readback']) loop
     begin
       update catalogue.course_intakes set status = 'inactive', source_intake_key = coalesce(source_intake_key, 'k') || ':s2127-aside'
        where course_id = c and status = 'active';
@@ -206,6 +209,17 @@ begin
         res := security.intake_correct_readback_v1(d, false, jsonb_build_object('item', jsonb_build_object('intakes', jsonb_build_array(jsonb_build_object('start_date', d)))),
                                                     jsonb_build_object('item', jsonb_build_object('intakes', '[]'::jsonb)));
         if (res->>'ok')::boolean then raise exception '(readback) ok while Website still shows a withdrawn date: %', res; end if;
+        -- s2135: a malformed intakes value is no answer, in either consumer; two empty lists are the positive control
+        res := security.intake_correct_readback_v1(d, false, '{"item": {"intakes": {}}}'::jsonb, '{"item": {"intakes": []}}'::jsonb);
+        if (res->>'ok')::boolean then raise exception '(readback) ok with a malformed Website intakes value: %', res; end if;
+        res := security.intake_correct_readback_v1(d, false, '{"item": {"intakes": []}}'::jsonb, '{"item": {"intakes": {}}}'::jsonb);
+        if (res->>'ok')::boolean then raise exception '(readback) ok with a malformed Zoho intakes value: %', res; end if;
+        res := security.intake_correct_readback_v1(d, false, '{"item": {}}'::jsonb, '{"item": {"intakes": []}}'::jsonb);
+        if (res->>'ok')::boolean then raise exception '(readback) ok with no Website intakes value: %', res; end if;
+        res := security.intake_correct_readback_v1(d, false, '{"item": {"intakes": []}}'::jsonb, '{"item": {}}'::jsonb);
+        if (res->>'ok')::boolean then raise exception '(readback) ok with no Zoho intakes value: %', res; end if;
+        res := security.intake_correct_readback_v1(d, false, '{"item": {"intakes": []}}'::jsonb, '{"item": {"intakes": []}}'::jsonb);
+        if not (res->>'ok')::boolean then raise exception '(readback) not ok with two empty lists and no other row: %', res; end if;
 
       else  -- the correction route: a row written with both scopes naming the course's level
         update pipeline.reader_job_results set output = pg_temp.s2127_scope(output, jsonb_build_object('levels', jsonb_build_array(lc)), null, null)
@@ -215,7 +229,7 @@ begin
         select i.id into rid from catalogue.course_intakes i where i.course_id = c and i.status = 'active' and i.start_date = d limit 1;
         if rid is null then raise exception 's2127-setup: (%) no row to correct', k; end if;
         ids := array(select i.id from catalogue.course_intakes i where i.course_id = c and i.status = 'active' order by i.id);
-        if k in ('correct', 'correct_not_page_row', 'correct_identity', 'correct_newer_read') then
+        if k in ('correct', 'correct_not_page_row', 'correct_identity', 'correct_newer_read', 'correct_unknown_campus') then
           update pipeline.reader_job_results set output = pg_temp.s2127_scope(output, jsonb_build_object('levels', jsonb_build_array(other)), null, null)
            where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
         end if;
@@ -224,6 +238,17 @@ begin
         elsif k = 'correct_identity' then
           update pipeline.reader_job_results set output = output || jsonb_build_object('cricos', 'X' || code, 'cricos_codes', jsonb_build_array('X' || code))
            where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
+        elsif k = 'correct_unknown_campus' then
+          -- s2135: an all-campus row; the read's only entry of that date (out of scope) names a campus no active campus of the university has
+          update catalogue.course_intakes set campus_id = null where id = rid;
+          if exists (select 1 from catalogue.campuses cp where cp.provider_id = p and cp.status = 'active' and lower(cp.name) = 's2127 campus the university does not have') then
+            raise exception 's2127-setup: (correct_unknown_campus) the planted campus name exists'; end if;
+          update pipeline.reader_job_results
+             set output = jsonb_set(output, '{intakes}', coalesce((select jsonb_agg(case when e->>'date' = d::text then e || jsonb_build_object('campus', 's2127 campus the university does not have') else e end)
+                                                                  from jsonb_array_elements(output->'intakes') e), '[]'::jsonb))
+           where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
+          if (select count(*) from jsonb_array_elements((select output->'intakes' from pipeline.reader_job_results where evidence_id = ev and route = 'fields_v1' and reader_version = rv)) e
+               where e->>'date' = d::text) <> 1 then raise exception 's2127-setup: (correct_unknown_campus) not exactly one entry of the date'; end if;
         elsif k = 'correct_newer_read' then
           -- a newer signed read of the same stored bytes (its own job, fenced) that no longer holds the date
           nj := gen_random_uuid();
@@ -301,5 +326,5 @@ begin
     end;
   end loop;
 
-  raise exception 'CF-DBTEST-PASSED s2127 (course %, job %, 17 cases)', c, jb;
+  raise exception 'CF-DBTEST-PASSED s2127 (course %, job %, 18 cases)', c, jb;
 end $t$;
