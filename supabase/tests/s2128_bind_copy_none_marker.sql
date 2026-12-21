@@ -22,8 +22,6 @@
 -- read (identity_not_on_read, not a NULL-skipped refusal); a marker with no type and a marker with a JSON null type, planted on the positive
 -- none_marker fixture, are no_declared_view with the binding unchanged (explicit none stays the positive control). When every candidate course
 -- already holds its read's future dates, the first such candidate is used and the writer case sets its intake on that date aside first.
--- s2141 (COORD-S1 release 122, P0): saved_copy_none: a none read under the tested version binds after a version with the same full digest (a
--- qualify's saved copy, new number) is switched on; same_block_none (another full digest) stays refused no_read_under_declared_view.
 -- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2128-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -105,7 +103,7 @@ begin
                                'neutral_true', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string', 'query', 'query_same', 'query_other',
                                'not_found', 'same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view', 'other_code',
                                'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback',
-                               'none_fallback_omitted', 'none_marker_no_type', 'none_marker_null_type', 'saved_copy_none']) loop
+                               'none_fallback_omitted', 'none_marker_no_type', 'none_marker_null_type']) loop
     begin
       pv := case when k = 'none_no_marker' then '{"type":"none"}'::jsonb
                  when k = 'none_blank_marker' then '{"type":"none","marker":"   "}'::jsonb
@@ -126,20 +124,17 @@ begin
       read_ver := vact;
       -- the switched-on version's view, and the read's job manifest signed with that version's digest
       update pipeline.uni_adapter_mapping_versions set mapping = jsonb_set(base, '{page_view}', pv) where provider_id = p and version = vact;
-      if k in ('same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view', 'saved_copy_none') then
+      if k in ('same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view') then
         -- a newer version with the same intakes block (and a changed note) is switched on; the job read the earlier version (vact), except
         -- fresh_none, whose job read the newer version itself
         insert into pipeline.uni_adapter_mapping_versions (provider_id, version, mapping, state, reason, created_at)
         values (p, vnew, jsonb_set(base, '{page_view}', case when k = 'same_block_other_view' then '{"type":"query","query":"s2128another=1"}'::jsonb else pv end)
-                         || case when k = 'saved_copy_none' then '{}'::jsonb else jsonb_build_object('s2128_note', 'same field block') end,
-                'qualified', 's2128 rolled-back test', now());
+                         || jsonb_build_object('s2128_note', 'same field block'), 'qualified', 's2128 rolled-back test', now());
         if security.mapping_module_digest_v1(p, vnew, 'intakes') is distinct from security.mapping_module_digest_v1(p, vact, 'intakes') then
           raise exception 's2128-setup: the newer version does not carry the same intakes block'; end if;
-        -- s2141: saved_copy_none is a qualify's saved copy (the same full digest under a new number); every other newer version differs
-        if (encode(sha256(convert_to((select mapping::text from pipeline.uni_adapter_mapping_versions where provider_id = p and version = vnew), 'UTF8')), 'hex')
-            = encode(sha256(convert_to((select mapping::text from pipeline.uni_adapter_mapping_versions where provider_id = p and version = vact), 'UTF8')), 'hex'))
-           is distinct from (k = 'saved_copy_none') then
-          raise exception 's2128-setup: (%) the newer version''s full digest is not as the case needs', k; end if;
+        if encode(sha256(convert_to((select mapping::text from pipeline.uni_adapter_mapping_versions where provider_id = p and version = vnew), 'UTF8')), 'hex')
+           = encode(sha256(convert_to((select mapping::text from pipeline.uni_adapter_mapping_versions where provider_id = p and version = vact), 'UTF8')), 'hex') then
+          raise exception 's2128-setup: the newer version has the same full digest'; end if;
         update pipeline.mapping_module_state set active_version = vnew where provider_id = p;
         if k = 'fresh_none' then read_ver := vnew; end if;
       end if;
@@ -250,7 +245,7 @@ begin
     exception when raise_exception then if sqlerrm <> 's2128-undo' then raise; end if;
     end;
   end loop;
-  if n is distinct from 30 then raise exception 's2128: % of 30 cases ran', n; end if;
+  if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, set aside first %, 30 cases)', c, e1, e0, d, set_aside;
+  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, set aside first %, 29 cases)', c, e1, e0, d, set_aside;
 end $t$;

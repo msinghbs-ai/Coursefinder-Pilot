@@ -11,7 +11,7 @@
 -- No value is written by this migration. G3 untouched. Nothing dropped or deleted. No job, schedule or setting.
 -- Replaces: the none-view version-number comparison of the bind gate (s2128)
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2141-none-read-saved-copy-contract.spec.mjs; rolled-back database test supabase/tests/s2128_bind_copy_none_marker.sql.
+-- Guards: tests/uat/cf-247-s2141-none-read-saved-copy-contract.spec.mjs; rolled-back database test supabase/tests/s2141_bind_copy_saved_copy.sql.
 
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definition
 

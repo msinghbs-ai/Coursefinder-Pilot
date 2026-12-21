@@ -35,7 +35,7 @@ test('the rolled-back test carries the new cases and the writer proof', () => {
     "w := security.reader_job_admit_intakes_governed_v1(jb, 's2128 rolled-back test');",
     "'(none_marker) the governed writer did not admit % from the chosen copy % (set aside first %): course rows %, held now %'",
     "'s2128-setup: (%) the planted page text does not give the stored-copy fallback', k;",
-    "if n is distinct from 30 then raise exception 's2128: % of 30 cases ran', n; end if;", 'CF-DBTEST-PASSED s2128'])
+    "if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;", 'CF-DBTEST-PASSED s2128'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })
