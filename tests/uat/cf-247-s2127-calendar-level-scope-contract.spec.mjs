@@ -82,13 +82,16 @@ test('the correction route: page-writer rows only, a proved fault, a fence, one 
 test('the rolled-back test covers every case and fails on a missing prerequisite', () => {
   for (const k of ["array['in_scope', 'no_scope', 'out_of_scope', 'unrecognised', 'scalar_levels', 'object_levels', 'stamp_mismatch',",
     "'stamp_mismatch_month', 'month_only', 'gate', 'correct', 'correct_no_fault', 'correct_not_page_row', 'correct_identity',",
-    "'correct_campus', 'correct_newer_read', 'readback']",
+    "'correct_campus', 'correct_newer_read', 'correct_unknown_campus', 'correct_skipped_audit', 'correct_nothing_new_audit',",
+    "'correct_filled_owner', 'correct_locked', 'readback']",
     "'(%) a calendar date outside the scope was written: %'", "'(gate) the gate did not hold the out-of-scope level: %'",
     "'(gate) the gate did not hold a scalar levels value: %'", "'(gate) the gate did not hold an object levels value: %'",
     "'(correct) % reversible correction receipts keeping the previous row, not one'", "'(correct) a second call was not refused not_active: %'",
     "'(correct) the consumers do not read back the correction: %'", "'(correct_campus, order %) another campus''s entry decided the row: %'",
     "'(readback) ok with no Website answer: %'", "'(readback) ok with no Zoho answer: %'",
-    "when 'correct_identity' then 'identity_not_proved' else 'no_entry_for_row' end)",
+    "'(readback) ok with a malformed Website intakes value: %'", "'(readback) ok with a malformed Zoho intakes value: %'",
+    "'(readback) not ok with two empty lists and no other row: %'", "'s2127-setup: (correct_unknown_campus) not exactly one entry of the date'",
+    "when 'correct_identity' then 'identity_not_proved' when 'correct_filled_owner' then 'use_intake_date_withdraw'",
     "'(%) a refused call wrote a correction receipt'", "'s2127-setup: ", 'CF-DBTEST-PASSED s2127'])
     expect(DBT).toContain(k)
 })
