@@ -47,7 +47,7 @@ test('no catalogue value, nothing written or dropped', () => {
 })
 
 test('the rolled-back database test proves the fill, month-only, identity, audience, lock and repeat', () => {
-  for (const k of ["'(1) the dated intake % was not inserted: %'", "'(1) the inserted rows have no receipt'",
+  for (const k of ["'(1) the dated intake % was not inserted: %'", "'(1) the receipt check passed a duplicated receipt'", "'(1) the receipt check passed a missing receipt'",
     "'(1) an inserted row does not read back for the consumers: %'", "'(1) a repeat run inserted again: % -> %, receipts % -> %'",
     "'(2) the month-only entry was not inserted as a month-only row: %'", "'(2) a month-only row was not held MONTH_ONLY_NO_DAY: %'",
     "'(%) a row was inserted: % (%)'", "'(%) the course is not held NO_INTAKE_ROW: %'",
