@@ -1,16 +1,19 @@
--- CF-247 s2124 the selected-copy gate accepts the view a switched-on module declares (COORD-S1 release 114 §2, release 113 addendum §3), rolled
--- back. The shape is taken from the live store, none named: a course bound to one stored copy of its address, with another open stored copy of
--- the same address whose newest signed (fenced) fields_v1 read on the intended build prints the course's own CRICOS code and reports the
--- international view; the university has an intakes module switched on. Each case sets the switched-on version's page_view (in place, with the
--- read's job manifest re-signed to that version's digest, as a job reading it would carry), then calls security.course_page_bind_copy_v1:
---   bound:   none with a fees module on (both panels: UQ, UNSW); none with a marker (ANU); intakes none with no fees or English module and the read
---            not reporting the international view (audience-neutral start dates: Western Sydney); a declared query and the copy at the bound
---            address plus that query (Curtin), the binding's address unchanged; a declared query and the copy at the bound address itself; a read
---            whose job sent an earlier version with the same intakes block and page view (Western Sydney v37 → v39).
---   refused: none with fees on and the read reporting false, absent, null or the string "true" (not_international_view); a query copy of another
---            query (other_address); page_view not_found (no_declared_view); an earlier version with the same block but another page view
+-- CF-247 s2128 the selected-copy gate: none binds only with a marker, JSON true on every path, none under the active digest only (COORD-S1 release
+-- 115 §2, release 116 item 2; S3-Build QA HOLDs on #2462, 21 Dec 2026 20:18:47), rolled back. The shape is taken from the live store, none named:
+-- a course bound to one stored copy of its address, with another open stored copy of the same address whose newest signed (fenced) fields_v1 read
+-- on the intended build prints the course's own CRICOS code and reports the international view; the university has an intakes module switched on.
+-- Each case sets the switched-on version's page_view (in place, with the read's job manifest re-signed to that version's digest, as a job reading
+-- it would carry), then calls security.course_page_bind_copy_v1:
+--   bound:   none with a marker (ANU); none with a marker and no fees or English module, the read reporting JSON true; a declared query and the copy
+--            at the bound address plus that query (Curtin), the binding's address unchanged; a declared query and the copy at the bound address;
+--            a query view read under an earlier version with the same intakes block and page view (equivalence kept); none after a fresh read under
+--            the switched-on version's own digest.
+--   refused: none with no marker or a blank marker (no_declared_view); none with a marker and the read reporting false, absent, null or the
+--            string "true", with fees switched on and with no fees or English module (not_international_view: no neutral exemption); a query copy
+--            of another query (other_address); page_view not_found (no_declared_view); none read under an earlier version with the same block and
+--            the same marker (no_read_under_declared_view: the old digest); an earlier version with the same block but another page view
 --            (no_read_under_declared_view); the copy printing only another course's code (other_code or identity_unproven).
--- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2124-setup).
+-- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2128-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -53,7 +56,7 @@ begin
     e1 := cand.e1; jb := cand.job_id; url := cand.source_url;
     exit;
   end loop;
-  if c is null then raise exception 's2124-setup: no course bound to one copy with another signed international copy of its address under a switched-on intakes module'; end if;
+  if c is null then raise exception 's2128-setup: no course bound to one copy with another signed international copy of its address under a switched-on intakes module'; end if;
   select v.mapping into base from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = vact;
   sep := case when position('?' in url) > 0 then '&' else '?' end;
   -- every module of the university reads the same switched-on version, so the intakes module's page view is the one judged; the fees and English
@@ -63,28 +66,36 @@ begin
   on conflict (provider_id, module) do update set active_version = excluded.active_version;
   select coalesce(max(version), 0) + 1 into vnew from pipeline.uni_adapter_mapping_versions where provider_id = p;
 
-  for k in select unnest(array['none_dual', 'none_marker', 'none_false', 'none_absent', 'none_null', 'none_string', 'neutral', 'query', 'query_same',
-                               'query_other', 'not_found', 'same_block', 'same_block_other_view', 'other_code']) loop
+  for k in select unnest(array['none_no_marker', 'none_blank_marker', 'none_marker', 'none_false', 'none_absent', 'none_null', 'none_string',
+                               'neutral_true', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string', 'query', 'query_same', 'query_other',
+                               'not_found', 'same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view', 'other_code']) loop
     begin
-      pv := case when k = 'none_marker' then '{"type":"none","marker":"s2124 international line"}'::jsonb
-                 when k like 'query%' then '{"type":"query","query":"s2124view=int"}'::jsonb
+      pv := case when k = 'none_no_marker' then '{"type":"none"}'::jsonb
+                 when k = 'none_blank_marker' then '{"type":"none","marker":"   "}'::jsonb
+                 when k like 'query%' or k in ('same_block_query', 'same_block_other_view') then '{"type":"query","query":"s2128view=int"}'::jsonb
                  when k = 'not_found' then '{"type":"not_found"}'::jsonb
-                 else '{"type":"none"}'::jsonb end;
-      iv := case k when 'none_false' then 'false'::jsonb when 'neutral' then 'false'::jsonb when 'none_null' then 'null'::jsonb
-                   when 'none_string' then '"true"'::jsonb when 'none_absent' then null else 'true'::jsonb end;
-      fees_on := k <> 'neutral';
-      addr := case k when 'query' then url || sep || 's2124view=int' when 'query_other' then url || sep || 's2124other=1' else url end;
+                 else '{"type":"none","marker":"s2128 international line"}'::jsonb end;
+      iv := case when k in ('none_false', 'neutral_false') then 'false'::jsonb when k in ('none_null', 'neutral_null') then 'null'::jsonb
+                 when k in ('none_string', 'neutral_string') then '"true"'::jsonb when k in ('none_absent', 'neutral_absent') then null
+                 else 'true'::jsonb end;
+      fees_on := k not like 'neutral%';
+      addr := case k when 'query' then url || sep || 's2128view=int' when 'query_other' then url || sep || 's2128other=1' else url end;
       read_ver := vact;
       -- the switched-on version's view, and the read's job manifest signed with that version's digest
       update pipeline.uni_adapter_mapping_versions set mapping = jsonb_set(base, '{page_view}', pv) where provider_id = p and version = vact;
-      if k in ('same_block', 'same_block_other_view') then
-        -- the job read the earlier version (vact); a newer version with the same intakes block is switched on
+      if k in ('same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view') then
+        -- a newer version with the same intakes block (and a changed note) is switched on; the job read the earlier version (vact), except
+        -- fresh_none, whose job read the newer version itself
         insert into pipeline.uni_adapter_mapping_versions (provider_id, version, mapping, state, reason, created_at)
-        values (p, vnew, jsonb_set(base, '{page_view}', case when k = 'same_block' then pv else '{"type":"none","marker":"s2124 another view"}'::jsonb end)
-                         || jsonb_build_object('s2124_note', 'same field block'), 'qualified', 's2124 rolled-back test', now());
+        values (p, vnew, jsonb_set(base, '{page_view}', case when k = 'same_block_other_view' then '{"type":"query","query":"s2128another=1"}'::jsonb else pv end)
+                         || jsonb_build_object('s2128_note', 'same field block'), 'qualified', 's2128 rolled-back test', now());
         if security.mapping_module_digest_v1(p, vnew, 'intakes') is distinct from security.mapping_module_digest_v1(p, vact, 'intakes') then
-          raise exception 's2124-setup: the newer version does not carry the same intakes block'; end if;
+          raise exception 's2128-setup: the newer version does not carry the same intakes block'; end if;
+        if encode(sha256(convert_to((select mapping::text from pipeline.uni_adapter_mapping_versions where provider_id = p and version = vnew), 'UTF8')), 'hex')
+           = encode(sha256(convert_to((select mapping::text from pipeline.uni_adapter_mapping_versions where provider_id = p and version = vact), 'UTF8')), 'hex') then
+          raise exception 's2128-setup: the newer version has the same full digest'; end if;
         update pipeline.mapping_module_state set active_version = vnew where provider_id = p;
+        if k = 'fresh_none' then read_ver := vnew; end if;
       end if;
       update pipeline.reader_job_manifests m
          set mappings = coalesce((select jsonb_agg(a) from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
@@ -93,12 +104,12 @@ begin
                              'mapping_sha256', (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
                                                  where v.provider_id = p and v.version = read_ver)))
        where m.job_id = jb;
-      if not found then raise exception 's2124-setup: the read has no job manifest'; end if;
+      if not found then raise exception 's2128-setup: the read has no job manifest'; end if;
       if not fees_on then update pipeline.mapping_module_state set active_version = null where provider_id = p and module in ('fees', 'english'); end if;
       update pipeline.reader_job_results x set output = case when iv is null then x.output - 'international_view' else x.output || jsonb_build_object('international_view', iv) end
        where x.job_id = jb and x.evidence_id = e1 and x.route = 'fields_v1';
       if addr is distinct from url then update pipeline.evidence_artifacts set source_url = addr where id = e1;
-        if (select source_url from pipeline.evidence_artifacts where id = e1) is distinct from addr then raise exception 's2124-setup: the copy address could not be set'; end if;
+        if (select source_url from pipeline.evidence_artifacts where id = e1) is distinct from addr then raise exception 's2128-setup: the copy address could not be set'; end if;
       end if;
       if k = 'other_code' then
         update catalogue.course_identifiers i set identifier = lpad(((left(i.identifier, 6)::int + 1) % 1000000)::text, 6, '0') || right(i.identifier, 1)
@@ -106,13 +117,16 @@ begin
         update catalogue.course_registrations cr set registration_code = lpad(((left(cr.registration_code, 6)::int + 1) % 1000000)::text, 6, '0') || right(cr.registration_code, 1)
          where cr.course_id = c and cr.registration_code ~ '^[0-9]{6}[A-Za-z]$';
         update catalogue.courses x set course_code = lpad(((left(x.course_code, 6)::int + 1) % 1000000)::text, 6, '0') || right(x.course_code, 1) where x.id = c;
-        if not found then raise exception 's2124-setup: the course code could not be shifted'; end if;
+        if not found then raise exception 's2128-setup: the course code could not be shifted'; end if;
       end if;
 
-      r := security.course_page_bind_copy_v1(c, e1, 's2124 rolled-back test', 's2124-test');
-      expect := case k when 'none_false' then 'not_international_view' when 'none_absent' then 'not_international_view' when 'none_null' then 'not_international_view'
-                       when 'none_string' then 'not_international_view' when 'query_other' then 'other_address' when 'not_found' then 'no_declared_view'
-                       when 'same_block_other_view' then 'no_read_under_declared_view' when 'other_code' then 'other_code' else 'bound' end;
+      r := security.course_page_bind_copy_v1(c, e1, 's2128 rolled-back test', 's2128-test');
+      expect := case when k in ('none_no_marker', 'none_blank_marker', 'not_found') then 'no_declared_view'
+                     when k in ('none_false', 'none_absent', 'none_null', 'none_string', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string')
+                       then 'not_international_view'
+                     when k = 'query_other' then 'other_address'
+                     when k in ('same_block_none', 'same_block_other_view') then 'no_read_under_declared_view'
+                     when k = 'other_code' then 'other_code' else 'bound' end;
       if expect = 'bound' then
         if r -> 'bound' is distinct from 'true'::jsonb then raise exception '(%) the copy was not bound: %', k, r; end if;
         if (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = c) is distinct from e1
@@ -121,9 +135,9 @@ begin
         if not exists (select 1 from pipeline.admin_control_events a where a.id = (r ->> 'event')::bigint and a.action = 'bind_copy'
                          and a.detail ->> 'course_id' = c::text and a.detail #>> '{old,evidence_id}' = e0::text) then
           raise exception '(%) no bind event keeping the replaced copy: %', k, r; end if;
-        if (r -> 'audience_neutral') is distinct from to_jsonb(k = 'neutral') then raise exception '(%) audience_neutral is wrong: %', k, r; end if;
+        if r ? 'audience_neutral' then raise exception '(%) the answer still carries the audience-neutral exemption: %', k, r; end if;
         if r ->> 'address' is distinct from (case k when 'query' then 'declared_query' else 'same' end) then raise exception '(%) the address basis is wrong: %', k, r; end if;
-        if r ->> 'view' is distinct from (case when k like 'query%' then 'query' else 'none' end) then raise exception '(%) the view kind is wrong: %', k, r; end if;
+        if r ->> 'view' is distinct from (case when k like 'query%' or k = 'same_block_query' then 'query' else 'none' end) then raise exception '(%) the view kind is wrong: %', k, r; end if;
       else
         if r -> 'bound' is distinct from 'false'::jsonb
            or (k <> 'other_code' and r ->> 'refused' is distinct from expect)
@@ -135,11 +149,11 @@ begin
         if (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = c) is distinct from e0 then raise exception '(%) a refusal changed the binding', k; end if;
       end if;
       n := coalesce(n, 0) + 1;
-      raise exception 's2124-undo';
-    exception when raise_exception then if sqlerrm <> 's2124-undo' then raise; end if;
+      raise exception 's2128-undo';
+    exception when raise_exception then if sqlerrm <> 's2128-undo' then raise; end if;
     end;
   end loop;
-  if n is distinct from 14 then raise exception 's2124: % of 14 cases ran', n; end if;
+  if n is distinct from 21 then raise exception 's2128: % of 21 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2124 (course %, copy % over %, 14 cases)', c, e1, e0;
+  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, 21 cases)', c, e1, e0;
 end $t$;
