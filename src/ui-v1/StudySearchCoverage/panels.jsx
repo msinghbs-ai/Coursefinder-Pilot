@@ -13,12 +13,12 @@ export function Sheet({ title, children, close }) {
       <div className={cx("sheet-body")}>{children}</div></div>
   </dialog>;
 }
-export function Details({ row: r, previous }) {
+export function Details({ row: r, previous, archived = 0 }) {
     const change = (n) => n > 0 ? "+" + num(n) : num(n);
     return <>
     <h3 className={cx("provider-title")}>{r.display_name}</h3>
     <div className={cx("meta")}>{r.country} · Provider code {r.cricos} · {r.kind === "university" ? "University" : "University college"} · {r.yr}</div>
-    <p>{r.scope === "international" ? "Open to international students" : "All active courses"} · {num(r.courses)} courses</p>
+    <p>{r.scope === "international" ? "Open to international students" : "All active courses"} · {num(r.courses)} courses{archived > 0 && <span data-archived-beside> · {num(archived)} archived, not counted</span>}</p>
     <div className={cx("mini-grid")}>{[["All seven", r.complete], ["One short", sum(r.last_gaps)], ["Priority three", r.priority_complete]].map(([title, n]) => <div key={title}><span>{title}</span><strong>{num(+n)}</strong><small>{rate(+n, r.courses)}</small></div>)}</div>
     <h3>Seven-field coverage</h3>
     <div className={cx("detail-table")}><table><thead><tr><th>Field</th><th>Filled</th><th>Missing</th><th>One short</th>{r.readers && <th>Reader</th>}</tr></thead><tbody>{fields.map((f, i) => <tr key={f}><th>{f}<small>{rate(r.filled[i], r.courses)}</small></th>

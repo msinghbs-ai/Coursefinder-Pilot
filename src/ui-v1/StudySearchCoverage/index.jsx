@@ -20,6 +20,8 @@ export default function StudySearchCoverage({rank, onError}) {
   const [success, setSuccess] = useState('')
   const [busy, setBusy] = useState(true)
   const [panel, show] = useState(null)
+  // CF-247 s2146 (release 123 addendum): archived courses per provider, shown beside the totals and never added to them
+  const [archived, setArchived] = useState({})
   const active = useRef(null)
   const operational = Number(rank) >= OPERATIONAL_RANK
 
@@ -36,6 +38,7 @@ export default function StudySearchCoverage({rank, onError}) {
       if (active.current !== controller) return
       if (controller.signal.aborted) throw new Error('Timeout')
       setReport(old => ({...result, previous: old?.rows[0].yr === result.rows[0].yr ? old.rows : null}))
+      supabase.rpc('admin_course_archive_counts_v1').then(({data}) => setArchived(data?.by_provider || {}), () => {})
       setSuccess(result.operational ? 'Coverage, readers and hourly activity updated.' : 'Coverage updated.')
     } catch (error) {
       if (active.current !== controller) return
@@ -73,7 +76,7 @@ export default function StudySearchCoverage({rank, onError}) {
   return <div className="m-page-stack" data-coverage-courses>
     <div className={cx('sscRoot')}>
       {report ? <Dashboard app={{
-        ...report, panel, show, refresh, ready: true,
+        ...report, archived, panel, show, refresh, ready: true,
         status: warning ? 'Previous result' : 'Coverage',
         measurement: names.map((name, i) => name + ' · ' + when(report.times[i])).join(' | '),
         busy: busy ? 'Refreshing' : '', warning: warning && warning + ' The last successful report is shown.',

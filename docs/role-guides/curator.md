@@ -26,7 +26,7 @@ Keep the catalogue right: decide what waits for a person, correct records by han
 
 ## 4. Pages you can open
 
-- **Courses**
+- **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Archived
 - **Scholarships**: Scholarships, Coverage
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
