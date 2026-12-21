@@ -60,9 +60,13 @@ test('the rolled-back database test proves the hold, the code proof, the twin, n
 
 // release 106 §3: an own-site search or listing result is never an identity proof for a course page
 test('an address whose query carries the course\'s own code is refused as a search result, before any pass branch', () => {
-  expect(code).toContain("regexp_split_to_table(lower(coalesce(substring(p_url from '\\?([^#]*)'), '')), '[^a-z0-9]+') w where w <> '' and w = any (k.own)) search_result,")
+  expect(code).toContain("regexp_split_to_table(lower(coalesce(substring(p_url from '\\?([^#]*)'), '')), '&') q(pv)")
+  expect(code).toContain("where exists (select 1 from regexp_split_to_table(x.val, '[^a-z0-9]+') w where w <> '' and w = any (k.own))")
+  // a parameter whose whole value is the code is a course-detail address, not a search
+  expect(code).toContain("and not x.val = any (k.own)) search_result,")
   expect(code).toContain("when ev.other_provider then array['refuse', 'provider', 'the page is on another provider''s website (' || ev.host || ')']\n\n        when ev.search_result then")
   expect(code).toContain("when ev.search_result then array['refuse', 'search_result',")
   expect(DBT).toContain("'(6) a search address carrying the course''s own code was not refused: % %'")
   expect(DBT).toContain("'(6) an address whose query does not carry the course''s code was refused as a search result: % %'")
+  expect(DBT).toContain("'(6) a course-detail address whose parameter is the code itself was refused as a search result: % %'")
 })

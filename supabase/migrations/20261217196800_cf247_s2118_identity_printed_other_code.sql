@@ -17,8 +17,10 @@
 --   * Rows already written are not corrected here (release 102 §3): S3-Build QA sizes the exposure (QA-17) and COORD prepares the withdrawal paste.
 -- No value is written by this migration. G3 untouched. Nothing dropped or deleted. No catalogue value in code. No job, schedule or spend.
 --   * Release 106 §3 (folded in before QA review; reported by S3-FieldConfig-EN EN-15): an own-site search or listing result passed as a course
---     page because its title or reading shows the searched code. An address whose query string carries this course's own code is refused,
---     rule search_result (COURSE_IDENTITY_UNRESOLVED), straight after the other-provider rule, so no later pass branch can take it.
+--     page because its title or reading shows the searched code. An address with a query parameter that carries this course's own code among
+--     other words (a free-text search echoing its query) is refused, rule search_result (COURSE_IDENTITY_UNRESOLVED), straight after the
+--     other-provider rule, so no later pass branch can take it. A parameter whose whole value is the code (a course-detail address such as
+--     "?code=<code>") is not a search and keeps today's order.
 -- Replaces: the title-only identity pass of a page that prints another course's code; the identity pass of a search result that echoes the course's code
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2118-identity-printed-other-code-contract.spec.mjs; rolled-back database test supabase/tests/s2118_identity_printed_other_code.sql.
@@ -71,8 +73,12 @@ $n1$  pc as (
     select
 $n1$,
 $n2$      (t.tokens && k.own) own_code,
-      -- s2118 (release 106 §3): the address has a query string that carries this course's own code (an own-site search or listing result)
-      exists (select 1 from regexp_split_to_table(lower(coalesce(substring(p_url from '\?([^#]*)'), '')), '[^a-z0-9]+') w where w <> '' and w = any (k.own)) search_result,
+      -- s2118 (release 106 §3): a query parameter of the address carries this course's own code among other words (a free-text search or
+      -- listing result echoing its query); a parameter whose whole value is the code (a course-detail address) is not a search
+      exists (select 1 from regexp_split_to_table(lower(coalesce(substring(p_url from '\?([^#]*)'), '')), '&') q(pv)
+                cross join lateral (select btrim(regexp_replace(substr(q.pv, strpos(q.pv, '=') + 1), '(%20|%2b|\+)', ' ', 'g')) val) x
+               where exists (select 1 from regexp_split_to_table(x.val, '[^a-z0-9]+') w where w <> '' and w = any (k.own))
+                 and not x.val = any (k.own)) search_result,
       -- s2118: the page's own printed code is another active course's registry code, and no code the page prints is this course's
       (nullif(btrim(pc.page_code), '') is not null
        and not exists (select 1 from (select co.course_code v from catalogue.courses co where co.id = t.id
@@ -97,7 +103,7 @@ $n5$'own_code', v.own_code, 'printed_code', v.page_code, 'printed_other', v.prin
 $n6$
         when ev.other_provider then array['refuse', 'provider', 'the page is on another provider''s website (' || ev.host || ')']
         -- s2118 (release 106 §3): a search or listing result whose address query carries this course's own code is never an identity proof
-        when ev.search_result then array['refuse', 'search_result', 'the page address is a search or listing result whose query carries this course''s own code, so the code it shows is the query, not proof of this course''s page (COURSE_IDENTITY_UNRESOLVED)']$n6$]);
+        when ev.search_result then array['refuse', 'search_result', 'the page address is a search or listing result whose query carries this course''s own code among other words, so the code it shows is the query, not proof of this course''s page (COURSE_IDENTITY_UNRESOLVED)']$n6$]);
 
 -- read-back
 do $rb$
