@@ -1,6 +1,6 @@
 // Guards: S3-Build QA HOLDs on #2461 (21 Dec 2026 18:27) taken as faults, COORD-S1 release 113 §2, release 97 §1 and release 113 addendum §3
 // (Engine-ReaderGateMaintenance): Admit now inserts rows for a course with none only from a read fenced by its own job, current (read_due_v1)
-// and international (JSON true, or an audience-neutral university); a month-only row needs the proved audience and the month printed with exactly
+// and international (JSON true only, no intakes-only exemption); a month-only row needs the proved audience and the month printed with exactly
 // the target year; each month-only row gets one receipt on the writer's shared insert path.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
@@ -10,11 +10,10 @@ const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2126_intake_rows_proofs.sql', 'utf8')
 const DBT23 = fs.readFileSync('supabase/tests/s2123_admit_now_intake_rows.sql', 'utf8')
 
-test('the audience-neutral helper: intakes declared none and no fees or English module, closed to signed-in users', () => {
-  expect(code).toContain('create or replace function security.intakes_audience_neutral_v1(p_provider uuid)')
-  expect(code).toContain("coalesce(v.mapping -> 'page_view' ->> 'type', 'none') = 'none')")
-  expect(code).toContain("s.module in ('fees', 'english'))")
-  expect(code).toContain('revoke all on function security.intakes_audience_neutral_v1(uuid) from public, anon, authenticated;')
+test('no intakes-only audience exemption: JSON true only on both paths (release 115 and 116 §1(c))', () => {
+  expect(MIG).not.toContain('intakes_audience_neutral_v1')
+  expect(code).toContain("and z.output->'international_view' = 'true'::jsonb")
+  expect(code).toContain("and r.iv is distinct from 'true'::jsonb then")
 })
 
 test('Admit now takes only a signed, current, international read for a course with no row (edited against the definition read)', () => {
@@ -22,14 +21,12 @@ test('Admit now takes only a signed, current, international read for a course wi
   expect(code).toContain("join pipeline.reader_job_results r on r.evidence_id = g.evidence_id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash")
   expect(code).toContain('and i.result_reader_version = r.reader_version and i.fenced) signed')
   expect(code).toContain("where z.signed and z.output->>'intake_status' = 'read'")
-  expect(code).toContain("and (z.output->'international_view' = 'true'::jsonb or security.intakes_audience_neutral_v1(z.provider_id))")
   expect(code).toContain("not in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed')")
 })
 
 test('the writer proves a month-only row: audience, the month with exactly the target year, one receipt on the shared path', () => {
   expect(code).toContain("'b22a94f7d28fe64a3e56461a079426d3'")
   expect(code).toContain("res.output->'intakes' facts, res.output->'international_view' iv,")
-  expect(code).toContain("and r.iv is distinct from 'true'::jsonb and not security.intakes_audience_neutral_v1(r.provider_id) then")
   expect(code).toContain("v_res := jsonb_build_object('outcome', 'held', 'reason', 'month_only_audience_not_proved');")
   expect(code).toContain("or security.intake_commencement_year_proof_v1(r.facts, r.quote, array[r.period], r.y) ? 'hold') then")
   expect(code).toContain("v_res := jsonb_build_object('outcome', 'held', 'reason', 'month_only_year_not_proved');")

@@ -19,7 +19,7 @@ test('the level-scope helper names the course\'s own study level code exactly; a
 })
 
 test('the writer drops an out-of-scope calendar date before any write (edited against the s2126 definition)', () => {
-  expect(code).toContain("'283838767035b36be90bde5a216fb62d'")
+  expect(code).toContain("'92cd64f5fdf36d2a7024efeab2d8dda9'")
   expect(code).toContain("x.v->'calendar_scope' cscope,  -- CF-247 s2127")
   expect(code).toContain("v_cs := case when r.d is not null and r.kind in ('month', 'session') and jsonb_typeof(r.cscope) = 'object'")
   expect(code).toContain('      r.d := null;')

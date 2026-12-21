@@ -1,7 +1,8 @@
 -- CF-247 s2123 (COORD-S1 releases 111 §1 and 113 §2), rolled back. A course with a switched-on intakes module whose bound page's newest signed
 -- fields_v1 reading prints its own code and dated intakes (none named; taken from the live store). Each case starts from the course with no active
 -- intake row (its rows set inactive, their keys moved aside) and is undone:
---   (1) dated positive: Admit now intakes inserts the dated rows through the governed writer, with one receipt per row, no NO_INTAKE_ROW hold, and
+--   (1) dated positive: Admit now intakes inserts the dated rows through the governed writer, with exactly one reversible receipt per row (a
+--       duplicated or a missing receipt fails the same check: s2126, release 115 and 116 §1(d)), no NO_INTAKE_ROW hold, and
 --       each new row reads back for both consumers; run again (duplicate), nothing more is inserted and the active rows are the same;
 --   (2) month-only: the reading names one month and a year and no day; the writer inserts a month-only row with no start date (outcome month_only,
 --       receipt kept), and Admit now holds it MONTH_ONLY_NO_DAY, never as a dated fill;
@@ -10,9 +11,19 @@
 --   (5) lock: a manual intakes lock on the course: nothing is inserted.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
+create or replace function pg_temp.s2123_one_each(p_course uuid, p_ids uuid[]) returns boolean language sql as $f$
+  -- exactly one reversible admit_now_intake_insert receipt for each inserted row, and none for any other row of the course (this transaction)
+  select coalesce(bool_and(q.n = 1), false)
+         and not exists (select 1 from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert'
+                          and a.detail->>'course_id' = p_course::text and a.created_at >= now() and not (a.target = any (p_ids::text[])))
+    from (select z, (select count(*) from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert'
+                       and a.target = z::text and (a.detail->>'reversible')::boolean and a.created_at >= now()) n
+            from unnest(p_ids) z) q
+$f$;
+
 do $t$
 declare c uuid; p uuid; code text; ev uuid; rv text; jb uuid; o jsonb; r jsonb; r2 jsonb; d date; y int; n int; n2 int; ids uuid[]; ids2 uuid[];
-        k text; cand record; mon text;
+        k text; cand record; mon text; dids uuid[]; eid bigint; eid2 bigint;  -- s2126: dids, eid, eid2
 begin
   for cand in
     select distinct on (g.course_id) g.course_id, co.provider_id, co.course_code, x.evidence_id, x.reader_version, x.job_id, x.output, x.recorded_at
@@ -68,9 +79,27 @@ begin
           raise exception '(1) the dated intake % was not inserted: %', d, left(r::text, 600); end if;
         if coalesce((r->>'filled')::int, 0) < 1 or (r->'held') ? 'NO_INTAKE_ROW' or (r->'held_by_reason') ? 'NO_INTAKE_ROW' then
           raise exception '(1) the answer is not a fill: %', left(r::text, 600); end if;
+        -- s2126 (release 115 and 116 §1(d)): exactly one reversible receipt for each inserted dated row, none for any other row
+        dids := array(select i.id from catalogue.course_intakes i where i.id = any (ids) and i.start_date is not null
+                        and i.source_intake_key ~ ':page:[0-9]{4}-[0-9]{2}-[0-9]{2}:' order by i.id);  -- the writer's dated inserts
+        if cardinality(dids) < 1 then raise exception '(1) no dated row was inserted: %', left(r::text, 600); end if;
+        if not pg_temp.s2123_one_each(c, dids) then
+          raise exception '(1) not exactly one reversible receipt per inserted row: % rows, receipts %', cardinality(dids),
+            (select jsonb_agg(jsonb_build_object('target', a.target, 'reversible', a.detail->'reversible')) from pipeline.admin_control_events a
+              where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.detail->>'course_id' = c::text and a.created_at >= now()); end if;
+        -- negative controls: a duplicated receipt fails the check, and so does a missing one
+        select a.id into eid from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.target = dids[cardinality(dids)]::text
+           and a.created_at >= now() limit 1;
+        insert into pipeline.admin_control_events (area, action, target, detail, actor)
+        select a.area, a.action, a.target, a.detail, a.actor from pipeline.admin_control_events a where a.id = eid returning id into eid2;
+        if pg_temp.s2123_one_each(c, dids) then raise exception '(1) the receipt check passed a duplicated receipt'; end if;
+        update pipeline.admin_control_events set action = 's2123-control' where id = eid2;
+        if not pg_temp.s2123_one_each(c, dids) then raise exception '(1) the receipt check failed after the duplicate was set aside'; end if;
+        update pipeline.admin_control_events set action = 's2123-control' where id = eid;
+        if pg_temp.s2123_one_each(c, dids) then raise exception '(1) the receipt check passed a missing receipt'; end if;
+        update pipeline.admin_control_events set action = 'admit_now_intake_insert' where id = eid;
         select count(*) into n from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.detail->>'course_id' = c::text
-           and a.created_at >= now() and (a.target)::uuid = any (ids);
-        if n < 1 then raise exception '(1) the inserted rows have no receipt'; end if;
+           and a.created_at >= now();
         if exists (select 1 from unnest(ids) z where security.intake_readback_v1(z) ->> 'class' like 'not_showing%') then
           raise exception '(1) an inserted row does not read back for the consumers: %', (select jsonb_agg(security.intake_readback_v1(z)) from unnest(ids) z); end if;
         r2 := security.admit_now_intakes_v1(p, array[c], gen_random_uuid(), null);

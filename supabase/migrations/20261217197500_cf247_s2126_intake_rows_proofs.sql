@@ -10,14 +10,14 @@
 --         taken from a fee heading could open a row for another year;
 --       - receipt: a month-only row the cycle inserted first had no receipt (Admit now then saw an active row and skipped it).
 --   * Fix:
---       - security.intakes_audience_neutral_v1(provider): the university's switched-on intakes version declares page_view type none and no fees or
---         English module is switched on (its start dates are the same for every student; release 113 addendum §3, as s2124);
+--       - audience (release 115 §1(c), 116 §1(c)): JSON true only, on both paths; false, missing, null and the string "true" are refused
+--         (no intakes-only neutral exemption);
 --       - admit_now_intakes_v1, for a chosen course with no active intake row: the newest successful fields_v1 result of the bound page's own
 --         bytes (reader_job_results, evidence_sha256 = content hash) must be fenced by the job that stored it, its intakes read, its printed code
---         the course's own, its international_view JSON true (or the university audience-neutral), and security.read_due_v1 must not find it
+--         the course's own, its international_view JSON true, and security.read_due_v1 must not find it
 --         stale (build_unconfirmed, build_superseded, module_switched_on, rules_changed); otherwise nothing is written and the course stays held
 --         NO_INTAKE_ROW until a current read succeeds;
---       - reader_job_admit_intakes_v1, month-only entries: the read's international_view must be JSON true (or the university audience-neutral),
+--       - reader_job_admit_intakes_v1, month-only entries: the read's international_view must be JSON true,
 --         and the entry's own signed quote or period must print the month followed by exactly the target year, with no other year for the term
 --         (security.intake_commencement_year_proof_v1 holds TARGET_YEAR_NOT_COMMENCEMENT or TARGET_YEAR_AMBIGUOUS); otherwise held
 --         month_only_audience_not_proved or month_only_year_not_proved. Every month-only row it inserts gets one reversible receipt
@@ -29,23 +29,6 @@
 -- Guards: tests/uat/cf-247-s2126-intake-rows-proofs-contract.spec.mjs; rolled-back database tests supabase/tests/s2126_intake_rows_proofs.sql and supabase/tests/s2123_admit_now_intake_rows.sql.
 
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definitions
-
-create or replace function security.intakes_audience_neutral_v1(p_provider uuid)
-returns boolean
-language sql
-stable security definer
-set search_path to ''
-as $function$
-  -- CF-247 s2126 (release 113 addendum §3): start dates the same for every student: the switched-on intakes version declares page_view type none
-  -- (or no type), and no fees or English module of the university is switched on
-  select exists (select 1 from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
-                  where s.provider_id = p_provider and s.module = 'intakes' and s.active_version is not null
-                    and jsonb_typeof(v.mapping -> 'page_view') = 'object' and coalesce(v.mapping -> 'page_view' ->> 'type', 'none') = 'none')
-     and not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p_provider and s.active_version is not null and s.module in ('fees', 'english'))
-$function$;
-revoke all on function security.intakes_audience_neutral_v1(uuid) from public, anon, authenticated;
-comment on function security.intakes_audience_neutral_v1(uuid) is
-  'CF-247 s2126: true when the university''s switched-on intakes version declares page_view type none and no fees or English module is switched on (audience-neutral start dates, release 113 addendum §3).';
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$
@@ -69,10 +52,9 @@ $oc$          else v_res := jsonb_build_object('outcome', 'month_only', 'intake_
   array[
 $na$           nullif(btrim(x.v->>'campus'), '') campus, nullif(btrim(coalesce(x.v->>'period', '')), '') period, x.v->>'kind' kind, x.v->>'quote' quote,
            res.output->'intakes' facts, res.output->'international_view' iv,  -- CF-247 s2126$na$,
-$nb$    -- CF-247 s2126 (QA HOLDs #2461 18:27; release 97 §1): a month-only row stands on the read's international view (or an audience-neutral
-    -- university) and on the entry's own signed quote or period printing the month followed by exactly the target year, no other year
+$nb$    -- CF-247 s2126 (QA HOLDs #2461 18:27; release 97 §1): a month-only row stands on the read's international view (JSON true) and on the entry's own signed quote or period printing the month followed by exactly the target year, no other year
     elsif r.d is null and r.y is not null and v_mon is not null
-          and r.iv is distinct from 'true'::jsonb and not security.intakes_audience_neutral_v1(r.provider_id) then
+          and r.iv is distinct from 'true'::jsonb then
       v_res := jsonb_build_object('outcome', 'held', 'reason', 'month_only_audience_not_proved');
     elsif r.d is null and r.y is not null and v_mon is not null
           and (not (coalesce(r.quote, '') ~* ('\m' || to_char(make_date(2000, v_mon, 1), 'FMMonth') || '\M[[:space:],]{0,3}' || r.y::text || '\M')
@@ -107,7 +89,7 @@ $oe$          if w->>'outcome' in ('admitted', 'month_only') then
             insert into$oe$],
   array[
 $nd$        -- CF-247 s2126 (QA HOLDs #2461 18:27): the newest successful result of the bound page's own bytes, fenced by the job that stored it, current
-        -- (security.read_due_v1 finds no newer build, configuration or rule), and international (JSON true) unless the university is audience-neutral
+        -- (security.read_due_v1 finds no newer build, configuration or rule), and international (JSON true)
         from (select distinct on (g.course_id) g.course_id, r.job_id, r.output, c.course_code, c.provider_id, g.evidence_id,
                      exists (select 1 from pipeline.reader_job_items i where i.job_id = r.job_id and i.evidence_id = r.evidence_id and i.route = r.route
                                and i.result_reader_version = r.reader_version and i.fenced) signed
@@ -118,7 +100,7 @@ $nd$        -- CF-247 s2126 (QA HOLDs #2461 18:27): the newest successful result
                where g.course_id = any (v_nr) and g.status = 'bound' and g.evidence_id is not null
                order by g.course_id, r.recorded_at desc) z
        where z.signed and z.output->>'intake_status' = 'read' and upper(coalesce(z.output->>'cricos', '')) = upper(z.course_code)
-         and (z.output->'international_view' = 'true'::jsonb or security.intakes_audience_neutral_v1(z.provider_id))
+         and z.output->'international_view' = 'true'::jsonb
          and coalesce(security.read_due_v1(z.course_id, z.evidence_id, 'fields_v1', 'intakes') ->> 'why', '')
              not in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed')
        group by z.job_id$nd$,

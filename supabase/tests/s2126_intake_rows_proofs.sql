@@ -6,7 +6,8 @@
 --   (2) unsigned: the result's own item is not fenced (another job's reused fenced item exists): nothing inserted, no receipt, NO_INTAKE_ROW;
 --   (3) stale configuration: the switched-on intakes version changes after the read (its digest no longer the one the job sent): nothing inserted;
 --   (4) audience: international_view absent, null, the string "true", false: nothing inserted;
---   (5) audience-neutral: intakes declared none, no fees or English module, international_view false: the dated rows are inserted;
+--   (5) no intakes-only exemption (release 115 §1(c), 116 §1(c)): intakes declared none, no fees or English module, international_view
+--       false: nothing inserted, no receipt (JSON true only);
 --   (6) commencement year: a month-only entry "January <y-1>" given year y (year from a heading) is held month_only_year_not_proved, nothing
 --       inserted; "<Month> <y>" given year y is a month-only row: year y, no start date, the printed month in its label, one month_only_insert
 --       receipt, no dated fill; the same check fails when a day is planted on the row (negative control);
@@ -51,7 +52,6 @@ begin
   -- a fees module switched on (the same version), so the university is not audience-neutral unless a case turns it off
   insert into pipeline.mapping_module_state (provider_id, module, active_version, updated_at) values (p, 'fees', vact, now())
   on conflict (provider_id, module) do update set active_version = excluded.active_version;
-  if security.intakes_audience_neutral_v1(p) then raise exception 's2126-setup: the university is still audience-neutral with fees switched on'; end if;
 
   for k in select unnest(array['signed', 'unsigned', 'stale', 'iv_absent', 'iv_null', 'iv_string', 'iv_false', 'neutral', 'year_other', 'month_only', 'cycle_first']) loop
     begin
@@ -90,7 +90,6 @@ begin
                                'mapping_sha256', (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = vact)))
          where m.job_id = jb;
         update pipeline.reader_job_results set output = output || '{"international_view": false}'::jsonb where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
-        if not security.intakes_audience_neutral_v1(p) then raise exception 's2126-setup: the university is not audience-neutral'; end if;
         if coalesce(security.read_due_v1(c, ev, 'fields_v1', 'intakes') ->> 'why', '') in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed') then
           raise exception 's2126-setup: the neutral read is stale: %', security.read_due_v1(c, ev, 'fields_v1', 'intakes'); end if;
       elsif k in ('year_other', 'month_only', 'cycle_first') then
@@ -111,7 +110,7 @@ begin
       end if;
       ids := array(select i.id from catalogue.course_intakes i where i.course_id = c and i.status = 'active' order by i.id);
 
-      if k in ('signed', 'neutral') then
+      if k = 'signed' then
         if not exists (select 1 from catalogue.course_intakes i where i.id = any (ids) and i.start_date = d) then
           raise exception '(%) the dated intake % was not inserted: %', k, d, left(r::text, 600); end if;
       elsif k in ('month_only', 'cycle_first') then

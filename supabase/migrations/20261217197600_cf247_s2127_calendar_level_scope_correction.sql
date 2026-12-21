@@ -79,7 +79,7 @@ begin
 end $f$;
 
 -- (a) the governed intake writer: a calendar date outside the declared level scope is dropped before any write (after s2126)
-select pg_temp.cf_edit_def('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure, '283838767035b36be90bde5a216fb62d',
+select pg_temp.cf_edit_def('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure, '92cd64f5fdf36d2a7024efeab2d8dda9',
   array[
 $oa$v_mon int;  -- CF-247 s2123$oa$,
 $ob$res.output->'international_view' iv,  -- CF-247 s2126$ob$,
