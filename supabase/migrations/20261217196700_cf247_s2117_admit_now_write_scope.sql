@@ -56,10 +56,11 @@ stable
 security definer
 set search_path to ''
 as $function$
--- CF-247 s2117 (release 100 §1): the write scope a request names, checked: null when it names none (every course and field is written, as before);
--- otherwise {"course_ids": [...]} (active courses of the request's universities; the admit step writes only these) and {"fields": [...]} (fees,
--- intakes: the controller cycle writes only these). An empty list writes nothing of that kind. The read is not limited. With p_provider the
--- course list is cut to that university's courses (one run per university).
+-- CF-247 s2117 (release 100 §1; QA 11:13): the write scope a request names, checked, as a per-field allow-list: null when it names none (every
+-- course and field is written, as before); otherwise {"fees": [course ids] | "all", "intakes": [...] | "all"}, built from the request's
+-- {"course_ids": [...]} (active courses of the request's universities; absent: all) and {"fields": [...]} (fees, intakes; absent: both). A field
+-- not named is not written; an empty list writes nothing of that field. The read is not limited. With p_provider the course lists are cut to
+-- that university's courses (one run per university).
 declare w jsonb := case when jsonb_typeof(p_scope) = 'object' then p_scope->'write_scope' end; v_ids uuid[]; v_fields text[];
 begin
   if w is null or w = 'null'::jsonb then return null; end if;
@@ -87,12 +88,11 @@ begin
     end if;
     v_fields := array(select distinct e from jsonb_array_elements_text(w->'fields') e);
   end if;
-  return nullif(jsonb_strip_nulls(jsonb_build_object(
-           'course_ids', case when v_ids is not null then to_jsonb(array(select c from unnest(v_ids) c order by c)) end,
-           'fields', case when v_fields is not null then to_jsonb(array(select f from unnest(v_fields) f order by f)) end)), '{}'::jsonb);
+  return (select coalesce(jsonb_object_agg(f, case when v_ids is null then to_jsonb('all'::text) else to_jsonb(array(select c from unnest(v_ids) c order by c)) end), '{}'::jsonb)
+            from unnest(coalesce(v_fields, array['fees', 'intakes'])) f);
 end $function$;
 comment on function security.ondemand_write_scope_v1(jsonb, uuid[], uuid) is
-  'CF-247 s2117 (release 100 §1): the checked write scope of an on-demand request (course_ids, fields), cut to one university when given; null: no limit.';
+  'CF-247 s2117 (release 100 §1): the checked write scope of an on-demand request as a per-field allow-list (fees, intakes: course ids or all), cut to one university when given; null: no limit.';
 revoke all on function security.ondemand_write_scope_v1(jsonb, uuid[], uuid) from public, anon, authenticated;
 
 create or replace function security.ondemand_write_scope_merge_v1(a jsonb, b jsonb)
@@ -101,16 +101,16 @@ language sql
 immutable
 set search_path to ''
 as $function$
-  -- CF-247 s2117: two requests on one run: no limit on either side is no limit; otherwise the union of the courses and of the fields, each list kept
-  -- only when both sides limit it
+  -- CF-247 s2117 (QA 11:13): two requests on one run, field by field: no scope on either side is no limit; otherwise each field that either side
+  -- names holds the union of its course lists ("all" on either side stays "all" for that field only); a field neither names is not written. A join
+  -- never lets one request's courses reach another request's field.
   select case when a is null or b is null or jsonb_typeof(a) <> 'object' or jsonb_typeof(b) <> 'object' then null
-         else nullif(jsonb_strip_nulls(jsonb_build_object(
-           'course_ids', case when jsonb_typeof(a->'course_ids') = 'array' and jsonb_typeof(b->'course_ids') = 'array' then
-               (select coalesce(jsonb_agg(z.x order by z.x), '[]'::jsonb) from (select jsonb_array_elements_text(a->'course_ids') x
-                                                                                 union select jsonb_array_elements_text(b->'course_ids')) z) end,
-           'fields', case when jsonb_typeof(a->'fields') = 'array' and jsonb_typeof(b->'fields') = 'array' then
-               (select coalesce(jsonb_agg(z.x order by z.x), '[]'::jsonb) from (select jsonb_array_elements_text(a->'fields') x
-                                                                                 union select jsonb_array_elements_text(b->'fields')) z) end)), '{}'::jsonb) end
+         else (select coalesce(jsonb_object_agg(k.f,
+                 case when a -> k.f = '"all"'::jsonb or b -> k.f = '"all"'::jsonb then '"all"'::jsonb
+                      else (select coalesce(jsonb_agg(z.x order by z.x), '[]'::jsonb)
+                              from (select jsonb_array_elements_text(case when jsonb_typeof(a -> k.f) = 'array' then a -> k.f else '[]'::jsonb end) x
+                                    union select jsonb_array_elements_text(case when jsonb_typeof(b -> k.f) = 'array' then b -> k.f else '[]'::jsonb end)) z) end), '{}'::jsonb)
+                 from (select jsonb_object_keys(a) f union select jsonb_object_keys(b)) k) end
 $function$;
 revoke all on function security.ondemand_write_scope_merge_v1(jsonb, jsonb) from public, anon, authenticated;
 
@@ -132,22 +132,24 @@ language sql
 immutable
 set search_path to ''
 as $function$
-  -- CF-247 s2117: the write scope lets this field be written (no scope or no field list: yes)
-  select jsonb_typeof(p_scope) is distinct from 'object' or jsonb_typeof(p_scope->'fields') is distinct from 'array' or p_scope->'fields' ? p_field
+  -- CF-247 s2117: the write scope lets this field be written (no scope: yes; otherwise only a field it names)
+  select jsonb_typeof(p_scope) is distinct from 'object' or p_scope ? p_field
 $function$;
 revoke all on function security.ondemand_write_scope_allows_v1(jsonb, text) from public, anon, authenticated;
 
-create or replace function security.ondemand_write_scope_courses_v1(p_scope jsonb)
+create or replace function security.ondemand_write_scope_courses_v1(p_scope jsonb, p_field text)
 returns uuid[]
 language sql
 immutable
 set search_path to ''
 as $function$
-  -- CF-247 s2117: the courses the write scope allows (null: every course)
-  select case when jsonb_typeof(p_scope) = 'object' and jsonb_typeof(p_scope->'course_ids') = 'array'
-              then array(select e::uuid from jsonb_array_elements_text(p_scope->'course_ids') e where pg_input_is_valid(e, 'uuid')) end
+  -- CF-247 s2117: the courses the write scope allows for this field (null: every course; a field it does not name: none)
+  select case when jsonb_typeof(p_scope) is distinct from 'object' or p_scope -> p_field = '"all"'::jsonb then null
+              when jsonb_typeof(p_scope -> p_field) = 'array'
+                then array(select e::uuid from jsonb_array_elements_text(p_scope -> p_field) e where pg_input_is_valid(e, 'uuid'))
+              else '{}'::uuid[] end
 $function$;
-revoke all on function security.ondemand_write_scope_courses_v1(jsonb) from public, anon, authenticated;
+revoke all on function security.ondemand_write_scope_courses_v1(jsonb, text) from public, anon, authenticated;
 
 create or replace function security.reader_job_out_of_scope_v1(p_job uuid, p_field text)
 returns jsonb
@@ -296,21 +298,20 @@ $o12$'unchanged', v_unch, 'c23', v_c23, 'stop', null)$o12$,
 $o13$  return jsonb_build_object('cycle', p_cycle, 'fees', v_fees, 'intakes', v_int, 'readback_not_showing', v_wrong, 'c23', v_c23, 'stop', v_stop, 'bursts', v_step->'bursts');$o13$],
   array[
 $n6$v_refkeys jsonb; v_unch int;
-        v_ws jsonb; v_wsc uuid[]; v_oos jsonb := jsonb_build_object('fees', 0, 'intakes', 0);  -- CF-247 s2117$n6$,
+        v_ws jsonb; v_oos jsonb := jsonb_build_object('fees', 0, 'intakes', 0);  -- CF-247 s2117$n6$,
 $n7$  -- CF-247 s2117 (release 100 §1): the write scope of the on-demand run that started this cycle (none: every course and field, as before).
   -- The container read the whole university; the writers are called only for the scope's fields and write only its courses; courses with a
   -- reading outside the scope are counted out_of_scope (not written, no receipt)
   select u.stage_state->'ondemand'->'write_scope' into v_ws from pipeline.university_runs u
    where u.stage_state->>'cycle' = p_cycle::text and jsonb_typeof(u.stage_state->'ondemand') = 'object' order by u.started_at desc limit 1;
   if jsonb_typeof(v_ws) is distinct from 'object' then v_ws := null; end if;
-  v_wsc := security.ondemand_write_scope_courses_v1(v_ws);
   for jb in select x #>> '{}' from jsonb_array_elements(cy.jobs) x loop
     v_dom := coalesce(cy.job_domains->>jb, 'both');  -- s1651: a job admits the module it was started for (a job not named: both)
     v_f := case when v_dom in ('fees', 'both') then
-             case when security.ondemand_write_scope_allows_v1(v_ws, 'fees') then security.reader_job_admit_fees_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, v_wsc)
+             case when security.ondemand_write_scope_allows_v1(v_ws, 'fees') then security.reader_job_admit_fees_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, security.ondemand_write_scope_courses_v1(v_ws, 'fees'))
                   else security.reader_job_out_of_scope_v1(jb::uuid, 'fees') end end;
     v_i := case when v_dom in ('intakes', 'both') then
-             case when security.ondemand_write_scope_allows_v1(v_ws, 'intakes') then security.reader_job_admit_intakes_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, v_wsc)
+             case when security.ondemand_write_scope_allows_v1(v_ws, 'intakes') then security.reader_job_admit_intakes_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, security.ondemand_write_scope_courses_v1(v_ws, 'intakes'))
                   else security.reader_job_out_of_scope_v1(jb::uuid, 'intakes') end end;
     v_oos := jsonb_build_object('fees', (v_oos->>'fees')::int + coalesce((v_f->>'out_of_scope')::int, 0),
                                 'intakes', (v_oos->>'intakes')::int + coalesce((v_i->>'out_of_scope')::int, 0));
@@ -356,7 +357,8 @@ $n16$               'request', q.id, 'override', true, 'steps', case when v_all 
 select pg_temp.cf_edit_def('security.admit_now_read_v1(uuid)'::regprocedure, 'd67989520c997ed33f1733a5fcf9d1ec',
   array[
 $o17$      v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(u.provider_id)), array['read', 'admit', 'validate', 'publish'], 'run');$o17$,
-$o18$'held', coalesce(o->'held_by_reason', '{}'::jsonb));$o18$],
+$o18$'held', coalesce(o->'held_by_reason', '{}'::jsonb));$o18$,
+$o18b$    o := coalesce(v_fields->f, jsonb_build_object('held_by_reason', jsonb_build_object('NOT_READ', null)));$o18b$],
   array[
 $n17$      -- CF-247 s2117 (release 100 §1): the read covers the university; the cycle writes only the unit's chosen courses and fields
       v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(u.provider_id),
@@ -364,7 +366,22 @@ $n17$      -- CF-247 s2117 (release 100 §1): the read covers the university; th
                               'fields', to_jsonb(array(select fx from unnest(u.fields) fx where fx in ('fees', 'intakes') order by fx))))),
              array['read', 'admit', 'validate', 'publish'], 'run');$n17$,
 $n18$'held', coalesce(o->'held_by_reason', '{}'::jsonb),
-                            'out_of_scope', coalesce((select (y.report->'out_of_scope'->>f)::int from pipeline.mdg_cycles y where y.id = v_cycle), 0));  -- CF-247 s2117$n18$]);
+                            -- CF-247 s2117: the courses of this university read for this field outside the unit's chosen courses
+                            'out_of_scope', case when u.course_ids is null then 0 else
+                              (select count(distinct g.course_id)
+                                 from pipeline.mdg_cycles y cross join lateral jsonb_array_elements_text(coalesce(y.jobs, '[]'::jsonb)) j(job)
+                                 join pipeline.reader_job_item_results r on r.job_id::text = j.job and r.status = 'ok'
+                                 join pipeline.coverage_course_pages g on g.evidence_id = r.evidence_id and g.status = 'bound'
+                                where y.id = v_cycle and coalesce(y.job_domains->>j.job, 'both') in (f, 'both') and not g.course_id = any (u.course_ids)
+                                  and case f when 'fees' then jsonb_typeof(r.output->'fee') = 'object' else r.output->>'intake_status' = 'read' end) end);$n18$,
+$n18b$    o := coalesce(v_fields->f, jsonb_build_object('held_by_reason', jsonb_build_object('NOT_READ', null)));
+    -- CF-247 s2117 (release 100 §1; QA 11:13): a unit of chosen courses is answered for its own courses only (a run joined by another request
+    -- may write more): its receipts, and so its filled and replaced counts, are those of its own courses
+    if u.course_ids is not null and jsonb_typeof(o->'receipts') = 'array' then
+      o := o || jsonb_build_object('receipts', coalesce((select jsonb_agg(r4) from jsonb_array_elements(o->'receipts') r4
+                                                          where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (u.course_ids)), '[]'::jsonb));
+      o := o || jsonb_build_object('admitted', (select count(distinct r4->>'course_id') from jsonb_array_elements(o->'receipts') r4));
+    end if;$n18b$]);
 
 select pg_temp.cf_edit_def('security.admit_now_zero_v1()'::regprocedure, '5a1b3c78780c00215bc060d621187e6f',
   array[$o19$'{"read": 0, "filled": 0, "replaced": 0, "unchanged": 0, "failed": 0, "held": {}}'$o19$],
@@ -375,35 +392,34 @@ select pg_temp.cf_edit_def('security.admit_now_add_v1(jsonb,jsonb)'::regprocedur
   array[$n20$    'failed', coalesce((a->>'failed')::int, 0) + coalesce((b->>'failed')::int, 0),
     'out_of_scope', coalesce((a->>'out_of_scope')::int, 0) + coalesce((b->>'out_of_scope')::int, 0),  -- CF-247 s2117$n20$]);
 
--- attribution: the ledger for cycles that keep one; for an older cycle only its own job's field, only when that job's writer reported admitted rows,
--- and fee rows verified between the cycle's start and its admission
+-- attribution (QA 11:13): the ledger for cycles that keep one. An older cycle is credited only through a row-linked writer record: a fee row whose
+-- notes name one of the cycle's jobs (the reader-job fee writer writes them) and whose time falls between the cycle's start and its admission,
+-- or an intake row in the cycle's own autoswitch receipts. Anything else is not credited (attribution unknown), never guessed from shared evidence.
 create or replace view pipeline.mdg_cycle_admitted_rows_v1 as
- with ev as (
-   select distinct cy.id as cycle_id, cy.started_at, cy.admitted_at, j.job_id, coalesce(cy.job_domains->>(j.job_id::text), 'both') as dom, i.evidence_id,
-          exists (select 1 from jsonb_array_elements(case when jsonb_typeof(cy.report->'fees') = 'array' then cy.report->'fees' else '[]'::jsonb end) e
-                   where e->>'job' = j.job_id::text and coalesce(e->'counts'->>'admitted', '0') ~ '^[1-9][0-9]*$') as fees_written,
-          exists (select 1 from jsonb_array_elements(case when jsonb_typeof(cy.report->'intakes') = 'array' then cy.report->'intakes' else '[]'::jsonb end) e
-                   where e->>'job' = j.job_id::text and coalesce(e->'counts'->>'admitted', '0') ~ '^[1-9][0-9]*$') as intakes_written
+ with jobs as (
+   select cy.id as cycle_id, cy.started_at, cy.admitted_at, j.job_id, coalesce(cy.job_domains->>(j.job_id::text), 'both') as dom
      from pipeline.mdg_cycles cy
      cross join lateral (select case when (x.value #>> '{}') ~ '^[0-9a-f-]{36}$' then (x.value #>> '{}')::uuid end as job_id
                            from jsonb_array_elements(cy.jobs) x(value)) j
-     join pipeline.reader_job_items i on i.job_id = j.job_id
-    where i.status = 'ok' and i.receipt = 'result' and coalesce(cy.report->>'writes_ledger', '') <> 'true'
+    where coalesce(cy.report->>'writes_ledger', '') <> 'true' and j.job_id is not null
  )
  select w.cycle_id, w.domain, w.row_id, w.course_id
    from pipeline.mdg_cycle_writes w
    join pipeline.mdg_cycles cy on cy.id = w.cycle_id and cy.report->>'writes_ledger' = 'true'
  union
- select distinct ev.cycle_id, 'fees'::text as domain, f.id as row_id, f.course_id
-   from ev join catalogue.course_fees f on f.evidence_id = ev.evidence_id and f.status = 'active'
-                                        and f.last_verified_at >= ev.started_at and f.last_verified_at <= coalesce(ev.admitted_at, now())
-  where ev.dom in ('fees', 'both') and ev.fees_written
+ select distinct jb.cycle_id, 'fees'::text as domain, f.id as row_id, f.course_id
+   from jobs jb
+   join pipeline.reader_job_items i on i.job_id = jb.job_id and i.status = 'ok' and i.receipt = 'result'
+   join catalogue.course_fees f on f.evidence_id = i.evidence_id and f.status = 'active'
+                                and f.notes like 'reader container job ' || jb.job_id::text || ' %'
+                                and f.last_verified_at >= jb.started_at and f.last_verified_at <= coalesce(jb.admitted_at, now())
+  where jb.dom in ('fees', 'both')
  union
- select distinct ev.cycle_id, 'intakes'::text as domain, ci.id as row_id, ci.course_id
-   from ev join catalogue.course_intakes ci on ci.evidence_id = ev.evidence_id and ci.status = 'active'
-  where ev.dom in ('intakes', 'both') and ev.intakes_written;
-comment on view pipeline.mdg_cycle_admitted_rows_v1 is
-  'CF-247 s2117: the rows a controller cycle wrote: from pipeline.mdg_cycle_writes for cycles whose report says writes_ledger; for older cycles the rows of the job''s own field on the evidence it read, only when that job''s writer reported admitted rows (fees: verified between the cycle''s start and admission).';
+ select distinct rc.native_cycle_id as cycle_id, 'intakes'::text as domain, ci.id as row_id, ci.course_id
+   from pipeline.mapping_autoswitch_cycle_receipts rc
+   join pipeline.mdg_cycles cy on cy.id = rc.native_cycle_id and coalesce(cy.report->>'writes_ledger', '') <> 'true'
+   join catalogue.course_intakes ci on ci.id = rc.row_id and ci.status = 'active';
+comment on view pipeline.mdg_cycle_admitted_rows_v1 is 'CF-247 s2117: the rows a controller cycle wrote: from pipeline.mdg_cycle_writes for cycles whose report says writes_ledger; for older cycles only row-linked writes (fee rows naming the cycle''s job, written between its start and admission; intake rows in its autoswitch receipts).';
 
 -- read-back
 do $rb$

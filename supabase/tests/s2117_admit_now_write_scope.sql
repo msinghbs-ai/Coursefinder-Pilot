@@ -11,7 +11,8 @@
 --   (2) control, whole university (no write scope), run first and rolled back: the same cycle shape writes every course the writer admits
 --       (two or more; the chosen course of (1) is one of them), with no scope and nothing out_of_scope, as before.
 --   (3) the request side: the write scope is checked (unknown key, a course of another university, a field other than fees or intakes are refused;
---       no scope is unlimited); a run joined by a whole-university request becomes unlimited; two chosen-course requests widen to the union.
+--       no scope is unlimited) and is a per-field allow-list; joins are field by field: A fees with B intakes, in both orders, allows A fees and
+--       B intakes only; all fees with B intakes allows intakes for B only; an empty list denies; a whole-university join makes the run unlimited.
 --   (4) Admit now adds out_of_scope across units.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -79,7 +80,8 @@ begin
     insert into pipeline.mdg_cycles (country_id, provider_ids, state, jobs, job_domains, report, requested_by, reason)
     values (ctry, array[p], 'reading', jsonb_build_array(j), jsonb_build_object(j::text, 'both'), '{}'::jsonb, 's2117 test', 's2117 test') returning id into cy;
     update pipeline.university_runs set stage_state = coalesce(stage_state, '{}'::jsonb)
-           || jsonb_build_object('cycle', cy, 'ondemand', jsonb_build_object('write_scope', jsonb_build_object('course_ids', jsonb_build_array(c1), 'fields', jsonb_build_array('fees'))))
+           || jsonb_build_object('cycle', cy, 'ondemand', jsonb_build_object('write_scope', security.ondemand_write_scope_v1(
+              jsonb_build_object('write_scope', jsonb_build_object('course_ids', jsonb_build_array(c1), 'fields', jsonb_build_array('fees'))), array[p], p)))
      where id = run;
     a := security.mdg_cycle_admit_v1(cy);
     select * into y from pipeline.mdg_cycles where id = cy;
@@ -120,14 +122,32 @@ begin
   if not ok then raise exception '(3) a field other than fees or intakes was accepted'; end if;
   if security.ondemand_write_scope_v1(jsonb_build_object('provider_ids', jsonb_build_array(p)), array[p]) is not null then raise exception '(3) no write scope is not unlimited'; end if;
   w := security.ondemand_write_scope_v1(jsonb_build_object('write_scope', jsonb_build_object('course_ids', jsonb_build_array(c1, cs[2]), 'fields', jsonb_build_array('fees'))), array[p], gen_random_uuid());
-  if w->'course_ids' <> '[]'::jsonb then raise exception '(3) the scope was not cut to one university: %', w; end if;
-  w := security.ondemand_run_write_scope_join_v1(jsonb_build_object('ondemand', jsonb_build_object('write_scope', jsonb_build_object('course_ids', jsonb_build_array(c1), 'fields', jsonb_build_array('fees')))), null);
+  if w is distinct from jsonb_build_object('fees', '[]'::jsonb) then raise exception '(3) the scope was not cut to one university: %', w; end if;
+  w := security.ondemand_write_scope_v1(jsonb_build_object('write_scope', jsonb_build_object('fields', jsonb_build_array('fees'))), array[p], p);
+  if w is distinct from jsonb_build_object('fees', 'all') then raise exception '(3) a whole-university fees-only scope is not fees for all courses: %', w; end if;
+  -- joins are field by field (QA 11:13): A fees joined with B intakes, in both orders, gives A fees and B intakes only
+  for ok in select unnest(array[true, false]) loop
+    w := security.ondemand_run_write_scope_join_v1(
+           jsonb_build_object('ondemand', jsonb_build_object('write_scope', case when ok then jsonb_build_object('fees', jsonb_build_array(c1)) else jsonb_build_object('intakes', jsonb_build_array(cs[2])) end)),
+           case when ok then jsonb_build_object('intakes', jsonb_build_array(cs[2])) else jsonb_build_object('fees', jsonb_build_array(c1)) end);
+    if security.ondemand_write_scope_courses_v1(w->'ondemand'->'write_scope', 'fees') is distinct from array[c1]
+       or security.ondemand_write_scope_courses_v1(w->'ondemand'->'write_scope', 'intakes') is distinct from array[cs[2]] then
+      raise exception '(3) a join broadened across fields: %', w; end if;
+  end loop;
+  -- all fees joined with B intakes: fees for every course, intakes for B only
+  w := security.ondemand_run_write_scope_join_v1(jsonb_build_object('ondemand', jsonb_build_object('write_scope', jsonb_build_object('fees', 'all'))),
+         jsonb_build_object('intakes', jsonb_build_array(cs[2])));
+  if security.ondemand_write_scope_courses_v1(w->'ondemand'->'write_scope', 'fees') is not null
+     or security.ondemand_write_scope_courses_v1(w->'ondemand'->'write_scope', 'intakes') is distinct from array[cs[2]] then
+    raise exception '(3) all fees with B intakes gave intakes beyond B: %', w; end if;
+  -- an empty list denies; a field not named is not written; no scope is unlimited
+  if security.ondemand_write_scope_courses_v1(jsonb_build_object('fees', '[]'::jsonb), 'fees') <> '{}'::uuid[]
+     or security.ondemand_write_scope_allows_v1(jsonb_build_object('fees', 'all'), 'intakes')
+     or not security.ondemand_write_scope_allows_v1(null, 'intakes') or security.ondemand_write_scope_courses_v1(null, 'fees') is not null then
+    raise exception '(3) an empty list, an unnamed field or no scope is not read as written'; end if;
+  w := security.ondemand_run_write_scope_join_v1(jsonb_build_object('ondemand', jsonb_build_object('write_scope', jsonb_build_object('fees', jsonb_build_array(c1)))), null);
   if w->'ondemand' ? 'write_scope' then raise exception '(3) a whole-university join did not make the run unlimited: %', w; end if;
-  w := security.ondemand_run_write_scope_join_v1(jsonb_build_object('ondemand', jsonb_build_object('write_scope', jsonb_build_object('course_ids', jsonb_build_array(c1), 'fields', jsonb_build_array('fees')))),
-         jsonb_build_object('course_ids', jsonb_build_array(cs[2]), 'fields', jsonb_build_array('intakes')));
-  if jsonb_array_length(w->'ondemand'->'write_scope'->'course_ids') <> 2 or jsonb_array_length(w->'ondemand'->'write_scope'->'fields') <> 2 then
-    raise exception '(3) two chosen-course requests did not widen to the union: %', w; end if;
-  w := security.ondemand_run_write_scope_join_v1(jsonb_build_object('ondemand', jsonb_build_object('request', 'x')), jsonb_build_object('course_ids', jsonb_build_array(c1)));
+  w := security.ondemand_run_write_scope_join_v1(jsonb_build_object('ondemand', jsonb_build_object('request', 'x')), jsonb_build_object('fees', jsonb_build_array(c1)));
   if w->'ondemand' ? 'write_scope' then raise exception '(3) joining an unlimited run limited it: %', w; end if;
 
   -- (4) Admit now adds out_of_scope

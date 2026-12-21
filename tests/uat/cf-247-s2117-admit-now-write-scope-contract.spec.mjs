@@ -31,20 +31,26 @@ test('the write scope is checked, cut to one university, carried by the run and 
   expect(code).toContain('perform security.ondemand_write_scope_v1(p_scope, v_providers);')
   expect(code).toContain("'write_scope', security.ondemand_write_scope_v1(q.scope, q.provider_ids, p_provider)))),")
   expect(code).toContain('set stage_state = security.ondemand_run_write_scope_join_v1(')
-  // no scope on either side is no limit
+  // no scope on either side is no limit; otherwise field by field (QA 11:13: a join never lets one request's courses reach another request's field)
   expect(code).toContain("select case when a is null or b is null or jsonb_typeof(a) <> 'object' or jsonb_typeof(b) <> 'object' then null")
+  expect(code).toContain("case when a -> k.f = '\"all\"'::jsonb or b -> k.f = '\"all\"'::jsonb then '\"all\"'::jsonb")
+  expect(code).toContain("from unnest(coalesce(v_fields, array['fees', 'intakes'])) f);")
+  expect(code).toContain("select jsonb_typeof(p_scope) is distinct from 'object' or p_scope ? p_field")
 })
 
 test('Admit now sends its chosen courses and fields with the read and reports out_of_scope', () => {
   expect(code).toContain("'write_scope', jsonb_strip_nulls(jsonb_build_object('course_ids', to_jsonb(u.course_ids),")
   expect(code).toContain("'fields', to_jsonb(array(select fx from unnest(u.fields) fx where fx in ('fees', 'intakes') order by fx))))),")
-  expect(code).toContain("'out_of_scope', coalesce((select (y.report->'out_of_scope'->>f)::int from pipeline.mdg_cycles y where y.id = v_cycle), 0));")
+  // QA 11:13: a unit of chosen courses is answered for its own courses only (receipts, admitted) and counts its own out_of_scope
+  expect(code).toContain("'out_of_scope', case when u.course_ids is null then 0 else")
+  expect(code).toContain("where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (u.course_ids)), '[]'::jsonb));")
   expect(code).toContain("'out_of_scope', coalesce((a->>'out_of_scope')::int, 0) + coalesce((b->>'out_of_scope')::int, 0),")
   expect(code).toContain('"held": {}, "out_of_scope": 0}')
 })
 
 test('the cycle calls the writers only for the scope\'s fields and courses, and keeps a ledger of what it wrote', () => {
-  expect(code).toContain("case when security.ondemand_write_scope_allows_v1(v_ws, 'fees') then security.reader_job_admit_fees_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, v_wsc)")
+  expect(code).toContain("case when security.ondemand_write_scope_allows_v1(v_ws, 'fees') then security.reader_job_admit_fees_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, security.ondemand_write_scope_courses_v1(v_ws, 'fees'))")
+  expect(code).toContain("security.reader_job_admit_intakes_governed_v2(jb::uuid, 'mdg_cycle:' || p_cycle, security.ondemand_write_scope_courses_v1(v_ws, 'intakes'))")
   expect(code).toContain("else security.reader_job_out_of_scope_v1(jb::uuid, 'intakes') end end;")
   expect(code).toContain("where u.stage_state->>'cycle' = p_cycle::text and jsonb_typeof(u.stage_state->'ondemand') = 'object' order by u.started_at desc limit 1;")
   expect(code).toContain('insert into pipeline.mdg_cycle_writes (cycle_id, job_id, domain, course_id, row_id)')
@@ -60,9 +66,11 @@ test('the cycle calls the writers only for the scope\'s fields and courses, and 
 test('attribution: the ledger, and for older cycles only the job\'s own field with admitted rows and a bounded fee time', () => {
   expect(code).toContain('create or replace view pipeline.mdg_cycle_admitted_rows_v1 as')
   expect(code).toContain("join pipeline.mdg_cycles cy on cy.id = w.cycle_id and cy.report->>'writes_ledger' = 'true'")
-  expect(code).toContain('f.last_verified_at >= ev.started_at and f.last_verified_at <= coalesce(ev.admitted_at, now())')
-  expect(code).toContain("where ev.dom in ('fees', 'both') and ev.fees_written")
-  expect(code).toContain("where ev.dom in ('intakes', 'both') and ev.intakes_written")
+  // QA 11:13: an older cycle only through a row-linked writer record, never from shared evidence
+  expect(code).toContain("and f.notes like 'reader container job ' || jb.job_id::text || ' %'")
+  expect(code).toContain('and f.last_verified_at >= jb.started_at and f.last_verified_at <= coalesce(jb.admitted_at, now())')
+  expect(code).toContain('from pipeline.mapping_autoswitch_cycle_receipts rc')
+  expect(code).not.toMatch(/join catalogue\.course_intakes ci on ci\.evidence_id/)
   expect(MIG).toMatch(/comment on table pipeline\.mdg_cycle_writes is/)
   expect(code).toContain('revoke all on table pipeline.mdg_cycle_writes from public, anon, authenticated;')
 })
@@ -73,7 +81,7 @@ test('the rolled-back database test covers the chosen course, the fees-only requ
     "'(1) the attribution view does not give the cycle exactly its ledger rows: % view, % ledger'", "'(1) another cycle is credited with this cycle''s rows: %'",
     "'(1) a repeated admit changed the totals: % % %'", "'(2) a whole-university admit did not write several courses: % (jobs tried %)'", "'(2) a whole-university admit reported a scope: % %'",
     "'(3) a course of another university was accepted'", "'(3) a whole-university join did not make the run unlimited: %'",
-    "'(3) two chosen-course requests did not widen to the union: %'", "'(4) out_of_scope is not added'", 'CF-DBTEST-PASSED s2117'])
+    "'(3) a join broadened across fields: %'", "'(3) all fees with B intakes gave intakes beyond B: %'", "'(4) out_of_scope is not added'", 'CF-DBTEST-PASSED s2117'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })
