@@ -36,7 +36,7 @@ test('(a) the reader parses "A$43 600", a no-break space and "34,432.50"; number
   expect(m.readFields('2027 international fee: A$400 per year', loose, 2027, null, '')).toMatchObject({ fee: null, fee_status: 'no_match' })
   expect(m.readFeePageYear('Selected course year 2027. Annual tuition fee A$47.200.00 per year', null,
     { ...py, patterns: { fee_page_year: 'Annual tuition fee\\s*A\\$([0-9][0-9 .]*[0-9])' } }, 2027)).toEqual({ status: 'amount_unparsed' })
-  expect(OD.match(/feeAmount\(r\[1\]\)/g)).toHaveLength(2)
+  expect(OD.match(/feeAmount\(r\[1\]\)/g)).toHaveLength(3)  // CF-247 s2151: readFeeScheduleYear parses its amount the same way
   expect(OD).not.toContain('Number(String(r[1] || "").replace(/,/g, ""))')
 })
 
