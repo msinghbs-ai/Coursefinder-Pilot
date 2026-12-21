@@ -1,11 +1,15 @@
 -- CF-247 s2129 (COORD-S1 release 117 item 2(a) and 2(b)), rolled back. A university with a current fees golden specimen and an active fees
 -- module, and one of its courses with an active international current-tuition fee of the reporting year (the template row; none named, taken
 -- from the live store). Before any specimen is held, the course's active fees are set aside and a copy of the template for the year before is
--- made active (the year to roll over; when the fee-year gate does not keep it active, the roll-over check is reported and skipped). Then the
+-- made active (the year to roll over; when the fee-year gate does not keep it active the test fails setup, so the roll-over proof never skips:
+-- QA HOLD #2467 23:17, s2136; the guard itself is proved by planting an inactive predecessor, which must fail setup), with an earlier row of another basis family (not rolled over by the reporting-year fee). Then the
 -- university's fees specimens are held, and:
 --   (1) ungoverned: an insert of the reporting year's fee (no active fee of that year) is refused GOLDEN_PAGE_HOLD;
 --   (2) governed first fill: the same insert under the course's own fees fence is written, and its previous-year roll-over sets the year-before
 --       row superseded (allowed: nothing else changed);
+--  (2b) notes rewrite (s2136): a governed active -> superseded update of the other-family row, a later active fee of the same type and
+--       audience existing, that rewrites notes to anything else is refused GOLDEN_PAGE_HOLD; the same update with exactly the roll-over's own
+--       note (security.course_previous_year_supersede_v1) is written (positive control);
 --   (3) governed replacement: a second insert of the same year and audience while the first fill is active is refused GOLDEN_PAGE_HOLD;
 --   (4) governed update: changing the first fill's amount is refused GOLDEN_PAGE_HOLD;
 --   (5) governed delete: deleting the first fill is refused GOLDEN_PAGE_HOLD;
@@ -30,8 +34,15 @@ begin
 exception when others then return sqlerrm;
 end $f$;
 
+create or replace function pg_temp.s2129_prev_active(p_prev uuid, p_year int) returns void language plpgsql as $f$
+  -- s2136 (QA HOLD #2467 23:17): the roll-over proof needs an active predecessor; without one the test fails setup, it never skips
+begin
+  if (select status from catalogue.course_fees where id = p_prev) is distinct from 'active' then
+    raise exception 's2129-setup: the % row is not kept active by the fee-year gate; the roll-over proof cannot run', p_year; end if;
+end $f$;
+
 do $t$
-declare cand record; c uuid; p uuid; tpl catalogue.course_fees; y int; cur int; gid uuid; gid2 uuid; f jsonb; e text; n int; fid uuid; prev uuid;
+declare cand record; c uuid; p uuid; tpl catalogue.course_fees; y int; cur int; gid uuid; gid2 uuid; f jsonb; e text; n int; fid uuid; prev uuid; old2 uuid;
         run uuid; res jsonb; k text; lk text; chk pipeline.module_canary_checks; bld text;
 begin
   y := security.d74_reporting_year_v1();  -- the reporting year the governed writer fills
@@ -84,8 +95,30 @@ begin
         select (jsonb_populate_record(null::catalogue.course_fees, to_jsonb(tpl) || jsonb_build_object(
                   'id', gen_random_uuid(), 'fee_year', cur, 'status', 'active', 'source_fee_key', coalesce(tpl.source_fee_key, 'k') || ':s2129-prev'))).*
         returning id into prev;
-        if (select status from catalogue.course_fees where id = prev) <> 'active' then
-          raise notice 's2129: the % row is not kept active by the fee-year gate; the roll-over check is skipped', cur; prev := null; end if;
+        perform pg_temp.s2129_prev_active(prev, cur);
+        -- s2136 (QA HOLD #2467 23:17): an inactive predecessor fails setup (planted, then undone)
+        begin
+          update catalogue.course_fees set status = 'inactive' where id = prev;
+          perform pg_temp.s2129_prev_active(prev, cur);
+          raise exception 's2129-guard: an inactive predecessor did not fail setup';
+        exception when raise_exception then
+          if sqlerrm is distinct from format('s2129-setup: the %s row is not kept active by the fee-year gate; the roll-over proof cannot run', cur) then
+            raise exception '(setup guard) an inactive predecessor did not fail setup: %', sqlerrm; end if;
+        end;
+        if (select status from catalogue.course_fees where id = prev) is distinct from 'active' then
+          raise exception 's2129-setup: the planted inactive predecessor was not undone'; end if;
+        -- s2136: an earlier row of another basis family (two years back, set up past the fee-year gate), which the reporting-year fee does not
+        -- roll over (same type and audience)
+        perform set_config('cf.manual_edit', 'on', true);
+        insert into catalogue.course_fees
+        select (jsonb_populate_record(null::catalogue.course_fees, to_jsonb(tpl) || jsonb_build_object(
+                  'id', gen_random_uuid(), 'fee_year', cur - 1, 'status', 'active', 'notes', 's2129 other-family row',
+                  'basis', case when security.fee_basis_family_v1(tpl.basis) = 'session' then 'semester' else 'session' end,
+                  'source_fee_key', coalesce(tpl.source_fee_key, 'k') || ':s2129-old2'))).*
+        returning id into old2;
+        perform set_config('cf.manual_edit', '', true);
+        if (select status from catalogue.course_fees where id = old2) is distinct from 'active' then
+          raise exception 's2129-setup: the other-family % row is not kept active', cur - 1; end if;
         update pipeline.module_golden_pages set held = true where provider_id = p and module = 'fees' and retired_at is null;
 
         -- (1) ungoverned first fill
@@ -104,8 +137,22 @@ begin
         select id into fid from catalogue.course_fees where course_id = c and source_fee_key = coalesce(tpl.source_fee_key, 'k') || ':s2129-b';
         if fid is null or (select status from catalogue.course_fees where id = fid) <> 'active' then
           raise exception '(2) the first fill is not active: %', (select to_jsonb(x) from catalogue.course_fees x where x.id = fid); end if;
-        if prev is not null and (select status from catalogue.course_fees where id = prev) <> 'superseded' then
+        if (select status from catalogue.course_fees where id = prev) is distinct from 'superseded' then
           raise exception '(2) the previous-year row was not rolled over: %', (select status from catalogue.course_fees where id = prev); end if;
+        if (select status from catalogue.course_fees where id = old2) is distinct from 'active' then
+          raise exception 's2129-setup: (2b) the other-family row was rolled over too: %', (select status from catalogue.course_fees where id = old2); end if;
+
+        -- (2b) notes rewrite on a held specimen: refused; the roll-over's own note: written
+        e := pg_temp.s2129_try(format('update catalogue.course_fees set status = %L, updated_at = now(), notes = %L where id = %L',
+                                      'superseded', 's2136 any other note', old2));
+        if e is null or strpos(e, 'GOLDEN_PAGE_HOLD') = 0 then raise exception '(2b) a roll-over that rewrites notes passed a held specimen: %', e; end if;
+        if (select status from catalogue.course_fees where id = old2) is distinct from 'active' then raise exception '(2b) the refused rewrite changed the row'; end if;
+        e := pg_temp.s2129_try(format($q$update catalogue.course_fees f set status = 'superseded', updated_at = now(),
+                 notes = coalesce(f.notes || ' | ', '') || 'superseded by the ' || security.d74_reporting_year_v1() || ' fee of the same course, type and audience (s1764) ' || to_char(now() at time zone 'Australia/Melbourne', 'YYYY-MM-DD')
+               where f.id = %L$q$, old2));
+        if e is not null then raise exception '(2b) the roll-over''s own note was refused on a held specimen: %', e; end if;
+        if (select status from catalogue.course_fees where id = old2) is distinct from 'superseded' then
+          raise exception '(2b) the roll-over with its own note was not written'; end if;
 
         -- (3) governed replacement of the same year and audience
         e := pg_temp.s2129_try(format($q$insert into catalogue.course_fees select (jsonb_populate_record(null::catalogue.course_fees, %L::jsonb || jsonb_build_object('id', gen_random_uuid(), 'status', 'active', 'amount', %s, 'source_fee_key', %L))).*$q$,
