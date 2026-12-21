@@ -6,6 +6,8 @@
 --   same_block_none: a newer version with the same intakes block but another full digest is switched on; refused no_read_under_declared_view.
 -- s2143 (release 116 §5(b)): mismatch_none: the course's row is mismatch on its older copy; the copy proving it binds and the row is bound, its
 -- event keeping the old status; mismatch_other_code: the same row with a copy printing only another course's code stays refused and mismatch.
+-- s2145 (QA HOLD #2475 03:18:20): blank_type_marker and tab_type_marker (a marker with a type "" or a tab) are no_declared_view, with a refusal
+-- event and the binding unchanged; saved_copy_none stays the explicit none control.
 -- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2141-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -60,7 +62,7 @@ begin
   on conflict (provider_id, module) do update set active_version = excluded.active_version;
   select coalesce(max(version), 0) + 1 into vnew from pipeline.uni_adapter_mapping_versions where provider_id = p;
 
-  for k in select unnest(array['saved_copy_none', 'same_block_none', 'mismatch_none', 'mismatch_other_code']) loop
+  for k in select unnest(array['saved_copy_none', 'same_block_none', 'mismatch_none', 'mismatch_other_code', 'blank_type_marker', 'tab_type_marker']) loop
     begin
       pv := case when k = 'none_no_marker' then '{"type":"none"}'::jsonb
                  when k = 'none_blank_marker' then '{"type":"none","marker":"   "}'::jsonb
@@ -70,6 +72,8 @@ begin
                  when k like 'query%' or k in ('same_block_query', 'same_block_other_view') then '{"type":"query","query":"s2128view=int"}'::jsonb
                  when k = 'not_found' then '{"type":"not_found"}'::jsonb
                  when k = 'none_marker_no_type' then '{"marker":"s2128 international line"}'::jsonb
+                 when k = 'blank_type_marker' then '{"type":"","marker":"s2128 international line"}'::jsonb
+                 when k = 'tab_type_marker' then jsonb_build_object('type', chr(9), 'marker', 's2128 international line')
                  when k = 'none_marker_null_type' then '{"type":null,"marker":"s2128 international line"}'::jsonb
                  else '{"type":"none","marker":"s2128 international line"}'::jsonb end;
       iv := case when k in ('none_false', 'neutral_false') then 'false'::jsonb when k in ('none_null', 'neutral_null') then 'null'::jsonb
@@ -157,7 +161,7 @@ begin
 
       r := security.course_page_bind_copy_v1(c, e1, 's2128 rolled-back test', 's2128-test');
       expect := case when k in ('none_no_marker', 'none_blank_marker', 'not_found', 'none_false_marker', 'none_tab_marker',
-                               'none_marker_no_type', 'none_marker_null_type') then 'no_declared_view'
+                               'none_marker_no_type', 'none_marker_null_type', 'blank_type_marker', 'tab_type_marker') then 'no_declared_view'
                      when k in ('none_fallback', 'none_fallback_omitted') then 'identity_not_on_read'
                      when k in ('none_false', 'none_absent', 'none_null', 'none_string', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string')
                        then 'not_international_view'
@@ -195,7 +199,7 @@ begin
     exception when raise_exception then if sqlerrm <> 's2128-undo' then raise; end if;
     end;
   end loop;
-  if n is distinct from 4 then raise exception 's2141: % of 4 cases ran', n; end if;
+  if n is distinct from 6 then raise exception 's2141: % of 6 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2141 (course %, copy % over %, 4 cases)', c, e1, e0;
+  raise exception 'CF-DBTEST-PASSED s2141 (course %, copy % over %, 6 cases)', c, e1, e0;
 end $t$;

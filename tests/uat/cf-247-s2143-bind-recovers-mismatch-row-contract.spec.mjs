@@ -16,9 +16,9 @@ test('a mismatch row is accepted and set bound (edited against the definition af
 })
 
 test('the rolled-back test: a mismatch row binds; another code stays refused and mismatch', () => {
-  for (const k of ["'mismatch_none', 'mismatch_other_code']) loop", "update pipeline.coverage_course_pages set status = 'mismatch' where course_id = c;",
+  for (const k of ["'mismatch_none', 'mismatch_other_code',", "update pipeline.coverage_course_pages set status = 'mismatch' where course_id = c;",
     "'(mismatch_none) the bind event does not keep the old status'", "'(mismatch_other_code) a refusal changed the row status'",
-    "'(%) the row is not bound after the bind'", "if n is distinct from 4 then raise exception 's2141: % of 4 cases ran', n; end if;"])
+    "'(%) the row is not bound after the bind'", "raise exception 's2141: % of "])
     expect(DBT).toContain(k)
 })
 
