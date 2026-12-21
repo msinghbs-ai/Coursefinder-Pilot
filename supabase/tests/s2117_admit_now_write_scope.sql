@@ -96,7 +96,7 @@ begin
                      cross join lateral jsonb_array_elements(case when jsonb_typeof(e.detail->'before') = 'array' then e.detail->'before' else '[]'::jsonb end) b
                     where e.created_at >= now() and pg_input_is_valid(b->>'fee_id', 'uuid') and (b->>'fee_id')::uuid = any (old_ids)
                       and (b->>'amount')::numeric = old_amount[array_position(old_ids, (b->>'fee_id')::uuid)]);
-  rep_dbg := (select left(string_agg(e.action || ':' || coalesce(e.detail->>'write', '') || ':' || coalesce(e.detail->>'row_id', '') || ':' || coalesce(e.detail->'before'::text, ''), ' | '), 900)
+  rep_dbg := (select left(string_agg(e.action || ':' || coalesce(e.detail->>'write', '') || ':' || coalesce(e.detail->>'row_id', '') || ':' || coalesce((e.detail->'before')::text, ''), ' | '), 900)
                 from pipeline.admin_control_events e where e.created_at >= now() and e.area = 'fees');
   view_other := (select count(*) from pipeline.mdg_cycle_admitted_rows_v1 v
                   where v.cycle_id <> cy and v.row_id in (select w.row_id from pipeline.mdg_cycle_writes w where w.cycle_id = cy));
