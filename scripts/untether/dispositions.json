@@ -64,6 +64,590 @@
       "module": "UniPublish",
       "reason": "scoped projection refresh route of the search projection",
       "evidence": "wraps search.refresh_course_enrichment_core_scoped_v1; PC 22:16"
+    },
+    {
+      "kind": "function",
+      "object": "public.svc_entry_matrix_record(uuid,jsonb,numeric,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "writes one admitted entry-matrix record; the container admit path and the sweep call it",
+      "evidence": "run 50516358442: 6 live callers (md5 24a3f93c1c11), e.g. edge:coverage-sweep; fn:security.aer_container_admit_v1; fn:security.brain_small_provider_c74_receipt_v1; fn:security.engine_module_observation_v1; fn:security.; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "function",
+      "object": "public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "applies a parsed fee schedule; svc_fee_schedule_apply_verified_v1 (fees root) and the fee-schedule reader call it",
+      "evidence": "run 50516358442: 2 live callers (md5 2859f98dba4c), e.g. edge:fee-schedule-etl; fn:public.svc_fee_schedule_apply_verified_v1; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "function",
+      "object": "public.website_v3_course(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Website API v3 course read (Decision 277: outside G3 until go-live, then joins it); release 54 consumer acknowledgement reads it",
+      "evidence": "run 50516358442: 10 live callers (md5 395e03473439), e.g. edge:website-api-v3; fn:public.admin_golden_acceptance_v1; fn:public.zoho_v3_course; fn:security.c23_course_payloads_v1; fn:security.fee_readback_v2; fn:securit; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.website_v3_course(text,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Website API v3 course read (Decision 277: outside G3 until go-live, then joins it); release 54 consumer acknowledgement reads it",
+      "evidence": "run 50516358442: 10 live callers (md5 395e03473439), e.g. edge:website-api-v3; fn:public.admin_golden_acceptance_v1; fn:public.zoho_v3_course; fn:security.c23_course_payloads_v1; fn:security.fee_readback_v2; fn:securit; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.website_v3_course_item_r28(jsonb)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "builds one Website API v3 course item for the v3 course and search reads",
+      "evidence": "run 50516358442: 5 live callers (md5 351fbe3d0057), e.g. fn:public.website_v3_course; fn:public.website_v3_course_search_item; fn:public.website_v3_sync; fn:public.zoho_v3_course; fn:public.zoho_v3_courses; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.website_v3_scholarship(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Website API v3 scholarship read (Decision 277)",
+      "evidence": "run 50516358442: 4 live callers (md5 06feea669426), e.g. edge:website-api-v3; fn:public.zoho_v3_passthrough; fn:security.pilot_write_validate_v1; fn:security.scholarship_readback_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.website_v3_scholarship(text,jsonb)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Website API v3 scholarship read (Decision 277)",
+      "evidence": "run 50516358442: 4 live callers (md5 06feea669426), e.g. edge:website-api-v3; fn:public.zoho_v3_passthrough; fn:security.pilot_write_validate_v1; fn:security.scholarship_readback_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.website_v3_scholarship_item(jsonb)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "builds one Website API v3 scholarship item",
+      "evidence": "run 50516358442: 3 live callers (md5 972a998fe3b5), e.g. fn:public.website_v3_scholarship; fn:public.website_v3_scholarships; fn:public.website_v3_sync; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.zoho_v2_course(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Zoho v2 course read behind the frozen zoho-api-v2 edge; g3-dependency hold kept, never changed",
+      "evidence": "run 50516358442: 5 live callers (md5 31fbf5ffef50), e.g. edge:zoho-api-v2; fn:public.zoho_v2_courses; fn:public.zoho_v3_course; fn:security.pim_consumer_fields_v1; fn:security.pim_consumer_sample_v1; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "public.zoho_v3_course(text,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Zoho v3 course read; release 54 consumer acknowledgement reads it",
+      "evidence": "run 50516358442: 6 live callers (md5 a23aaad95cba), e.g. edge:zoho-api-v3; fn:security.c23_course_payloads_v1; fn:security.fee_readback_v2; fn:security.intake_readback_v1; fn:security.pim_record_trace_v1; fn:security.; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "scholarship.money_prefix(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "formats a scholarship amount for consumer reads; g3-dependency hold kept",
+      "evidence": "run 50516358442: 3 live callers (md5 24c86284f66a), e.g. fn:scholarship.value_label; fn:security.scholarship_criteria_apply_v1; fn:security.scholarship_tier_text; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "scholarship.value_label(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "scholarship value label for consumer and admin reads; g3-dependency hold kept",
+      "evidence": "run 50516358442: 9 live callers (md5 969881d6a1b9), e.g. fn:public.admin_scholarship_edit; fn:public.admin_scholarship_record_read; fn:public.zoho_edge_scholarships_v1; fn:search.refresh_course_enrichment_core_scoped_; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_page_check_v1(uuid,text,text,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "page check inside the course projection refresh (refresh_course_enrichment_* fees roots)",
+      "evidence": "run 50516358442: 12 live callers (md5 d8279f35041f), e.g. fn:search.refresh_course_enrichment_core_scoped_v1; fn:search.refresh_course_enrichment_core_v1; fn:security.aer_v2_identity_settle_check_v1; fn:security.course; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_roadmap_item_v1(jsonb)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "course roadmap item in the Website v3 and Zoho v3 course reads",
+      "evidence": "run 50516358442: 2 live callers (md5 46aaf6d4c267), e.g. fn:public.website_v3_course; fn:public.zoho_v3_course; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_title_key(text)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "exact-title key for the GOLD2 match (CRICOS, own code, exact unique title)",
+      "evidence": "run 50516358442: 4 live callers (md5 05c9df922327), e.g. fn:security.course_page_check_v1; fn:security.exit_awards_detect_v1; fn:security.exit_awards_detect_v2; fn:security.host_pages_detect_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_resolve_v3(uuid,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "resolves a course entry requirement for consumer and admin reads",
+      "evidence": "run 50516358442: 3 live callers (md5 4f7fd116d10c), e.g. fn:public.admin_aer; fn:public.admin_entry_requirements; fn:public.website_v3_course; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_amount_forms_rx_v1(numeric,uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "forms of an amount checked against the stored page before a fee is applied (apply_verified)",
+      "evidence": "run 50516358442: 4 live callers (md5 40c33ad36418), e.g. edge:coverage-sweep; fn:public.svc_fee_schedule_apply_verified_v1; fn:security.d74_fee_proofs_v2; fn:security.mapping_sample_row_rule_v2; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_annualise_v1(numeric,text,numeric,numeric)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "annual-equivalent fee used by the D74 fee check and fee change review",
+      "evidence": "run 50516358442: 4 live callers (md5 9a17a200ead8), e.g. fn:security.admit_fee_change_review_v1; fn:security.d74_fee_batch_v1; fn:security.fee_basis_family_v1; fn:security.native_fee_admit_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_basis_family_v1(text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "fee basis family used by the fee apply, the D74 fee check and the sweep",
+      "evidence": "run 50516358442: 14 live callers (md5 4a796740724a), e.g. edge:coverage-sweep; fn:public.svc_fee_schedule_apply; fn:security.course_previous_year_supersede_v1; fn:security.d74_fee_batch_v1; fn:security.d74_fee_level_re; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_plausibility_check_v1()",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "fees root; the active fee-plausibility-guard job runs it (read only)",
+      "evidence": "run 50516358442: 1 live callers (md5 d0fda312bd89), e.g. job:fee-plausibility-guard; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_plausibility_row_v1(uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "per-row plausibility used by the write validator and its parity check",
+      "evidence": "run 50516358442: 3 live callers (md5 a86225b47715), e.g. fn:security.fee_plausibility_parity_v1; fn:security.pilot_write_validate_v1; fn:security.pilot_write_validator_md5_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_readback_v2(uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "fees root; consumer fee read-back the write validator and D74 call (release 54 first-source proof)",
+      "evidence": "run 50516358442: 3 live callers (md5 7d6106e76f74), e.g. fn:security.d74_batch_c23_v1; fn:security.native_fee_admit_v1; fn:security.small_provider_visible_value_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_bind_v1(uuid,text,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "binds a fee schedule to its provider in apply and preview",
+      "evidence": "run 50516358442: 3 live callers (md5 8fd67319cdae), e.g. fn:public.svc_fee_schedule_apply; fn:public.svc_fee_schedule_preview; fn:security.fee_schedule_source_register_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_header_currency_ok_v1(uuid,text,text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "header currency check inside apply_verified",
+      "evidence": "run 50516358442: 1 live callers (md5 4714fe27c398), e.g. fn:public.svc_fee_schedule_apply_verified_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_period_v1(pipeline.fee_schedule_registrations)",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "period of a registered fee schedule, read by apply, apply_verified and the source gate",
+      "evidence": "run 50516358442: 5 live callers (md5 4c5136b8d810), e.g. fn:public.svc_fee_schedule_apply; fn:public.svc_fee_schedule_apply_verified_v1; fn:public.svc_fee_schedule_registrations_v2; fn:security.fee_schedule_scoped_inh; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_rules_digest_v1(uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "digest of a fee schedule acceptance rules (release 54 pins predicates by digest)",
+      "evidence": "run 50516358442: 2 live callers (md5 7e8dd82ceeda), e.g. fn:public.svc_fee_schedule_apply_verified_v1; fn:public.svc_fee_schedule_rules_digest_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.mdg_present_v1(jsonb)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "D74 intake and deadline batch check (the active mdg-evaluate job is CORE)",
+      "evidence": "run 50516358442: 5 live callers (md5 6a9a2953ec75), e.g. fn:security.d74_deadline_batch_v1; fn:security.d74_intake_batch_v1; fn:security.d74_receipt_withdraw_v1; fn:security.native_fee_admit_v1; fn:security.reader_job; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.provider_hosts_v1(uuid)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "the university own hosts: GOLD2 captures only from the university own website",
+      "evidence": "run 50516358442: 27 live callers (md5 d4260a1d5cf8), e.g. edge:coverage-sweep; fn:public.svc_ondemand_crawl_redirect_v1; fn:public.svc_provider_description_next; fn:security.aer_entry_scope_statement_v1; fn:security.ae; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "function",
+      "object": "security.provider_page_host_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "checks a page is on the university own host (GOLD2); 72 callers incl. apply_verified",
+      "evidence": "run 50516358442: 72 live callers (md5 832952e8eb3c), e.g. fn:public.svc_fee_schedule_apply_verified_v1; fn:public.svc_ondemand_site_map_store_v1; fn:public.svc_provider_description_record; fn:public.svc_provider_url_ow; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.refresh_revision_ack_v1(uuid,text,text,bigint,jsonb,bigint)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "acknowledges a refresh revision after consumer read-back (gdam_publish)",
+      "evidence": "run 50516358442: 1 live callers (md5 f427f2c31878), e.g. fn:security.gdam_publish_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.refresh_revision_request_v1(uuid,text,text,bigint)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "requests a refresh revision (gdam_publish)",
+      "evidence": "run 50516358442: 1 live callers (md5 f427f2c31878), e.g. fn:security.gdam_publish_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.scholarship_closed_v1(date,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "closed-scholarship rule for expiry and publishability",
+      "evidence": "run 50516358442: 2 live callers (md5 07e11bdd19a7), e.g. fn:security.scholarship_expire_v1; fn:security.scholarship_publishability_for_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.scholarship_page_kind_v1(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "page kind in scholarship publishability",
+      "evidence": "run 50516358442: 1 live callers (md5 1b2bd06a2c1a), e.g. fn:security.scholarship_publishability_for_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.scholarship_series_key_v1(text)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "scholarship series identity key for listing and owner match",
+      "evidence": "run 50516358442: 4 live callers (md5 fc67567c9397), e.g. fn:security.scholarship_listing_match_v1; fn:security.scholarship_owner_check_v1; fn:security.scholarship_publishability_for_v1; fn:security.scholarship_sources; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.structured_intake_url_v1(text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "structured intake page address for course targets",
+      "evidence": "run 50516358442: 8 live callers (md5 e14692651f34), e.g. fn:public.svc_native_l3_course_target_v1; fn:security.brain_small_provider_c74_receipt_v1; fn:security.gdam_entry_matrix_admit_v1; fn:security.gdam_scholarship_; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.sync_item_readback_v1(uuid[])",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "consumer sync read-back inside the write validator",
+      "evidence": "run 50516358442: 1 live callers (md5 2a37cf086102), e.g. fn:security.pilot_write_validate_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.website_sync_item_v1(text,uuid,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "website sync item behind website_v2_sync; g3-dependency hold kept",
+      "evidence": "run 50516358442: 6 live callers (md5 661085fc0314), e.g. fn:public.website_v2_sync; fn:security.intake_projection_reconcile_v1; fn:security.scholarship_readback_v1; fn:security.sync_item_readback_v1; fn:security.sync_; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.zoho_v2_course_extra_v1(jsonb,uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "extra course fields behind the frozen Zoho v2 reads; g3-dependency hold kept",
+      "evidence": "run 50516358442: 4 live callers (md5 5527e33b3f27), e.g. fn:public.zoho_v2_course; fn:public.zoho_v2_course_search; fn:security.sync_item_readback_v1; fn:security.zoho_sync_item_v1; holds kept: g3-dependency"
+    },
+    {
+      "kind": "job",
+      "object": "openrouter-balance",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "the OpenRouter balance reading every AI route needs (security.ai_route_v1 holds every route balance_stale without a reading under openrouter.balance_max_age_minutes); switched on again by COORD-S1 on the Platform Admin's word (22 Dec 2026 06:26, release 126 second addendum); reads the key's own limit_remaining from worker v1.0.95 (s2150, release 126 third addendum); stays on at switchover",
+      "evidence": "run 50516358442: cron */15 * * * * -> coverage-sweep mode openrouter_balance; switched on 22 Dec 2026 06:26 AEDT (security.job_switch_v1, event 445730, release 126 second addendum); was paused 2 Dec 2026 (release 56 held it paused until switchover, superseded by release 126)"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_english_requirements",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical course English requirements store: the writer writes it, consumers read it",
+      "evidence": "run 50516358442: 118 live callers (md5 8eecf4a09d4b), e.g. fn:pipeline.layer2_course_factual_snapshot; fn:portal.aer_list_v1; fn:portal.course_english_json_v1; fn:public.admin_catalogue_edit_rows; fn:public.admin_course; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_entry_requirements",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical course entry requirements store; g3-dependency hold kept",
+      "evidence": "run 50516358442: 111 live callers (md5 06d8637b056b), e.g. edge:coverage-sweep; fn:pipeline.portal_course_snapshot_v1; fn:portal.aer_list_v1; fn:portal.course_entry_json_v1; fn:public.admin_aer; fn:public.admin_data_int; holds kept: config-source-edge-caller g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_intakes",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical course intakes store",
+      "evidence": "run 50516358442: 175 live callers (md5 8dfeceb7c0fe), e.g. fn:catalogue.portal_course_cards_v1; fn:catalogue.portal_course_search_v2; fn:pipeline.layer2_course_factual_snapshot; fn:pipeline.portal_course_snapshot_v1; fn; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_links",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical official course links store",
+      "evidence": "run 50516358442: 142 live callers (md5 d2c23e183180), e.g. fn:pipeline.layer2_course_factual_snapshot; fn:public.admin_catalogue_edit_rows; fn:public.admin_course_edit; fn:public.admin_course_edit_read; fn:public.admin_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_registrations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical course registration (CRICOS) store, the first GOLD2 key; g3-dependency hold kept",
+      "evidence": "run 50516358442: 86 live callers (md5 0092743515c5), e.g. fn:catalogue.mirror_course_registration_identifier; fn:portal.regulator_code_v1; fn:public.admin_adapter_builder; fn:public.admin_course_destination_read; fn:pu; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_regulatory_observations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "register observations behind course registration facts",
+      "evidence": "run 50516358442: 12 live callers (md5 5d99260037e0), e.g. fn:public.svc_layer1_au_cricos_facts_stats; fn:security.admin_course_field_states; fn:security.admin_evidence_observation_count; fn:security.admin_evidence_obse; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.provider_entry_matrix",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical provider entry matrix store; g3-dependency hold kept",
+      "evidence": "run 50516358442: 83 live callers (md5 8f63e3e3f4a2), e.g. fn:portal.course_detail_v1; fn:portal.entry_matrix_v1; fn:public.admin_aer; fn:public.admin_aer_global_qualifications_v1; fn:public.admin_aer_qualification_look; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.provider_registrations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical provider registration store; g3-dependency hold kept",
+      "evidence": "run 50516358442: 81 live callers (md5 98c96676488f), e.g. fn:public.admin_layer4_inbox; fn:public.admin_provider_destination_read; fn:public.admin_provider_websites; fn:public.layer2_course_extraction_context; fn:publi; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.brain_fee_schedule_work",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "fee schedule reading work items written by apply_verified",
+      "evidence": "run 50516358442: 3 live callers (md5 374ecc900dcf), e.g. fn:public.svc_fee_schedule_apply_verified_v1; fn:security.brain_fee_schedule_step_v1; fn:security.gap_reevaluate_v2; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.claims",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "values read from stored pages awaiting admission",
+      "evidence": "run 50516358442: 65 live callers (md5 191ba0166105), e.g. edge:coverage-sweep; edge:worker-boost-bulk-ingest; fn:public.admin_adapter_measures; fn:public.admin_entry_matrix_reread; fn:public.layer3_fact_claim_service; ; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.course_exit_awards",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "exit awards read from course pages, used by the page check",
+      "evidence": "run 50516358442: 7 live callers (md5 37dca496af0a), e.g. fn:public.admin_exit_awards; fn:security.course_page_check_v1; fn:security.exit_awards_apply_v1; fn:security.exit_awards_apply_v2; fn:security.exit_awards_detec; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.coverage_course_pages",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "stored course pages (evidence) the readers read",
+      "evidence": "run 50516358442: 346 live callers (md5 1980e4a21c4d), e.g. edge:coverage-sweep; fn:pipeline.evidence_provider_v1; fn:pipeline.get_maintenance_drain_status; fn:public.admin_adapter_build; fn:public.admin_adapter_builder;; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.enrichment_flags",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "data-quality flags raised on read values",
+      "evidence": "run 50516358442: 83 live callers (md5 bc33c1a79281), e.g. fn:portal.course_detail_v1; fn:public.admin_adapter_build; fn:public.admin_brain_exceptions_v1; fn:public.admin_brain_overview_v1; fn:public.admin_course_field_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.entry_matrix_runs",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "entry matrix reading runs",
+      "evidence": "run 50516358442: 59 live callers (md5 70432c0abc57), e.g. edge:coverage-sweep; fn:public.admin_aer; fn:public.admin_aer_source; fn:public.admin_entry_matrix_reread; fn:public.admin_entry_requirements; fn:public.svc_ai_; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.entry_matrix_sources",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "the university own entry matrix source pages",
+      "evidence": "run 50516358442: 86 live callers (md5 59a6ce99b736), e.g. fn:public.admin_aer; fn:public.admin_aer_source; fn:public.admin_entry_matrix_reread; fn:public.admin_entry_matrix_seed; fn:public.admin_entry_requirements; fn:; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.fee_schedule_registrations",
+      "class": "CONFIG-SOURCE",
+      "module": "UniRead",
+      "reason": "registered fee schedules: configuration under Rule 0 (fee schedules are rows, not code); the 4 approved sources live here",
+      "evidence": "run 50516358442: 23 live callers (md5 fb95edbad2db), e.g. edge:fee-schedule-etl; fn:public.svc_fee_schedule_apply; fn:public.svc_fee_schedule_apply_verified_v1; fn:public.svc_fee_schedule_registrations_v1; fn:public.sv; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.gap_register",
+      "class": "CORE",
+      "module": "UniTrace",
+      "reason": "recorded gap outcomes (absent on the page, held), mirrored by registers",
+      "evidence": "run 50516358442: 34 live callers (md5 bece0cba7dc9), e.g. fn:public.admin_brain_exceptions_v1; fn:public.admin_engine_pilot_review_v1; fn:public.engine_pilot_gateway_claim_v1; fn:public.svc_fee_schedule_apply_verified_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.provider_extra_domains",
+      "class": "CONFIG-SOURCE",
+      "module": "UniScout",
+      "reason": "configured extra university hosts (rows, not code) read by provider_hosts_v1",
+      "evidence": "run 50516358442: 11 live callers (md5 27b2b53f9d20), e.g. fn:public.admin_provider_extra_domain; fn:public.svc_coverage_discovery_next; fn:security.aer_source_reader_v1; fn:security.calendar_qualify_check_v1; fn:securi; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.recovery_actions",
+      "class": "CORE",
+      "module": "UniTrace",
+      "reason": "recorded recovery attempts per course and field",
+      "evidence": "run 50516358442: 10 live callers (md5 1dcd8dd01869), e.g. fn:security.brain_admin_read_v1; fn:security.brain_attempts_before_requeue_v1; fn:security.brain_governed_classes_v2; fn:security.brain_requeued_at_v1; fn:secur; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.refresh_heads",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "published refresh head per entity (gdam_publish, refresh_public_head_v1)",
+      "evidence": "run 50516358442: 4 live callers (md5 b01e0ddf8255), e.g. fn:security.gdam_publish_v1; fn:security.refresh_public_head_v1; fn:security.refresh_revision_ack_v1; fn:security.refresh_withdraw_v1; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.refresh_requests",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "projection refresh requests",
+      "evidence": "run 50516358442: 45 live callers (md5 79fe04096c25), e.g. fn:public.admin_course_edit; fn:public.admin_field_coverage; fn:public.admin_provider_publish; fn:public.admin_settings_backup; fn:public.layer3_source_pattern_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.refresh_revisions",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "refresh revisions and their acknowledgements (release 54)",
+      "evidence": "run 50516358442: 10 live callers (md5 ca56bc377009), e.g. fn:security.c23_batch_check_v2; fn:security.d74_batch_c23_v1; fn:security.d74_validate_pending_v1; fn:security.mdg_cycle_revision_recheck_v1; fn:security.pilot_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.scholarship_pages",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "stored scholarship pages",
+      "evidence": "run 50516358442: 50 live callers (md5 6977a58819db), e.g. fn:public.admin_jobs; fn:public.admin_progress_read; fn:public.admin_scholarship_coverage_provider; fn:public.admin_scholarship_coverage_write; fn:public.admin_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.scholarship_publication_holds",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "scholarship publication holds",
+      "evidence": "run 50516358442: 13 live callers (md5 83bf24ec6d17), e.g. fn:public.admin_scholarship_coverage_provider; fn:public.admin_scholarship_coverage_write; fn:security.admin_scholarship_publishing_read_v1; fn:security.admin_s; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.sources",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "source register of stored pages and documents",
+      "evidence": "run 50516358442: 245 live callers (md5 ff5d7bba5d91), e.g. edge:coverage-sweep; edge:firecrawl-monitor-webhook; edge:layer1-au-cricos-facts; edge:layer1-ca-ab-alis-degrees; edge:layer1-ca-bc-epbc-programs; edge:layer1-c; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.structured_intake_items",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "structured intake items read from stored pages",
+      "evidence": "run 50516358442: 22 live callers (md5 d3b3e1b36d25), e.g. edge:coverage-sweep; fn:public.admin_data_intake_status_v1; fn:public.svc_data_intake_v1; fn:public.svc_structured_intake_v1; fn:security.brain_small_provider_c; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.sync_priority_cursors",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "consumer sync priority cursor (drain and read-back)",
+      "evidence": "run 50516358442: 2 live callers (md5 ad2e8cb099dc), e.g. fn:security.sync_item_readback_v1; fn:security.sync_priority_drain_v1; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.sync_priority_events",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "consumer sync priority events (drain and read-back)",
+      "evidence": "run 50516358442: 3 live callers (md5 ab4ba90ff65a), e.g. fn:security.sync_item_readback_v1; fn:security.sync_priority_drain_v1; fn:security.sync_priority_enqueue_v1; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.university_runs",
+      "class": "CORE",
+      "module": "UniTrace",
+      "reason": "per-university run records",
+      "evidence": "run 50516358442: 74 live callers (md5 59dff918d1cc), e.g. fn:public.admin_brain_onboarding_v1; fn:public.admin_brain_overview_v1; fn:public.admin_engine_pilot_review_v1; fn:public.admin_ondemand_requests_v1; fn:public.; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.zoho_sync_items",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "Zoho sync items behind the frozen Zoho v2 export; g3-dependency hold kept",
+      "evidence": "run 50516358442: 15 live callers (md5 84b38412ffa4), e.g. fn:public.zoho_v2_export; fn:public.zoho_v2_export_page; fn:public.zoho_v2_reference; fn:public.zoho_v2_report; fn:public.zoho_v2_sync; fn:public.zoho_v3_export; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "ref.english_tests",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "reference English tests (live lookup source, s930); g3-dependency hold kept",
+      "evidence": "run 50516358442: 61 live callers (md5 7027f476610d), e.g. fn:api.website_v2_reference_build; fn:portal.course_english_json_v1; fn:public.admin_catalogue_edit_rows; fn:public.admin_course_audit; fn:public.admin_course_e; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "scholarship.coverage",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "scholarship coverage records read by admin, sweep and consumer paths",
+      "evidence": "run 50516358442: 233 live callers (md5 6f535b0da039), e.g. edge:coverage-sweep; edge:evidence-link-index; edge:fee-schedule-etl; edge:layer1-ai-induction-mapper; edge:layer1-ca-cambrian-programs; edge:layer1-ca-fleming-; holds kept: config-source-edge-caller paused-target"
+    },
+    {
+      "kind": "table",
+      "object": "search.refresh_requests",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "search projection refresh requests",
+      "evidence": "run 50516358442: 45 live callers (md5 79fe04096c25), e.g. fn:public.admin_course_edit; fn:public.admin_field_coverage; fn:public.admin_provider_publish; fn:public.admin_settings_backup; fn:public.layer3_source_pattern_; holds kept: none"
+    },
+    {
+      "kind": "view",
+      "object": "public.providers",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "provider view read by 899 callers including G3 reads; g3-dependency hold kept",
+      "evidence": "run 50516358442: 899 live callers (md5 98f702000c7e), e.g. edge:_shared; edge:coverage-sweep; edge:dot-intake; edge:layer1-au-depth; edge:layer1-ca-live; edge:layer1-ca-on-college-programs; holds kept: config-source-edge-caller g3-dependency"
     }
   ]
 }
