@@ -72,9 +72,11 @@ begin
         if other_ev is null then raise exception 's2122-undo'; end if;
       elsif why = 'other_code' then
         -- the copy prints only another course's code: the course is given the next code of the same form, so the printed code is another one
-        -- (its registry identifiers move with it, so nothing ties the printed code to the course any more)
+        -- (its identifiers and registrations move with it, so nothing ties the printed code to the course any more)
         update catalogue.course_identifiers i set identifier = lpad(((left(i.identifier, 6)::int + 1) % 1000000)::text, 6, '0') || right(i.identifier, 1)
          where i.course_id = c and i.identifier ~ '^[0-9]{6}[A-Za-z]$';
+        update catalogue.course_registrations cr set registration_code = lpad(((left(cr.registration_code, 6)::int + 1) % 1000000)::text, 6, '0') || right(cr.registration_code, 1)
+         where cr.course_id = c and cr.registration_code ~ '^[0-9]{6}[A-Za-z]$';
         update catalogue.courses x set course_code = lpad(((left(x.course_code, 6)::int + 1) % 1000000)::text, 6, '0') || right(x.course_code, 1)
          where x.id = c and x.course_code ~ '^[0-9]{6}[A-Za-z]$';
         if not found then raise exception 's2122-undo'; end if;
