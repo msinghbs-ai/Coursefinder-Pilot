@@ -73,14 +73,14 @@ begin
        and not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = (i ->> 'date')::date);
     if d is null then
       -- s2137: the course already holds every future date of the read (Admit now has filled it); the first such candidate is kept as a
-      -- fallback, whose active intake on the read's first future printed date (no calendar scope) the writer case sets aside (rolled back)
-      -- before the writer runs
+      -- fallback, whose active intake on the read's first future date the writer may take for the course (printed, or a calendar date in the
+      -- course's level scope: security.calendar_level_in_scope_v1) the writer case sets aside (rolled back) before the writer runs
       if fb_c is null then
         select min((i ->> 'date')::date) into fb_d from pipeline.reader_job_item_results ri,
                jsonb_array_elements(case when jsonb_typeof(ri.output -> 'intakes') = 'array' then ri.output -> 'intakes' else '[]'::jsonb end) i
          where ri.job_id = cand.job_id and ri.evidence_id = cand.e1 and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
            and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
-           and not (i ? 'calendar_scope');  -- a printed date, not a calendar-scoped one the course's level may not take
+           and security.calendar_level_in_scope_v1(c, i -> 'calendar_scope') is null;  -- a date the writer may take for this course (printed, or in its calendar scope)
         if fb_d is not null then fb := cand; fb_c := c; fb_p := p; fb_e0 := e0; fb_v := vact; end if;
       end if;
       c := null; vact := null; continue;
