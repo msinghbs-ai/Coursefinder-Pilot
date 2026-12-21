@@ -648,6 +648,14 @@
       "module": "Platform",
       "reason": "provider view read by 899 callers including G3 reads; g3-dependency hold kept",
       "evidence": "run 50516358442: 899 live callers (md5 98f702000c7e), e.g. edge:_shared; edge:coverage-sweep; edge:dot-intake; edge:layer1-au-depth; edge:layer1-ca-live; edge:layer1-ca-on-college-programs; holds kept: config-source-edge-caller g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_slot_supersede_v1(uuid,text,jsonb,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "one value per fee slot: the native fee writer supersedes the slot's other active rows and receipts the old value (CF-247 s2093, release 87 item 1); added after the chain's first inventory",
+      "evidence": "run 50898535944 (main after #2388): the fees chain's one UNPLACED object; 1 live caller (md5 8e0d78946529), fn:security.native_fee_admit_v1, read 22 Dec 2026 08:10 AEDT"
     }
   ]
 }
