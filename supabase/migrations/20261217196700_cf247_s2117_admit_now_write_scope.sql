@@ -350,9 +350,9 @@ $n7$  -- CF-247 s2117 (release 100 §1): the write scope of the on-demand run th
      where z.r->>'outcome' = 'admitted' and pg_input_is_valid(z.r->>z.k, 'uuid') and pg_input_is_valid(z.r->>'course_id', 'uuid')
     on conflict do nothing;$n7$,
 $n8$jsonb_build_array(jsonb_build_object('job', jb, 'out_of_scope', v_f->'out_of_scope', 'held_courses', v_f->'held_courses', 'claimed', v_f->'claimed',
-                 'outcomes', security.admit_writer_outcomes_v1(v_f #> '{admit,rows}'),  -- CF-247 s2117 (QA HOLD 21 Dec 16:22): by course and outcome$n8$,
+                 'outcomes', security.admit_writer_outcomes_v1(v_f #> '{admit,rows}'), $n8$,
 $n9$jsonb_build_array(jsonb_build_object('job', jb, 'out_of_scope', v_i->'out_of_scope', 'held_courses', v_i->'held_courses', 'claimed', v_i->'claimed',
-                 'outcomes', security.admit_writer_outcomes_v1(v_i #> '{admit,rows}'),  -- CF-247 s2117 (QA HOLD 21 Dec 16:22): by course and outcome$n9$,
+                 'outcomes', security.admit_writer_outcomes_v1(v_i #> '{admit,rows}'), $n9$,
 $n10$  end loop;
   -- s1619 (C23 source outcomes): every cohort key of the cycle's bursts has one (recorded at start, counted in cy.sources)$n10$,
 $n11$report = report || jsonb_build_object('fees', v_fees, 'intakes', v_int, 'readback_not_showing', v_wrong, 'c23', v_c23, 'stop', v_stop,
@@ -528,6 +528,8 @@ begin
   -- QA HOLD 21 Dec 16:22: writer outcomes are kept by course; a unit of chosen courses does not take the cycle-wide unchanged keys
   if strpos(a, '''outcomes'', security.admit_writer_outcomes_v1(v_f #> ''{admit,rows}'')') = 0 or strpos(a, '''outcomes'', security.admit_writer_outcomes_v1(v_i #> ''{admit,rows}'')') = 0 then
     raise exception 's2117 read-back: the cycle report does not keep writer outcomes by course'; end if;
+  if strpos(a, '''held'', v_f->''held'', ''counts'', v_f->''admit''->''counts''') = 0 or strpos(a, '''held'', v_i->''held'', ''counts'', v_i->''admit''->''counts''') = 0 then
+    raise exception 's2117 read-back: the cycle report lost the writers'' held and counts'; end if;
   if strpos(r, '+ case when u.course_ids is null then coalesce((select (y.sources->>(f || '':UNCHANGED_EVIDENCE''))::int') = 0 then
     raise exception 's2117 read-back: a unit of chosen courses still takes the cycle''s unchanged keys'; end if;
   if security.admit_writer_outcomes_v1(jsonb_build_array(jsonb_build_object('course_id', u0, 'outcome', 'held', 'reason', 'x'),
