@@ -13,6 +13,11 @@ test('the row\'s own entry: all campuses only for an entry naming no campus (edi
   expect(code).toContain("and case when nullif(btrim(x->>'campus'), '') is null then i.campus_id is null else cp.id is not null and cp.id = i.campus_id end;$na$")
 })
 
+test('release 121: only a filled date row sends the row to the per-date withdraw', () => {
+  expect(code).toContain("$oc$    if exists (select 1 from pipeline.course_intake_dates d where d.intake_id = i.id) then v_why := 'use_intake_date_withdraw'; exit; end if;$oc$")
+  expect(code).toContain("if exists (select 1 from pipeline.course_intake_dates d where d.intake_id = i.id and d.outcome = 'filled') then\n      v_why := 'use_intake_date_withdraw'; exit; end if;$nc$")
+})
+
 test('a consumer has answered only with an intakes list (edited against the definition read)', () => {
   expect(code).toContain("'security.intake_correct_readback_v1(date,boolean,jsonb,jsonb)'::regprocedure, '79a38bc298882eeb08f57fa957ae498f'")
   expect(code).toContain("jsonb_typeof(p_web -> 'item') = 'object' and jsonb_typeof(p_web #> '{item,intakes}') = 'array' and not (p_web ? 'error') web_ok,")
@@ -20,11 +25,12 @@ test('a consumer has answered only with an intakes list (edited against the defi
 })
 
 test('the rolled-back s2127 test carries both cases', () => {
-  for (const k of ["'correct_campus', 'correct_newer_read', 'correct_unknown_campus', 'readback']) loop",
+  for (const k of ["'correct_filled_owner', 'correct_locked', 'readback']) loop", "'(%) an audit date row stopped the correction: %'",
+    "when 'correct_filled_owner' then 'use_intake_date_withdraw'", "'s2127-setup: (%) the intake does not have exactly the planted date row'",
     "'(readback) ok with a malformed Website intakes value: %'", "'(readback) ok with a malformed Zoho intakes value: %'",
     "'(readback) ok with no Website intakes value: %'", "'(readback) ok with no Zoho intakes value: %'",
     "'(readback) not ok with two empty lists and no other row: %'",
-    "'s2127-setup: (correct_unknown_campus) not exactly one entry of the date'", 'CF-DBTEST-PASSED s2127 (course %, job %, 18 cases)'])
+    "'s2127-setup: (correct_unknown_campus) not exactly one entry of the date'", 'CF-DBTEST-PASSED s2127 (course %, job %, 22 cases)'])
     expect(DBT).toContain(k)
 })
 

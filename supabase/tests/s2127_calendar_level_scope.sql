@@ -28,7 +28,11 @@
 --       no_entry_for_row, unchanged, nothing re-admitted (QA HOLD 3);
 --  (17) correct_unknown_campus: an all-campus row whose newest read holds only an out-of-scope same-date entry naming a campus the university
 --       does not have: refused no_entry_for_row, the row stays active, no correction receipt (QA HOLD #2464 23:17:50, s2135);
---  (18) readback: the consumer read-back verdict with a second active row: ok only when both consumers answer and both show the date; a failed
+--  (18) correct_skipped_audit / (19) correct_nothing_new_audit: the row's only course_intake_dates row is an audit that wrote nothing (skipped,
+--       nothing_new): it does not own the row, so the out-of-scope row is corrected (withdrawn, one reversible receipt) (release 121, s2135);
+--  (20) correct_filled_owner: a filled date row owns it: refused use_intake_date_withdraw, unchanged (release 121);
+--  (21) correct_locked: a manual intakes lock on the course: refused locked, unchanged (release 121).
+--  (22) readback: the consumer read-back verdict with a second active row: ok only when both consumers answer and both show the date; a failed
 --       Website or Zoho answer is never ok (QA HOLD 6); with no other row, an intakes value that is not a list ({} or absent) in either consumer
 --       is never ok, and two empty lists are (QA HOLD #2464 23:17:50, s2135).
 -- A missing prerequisite fails the test (s2127-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
@@ -132,7 +136,8 @@ begin
 
   for k in select unnest(array['in_scope', 'no_scope', 'out_of_scope', 'unrecognised', 'scalar_levels', 'object_levels', 'stamp_mismatch',
                                'stamp_mismatch_month', 'month_only', 'gate', 'correct', 'correct_no_fault', 'correct_not_page_row', 'correct_identity',
-                               'correct_campus', 'correct_newer_read', 'correct_unknown_campus', 'readback']) loop
+                               'correct_campus', 'correct_newer_read', 'correct_unknown_campus', 'correct_skipped_audit', 'correct_nothing_new_audit',
+                               'correct_filled_owner', 'correct_locked', 'readback']) loop
     begin
       update catalogue.course_intakes set status = 'inactive', source_intake_key = coalesce(source_intake_key, 'k') || ':s2127-aside'
        where course_id = c and status = 'active';
@@ -229,7 +234,8 @@ begin
         select i.id into rid from catalogue.course_intakes i where i.course_id = c and i.status = 'active' and i.start_date = d limit 1;
         if rid is null then raise exception 's2127-setup: (%) no row to correct', k; end if;
         ids := array(select i.id from catalogue.course_intakes i where i.course_id = c and i.status = 'active' order by i.id);
-        if k in ('correct', 'correct_not_page_row', 'correct_identity', 'correct_newer_read', 'correct_unknown_campus') then
+        if k in ('correct', 'correct_not_page_row', 'correct_identity', 'correct_newer_read', 'correct_unknown_campus', 'correct_skipped_audit',
+                 'correct_nothing_new_audit', 'correct_filled_owner', 'correct_locked') then
           update pipeline.reader_job_results set output = pg_temp.s2127_scope(output, jsonb_build_object('levels', jsonb_build_array(other)), null, null)
            where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
         end if;
@@ -238,6 +244,15 @@ begin
         elsif k = 'correct_identity' then
           update pipeline.reader_job_results set output = output || jsonb_build_object('cricos', 'X' || code, 'cricos_codes', jsonb_build_array('X' || code))
            where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
+        elsif k in ('correct_skipped_audit', 'correct_nothing_new_audit', 'correct_filled_owner') then
+          -- release 121: one course_intake_dates row names the intake, with the case's outcome
+          insert into pipeline.course_intake_dates (intake_id, course_id, provider_id, outcome, rule, reason, applied_at, before_value, after_value)
+          values (rid, c, p, case k when 'correct_skipped_audit' then 'skipped' when 'correct_nothing_new_audit' then 'nothing_new' else 'filled' end,
+                  's2127-test', 's2127 rolled-back test', now(), '{}'::jsonb, '{}'::jsonb);
+          if (select count(*) from pipeline.course_intake_dates where intake_id = rid) <> 1 then
+            raise exception 's2127-setup: (%) the intake does not have exactly the planted date row', k; end if;
+        elsif k = 'correct_locked' then
+          insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'intakes', 'value', now());
         elsif k = 'correct_unknown_campus' then
           -- s2135: an all-campus row; the read's only entry of that date (out of scope) names a campus no active campus of the university has
           update catalogue.course_intakes set campus_id = null where id = rid;
@@ -307,9 +322,17 @@ begin
               raise exception '(correct) the consumers do not read back the correction: %', res->'consumers'; end if;
             res := security.intake_row_correct_v1(rid, 's2127 test', 's2127');
             if res->>'refused' is distinct from 'not_active' then raise exception '(correct) a second call was not refused not_active: %', res; end if;
+          elsif k in ('correct_skipped_audit', 'correct_nothing_new_audit') then
+            -- release 121: an audit row does not own the row; the signed-read correction runs
+            if not coalesce((res->>'corrected')::boolean, false) then raise exception '(%) an audit date row stopped the correction: %', k, res; end if;
+            if (select status from catalogue.course_intakes where id = rid) <> 'withdrawn' then raise exception '(%) the row was not withdrawn', k; end if;
+            select count(*) into n from pipeline.admin_control_events a
+             where a.area = 'intakes' and a.action = 'intake_row_correct' and a.target = rid::text and (a.detail->>'reversible')::boolean;
+            if n <> 1 then raise exception '(%) % reversible correction receipts, not one', k, n; end if;
           else
             if res->>'refused' is distinct from (case k when 'correct_no_fault' then 'no_fault_proved' when 'correct_not_page_row' then 'not_a_page_writer_row'
-                                                         when 'correct_identity' then 'identity_not_proved' else 'no_entry_for_row' end) then
+                                                         when 'correct_identity' then 'identity_not_proved' when 'correct_filled_owner' then 'use_intake_date_withdraw'
+                                                         when 'correct_locked' then 'locked' else 'no_entry_for_row' end) then
               raise exception '(%) not refused as expected: %', k, res; end if;
             if (select status from catalogue.course_intakes where id = rid) <> 'active' then raise exception '(%) a refused call changed the row', k; end if;
             if exists (select 1 from pipeline.admin_control_events a where a.action = 'intake_row_correct' and a.target = rid::text) then
@@ -326,5 +349,5 @@ begin
     end;
   end loop;
 
-  raise exception 'CF-DBTEST-PASSED s2127 (course %, job %, 18 cases)', c, jb;
+  raise exception 'CF-DBTEST-PASSED s2127 (course %, job %, 22 cases)', c, jb;
 end $t$;
