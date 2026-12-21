@@ -20,13 +20,15 @@
 -- writer on the read's job admits the printed date from the chosen copy (release 107 P0-b).
 -- s2137 (QA HOLDs on #2474, 22 Dec 2026 01:24:33): none_fallback_omitted repeats none_fallback with both cricos and cricos_codes omitted from the
 -- read (identity_not_on_read, not a NULL-skipped refusal); a marker with no type and a marker with a JSON null type, planted on the positive
--- none_marker fixture, are no_declared_view with the binding unchanged (explicit none stays the positive control).
+-- none_marker fixture, are no_declared_view with the binding unchanged (explicit none stays the positive control). When every candidate course
+-- already holds its read's future dates, the first such candidate is used and the writer case sets its intake on that date aside first.
 -- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2128-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare c uuid; p uuid; url text; e0 uuid; e1 uuid; jb uuid; vact int; vnew int; base jsonb; r jsonb; n int; cand record; k text; d date; w jsonb; pj uuid;
         pv jsonb; iv jsonb; fees_on boolean; addr text; expect text; read_ver int; sep text; bld text := security.reader_build_intended_v1() ->> 'build';
+        fb record; fb_c uuid; fb_p uuid; fb_e0 uuid; fb_v int; fb_d date; set_aside boolean := false;
 begin
   -- the newest signed (fenced) reads on the intended build that report the international view (a bounded, fixed sample), checked in turn
   for cand in
@@ -67,10 +69,24 @@ begin
      where ri.job_id = cand.job_id and ri.evidence_id = cand.e1 and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
        and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
        and not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = (i ->> 'date')::date);
-    if d is null then c := null; vact := null; continue; end if;
+    if d is null then
+      -- s2137: the course already holds every future date of the read (Admit now has filled it); the first such candidate is kept as a
+      -- fallback, whose active intake on the read's first future date the writer case sets aside (rolled back) before the writer runs
+      if fb_c is null then
+        select min((i ->> 'date')::date) into fb_d from pipeline.reader_job_item_results ri,
+               jsonb_array_elements(case when jsonb_typeof(ri.output -> 'intakes') = 'array' then ri.output -> 'intakes' else '[]'::jsonb end) i
+         where ri.job_id = cand.job_id and ri.evidence_id = cand.e1 and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
+           and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date;
+        if fb_d is not null then fb := cand; fb_c := c; fb_p := p; fb_e0 := e0; fb_v := vact; end if;
+      end if;
+      c := null; vact := null; continue;
+    end if;
     e1 := cand.e1; jb := cand.job_id; url := cand.source_url;
     exit;
   end loop;
+  if c is null and fb_c is not null then
+    c := fb_c; p := fb_p; e0 := fb_e0; vact := fb_v; d := fb_d; e1 := fb.e1; jb := fb.job_id; url := fb.source_url; set_aside := true;
+  end if;
   if c is null then raise exception 's2128-setup: no course bound to one copy with another signed international copy of its address under a switched-on intakes module, its read holding a date the course does not'; end if;
   select v.mapping into base from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = vact;
   sep := case when position('?' in url) > 0 then '&' else '?' end;
@@ -195,6 +211,14 @@ begin
         if r ->> 'view' is distinct from (case when k like 'query%' or k = 'same_block_query' then 'query' else 'none' end) then raise exception '(%) the view kind is wrong: %', k, r; end if;
         if k = 'none_marker' then
           -- s2130 (release 107 P0-b): the governed intakes writer on the read's job admits the printed date from the chosen copy
+          if set_aside then
+            -- s2137: the fallback course holds the date already; it is set aside here (rolled back) so the writer must admit it again
+            perform set_config('cf.manual_edit', 'on', true);
+            delete from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d;
+            perform set_config('cf.manual_edit', '', true);
+            if exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d) then
+              raise exception 's2128-setup: (none_marker) the held date % could not be set aside', d; end if;
+          end if;
           w := security.reader_job_admit_intakes_governed_v1(jb, 's2128 rolled-back test');
           if not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d and x.evidence_id = e1) then
             raise exception '(none_marker) the governed writer did not admit % from the chosen copy %: %', d, e1, left(w::text, 900); end if;
@@ -216,5 +240,5 @@ begin
   end loop;
   if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, 29 cases)', c, e1, e0, d;
+  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, set aside first %, 29 cases)', c, e1, e0, d, set_aside;
 end $t$;
