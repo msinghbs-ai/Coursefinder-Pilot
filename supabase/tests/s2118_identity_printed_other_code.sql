@@ -8,10 +8,12 @@
 --   (4) a bound, read page with a title proof and no fields reading: never printed_other_code (today's order);
 --   (5) on a sample of bound, read pages with a reading, printed_other_code is given only where the page's own printed code is another active
 --       course's, none it prints is this course's, and the proof is a title proof.
+--   (6) release 106 §3: a bound page that passes, given as an own-site search address whose query carries the course's own code, is refused
+--       by search_result whatever its proof (a code proof included); the same address without that query is never search_result.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare r record; v jsonb; n_hit int := 0; n_rule int := 0; n_twin int := 0; n_code int := 0; n_none int := 0; n_s int := 0; bad text;
+declare r record; v jsonb; n_hit int := 0; n_rule int := 0; n_twin int := 0; n_code int := 0; n_none int := 0; n_s int := 0; n_q int := 0; bad text;
 begin
   -- (1) and (3)
   for r in
@@ -104,6 +106,24 @@ begin
   end loop;
   if n_s = 0 then raise exception 'test setup: no bound page with a fields reading'; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2118: % title-proved pages printing another course''s code no longer pass (% refused by printed_other_code; their code proofs unchanged: %); % own-code twins, % pages with no reading and % sampled pages keep their order',
-    n_hit, n_rule, n_code, n_twin, n_none, n_s;
+  -- (6) a search or listing result that echoes the course's code is never an identity proof
+  for r in
+    select g.course_id, g.url, g.identity_basis, coalesce(nullif(g.candidates->>'page_title', ''), g.candidates->>'h1') title, c.course_code
+      from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id and c.lifecycle_status = 'active'
+     where g.status = 'bound' and g.evidence_id is not null and strpos(g.url, '?') = 0 and c.course_code ~ '[A-Za-z]' and c.course_code ~ '[0-9]'
+     order by g.bound_at desc nulls last limit 20  -- fixed: test sample size
+  loop
+    v := security.course_page_check_v1(r.course_id, r.url, r.title, 'cricos_code');
+    continue when v->>'verdict' is distinct from 'pass';
+    n_q := n_q + 1;
+    v := security.course_page_check_v1(r.course_id, r.url || '?q=' || r.course_code || '&type=search', r.title, 'cricos_code');
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) a search address carrying the course''s own code was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, r.url || '?type=search', r.title, 'cricos_code');
+    if v->>'rule' = 'search_result' then raise exception '(6) an address whose query does not carry the course''s code was refused as a search result: % %', r.course_id, v; end if;
+  end loop;
+  if n_q = 0 then raise exception 'test setup: no bound page that passes with a code proof'; end if;
+
+  raise exception 'CF-DBTEST-PASSED s2118: % title-proved pages printing another course''s code no longer pass (% refused by printed_other_code; their code proofs unchanged: %); % own-code twins, % pages with no reading and % sampled pages keep their order; % search addresses refused',
+    n_hit, n_rule, n_code, n_twin, n_none, n_s, n_q;
 end $t$;

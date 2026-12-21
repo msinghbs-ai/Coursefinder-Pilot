@@ -16,7 +16,10 @@
 --     The checks answer adds printed_code and printed_other.
 --   * Rows already written are not corrected here (release 102 §3): S3-Build QA sizes the exposure (QA-17) and COORD prepares the withdrawal paste.
 -- No value is written by this migration. G3 untouched. Nothing dropped or deleted. No catalogue value in code. No job, schedule or spend.
--- Replaces: the title-only identity pass of a page that prints another course's code
+--   * Release 106 §3 (folded in before QA review; reported by S3-FieldConfig-EN EN-15): an own-site search or listing result passed as a course
+--     page because its title or reading shows the searched code. An address whose query string carries this course's own code is refused,
+--     rule search_result (COURSE_IDENTITY_UNRESOLVED), straight after the other-provider rule, so no later pass branch can take it.
+-- Replaces: the title-only identity pass of a page that prints another course's code; the identity pass of a search result that echoes the course's code
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2118-identity-printed-other-code-contract.spec.mjs; rolled-back database test supabase/tests/s2118_identity_printed_other_code.sql.
 
@@ -45,7 +48,9 @@ $o2$,
 $o3$      sib.other_title, cp.other_campus, s.max_age
     from t, s, k, lv, vm, nm, yr, sh, sib, cp),$o3$,
 $o4$        when ev.proved then array['pass', 'identity_proof',$o4$,
-$o5$'own_code', v.own_code, 'award_evidence',$o5$],
+$o5$'own_code', v.own_code, 'award_evidence',$o5$,
+$o6$
+        when ev.other_provider then array['refuse', 'provider', 'the page is on another provider''s website (' || ev.host || ')']$o6$],
   array[
 $n1$  pc as (
     -- s2118 (release 102 §3): what the signed page prints: the newest fields reading of the evidence bound to this course at this address
@@ -66,6 +71,8 @@ $n1$  pc as (
     select
 $n1$,
 $n2$      (t.tokens && k.own) own_code,
+      -- s2118 (release 106 §3): the address has a query string that carries this course's own code (an own-site search or listing result)
+      exists (select 1 from regexp_split_to_table(lower(coalesce(substring(p_url from '\?([^#]*)'), '')), '[^a-z0-9]+') w where w <> '' and w = any (k.own)) search_result,
       -- s2118: the page's own printed code is another active course's registry code, and no code the page prints is this course's
       (nullif(btrim(pc.page_code), '') is not null
        and not exists (select 1 from (select co.course_code v from catalogue.courses co where co.id = t.id
@@ -86,7 +93,11 @@ $n3$      sib.other_title, cp.other_campus, s.max_age, pc.page_code
 $n4$        -- s2118 (release 102 §3): a title proof does not pass a page whose own printed code is another course's (COURSE_IDENTITY_UNRESOLVED)
         when ev.printed_other and not ev.code_proved then array['refuse', 'printed_other_code', 'the page prints another course''s code (' || upper(btrim(ev.page_code)) || ') and not this course''s, so a title match does not prove it is this course''s page (COURSE_IDENTITY_UNRESOLVED)']
         when ev.proved then array['pass', 'identity_proof',$n4$,
-$n5$'own_code', v.own_code, 'printed_code', v.page_code, 'printed_other', v.printed_other, 'award_evidence',$n5$]);
+$n5$'own_code', v.own_code, 'printed_code', v.page_code, 'printed_other', v.printed_other, 'search_result', v.search_result, 'award_evidence',$n5$,
+$n6$
+        when ev.other_provider then array['refuse', 'provider', 'the page is on another provider''s website (' || ev.host || ')']
+        -- s2118 (release 106 §3): a search or listing result whose address query carries this course's own code is never an identity proof
+        when ev.search_result then array['refuse', 'search_result', 'the page address is a search or listing result whose query carries this course''s own code, so the code it shows is the query, not proof of this course''s page (COURSE_IDENTITY_UNRESOLVED)']$n6$]);
 
 -- read-back
 do $rb$
@@ -95,6 +106,8 @@ begin
   if strpos(d, 'printed_other_code') = 0 or strpos(d, 'when ev.printed_other and not ev.code_proved then') = 0
      or strpos(d, 'r.route = ''fields_v1''') = 0 or strpos(d, '''printed_code'', v.page_code') = 0 then
     raise exception 's2118 read-back: the course page check does not read the printed code'; end if;
+  if strpos(d, 'when ev.search_result then') = 0 or strpos(d, 'when ev.search_result then') > strpos(d, 'when ev.domestic_page then') then
+    raise exception 's2118 read-back: the search-result rule is not straight after the other-provider rule'; end if;
   if strpos(d, 'when ev.printed_other and not ev.code_proved then') > strpos(d, 'when ev.proved then') then
     raise exception 's2118 read-back: the printed-code rule is not ahead of identity_proof'; end if;
   if exists (select from security.d74_build_drift_v1()) then raise exception 's2118 read-back: build drift is not empty'; end if;
