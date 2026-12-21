@@ -5,8 +5,9 @@
 --     the course at this address, and only as a reason to refuse (printed_other). For a course not yet bound there, the newest signed read of the
 --     page printing exactly the course's own code was never seen, so the address rule answered refuse / sibling (083633B on copy 2023c454 and
 --     093857C on 0d4c7c0f print only their own code, read live).
---   * Fix: what the page prints is the newest signed (fenced) fields_v1 read of any open stored copy at the address (or one of its variants)
---     owned by the course or its university, the copy a bind or rebind takes. When it prints this course's own code and no other code, the check
+--   * Fix: what the page prints is the newest fields_v1 read of the same bytes of any open stored copy at the address (or one of its variants)
+--     owned by the course or its university, read as the bound-copy printed code already is (Sydney's reads predate fencing; a bind still needs
+--     a fenced read of its own). When it prints this course's own code and no other code, the check
 --     passes printed_own_code right after the own-code and other-code rules, before level, variant, sibling, name and campus. A page printing
 --     another code as well (105220D's page prints 105222B and 105220D) is decided as before.
 --   No caller keys on the check's rule names (read live), so the new rule only lets through what the strongest identity proves.
@@ -47,8 +48,8 @@ $of$             'own_code', v.own_code, 'printed_code', v.page_code,$of$],
   array[
 $na$         limit 1) z on true),
   pp as (
-    -- CF-247 s2144 (release 120 §3): what the page prints: the newest signed (fenced) fields_v1 read of any open stored copy at this address (or
-    -- one of its variants) owned by the course or its university, the copy a bind or rebind takes; not only a copy already bound to the course
+    -- CF-247 s2144 (release 120 §3): what the page prints: the newest fields_v1 read of the same bytes (its sha) of any open stored copy at this
+    -- address (or one of its variants) owned by the course or its university, as the bound-copy printed code is read; not only a bound copy
     select z.codes printed_codes
       from (select 1) one
       left join lateral (
@@ -59,8 +60,6 @@ $na$         limit 1) z on true),
                 or e.source_url = any ((select security.course_page_url_variants_v1(co.provider_id, p_url) from catalogue.courses co where co.id = p_course)::text[]))
            and e.storage_path is not null and (e.valid_to is null or e.valid_to > now())
            and jsonb_typeof(r.output -> 'cricos_codes') = 'array'
-           and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route
-                         and i.result_reader_version = r.reader_version and i.fenced and i.job_id = r.job_id)
            and exists (select 1 from catalogue.courses co where co.id = p_course
                          and (e.entity_id = co.id or e.entity_id = co.provider_id
                               or (e.entity_id is null and pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) = co.provider_id)))

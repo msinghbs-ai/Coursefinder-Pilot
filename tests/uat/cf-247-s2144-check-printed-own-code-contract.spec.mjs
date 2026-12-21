@@ -11,7 +11,7 @@ const DBT = fs.readFileSync('supabase/tests/s2144_check_printed_own_code.sql', '
 test('the check reads the newest signed copy at the address and decides a printed own code first (edited against the definition read)', () => {
   expect(code).toContain("'security.course_page_check_v1(uuid,text,text,text)'::regprocedure, 'ac5b920deaf3537ef63c737a5f46dfc6'")
   expect(code).toContain('  pp as (')
-  expect(code).toContain("and i.result_reader_version = r.reader_version and i.fenced and i.job_id = r.job_id)")
+  expect(code).toContain("join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash")
   expect(code).toContain("and not exists (select 1 from jsonb_array_elements_text(pp.printed_codes) x where not lower(btrim(x)) = any (k.own))) printed_own,")
   expect(code).toContain("when ev.printed_own then array['pass', 'printed_own_code',")
   const ne = code.slice(code.indexOf('$ne$'), code.lastIndexOf('$ne$'))
@@ -20,7 +20,7 @@ test('the check reads the newest signed copy at the address and decides a printe
 })
 
 test('the rolled-back test: passed with the sibling named; another printed code is decided as before', () => {
-  for (const k of ["if r -> 'detail' ->> 'other_course' is not null then", "'(1) a page printing only this course''s own code was not passed printed_own_code: %'",
+  for (const k of ["if r -> 'detail' ->> 'other_course' is not null and r ->> 'verdict' = 'refuse' then", "'(1) a page printing only this course''s own code was not passed printed_own_code: %'",
     "'(2) a page printing another code as well passed printed_own_code: %'", 'CF-DBTEST-PASSED s2144'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
