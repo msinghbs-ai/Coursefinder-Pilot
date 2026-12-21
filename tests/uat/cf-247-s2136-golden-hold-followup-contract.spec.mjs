@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { stripTypeScriptTypes } from 'node:module'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217198300_cf247_s2136_golden_hold_rollover_notes.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217198600_cf247_s2136_golden_hold_rollover_notes.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2129_golden_hold_first_fill.sql', 'utf8')
 const FN_PATH = 'supabase/functions/ondemand-run/index.ts'
