@@ -20,7 +20,7 @@ Keep the data pipeline moving: watch jobs and queues, run and pause them, and se
 
 ## 4. Pages you can open
 
-- **Courses**
+- **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
 - **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
