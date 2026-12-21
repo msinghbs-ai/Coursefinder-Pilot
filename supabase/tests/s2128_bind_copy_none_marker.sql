@@ -221,7 +221,10 @@ begin
           end if;
           w := security.reader_job_admit_intakes_governed_v1(jb, 's2128 rolled-back test');
           if not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d and x.evidence_id = e1) then
-            raise exception '(none_marker) the governed writer did not admit % from the chosen copy %: %', d, e1, left(w::text, 900); end if;
+            raise exception '(none_marker) the governed writer did not admit % from the chosen copy % (set aside first %): course rows %, held now %', d, e1, set_aside,
+              left(coalesce(jsonb_path_query_array(w, 'lax $.**.rows[*] ? (@.course_id == $c)', jsonb_build_object('c', c::text)), '[]'::jsonb)::text, 1500),
+              (select jsonb_agg(jsonb_build_object('date', x.start_date, 'status', x.status, 'evidence', x.evidence_id)) from catalogue.course_intakes x
+                where x.course_id = c and x.start_date = d); end if;
         end if;
       else
         if r -> 'bound' is distinct from 'false'::jsonb
