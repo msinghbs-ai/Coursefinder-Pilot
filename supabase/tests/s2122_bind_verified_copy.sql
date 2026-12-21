@@ -44,14 +44,15 @@ begin
        or exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = c and i.status = 'pending'
                     and i.field_code in ('official_course_link', 'official_course_url', 'course_link'))
        or exists (select 1 from pipeline.course_page_blocks k where k.course_id = c and k.url = cand.source_url)
-       -- the reading's job read the switched-on declared-view intakes version with its current digest, and the reading is fenced
-       or not exists (select 1 from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions m on m.provider_id = s.provider_id and m.version = s.active_version
-                       join pipeline.reader_job_manifests jm on jm.job_id = cand.job_id
-                       cross join lateral jsonb_array_elements(case when jsonb_typeof(jm.mappings) = 'array' then jm.mappings else '[]'::jsonb end) x
-                      where s.provider_id = p and s.module = 'intakes' and nullif(btrim(m.mapping -> 'page_view' ->> 'marker'), '') is not null
-                        and coalesce(m.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found')
-                        and x ->> 'provider_id' = p::text and x ->> 'mapping_version' = s.active_version::text
-                        and x ->> 'mapping_sha256' = encode(sha256(convert_to(m.mapping::text, 'UTF8')), 'hex'))
+       -- the university has an intakes module switched on (its declared view is set below, s2124), and the reading's job has a manifest
+       or not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = p and s.module = 'intakes' and s.active_version is not null)
+       or not exists (select 1 from pipeline.reader_job_manifests jm where jm.job_id = cand.job_id)
+       -- the reading is the newest signed (fenced) reading of the bytes, so it is the one the gate judges
+       or (select r.job_id from pipeline.reader_job_results r join pipeline.evidence_artifacts x on x.id = r.evidence_id
+            where r.evidence_id = cand.e1 and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = x.content_hash
+              and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route
+                            and i.result_reader_version = r.reader_version and i.fenced and i.job_id = r.job_id)
+            order by r.recorded_at desc limit 1) is distinct from cand.job_id
        or not exists (select 1 from pipeline.reader_job_items i where i.job_id = cand.job_id and i.evidence_id = cand.e1 and i.route = 'fields_v1' and i.fenced)
        or (security.course_page_check_v1(c, cand.source_url, null, 'cricos_code') ->> 'verdict') is distinct from 'pass' then
       c := null; continue;
@@ -66,6 +67,21 @@ begin
   end loop;
   if c is null then raise exception 'test setup: no course bound to a non-international copy with a verified international copy of its address'; end if;
   select x.id into other_p from catalogue.providers x where x.id <> p limit 1;
+  -- s2124: the live store no longer holds a switched-on intakes version with a marker-proved view read by a recent job, so the declared view is
+  -- set on the switched-on version here (a marker and a type other than none), and the reading's job manifest is signed with that version's
+  -- digest, as a job reading it would carry
+  update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{page_view}', '{"type":"click","marker":"s2122 international view"}'::jsonb)
+    from pipeline.mapping_module_state s where s.provider_id = p and s.module = 'intakes' and v.provider_id = p and v.version = s.active_version;
+  if not found then raise exception 's2122-setup: the switched-on intakes version could not be given a declared view'; end if;
+  update pipeline.reader_job_manifests m
+     set mappings = coalesce((select jsonb_agg(a) from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
+                               where a ->> 'provider_id' is distinct from p::text), '[]'::jsonb)
+                    || (select jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', v.version, 'mapping_state', 'active',
+                                                                    'mapping_sha256', encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex')))
+                          from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
+                         where s.provider_id = p and s.module = 'intakes')
+   where m.job_id = jb;
+  if not found then raise exception 's2122-setup: the reading has no job manifest'; end if;
 
   -- (1) refusals: bound false, a permitted reason, a matching refusal event, the binding unchanged (a success-shaped answer fails the fixture)
   for why in select unnest(array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'other_job_fence', 'layer4_pending']) loop
