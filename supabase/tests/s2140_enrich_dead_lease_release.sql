@@ -47,8 +47,8 @@ begin
 
   -- (2) a live lease beside it, a blank reason, another university (undone)
   begin
-    insert into pipeline.field_enrich_items
-    select (jsonb_populate_record(null::pipeline.field_enrich_items, to_jsonb(f) - 'id' || jsonb_build_object('leased_until', now() + interval '10 minutes', 'state', 'leased'))).*
+    insert into pipeline.field_enrich_items (job_id, provider_id, course_id, field, state, source, tried, evidence_id, storage_path, attempts, leased_until, created_at, updated_at)
+    select f.job_id, f.provider_id, f.course_id, f.field, 'leased', f.source, f.tried, f.evidence_id, f.storage_path, f.attempts, now() + interval '10 minutes', now(), now()
       from pipeline.field_enrich_items f where f.id = dead[1]
     returning id into live;
     if live is null then raise exception 's2140-setup: the live lease could not be planted'; end if;
