@@ -7,17 +7,25 @@
 -- A missing prerequisite fails the test (s2148-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare pf record; r jsonb; v_state text; n_prev int; n int; open_run uuid; open_prof uuid; v_err text;
+declare pf record; found_pf boolean; r jsonb; v_state text; n_prev int; n int; open_run uuid; open_prof uuid; v_err text;
 begin
   -- (1)
-  select u.id, u.run_id, u.provider_id into pf from pipeline.university_profiles u join pipeline.university_runs ru on ru.id = u.run_id
-   where u.state = 'probing' and u.version = (select max(u2.version) from pipeline.university_profiles u2 where u2.provider_id = u.provider_id)
-     and ru.report::text like '%is ambiguous%'
-     and jsonb_array_length(coalesce(u.profile #> '{probe,pages}', '[]'::jsonb)) > 0
-     and not exists (select 1 from jsonb_array_elements(u.profile #> '{probe,pages}') pg join pipeline.ondemand_crawls oc on oc.id::text = pg ->> 'crawl_id'
-                      where oc.state not in ('done', 'failed', 'refused'))
-   order by u.updated_at desc limit 1;
-  if pf.id is null then raise exception 's2148-setup: no newest profile left probing by a STAGE_ERROR ambiguous run with finished captures'; end if;
+  -- the newest probing profiles first (a bounded, fixed sample), each checked in turn: the university's newest version, its run held on the
+  -- ambiguous column, every probe capture finished
+  for pf in select u.id, u.run_id, u.provider_id, u.version, u.profile from pipeline.university_profiles u
+             where u.state = 'probing' and jsonb_typeof(u.profile #> '{probe,pages}') = 'array'
+             order by u.updated_at desc limit 300  -- fixed: test sample size
+  loop
+    continue when exists (select 1 from pipeline.university_profiles u2 where u2.provider_id = pf.provider_id and u2.version > pf.version);
+    continue when not exists (select 1 from pipeline.university_runs ru where ru.id = pf.run_id and strpos(ru.report::text, 'is ambiguous') > 0);
+    continue when jsonb_array_length(pf.profile #> '{probe,pages}') = 0;
+    continue when exists (select 1 from jsonb_array_elements(pf.profile #> '{probe,pages}') pg join pipeline.ondemand_crawls oc
+                            on oc.id = case when pg ->> 'crawl_id' ~ '^[0-9a-f-]{36}$' then (pg ->> 'crawl_id')::uuid end
+                           where oc.state not in ('done', 'failed', 'refused'));
+    found_pf := true;
+    exit;
+  end loop;
+  if not coalesce(found_pf, false) then raise exception 's2148-setup: no newest profile left probing by a STAGE_ERROR ambiguous run with finished captures'; end if;
   begin
     r := security.uniscout_stage_v1(pf.run_id, 'uniscout', '{}'::jsonb);
   exception when others then v_err := sqlerrm; end;
