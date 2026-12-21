@@ -101,7 +101,8 @@ as $function$
   select r.schedule_key, e.id
     from pipeline.fee_schedule_registrations r
     cross join lateral (select a.id from pipeline.evidence_artifacts a
-                         where a.metadata->>'kind' = 'provider_fee_schedule' and a.metadata->>'schedule' = r.schedule_key
+                         where lower(a.source_url) = lower(r.url)  -- the registered list's own address (index evidence_artifacts_source_url_pattern_idx)
+                           and a.metadata->>'kind' = 'provider_fee_schedule' and a.metadata->>'schedule' = r.schedule_key
                            and a.metadata->>'provider_id' = p_provider::text and a.metadata->>'fee_year' = p_year::text
                          order by a.captured_at desc, a.id limit 1) e
    where r.schedule_key = any (p_keys) and r.state = 'active' and r.fee_year = p_year and not coalesce(r.capture_only, false)
