@@ -3,8 +3,8 @@
 -- with the fewest active courses that has a held course page (an active dated intake row, every future dated intake its last good read prints
 -- held, no reader rule changed since) read after the module's switch-on and an intakes completeness key. The key's last comparable check is
 -- planted as this content hash (and its fees key's, if any), so its source outcome is UNCHANGED_EVIDENCE. Each part is rolled back in its own sub-block.
---   (1) control: the module's switch-on is before the read: the cycle start reads the page in no intakes job;
---   (2) the module is switched on now: the key is counted intakes:UNCHANGED_EVIDENCE_READ_DUE (or enters as a marked key) and the stored page
+--   (1) control: the page's last good read used the switched-on version (its job's manifest): the cycle start reads the page in no intakes job;
+--   (2) another version is switched on now: the key is counted intakes:UNCHANGED_EVIDENCE_READ_DUE (or enters as a marked key) and the stored page
 --       is an item of an intakes (or fees-and-intakes) reader job of the cycle.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -20,10 +20,14 @@ begin
                      order by g.bound_at desc nulls last limit 1) g0 on true
       join pipeline.coverage_course_pages g on g.course_id = cc.id and g.evidence_id = g0.evidence_id and g.status = 'bound'
       join pipeline.evidence_artifacts e on e.id = g.evidence_id and e.storage_path is not null
-      cross join lateral (select r.recorded_at, r.output from pipeline.reader_job_results r
+      cross join lateral (select r.recorded_at, r.output, r.job_id from pipeline.reader_job_results r
                            where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
                            order by r.recorded_at desc limit 1) rr
-     where s.module = 'intakes' and s.active_version is not null and s.updated_at < rr.recorded_at
+     where s.module = 'intakes' and s.active_version is not null
+       -- QA 21 Dec 14:47: the read's configuration is its job's manifest (the switched-on version), not a timestamp
+       and exists (select 1 from pipeline.reader_job_manifests m cross join lateral jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
+                    where m.job_id = rr.job_id and a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text)
+       and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version)
        and jsonb_typeof((security.mdg_cycle_module_plan_v1(cc.provider_id, null)) -> 'intakes') = 'number'
        and exists (select 1 from pipeline.entity_completeness k where k.entity_type = 'course' and k.entity_id = cc.id and k.domain = 'intakes')
        and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id and greatest(x.created_at, coalesce(x.retired_at, x.created_at)) > rr.recorded_at)
@@ -52,7 +56,9 @@ begin
 
   -- (2) switched on now
   begin
-    update pipeline.mapping_module_state set updated_at = clock_timestamp() where provider_id = p and module = 'intakes';
+    update pipeline.mapping_module_state s set active_version = (select max(v.version) from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version <> s.active_version),
+           updated_at = clock_timestamp()
+     where s.provider_id = p and s.module = 'intakes';
     insert into pipeline.source_check_outcomes (entity_type, entity_id, domain, scope_key, outcome, routed, reason, field_mask, evidence_id, content_sha256, checked_at)
     select k.entity_type, k.entity_id, k.domain, k.scope_key, 'changed', 'READY', 'changed', k.target_mask, ev, e.content_hash, now()
       from pipeline.entity_completeness k, pipeline.evidence_artifacts e where k.entity_type = 'course' and k.entity_id = c and k.domain in ('fees', 'intakes') and e.id = ev;
