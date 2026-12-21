@@ -49,6 +49,7 @@ begin
            updated_at = clock_timestamp()
      where s.provider_id = p and s.module = 'intakes' returning active_version into nv;
     r2 := security.read_due_v1(c, ev, 'fields_v1', 'intakes');
-    raise exception 'CF-DBTEST-PASSED PROBE c % ev % old % new % before % after %', c, ev, oldv, nv, r1, r2;
+    raise exception 'PROBE c % ev % old % new % before % after %', c, ev, oldv, nv, r1, r2;
   end;
+  raise exception 'CF-DBTEST-PASSED unreachable';
 end $t$;
