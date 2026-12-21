@@ -6,16 +6,22 @@
 --       (a) control: skipped (already_filled_skip);
 --       (b) another version of the university is switched on: due (module_switched_on);
 --       (c) a late result of the old version (its timestamp moved past the switch-on, bytes unchanged): still due;
---       (d) a fresh dispatch: a job whose manifest names the switched-on version with another digest: still due (digest change);
+--       (d) a fresh dispatch: a job whose manifest names the switched-on version with another digest: still due (digest change); with the
+--           digest omitted: still due; with a malformed version and a wrong digest: still due (QA 15:31: positive proof only);
 --       (e) the same with the switched-on version's own digest: skipped (the unchanged control);
---   (2) printed terms with no date, matched by term and year against held rows (no date inferred): both terms held: skipped; one term
---       missing: due (partly_held); inside the re-check window: not due;
---   (3) English component completeness: four printed IELTS bands with only reading held: due; all four held: skipped.
+--       (f) a composite: the manifest names another stored version with its own digest whose intakes block equals the switched-on one: skipped;
+--           whose intakes block differs: due;
+--       (g) rules: the read's field rule fingerprint no longer current: due; a rule retired after the read's job was submitted but before its
+--           result arrived: due; the replacement read (its job submitted after the rule): skipped;
+--   (2) printed terms with no date, matched by term and year against held dated rows (no date inferred): both terms held: skipped; a held row
+--       with the printed label and year but no start date: due; one term missing: due (partly_held); inside the re-check window: not due;
+--   (3) English component completeness: four printed IELTS bands with only reading held: due; all four held: skipped; the same course with
+--       only another test active (no IELTS row): due.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare r0 timestamptz; c uuid; p uuid; ev uuid; jb uuid; act int; oth int; oth_sha text; r jsonb; yr int; t1 text; t2 text; nj uuid;
-        ec uuid; eev uuid; ejb uuid; erec timestamptz;
+        ec uuid; eev uuid; ejb uuid; erec timestamptz; act_sha text; cv int; cv_sha text; fs text; jat timestamptz; t2id uuid; pte uuid; ielts uuid;
 begin
   update pipeline.platform_toolset_settings set value = '["fields_v1=intake"]'::jsonb where toolset_key = 'pipeline' and key = 'read.skip_filled_fields';
   update pipeline.platform_toolset_settings set value = to_jsonb(720) where toolset_key = 'pipeline' and key = 'read.partial_recheck_hours';
@@ -34,11 +40,16 @@ begin
       join pipeline.reader_job_manifests m on m.job_id = rr.job_id
      where s.module = 'intakes' and s.active_version is not null
        and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
-                    where a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text)
+                    where a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text
+                      and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
+                                                     where v.provider_id = cc.provider_id and v.version = s.active_version))
+       and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer')
+       and security.d74_current_shas_v1(cc.provider_id, (rr.output -> 'd74_proof' ->> 'year')::int) -> 'intakes' ? (rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes')
        and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version)
        and rr.recorded_at < now() - interval '2 hours'
        and rr.recorded_at >= coalesce(security.engine_yearly_refresh_since_v1(), '-infinity'::timestamptz)
-       and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id and greatest(x.created_at, coalesce(x.retired_at, x.created_at)) > rr.recorded_at)
+       and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id
+                         and greatest(x.created_at, coalesce(x.retired_at, x.created_at)) > (select j.created_at from pipeline.reader_jobs j where j.id = rr.job_id))
        and (select count(*) from catalogue.course_intakes x where x.course_id = cc.id and x.status = 'active' and nullif(btrim(x.intake_label), '') is not null
               and x.intake_year >= extract(year from (now() at time zone 'Australia/Melbourne'))::int) >= 2
        and security.read_needed_v1(e.id, 'fields_v1') ->> 'decision' = 'already_filled_skip'
@@ -75,12 +86,67 @@ begin
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
     raise exception '(1d) a read under another digest of the version counted as current: %', r; end if;
+  update pipeline.reader_job_manifests set mappings = jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', oth, 'mapping_state', 'active')) where job_id = nj;
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
+    raise exception '(1d) a manifest with no digest counted as proof: %', r; end if;
+  update pipeline.reader_job_manifests set mappings = jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', 'x' || oth, 'mapping_state', 'active', 'mapping_sha256', 's2121-wrong'))
+   where job_id = nj;
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
+    raise exception '(1d) a malformed version with a wrong digest counted as proof: %', r; end if;
   -- (1e) the same dispatch with the switched-on version's own digest: the unchanged control is skipped
   update pipeline.reader_job_manifests
      set mappings = jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', oth, 'mapping_state', 'active', 'mapping_sha256', oth_sha))
    where job_id = nj;
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1e) a page read under the switched-on version and digest was not skipped: %', r; end if;
+
+  -- (f) a composite: another stored version carrying the same intakes block (only its fee block differs), named with its own digest
+  select coalesce(max(v.version), 0) + 1 into cv from pipeline.uni_adapter_mapping_versions v where v.provider_id = p;
+  insert into pipeline.uni_adapter_mapping_versions select * from jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions,
+    (select to_jsonb(v) || jsonb_build_object('version', cv, 'state', 'draft', 'mapping', v.mapping || jsonb_build_object('fee', jsonb_build_object('s2121', 'composite')))
+       from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = oth));
+  select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into cv_sha from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = cv;
+  update pipeline.reader_job_manifests set mappings = jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', cv, 'mapping_state', 'draft', 'mapping_sha256', cv_sha))
+   where job_id = nj;
+  if security.workflow_requalify_block_v1((select v.mapping from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = oth), 'intakes') is not null then
+    r := security.read_needed_v1(ev, 'fields_v1');
+    if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1f) a composite carrying the same intakes block was not skipped: %', r; end if;
+  end if;
+  update pipeline.uni_adapter_mapping_versions set mapping = mapping || jsonb_build_object('intake_block_re', 's2121 other block') where provider_id = p and version = cv;
+  select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into cv_sha from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = cv;
+  update pipeline.reader_job_manifests set mappings = jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', cv, 'mapping_state', 'draft', 'mapping_sha256', cv_sha))
+   where job_id = nj;
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
+    raise exception '(1f) a composite with another intakes block counted as current: %', r; end if;
+  update pipeline.reader_job_manifests
+     set mappings = jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', oth, 'mapping_state', 'active', 'mapping_sha256', oth_sha))
+   where job_id = nj;
+
+  -- (g) rules: the read's own field fingerprint, then the job's submission time
+  select output -> 'd74_proof' -> 'field_shas' ->> 'intakes' into fs from pipeline.reader_job_results where job_id = nj and evidence_id = ev and route = 'fields_v1';
+  update pipeline.reader_job_results set output = jsonb_set(output, '{d74_proof,field_shas,intakes}', to_jsonb('s2121-stale-fingerprint'::text))
+   where job_id = nj and evidence_id = ev and route = 'fields_v1';
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'rules_changed' then raise exception '(1g) a read under a stale field fingerprint is not due: %', r; end if;
+  update pipeline.reader_job_results set output = jsonb_set(output, '{d74_proof,field_shas,intakes}', to_jsonb(fs))
+   where job_id = nj and evidence_id = ev and route = 'fields_v1';
+  -- submitted 10:00, a rule retired 10:01, the result recorded 10:02 (times relative to now)
+  update pipeline.reader_jobs set created_at = clock_timestamp() - interval '3 minutes' where id = nj;
+  select created_at into jat from pipeline.reader_jobs where id = nj;
+  insert into pipeline.reader_rules select * from jsonb_populate_record(null::pipeline.reader_rules,
+    (select to_jsonb(x) || jsonb_build_object('id', gen_random_uuid(), 'provider_id', p, 'scope', 'provider', 'state', 'retired', 'rule_key', 's2121_test_rule',
+                                                'created_at', jat + interval '1 minute', 'retired_at', jat + interval '1 minute')
+       from pipeline.reader_rules x limit 1));
+  update pipeline.reader_job_results set recorded_at = jat + interval '2 minutes' where job_id = nj and evidence_id = ev and route = 'fields_v1';
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'rules_changed' then
+    raise exception '(1g) a rule retired after the job was submitted, before its result arrived, did not make the page due: %', r; end if;
+  update pipeline.reader_jobs set created_at = jat + interval '90 seconds' where id = nj;
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1g) the replacement read after the rule change was not skipped: %', r; end if;
 
   -- (2) printed terms with no date, against held rows (no date inferred); the newest read is made older than the 1-hour window
   update pipeline.reader_job_results set recorded_at = r0 where job_id = nj and evidence_id = ev;
@@ -96,6 +162,12 @@ begin
   update pipeline.platform_toolset_settings set value = to_jsonb(1) where toolset_key = 'pipeline' and key = 'read.partial_recheck_hours';
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(2) both printed undated terms are held but the page was due: %', r; end if;
+  select x.id into t2id from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.intake_year >= yr and x.intake_label = t2 limit 1;
+  update catalogue.course_intakes set start_date = null where id = t2id;
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'partly_held' then
+    raise exception '(2) a held row with the printed label and year but no start date counted as held: %', r; end if;
+  if (select start_date from catalogue.course_intakes where id = t2id) is not null then raise exception '(2) a date was inferred for the undated row'; end if;
   update pipeline.reader_job_results
      set output = jsonb_set(output, '{intakes}', (output -> 'intakes') || jsonb_build_array(jsonb_build_object('kind', 'session', 'date', null, 'year', yr + 1,
                     'period', 's2121 term not held', 'quote', 's2121 term not held')))
@@ -115,10 +187,12 @@ begin
     join ref.english_tests t on t.id = x.english_test_id and t.code = 'IELTS'
     join catalogue.courses cc on cc.id = x.course_id
     join pipeline.evidence_artifacts e on e.id = x.evidence_id
-    cross join lateral (select r.job_id, r.recorded_at from pipeline.reader_job_results r
+    cross join lateral (select r.job_id, r.recorded_at, r.output from pipeline.reader_job_results r
                          where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
                          order by r.recorded_at desc limit 1) rr
    where x.status = 'active' and x.overall_score is not null and rr.recorded_at < now() - interval '2 hours'
+     and (rr.output -> 'd74_proof' -> 'field_shas' ->> 'english' is null or not pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer')
+          or security.d74_current_shas_v1(cc.provider_id, (rr.output -> 'd74_proof' ->> 'year')::int) -> 'english' ? (rr.output -> 'd74_proof' -> 'field_shas' ->> 'english'))
      and not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = cc.provider_id and s.module = 'english' and s.active_version is not null)
      and not exists (select 1 from pipeline.reader_rules q where q.provider_id = cc.provider_id)
      and (select count(*) from catalogue.course_english_requirements y join ref.english_tests t2 on t2.id = y.english_test_id and t2.code = 'IELTS'
@@ -137,6 +211,12 @@ begin
     from ref.english_tests t where t.id = y.english_test_id and t.code = 'IELTS' and y.course_id = ec and y.status = 'active';
   r := security.read_due_v1(ec, eev, 'fields_v1', 'english');
   if r ->> 'due' is distinct from 'false' then raise exception '(3) all printed bands held is still due: %', r; end if;
+  -- the same course with another test alone: the printed IELTS bands are not held
+  select t.id into ielts from ref.english_tests t where t.code = 'IELTS';
+  select t.id into pte from ref.english_tests t where t.code <> 'IELTS' order by (t.code = 'PTE') desc, t.code limit 1;
+  update catalogue.course_english_requirements y set english_test_id = pte where y.course_id = ec and y.status = 'active' and y.english_test_id = ielts;
+  r := security.read_due_v1(ec, eev, 'fields_v1', 'english');
+  if r ->> 'due' is distinct from 'true' or r ->> 'why' is distinct from 'partly_held' then raise exception '(3) printed IELTS bands with only another test held is not due: %', r; end if;
 
   raise exception 'CF-DBTEST-PASSED s2121 (intakes page %, versions % then %; English page %)', ev, act, oth, eev;
 end $t$;

@@ -22,14 +22,19 @@ test('both definitions are edited only where they were read', () => {
 test('a read is due when no read of the same bytes used the switched-on version and digest (the job manifest, not a timestamp)', () => {
   expect(code).toContain("r.evidence_id = e.id and r.route = p_route and r.status = 'ok' and r.evidence_sha256 = e.content_hash")
   expect(code).toContain("when p_field = 'english' then 'english' end;")
-  expect(code).toContain("left join pipeline.reader_job_manifests m on m.job_id = r.job_id")
-  expect(code).toContain("(mp.a ->> 'mapping_version')::int = v_act")
-  expect(code).toContain("mp.a ->> 'mapping_sha256' = v_act_sha")
-  expect(code).toContain("or (not pg_input_is_valid(mp.a ->> 'mapping_version', 'integer') and j.created_at > v_on))")
+  expect(code).toContain("join pipeline.reader_job_manifests m on m.job_id = r.job_id")
+  // positive proof only (QA 15:31): a stored version whose own digest equals the digest the job sent; the switched-on one or the same field block
+  expect(code).toContain("and nullif(mp.a ->> 'mapping_sha256', '') is not null")
+  expect(code).toContain("and mp.a ->> 'mapping_sha256' = encode(sha256(convert_to(mv.mapping::text, 'UTF8')), 'hex')")
+  expect(code).toContain("and security.mapping_module_digest_v1(c.provider_id, mv.version, v_mod) = v_act_dig))")
+  expect(code).not.toContain("and j.created_at > v_on))")
   expect(code).not.toContain('if v_sw > v_last then')
   expect(code).toContain("'why', 'module_switched_on'")
-  expect(code).toContain("from pipeline.reader_rules r where r.provider_id = c.provider_id;")
-  expect(code).toContain("'why', 'rules_changed'")
+  // rules: the read's own field fingerprint and the job's submission time, never the result's arrival
+  expect(code).toContain("v_fsha := v_out -> 'd74_proof' -> 'field_shas' ->> v_mod;")
+  expect(code).toContain("v_cur := security.d74_current_shas_v1(c.provider_id, v_pyear);")
+  expect(code).toContain("if v_rule > v_job_at then return jsonb_build_object('due', true, 'why', 'rules_changed'")
+  expect(code).not.toContain('if v_rule > v_last then')
   // a copy never read stays the caller's own branch
   expect(code).toContain("'why', 'never_read'")
 })
@@ -40,10 +45,11 @@ test('a partly held field is due at most once per the partial re-check setting: 
   expect(code).toContain("when pg_input_is_valid(i ->> 'date', 'date') then (i ->> 'date')::date >= current_date")
   expect(code).toContain("x.status = 'active' and x.start_date = (i ->> 'date')::date")
   // an undated term: term and year against held rows, no date inferred
-  expect(code).toContain("and x.intake_year = (i ->> 'year')::int")
+  expect(code).toContain("x.status = 'active' and x.start_date is not null and x.intake_year = (i ->> 'year')::int")
   expect(code).toContain("lower(regexp_replace(btrim(x.intake_label), '\\s+', ' ', 'g')) = lower(regexp_replace(btrim(i ->> 'period'), '\\s+', ' ', 'g'))")
   // English: every printed IELTS band held
   expect(code).toContain("join ref.english_tests t on t.id = x.english_test_id and t.code = 'IELTS'")
+  expect(code).toContain("and not exists (select 1 from catalogue.course_english_requirements x join ref.english_tests t on t.id = x.english_test_id and t.code = 'IELTS'")
   expect(code).toContain("jsonb_typeof(x.component_scores -> b.key) is distinct from 'number'")
   expect(code).not.toContain("x.component_scores = '{}'::jsonb)) then")
 })
@@ -60,7 +66,12 @@ test('the read gate and the cycle both ask read_due_v1', () => {
 test('the rolled-back database test proves QA\'s fixtures: late old result, digest change, fresh dispatch, undated terms, IELTS components', () => {
   for (const k of ["'(1a) a fully held page read under its switched-on version was not skipped: %'", "'(1b) a page read under another version is not due: %'",
     "'(1c) a late result of the old version hid the read: %'", "'(1d) a read under another digest of the version counted as current: %'",
-    "'(1e) a page read under the switched-on version and digest was not skipped: %'", "'(2) both printed undated terms are held but the page was due: %'",
+    "'(1e) a page read under the switched-on version and digest was not skipped: %'", "'(1d) a manifest with no digest counted as proof: %'",
+    "'(1d) a malformed version with a wrong digest counted as proof: %'", "'(1f) a composite carrying the same intakes block was not skipped: %'",
+    "'(1f) a composite with another intakes block counted as current: %'", "'(1g) a read under a stale field fingerprint is not due: %'",
+    "'(1g) a rule retired after the job was submitted, before its result arrived, did not make the page due: %'",
+    "'(1g) the replacement read after the rule change was not skipped: %'", "'(2) a held row with the printed label and year but no start date counted as held: %'",
+    "'(3) printed IELTS bands with only another test held is not due: %'", "'(2) both printed undated terms are held but the page was due: %'",
     "'(2) a printed undated term that is not held is not due: %'", "'(2) a date was inferred for an undated term'",
     "'(2) a partly held page was due inside the re-check window: %'", "'(3) four printed bands with only reading held is not due: %'",
     "'(3) all printed bands held is still due: %'", 'CF-DBTEST-PASSED s2121 '])

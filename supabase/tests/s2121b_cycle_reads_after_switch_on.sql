@@ -26,11 +26,17 @@ begin
      where s.module = 'intakes' and s.active_version is not null
        -- QA 21 Dec 14:47: the read's configuration is its job's manifest (the switched-on version), not a timestamp
        and exists (select 1 from pipeline.reader_job_manifests m cross join lateral jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
-                    where m.job_id = rr.job_id and a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text)
+                    where m.job_id = rr.job_id and a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text
+                      and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
+                                                     where v.provider_id = cc.provider_id and v.version = s.active_version))
+       -- QA 21 Dec 15:31: the read's own field rule fingerprint is current
+       and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer')
+       and security.d74_current_shas_v1(cc.provider_id, (rr.output -> 'd74_proof' ->> 'year')::int) -> 'intakes' ? (rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes')
        and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version)
        and jsonb_typeof((security.mdg_cycle_module_plan_v1(cc.provider_id, null)) -> 'intakes') = 'number'
        and exists (select 1 from pipeline.entity_completeness k where k.entity_type = 'course' and k.entity_id = cc.id and k.domain = 'intakes')
-       and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id and greatest(x.created_at, coalesce(x.retired_at, x.created_at)) > rr.recorded_at)
+       and not exists (select 1 from pipeline.reader_rules x where x.provider_id = cc.provider_id
+                         and greatest(x.created_at, coalesce(x.retired_at, x.created_at)) > (select j.created_at from pipeline.reader_jobs j where j.id = rr.job_id))
        and exists (select 1 from catalogue.course_intakes x where x.course_id = cc.id and x.status = 'active' and x.start_date >= current_date)
        and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(rr.output -> 'intakes') = 'array' then rr.output -> 'intakes' else '[]'::jsonb end) i
                         where i ->> 'kind' = 'dated' and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date

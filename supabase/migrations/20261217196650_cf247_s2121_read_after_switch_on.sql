@@ -9,14 +9,15 @@
 --         any active row), whatever the page prints beyond it and whatever version last read it.
 --   * Fix: security.read_due_v1(course, evidence, route, field) answers whether a read of the stored page is due though the field holds a value:
 --       - module_switched_on: the course's university has a switched-on module for the field (fees, intakes, English) and no good read of the
---         same bytes on the route used that version: the configuration a read used is its job's own manifest (the mapping version and digest
---         it sent for the university), never a timestamp, so a late result of an older version never hides the read (QA 21 Dec 14:47). A job
---         whose manifest names no version (a composite) counts only when it was opened after the version's switch-on. Job settings_sha256 is
---         not used: it differs per job (312 distinct values on fields_v1 in two days), so it cannot name a configuration;
---       - rules_changed: a reader rule of the university was set or retired after the read under the current configuration;
+--         same bytes on the route proves, by its job's own manifest, that it read that configuration: the version it sent for the university
+--         must be a stored version whose own digest equals the digest it sent, and be the switched-on version or carry the same field block
+--         (security.mapping_module_digest_v1, a composite). A missing or malformed version or digest is no proof; no timestamp is used (QA 21 Dec
+--         14:47 and 15:31). Job settings_sha256 is not used: it differs per job, so it cannot name a configuration;
+--       - rules_changed: the read's own field rule fingerprint (its D74 proof field sha) is not among today's (security.d74_current_shas_v1:
+--         global, country and provider scope), or a reader rule of the university was set or retired after the read's job was submitted;
 --       - partly_held: that read printed more than is held: a dated intake on or after today with no active row on that date; a printed term
---         with no date whose term and year match no active row (label and year, or the printed day when the term is a day; no date is
---         inferred); or an IELTS band the read prints that the course's active IELTS row does not hold (every printed band must be held).
+--         with no date whose term and year match no active dated row (label and year, or the printed day when the term is a day; no date is
+--         inferred); or a numeric IELTS band the read prints that no active IELTS row of the course holds (with another test alone, none is).
 --         A partly held page is re-checked at most once a setting's hours (read.partial_recheck_hours), so a value the writer refuses is
 --         not read every run.
 --     A page never read on the route is the caller's own branch (copy_never_read), unchanged here.
@@ -45,17 +46,19 @@ language plpgsql
 stable security definer
 set search_path to ''
 as $function$
--- CF-247 s2121 (release 105 §1 B1; S3-Build QA 21 Dec 14:47): whether a read of this stored course page is due though its field holds a value.
--- The configuration a read used is the job's own immutable input (its manifest: the mapping version and the mapping digest it sent for this
--- university), never a timestamp: a late result of an older version never hides the read the switched-on version needs.
-declare e pipeline.evidence_artifacts; c catalogue.courses; v_mod text; v_act int; v_act_sha text; v_on timestamptz;
-        v_any timestamptz; v_last timestamptz; v_out jsonb; v_rule timestamptz; v_yr int;
+-- CF-247 s2121 (release 105 §1 B1; S3-Build QA 21 Dec 14:47 and 15:31): whether a read of this stored course page is due though its field holds a
+-- value. A read counts for the switched-on configuration only on positive proof from its job's own manifest: the version it sent for this
+-- university, with that version's own stored digest, is the switched-on version or carries the same field block (security.mapping_module_digest_v1);
+-- a missing or malformed version or digest is no proof. Rule changes are judged by the read's own field rule fingerprint (its D74 proof field
+-- sha against security.d74_current_shas_v1: global, country and provider scope) and by its job's submission time, never by when its result arrived.
+declare e pipeline.evidence_artifacts; c catalogue.courses; v_mod text; v_act int; v_act_dig text; v_on timestamptz;
+        v_any timestamptz; v_last timestamptz; v_out jsonb; v_rule timestamptz; v_yr int; v_job_at timestamptz; v_fsha text; v_cur jsonb; v_pyear int;
 begin
   select * into e from pipeline.evidence_artifacts where id = p_evidence;
   select * into c from catalogue.courses where id = p_course;
   if e.id is null or c.id is null then return jsonb_build_object('due', false, 'why', 'no_page'); end if;
   -- the newest good read of these bytes on the route, under any configuration
-  select r.recorded_at, r.output into v_any, v_out from pipeline.reader_job_results r
+  select r.recorded_at, r.output, j.created_at into v_any, v_out, v_job_at from pipeline.reader_job_results r join pipeline.reader_jobs j on j.id = r.job_id
    where r.evidence_id = e.id and r.route = p_route and r.status = 'ok' and r.evidence_sha256 = e.content_hash
    order by r.recorded_at desc limit 1;
   if v_any is null then return jsonb_build_object('due', false, 'why', 'never_read'); end if;  -- the caller's own branch (copy_never_read)
@@ -66,31 +69,47 @@ begin
      where s.provider_id = c.provider_id and s.module = v_mod and s.active_version is not null;
   end if;
   if v_act is not null then
-    select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into v_act_sha
-      from pipeline.uni_adapter_mapping_versions v where v.provider_id = c.provider_id and v.version = v_act;
+    v_act_dig := case when security.workflow_requalify_block_v1(
+                             (select v.mapping from pipeline.uni_adapter_mapping_versions v where v.provider_id = c.provider_id and v.version = v_act), v_mod) is not null
+                      then security.mapping_module_digest_v1(c.provider_id, v_act, v_mod) end;
     select coalesce(max(h.at), (select s.updated_at from pipeline.mapping_module_state s where s.provider_id = c.provider_id and s.module = v_mod)) into v_on
       from pipeline.mapping_module_activations h where h.provider_id = c.provider_id and h.module = v_mod and h.version = v_act;
-    -- the newest good read of these bytes whose job read the switched-on version with its digest; a job that sent no version it can name
-    -- (a composite) counts only when it was opened after this version's switch-on
-    select r.recorded_at, r.output into v_last, v_out
+    -- the newest good read of these bytes whose job proves, by its manifest, that it read the switched-on configuration of the field: the version it
+    -- sent is a stored version whose own digest equals the digest it sent, and that version is the switched-on one or carries the same field block
+    select r.recorded_at, r.output, j.created_at into v_last, v_out, v_job_at
       from pipeline.reader_job_results r
       join pipeline.reader_jobs j on j.id = r.job_id
-      left join pipeline.reader_job_manifests m on m.job_id = r.job_id
-      left join lateral (select a from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
-                          where a ->> 'provider_id' = c.provider_id::text limit 1) mp on true
+      join pipeline.reader_job_manifests m on m.job_id = r.job_id
+      join lateral (select a from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
+                     where a ->> 'provider_id' = c.provider_id::text limit 1) mp on true
+      join pipeline.uni_adapter_mapping_versions mv
+        on mv.provider_id = c.provider_id and pg_input_is_valid(mp.a ->> 'mapping_version', 'integer') and mv.version = (mp.a ->> 'mapping_version')::int
      where r.evidence_id = e.id and r.route = p_route and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-       and ((pg_input_is_valid(mp.a ->> 'mapping_version', 'integer') and (mp.a ->> 'mapping_version')::int = v_act
-             and (mp.a ->> 'mapping_sha256' is null or v_act_sha is null or mp.a ->> 'mapping_sha256' = v_act_sha))
-            or (not pg_input_is_valid(mp.a ->> 'mapping_version', 'integer') and j.created_at > v_on))
+       and nullif(mp.a ->> 'mapping_sha256', '') is not null
+       and mp.a ->> 'mapping_sha256' = encode(sha256(convert_to(mv.mapping::text, 'UTF8')), 'hex')
+       and (mv.version = v_act
+            or (v_act_dig is not null and security.workflow_requalify_block_v1(mv.mapping, v_mod) is not null
+                and security.mapping_module_digest_v1(c.provider_id, mv.version, v_mod) = v_act_dig))
      order by r.recorded_at desc limit 1;
     if v_last is null then
-      return jsonb_build_object('due', true, 'why', 'module_switched_on', 'module', v_mod, 'active_version', v_act, 'active_sha256', v_act_sha,
+      return jsonb_build_object('due', true, 'why', 'module_switched_on', 'module', v_mod, 'active_version', v_act, 'active_field_digest', v_act_dig,
                                 'switched_on', v_on, 'last_read', v_any);
     end if;
   end if;
-  -- a reader rule of the university set or retired after the read under the current configuration
+  -- rules: the read's own field rule fingerprint against today's (global, country and provider scope), and any rule of the university set or
+  -- retired after the read's job was submitted
+  if v_mod is not null then
+    v_fsha := v_out -> 'd74_proof' -> 'field_shas' ->> v_mod;
+    v_pyear := case when pg_input_is_valid(v_out -> 'd74_proof' ->> 'year', 'integer') then (v_out -> 'd74_proof' ->> 'year')::int end;
+    if v_fsha is not null and v_pyear is not null then
+      v_cur := security.d74_current_shas_v1(c.provider_id, v_pyear);
+      if jsonb_typeof(v_cur -> v_mod) = 'array' and not (v_cur -> v_mod) ? v_fsha then
+        return jsonb_build_object('due', true, 'why', 'rules_changed', 'field', v_mod, 'read_field_sha', v_fsha, 'last_read', v_last);
+      end if;
+    end if;
+  end if;
   select max(greatest(r.created_at, coalesce(r.retired_at, r.created_at))) into v_rule from pipeline.reader_rules r where r.provider_id = c.provider_id;
-  if v_rule > v_last then return jsonb_build_object('due', true, 'why', 'rules_changed', 'rules_changed_at', v_rule, 'last_read', v_last); end if;
+  if v_rule > v_job_at then return jsonb_build_object('due', true, 'why', 'rules_changed', 'rules_changed_at', v_rule, 'read_job_submitted', v_job_at, 'last_read', v_last); end if;
   if v_last < now() - make_interval(hours => security.pipeline_num_v1('read.partial_recheck_hours', 24)::int) then
     v_yr := extract(year from (now() at time zone 'Australia/Melbourne'))::int;
     if p_field in ('intake', 'intakes') and exists (
@@ -99,23 +118,25 @@ begin
                   -- a printed date on or after today with no active row on that date
                   when pg_input_is_valid(i ->> 'date', 'date') then (i ->> 'date')::date >= current_date
                        and not exists (select 1 from catalogue.course_intakes x where x.course_id = c.id and x.status = 'active' and x.start_date = (i ->> 'date')::date)
-                  -- a printed term with no date: its term and year are matched against the held rows (label and year, or the printed day when the
-                  -- term is itself a day); no date is inferred
+                  -- a printed term with no date: its term and year are matched against the held dated rows (label and year, or the printed day when
+                  -- the term is itself a day); a held row with no start date does not count; no date is inferred
                   else pg_input_is_valid(i ->> 'year', 'integer') and (i ->> 'year')::int >= v_yr and nullif(btrim(i ->> 'period'), '') is not null
                        and not exists (select 1 from catalogue.course_intakes x
-                                        where x.course_id = c.id and x.status = 'active' and x.intake_year = (i ->> 'year')::int
+                                        where x.course_id = c.id and x.status = 'active' and x.start_date is not null and x.intake_year = (i ->> 'year')::int
                                           and (lower(regexp_replace(btrim(x.intake_label), '\s+', ' ', 'g')) = lower(regexp_replace(btrim(i ->> 'period'), '\s+', ' ', 'g'))
                                                or (pg_input_is_valid(i ->> 'period', 'date') and x.start_date = (i ->> 'period')::date)))
                 end) then
       return jsonb_build_object('due', true, 'why', 'partly_held', 'field', 'intakes', 'last_read', v_last);
     end if;
-    -- English: every band the read prints for IELTS must be held on the course's active IELTS row before the page is skipped
+    -- English: every numeric IELTS band the read prints must be held on an active IELTS row of the course; with no active IELTS row (another
+    -- test alone, or none) the printed bands are not held
     if p_field = 'english' and jsonb_typeof(v_out -> 'ielts' -> 'bands') = 'object'
-       and exists (select 1 from catalogue.course_english_requirements x join ref.english_tests t on t.id = x.english_test_id and t.code = 'IELTS'
-                    where x.course_id = c.id and x.status = 'active' and x.overall_score is not null
-                      and exists (select 1 from jsonb_each(v_out -> 'ielts' -> 'bands') b
-                                   where jsonb_typeof(b.value) = 'number'
-                                     and (jsonb_typeof(x.component_scores) is distinct from 'object' or jsonb_typeof(x.component_scores -> b.key) is distinct from 'number'))) then
+       and exists (select 1 from jsonb_each(v_out -> 'ielts' -> 'bands') b where jsonb_typeof(b.value) = 'number')
+       and not exists (select 1 from catalogue.course_english_requirements x join ref.english_tests t on t.id = x.english_test_id and t.code = 'IELTS'
+                        where x.course_id = c.id and x.status = 'active' and x.overall_score is not null
+                          and not exists (select 1 from jsonb_each(v_out -> 'ielts' -> 'bands') b
+                                           where jsonb_typeof(b.value) = 'number'
+                                             and (jsonb_typeof(x.component_scores) is distinct from 'object' or jsonb_typeof(x.component_scores -> b.key) is distinct from 'number'))) then
       return jsonb_build_object('due', true, 'why', 'partly_held', 'field', 'english', 'last_read', v_last);
     end if;
   end if;
@@ -123,7 +144,7 @@ begin
 end $function$;
 revoke all on function security.read_due_v1(uuid, uuid, text, text) from public, anon, authenticated;
 comment on function security.read_due_v1(uuid, uuid, text, text) is
-  'CF-247 s2121 (release 105 §1 B1; QA 21 Dec 14:47): due when no good read of the same bytes used the switched-on module version and digest (the job''s own manifest), when the university''s reader rules changed after that read, or (at most once per read.partial_recheck_hours) when that read printed a date, an undated term or an IELTS band that is not held.';
+  'CF-247 s2121 (release 105 §1 B1; QA 21 Dec 14:47 and 15:31): due when no good read of the same bytes proves by its job manifest the switched-on version (or the same field block) with its own digest, when the read''s field rule fingerprint is no longer current or a rule changed after its job was submitted, or (at most once per read.partial_recheck_hours) when that read printed a date, an undated term or an IELTS band that is not held.';
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$
