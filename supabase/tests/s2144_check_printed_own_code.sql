@@ -6,6 +6,8 @@
 --   (0) before the read prints anything, the check refuses c at the address as sibling (the planted shape is the release's);
 --   (1) with the read printing c's code only, the check passes with rule printed_own_code, the sibling still named;
 --   (2) with the read printing o's code as well, the check does not pass printed_own_code (decided as before).
+-- s2147 (QA HOLD #2482 04:20:52, wrong-value): (3) [null] and (4) [c's code, null] do not pass printed_own_code; (5) [c's code] passes again (the
+-- positive kept); (6) a newer read of the same copy that omits cricos_codes makes the older [c's code] read stand down: no printed_own_code.
 -- A missing prerequisite fails the test (s2144-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -63,5 +65,22 @@ begin
    where x.evidence_id = e and x.route = 'fields_v1';
   r := security.course_page_check_v1(c, u, null, 'cricos_code');
   if r ->> 'rule' = 'printed_own_code' then raise exception '(2) a page printing another code as well passed printed_own_code: %', left(r::text, 500); end if;
-  raise exception 'CF-DBTEST-PASSED s2144 (course %, % tried; with another code: % / %)', c, tries, r ->> 'verdict', r ->> 'rule';
+  -- (3) and (4): a null element is no proof
+  update pipeline.reader_job_results x set output = jsonb_set(x.output, '{cricos_codes}', '[null]'::jsonb) where x.evidence_id = e and x.route = 'fields_v1';
+  r := security.course_page_check_v1(c, u, null, 'cricos_code');
+  if r ->> 'rule' = 'printed_own_code' then raise exception '(3) [null] passed printed_own_code: %', left(r::text, 500); end if;
+  update pipeline.reader_job_results x set output = jsonb_set(x.output, '{cricos_codes}', jsonb_build_array(ccode, null)) where x.evidence_id = e and x.route = 'fields_v1';
+  r := security.course_page_check_v1(c, u, null, 'cricos_code');
+  if r ->> 'rule' = 'printed_own_code' then raise exception '(4) [own, null] passed printed_own_code: %', left(r::text, 500); end if;
+  -- (5) the positive kept
+  update pipeline.reader_job_results x set output = jsonb_set(x.output, '{cricos_codes}', jsonb_build_array(ccode)) where x.evidence_id = e and x.route = 'fields_v1';
+  r := security.course_page_check_v1(c, u, null, 'cricos_code');
+  if r ->> 'rule' is distinct from 'printed_own_code' then raise exception '(5) [own] no longer passes: %', left(r::text, 500); end if;
+  -- (6) a newer read of the same bytes without cricos_codes: the older own-code read does not stand in
+  insert into pipeline.reader_job_results select (jsonb_populate_record(null::pipeline.reader_job_results,
+    to_jsonb(res) || jsonb_build_object('evidence_id', e, 'reader_version', coalesce(res.reader_version, '') || '-s2147-newer',
+      'recorded_at', now() + interval '1 second', 'output', res.output - 'cricos_codes' - 'cricos'))).*;
+  r := security.course_page_check_v1(c, u, null, 'cricos_code');
+  if r ->> 'rule' = 'printed_own_code' then raise exception '(6) an older own-code read passed though the newest read prints no codes: %', left(r::text, 500); end if;
+  raise exception 'CF-DBTEST-PASSED s2144 (course %, % tried; with another code: % / %; s2147 cases 3 to 6 held)', c, tries, r ->> 'verdict', r ->> 'rule';
 end $t$;
