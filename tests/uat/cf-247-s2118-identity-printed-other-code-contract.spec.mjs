@@ -39,11 +39,14 @@ test('the rule: another active course\'s code printed as the page\'s own, none o
   expect(code).toContain("'printed_code', v.page_code, 'printed_other', v.printed_other,")
 })
 
-test('no catalogue value, nothing written, nothing dropped', () => {
+test('no catalogue value, nothing written but the two settings, nothing dropped', () => {
   expect(code).not.toMatch(/\b[0-9]{6}[A-Z]\b/)
   expect(code).not.toMatch(/https?:\/\//)
   expect(code).not.toMatch(/\b(drop|delete|truncate)\b/i)
-  expect(code).not.toMatch(/\b(insert into|update)\s+(catalogue|pipeline)\./i)
+  // the only write is the two settings rows (G2), never a catalogue value
+  const settings = code.match(/insert into pipeline\.platform_toolset_settings[\s\S]*?on conflict \(toolset_key, key\) do nothing;/)
+  expect(settings).not.toBeNull()
+  expect(code.replace(settings[0], '')).not.toMatch(/\b(insert into|update)\s+(catalogue|pipeline)\./i)
   expect(code).toContain('security.d74_build_drift_v1()')
 })
 
@@ -62,11 +65,20 @@ test('the rolled-back database test proves the hold, the code proof, the twin, n
 test('an address whose query carries the course\'s own code is refused as a search result, before any pass branch', () => {
   expect(code).toContain("regexp_split_to_table(lower(coalesce(substring(p_url from '\\?([^#]*)'), '')), '&') q(pv)")
   expect(code).toContain("where exists (select 1 from regexp_split_to_table(x.val, '[^a-z0-9]+') w where w <> '' and w = any (k.own))")
-  // a parameter whose whole value is the code is a course-detail address, not a search
-  expect(code).toContain("and not x.val = any (k.own)) search_result,")
+  // QA HOLD 21 Dec 14:47: the bare code is a search when the parameter or the path is a search or listing (both settings, G2); a course-detail
+  // parameter whose whole value is the code on another path is not
+  expect(code).toContain("and (not x.val = any (k.own)")
+  expect(code).toContain("security.toolset_setting('pipeline', 'binding.search_query_params')")
+  expect(code).toContain("security.toolset_setting('pipeline', 'binding.search_path_patterns')")
+  expect(code).toContain("values ('pipeline', 'binding.search_query_params', 'Course pages: address parameters that are a search',")
+  expect(code).toContain("('pipeline', 'binding.search_path_patterns', 'Course pages: address paths that are a search or result list',")
   expect(code).toContain("when ev.other_provider then array['refuse', 'provider', 'the page is on another provider''s website (' || ev.host || ')']\n\n        when ev.search_result then")
   expect(code).toContain("when ev.search_result then array['refuse', 'search_result',")
   expect(DBT).toContain("'(6) a search address carrying the course''s own code was not refused: % %'")
   expect(DBT).toContain("'(6) an address whose query does not carry the course''s code was refused as a search result: % %'")
   expect(DBT).toContain("'(6) a course-detail address whose parameter is the code itself was refused as a search result: % %'")
+  expect(DBT).toContain("'(6) an exact-code search (?q=<code>) was not refused: % %'")
+  expect(DBT).toContain("'(6) an exact-code search on a search path (/search?q=<code>) was not refused: % %'")
+  expect(DBT).toContain("'(6) a result list carrying the exact code was not refused: % %'")
+  expect(DBT).toContain("'(6) a course-detail address (/coursedetails?code=<code>) was refused as a search result: % %'")
 })

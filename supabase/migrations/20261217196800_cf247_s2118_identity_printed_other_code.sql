@@ -15,17 +15,31 @@
 --     shared-page, nested-award and exception rules, and every earlier branch are unchanged; the new branch sits just before identity_proof.
 --     The checks answer adds printed_code and printed_other.
 --   * Rows already written are not corrected here (release 102 §3): S3-Build QA sizes the exposure (QA-17) and COORD prepares the withdrawal paste.
--- No value is written by this migration. G3 untouched. Nothing dropped or deleted. No catalogue value in code. No job, schedule or spend.
+-- No value is written by this migration but two settings rows (binding.search_query_params, binding.search_path_patterns; G2). G3 untouched.
+-- Nothing dropped or deleted. No catalogue value in code. No job, schedule or spend.
 --   * Release 106 §3 (folded in before QA review; reported by S3-FieldConfig-EN EN-15): an own-site search or listing result passed as a course
 --     page because its title or reading shows the searched code. An address with a query parameter that carries this course's own code among
 --     other words (a free-text search echoing its query) is refused, rule search_result (COURSE_IDENTITY_UNRESOLVED), straight after the
---     other-provider rule, so no later pass branch can take it. A parameter whose whole value is the code (a course-detail address such as
---     "?code=<code>") is not a search and keeps today's order.
+--     other-provider rule, so no later pass branch can take it. QA HOLD 21 Dec 14:47: the bare code is a search too when the parameter's
+--     purpose is a search (binding.search_query_params, e.g. "?q=<code>") or the path is a search or result list (binding.search_path_patterns);
+--     both are settings (G2). A course-detail parameter whose whole value is the code ("/coursedetails?code=<code>") on another path is not a
+--     search and keeps today's order.
 -- Replaces: the title-only identity pass of a page that prints another course's code; the identity pass of a search result that echoes the course's code
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2118-identity-printed-other-code-contract.spec.mjs; rolled-back database test supabase/tests/s2118_identity_printed_other_code.sql.
 
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definition
+
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, unit, sort, reason, section, used_by)
+values ('pipeline', 'binding.search_query_params', 'Course pages: address parameters that are a search',
+        'An address parameter with one of these names is a search or listing query: when its value carries the course''s own code, even the bare code, the page is a search result and never proves the course''s identity.',
+        'list', '["q", "query", "search", "searchterm", "search_term", "keyword", "keywords", "kw", "term", "terms", "s", "text"]'::jsonb, 'parameter names', 331,
+        'CF-247 s2118 (release 106 §3, QA HOLD 21 Dec 14:47)', 'Course pages', 'security.course_page_check_v1 search_result (s2118)'),
+       ('pipeline', 'binding.search_path_patterns', 'Course pages: address paths that are a search or result list',
+        'An address whose path matches one of these patterns is a search or result list: any parameter carrying the course''s own code makes it a search result that never proves the course''s identity.',
+        'list', '["(^|/)(search|results|find|course-search|course-finder|coursefinder|search-results)(/|$)"]'::jsonb, 'patterns', 332,
+        'CF-247 s2118 (release 106 §3, QA HOLD 21 Dec 14:47)', 'Course pages', 'security.course_page_check_v1 search_result (s2118)')
+on conflict (toolset_key, key) do nothing;
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$
@@ -73,12 +87,19 @@ $n1$  pc as (
     select
 $n1$,
 $n2$      (t.tokens && k.own) own_code,
-      -- s2118 (release 106 §3): a query parameter of the address carries this course's own code among other words (a free-text search or
-      -- listing result echoing its query); a parameter whose whole value is the code (a course-detail address) is not a search
+      -- s2118 (release 106 §3; QA HOLD 21 Dec 14:47): a query parameter of the address carries this course's own code and its purpose is a
+      -- search or a listing: the code among other words (a free-text search echoing its query), a search parameter even when its value is the
+      -- bare code (binding.search_query_params), or any parameter on a search or result-list path (binding.search_path_patterns). A
+      -- course-detail parameter whose whole value is the code, on a path that is not a search or listing, is not a search
       exists (select 1 from regexp_split_to_table(lower(coalesce(substring(p_url from '\?([^#]*)'), '')), '&') q(pv)
-                cross join lateral (select btrim(regexp_replace(substr(q.pv, strpos(q.pv, '=') + 1), '(%20|%2b|\+)', ' ', 'g')) val) x
+                cross join lateral (select btrim(split_part(q.pv, '=', 1)) nm,
+                                           btrim(regexp_replace(substr(q.pv, strpos(q.pv, '=') + 1), '(%20|%2b|\+)', ' ', 'g')) val) x
                where exists (select 1 from regexp_split_to_table(x.val, '[^a-z0-9]+') w where w <> '' and w = any (k.own))
-                 and not x.val = any (k.own)) search_result,
+                 and (not x.val = any (k.own)
+                      or x.nm in (select lower(btrim(z)) from jsonb_array_elements_text(
+                                    coalesce(security.toolset_setting('pipeline', 'binding.search_query_params'), '[]'::jsonb)) z)
+                      or exists (select 1 from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'binding.search_path_patterns'), '[]'::jsonb)) z
+                                  where lower(coalesce(substring(p_url from '^https?://[^/?#]+(/[^?#]*)'), '/')) ~ z))) search_result,
       -- s2118: the page's own printed code is another active course's registry code, and no code the page prints is this course's
       (nullif(btrim(pc.page_code), '') is not null
        and not exists (select 1 from (select co.course_code v from catalogue.courses co where co.id = t.id

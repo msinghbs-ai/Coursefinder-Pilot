@@ -124,6 +124,18 @@ begin
     if v->>'rule' = 'search_result' then raise exception '(6) an address whose query does not carry the course''s code was refused as a search result: % %', r.course_id, v; end if;
     v := security.course_page_check_v1(r.course_id, r.url || '?code=' || r.course_code, r.title, 'cricos_code');
     if v->>'rule' = 'search_result' then raise exception '(6) a course-detail address whose parameter is the code itself was refused as a search result: % %', r.course_id, v; end if;
+    -- QA HOLD 21 Dec 14:47: an exact-code search and a result list are refused; a course-detail address keeps its order
+    v := security.course_page_check_v1(r.course_id, r.url || '?q=' || r.course_code, r.title, 'cricos_code');
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) an exact-code search (?q=<code>) was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, substring(r.url from '^(https?://[^/?#]+)') || '/search?q=' || r.course_code, r.title, 'cricos_code');
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) an exact-code search on a search path (/search?q=<code>) was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, substring(r.url from '^(https?://[^/?#]+)') || '/courses/results?code=' || r.course_code, r.title, 'cricos_code');
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) a result list carrying the exact code was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, substring(r.url from '^(https?://[^/?#]+)') || '/coursedetails?code=' || r.course_code, r.title, 'cricos_code');
+    if v->>'rule' = 'search_result' then raise exception '(6) a course-detail address (/coursedetails?code=<code>) was refused as a search result: % %', r.course_id, v; end if;
   end loop;
   if n_q = 0 then raise exception 'test setup: no bound page that passes with a code proof'; end if;
 
