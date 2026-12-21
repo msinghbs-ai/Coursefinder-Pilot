@@ -98,7 +98,7 @@ begin
         if k in ('out_of_scope', 'unrecognised', 'month_only') and got then raise exception '(%) a calendar date outside the scope was written: %', k, left(r::text, 600); end if;
         if k in ('out_of_scope', 'unrecognised', 'month_only') and not exists (
              select 1 from jsonb_array_elements(r->'rows') x where x->>'course_id' = c::text
-                and x->>'calendar_date_dropped' = case k when 'unrecognised' then 'calendar_scope_level_unrecognised' else 'calendar_out_of_level_scope' end) then
+                and x->>'calendar_date_dropped' = (case k when 'unrecognised' then 'calendar_scope_level_unrecognised' else 'calendar_out_of_level_scope' end)) then
           raise exception '(%) the writer did not report the dropped calendar date: %', k, left(r::text, 600); end if;
         if k = 'month_only' then
           select count(*) into n from catalogue.course_intakes i
@@ -153,7 +153,7 @@ begin
           res := security.intake_row_correct_v1(rid, 's2127 test', 's2127');
           if res->>'refused' is distinct from 'not_active' then raise exception '(7) a second call was not refused not_active: %', res; end if;
         else
-          if res->>'refused' is distinct from case k when 'correct_no_fault' then 'no_fault_proved' else 'not_a_page_writer_row' end then
+          if res->>'refused' is distinct from (case k when 'correct_no_fault' then 'no_fault_proved' else 'not_a_page_writer_row' end) then
             raise exception '(%) not refused as expected: %', k, res; end if;
           if (select status from catalogue.course_intakes where id = rid) <> 'active' then raise exception '(%) a refused call changed the row', k; end if;
           if exists (select 1 from pipeline.admin_control_events a where a.action = 'intake_row_correct' and a.target = rid::text) then
