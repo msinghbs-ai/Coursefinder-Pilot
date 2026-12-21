@@ -54,7 +54,7 @@ test('the rolled-back test: QA cases, explicit setup failures', () => {
     "'neutral_true', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string', 'query', 'query_same', 'query_other',",
     "'not_found', 'same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view', 'other_code'",
     "when k in ('same_block_none', 'same_block_other_view') then 'no_read_under_declared_view'",
-    "'s2128-setup: the newer version has the same full digest'", "if n is distinct from 21 then", "'(%) a refusal changed the binding'",
+    "'s2128-setup: the newer version has the same full digest'", "if n is distinct from 26 then", "'(%) a refusal changed the binding'",
     "'(%) the binding is not the copy on the unchanged address'", 'CF-DBTEST-PASSED s2128'])
     expect(DBT).toContain(k)
 })
