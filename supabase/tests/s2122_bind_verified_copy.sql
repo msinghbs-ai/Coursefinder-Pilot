@@ -36,16 +36,15 @@ begin
        and jsonb_typeof(a.output -> 'cricos_codes') = 'array' and (a.output -> 'cricos_codes') ? upper(cc.course_code)
        and security.cricos_code_ok_v1(g.provider_id, upper(cc.course_code))
        and jsonb_typeof(ri.output -> 'intakes') = 'array'
-       and exists (select 1 from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
-                    where s.provider_id = g.provider_id and s.module in ('intakes', 'fees', 'english')
-                      and nullif(btrim(v.mapping -> 'page_view' ->> 'marker'), '') is not null and coalesce(v.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found'))
        and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = g.course_id)
        and not exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = g.course_id and i.status = 'pending'
                          and i.field_code in ('official_course_link', 'official_course_url', 'course_link'))
        and not exists (select 1 from pipeline.course_page_blocks k where k.course_id = g.course_id and k.url = g.url)
-       and (security.course_page_check_v1(g.course_id, g.url, null, 'cricos_code') ->> 'verdict') = 'pass'
+       and g.provider_id in (select s.provider_id from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
+                              where s.module in ('intakes', 'fees', 'english') and nullif(btrim(v.mapping -> 'page_view' ->> 'marker'), '') is not null
+                                and coalesce(v.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found'))
      limit 40) z
-   where z.d is not null limit 1;
+   where z.d is not null and (security.course_page_check_v1(z.course_id, z.url, null, 'cricos_code') ->> 'verdict') = 'pass' limit 1;
   if c is null then raise exception 'test setup: no course bound to a non-international copy with a verified international copy of its address'; end if;
 
   -- (1) refusals
