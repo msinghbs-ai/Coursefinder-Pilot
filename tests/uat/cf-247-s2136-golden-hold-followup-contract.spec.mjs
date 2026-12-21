@@ -41,7 +41,10 @@ test('the fence: a held roll-over keeps notes or writes exactly the roll-over no
 test('the rolled-back s2129 test cannot skip the roll-over proof and carries the notes-rewrite case', () => {
   expect(DBT).not.toContain("raise notice 's2129: the % row is not kept active by the fee-year gate; the roll-over check is skipped'")
   expect(DBT).not.toContain('prev := null')
-  expect(DBT).toContain("raise exception 's2129-setup: the % row is not kept active by the fee-year gate; the roll-over proof cannot run', cur;")
+  expect(DBT).toContain("raise exception 's2129-setup: the % row is not kept active by the fee-year gate; the roll-over proof cannot run', p_year; end if;")
+  expect(DBT).toContain('perform pg_temp.s2129_prev_active(prev, cur);')
+  // the guard is proved: a planted inactive predecessor must fail setup
+  expect(DBT).toContain("'(setup guard) an inactive predecessor did not fail setup: %'")
   for (const k of ["'(2b) a roll-over that rewrites notes passed a held specimen: %'", "'(2b) the roll-over''s own note was refused on a held specimen: %'",
     "'(2) the previous-year row was not rolled over: %'", 'CF-DBTEST-PASSED s2129'])
     expect(DBT).toContain(k)

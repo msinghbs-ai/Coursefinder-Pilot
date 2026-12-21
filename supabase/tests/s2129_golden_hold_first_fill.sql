@@ -2,7 +2,7 @@
 -- module, and one of its courses with an active international current-tuition fee of the reporting year (the template row; none named, taken
 -- from the live store). Before any specimen is held, the course's active fees are set aside and a copy of the template for the year before is
 -- made active (the year to roll over; when the fee-year gate does not keep it active the test fails setup, so the roll-over proof never skips:
--- QA HOLD #2467 23:17, s2136), with an earlier row of another basis family (not rolled over by the reporting-year fee). Then the
+-- QA HOLD #2467 23:17, s2136; the guard itself is proved by planting an inactive predecessor, which must fail setup), with an earlier row of another basis family (not rolled over by the reporting-year fee). Then the
 -- university's fees specimens are held, and:
 --   (1) ungoverned: an insert of the reporting year's fee (no active fee of that year) is refused GOLDEN_PAGE_HOLD;
 --   (2) governed first fill: the same insert under the course's own fees fence is written, and its previous-year roll-over sets the year-before
@@ -32,6 +32,13 @@ begin
   execute p_sql;
   return null;
 exception when others then return sqlerrm;
+end $f$;
+
+create or replace function pg_temp.s2129_prev_active(p_prev uuid, p_year int) returns void language plpgsql as $f$
+  -- s2136 (QA HOLD #2467 23:17): the roll-over proof needs an active predecessor; without one the test fails setup, it never skips
+begin
+  if (select status from catalogue.course_fees where id = p_prev) is distinct from 'active' then
+    raise exception 's2129-setup: the % row is not kept active by the fee-year gate; the roll-over proof cannot run', p_year; end if;
 end $f$;
 
 do $t$
@@ -88,8 +95,18 @@ begin
         select (jsonb_populate_record(null::catalogue.course_fees, to_jsonb(tpl) || jsonb_build_object(
                   'id', gen_random_uuid(), 'fee_year', cur, 'status', 'active', 'source_fee_key', coalesce(tpl.source_fee_key, 'k') || ':s2129-prev'))).*
         returning id into prev;
+        perform pg_temp.s2129_prev_active(prev, cur);
+        -- s2136 (QA HOLD #2467 23:17): an inactive predecessor fails setup (planted, then undone)
+        begin
+          update catalogue.course_fees set status = 'inactive' where id = prev;
+          perform pg_temp.s2129_prev_active(prev, cur);
+          raise exception 's2129-guard: an inactive predecessor did not fail setup';
+        exception when raise_exception then
+          if sqlerrm is distinct from format('s2129-setup: the %s row is not kept active by the fee-year gate; the roll-over proof cannot run', cur) then
+            raise exception '(setup guard) an inactive predecessor did not fail setup: %', sqlerrm; end if;
+        end;
         if (select status from catalogue.course_fees where id = prev) is distinct from 'active' then
-          raise exception 's2129-setup: the % row is not kept active by the fee-year gate; the roll-over proof cannot run', cur; end if;
+          raise exception 's2129-setup: the planted inactive predecessor was not undone'; end if;
         -- s2136: an earlier row of another basis family (two years back, set up past the fee-year gate), which the reporting-year fee does not
         -- roll over (same type and audience)
         perform set_config('cf.manual_edit', 'on', true);
