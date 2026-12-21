@@ -5,6 +5,8 @@ import { admitBytes, requestFingerprint, type OpRequest, type Refusal, type Span
 import * as fee from "./op-fee-schedule-block.ts";
 import * as term from "./op-term-date-join.ts";
 import * as table from "./op-table.ts";
+import * as termRow from "./op-term-row-deadline.ts";
+import * as central from "./op-central-deadline.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -18,7 +20,9 @@ export type OpAnswer = { ok: boolean; op: string; op_version: number; evidence_s
 export const OPERATIONS: Record<string, { version: number; field: string | string[]; keys: typeof fee.KEYS }> = {
   [fee.OP]: { version: fee.OP_VERSION, field: "fees", keys: fee.KEYS },
   [term.OP]: { version: term.OP_VERSION, field: "intakes", keys: term.KEYS },
-  [table.OP]: { version: table.OP_VERSION, field: table.FIELDS, keys: table.KEYS } };
+  [table.OP]: { version: table.OP_VERSION, field: table.FIELDS, keys: table.KEYS },
+  [termRow.OP]: { version: termRow.OP_VERSION, field: "intakes", keys: termRow.KEYS },
+  [central.OP]: { version: central.OP_VERSION, field: "intakes", keys: central.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -46,6 +50,8 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === fee.OP) return { ...base, ...(await feeScheduleBlock(req, bytes, ctx)) };
   if (base.op === term.OP) return { ...base, ...termDateJoin(req, bytes) };
   if (base.op === table.OP) return { ...base, ...tableOp(req, bytes) };
+  if (base.op === termRow.OP) return { ...base, ...termRowDeadline(req, bytes) };
+  if (base.op === central.OP) return { ...base, ...centralDeadlineJoin(req, bytes) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
@@ -241,4 +247,97 @@ function tableOp(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | "op_v
     if (r < 0 || grid[r]?.[s.col!]?.text !== s.text) unbacked.push({ span: s.id });
   }
   return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, table: t.id, candidates: choice.candidates, ...(anchorSpan ? { anchor_span: anchorSpan } : {}), header, rows } };
+}
+
+// ---- UI-10 order 2: deadlines ----------------------------------------------------------------------------------------------------------------------
+type Out = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request">;
+/** The month names and date formats a deadline operation reads with, refused when the names would make a date mean two things (QA-1 06:07). */
+function dateRules(keys: Record<string, unknown>, extra: string[] = []): { ok: true; N: term.Names; formats: unknown } | { ok: false; key: string } {
+  const N = term.names(keys), formats = keys["intakes.date_formats"];
+  const v = term.monthNamesValid(N, [...((formats as string[]) ?? []), ...extra]);
+  return v.ok ? { ok: true, N, formats } : { ok: false, key: v.key };
+}
+const btrimLine = (x: string) => x.replace(/^ +| +$/g, "");
+const isYear = (y: unknown) => Number.isInteger(y) && (y as number) >= 1000 && (y as number) <= 9999;
+
+type TermRowInput = { offering?: string; terms?: string[]; year?: number; start?: string };
+/**
+ * Term-row deadline: one course page's term rows (intakes.term_row_layout) give the closing date for exactly the intake's terms in its year. The answer
+ * names its offering; each row it used is a span (the line as printed), with the scope heading and the marker note when the layout uses them.
+ */
+function termRowDeadline(req: OpRequest, bytes: Uint8Array): Out {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (!type.startsWith("text/")) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const input = (req.input ?? {}) as TermRowInput;
+  if (!nonEmpty(input.offering)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "offering" };
+  const keys = req.rules.keys || {};
+  const list = keys["intakes.term_row_layout"];
+  const problem = termRow.layoutProblem(list);
+  if (problem) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "intakes.term_row_layout", detail: problem };
+  const dr = dateRules(keys);
+  if (!dr.ok) return { ok: false, refusal: "RULE_VALUE_INVALID", key: dr.key };
+  const terms = Array.isArray(input.terms) ? input.terms.map(String) : [];
+  const start = typeof input.start === "string" && term.gregorian(input.start) ? input.start : null;
+  const year = isYear(input.year) ? Number(input.year) : null;
+  const held = (hold: string, extra: Record<string, unknown> = {}): Out => ({ ok: true, spans: [], unbacked_values: [], result: { hold, offering: input.offering, rows: [], ...extra } });
+  if (!terms.length || !termRow.labelSupported(list, terms)) return held("term_label_unsupported");
+  const text = new TextDecoder().decode(bytes);
+  const read = termRow.readRows(text, list, dr.formats, year);
+  const sel = termRow.selectRows(read, list, dr.formats, terms, start, dr.N);
+  if (sel.hold !== null) return held(sel.hold, sel.quote ? { quote: sel.quote } : {});
+  const orig = text.split(/\r?\n/).map(btrimLine), spans: Span[] = [], unbacked: unknown[] = [];
+  const line = (id: string, n: number) => spans.push({ id, kind: "line", stream: "lines", row: n - 1, text: orig[n - 1] ?? "" });
+  if (read.hold === null && read.scopeLine) line("scope", read.scopeLine);
+  const L = termRow.termRowLayout(list);
+  const marked = sel.rows.some((r) => L.marker != null && r.close.endsWith(L.marker));
+  if (marked && read.hold === null && read.noteLine) line("marker_note", read.noteLine);
+  const rows = sel.rows.map((r, i) => {
+    const id = `t${i}`;
+    line(id, r.line);
+    const printed = (orig[r.line - 1] ?? "").replace(/[ \t\n\r\f\v]+/g, " ");
+    if (printed !== r.quote || !r.quote.toLowerCase().includes(r.term.toLowerCase()) || !r.quote.includes(r.close)) unbacked.push({ term: r.term, span: id });
+    // every value the row template captured, as printed ({year}, {start} and {note} when the template names them)
+    return { term: r.term, close: r.close, deadline: r.deadline, ...(r.year !== undefined ? { year: r.year } : {}), ...(r.start !== undefined ? { start: r.start } : {}), ...(r.note !== undefined ? { note: r.note } : {}), span: id };
+  });
+  return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, offering: input.offering, deadline: sel.deadline, start_source: sel.start_source, rows } };
+}
+
+type CentralInput = { year?: number; offering?: string; terms?: string[]; start?: string };
+/**
+ * Central deadline join: the central key-dates page (intakes.central_term_layout) dates its terms for the year; with an intake's terms and start, the one
+ * closing date it gives for them. Each dated term points to its heading (or audience row), closing-date and start lines.
+ */
+function centralDeadlineJoin(req: OpRequest, bytes: Uint8Array): Out {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (!type.startsWith("text/")) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const input = (req.input ?? {}) as CentralInput;
+  if (!isYear(input.year)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "year" };
+  const keys = req.rules.keys || {};
+  const dr = dateRules(keys);
+  if (!dr.ok) return { ok: false, refusal: "RULE_VALUE_INVALID", key: dr.key };
+  const layout = central.layoutOf(keys["intakes.central_term_layout"], dr.formats);
+  const text = new TextDecoder().decode(bytes);
+  const dated = central.centralDates(text, layout, Number(input.year), dr.N);
+  const orig = text.split(/\r?\n/).map(btrimLine), spans: Span[] = [], unbacked: unknown[] = [];
+  const out = dated.map((d, i) => {
+    const ids = { heading: `c${i}h`, deadline: `c${i}d`, start: `c${i}s` };
+    for (const [k, id] of Object.entries(ids)) {
+      const n = d.lines[k as keyof typeof d.lines];
+      spans.push({ id, kind: "line", stream: "lines", row: n - 1, text: orig[n - 1] ?? "" });
+      if (!n || !d.quote.includes(orig[n - 1] ?? "\u0000")) unbacked.push({ term: d.term, span: id });
+    }
+    return { term: d.term, start_date: d.start_date, deadline: d.deadline, quote: d.quote, spans: ids };
+  });
+  const result: Record<string, unknown> = { hold: dated.length ? null : "no_dated_terms", year: Number(input.year), dated: out };
+  if (input.offering !== undefined) {
+    if (!nonEmpty(input.offering)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "offering" };
+    const parts = Array.isArray(input.terms) ? input.terms.map(String) : [];
+    const start = typeof input.start === "string" && term.gregorian(input.start) ? input.start : null;
+    if (!parts.length || start === null) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "terms and start" };
+    const j = central.joinIntake(dated, parts, start);
+    result.join = j.hold === null
+      ? { hold: null, offering: input.offering, deadline: j.deadline, terms: j.rows.map((r) => r.term), from: j.rows.map((r) => out[dated.indexOf(r)].spans) }
+      : { hold: j.hold, offering: input.offering, matched: j.matched, deadlines: j.deadlines };
+  }
+  return { ok: true, spans, unbacked_values: unbacked, result };
 }
