@@ -39,16 +39,16 @@ end $f$;
 -- (b) the governed intake writer: a month-only entry becomes a month-only row
 select pg_temp.cf_edit_def('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure, 'a6ed3bcf113527ef546f1dcdf3c53a51',
   array[
-$o1$v_courses uuid[] := '{}';$o1$,
-$o2$    v_res := null; v_id := null; v_campus := null;$o2$,
-$o3$    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');$o3$],
+$oa$v_courses uuid[] := '{}';$oa$,
+$ob$    v_res := null; v_id := null; v_campus := null;$ob$,
+$oc$    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');$oc$],
   array[
-$n1$v_courses uuid[] := '{}'; v_mon int;  -- CF-247 s2123$n1$,
-$n2$    v_res := null; v_id := null; v_campus := null;
+$na$v_courses uuid[] := '{}'; v_mon int;  -- CF-247 s2123$na$,
+$nb$    v_res := null; v_id := null; v_campus := null;
     -- CF-247 s2123 (release 111 §1(b)): the one calendar month the entry's own period names, if it names exactly one
     v_mon := (select min(m) from generate_series(1, 12) m
-               where lower(coalesce(r.period, '')) ~ ('\m' || lower(to_char(make_date(2000, m, 1), 'FMMonth')) || '\M') having count(*) = 1);$n2$,
-$n3$    elsif r.d is null and r.y is not null and v_mon is not null then
+               where lower(coalesce(r.period, '')) ~ ('\m' || lower(to_char(make_date(2000, m, 1), 'FMMonth')) || '\M') having count(*) = 1);$nb$,
+$nc$    elsif r.d is null and r.y is not null and v_mon is not null then
       -- CF-247 s2123 (release 111 §1(b), 113 §2): a month-only entry is a month-only row, the month and year as printed, no day (Rule B: a day is
       -- never inferred from a month); an active row of the same year and month (dated in it, or undated and labelled with it) is unchanged
       if r.campus is not null then
@@ -73,17 +73,17 @@ $n3$    elsif r.d is null and r.y is not null and v_mon is not null then
           v_res := jsonb_build_object('outcome', 'held', 'reason', left(sqlerrm, 200));
         end;
       end if;
-    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');$n3$]);
+    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');$nc$]);
 
 -- (a) the standalone Admit now intakes phase takes the cycle writer's insert path for a chosen course with no active intake row
 select pg_temp.cf_edit_def('security.admit_now_intakes_v1(uuid,uuid[],uuid,uuid)'::regprocedure, '4e2ab5c8541c2d45e57d626fc7df55fa',
   array[
-$o4$        v_rp_ids uuid[]; v_cal date[]; v_terms text[];  -- CF-247 s2111$o4$,
-$o5$  -- then the empty dates the intake dates writer can fill (the course's page and the university's calendar; a day is never inferred)$o5$],
+$od$        v_rp_ids uuid[]; v_cal date[]; v_terms text[];  -- CF-247 s2111$od$,
+$oe$  -- then the empty dates the intake dates writer can fill (the course's page and the university's calendar; a day is never inferred)$oe$],
   array[
-$n4$        v_rp_ids uuid[]; v_cal date[]; v_terms text[];  -- CF-247 s2111
-        v_nr uuid[]; nj record; v_nf jsonb; v_nc uuid[]; v_w jsonb; w jsonb;  -- CF-247 s2123$n4$,
-$n5$  -- CF-247 s2123 (release 111 §1(a), 113 §2): a chosen course with no active intake row takes the cycle writer's insert path. Its newest signed
+$nd$        v_rp_ids uuid[]; v_cal date[]; v_terms text[];  -- CF-247 s2111
+        v_nr uuid[]; nj record; v_nf jsonb; v_nc uuid[]; v_w jsonb; w jsonb;  -- CF-247 s2123$nd$,
+$ne$  -- CF-247 s2123 (release 111 §1(a), 113 §2): a chosen course with no active intake row takes the cycle writer's insert path. Its newest signed
   -- fields_v1 read of its bound page, when its intakes were read, its printed code is the course's own (GOLD2) and it does not declare a
   -- non-international view, is admitted by security.reader_job_admit_intakes_v1 for that course only (fence claimed, scope courses): dated rows
   -- are filled, a month-only row is held MONTH_ONLY_NO_DAY (written, no day), anything else is held by the writer's reason; one receipt per row
@@ -128,7 +128,7 @@ $n5$  -- CF-247 s2123 (release 111 §1(a), 113 §2): a chosen course with no act
       perform security.mdg_governed_end_v1(v_nf, 'admit_now_intake_rows');
     end loop;
   end if;
-  -- then the empty dates the intake dates writer can fill (the course's page and the university's calendar; a day is never inferred)$n5$]);
+  -- then the empty dates the intake dates writer can fill (the course's page and the university's calendar; a day is never inferred)$ne$]);
 
 -- read-back
 do $rb$

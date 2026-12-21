@@ -21,7 +21,7 @@ test('the writer keeps a month-only entry as a month-only row, never a day', () 
   expect(code).toContain("values (r.course_id, r.y, coalesce(r.period, to_char(make_date(r.y, v_mon, 1), 'FMMonth YYYY')), null, v_campus,")
   expect(code).toContain("else v_res := jsonb_build_object('outcome', 'month_only', 'intake_id', v_id, 'month', v_mon, 'year', r.y);")
   // the dated path and the no_date hold of every other undated entry stay
-  expect(code).toContain("    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');$n3$")
+  expect(code).toContain("    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');$nc$")
 })
 
 test('Admit now takes the writer\'s insert path for a course with no row, before the calendar fill', () => {
