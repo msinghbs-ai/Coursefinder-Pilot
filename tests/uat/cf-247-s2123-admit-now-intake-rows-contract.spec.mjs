@@ -31,7 +31,11 @@ test('Admit now takes the writer\'s insert path for a course with no row, before
   expect(code).toContain("v_w := security.reader_job_admit_intakes_v1(nj.job_id, v_nf || jsonb_build_object('scope_courses', to_jsonb(v_nc)));")
   expect(code).toContain("values ('intakes', 'admit_now_intake_insert', w->>'intake_id',")
   expect(code).toContain("else v := security.admit_now_hold_v1(v, 'MONTH_ONLY_NO_DAY'); end if;")
-  expect(MIG.indexOf('v_nr := array(')).toBeLessThan(MIG.indexOf('  -- then the empty dates the intake dates writer can fill (the course'))
+  // the order is checked inside the replacement text only: the same anchor comment is also the old fragment it replaces
+  const ne = MIG.slice(MIG.indexOf('$ne$'), MIG.lastIndexOf('$ne$'))
+  const ins = ne.indexOf('v_nr := array(')
+  expect(ins).toBeGreaterThan(-1)
+  expect(ins).toBeLessThan(ne.indexOf('  -- then the empty dates the intake dates writer can fill (the course'))
 })
 
 test('no catalogue value, nothing written or dropped', () => {
