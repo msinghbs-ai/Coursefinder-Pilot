@@ -36,14 +36,17 @@ test('GOLD2 identity on the copy, another printed code refused, then course_page
   expect(code).toContain("nullif(btrim(v.mapping -> 'page_view' ->> 'marker'), '') is not null")
   expect(code).toContain("if o -> 'international_view' is distinct from 'true'::jsonb then")
   // QA HOLD 15:31: the read is tied to the declared view and the intended build (fenced, manifest version and digest)
-  expect(code).toContain("and r.reader_build is not distinct from v_bld")
+  // the newest signed reading is selected first, then judged on build and manifest (QA HOLD 16:22)
+  expect(code).not.toContain("and r.reader_build is not distinct from v_bld")
+  expect(code).toContain("if o is null or v_build is distinct from v_bld or not coalesce(v_mfst, false) then")
   expect(code).toContain("and i.result_reader_version = r.reader_version and i.fenced)")
   expect(code).toContain("a ->> 'mapping_version' = v_ver::text and a ->> 'mapping_sha256' = v_ver_sha)")
   expect(code).toContain("v_why := 'no_read_under_declared_view';")
 })
 
 test('locks, blocks and pending Layer 4 link items are respected and never changed', () => {
-  expect(code).toContain("l.field in ('official_url', 'course_url')) then")
+  expect(code).toContain("l.field in ('official_url', 'course_url', 'all')) then")
+  expect(code).not.toContain("l.field in ('official_url', 'course_url')) then")
   expect(code).toContain("v_why := 'layer4_pending';")
   expect(code).not.toMatch(/(insert into|update|delete from) pipeline\.(manual_locks|layer4_)/)
 })
@@ -61,11 +64,11 @@ test('every answer is logged; a binding keeps what it replaced and is reversible
 })
 
 test('the rolled-back test: refusals with bound false and a matching event, the move, admission, the revert guards', () => {
-  for (const k of ["array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'layer4_pending']",
+  for (const k of ["array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'layer4_pending']",
     "if r -> 'bound' is distinct from 'false'::jsonb or r ->> 'refused' is null", "'(1) % has no matching refusal event: %'", "'(1) % changed the binding'",
     "update pipeline.evidence_artifacts set entity_id = p where id = e1;", "'(2) the verified international copy was not bound: %'",
     "security.reader_job_admit_intakes_governed_v1(jb, 's2122 rolled-back test')", "'(3) the governed writer did not admit % from the bound copy: %'",
-    "array['locked', 'blocked', 'layer4_pending']", "'(4) a revert past a new % was not refused: %'", "'(4) event 1 undid event 2: %'",
+    "array['locked', 'locked_all', 'blocked', 'layer4_pending']", "'(4) a revert past a new % was not refused: %'", "'(4) event 1 undid event 2: %'",
     "'(4) event 2 was not reverted: %'", "'(4) a second revert of event 2 was not refused: %'", 'CF-DBTEST-PASSED s2122'])
     expect(DBT).toContain(k)
 })

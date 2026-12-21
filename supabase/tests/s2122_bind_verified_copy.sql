@@ -63,7 +63,7 @@ begin
   select x.id into other_p from catalogue.providers x where x.id <> p limit 1;
 
   -- (1) refusals: bound false, a permitted reason, a matching refusal event, the binding unchanged (a success-shaped answer fails the fixture)
-  for why in select unnest(array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'layer4_pending']) loop
+  for why in select unnest(array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'layer4_pending']) loop
     begin
       other_ev := e1;
       if why = 'other_address' then
@@ -91,11 +91,36 @@ begin
           from pipeline.mapping_module_state s where s.provider_id = p and s.module = 'intakes' and v.provider_id = p and v.version = s.active_version;
       elsif why = 'locked' then
         insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'course_url', 'value', now());
+      elsif why = 'locked_all' then
+        -- the course-wide lock (s2032 refind honours it too)
+        insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'all', 'value', now());
+      elsif why = 'newer_read' then
+        -- a newer signed reading of the same bytes (another reader version, s1574) whose job read another configuration and found no
+        -- international view: it is the newest, so the older matching reading cannot stand in for it (QA HOLD 16:22)
+        declare j2 uuid := gen_random_uuid(); rv text;
+        begin
+          select x.reader_version || '-s2122-newer' into rv from pipeline.reader_job_results x where x.job_id = jb and x.evidence_id = e1 and x.route = 'fields_v1';
+          insert into pipeline.reader_jobs select * from jsonb_populate_record(null::pipeline.reader_jobs,
+            (select to_jsonb(j) || jsonb_build_object('id', j2, 'created_at', clock_timestamp()) from pipeline.reader_jobs j where j.id = jb));
+          insert into pipeline.reader_job_manifests select * from jsonb_populate_record(null::pipeline.reader_job_manifests,
+            (select to_jsonb(m) || jsonb_build_object('job_id', j2, 'created_at', clock_timestamp(),
+               'mappings', jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', 0, 'mapping_state', 'draft', 'mapping_sha256', 's2122-other-view')))
+               from pipeline.reader_job_manifests m where m.job_id = jb));
+          insert into pipeline.reader_job_results select * from jsonb_populate_record(null::pipeline.reader_job_results,
+            (select to_jsonb(x) || jsonb_build_object('job_id', j2, 'reader_version', rv, 'recorded_at', clock_timestamp() + interval '1 minute',
+                                                      'output', x.output || jsonb_build_object('international_view', false))
+               from pipeline.reader_job_results x where x.job_id = jb and x.evidence_id = e1 and x.route = 'fields_v1'));
+          insert into pipeline.reader_job_items select * from jsonb_populate_record(null::pipeline.reader_job_items,
+            (select to_jsonb(i) || jsonb_build_object('job_id', j2, 'result_reader_version', rv, 'fenced', true, 'recorded_at', clock_timestamp() + interval '1 minute')
+               from pipeline.reader_job_items i where i.job_id = jb and i.evidence_id = e1 and i.route = 'fields_v1'));
+          if not found then raise exception 's2122-undo'; end if;
+        end;
       else
         insert into pipeline.layer4_review_items (entity_type, entity_id, field_code, status, created_at) values ('course', c, 'official_course_link', 'pending', now());
       end if;
       r := security.course_page_bind_copy_v1(c, other_ev, 's2122 rolled-back test', 's2122-test');
-      expect := (case why when 'no_owner' then 'other_owner' when 'other_university' then 'other_owner' when 'view_changed' then 'no_read_under_declared_view' else why end);
+      expect := (case why when 'no_owner' then 'other_owner' when 'other_university' then 'other_owner' when 'view_changed' then 'no_read_under_declared_view'
+                          when 'newer_read' then 'no_read_under_declared_view' when 'locked_all' then 'locked' else why end);
       if r -> 'bound' is distinct from 'false'::jsonb or r ->> 'refused' is null
          or (why <> 'other_code' and r ->> 'refused' is distinct from expect)
          or (why = 'other_code' and r ->> 'refused' not in ('other_code', 'identity_unproven')) then
@@ -126,13 +151,15 @@ begin
   if n < 1 then raise exception '(3) the governed writer did not admit % from the bound copy: %', d, left(r::text, 900); end if;
 
   -- (4) the revert respects protections that appeared after the bind
-  for why in select unnest(array['locked', 'blocked', 'layer4_pending']) loop
+  for why in select unnest(array['locked', 'locked_all', 'blocked', 'layer4_pending']) loop
     begin
       if why = 'locked' then insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'official_url', 'value', now());
+      elsif why = 'locked_all' then insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'all', 'value', now());
       elsif why = 'blocked' then insert into pipeline.course_page_blocks (course_id, url, reason, created_at) values (c, url, 's2122 test', now());
       else insert into pipeline.layer4_review_items (entity_type, entity_id, field_code, status, created_at) values ('course', c, 'official_course_url', 'pending', now()); end if;
       r := security.course_page_bind_copy_revert_v1(ev1, 's2122 rolled-back test');
-      if r -> 'reverted' is distinct from 'false'::jsonb or r ->> 'refused' is distinct from why then raise exception '(4) a revert past a new % was not refused: %', why, r; end if;
+      if r -> 'reverted' is distinct from 'false'::jsonb or r ->> 'refused' is distinct from (case when why = 'locked_all' then 'locked' else why end) then
+        raise exception '(4) a revert past a new % was not refused: %', why, r; end if;
       if (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = c) is distinct from e1 then raise exception '(4) a refused revert (%) changed the binding', why; end if;
       raise exception 's2122-undo';
     exception when raise_exception then if sqlerrm <> 's2122-undo' then raise; end if;

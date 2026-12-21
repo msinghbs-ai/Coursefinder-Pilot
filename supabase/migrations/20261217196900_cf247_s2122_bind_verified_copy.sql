@@ -37,7 +37,7 @@ as $function$
 -- CF-247 s2122 (release 107 P0-b, Engine-EvidenceRefresh): bind a course to one verified stored copy of the address it is already bound to
 declare c catalogue.courses; g pipeline.coverage_course_pages; e pipeline.evidence_artifacts; o jsonb; v_job uuid; v_build text; v_at timestamptz;
         v_code text; v_basis text; v_chk jsonb; v_mod text; v_pv jsonb; v_ver int; v_ver_sha text; v_bld text; v_why text; v_detail jsonb := '{}'::jsonb;
-        v_event bigint;
+        v_event bigint; v_mfst boolean;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -52,7 +52,7 @@ begin
     if g.course_id is null or g.status <> 'bound' or nullif(btrim(g.url), '') is null then v_why := 'not_bound'; exit; end if;
     if g.evidence_id is not distinct from p_evidence then v_why := 'already_bound'; exit; end if;
     -- locks, blocks and Layer 4 are respected, never changed
-    if exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = c.id and l.field in ('official_url', 'course_url')) then
+    if exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = c.id and l.field in ('official_url', 'course_url', 'all')) then
       v_why := 'locked'; exit; end if;
     if exists (select 1 from pipeline.course_page_blocks b where b.course_id = c.id and b.url = g.url) then v_why := 'blocked'; exit; end if;
     if exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = c.id and i.status = 'pending'
@@ -76,22 +76,24 @@ begin
        and coalesce(v.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found')
      order by array_position(array['intakes', 'fees', 'english'], s.module) limit 1;
     if v_pv is null then v_why := 'no_declared_view'; exit; end if;
-    -- the newest signed (fenced) fields_v1 read of these bytes on the intended reader build whose job read the switched-on version as it is now
-    -- (its manifest names that version with that version's digest, so the view the read applied is the declared one) (QA HOLD 15:31)
+    -- the newest signed (fenced) fields_v1 read of these bytes, over every reader version of the bytes (s1574), is selected first; it must then be
+    -- on the intended reader build and its job must have read the switched-on version as it is now (its manifest names that version with that
+    -- version's digest, so the view the read applied is the declared one). An older matching read never stands in for it (QA HOLD 16:22)
     v_bld := security.reader_build_intended_v1() ->> 'build';
-    select r.output, r.job_id, r.reader_build, r.recorded_at into o, v_job, v_build, v_at
+    select r.output, r.job_id, r.reader_build, r.recorded_at,
+           exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
+                    where a ->> 'provider_id' = c.provider_id::text and a ->> 'mapping_version' = v_ver::text and a ->> 'mapping_sha256' = v_ver_sha)
+      into o, v_job, v_build, v_at, v_mfst
       from pipeline.reader_job_results r
-      join pipeline.reader_job_manifests m on m.job_id = r.job_id
+      left join pipeline.reader_job_manifests m on m.job_id = r.job_id
      where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-       and r.reader_build is not distinct from v_bld
        and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route
                      and i.result_reader_version = r.reader_version and i.fenced)
-       and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
-                    where a ->> 'provider_id' = c.provider_id::text and a ->> 'mapping_version' = v_ver::text and a ->> 'mapping_sha256' = v_ver_sha)
      order by r.recorded_at desc limit 1;
-    if o is null then
+    if o is null or v_build is distinct from v_bld or not coalesce(v_mfst, false) then
       v_why := 'no_read_under_declared_view';
-      v_detail := jsonb_build_object('module', v_mod, 'version', v_ver, 'build', v_bld); exit; end if;
+      v_detail := jsonb_build_object('module', v_mod, 'version', v_ver, 'build', v_bld, 'newest_read',
+                                     jsonb_build_object('job', v_job, 'build', v_build, 'at', v_at, 'declared_view_version', coalesce(v_mfst, false))); exit; end if;
     v_detail := jsonb_build_object('read', jsonb_build_object('job', v_job, 'build', v_build, 'at', v_at), 'module', v_mod, 'version', v_ver);
     -- identity (GOLD2) on the copy
     v_code := upper(nullif(btrim(c.course_code), ''));
@@ -165,7 +167,7 @@ begin
                         or g.identity_basis is distinct from a.detail ->> 'identity_basis' or g.status is distinct from 'bound') then
     v_why := 'binding_changed_since'; end if;
   -- the same protections as a bind: a lock, a block or a pending Layer 4 link item that appeared since is respected
-  if v_why is null and exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = g.course_id and l.field in ('official_url', 'course_url')) then
+  if v_why is null and exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = g.course_id and l.field in ('official_url', 'course_url', 'all')) then
     v_why := 'locked'; end if;
   if v_why is null and exists (select 1 from pipeline.course_page_blocks b where b.course_id = g.course_id and b.url = g.url) then v_why := 'blocked'; end if;
   if v_why is null and exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = g.course_id and i.status = 'pending'
