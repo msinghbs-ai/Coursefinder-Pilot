@@ -1,8 +1,9 @@
 -- CF-247 s2123 (COORD-S1 releases 111 §1 and 113 §2), rolled back. A course with a switched-on intakes module whose bound page's newest signed
 -- fields_v1 reading prints its own code and dated intakes (none named; taken from the live store). Each case starts from the course with no active
 -- intake row (its rows set inactive, their keys moved aside) and is undone:
---   (1) dated positive: Admit now intakes inserts the dated rows through the governed writer, with exactly one reversible receipt per row (a
---       duplicated or a missing receipt fails the same check: s2126, release 115 and 116 §1(d)), no NO_INTAKE_ROW hold, and
+--   (1) dated positive: Admit now intakes inserts at least two distinct dated rows through the governed writer, with exactly one reversible
+--       receipt per row (a duplicated receipt, a missing receipt, and both receipts on one row with the total unchanged each fail the same check:
+--       s2126, release 115 and 116 §1(d), QA HOLD #2464 21:20), no NO_INTAKE_ROW hold, and
 --       each new row reads back for both consumers; run again (duplicate), nothing more is inserted and the active rows are the same;
 --   (2) month-only: the reading names one month and a year and no day; the writer inserts a month-only row with no start date (outcome month_only,
 --       receipt kept), and Admit now holds it MONTH_ONLY_NO_DAY, never as a dated fill;
@@ -44,15 +45,16 @@ begin
                                  and i.result_reader_version = cand.reader_version and i.fenced)
                or coalesce(security.read_due_v1(cand.course_id, cand.evidence_id, 'fields_v1', 'intakes') ->> 'why', '')
                   in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed');
-    continue when not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(cand.output->'intakes') = 'array' then cand.output->'intakes' else '[]'::jsonb end) e
-                               where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$');
+    -- QA HOLD #2464 21:20 (release 116 §1(d)): at least two distinct dated entries, so the receipt proof runs on two inserted ids
+    continue when (select count(distinct e->>'date') from jsonb_array_elements(case when jsonb_typeof(cand.output->'intakes') = 'array' then cand.output->'intakes' else '[]'::jsonb end) e
+                    where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$') < 2;
     -- the newest reading of the bound page is this one
     continue when exists (select 1 from pipeline.reader_job_item_results z join pipeline.coverage_course_pages g2 on g2.evidence_id = z.evidence_id and g2.status = 'bound'
                            where g2.course_id = cand.course_id and z.route = 'fields_v1' and z.status = 'ok' and z.recorded_at > cand.recorded_at);
     c := cand.course_id; p := cand.provider_id; code := cand.course_code; ev := cand.evidence_id; rv := cand.reader_version; jb := cand.job_id; o := cand.output;
     exit;
   end loop;
-  if c is null then raise exception 'test setup: no course whose newest signed reading prints its own code and dated intakes'; end if;
+  if c is null then raise exception 'test setup: no course whose newest signed reading prints its own code and two or more dated intakes'; end if;
   select (e->>'date')::date, (e->>'year')::int into d, y from jsonb_array_elements(o->'intakes') e where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$' limit 1;
 
   for k in select unnest(array['dated', 'month_only', 'wrong_identity', 'wrong_audience', 'lock']) loop
@@ -82,7 +84,7 @@ begin
         -- s2126 (release 115 and 116 §1(d)): exactly one reversible receipt for each inserted dated row, none for any other row
         dids := array(select i.id from catalogue.course_intakes i where i.id = any (ids) and i.start_date is not null
                         and i.source_intake_key ~ ':page:[0-9]{4}-[0-9]{2}-[0-9]{2}:' order by i.id);  -- the writer's dated inserts
-        if cardinality(dids) < 1 then raise exception '(1) no dated row was inserted: %', left(r::text, 600); end if;
+        if cardinality(dids) < 2 then raise exception 's2123-setup: (1) % dated rows were inserted, the receipt proof needs two distinct ids: %', cardinality(dids), left(r::text, 600); end if;
         if not pg_temp.s2123_one_each(c, dids) then
           raise exception '(1) not exactly one reversible receipt per inserted row: % rows, receipts %', cardinality(dids),
             (select jsonb_agg(jsonb_build_object('target', a.target, 'reversible', a.detail->'reversible')) from pipeline.admin_control_events a
@@ -98,6 +100,13 @@ begin
         update pipeline.admin_control_events set action = 's2123-control' where id = eid;
         if pg_temp.s2123_one_each(c, dids) then raise exception '(1) the receipt check passed a missing receipt'; end if;
         update pipeline.admin_control_events set action = 'admit_now_intake_insert' where id = eid;
+        -- QA HOLD #2464 21:20: both receipts on one row (the second row's receipt moved onto the first), the total unchanged, must fail too
+        select a.id into eid2 from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.target = dids[2]::text
+           and a.created_at >= now() limit 1;
+        update pipeline.admin_control_events set target = dids[1]::text where id = eid2;
+        if pg_temp.s2123_one_each(c, dids) then raise exception '(1) the receipt check passed two receipts on one row and none on another'; end if;
+        update pipeline.admin_control_events set target = dids[2]::text where id = eid2;
+        if not pg_temp.s2123_one_each(c, dids) then raise exception '(1) the receipt check failed after the moved receipt was put back'; end if;
         select count(*) into n from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.detail->>'course_id' = c::text
            and a.created_at >= now();
         if exists (select 1 from unnest(ids) z where security.intake_readback_v1(z) ->> 'class' like 'not_showing%') then
@@ -124,5 +133,5 @@ begin
     end;
   end loop;
 
-  raise exception 'CF-DBTEST-PASSED s2123 (a course with no intake row takes its signed read''s dated rows with receipts and consumer read-back, once; a month-only entry is a month-only row held MONTH_ONLY_NO_DAY; wrong identity, wrong audience and a lock insert nothing)';
+  raise exception 'CF-DBTEST-PASSED s2123 (a course with no intake row takes its signed read''s dated rows with receipts and consumer read-back, once; two dated rows with one receipt each; a month-only entry is a month-only row held MONTH_ONLY_NO_DAY; wrong identity, wrong audience and a lock insert nothing)';
 end $t$;

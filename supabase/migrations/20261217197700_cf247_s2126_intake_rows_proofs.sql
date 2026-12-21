@@ -146,6 +146,14 @@ end $rb$;
 --         write fence, one reversible receipt keeps the whole previous row (intakes/intake_row_correct, reverse: reactivate), the same signed read
 --         is re-admitted through the governed writer for that course only (a proved month-only row, else held), both consumers are published and
 --         read back. Any other case is refused with its reason and a refusal event; nothing changes.
+--   * S3-Build QA HOLDs on #2464 at bd390ecc (21 Dec 2026 21:20), taken as real faults:
+--       - levels of another shape (a scalar word, an object) are malformed configuration: unrecognised, never "no scope";
+--       - one rule for the writer, the fill gate and the correction (security.intake_calendar_date_fault_v1): a calendar date (kinds month, session,
+--         row, named: the container dates them only from the calendar) stands only when the stamped scope and the switched-on scope both prove the level;
+--       - the correction takes the newest signed read first, then requires its printed code to be the course's own and exactly one entry of it to be
+--         the row's own (date and campus as the writer keyed it); none is no_entry_for_row, several is ambiguous_entry;
+--       - the read-back is ok only when both consumers answer with the course item and each shows the date exactly when another active row still
+--         holds it (security.intake_correct_readback_v1).
 --     Locks, fences, identity, typed proofs and Layer 4 are unchanged. No catalogue value in code: the levels are the configuration's own.
 -- No value is written by this migration. G3 untouched (the read-back only reads the v3 copy, as security.intake_readback_v1). Nothing dropped or
 -- deleted. No job, schedule or setting.
@@ -162,9 +170,15 @@ stable security definer
 set search_path to ''
 as $function$
   -- CF-247 s2127 (release 115 item 1(a)): null when the declared calendar scope names no levels or names the course's own study level code;
-  -- otherwise the reason the calendar's date cannot be the course's
+  -- otherwise the reason the calendar's date cannot be the course's. Omitted levels (no scope, no levels key, JSON null, an empty list) declare
+  -- no level limit; a scope or levels value of any other shape (a scalar word, an object) is malformed configuration: unrecognised (QA HOLD
+  -- #2464 21:20, release 116 §1(a))
   select case
-    when jsonb_typeof(p_scope -> 'levels') is distinct from 'array' or jsonb_array_length(p_scope -> 'levels') = 0 then null
+    when p_scope is null or jsonb_typeof(p_scope) = 'null' then null
+    when jsonb_typeof(p_scope) <> 'object' then 'calendar_scope_level_unrecognised'
+    when coalesce(jsonb_typeof(p_scope -> 'levels'), 'null') = 'null' then null
+    when jsonb_typeof(p_scope -> 'levels') <> 'array' then 'calendar_scope_level_unrecognised'
+    when jsonb_array_length(p_scope -> 'levels') = 0 then null
     when exists (select 1 from catalogue.courses c join ref.study_levels sl on sl.id = c.study_level_id
                   where c.id = p_course and (p_scope -> 'levels') ? sl.code) then null
     when exists (select 1 from jsonb_array_elements(p_scope -> 'levels') l
@@ -189,6 +203,50 @@ $function$;
 revoke all on function security.intakes_calendar_scope_v1(uuid) from public, anon, authenticated;
 comment on function security.intakes_calendar_scope_v1(uuid) is
   'CF-247 s2127: the calendar scope (calendar.scope) declared by the university''s switched-on intakes version, or null.';
+
+create or replace function security.intake_calendar_date_fault_v1(p_course uuid, p_provider uuid, p_entry jsonb)
+returns text
+language sql
+stable security definer
+set search_path to ''
+as $function$
+  -- CF-247 s2127 (QA HOLD #2464 21:20): one rule for the writer and the correction. An entry the container dated from the official calendar
+  -- (Rule B: kinds month, session, row and named take a date only from the calendar) stands only when both the scope stamped on the entry and
+  -- the scope the university's switched-on intakes version declares prove the course's level (the fill gate reads the switched-on scope too)
+  select case
+    when nullif(btrim(coalesce(p_entry ->> 'date', '')), '') is null or coalesce(p_entry ->> 'kind', '') not in ('month', 'session', 'row', 'named') then null
+    else coalesce(security.calendar_level_in_scope_v1(p_course, p_entry -> 'calendar_scope'),
+                  security.calendar_level_in_scope_v1(p_course, security.intakes_calendar_scope_v1(p_provider))) end
+$function$;
+revoke all on function security.intake_calendar_date_fault_v1(uuid, uuid, jsonb) from public, anon, authenticated;
+comment on function security.intake_calendar_date_fault_v1(uuid, uuid, jsonb) is
+  'CF-247 s2127: for an intake entry dated from the official calendar, the scope reason (stamped scope, then the switched-on scope) why that date cannot be the course''s; null when both prove its level or the entry is not a calendar date.';
+
+create or replace function security.intake_correct_readback_v1(p_date date, p_still boolean, p_web jsonb, p_zoho jsonb)
+returns jsonb
+language sql
+immutable
+set search_path to ''
+as $function$
+  -- CF-247 s2127 (QA HOLD #2464 21:20): the correction's both-consumer read-back. Each consumer must answer with its course item; the date must
+  -- show exactly when another active row of the course still holds it. A failed or missing answer is never ok.
+  with a as (
+    select jsonb_typeof(p_web -> 'item') = 'object' and not (p_web ? 'error') web_ok,
+           jsonb_typeof(p_zoho -> 'item') = 'object' and not (p_zoho ? 'error') zoho_ok,
+           exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_web #> '{item,intakes}') = 'array' then p_web #> '{item,intakes}' else '[]'::jsonb end) t
+                    where t ->> 'start_date' = p_date::text) web_shows,
+           exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p_zoho #> '{item,intakes}') = 'array' then p_zoho #> '{item,intakes}' else '[]'::jsonb end) t
+                    where t ->> 'start_date' = p_date::text) zoho_shows)
+  select jsonb_build_object('another_active_row_holds_date', coalesce(p_still, false),
+                            'website_answered', coalesce(web_ok, false), 'zoho_answered', coalesce(zoho_ok, false),
+                            'website_shows_date', web_shows, 'zoho_shows_date', zoho_shows,
+                            'ok', coalesce(web_ok, false) and coalesce(zoho_ok, false) and p_still is not null
+                                  and web_shows = p_still and zoho_shows = p_still)
+    from a
+$function$;
+revoke all on function security.intake_correct_readback_v1(date, boolean, jsonb, jsonb) from public, anon, authenticated;
+comment on function security.intake_correct_readback_v1(date, boolean, jsonb, jsonb) is
+  'CF-247 s2127: the intake correction''s both-consumer read-back verdict: ok only when Website and Zoho both answer with the course item and each shows the date exactly when another active row still holds it.';
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$
@@ -217,9 +275,11 @@ $nb$res.output->'international_view' iv,  -- CF-247 s2126
            x.v->'calendar_scope' cscope,  -- CF-247 s2127$nb$,
 $nc$    -- CF-247 s2127 (release 115 item 1(a)): a calendar date (a month or session entry dated from the official calendar, carrying the scope its
     -- configuration declares) stands only for a course whose study level that scope names; otherwise the date is dropped before any write and the
-    -- entry is a month-only entry (its month from its own quote when the period names none) under the month-only proofs, or held by the reason
-    v_cs := case when r.d is not null and r.kind in ('month', 'session') and jsonb_typeof(r.cscope) = 'object'
-                 then security.calendar_level_in_scope_v1(r.course_id, r.cscope) end;
+    -- entry is a month-only entry (its month from its own quote when the period names none) under the month-only proofs, or held by the reason.
+    -- The stamped scope and the switched-on scope must both prove the level, the same rule as the fill gate (QA HOLD #2464 21:20)
+    v_cs := case when r.d is not null
+                 then security.intake_calendar_date_fault_v1(r.course_id, r.provider_id,
+                        jsonb_build_object('date', r.d, 'kind', r.kind, 'calendar_scope', r.cscope)) end;
     if v_cs is not null then
       r.d := null;
       v_mon := coalesce(v_mon, (select min(m) from generate_series(1, 12) m
@@ -252,7 +312,7 @@ as $function$
 -- a calendar date outside the declared level scope; keep the whole previous row in one reversible receipt; re-admit the same signed read for that
 -- course through the governed writer (a proved month-only row, else held); publish and read both consumers back. Anything else is refused.
 declare i catalogue.course_intakes; c catalogue.courses; v_why text; v_job uuid; v_out jsonb; v_ent jsonb; v_fault text; v_f jsonb; v_event bigint;
-        v_w jsonb; v_pub jsonb; w jsonb; z jsonb; v_web boolean; v_zoho boolean; v_still boolean;
+        v_w jsonb; v_pub jsonb; w jsonb; z jsonb; v_still boolean; v_n int; v_ent_t text;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -272,20 +332,33 @@ begin
     if exists (select 1 from pipeline.course_intake_dates d where d.intake_id = i.id) then v_why := 'use_intake_date_withdraw'; exit; end if;
     if exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = i.course_id and m.field in ('intakes', 'all')) then
       v_why := 'locked'; exit; end if;
-    -- the fault, proved from the read the row came from: the newest successful fields_v1 result of the row's own stored bytes, fenced by its own job,
-    -- whose entry for this date is a calendar date under a declared scope that does not name the course's level
+    -- the fault, proved from the read the row came from (QA HOLDs #2464 21:20): first the newest successful fields_v1 result of the row's own
+    -- stored bytes, fenced by its own job (an older read that still holds the date never authorises a correction the newest one does not);
     select r.job_id, r.output into v_job, v_out
       from pipeline.reader_job_results r join pipeline.evidence_artifacts e on e.id = r.evidence_id and r.evidence_sha256 = e.content_hash
      where r.evidence_id = i.evidence_id and r.route = 'fields_v1' and r.status = 'ok'
        and exists (select 1 from pipeline.reader_job_items it where it.job_id = r.job_id and it.evidence_id = r.evidence_id and it.route = r.route
                      and it.result_reader_version = r.reader_version and it.fenced)
-       and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(r.output->'intakes') = 'array' then r.output->'intakes' else '[]'::jsonb end) x
-                    where x->>'date' = i.start_date::text)
      order by r.recorded_at desc limit 1;
     if v_job is null then v_why := 'no_signed_read'; exit; end if;
-    select x into v_ent from jsonb_array_elements(v_out->'intakes') x
-     where x->>'date' = i.start_date::text and x->>'kind' in ('month', 'session') and jsonb_typeof(x->'calendar_scope') = 'object' limit 1;
-    v_fault := case when v_ent is not null then security.calendar_level_in_scope_v1(i.course_id, v_ent->'calendar_scope') end;
+    -- then that read prints the course's own code (a shared page's entry for another course never withdraws this row);
+    if upper(coalesce(v_out->>'cricos', '')) <> upper(coalesce(c.course_code, ''))
+       and not exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_out->'cricos_codes') = 'array' then v_out->'cricos_codes' else '[]'::jsonb end) cc
+                        where upper(cc) = upper(c.course_code)) then
+      v_why := 'identity_not_proved'; exit;
+    end if;
+    -- then exactly one entry of that read is the row's own: its date and its campus as the writer keyed it (no campus: 'all'); none or several
+    -- (another campus's entry, an ambiguous pair) is refused
+    select count(*), min(x::text) into v_n, v_ent_t
+      from jsonb_array_elements(case when jsonb_typeof(v_out->'intakes') = 'array' then v_out->'intakes' else '[]'::jsonb end) x
+      left join lateral (select cp.id from catalogue.campuses cp
+                          where cp.provider_id = c.provider_id and cp.status = 'active' and lower(cp.name) = lower(nullif(btrim(x->>'campus'), '')) limit 1) cp on true
+     where x->>'date' = i.start_date::text and coalesce(cp.id::text, 'all') = coalesce(i.campus_id::text, 'all');
+    if v_n = 0 then v_why := 'no_entry_for_row'; exit; end if;
+    if v_n > 1 then v_why := 'ambiguous_entry'; exit; end if;
+    v_ent := v_ent_t::jsonb;
+    -- and that entry is a calendar date the stamped or the switched-on scope does not prove for the course's level (the writer's own rule)
+    v_fault := security.intake_calendar_date_fault_v1(i.course_id, c.provider_id, v_ent);
     if v_fault is null then v_why := 'no_fault_proved'; exit; end if;
     -- the write, under the course's intakes fence
     v_f := security.mdg_governed_begin_v1('intake_correct:' || i.id, array[i.course_id], array['intakes'], null);
@@ -310,15 +383,11 @@ begin
     v_still := exists (select 1 from catalogue.course_intakes o where o.course_id = i.course_id and o.status = 'active' and o.start_date = i.start_date);
     begin w := public.website_v3_course(c.course_code, 'IN'); exception when others then w := null; end;
     begin z := public.zoho_v3_course(c.course_code); exception when others then z := null; end;
-    v_web := exists (select 1 from jsonb_array_elements(case when jsonb_typeof(w #> '{item,intakes}') = 'array' then w #> '{item,intakes}' else '[]'::jsonb end) t
-                      where t->>'start_date' = i.start_date::text);
-    v_zoho := exists (select 1 from jsonb_array_elements(case when jsonb_typeof(z #> '{item,intakes}') = 'array' then z #> '{item,intakes}' else '[]'::jsonb end) t
-                       where t->>'start_date' = i.start_date::text);
+    -- QA HOLD #2464 21:20: ok only when both consumers answer and each shows the date exactly when another active row still holds it
     return jsonb_build_object('corrected', true, 'intake_id', i.id, 'course_id', i.course_id, 'fault', v_fault, 'receipt', v_event, 'job', v_job,
                               'previous', to_jsonb(i), 'rewrite', coalesce(v_w->'rows', '[]'::jsonb), 'publish', v_pub,
-                              'consumers', jsonb_build_object('another_active_row_holds_date', v_still,
-                                                              'website_shows_date', v_web, 'zoho_shows_date', v_zoho,
-                                                              'ok', v_still or (w is not null and z is not null and not v_web and not v_zoho)));
+                              'consumers', security.intake_correct_readback_v1(i.start_date, v_still, w, z)
+                                           || jsonb_build_object('publisher', v_pub->>'publisher'));
   end loop;
   insert into pipeline.admin_control_events (area, action, target, detail)
   values ('intakes', 'intake_row_correct_refused', p_intake::text, jsonb_build_object('reason', v_why, 'lane', p_lane, 'note', p_reason, 'fault', v_fault));
@@ -333,12 +402,21 @@ do $rb$
 declare w text := pg_get_functiondef('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure);
         g text := pg_get_functiondef('security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure);
 begin
-  if strpos(w, 'security.calendar_level_in_scope_v1(r.course_id, r.cscope)') = 0 or strpos(w, 'calendar_date_dropped') = 0
+  if strpos(w, 'security.intake_calendar_date_fault_v1(r.course_id, r.provider_id,') = 0 or strpos(w, 'calendar_date_dropped') = 0
      or strpos(w, 'month_only_year_not_proved') = 0 then
     raise exception 's2127 read-back: the writer does not check the calendar level scope'; end if;
-  if strpos(w, 'security.calendar_level_in_scope_v1(r.course_id, r.cscope)') > strpos(w, 'if not r.active then') then
+  if strpos(w, 'security.intake_calendar_date_fault_v1(r.course_id, r.provider_id,') > strpos(w, 'if not r.active then') then
     raise exception 's2127 read-back: the scope check does not come before the writer''s outcomes'; end if;
   if strpos(g, 'security.intakes_calendar_scope_v1(i.provider_id)') = 0 then raise exception 's2127 read-back: the fill gate does not check the scope'; end if;
   if to_regprocedure('security.intake_row_correct_v1(uuid,text,text)') is null then raise exception 's2127 read-back: no correction route'; end if;
+  -- QA HOLDs #2464 21:20: malformed levels are unrecognised; the read-back verdict needs both consumers
+  if security.calendar_level_in_scope_v1(null, '{"levels": "s2127"}'::jsonb) is distinct from 'calendar_scope_level_unrecognised'
+     or security.calendar_level_in_scope_v1(null, '{"levels": {"s2127": true}}'::jsonb) is distinct from 'calendar_scope_level_unrecognised'
+     or security.calendar_level_in_scope_v1(null, '{}'::jsonb) is not null then
+    raise exception 's2127 read-back: the level-scope helper does not tell omitted from malformed levels'; end if;
+  if (security.intake_correct_readback_v1(current_date, true, null, '{"item": {"intakes": []}}'::jsonb) ->> 'ok')::boolean
+     or (security.intake_correct_readback_v1(current_date, false, '{"item": {"intakes": []}}'::jsonb, null) ->> 'ok')::boolean
+     or not (security.intake_correct_readback_v1(current_date, false, '{"item": {"intakes": []}}'::jsonb, '{"item": {"intakes": []}}'::jsonb) ->> 'ok')::boolean then
+    raise exception 's2127 read-back: the consumer read-back verdict is wrong'; end if;
   if exists (select from security.d74_build_drift_v1()) then raise exception 's2127 read-back: build drift is not empty'; end if;
 end $rb$;
