@@ -66,11 +66,11 @@ begin
   begin
     -- a fresh stored version whose intakes block differs (no read of these bytes ever used it) is switched on
     insert into pipeline.uni_adapter_mapping_versions select * from jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions,
-      (select to_jsonb(v) || jsonb_build_object('version', (select max(w.version) + 1 from pipeline.uni_adapter_mapping_versions w where w.provider_id = p), 'state', 'qualified',
-                                                 'mapping', v.mapping || jsonb_build_object('intake_block_re', 's2121b switched-on block'))
-         from pipeline.uni_adapter_mapping_versions v join pipeline.mapping_module_state s on s.provider_id = v.provider_id and s.module = 'intakes' and s.active_version = v.version
-        where v.provider_id = p));
-    update pipeline.mapping_module_state s set active_version = (select max(v.version) from pipeline.uni_adapter_mapping_versions v where v.provider_id = p),
+      (select to_jsonb(mv) || jsonb_build_object('version', (select max(w.version) + 1 from pipeline.uni_adapter_mapping_versions w where w.provider_id = p), 'state', 'qualified',
+                                                  'mapping', mv.mapping || jsonb_build_object('intake_block_re', 's2121b switched-on block'))
+         from pipeline.uni_adapter_mapping_versions mv join pipeline.mapping_module_state ms on ms.provider_id = mv.provider_id and ms.module = 'intakes' and ms.active_version = mv.version
+        where mv.provider_id = p));
+    update pipeline.mapping_module_state s set active_version = (select max(w.version) from pipeline.uni_adapter_mapping_versions w where w.provider_id = p),
            updated_at = clock_timestamp()
      where s.provider_id = p and s.module = 'intakes';
     insert into pipeline.source_check_outcomes (entity_type, entity_id, domain, scope_key, outcome, routed, reason, field_mask, evidence_id, content_sha256, checked_at)

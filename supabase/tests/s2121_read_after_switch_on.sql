@@ -145,7 +145,7 @@ begin
   update pipeline.reader_jobs set created_at = clock_timestamp() - interval '3 minutes' where id = nj;
   select created_at into jat from pipeline.reader_jobs where id = nj;
   insert into pipeline.reader_rules overriding system value select * from jsonb_populate_record(null::pipeline.reader_rules,
-    (select to_jsonb(x) || jsonb_build_object('id', (select max(y.id) + 1000000 from pipeline.reader_rules y), 'provider_id', p, 'scope', 'provider', 'state', 'retired', 'rule_key', 's2121_test_rule',
+    (select to_jsonb(x) || jsonb_build_object('id', (select max(y.id) + 1000000 from pipeline.reader_rules y), 'provider_id', p, 'scope', 'provider', 'state', 'retired',
                                                 'created_at', jat + interval '1 minute', 'retired_at', jat + interval '1 minute')
        from pipeline.reader_rules x limit 1));
   update pipeline.reader_job_results set recorded_at = jat + interval '2 minutes' where job_id = nj and evidence_id = ev and route = 'fields_v1';
