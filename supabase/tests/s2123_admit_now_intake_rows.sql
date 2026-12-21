@@ -47,7 +47,8 @@ begin
                   in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed');
     -- QA HOLD #2464 21:20 (release 116 §1(d)): at least two distinct dated entries, so the receipt proof runs on two inserted ids
     continue when (select count(distinct e->>'date') from jsonb_array_elements(case when jsonb_typeof(cand.output->'intakes') = 'array' then cand.output->'intakes' else '[]'::jsonb end) e
-                    where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$') < 2;
+                    where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$'
+                      and security.intake_calendar_date_fault_v1(cand.course_id, cand.provider_id, e) is null) < 2;  -- s2127: not held by the calendar level scope
     -- the newest reading of the bound page is this one
     continue when exists (select 1 from pipeline.reader_job_item_results z join pipeline.coverage_course_pages g2 on g2.evidence_id = z.evidence_id and g2.status = 'bound'
                            where g2.course_id = cand.course_id and z.route = 'fields_v1' and z.status = 'ok' and z.recorded_at > cand.recorded_at);
@@ -55,7 +56,8 @@ begin
     exit;
   end loop;
   if c is null then raise exception 'test setup: no course whose newest signed reading prints its own code and two or more dated intakes'; end if;
-  select (e->>'date')::date, (e->>'year')::int into d, y from jsonb_array_elements(o->'intakes') e where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$' limit 1;
+  select (e->>'date')::date, (e->>'year')::int into d, y from jsonb_array_elements(o->'intakes') e where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$'
+     and security.intake_calendar_date_fault_v1(c, p, e) is null limit 1;
 
   for k in select unnest(array['dated', 'month_only', 'wrong_identity', 'wrong_audience', 'lock']) loop
     begin

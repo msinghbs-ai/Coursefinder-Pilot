@@ -41,11 +41,16 @@ begin
     continue when coalesce(security.read_due_v1(cand.course_id, cand.evidence_id, 'fields_v1', 'intakes') ->> 'why', '')
                   in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed');
     continue when not exists (select 1 from pipeline.reader_job_manifests m where m.job_id = cand.job_id);
+    -- s2127: a dated entry the calendar level scope does not hold (the scope rule has its own test, s2127)
+    continue when not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(cand.output->'intakes') = 'array' then cand.output->'intakes' else '[]'::jsonb end) e
+                               where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$'
+                                 and security.intake_calendar_date_fault_v1(cand.course_id, cand.provider_id, e) is null);
     c := cand.course_id; p := cand.provider_id; code := cand.course_code; ev := cand.evidence_id; rv := cand.reader_version; jb := cand.job_id; o := cand.output;
     exit;
   end loop;
   if c is null then raise exception 's2126-setup: no course whose newest signed, current, international reading prints its own code and dated intakes'; end if;
-  select (e->>'date')::date, (e->>'year')::int into d, y from jsonb_array_elements(o->'intakes') e where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$' limit 1;
+  select (e->>'date')::date, (e->>'year')::int into d, y from jsonb_array_elements(o->'intakes') e where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$'
+     and security.intake_calendar_date_fault_v1(c, p, e) is null limit 1;
   mo := extract(month from d)::int;
   select s.active_version into vact from pipeline.mapping_module_state s where s.provider_id = p and s.module = 'intakes';
   select v.mapping into base from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = vact;
