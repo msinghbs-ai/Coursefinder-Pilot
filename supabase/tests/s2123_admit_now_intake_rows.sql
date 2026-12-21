@@ -27,7 +27,12 @@ begin
      limit 400  -- fixed: fixture sample size
   loop
     continue when cand.output->>'intake_status' is distinct from 'read' or upper(coalesce(cand.output->>'cricos', '')) <> upper(cand.course_code)
-               or cand.output->>'international_view' = 'false';
+               or cand.output->'international_view' is distinct from 'true'::jsonb  -- s2126: JSON true only
+               -- s2126: the result is fenced by its own job and current (no newer build, configuration or rule)
+               or not exists (select 1 from pipeline.reader_job_items i where i.job_id = cand.job_id and i.evidence_id = cand.evidence_id and i.route = 'fields_v1'
+                                 and i.result_reader_version = cand.reader_version and i.fenced)
+               or coalesce(security.read_due_v1(cand.course_id, cand.evidence_id, 'fields_v1', 'intakes') ->> 'why', '')
+                  in ('build_unconfirmed', 'build_superseded', 'module_switched_on', 'rules_changed');
     continue when not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(cand.output->'intakes') = 'array' then cand.output->'intakes' else '[]'::jsonb end) e
                                where e->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and e->>'year' ~ '^\d{4}$');
     -- the newest reading of the bound page is this one
@@ -73,8 +78,9 @@ begin
         select count(*) into n2 from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.detail->>'course_id' = c::text and a.created_at >= now();
         if ids2 is distinct from ids or n2 <> n then raise exception '(1) a repeat run inserted again: % -> %, receipts % -> %', ids, ids2, n, n2; end if;
       elsif k = 'month_only' then
-        if not exists (select 1 from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.detail->>'course_id' = c::text
-                         and a.created_at >= now() and a.detail->>'outcome' = 'month_only' and a.detail->'after'->>'date' is null
+        -- s2126: the writer keeps the month-only row's receipt (month_only_insert) on the shared insert path
+        if not exists (select 1 from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'month_only_insert' and a.detail->>'course_id' = c::text
+                         and a.created_at >= now() and a.detail->>'start_date' is null
                          and exists (select 1 from catalogue.course_intakes i where i.id = (a.target)::uuid and i.intake_year = y and i.status = 'active')) then
           raise exception '(2) the month-only entry was not inserted as a month-only row: %', left(r::text, 600); end if;
         if coalesce((r->'held_by_reason'->>'MONTH_ONLY_NO_DAY'), r->'held'->>'MONTH_ONLY_NO_DAY') is null then
