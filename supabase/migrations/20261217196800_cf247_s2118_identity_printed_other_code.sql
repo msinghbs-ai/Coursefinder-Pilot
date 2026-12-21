@@ -1,0 +1,101 @@
+-- CF-247 s2118 Engine-ReaderGateMaintenance: a title proof does not pass a course page that prints another course's code (COORD (S2-COORD)
+-- release 102 §3, release 104 §5; reported by S3-FieldConfig 21 Dec 10:56 and 11:00, S3-UniAdmit 11:00).
+--   * Defect (generic, GOLD2 identity order): security.course_page_check_v1 judges registry codes in the page address and title only. A page bound
+--     by a title proof (exact_title, adapter_title, title_level, degree_name, field_award, host_page) passes as identity_proof even when the
+--     signed page itself prints a different course's code as its own and never prints this course's code. Seen live: a bachelor bound by its exact
+--     title whose signed page prints its title twin's code (own_code false, names_course true); three published links at another provider whose
+--     pages each print one other course's code. The read gates (course_page_proven_v1, enrich_fields_slice_v1, the intake plans, the AER settle
+--     check) take that pass, so values from another course's page can be read into this course.
+--   * Fix: the check reads the newest fields_v1 reading of the evidence bound to this course at this address (its own printed code, `cricos`, and
+--     every code it prints, `cricos_codes`). When that own printed code is another active course's registry code, no code the page prints is this
+--     course's, and the identity rests on a title proof (not a code proof cricos_code, adapter_code or nzqa_code, not manual, not a lock or a
+--     reviewed link), the verdict is refuse, rule printed_other_code (COURSE_IDENTITY_UNRESOLVED): the binding guard routes it like any refusal
+--     (security.binding_refusal_route_v1, Layer 4 where the title is the only match) and the read gates stop.
+--     A page that prints this course's own code, prints no code, or has no fields reading yet keeps today's order. Address and title rules, the
+--     shared-page, nested-award and exception rules, and every earlier branch are unchanged; the new branch sits just before identity_proof.
+--     The checks answer adds printed_code and printed_other.
+--   * Rows already written are not corrected here (release 102 §3): S3-Build QA sizes the exposure (QA-17) and COORD prepares the withdrawal paste.
+-- No value is written by this migration. G3 untouched. Nothing dropped or deleted. No catalogue value in code. No job, schedule or spend.
+-- Replaces: the title-only identity pass of a page that prints another course's code
+-- Retires: nothing
+-- Guards: tests/uat/cf-247-s2118-identity-printed-other-code-contract.spec.mjs; rolled-back database test supabase/tests/s2118_identity_printed_other_code.sql.
+
+set local lock_timeout = '10s';  -- fixed: lock wait for the function definition
+
+create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
+returns void language plpgsql as $f$
+declare v_def text := replace(pg_get_functiondef(p_sig), chr(13), ''); v_c int; i int;
+begin
+  if md5(v_def) <> p_md5 then raise exception 's2118 pre-check: % changed since it was read (definition md5 %)', p_sig, md5(v_def); end if;
+  for i in 1 .. array_length(p_old, 1) loop
+    v_c := (length(v_def) - length(replace(v_def, p_old[i], ''))) / length(p_old[i]);
+    if v_c <> 1 then raise exception 's2118 pre-check: %: fragment % must occur exactly once (found %)', p_sig, i, v_c; end if;
+    v_def := replace(v_def, p_old[i], p_new[i]);
+  end loop;
+  execute v_def;
+end $f$;
+
+select pg_temp.cf_edit_def('security.course_page_check_v1(uuid,text,text,text)'::regprocedure, 'b67067e5048adcc063c783790e26c5e9',
+  array[
+$o1$  ev as (
+    select
+$o1$,
+$o2$      (t.tokens && k.own) own_code,
+$o2$,
+$o3$      sib.other_title, cp.other_campus, s.max_age
+    from t, s, k, lv, vm, nm, yr, sh, sib, cp),$o3$,
+$o4$        when ev.proved then array['pass', 'identity_proof',$o4$,
+$o5$'own_code', v.own_code, 'award_evidence',$o5$],
+  array[
+$n1$  pc as (
+    -- s2118 (release 102 §3): what the signed page prints: the newest fields reading of the evidence bound to this course at this address
+    select z.output ->> 'cricos' page_code, z.output -> 'cricos_codes' page_codes, z.identity_basis
+      from (select 1) one
+      left join lateral (
+        select rr.output, g.identity_basis
+          from pipeline.coverage_course_pages g
+          cross join lateral (select r.output from pipeline.reader_job_results r
+                               where r.evidence_id = g.evidence_id and r.route = 'fields_v1' and r.status = 'ok'
+                                 and jsonb_typeof(r.output -> 'cricos_codes') = 'array'
+                               order by r.recorded_at desc limit 1) rr
+         where g.course_id = p_course and g.evidence_id is not null
+           and (g.url = p_url or g.candidates->>'final_url' = p_url
+                or g.url = any ((select security.course_page_url_variants_v1(co.provider_id, p_url) from catalogue.courses co where co.id = p_course)::text[]))
+         limit 1) z on true),
+  ev as (
+    select
+$n1$,
+$n2$      (t.tokens && k.own) own_code,
+      -- s2118: the page's own printed code is another active course's registry code, and no code the page prints is this course's
+      (nullif(btrim(pc.page_code), '') is not null
+       and not exists (select 1 from (select co.course_code v from catalogue.courses co where co.id = t.id
+                                      union all select i.identifier from catalogue.course_identifiers i where i.course_id = t.id) o
+                        where o.v is not null
+                          and (upper(btrim(o.v)) = upper(btrim(pc.page_code))
+                               or upper(btrim(o.v)) in (select upper(btrim(x)) from jsonb_array_elements_text(coalesce(pc.page_codes, '[]'::jsonb)) x)))
+       and exists (select 1 from catalogue.courses o where upper(o.course_code) = upper(btrim(pc.page_code)) and o.course_code is not null
+                     and o.id <> t.id and o.lifecycle_status = 'active')) printed_other,
+      -- s2118: an identity proved by a code or by a person, which the printed code does not overturn here
+      (coalesce(p_identity, pc.identity_basis) in ('cricos_code', 'adapter_code', 'nzqa_code', 'manual')
+       or (t.course_url = p_url and exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = t.id and m.field in ('official_url', 'course_url')))
+       or exists (select 1 from catalogue.course_links l join pipeline.sources so on so.id = l.source_id
+                   where l.course_id = t.id and l.url = p_url and l.link_type = 'official_course' and l.status = 'active' and so.source_type in ('layer4_human_review', 'manual_entry'))) code_proved,
+$n2$,
+$n3$      sib.other_title, cp.other_campus, s.max_age, pc.page_code
+    from t, s, k, lv, vm, nm, yr, sh, sib, cp, pc),$n3$,
+$n4$        -- s2118 (release 102 §3): a title proof does not pass a page whose own printed code is another course's (COURSE_IDENTITY_UNRESOLVED)
+        when ev.printed_other and not ev.code_proved then array['refuse', 'printed_other_code', 'the page prints another course''s code (' || upper(btrim(ev.page_code)) || ') and not this course''s, so a title match does not prove it is this course''s page (COURSE_IDENTITY_UNRESOLVED)']
+        when ev.proved then array['pass', 'identity_proof',$n4$,
+$n5$'own_code', v.own_code, 'printed_code', v.page_code, 'printed_other', v.printed_other, 'award_evidence',$n5$]);
+
+-- read-back
+do $rb$
+declare d text := pg_get_functiondef('security.course_page_check_v1(uuid,text,text,text)'::regprocedure);
+begin
+  if strpos(d, 'printed_other_code') = 0 or strpos(d, 'when ev.printed_other and not ev.code_proved then') = 0
+     or strpos(d, 'r.route = ''fields_v1''') = 0 or strpos(d, '''printed_code'', v.page_code') = 0 then
+    raise exception 's2118 read-back: the course page check does not read the printed code'; end if;
+  if strpos(d, 'when ev.printed_other and not ev.code_proved then') > strpos(d, 'when ev.proved then') then
+    raise exception 's2118 read-back: the printed-code rule is not ahead of identity_proof'; end if;
+  if exists (select from security.d74_build_drift_v1()) then raise exception 's2118 read-back: build drift is not empty'; end if;
+end $rb$;
