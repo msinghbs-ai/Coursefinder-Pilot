@@ -48,8 +48,12 @@ begin
   -- (2) a live lease beside it, a blank reason, another university (undone)
   begin
     insert into pipeline.field_enrich_items (job_id, provider_id, course_id, field, state, source, tried, evidence_id, storage_path, attempts, leased_until, created_at, updated_at)
-    select f.job_id, f.provider_id, f.course_id, f.field, 'leased', f.source, f.tried, f.evidence_id, f.storage_path, f.attempts, now() + interval '10 minutes', now(), now()
-      from pipeline.field_enrich_items f where f.id = dead[1]
+    select f.job_id, f.provider_id, oc.id, f.field, 'leased', f.source, f.tried, f.evidence_id, f.storage_path, f.attempts, now() + interval '10 minutes', now(), now()
+      from pipeline.field_enrich_items f
+      cross join lateral (select x.id from catalogue.courses x where x.provider_id = f.provider_id and x.lifecycle_status = 'active'
+                             and not exists (select 1 from pipeline.field_enrich_items y where y.job_id = f.job_id and y.course_id = x.id and y.field = f.field)
+                           order by x.id limit 1) oc  -- another course of the university in the same job (one row per job, course and field)
+     where f.id = dead[1]
     returning id into live;
     if live is null then raise exception 's2140-setup: the live lease could not be planted'; end if;
     r := security.enrich_lease_dead_release_v1(p, 'entry_requirements', 's2140 rolled-back test', null);
