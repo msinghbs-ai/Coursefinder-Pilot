@@ -9,9 +9,9 @@
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare c uuid; p uuid; ev uuid; v jsonb; jobs uuid[]; dom jsonb; n_due int; hit boolean;
+declare c uuid; p uuid; ev uuid; v jsonb; jobs uuid[]; dom jsonb; n_due int; hit boolean; z record;
 begin
-  select z.course_id, z.provider_id, z.evidence_id into c, p, ev from (
+  for z in
     select g.course_id, cc.provider_id, g.evidence_id,
            (select count(*) from catalogue.courses o where o.provider_id = cc.provider_id and o.lifecycle_status = 'active') n
       from pipeline.mapping_module_state s
@@ -29,9 +29,6 @@ begin
                     where m.job_id = rr.job_id and a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text
                       and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
                                                      where v.provider_id = cc.provider_id and v.version = s.active_version))
-       -- QA 21 Dec 15:31: the read's own field rule fingerprint is current
-       and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer')
-       and security.d74_current_shas_v1(cc.provider_id, (rr.output -> 'd74_proof' ->> 'year')::int) -> 'intakes' ? (rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes')
        and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version)
        and jsonb_typeof((security.mdg_cycle_module_plan_v1(cc.provider_id, null)) -> 'intakes') = 'number'
        and exists (select 1 from pipeline.entity_completeness k where k.entity_type = 'course' and k.entity_id = cc.id and k.domain = 'intakes')
@@ -41,7 +38,13 @@ begin
        and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(rr.output -> 'intakes') = 'array' then rr.output -> 'intakes' else '[]'::jsonb end) i
                         where i ->> 'kind' = 'dated' and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
                           and not exists (select 1 from catalogue.course_intakes x where x.course_id = cc.id and x.status = 'active' and x.start_date = (i ->> 'date')::date))
-     order by n, rr.recorded_at desc limit 1) z;
+     order by n, rr.recorded_at desc limit 40
+  loop
+    -- the control must be a page the read gate skips today (its read's field fingerprint current, QA 15:31), checked here, not in the scan
+    if coalesce((security.read_due_v1(z.course_id, z.evidence_id, 'fields_v1', 'intakes') ->> 'due')::boolean, true) = false then
+      c := z.course_id; p := z.provider_id; ev := z.evidence_id; exit;
+    end if;
+  end loop;
   if c is null then raise exception 'test setup: no held intakes page read after its module''s switch-on'; end if;
 
   -- (1) control

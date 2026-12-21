@@ -43,7 +43,7 @@ on conflict (toolset_key, key) do nothing;
 create or replace function security.read_due_v1(p_course uuid, p_evidence uuid, p_route text, p_field text)
 returns jsonb
 language plpgsql
-stable security definer
+volatile security definer  -- the fingerprint cache below is transaction-local configuration
 set search_path to ''
 as $function$
 -- CF-247 s2121 (release 105 §1 B1; S3-Build QA 21 Dec 14:47 and 15:31): whether a read of this stored course page is due though its field holds a
@@ -102,7 +102,12 @@ begin
     v_fsha := v_out -> 'd74_proof' -> 'field_shas' ->> v_mod;
     v_pyear := case when pg_input_is_valid(v_out -> 'd74_proof' ->> 'year', 'integer') then (v_out -> 'd74_proof' ->> 'year')::int end;
     if v_fsha is not null and v_pyear is not null then
-      v_cur := security.d74_current_shas_v1(c.provider_id, v_pyear);
+      -- today's fingerprints are computed once per university and year in a transaction (a cycle asks for every course of a university)
+      v_cur := nullif(current_setting('cf.s2121_shas_' || replace(c.provider_id::text, '-', '') || '_' || v_pyear, true), '')::jsonb;
+      if v_cur is null then
+        v_cur := security.d74_current_shas_v1(c.provider_id, v_pyear);
+        perform set_config('cf.s2121_shas_' || replace(c.provider_id::text, '-', '') || '_' || v_pyear, coalesce(v_cur, '{}'::jsonb)::text, true);
+      end if;
       if jsonb_typeof(v_cur -> v_mod) = 'array' and not (v_cur -> v_mod) ? v_fsha then
         return jsonb_build_object('due', true, 'why', 'rules_changed', 'field', v_mod, 'read_field_sha', v_fsha, 'last_read', v_last);
       end if;

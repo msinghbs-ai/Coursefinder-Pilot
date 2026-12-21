@@ -33,6 +33,7 @@ test('a read is due when no read of the same bytes used the switched-on version 
   // rules: the read's own field fingerprint and the job's submission time, never the result's arrival
   expect(code).toContain("v_fsha := v_out -> 'd74_proof' -> 'field_shas' ->> v_mod;")
   expect(code).toContain("v_cur := security.d74_current_shas_v1(c.provider_id, v_pyear);")
+  expect(code).toContain("perform set_config('cf.s2121_shas_' || replace(c.provider_id::text, '-', '') || '_' || v_pyear, coalesce(v_cur, '{}'::jsonb)::text, true);")
   expect(code).toContain("if v_rule > v_job_at then return jsonb_build_object('due', true, 'why', 'rules_changed'")
   expect(code).not.toContain('if v_rule > v_last then')
   // a copy never read stays the caller's own branch

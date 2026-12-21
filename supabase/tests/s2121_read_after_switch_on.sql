@@ -21,15 +21,16 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare r0 timestamptz; c uuid; p uuid; ev uuid; jb uuid; act int; oth int; oth_sha text; r jsonb; yr int; t1 text; t2 text; nj uuid;
-        ec uuid; eev uuid; ejb uuid; erec timestamptz; act_sha text; cv int; cv_sha text; fs text; jat timestamptz; t2id uuid; pte uuid; ielts uuid;
+        ec uuid; eev uuid; ejb uuid; erec timestamptz; act_sha text; cv int; cv_sha text; fs text; jat timestamptz; t2id uuid; pte uuid; ielts uuid; z record;
 begin
   update pipeline.platform_toolset_settings set value = '["fields_v1=intake"]'::jsonb where toolset_key = 'pipeline' and key = 'read.skip_filled_fields';
   update pipeline.platform_toolset_settings set value = to_jsonb(720) where toolset_key = 'pipeline' and key = 'read.partial_recheck_hours';
   yr := extract(year from (now() at time zone 'Australia/Melbourne'))::int;
 
   -- (1) a fully held intakes page whose newest good read used the switched-on version, at a university with another stored version
-  select z.course_id, z.provider_id, z.evidence_id, z.job_id, z.active_version, z.recorded_at into c, p, ev, jb, act, r0 from (
-    select g.course_id, cc.provider_id, g.evidence_id, rr.job_id, s.active_version, rr.recorded_at
+  for z in
+    select g.course_id, cc.provider_id, g.evidence_id, rr.job_id, s.active_version, rr.recorded_at, (rr.output -> 'd74_proof' ->> 'year')::int pyear,
+           rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes' fsha
       from pipeline.mapping_module_state s
       join catalogue.courses cc on cc.provider_id = s.provider_id and cc.lifecycle_status = 'active'
       join pipeline.coverage_course_pages g on g.course_id = cc.id and g.status = 'bound' and g.evidence_id is not null
@@ -43,8 +44,7 @@ begin
                     where a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text
                       and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
                                                      where v.provider_id = cc.provider_id and v.version = s.active_version))
-       and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer')
-       and security.d74_current_shas_v1(cc.provider_id, (rr.output -> 'd74_proof' ->> 'year')::int) -> 'intakes' ? (rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes')
+       and pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer') and rr.output -> 'd74_proof' -> 'field_shas' ->> 'intakes' is not null
        and exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = cc.provider_id and v.version <> s.active_version)
        and rr.recorded_at < now() - interval '2 hours'
        and rr.recorded_at >= coalesce(security.engine_yearly_refresh_since_v1(), '-infinity'::timestamptz)
@@ -52,8 +52,13 @@ begin
                          and greatest(x.created_at, coalesce(x.retired_at, x.created_at)) > (select j.created_at from pipeline.reader_jobs j where j.id = rr.job_id))
        and (select count(*) from catalogue.course_intakes x where x.course_id = cc.id and x.status = 'active' and nullif(btrim(x.intake_label), '') is not null
               and x.intake_year >= extract(year from (now() at time zone 'Australia/Melbourne'))::int) >= 2
-       and security.read_needed_v1(e.id, 'fields_v1') ->> 'decision' = 'already_filled_skip'
-     order by rr.recorded_at desc limit 1) z;
+     order by rr.recorded_at desc limit 40
+  loop
+    -- the read's own field rule fingerprint is current (QA 15:31), checked here, not in the scan
+    if security.d74_current_shas_v1(z.provider_id, z.pyear) -> 'intakes' ? z.fsha and security.read_needed_v1(z.evidence_id, 'fields_v1') ->> 'decision' = 'already_filled_skip' then
+      c := z.course_id; p := z.provider_id; ev := z.evidence_id; jb := z.job_id; act := z.active_version; r0 := z.recorded_at; exit;
+    end if;
+  end loop;
   if c is null then raise exception 'test setup: no fully held intakes page read under its switched-on version'; end if;
 
   -- (1a) control
@@ -191,8 +196,7 @@ begin
                          where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
                          order by r.recorded_at desc limit 1) rr
    where x.status = 'active' and x.overall_score is not null and rr.recorded_at < now() - interval '2 hours'
-     and (rr.output -> 'd74_proof' -> 'field_shas' ->> 'english' is null or not pg_input_is_valid(rr.output -> 'd74_proof' ->> 'year', 'integer')
-          or security.d74_current_shas_v1(cc.provider_id, (rr.output -> 'd74_proof' ->> 'year')::int) -> 'english' ? (rr.output -> 'd74_proof' -> 'field_shas' ->> 'english'))
+     and rr.output -> 'd74_proof' -> 'field_shas' ->> 'english' is null
      and not exists (select 1 from pipeline.mapping_module_state s where s.provider_id = cc.provider_id and s.module = 'english' and s.active_version is not null)
      and not exists (select 1 from pipeline.reader_rules q where q.provider_id = cc.provider_id)
      and (select count(*) from catalogue.course_english_requirements y join ref.english_tests t2 on t2.id = y.english_test_id and t2.code = 'IELTS'
