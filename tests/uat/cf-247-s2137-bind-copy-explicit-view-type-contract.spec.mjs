@@ -25,13 +25,13 @@ test('the none-view refusal is entered unless the own-code proof is explicitly t
 })
 
 test('the rolled-back test carries the three HOLD cases', () => {
-  for (const k of ["'none_fallback_omitted', 'none_marker_no_type', 'none_marker_null_type']) loop",
+  for (const k of ["'none_fallback_omitted', 'none_marker_no_type', 'none_marker_null_type', 'saved_copy_none']) loop",
     `when k = 'none_marker_no_type' then '{"marker":"s2128 international line"}'::jsonb`,
     `when k = 'none_marker_null_type' then '{"type":null,"marker":"s2128 international line"}'::jsonb`,
     "then x.output - 'cricos' - 'cricos_codes'", "'s2128-setup: (none_fallback_omitted) a code key is still on the read'",
     "if k in ('none_marker', 'none_marker_no_type', 'none_marker_null_type') then",
     "'none_marker_no_type', 'none_marker_null_type') then 'no_declared_view'",
-    "if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;", 'CF-DBTEST-PASSED s2128'])
+    "if n is distinct from 30 then raise exception 's2128: % of 30 cases ran', n; end if;", 'CF-DBTEST-PASSED s2128'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })
