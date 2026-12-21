@@ -20,7 +20,7 @@ Manage records: add and archive providers and courses, approve fee rules, reader
 
 ## 4. Pages you can open
 
-- **Courses**
+- **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
 - **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
