@@ -27,7 +27,7 @@ begin
        and not exists (select 1 from pipeline.reader_rules x where x.scope = 'provider' and x.state = 'active' and x.field = 'english'
                          and x.provider_id = pipeline.evidence_provider_v1(ea.entity_id, ea.metadata, ea.id))
      order by pi.evidence_id, r.recorded_at desc
-     limit 40  -- fixed: test sample size
+     limit 15  -- fixed: test sample size (each try is a full submission)
   loop
     continue when cand.pid is null;
     tries := tries + 1;

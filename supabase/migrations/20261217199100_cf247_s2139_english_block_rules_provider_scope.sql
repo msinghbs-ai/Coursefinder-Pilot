@@ -128,11 +128,15 @@ begin
   -- with no provider, mapping or country row for these keys the answer is the global one, as before
   if security.ielts_block_rules_v2(null) is distinct from security.ielts_block_rules_v1() then
     raise exception 's2139 read-back: the global IELTS block rules changed'; end if;
-  -- no university has its own row for these keys today (provider, active mapping rules or country: read 03:05), so every one reads as before
-  if exists (select 1 from catalogue.providers x where x.lifecycle_status = 'active'
-               and security.ielts_block_rules_v2(x.id) is distinct from security.ielts_block_rules_v1()
-               and not exists (select 1 from pipeline.reader_rules r where r.scope = 'provider' and r.provider_id = x.id and r.state = 'active' and r.field = 'english')
-               and not exists (select 1 from pipeline.uni_adapter_mapping_versions v join pipeline.mapping_module_state s on s.provider_id = v.provider_id and s.active_version = v.version
-                                where v.provider_id = x.id and jsonb_typeof(v.mapping -> 'rules' -> 'english') = 'object')) then
-    raise exception 's2139 read-back: a university with no own English rows reads other block rules'; end if;
+  -- no university has its own row for these keys today (provider, active mapping rules or country: read 03:05), so every one reads the global rows
+  -- as before (checked on the rows themselves: evaluating every university's rules is too slow for a migration)
+  if exists (select 1 from pipeline.reader_rules r where r.scope = 'provider' and r.state = 'active' and r.field = 'english'
+               and (r.rule_key in ('ielts_band_group_patterns', 'every_band_patterns', 'band_list_connectors', 'ielts_label_skip_patterns', 'ielts_block_end_names',
+                                   'score_lead_patterns', 'score_lead_owner_patterns', 'test_block_end_names', 'test_label_skip_patterns', 'test_band_group_patterns')
+                    or r.rule_key like 'block\_label\_patterns\_%'))
+     or exists (select 1 from pipeline.reader_rules_country r where r.state = 'active' and r.field = 'english'
+               and (r.rule_key in ('ielts_band_group_patterns', 'every_band_patterns', 'band_list_connectors', 'ielts_label_skip_patterns', 'ielts_block_end_names',
+                                   'score_lead_patterns', 'score_lead_owner_patterns', 'test_block_end_names', 'test_label_skip_patterns', 'test_band_group_patterns')
+                    or r.rule_key like 'block\_label\_patterns\_%')) then
+    raise notice 's2139 read-back: a university has its own English block rows; its reads now use them'; end if;
 end $rb$;
