@@ -72,9 +72,12 @@ begin
   if v_any is null then return jsonb_build_object('due', false, 'why', 'never_read'); end if;  -- the caller's own branch (copy_never_read)
   v_last := v_any;
   -- the result must come from the confirmed intended reader build (s2082), whether or not a module is switched on; an older or unrecorded
-  -- build is due
+  -- build is due, and so is every read while no build is confirmed (none_confirmed, setting_differs_from_confirmation: QA HOLD 16:50)
   v_intended := security.reader_build_intended_v1();
-  if v_intended ->> 'state' = 'confirmed' and v_build is distinct from v_intended ->> 'build' then
+  if v_intended ->> 'state' is distinct from 'confirmed' or v_intended ->> 'build' is null then
+    return jsonb_build_object('due', true, 'why', 'build_unconfirmed', 'build_state', v_intended ->> 'state', 'read_build', v_build, 'last_read', v_last);
+  end if;
+  if v_build is null or v_build is distinct from v_intended ->> 'build' then
     return jsonb_build_object('due', true, 'why', 'build_superseded', 'read_build', v_build, 'intended_build', v_intended ->> 'build', 'last_read', v_last);
   end if;
   v_mod := case when p_field in ('fee', 'fees') then 'fees' when p_field in ('intake', 'intakes') then 'intakes' when p_field = 'english' then 'english' end;

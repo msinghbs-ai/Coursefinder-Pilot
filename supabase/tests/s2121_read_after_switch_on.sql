@@ -165,6 +165,37 @@ begin
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'build_superseded' then raise exception '(1h) a read from a superseded build was not due: %', r; end if;
   update pipeline.reader_job_results set reader_build = security.reader_build_intended_v1() ->> 'build' where job_id = nj and evidence_id = ev and route = 'fields_v1';
+  -- QA HOLD 21 Dec 16:50: while no build is confirmed (none_confirmed, setting_differs_from_confirmation), the fully held read is due, with and
+  -- without a switched-on module; a confirmed match skips again
+  declare st text; withmod boolean; cf bigint := (security.reader_build_intended_v1() ->> 'confirmation')::bigint; ib text := security.reader_build_intended_v1() ->> 'build';
+  begin
+    for withmod in select unnest(array[true, false]) loop
+      for st in select unnest(array['none_confirmed', 'setting_differs_from_confirmation']) loop
+        begin
+          if not withmod then update pipeline.mapping_module_state set active_version = null where provider_id = p and module = 'intakes'; end if;
+          if st = 'none_confirmed' then
+            update pipeline.reader_build_confirmations set superseded_at = now() where superseded_at is null;
+            update pipeline.platform_toolset_settings set value = to_jsonb(''::text) where toolset_key = 'pipeline' and key = 'cycle.intended_reader_build';
+          else
+            update pipeline.platform_toolset_settings set value = to_jsonb('s2121-other-build'::text) where toolset_key = 'pipeline' and key = 'cycle.intended_reader_build';
+          end if;
+          if security.reader_build_intended_v1() ->> 'state' is distinct from st then
+            raise exception '(1h) test setup: the build state is not %: %', st, security.reader_build_intended_v1(); end if;
+          r := security.read_needed_v1(ev, 'fields_v1');
+          if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'build_unconfirmed' then
+            raise exception '(1h) a read while the build is % (module switched on: %) was not due: %', st, withmod, r; end if;
+          -- the confirmed match again: skipped
+          update pipeline.reader_build_confirmations set superseded_at = null where id = cf;
+          update pipeline.platform_toolset_settings set value = to_jsonb(ib) where toolset_key = 'pipeline' and key = 'cycle.intended_reader_build';
+          r := security.read_needed_v1(ev, 'fields_v1');
+          if r ->> 'decision' is distinct from 'already_filled_skip' then
+            raise exception '(1h) the confirmed matching build (module switched on: %) was not skipped after %: %', withmod, st, r; end if;
+          raise exception 's2121-undo';
+        exception when raise_exception then if sqlerrm <> 's2121-undo' then raise; end if;
+        end;
+      end loop;
+    end loop;
+  end;
 
   -- (1i) two reader versions of the same bytes: the matching read first, then a late success whose job sent another intakes block: due; a later
   -- matching read: skipped (only the newest read is judged)
