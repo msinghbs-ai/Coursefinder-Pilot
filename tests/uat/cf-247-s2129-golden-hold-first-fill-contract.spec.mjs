@@ -38,8 +38,17 @@ test('one governed call re-checks every held specimen through the existing reche
   expect(code).not.toMatch(/update pipeline\.module_golden_pages set held = false/i)
 })
 
+test('lanes re-check with their own key: on-demand API action golden_recheck (release 118 §2)', () => {
+  expect(code).toContain("'security.ondemand_api_v1(text,text,jsonb)'::regprocedure, '6cea60004e3854159ff96ce09877c925'")
+  expect(code).toContain("if p_action = 'golden_recheck' then")
+  expect(code).toContain("security.golden_specimen_recheck_held_v1(i, coalesce(nullif(btrim(p_body->>'module'), ''), 'fees'),")
+  expect(code).toContain("raise exception 'INVALID_INPUT: action must be run, preview, status, admit_now or golden_recheck' using errcode = '22023';")
+})
+
 test('the rolled-back test covers every case and fails on a missing prerequisite', () => {
-  for (const k of ["array['fence', 'canary_infra', 'canary_page', 'recheck_held']",
+  for (const k of ["array['fence', 'canary_infra', 'canary_page', 'recheck_held', 'lane_call', 'canary_pass', 'canary_drift']",
+    "'(9) the lane call did not open the recheck for the held specimen: %'", "'(10) a PASS did not release the held specimen: %'",
+    "'(11) FIELD_DRIFT did not hold the specimen: %'",
     "'(1) an ungoverned first fill passed a held specimen: %'", "'(2) a governed first fill was refused: %'",
     "'(2) the previous-year row was not rolled over: %'", "'(3) a governed replacement passed a held specimen: %'",
     "'(4) a governed update passed a held specimen: %'", "'(5) a governed delete passed a held specimen: %'",

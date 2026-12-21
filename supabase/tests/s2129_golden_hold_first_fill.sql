@@ -13,7 +13,12 @@
 --       and a held specimen held (never newly held, never released);
 --   (7) canary, page outcome: a recheck whose specimen copy no longer matches (EVIDENCE_CHANGED) holds the specimen (control);
 --   (8) recheck_held: security.golden_specimen_recheck_held_v1 opens one recheck run per held specimen of the module and none for an unheld
---       one; a second call opens none (runs in flight).
+--       one; a second call opens none (runs in flight);
+--   (9) lane_call: security.ondemand_api_v1 with an enabled lane key, action golden_recheck, opens the recheck for the held specimen; a body
+--       without universities is refused INVALID_INPUT;
+--  (10) canary_pass / (11) canary_drift (release 118 §2): the newest PASS check on the current build and switched-on version (any university),
+--       re-validated with its own signed read: a held specimen is released on PASS; with the expected value changed on the specimen and its
+--       check, the same read is FIELD_DRIFT and the specimen is held.
 -- A missing prerequisite fails the test (s2129-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 
@@ -27,7 +32,7 @@ end $f$;
 
 do $t$
 declare cand record; c uuid; p uuid; tpl catalogue.course_fees; y int; cur int; gid uuid; gid2 uuid; f jsonb; e text; n int; fid uuid; prev uuid;
-        run uuid; res jsonb; k text;
+        run uuid; res jsonb; k text; lk text; chk pipeline.module_canary_checks; bld text;
 begin
   y := security.d74_reporting_year_v1();  -- the reporting year the governed writer fills
   cur := y - 1;                              -- the year a first fill rolls over
@@ -56,7 +61,19 @@ begin
   if (select value #>> '{}' from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'cycle.intended_reader_build') is null then
     raise exception 's2129-setup: no intended reader build'; end if;
 
-  for k in select unnest(array['fence', 'canary_infra', 'canary_page', 'recheck_held']) loop
+  bld := (select value #>> '{}' from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'cycle.intended_reader_build');
+  select x.key_name into lk from pipeline.ondemand_api_actors x where x.enabled order by x.key_name limit 1;
+  if lk is null then raise exception 's2129-setup: no enabled on-demand lane key'; end if;
+  -- the newest PASS on the intended build and the switched-on version, re-validated with its own signed read
+  select cc.* into chk from pipeline.module_canary_checks cc
+    join pipeline.university_runs u on u.id = cc.run_id
+    join pipeline.module_golden_pages g on g.id = cc.specimen and g.retired_at is null and g.expected = cc.expected
+    join pipeline.mapping_module_state m on m.provider_id = g.provider_id and m.module = g.module and m.active_version = cc.mapping_version
+   where cc.outcome = 'PASS' and cc.job_id is not null and u.build = bld
+   order by cc.checked_at desc limit 1;
+  if chk.run_id is null then raise exception 's2129-setup: no PASS check on the intended build and the switched-on version to re-validate'; end if;
+
+  for k in select unnest(array['fence', 'canary_infra', 'canary_page', 'recheck_held', 'lane_call', 'canary_pass', 'canary_drift']) loop
     begin
       update pipeline.module_golden_pages set held = false where provider_id = p and module = 'fees' and retired_at is null;
 
@@ -130,6 +147,34 @@ begin
           if not (select held from pipeline.module_golden_pages where id = gid) then raise exception '(7) a page outcome did not hold the specimen: %', res; end if;
         end if;
 
+      elsif k = 'lane_call' then
+        select g.id into gid from pipeline.module_golden_pages g where g.provider_id = p and g.module = 'fees' and g.retired_at is null order by g.id limit 1;
+        update pipeline.module_golden_pages set held = true where id = gid;
+        e := pg_temp.s2129_try(format('select security.ondemand_api_v1(%L, %L, %L::jsonb)', lk, 'golden_recheck', '{"module": "fees"}'));
+        if e is null or strpos(e, 'INVALID_INPUT') = 0 then raise exception '(9) a golden_recheck without universities was not refused: %', e; end if;
+        res := security.ondemand_api_v1(lk, 'golden_recheck', jsonb_build_object('universities', jsonb_build_array(p), 'module', 'fees'));
+        if res->>'action' is distinct from 'golden_recheck' or (res->'universities'->0->>'opened')::int <> 1
+           or res->'universities'->0->'specimens'->0->>'specimen' <> gid::text then
+          raise exception '(9) the lane call did not open the recheck for the held specimen: %', res; end if;
+
+      elsif k in ('canary_pass', 'canary_drift') then
+        update pipeline.module_canary_checks set checked_at = null, outcome = null, actual = null where run_id = chk.run_id;
+        if k = 'canary_pass' then
+          update pipeline.module_golden_pages set held = true where id = chk.specimen;
+        else
+          update pipeline.module_golden_pages set held = false, expected = chk.expected || '{"value": -1}'::jsonb where id = chk.specimen;
+          update pipeline.module_canary_checks set expected = chk.expected || '{"value": -1}'::jsonb where run_id = chk.run_id;
+        end if;
+        res := security.module_canary_stage_v1(chk.run_id, 'validate');
+        e := (select outcome from pipeline.module_canary_checks where run_id = chk.run_id);
+        if k = 'canary_pass' then
+          if e is distinct from 'PASS' then raise exception 's2129-setup: (10) the re-validated read is no longer PASS (%): %', e, res; end if;
+          if (select held from pipeline.module_golden_pages where id = chk.specimen) then raise exception '(10) a PASS did not release the held specimen: %', res; end if;
+        else
+          if e is distinct from 'FIELD_DRIFT' then raise exception '(11) a changed expected value was not FIELD_DRIFT (%): %', e, res; end if;
+          if not (select held from pipeline.module_golden_pages where id = chk.specimen) then raise exception '(11) FIELD_DRIFT did not hold the specimen: %', res; end if;
+        end if;
+
       else  -- recheck_held
         select g.id into gid from pipeline.module_golden_pages g where g.provider_id = p and g.module = 'fees' and g.retired_at is null order by g.id limit 1;
         select g.id into gid2 from pipeline.module_golden_pages g where g.provider_id = p and g.module = 'fees' and g.retired_at is null and g.id <> gid order by g.id limit 1;
@@ -149,5 +194,5 @@ begin
     end;
   end loop;
 
-  raise exception 'CF-DBTEST-PASSED s2129 (course %, university %, 8 cases)', c, p;
+  raise exception 'CF-DBTEST-PASSED s2129 (course %, university %, specimen re-validated %, 11 cases)', c, p, chk.specimen;
 end $t$;

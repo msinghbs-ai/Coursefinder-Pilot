@@ -17,9 +17,13 @@
 --         update or delete, and every ungoverned write stay refused GOLDEN_PAGE_HOLD. Intakes are unchanged;
 --       - security.golden_specimen_recheck_held_v1(provider, module, reason, actor): one governed call that opens the existing on-demand recheck
 --         (security.golden_specimen_recheck_v1, one sandbox canary run on the intended build) for every held specimen of a university's module;
---         a hold clears only when that run passes. Running it on live specimens is a lane or COORD action, not this migration.
+--         a hold clears only when that run passes. Running it on live specimens is a lane or COORD action, not this migration;
+--       - the lane call (release 118 §2): security.ondemand_api_v1 action `golden_recheck`, body {"universities": [<provider id>], "module":
+--         "fees"} (module defaults to fees), with the lane's own key, e.g. public.ondemand_api_v1('<lane key>', 'golden_recheck', <body>); it
+--         answers per university with the specimens opened or why not (run_in_flight). Progress: module_canary_checks outcome per run.
 -- No value is written by this migration. G3 untouched. Nothing dropped or deleted. No job, schedule or setting.
 -- Replaces: the canary stage's hold on infrastructure outcomes; the write fence's refusal of a governed first fill while a specimen is held
+--   (the on-demand API gains the action golden_recheck; its other actions are unchanged)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2129-golden-hold-first-fill-contract.spec.mjs; rolled-back database test supabase/tests/s2129_golden_hold_first_fill.sql.
 
@@ -99,6 +103,26 @@ revoke all on function security.golden_specimen_recheck_held_v1(uuid, text, text
 comment on function security.golden_specimen_recheck_held_v1(uuid, text, text, text) is
   'CF-247 s2129: opens the on-demand golden recheck (golden_specimen_recheck_v1) for every held, current specimen of a university''s module; a hold clears only on PASS.';
 
+-- the lane call: golden_recheck through the on-demand API with the lane's own key
+select pg_temp.cf_edit_def('security.ondemand_api_v1(text,text,jsonb)'::regprocedure, '6cea60004e3854159ff96ce09877c925',
+  array[
+$oc$  raise exception 'INVALID_INPUT: action must be run, preview, status or admit_now' using errcode = '22023';$oc$],
+  array[
+$nc$  -- CF-247 s2129 (release 118 §2): re-check the held golden specimens of the lane's universities on the intended build (a hold clears only on PASS)
+  if p_action = 'golden_recheck' then
+    if jsonb_typeof(p_body->'universities') is distinct from 'array' or jsonb_array_length(p_body->'universities') = 0
+       or exists (select 1 from jsonb_array_elements(p_body->'universities') x where jsonb_typeof(x) <> 'string' or not pg_input_is_valid(x #>> '{}', 'uuid')) then
+      raise exception 'INVALID_INPUT: universities must be a list of provider ids' using errcode = '22023'; end if;
+    v_ids := array(select distinct (x #>> '{}')::uuid from jsonb_array_elements(p_body->'universities') x);
+    if exists (select 1 from unnest(v_ids) i where not exists (select 1 from catalogue.providers p where p.id = i)) then
+      raise exception 'INVALID_INPUT: a university is not a known provider' using errcode = '22023'; end if;
+    return jsonb_build_object('lane', a.lane, 'action', 'golden_recheck',
+      'universities', (select jsonb_agg(security.golden_specimen_recheck_held_v1(i, coalesce(nullif(btrim(p_body->>'module'), ''), 'fees'),
+                                                                                   'on-demand golden recheck by lane ' || a.lane, a.lane) order by i)
+                         from unnest(v_ids) i));
+  end if;
+  raise exception 'INVALID_INPUT: action must be run, preview, status, admit_now or golden_recheck' using errcode = '22023';$nc$]);
+
 -- read-back
 do $rb$
 declare s text := pg_get_functiondef('security.module_canary_stage_v1(uuid,text)'::regprocedure);
@@ -110,5 +134,7 @@ begin
      or strpos(f, 'GOLDEN_PAGE_HOLD') = 0 then
     raise exception 's2129 read-back: the write fence does not tell a first fill from a replacement'; end if;
   if to_regprocedure('security.golden_specimen_recheck_held_v1(uuid,text,text,text)') is null then raise exception 's2129 read-back: no held recheck route'; end if;
+  if strpos(pg_get_functiondef('security.ondemand_api_v1(text,text,jsonb)'::regprocedure), 'if p_action = ''golden_recheck'' then') = 0 then
+    raise exception 's2129 read-back: the lane call golden_recheck is missing'; end if;
   if exists (select from security.d74_build_drift_v1()) then raise exception 's2129 read-back: build drift is not empty'; end if;
 end $rb$;
