@@ -15,11 +15,11 @@ test('the read counts by the switched-on version digest as well as its number (e
 })
 
 test('the rolled-back test: a saved copy binds, another digest stays refused', () => {
-  for (const k of ["for k in select unnest(array['saved_copy_none', 'same_block_none']) loop",
+  for (const k of ["for k in select unnest(array['saved_copy_none', 'same_block_none',",
     "|| case when k = 'saved_copy_none' then '{}'::jsonb else jsonb_build_object('s2128_note', 'same field block') end,",
     "is distinct from (k = 'saved_copy_none') then",
     "when k in ('same_block_none', 'same_block_other_view') then 'no_read_under_declared_view'",
-    "if n is distinct from 2 then raise exception 's2141: % of 2 cases ran', n; end if;", 'CF-DBTEST-PASSED s2141'])
+    "raise exception 's2141: % of ", 'CF-DBTEST-PASSED s2141'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })

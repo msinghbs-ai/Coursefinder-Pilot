@@ -4,6 +4,8 @@
 --   saved_copy_none: a version with the same full digest as the one the read ran under (a qualify's saved copy, a new number) is switched on;
 --                    the copy binds (view none, the address unchanged, a bind event keeping the replaced copy);
 --   same_block_none: a newer version with the same intakes block but another full digest is switched on; refused no_read_under_declared_view.
+-- s2143 (release 116 §5(b)): mismatch_none: the course's row is mismatch on its older copy; the copy proving it binds and the row is bound, its
+-- event keeping the old status; mismatch_other_code: the same row with a copy printing only another course's code stays refused and mismatch.
 -- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2141-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -58,7 +60,7 @@ begin
   on conflict (provider_id, module) do update set active_version = excluded.active_version;
   select coalesce(max(version), 0) + 1 into vnew from pipeline.uni_adapter_mapping_versions where provider_id = p;
 
-  for k in select unnest(array['saved_copy_none', 'same_block_none']) loop
+  for k in select unnest(array['saved_copy_none', 'same_block_none', 'mismatch_none', 'mismatch_other_code']) loop
     begin
       pv := case when k = 'none_no_marker' then '{"type":"none"}'::jsonb
                  when k = 'none_blank_marker' then '{"type":"none","marker":"   "}'::jsonb
@@ -110,7 +112,11 @@ begin
       if addr is distinct from url then update pipeline.evidence_artifacts set source_url = addr where id = e1;
         if (select source_url from pipeline.evidence_artifacts where id = e1) is distinct from addr then raise exception 's2128-setup: the copy address could not be set'; end if;
       end if;
-      if k = 'other_code' then
+      if k in ('mismatch_none', 'mismatch_other_code') then
+        -- s2143 (release 116 §5(b)): the course's coverage row is mismatch on its older copy
+        update pipeline.coverage_course_pages set status = 'mismatch' where course_id = c;
+      end if;
+      if k in ('other_code', 'mismatch_other_code') then
         update catalogue.course_identifiers i set identifier = lpad(((left(i.identifier, 6)::int + 1) % 1000000)::text, 6, '0') || right(i.identifier, 1)
          where i.course_id = c and i.identifier ~ '^[0-9]{6}[A-Za-z]$';
         update catalogue.course_registrations cr set registration_code = lpad(((left(cr.registration_code, 6)::int + 1) % 1000000)::text, 6, '0') || right(cr.registration_code, 1)
@@ -157,7 +163,7 @@ begin
                        then 'not_international_view'
                      when k in ('query_other', 'query_marker_other') then 'other_address'
                      when k in ('same_block_none', 'same_block_other_view') then 'no_read_under_declared_view'
-                     when k = 'other_code' then 'other_code' else 'bound' end;
+                     when k in ('other_code', 'mismatch_other_code') then 'other_code' else 'bound' end;
       if expect = 'bound' then
         if r -> 'bound' is distinct from 'true'::jsonb then raise exception '(%) the copy was not bound: %', k, r; end if;
         if (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = c) is distinct from e1
@@ -166,25 +172,30 @@ begin
         if not exists (select 1 from pipeline.admin_control_events a where a.id = (r ->> 'event')::bigint and a.action = 'bind_copy'
                          and a.detail ->> 'course_id' = c::text and a.detail #>> '{old,evidence_id}' = e0::text) then
           raise exception '(%) no bind event keeping the replaced copy: %', k, r; end if;
+        if (select g.status from pipeline.coverage_course_pages g where g.course_id = c) <> 'bound' then raise exception '(%) the row is not bound after the bind', k; end if;
+        if k = 'mismatch_none' and not exists (select 1 from pipeline.admin_control_events a where a.id = (r ->> 'event')::bigint and a.detail #>> '{old,status}' = 'mismatch') then
+          raise exception '(mismatch_none) the bind event does not keep the old status'; end if;
         if r ? 'audience_neutral' then raise exception '(%) the answer still carries the audience-neutral exemption: %', k, r; end if;
         if r ->> 'address' is distinct from (case when k in ('query', 'query_marker') then 'declared_query' else 'same' end) then raise exception '(%) the address basis is wrong: %', k, r; end if;
         if r ->> 'view' is distinct from (case when k like 'query%' or k = 'same_block_query' then 'query' else 'none' end) then raise exception '(%) the view kind is wrong: %', k, r; end if;
       else
         if r -> 'bound' is distinct from 'false'::jsonb
-           or (k <> 'other_code' and r ->> 'refused' is distinct from expect)
-           or (k = 'other_code' and r ->> 'refused' not in ('other_code', 'identity_unproven')) then
+           or (k not in ('other_code', 'mismatch_other_code') and r ->> 'refused' is distinct from expect)
+           or (k in ('other_code', 'mismatch_other_code') and r ->> 'refused' not in ('other_code', 'identity_unproven')) then
           raise exception '(%) was not refused as %: %', k, expect, r; end if;
         if not exists (select 1 from pipeline.admin_control_events a where a.id = (r ->> 'event')::bigint and a.action = 'bind_copy_refused'
                          and a.detail ->> 'refused' = r ->> 'refused' and a.detail ->> 'course_id' = c::text) then
           raise exception '(%) has no matching refusal event: %', k, r; end if;
         if (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = c) is distinct from e0 then raise exception '(%) a refusal changed the binding', k; end if;
+        if k = 'mismatch_other_code' and (select g.status from pipeline.coverage_course_pages g where g.course_id = c) <> 'mismatch' then
+          raise exception '(mismatch_other_code) a refusal changed the row status'; end if;
       end if;
       n := coalesce(n, 0) + 1;
       raise exception 's2128-undo';
     exception when raise_exception then if sqlerrm <> 's2128-undo' then raise; end if;
     end;
   end loop;
-  if n is distinct from 2 then raise exception 's2141: % of 2 cases ran', n; end if;
+  if n is distinct from 4 then raise exception 's2141: % of 4 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2141 (course %, copy % over %, 2 cases)', c, e1, e0;
+  raise exception 'CF-DBTEST-PASSED s2141 (course %, copy % over %, 4 cases)', c, e1, e0;
 end $t$;
