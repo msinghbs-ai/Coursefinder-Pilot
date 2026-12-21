@@ -64,7 +64,7 @@ begin
   exception when raise_exception then if sqlerrm <> 's2122-undo' then raise; end if;
   end;
   begin
-    insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'course_url', 'lock', now());
+    insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'course_url', 'value', now());
     r := security.course_page_bind_copy_v1(c, e1, 's2122 rolled-back test', 's2122-test');
     if r ->> 'refused' is distinct from 'locked' then raise exception '(1) a locked link was not refused: %', r; end if;
     raise exception 's2122-undo';
