@@ -42,7 +42,7 @@ test('writer and D74: a fee_schedule reading is admitted only when the list prov
 
 test('the rolled-back test proves no rule, the six courses, the held amount, the course in the list and D74', () => {
   for (const k of ["'(1) not 7 held TARGET_YEAR_UNPROVED: %'", "'(2) % of 6 written: %'", "'(2) 121432C not held PAGE_FEE_NOT_IN_YEAR_LIST: %'",
-    "'(3) not held FIELD_ALREADY_FILLED: %'", "'(4) D74 held a fee list reading TARGET_YEAR_UNPROVED: %'", "raise exception 'CF-DBTEST-PASSED s2151"]) expect(DBT).toContain(k)
+    "'(3) not held FIELD_ALREADY_FILLED: %'", "'(4) D74 held a fee list reading TARGET_YEAR_UNPROVED: %'", "'(4) D74 did not hold 121432C PAGE_FEE_NOT_IN_YEAR_LIST: %'", "raise exception 'CF-DBTEST-PASSED s2151"]) expect(DBT).toContain(k)
 })
 
 test('nothing dropped or deleted, no consumer API, Decision 260 lines, new table commented', () => {

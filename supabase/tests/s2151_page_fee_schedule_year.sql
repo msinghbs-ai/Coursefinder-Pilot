@@ -87,11 +87,17 @@ begin
   if not exists (select 1 from jsonb_array_elements(r->'admit'->'page_fee_year_held') h where h->>'reason' = 'FIELD_ALREADY_FILLED') then raise exception '(3) not held FIELD_ALREADY_FILLED: %', left(r::text, 800); end if;
   if not exists (select 1 from catalogue.course_fees f where f.id = v_own.fee_id and f.status = 'active' and f.amount = v_own.amount) then raise exception '(3) the list value changed'; end if;
 
-  -- (4) D74 mirror
+  -- (4) D74 mirror: the job's manifest names the university's active fees mapping (D74 reads only pages of a manifest's universities)
+  insert into pipeline.reader_job_manifests (job_id, route, domains, reader_version, fee_year, mappings, items, items_count, settings_json_sha256)
+  values (v_job, 'fields_v1', array['fees'], 's2151-test', 2027,
+          jsonb_build_array(jsonb_build_object('provider_id', v_prov, 'mapping_version',
+            (select m.version from pipeline.uni_adapter_mapping_versions m where m.provider_id = v_prov and m.state = 'active' order by m.version desc limit 1))),
+          '[]'::jsonb, 7, 's2151-test');
   select jsonb_object_agg(c.course_code, v.reason) into v_reasons
     from security.d74_fee_proofs_v2(v_prov, v_job, 2027) v join catalogue.courses c on c.id = v.course_id;
   if v_reasons is null then raise exception '(4) D74 returned no rows for the job'; end if;
   if exists (select 1 from jsonb_each_text(v_reasons) e where e.value = 'TARGET_YEAR_UNPROVED') then raise exception '(4) D74 held a fee list reading TARGET_YEAR_UNPROVED: %', v_reasons; end if;
+  if v_reasons->>'121432C' is distinct from 'PAGE_FEE_NOT_IN_YEAR_LIST' then raise exception '(4) D74 did not hold 121432C PAGE_FEE_NOT_IN_YEAR_LIST: %', v_reasons; end if;
   raise notice 's2151 D74 reasons: %', v_reasons;
   raise exception 'CF-DBTEST-PASSED s2151 (D74 reasons %)', v_reasons;
 end $t$;
