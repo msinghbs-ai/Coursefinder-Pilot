@@ -3,12 +3,13 @@
 // that query) or none - and a read under an earlier version with the same field block and page view; it still needs the international view from
 // the read (JSON true) except for an audience-neutral intakes module (declared none, no fees or English module switched on); every other s2122
 // check is unchanged. QA HOLD #2460 17:23: the s2122 rolled-back test fails on a missing prerequisite.
+// s2128 (release 115 §2, release 116 item 2) replaces the none and audience-neutral rules in the live function; these checks read the s2124 file as
+// written, and its rolled-back test is retired (superseded by supabase/tests/s2128_bind_copy_none_marker.sql, docs/test-retirement-log.md).
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217197300_cf247_s2124_bind_copy_declared_view.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
-const DBT = fs.readFileSync('supabase/tests/s2124_bind_copy_declared_view.sql', 'utf8')
 const DBT22 = fs.readFileSync('supabase/tests/s2122_bind_verified_copy.sql', 'utf8')
 
 test('replaces the s2122 definition it was written against, closed to signed-in users, read back', () => {
@@ -55,12 +56,7 @@ test('identity, page check, locks, blocks, Layer 4 and logging are kept', () => 
   expect(code).not.toMatch(/(insert into|update|delete from) pipeline\.(manual_locks|layer4_)/)
 })
 
-test('the rolled-back tests: every shape, explicit setup failures', () => {
-  for (const k of ["'none_dual', 'none_marker', 'none_false', 'none_absent', 'none_null', 'none_string', 'neutral', 'query', 'query_same',",
-    "'query_other', 'not_found', 'same_block', 'same_block_other_view', 'other_code'", "if n is distinct from 14 then", "'s2124-setup: ",
-    "'(%) a refusal changed the binding'", "'(%) the binding is not the copy on the unchanged address'", 'CF-DBTEST-PASSED s2124'])
-    expect(DBT).toContain(k)
-  // QA HOLD #2460 17:23: a missing prerequisite fails s2122 instead of passing the case by
+test('the s2122 rolled-back test fails on a missing prerequisite (QA HOLD #2460 17:23)', () => {
   expect(DBT22).toContain("raise exception 's2122-setup: no stored copy of another address for the course'")
   expect(DBT22).toContain("raise exception 's2122-setup: the course code is not of the form the other_code case shifts'")
   expect(DBT22).not.toMatch(/if (other_ev is null|not found) then raise exception 's2122-undo'/)
