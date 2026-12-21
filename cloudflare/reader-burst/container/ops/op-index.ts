@@ -4,6 +4,7 @@
 import { admitBytes, requestFingerprint, type OpRequest, type Refusal, type Span } from "./op-contract.ts";
 import * as fee from "./op-fee-schedule-block.ts";
 import * as term from "./op-term-date-join.ts";
+import * as table from "./op-table.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -14,9 +15,10 @@ export type OpAnswer = { ok: boolean; op: string; op_version: number; evidence_s
   refusal?: Refusal; detail?: string; key?: string; rows_digest?: string; result?: unknown; spans?: Span[]; unbacked_values?: unknown[] };
 
 /** The operations this build answers: the rule field each reads and its closed key set (S1-Build registers both). */
-export const OPERATIONS: Record<string, { version: number; field: string; keys: typeof fee.KEYS }> = {
+export const OPERATIONS: Record<string, { version: number; field: string | string[]; keys: typeof fee.KEYS }> = {
   [fee.OP]: { version: fee.OP_VERSION, field: "fees", keys: fee.KEYS },
-  [term.OP]: { version: term.OP_VERSION, field: "intakes", keys: term.KEYS } };
+  [term.OP]: { version: term.OP_VERSION, field: "intakes", keys: term.KEYS },
+  [table.OP]: { version: table.OP_VERSION, field: table.FIELDS, keys: table.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -36,13 +38,14 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   const def = OPERATIONS[base.op];
   if (!def || def.version !== base.op_version) return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
   if (!nonEmpty(req.job_id) || !nonEmpty(req.item_id) || !nonEmpty(req.evidence?.evidence_id)) return refuse("REQUEST_IDENTITY_MISSING");
-  if (req.rules?.field !== def.field) return refuse("RULE_FIELD_MISMATCH", { detail: `expected ${def.field}` });
+  if (!(Array.isArray(def.field) ? def.field.includes(String(req.rules?.field)) : req.rules?.field === def.field)) return refuse("RULE_FIELD_MISMATCH", { detail: `expected ${[def.field].flat().join(" or ")}` });
   const bytes = decode(req.evidence);
   if (!bytes) return refuse("CONTENT_TYPE_UNSUPPORTED");
   const admitted = await admitBytes(req, def.keys, bytes, ctx.maxBytes);
   if (!admitted.ok) return refuse(admitted.reason, admitted.key ? { key: admitted.key } : {});
   if (base.op === fee.OP) return { ...base, ...(await feeScheduleBlock(req, bytes, ctx)) };
   if (base.op === term.OP) return { ...base, ...termDateJoin(req, bytes) };
+  if (base.op === table.OP) return { ...base, ...tableOp(req, bytes) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
@@ -172,4 +175,70 @@ function termDateJoin(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | 
     return { term: r.term, month: start!.slice(0, 7), day: r.month_only ? null : Number(start!.slice(8, 10)), month_only: !!r.month_only, span: id };
   });
   return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, offering: input.offering, code: p.proof.code, code_span: "code", rows } };
+}
+
+type TableInput = { identity?: string; anchor?: string; required_roles?: string[]; label_role?: string; row_labels?: string[]; block_end?: string; peers?: string[] };
+/**
+ * Operation 3: one table of a stored HTML or Markdown copy, its columns named only by all.table_column_roles. The answer is the chosen table (block-bound
+ * by the caller's anchor when given), its header roles and its cells, each with its own span; with row_labels, exactly those rows, each printed once.
+ */
+function tableOp(req: OpRequest, bytes: Uint8Array): Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request"> {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (type !== "text/html" && type !== "text/markdown") return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const input = (req.input ?? {}) as TableInput;
+  if (!nonEmpty(input.identity)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "identity" };
+  const required = Array.isArray(input.required_roles) ? input.required_roles.map(String).filter((x) => x.trim()) : [];
+  if (!required.length || new Set(required).size !== required.length) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "required roles" };
+  const roles = table.compileRoles(req.rules.keys?.["all.table_column_roles"]);
+  if (!roles) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.table_column_roles" };
+  const doc = new TextDecoder().decode(bytes);
+  const tables = type === "text/html" ? table.htmlTables(doc) : table.markdownTables(doc);
+  const lines = type === "text/html" ? table.htmlLines(doc) : doc.split(/\r?\n/);
+  const anchor = nonEmpty(input.anchor) ? String(input.anchor) : null;
+  const bound = { block_end: nonEmpty(input.block_end) ? String(input.block_end) : null, peers: Array.isArray(input.peers) ? input.peers.map(String) : null };
+  // COORD-S1 release 82 §3: an anchored request must carry its block bound (peer headings or a block end); without one it is refused, not guessed
+  if (anchor !== null && !bound.block_end && !(bound.peers ?? []).some((x) => x.trim())) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "an anchored table needs peers or block_end" };
+  const choice = table.chooseTable(tables, lines, roles, required, anchor, bound);
+  if (!choice.ok) return { ok: true, spans: [], unbacked_values: [], result: { hold: choice.hold, ...(choice.detail ? { detail: choice.detail } : {}), candidates: choice.candidates, rows: [] } };
+  const t = choice.table;
+  const spans: Span[] = [];
+  const spanOf = (c: table.Cell, id: string): string => {
+    const where = t.kind === "markdown" ? { stream: "lines" as const, row: t.lineOf![c.row], col: c.col } : { stream: "table" as const, table: t.id, row: c.row, col: c.col };
+    spans.push({ id, kind: "cell", ...where, text: c.text, ...(c.hidden ? { hidden: true } : {}), ...(c.source ? { source: c.source } : {}) });
+    return id;
+  };
+  let anchorSpan: string | null = null;
+  if (anchor !== null) { const i = lines.findIndex((l) => l.replace(/\s+/g, " ").trim() === anchor.replace(/\s+/g, " ").trim()); spans.push({ id: "anchor", kind: "line", stream: "lines", row: i, text: lines[i] }); anchorSpan = "anchor"; }
+  const header = t.header.map((c, i) => ({ text: c.text, role: choice.roles[i], span: spanOf(c, `${t.id}.h${i}`) }));
+  let data = t.rows;
+  if (Array.isArray(input.row_labels) && input.row_labels.length) {
+    const col = nonEmpty(input.label_role) ? choice.roles.indexOf(String(input.label_role)) : 0;
+    if (col < 0 || choice.roles.filter((r) => r === input.label_role).length > 1) return { ok: true, spans: [], unbacked_values: [], result: { hold: "LABEL_ROLE_NOT_ONE_COLUMN", candidates: choice.candidates, rows: [] } };
+    const picked: table.Cell[][] = [];
+    for (const label of input.row_labels.map(String)) {
+      const hits = t.rows.filter((r) => (r[col]?.text ?? "") === label.replace(/\s+/g, " ").trim());
+      if (hits.length !== 1) return { ok: true, spans: [], unbacked_values: [], result: { hold: hits.length ? "ROW_LABEL_NOT_UNIQUE" : "ROW_LABEL_NOT_PRINTED", detail: label, candidates: choice.candidates, rows: [] } };
+      picked.push(hits[0]);
+    }
+    data = picked;
+  }
+  // QA-1 11:14: a selected row must have the header's width (merged cells already expanded, empty cells kept in place), so each role reads its own
+  // column; a short or long row is held before any role is assigned, never shifted onto the next column
+  const width = t.header.length;
+  const misaligned = data.find((r) => r.length !== width);
+  if (misaligned) return { ok: true, spans: [], unbacked_values: [], result: { hold: "ROW_WIDTH_NOT_HEADER_WIDTH", detail: `row ${misaligned[0]?.row ?? "?"}: ${misaligned.length} cells, header ${width}`, candidates: choice.candidates, rows: [] } };
+  for (const role of required) {
+    if (choice.roles.filter((x) => x === role).length !== 1) return { ok: true, spans: [], unbacked_values: [], result: { hold: "ROLE_NOT_ONE_CELL", detail: role, candidates: choice.candidates, rows: [] } };
+  }
+  const rows = data.map((r) => r.map((c) => ({ text: c.text, role: choice.roles[c.col] ?? null, span: spanOf(c, `${t.id}.r${c.row}c${c.col}`) })));
+  // every span re-slices from a fresh read of the same bytes: a Markdown cell from its own line, an HTML cell from its table grid
+  const unbacked: unknown[] = [];
+  const again = (t.kind === "markdown" ? table.markdownTables(doc) : table.htmlTables(doc)).find((x) => x.id === t.id);
+  const grid = again ? [again.header, ...again.rows] : [];
+  for (const s of spans) {
+    if (s.id === "anchor") { if (lines[s.row] !== s.text) unbacked.push({ span: s.id }); continue; }
+    const r = t.kind === "markdown" ? (again?.lineOf ?? []).indexOf(s.row) : s.row;
+    if (r < 0 || grid[r]?.[s.col!]?.text !== s.text) unbacked.push({ span: s.id });
+  }
+  return { ok: true, spans, unbacked_values: unbacked, result: { hold: null, table: t.id, candidates: choice.candidates, ...(anchorSpan ? { anchor_span: anchorSpan } : {}), header, rows } };
 }

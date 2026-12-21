@@ -21,6 +21,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { KEYS } from "../../container/ops/op-fee-schedule-block.ts";
 import { runOp } from "../../container/ops/op-index.ts";
+import { feeScheduleInput } from "../../container/ops/op-request.ts";
 import { canonicalJson, sha256Hex } from "../../container/ops/op-contract.ts";
 // @ts-ignore: plain module
 import { baselineRead, diff, NEW_KEYS_FROM_TODAYS_LITERALS, opRead, qualifyAnswer } from "./fee-compare.mjs";
@@ -102,7 +103,7 @@ for (const p of pairs) {
     const rules = { field: "fees", keys };
     const req = { op: "fee_schedule_block", op_version: 1, job_id: "pinned-comparison", item_id: `${p.evidence_id}:${registration}`,
       evidence: { evidence_id: p.evidence_id, sha256: p.sha256, content_type: type, bytes_b64: b64(b) },
-      rules, rule_digest: await sha256Hex(canonicalJson(rules)), input: { identity: registration, schedule } };
+      rules, rule_digest: await sha256Hex(canonicalJson(rules)), input: await feeScheduleInput(registration, schedule) };  // release 82: with the registration's period proof
     // deno-lint-ignore no-explicit-any
     const ans: any = await runOp(req as any, { build: "pinned-comparison", maxBytes: 200 * 1024 * 1024, maxPages: MAX_PAGES, pdf: (x) => getDocumentProxy(x) });
     // QA-1 11:14: the final answer against today's reader decides (rows, holds, exclusions, spans re-sliced from the stored copy); the helper equality

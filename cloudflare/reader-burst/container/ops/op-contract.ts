@@ -11,7 +11,7 @@ export const REFUSALS = ["EVIDENCE_HASH_MISMATCH", "RULE_DIGEST_MISMATCH", "RULE
   "RULE_FIELD_MISMATCH", "REQUEST_IDENTITY_MISSING", "CONTENT_TYPE_UNSUPPORTED", "TOO_LARGE", "TRUNCATED", "NO_MATCH", "AMBIGUOUS", "SIGNING_KEY_MISSING"] as const;
 export type Refusal = typeof REFUSALS[number];
 
-export type Span = { id: string; kind: "line" | "cell" | "char"; stream?: "rows" | "headings" | "lines"; row: number; page?: number; col?: number | null; start?: number | null; end?: number | null; text: string };
+export type Span = { id: string; kind: "line" | "cell" | "char"; stream?: "rows" | "headings" | "lines" | "table"; row: number; page?: number; table?: string; hidden?: boolean; source?: { row: number; col: number }; col?: number | null; start?: number | null; end?: number | null; text: string };
 export type OpRequest = { job_id?: string; item_id?: string; op: string; op_version: number;
   evidence: { evidence_id?: string; sha256: string; content_type: string; text?: string; bytes_b64?: string };
   rules: { field: string; keys: Record<string, unknown> }; rule_digest: string; input?: Record<string, unknown> };
@@ -72,13 +72,19 @@ export async function verifyFor(answer: Record<string, any>, expected: OpRequest
 }
 
 /** The rule keys an operation reads: each key is required or optional and has the value kind of pipeline.reader_rule_keys. */
-export type KeySpec = { key: string; kind: "regex_list" | "text_list" | "pattern_list" | "number_pair" | "enum" | "enum_list"; required: boolean };
+export type KeySpec = { key: string; kind: "regex_list" | "text_list" | "pattern_list" | "number_pair" | "enum" | "enum_list" | "map"; required: boolean };
 export function checkKeys(keys: Record<string, unknown>, spec: KeySpec[]): { ok: true } | { ok: false; reason: Refusal; key: string } {
   const known = new Set(spec.map((s) => s.key));
   for (const k of Object.keys(keys || {})) if (!known.has(k)) return { ok: false, reason: "RULE_KEY_UNKNOWN", key: k };
   for (const s of spec) {
     const v = (keys || {})[s.key];
     if (v === undefined || v === null) { if (s.required) return { ok: false, reason: "RULE_KEY_MISSING", key: s.key }; continue; }
+    // release 57: a map from a header pattern to a role; every pattern compiles and every role is a non-empty text
+    if (s.kind === "map") {
+      if (!v || typeof v !== "object" || Array.isArray(v) || !Object.keys(v).length) return { ok: false, reason: "RULE_VALUE_INVALID", key: s.key };
+      for (const [p, r] of Object.entries(v as Record<string, unknown>)) { if (typeof r !== "string" || !r.trim()) return { ok: false, reason: "RULE_VALUE_INVALID", key: s.key }; try { new RegExp(p) } catch { return { ok: false, reason: "RULE_VALUE_INVALID", key: s.key } } }
+      continue;
+    }
     if (s.kind === "number_pair") { if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => Number.isFinite(Number(x)))) return { ok: false, reason: "RULE_VALUE_INVALID", key: s.key }; continue; }
     if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) return { ok: false, reason: "RULE_VALUE_INVALID", key: s.key };
     if (s.kind === "regex_list" || s.kind === "pattern_list") for (const x of v as string[]) { try { new RegExp(x) } catch { return { ok: false, reason: "RULE_VALUE_INVALID", key: s.key } } }
