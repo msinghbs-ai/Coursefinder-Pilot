@@ -27,9 +27,20 @@ create or replace function pg_temp.s2127_levels(p_out jsonb, p_levels jsonb, p_d
       from jsonb_array_elements(p_out->'intakes') with ordinality q(e, o)), '[]'::jsonb))
 $f$;
 
+create or replace function pg_temp.s2127_write(p_job uuid, p_course uuid) returns jsonb language plpgsql as $f$
+  -- the governed writer for one course under its own intakes fence (as Admit now calls it)
+declare f jsonb; r jsonb;
+begin
+  f := security.mdg_governed_begin_v1('s2127-test:' || p_course, array[p_course], array['intakes'], null);
+  if not (coalesce(f->'claimed', '[]'::jsonb) ? p_course::text) then raise exception 's2127-setup: the test fence did not claim the course'; end if;
+  r := security.reader_job_admit_intakes_v1(p_job, f || jsonb_build_object('scope_courses', jsonb_build_array(p_course)));
+  perform security.mdg_governed_end_v1(f, 's2127_test');
+  return r;
+end $f$;
+
 do $t$
 declare c uuid; p uuid; code text; ev uuid; rv text; jb uuid; o jsonb; ent jsonb; d date; y int; lc text; other text; cand record; vact int; base jsonb;
-        r jsonb; k text; n int; rid uuid; res jsonb; got boolean;
+        r jsonb; k text; n int; rid uuid; res jsonb; got boolean; last text;
 begin
   for cand in
     select z.* from (
@@ -61,7 +72,7 @@ begin
        where course_id = cand.course_id and status = 'active';
       update pipeline.reader_job_results set output = pg_temp.s2127_levels(output, jsonb_build_array(cand.lc), null, null)
        where evidence_id = cand.evidence_id and route = 'fields_v1' and reader_version = cand.reader_version;
-      perform security.reader_job_admit_intakes_v1(cand.job_id, jsonb_build_object('scope_courses', jsonb_build_array(cand.course_id)));
+      r := pg_temp.s2127_write(cand.job_id, cand.course_id); last := left(r::text, 500);
       got := exists (select 1 from catalogue.course_intakes i where i.course_id = cand.course_id and i.status = 'active' and i.start_date = (ent->>'date')::date);
       raise exception 's2127-probe';
     exception when raise_exception then if sqlerrm <> 's2127-probe' then raise; end if;
@@ -71,7 +82,7 @@ begin
     o := cand.output; lc := cand.lc;
     exit;
   end loop;
-  if c is null then raise exception 's2127-setup: no course whose signed, current, international read holds a calendar-dated entry the writer admits in scope'; end if;
+  if c is null then raise exception 's2127-setup: no course whose signed, current, international read holds a calendar-dated entry the writer admits in scope (last probe: %)', last; end if;
   d := (ent->>'date')::date; y := (ent->>'year')::int;
   select s.code into other from ref.study_levels s where s.code <> lc and s.status = 'active' order by s.sort_order limit 1;
   if other is null then raise exception 's2127-setup: no other study level code'; end if;
@@ -92,7 +103,7 @@ begin
                                  else jsonb_build_array(other) end, d::text,
                           case when k = 'month_only' then to_char(d, 'FMMonth') || ' ' || y::text end)
          where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
-        r := security.reader_job_admit_intakes_v1(jb, jsonb_build_object('scope_courses', jsonb_build_array(c)));
+        r := pg_temp.s2127_write(jb, c);
         got := exists (select 1 from catalogue.course_intakes i where i.course_id = c and i.status = 'active' and i.start_date = d);
         if k in ('in_scope', 'no_scope') and not got then raise exception '(%) the in-scope calendar date was not written: %', k, left(r::text, 600); end if;
         if k in ('out_of_scope', 'unrecognised', 'month_only') and got then raise exception '(%) a calendar date outside the scope was written: %', k, left(r::text, 600); end if;
@@ -113,7 +124,7 @@ begin
       elsif k = 'gate' then
         update pipeline.reader_job_results set output = pg_temp.s2127_levels(output, jsonb_build_array(lc), null, null)
          where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
-        perform security.reader_job_admit_intakes_v1(jb, jsonb_build_object('scope_courses', jsonb_build_array(c)));
+        perform pg_temp.s2127_write(jb, c);
         select i.id into rid from catalogue.course_intakes i where i.course_id = c and i.status = 'active' and i.start_date = d limit 1;
         if rid is null then raise exception 's2127-setup: (6) no row to gate'; end if;
         update pipeline.uni_adapter_mapping_versions set mapping = jsonb_set(base, '{calendar,scope}', jsonb_build_object('levels', jsonb_build_array(other)))
@@ -128,7 +139,7 @@ begin
       else  -- the correction route
         update pipeline.reader_job_results set output = pg_temp.s2127_levels(output, jsonb_build_array(lc), null, null)
          where evidence_id = ev and route = 'fields_v1' and reader_version = rv;
-        perform security.reader_job_admit_intakes_v1(jb, jsonb_build_object('scope_courses', jsonb_build_array(c)));
+        perform pg_temp.s2127_write(jb, c);
         select i.id into rid from catalogue.course_intakes i where i.course_id = c and i.status = 'active' and i.start_date = d limit 1;
         if rid is null then raise exception 's2127-setup: (%) no row to correct', k; end if;
         if k = 'correct' then
