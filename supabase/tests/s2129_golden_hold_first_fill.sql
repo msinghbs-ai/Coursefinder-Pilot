@@ -9,7 +9,8 @@
 --       row superseded (allowed: nothing else changed);
 --  (2b) notes rewrite (s2136): a governed active -> superseded update of the other-family row, a later active fee of the same type and
 --       audience existing, that rewrites notes to anything else is refused GOLDEN_PAGE_HOLD; the same update with exactly the roll-over's own
---       note (security.course_previous_year_supersede_v1) is written (positive control);
+--       note (security.course_previous_year_supersede_v1) is written (positive control); s2138 (QA HOLD #2473 01:24:33): the same update
+--       clearing the non-empty note to NULL is refused GOLDEN_PAGE_HOLD with the original status and note intact;
 --   (3) governed replacement: a second insert of the same year and audience while the first fill is active is refused GOLDEN_PAGE_HOLD;
 --   (4) governed update: changing the first fill's amount is refused GOLDEN_PAGE_HOLD;
 --   (5) governed delete: deleting the first fill is refused GOLDEN_PAGE_HOLD;
@@ -147,6 +148,12 @@ begin
                                       'superseded', 's2136 any other note', old2));
         if e is null or strpos(e, 'GOLDEN_PAGE_HOLD') = 0 then raise exception '(2b) a roll-over that rewrites notes passed a held specimen: %', e; end if;
         if (select status from catalogue.course_fees where id = old2) is distinct from 'active' then raise exception '(2b) the refused rewrite changed the row'; end if;
+        -- s2138: clearing the note to NULL is refused too, the status and note intact
+        e := pg_temp.s2129_try(format('update catalogue.course_fees set status = %L, updated_at = now(), notes = null where id = %L', 'superseded', old2));
+        if e is null or strpos(e, 'GOLDEN_PAGE_HOLD') = 0 then raise exception '(2b) a roll-over that clears the note passed a held specimen: %', e; end if;
+        if (select status from catalogue.course_fees where id = old2) is distinct from 'active'
+           or (select notes from catalogue.course_fees where id = old2) is distinct from 's2129 other-family row' then
+          raise exception '(2b) the refused note clearing changed the row: %', (select to_jsonb(x) from catalogue.course_fees x where x.id = old2); end if;
         e := pg_temp.s2129_try(format($q$update catalogue.course_fees f set status = 'superseded', updated_at = now(),
                  notes = coalesce(f.notes || ' | ', '') || 'superseded by the ' || security.d74_reporting_year_v1() || ' fee of the same course, type and audience (s1764) ' || to_char(now() at time zone 'Australia/Melbourne', 'YYYY-MM-DD')
                where f.id = %L$q$, old2));
