@@ -82,7 +82,7 @@ test('one request shape for three callers, no reason; chunks in subtransactions;
   expect(code).toContain("then 'failed' else 'done' end")
   expect(code).toContain("'chunk_failed', true")
   expect(code).toContain("if p_action = ''admit_now'' then")
-  expect(FN).toContain('const ACTIONS = ["run", "preview", "status", "admit_now"];')
+  expect(FN).toContain('const ACTIONS = ["run", "preview", "status", "admit_now", "golden_recheck"];')
   expect(FN).toContain('pick(["universities", "courses", "fields"])')
 })
 
