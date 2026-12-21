@@ -6,8 +6,10 @@ import { test, expect } from '@playwright/test'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217190700_cf247_s2075_c1_rule_keys.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/s2075_c1_rule_keys.sql', 'utf8')
-const OPS = ['op-fee-schedule-block.ts', 'op-term-date-join.ts', 'op-table.ts']
-  .map((f) => `cloudflare/reader-burst/container/ops/${f}`).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+// the NEW keys each operation declares (fee-schedule block 11, term-date join 3, table 1): the stack merges one operation at a time (release 124)
+const OP_NEW = { 'op-fee-schedule-block.ts': 11, 'op-term-date-join.ts': 3, 'op-table.ts': 1 }
+const OP_FILES = Object.keys(OP_NEW).filter((f) => fs.existsSync(`cloudflare/reader-burst/container/ops/${f}`))
+const OPS = OP_FILES.map((f) => fs.readFileSync(`cloudflare/reader-burst/container/ops/${f}`, 'utf8')).join('\n')
 
 test('the map value check is added by the guarded edit; the kind and its key are the Platform Admin paste file', () => {
   expect(MIG).not.toMatch(/drop constraint/)
@@ -21,7 +23,7 @@ test('the map value check is added by the guarded edit; the kind and its key are
 
 test('every key a C1 operation declares as new is registered, with its declared kind, and no value is set', () => {
   const declared = [...OPS.matchAll(/\{ key: "([a-z]+)\.([a-z_]+)", kind: "([a-z_]+)", required: (?:true|false) \},?\s*\/\/ NEW/g)].map((m) => [m[1], m[2], m[3]])
-  if (OPS) expect(declared.length).toBe(15)
+  if (OPS) expect(declared.length).toBe(OP_FILES.reduce((n, f) => n + OP_NEW[f], 0))
   for (const [f, k, kind] of declared) {
     if (kind === 'map') { expect(DBT).toMatch(new RegExp(`select '${f}', '${k}', '(?:[^']|'')+', '(?:[^']|'')*', 'map',`)); continue }
     expect(MIG).toMatch(new RegExp(`\\('${f}', '${k}', '(?:[^']|'')+', '(?:[^']|'')*', '${kind}',`))
