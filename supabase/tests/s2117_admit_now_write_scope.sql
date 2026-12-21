@@ -1,14 +1,15 @@
 -- CF-247 s2117 a chosen-course request writes only its chosen course and field (COORD (S2-COORD) release 100 §1, release 101 §1; S3-Build QA
 -- 21 Dec 11:13 "P0 CHANGES"), rolled back. Part 1 of 3 (each part runs one cycle, so each stays inside the answer limit):
---   s2117  (this file): the chosen course, fees only; the replacement receipt; two status reads; the request side; Admit now adds out_of_scope.
+--   s2117  (this file): the chosen course, fees only; two status reads; the request side; Admit now adds out_of_scope.
+-- The replacement-receipt assertion moved to s2119 (release 106 §1: the s2093 writer's receipt path, not this scope).
 --   s2117b: the whole-university control (five writes) and older-cycle attribution (row-linked only, also after polling).
 --   s2117c: two requests joined on one run (A fees, B intakes) in both orders: the exact two writer pairs.
 -- The shape is taken from the live store, none named: the smallest recent finished fields_v1 job whose signed fee readings cover five or more
 -- bound courses of one university (no manual lock, no held golden page): the shape of the SAE request (one university, five courses read, one
 -- chosen). In the transaction each of the five courses' live fees is made to differ from what its page signed, so the governed writer would
 -- replace every one of them (s2117b proves it does, with no scope).
---   (1) write scope {"course_ids": [one], "fields": ["fees"]} on the cycle's run: the fee writer replaces the chosen course's fee only and its
---       receipt keeps the old row (before: the old fee id and amount); the other four are counted out_of_scope and their fee rows do not change;
+--   (1) write scope {"course_ids": [one], "fields": ["fees"]} on the cycle's run: the fee writer writes the chosen course's fee only; the other
+--       four are counted out_of_scope and their fee rows do not change;
 --       the intake writer is not called (no intake row of the university changes; intakes out_of_scope = the courses with an intake reading); the
 --       ledger holds the chosen course's rows only; the attribution view gives the cycle exactly its ledger rows and credits no other cycle with
 --       them; two status reads (security.ondemand_run_fields_v1) are identical, not null, and name the chosen course only; a repeated admit
@@ -21,7 +22,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare j uuid; p uuid; cs uuid[]; c1 uuid; nfee int; nint int; run uuid; cy uuid; a jsonb; y pipeline.mdg_cycles; ctry uuid; wnd int;
-        t_read timestamptz; old_ids uuid[]; old_amount numeric[]; rep_ok boolean; rep_dbg text;
+        t_read timestamptz;
         led_courses uuid[]; led_n int; led_int int; oos_f int; oos_i int; others_before text; others_after text; ints_before text; ints_after text;
         view_n int; view_other int; again jsonb; dbg text; led_again int; w jsonb; ok boolean; st1 jsonb; st2 jsonb;
         route jsonb := '{"container": [{"field": "fees"}, {"field": "intakes"}]}';
@@ -67,9 +68,8 @@ begin
    where x.course_id = any (cs) and x.status = 'active';
   if (select count(distinct x.course_id) from catalogue.course_fees x where x.course_id = any (cs) and x.status = 'active') < 5 then
     raise exception 'test setup: fewer than five eligible courses have an existing fee to replace'; end if;
-  select array_agg(x.id order by x.id), array_agg(x.amount order by x.id) into old_ids, old_amount
-    from catalogue.course_fees x where x.course_id = c1 and x.status = 'active';
-  if old_ids is null then raise exception 'test setup: the chosen course has no existing fee'; end if;
+  if not exists (select 1 from catalogue.course_fees x where x.course_id = c1 and x.status = 'active') then
+    raise exception 'test setup: the chosen course has no existing fee'; end if;
 
   -- (1) chosen course, fees only
   others_before := (select string_agg(f.id::text || f.status || f.amount::text, ',' order by f.id) from catalogue.course_fees f where f.course_id = any (cs) and f.course_id <> c1);
@@ -90,14 +90,6 @@ begin
   others_after := (select string_agg(f.id::text || f.status || f.amount::text, ',' order by f.id) from catalogue.course_fees f where f.course_id = any (cs) and f.course_id <> c1);
   ints_after := (select string_agg(i.id::text || i.status || i.start_date::text, ',' order by i.id) from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id where c.provider_id = p);
   view_n := (select count(*) from pipeline.mdg_cycle_admitted_rows_v1 v where v.cycle_id = cy);
-  -- the one replacement's receipt keeps the old row: its before names one of the chosen course's old fee ids with its old amount
-  rep_ok := exists (select 1 from pipeline.admin_control_events e
-                     join pipeline.mdg_cycle_writes w on w.cycle_id = cy and w.domain = 'fees' and e.detail->>'row_id' = w.row_id::text
-                     cross join lateral jsonb_array_elements(case when jsonb_typeof(e.detail->'before') = 'array' then e.detail->'before' else '[]'::jsonb end) b
-                    where e.created_at >= now() and pg_input_is_valid(b->>'fee_id', 'uuid') and (b->>'fee_id')::uuid = any (old_ids)
-                      and (b->>'amount')::numeric = old_amount[array_position(old_ids, (b->>'fee_id')::uuid)]);
-  rep_dbg := (select left(string_agg(e.action || ':' || coalesce(e.detail->>'write', '') || ':' || coalesce(e.detail->>'row_id', '') || ':' || coalesce((e.detail->'before')::text, ''), ' | '), 900)
-                from pipeline.admin_control_events e where e.created_at >= now() and e.area = 'fees');
   view_other := (select count(*) from pipeline.mdg_cycle_admitted_rows_v1 v
                   where v.cycle_id <> cy and v.row_id in (select w.row_id from pipeline.mdg_cycle_writes w where w.cycle_id = cy));
   st1 := security.ondemand_run_fields_v1(run, route);
@@ -105,7 +97,6 @@ begin
   again := security.mdg_cycle_admit_v1(cy);
   led_again := (select count(*) from pipeline.mdg_cycle_writes w where w.cycle_id = cy);
   if led_courses is distinct from array[c1] then raise exception '(1) the fee writer wrote other courses than the chosen one: % (chosen %) %', led_courses, c1, dbg; end if;
-  if not coalesce(rep_ok, false) then raise exception '(1) the replacement has no receipt keeping the old value % %: %', old_ids, old_amount, rep_dbg; end if;
   if oos_f is distinct from nfee - 1 then raise exception '(1) fees out_of_scope is not the other courses with a reading: % (expected %)', oos_f, nfee - 1; end if;
   if others_before is distinct from others_after then raise exception '(1) another course''s fee rows changed'; end if;
   if led_int <> 0 or ints_before is distinct from ints_after then raise exception '(1) a fees-only request wrote an intake: % ledger rows', led_int; end if;

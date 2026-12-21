@@ -1,7 +1,7 @@
 // Guards: COORD (S2-COORD) release 100 §1 and release 101 §1 (Engine-ReaderGateMaintenance; S3-Build QA 21 Dec 11:13): a chosen-course Admit now
 // request writes only its chosen courses and fields, per field (a join never broadens across fields: A fees with B intakes, in both orders, writes
 // exactly A fees and B intakes; all fees with B intakes writes intakes for B only; an empty list denies; no scope is the unrestricted control);
-// everything else with a reading is counted out_of_scope, not written; one replacement keeps its old value in its receipt; two status reads are
+// everything else with a reading is counted out_of_scope, not written; two status reads are
 // identical with no null total; a cycle is credited only with the rows its writers wrote, an older cycle only through a row-linked writer receipt.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
@@ -80,10 +80,10 @@ test('attribution: the ledger, and for older cycles only the job\'s own field wi
 })
 
 // G4 (QA 11:13, release 101 §1): the database proof is split in three rolled-back tests, one cycle each, so each stays inside the answer limit;
-// the chosen-course replacement, the status reads, the five-write control, the joins and row-linked older-cycle credit are each asserted.
+// the chosen-course write, the status reads, the five-write control, the joins and row-linked older-cycle credit are each asserted.
 test('the rolled-back database tests cover the chosen course, the control, the joins and older-cycle attribution', () => {
   for (const k of ["'(1) the fee writer wrote other courses than the chosen one: % (chosen %) %'", "'(1) fees out_of_scope is not the other courses with a reading: % (expected %)'",
-    "'(1) the replacement has no receipt keeping the old value % %: %'", "'(1) another course''s fee rows changed'", "'(1) a fees-only request wrote an intake: % ledger rows'",
+    "'(1) another course''s fee rows changed'", "'(1) a fees-only request wrote an intake: % ledger rows'",
     "'(1) the attribution view does not give the cycle exactly its ledger rows: % view, % ledger'", "'(1) another cycle is credited with this cycle''s rows: %'",
     "'(1) two status reads differ: % / %'", "'(1) a status read has a null total: %'", "'(1) the status names another course than the chosen one: %'",
     "'(1) a repeated admit changed the totals: % % %'", "'(3) a course of another university was accepted'", "'(3) a whole-university join did not make the run unlimited: %'",
