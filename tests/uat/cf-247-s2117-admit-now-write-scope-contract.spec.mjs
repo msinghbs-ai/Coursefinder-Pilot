@@ -53,6 +53,14 @@ test('Admit now sends its chosen courses and fields with the read and reports ou
   expect(code).toContain("if u.course_ids is not null then o := security.admit_now_unit_project_v1(o, v_cycle, f, u.course_ids); end if;")
   expect(code).toContain("where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (p_courses)),")
   expect(code).toContain("- 'HELD:FENCED')")
+  // QA HOLDs 21 Dec 16:22: every writer key the run answer summed is replaced by the unit's own courses' writer outcomes (kept by course in the
+  // cycle report); unchanged is the unit's own unchanged rows and UNCHANGED_EVIDENCE keys; the cycle-wide key count is for whole universities only
+  expect(code).toContain("- coalesce((select array_agg(allk.k) from allk), '{}'::text[]))")
+  expect(code).toContain("'unchanged', coalesce((select own.n from own where own.k = 'unchanged'), 0) + ue.n)")
+  expect(code).toContain("'outcomes', security.admit_writer_outcomes_v1(v_f #> '{admit,rows}'),")
+  expect(code).toContain("'outcomes', security.admit_writer_outcomes_v1(v_i #> '{admit,rows}'),")
+  expect(code).toContain("select r->>'course_id' c, (r->>'outcome') || coalesce(':' || (r->>'reason'), '') k, count(*) n")
+  expect(code).toContain("+ case when u.course_ids is null then coalesce((select (y.sources->>(f || ':UNCHANGED_EVIDENCE'))::int from pipeline.mdg_cycles y where y.id = v_cycle), 0)")
   expect(code).toContain("'held_courses', coalesce(v_fence->'held', '[]'::jsonb), 'out_of_scope', v_oos, 'admit', v_out);")
   expect(code).toContain("'held_courses', v_f->'held_courses'")
   expect(code).toContain("'held_courses', v_i->'held_courses'")
@@ -109,8 +117,10 @@ test('the rolled-back database tests cover the chosen course, the control, the j
     "'(7) the status names an opposite pair: %'", 'CF-DBTEST-PASSED s2117c'])
     expect(DBTC).toContain(k)
   for (const k of ["'(%) the joined fees scope is not A and B only: %'", "'(%) the fee writer did not write A only: % (A %, B %)'",
-    "'(%) the cycle report does not keep B as fenced: %'", "'(%) two reads of the units differ'", "'(%) unit A is not one receipt and no hold: %'",
-    "'(%) unit B is not no receipt and one hold: %'", 'for ord in 1 .. 2 loop', 'CF-DBTEST-PASSED s2117d'])
+    "'(% %) the cycle report does not keep B as fenced: %'", "'(% %) two reads of the units differ'",
+    "'(% %) unit A is not one receipt, no hold and nothing unchanged: %'", "'(% %) unit B is not no receipt and one fenced hold: %'",
+    "'(% %) unit B is not no receipt and one writer hold: %'", "'(% %) unit B is not no receipt, no hold and one unchanged: %'",
+    "array['fenced', 'writer_held', 'unchanged_writer', 'unchanged_evidence']", 'for ord in 1 .. 2 loop', 'CF-DBTEST-PASSED s2117d'])
     expect(DBTD).toContain(k)
   for (const t of [DBT, DBTB, DBTC, DBTD]) {
     expect(t).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
