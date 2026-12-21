@@ -13,6 +13,9 @@
 --           whose intakes block differs: due;
 --       (g) rules: the read's field rule fingerprint no longer current: due; a rule retired after the read's job was submitted but before its
 --           result arrived: due; the replacement read (its job submitted after the rule): skipped;
+--       (h) the newest read from a superseded reader build: due; from the confirmed intended build: skipped;
+--       (i) two reader versions of the same bytes, the matching read first, then a late success whose job sent another intakes block: due;
+--           a later matching read: skipped (only the newest read is judged);
 --   (2) printed terms with no date, matched by term and year against held dated rows (no date inferred): both terms held: skipped; a held row
 --       with the printed label and year but no start date: due; one term missing: due (partly_held); inside the re-check window: not due;
 --   (3) English component completeness: four printed IELTS bands with only reading held: due; all four held: skipped; the same course with
@@ -35,11 +38,12 @@ begin
       join catalogue.courses cc on cc.provider_id = s.provider_id and cc.lifecycle_status = 'active'
       join pipeline.coverage_course_pages g on g.course_id = cc.id and g.status = 'bound' and g.evidence_id is not null
       join pipeline.evidence_artifacts e on e.id = g.evidence_id and e.entity_id = cc.id
-      cross join lateral (select r.recorded_at, r.output, r.job_id from pipeline.reader_job_results r
+      cross join lateral (select r.recorded_at, r.output, r.job_id, r.reader_build from pipeline.reader_job_results r
                            where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
                            order by r.recorded_at desc limit 1) rr
       join pipeline.reader_job_manifests m on m.job_id = rr.job_id
      where s.module = 'intakes' and s.active_version is not null
+       and rr.reader_build = security.reader_build_intended_v1() ->> 'build'
        and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
                     where a ->> 'provider_id' = cc.provider_id::text and a ->> 'mapping_version' = s.active_version::text
                       and a ->> 'mapping_sha256' = (select encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') from pipeline.uni_adapter_mapping_versions v
@@ -155,6 +159,40 @@ begin
   update pipeline.reader_jobs set created_at = jat + interval '90 seconds' where id = nj;
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1g) the replacement read after the rule change was not skipped: %', r; end if;
+
+  -- (1h) the newest read from a superseded build: due; from the intended build: skipped (QA 16:22)
+  update pipeline.reader_job_results set reader_build = 's2121-superseded-build' where job_id = nj and evidence_id = ev and route = 'fields_v1';
+  r := security.read_needed_v1(ev, 'fields_v1');
+  if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'build_superseded' then raise exception '(1h) a read from a superseded build was not due: %', r; end if;
+  update pipeline.reader_job_results set reader_build = security.reader_build_intended_v1() ->> 'build' where job_id = nj and evidence_id = ev and route = 'fields_v1';
+
+  -- (1i) two reader versions of the same bytes: the matching read first, then a late success whose job sent another intakes block: due; a later
+  -- matching read: skipped (only the newest read is judged)
+  declare j2 uuid := gen_random_uuid(); j3 uuid := gen_random_uuid();
+  begin
+    insert into pipeline.reader_jobs select * from jsonb_populate_record(null::pipeline.reader_jobs,
+      (select to_jsonb(j) || jsonb_build_object('id', j2, 'created_at', clock_timestamp()) from pipeline.reader_jobs j where j.id = nj));
+    insert into pipeline.reader_job_manifests select * from jsonb_populate_record(null::pipeline.reader_job_manifests,
+      (select to_jsonb(m) || jsonb_build_object('job_id', j2, 'created_at', clock_timestamp(),
+         'mappings', jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', cv, 'mapping_state', 'draft', 'mapping_sha256', cv_sha)))
+         from pipeline.reader_job_manifests m where m.job_id = nj));
+    insert into pipeline.reader_job_results select * from jsonb_populate_record(null::pipeline.reader_job_results,
+      (select to_jsonb(x) || jsonb_build_object('job_id', j2, 'reader_version', x.reader_version || '-s2121-late', 'recorded_at', clock_timestamp() + interval '5 minutes')
+         from pipeline.reader_job_results x where x.job_id = nj and x.evidence_id = ev and x.route = 'fields_v1'));
+    r := security.read_needed_v1(ev, 'fields_v1');
+    if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
+      raise exception '(1i) a late read with another field block did not make the page due: %', r; end if;
+    insert into pipeline.reader_jobs select * from jsonb_populate_record(null::pipeline.reader_jobs,
+      (select to_jsonb(j) || jsonb_build_object('id', j3, 'created_at', clock_timestamp() + interval '6 minutes') from pipeline.reader_jobs j where j.id = nj));
+    insert into pipeline.reader_job_manifests select * from jsonb_populate_record(null::pipeline.reader_job_manifests,
+      (select to_jsonb(m) || jsonb_build_object('job_id', j3, 'created_at', clock_timestamp()) from pipeline.reader_job_manifests m where m.job_id = nj));
+    insert into pipeline.reader_job_results select * from jsonb_populate_record(null::pipeline.reader_job_results,
+      (select to_jsonb(x) || jsonb_build_object('job_id', j3, 'reader_version', x.reader_version || '-s2121-later', 'recorded_at', clock_timestamp() + interval '6 minutes')
+         from pipeline.reader_job_results x where x.job_id = nj and x.evidence_id = ev and x.route = 'fields_v1'));
+    r := security.read_needed_v1(ev, 'fields_v1');
+    if r ->> 'decision' is distinct from 'already_filled_skip' then raise exception '(1i) a later matching read was not skipped: %', r; end if;
+    delete from pipeline.reader_job_results where job_id in (j2, j3);
+  end;
 
   -- (2) printed terms with no date, against held rows (no date inferred); the newest read is made older than the 1-hour window
   update pipeline.reader_job_results set recorded_at = r0 where job_id = nj and evidence_id = ev;

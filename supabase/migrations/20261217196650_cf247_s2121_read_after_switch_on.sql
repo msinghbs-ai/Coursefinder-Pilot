@@ -13,6 +13,8 @@
 --         must be a stored version whose own digest equals the digest it sent, and be the switched-on version or carry the same field block
 --         (security.mapping_module_digest_v1, a composite). A missing or malformed version or digest is no proof; no timestamp is used (QA 21 Dec
 --         14:47 and 15:31). Job settings_sha256 is not used: it differs per job, so it cannot name a configuration;
+--       - build_superseded: the newest good read of the bytes came from a reader build other than the confirmed intended build (s2082);
+--       - only the newest good read of the bytes is judged; an older matching read never stands in for it (QA 21 Dec 16:22);
 --       - rules_changed: the read's own field rule fingerprint (its D74 proof field sha) is not among today's (security.d74_current_shas_v1:
 --         global, country and provider scope), or a reader rule of the university was set or retired after the read's job was submitted;
 --       - partly_held: that read printed more than is held: a dated intake on or after today with no active row on that date; a printed term
@@ -53,16 +55,28 @@ as $function$
 -- sha against security.d74_current_shas_v1: global, country and provider scope) and by its job's submission time, never by when its result arrived.
 declare e pipeline.evidence_artifacts; c catalogue.courses; v_mod text; v_act int; v_act_dig text; v_on timestamptz;
         v_any timestamptz; v_last timestamptz; v_out jsonb; v_rule timestamptz; v_yr int; v_job_at timestamptz; v_fsha text; v_cur jsonb; v_pyear int;
+        v_build text; v_intended jsonb; v_mp jsonb; v_proved boolean;
 begin
   select * into e from pipeline.evidence_artifacts where id = p_evidence;
   select * into c from catalogue.courses where id = p_course;
   if e.id is null or c.id is null then return jsonb_build_object('due', false, 'why', 'no_page'); end if;
-  -- the newest good read of these bytes on the route, under any configuration
-  select r.recorded_at, r.output, j.created_at into v_any, v_out, v_job_at from pipeline.reader_job_results r join pipeline.reader_jobs j on j.id = r.job_id
+  -- the newest good read of these bytes on the route, its job's build, submission time and manifest entry for the university; this read alone
+  -- is judged (QA 16:22): an older read never stands in for it
+  select r.recorded_at, r.output, j.created_at, r.reader_build,
+         (select a from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
+           where a ->> 'provider_id' = c.provider_id::text limit 1)
+    into v_any, v_out, v_job_at, v_build, v_mp
+    from pipeline.reader_job_results r join pipeline.reader_jobs j on j.id = r.job_id left join pipeline.reader_job_manifests m on m.job_id = r.job_id
    where r.evidence_id = e.id and r.route = p_route and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-   order by r.recorded_at desc limit 1;
+   order by r.recorded_at desc, j.created_at desc limit 1;
   if v_any is null then return jsonb_build_object('due', false, 'why', 'never_read'); end if;  -- the caller's own branch (copy_never_read)
   v_last := v_any;
+  -- the result must come from the confirmed intended reader build (s2082), whether or not a module is switched on; an older or unrecorded
+  -- build is due
+  v_intended := security.reader_build_intended_v1();
+  if v_intended ->> 'state' = 'confirmed' and v_build is distinct from v_intended ->> 'build' then
+    return jsonb_build_object('due', true, 'why', 'build_superseded', 'read_build', v_build, 'intended_build', v_intended ->> 'build', 'last_read', v_last);
+  end if;
   v_mod := case when p_field in ('fee', 'fees') then 'fees' when p_field in ('intake', 'intakes') then 'intakes' when p_field = 'english' then 'english' end;
   if v_mod is not null then
     select s.active_version into v_act from pipeline.mapping_module_state s
@@ -74,26 +88,19 @@ begin
                       then security.mapping_module_digest_v1(c.provider_id, v_act, v_mod) end;
     select coalesce(max(h.at), (select s.updated_at from pipeline.mapping_module_state s where s.provider_id = c.provider_id and s.module = v_mod)) into v_on
       from pipeline.mapping_module_activations h where h.provider_id = c.provider_id and h.module = v_mod and h.version = v_act;
-    -- the newest good read of these bytes whose job proves, by its manifest, that it read the switched-on configuration of the field: the version it
-    -- sent is a stored version whose own digest equals the digest it sent, and that version is the switched-on one or carries the same field block
-    select r.recorded_at, r.output, j.created_at into v_last, v_out, v_job_at
-      from pipeline.reader_job_results r
-      join pipeline.reader_jobs j on j.id = r.job_id
-      join pipeline.reader_job_manifests m on m.job_id = r.job_id
-      join lateral (select a from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
-                     where a ->> 'provider_id' = c.provider_id::text limit 1) mp on true
-      join pipeline.uni_adapter_mapping_versions mv
-        on mv.provider_id = c.provider_id and pg_input_is_valid(mp.a ->> 'mapping_version', 'integer') and mv.version = (mp.a ->> 'mapping_version')::int
-     where r.evidence_id = e.id and r.route = p_route and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-       and nullif(mp.a ->> 'mapping_sha256', '') is not null
-       and mp.a ->> 'mapping_sha256' = encode(sha256(convert_to(mv.mapping::text, 'UTF8')), 'hex')
-       and (mv.version = v_act
-            or (v_act_dig is not null and security.workflow_requalify_block_v1(mv.mapping, v_mod) is not null
-                and security.mapping_module_digest_v1(c.provider_id, mv.version, v_mod) = v_act_dig))
-     order by r.recorded_at desc limit 1;
-    if v_last is null then
+    -- positive proof by the newest read's own manifest: the version it sent is a stored version whose own digest equals the digest it sent, and
+    -- that version is the switched-on one or carries the same field block (a composite)
+    select exists (select 1 from pipeline.uni_adapter_mapping_versions mv
+                    where mv.provider_id = c.provider_id and pg_input_is_valid(v_mp ->> 'mapping_version', 'integer') and mv.version = (v_mp ->> 'mapping_version')::int
+                      and nullif(v_mp ->> 'mapping_sha256', '') is not null
+                      and v_mp ->> 'mapping_sha256' = encode(sha256(convert_to(mv.mapping::text, 'UTF8')), 'hex')
+                      and (mv.version = v_act
+                           or (v_act_dig is not null and security.workflow_requalify_block_v1(mv.mapping, v_mod) is not null
+                               and security.mapping_module_digest_v1(c.provider_id, mv.version, v_mod) = v_act_dig)))
+      into v_proved;
+    if not coalesce(v_proved, false) then
       return jsonb_build_object('due', true, 'why', 'module_switched_on', 'module', v_mod, 'active_version', v_act, 'active_field_digest', v_act_dig,
-                                'switched_on', v_on, 'last_read', v_any);
+                                'read_version', v_mp ->> 'mapping_version', 'switched_on', v_on, 'last_read', v_any);
     end if;
   end if;
   -- rules: the read's own field rule fingerprint against today's (global, country and provider scope), and any rule of the university set or

@@ -24,8 +24,12 @@ test('a read is due when no read of the same bytes used the switched-on version 
   expect(code).toContain("when p_field = 'english' then 'english' end;")
   expect(code).toContain("join pipeline.reader_job_manifests m on m.job_id = r.job_id")
   // positive proof only (QA 15:31): a stored version whose own digest equals the digest the job sent; the switched-on one or the same field block
-  expect(code).toContain("and nullif(mp.a ->> 'mapping_sha256', '') is not null")
-  expect(code).toContain("and mp.a ->> 'mapping_sha256' = encode(sha256(convert_to(mv.mapping::text, 'UTF8')), 'hex')")
+  expect(code).toContain("and nullif(v_mp ->> 'mapping_sha256', '') is not null")
+  expect(code).toContain("and v_mp ->> 'mapping_sha256' = encode(sha256(convert_to(mv.mapping::text, 'UTF8')), 'hex')")
+  // only the newest good read is judged, and it must come from the confirmed intended build (QA 16:22)
+  expect(code).toContain("order by r.recorded_at desc, j.created_at desc limit 1;")
+  expect(code).toContain("if v_intended ->> 'state' = 'confirmed' and v_build is distinct from v_intended ->> 'build' then")
+  expect(code).toContain("'why', 'build_superseded'")
   expect(code).toContain("and security.mapping_module_digest_v1(c.provider_id, mv.version, v_mod) = v_act_dig))")
   expect(code).not.toContain("and j.created_at > v_on))")
   expect(code).not.toContain('if v_sw > v_last then')
@@ -72,7 +76,8 @@ test('the rolled-back database test proves QA\'s fixtures: late old result, dige
     "'(1f) a composite with another intakes block counted as current: %'", "'(1g) a read under a stale field fingerprint is not due: %'",
     "'(1g) a rule retired after the job was submitted, before its result arrived, did not make the page due: %'",
     "'(1g) the replacement read after the rule change was not skipped: %'", "'(2) a held row with the printed label and year but no start date counted as held: %'",
-    "'(3) printed IELTS bands with only another test held is not due: %'", "'(2) both printed undated terms are held but the page was due: %'",
+    "'(3) printed IELTS bands with only another test held is not due: %'", "'(1h) a read from a superseded build was not due: %'",
+    "'(1i) a late read with another field block did not make the page due: %'", "'(1i) a later matching read was not skipped: %'", "'(2) both printed undated terms are held but the page was due: %'",
     "'(2) a printed undated term that is not held is not due: %'", "'(2) a date was inferred for an undated term'",
     "'(2) a partly held page was due inside the re-check window: %'", "'(3) four printed bands with only reading held is not due: %'",
     "'(3) all printed bands held is still due: %'", 'CF-DBTEST-PASSED s2121 '])
