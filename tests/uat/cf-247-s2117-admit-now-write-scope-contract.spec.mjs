@@ -11,6 +11,7 @@ const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2117_admit_now_write_scope.sql', 'utf8')
 const DBTB = fs.readFileSync('supabase/tests/s2117b_admit_now_scope_control.sql', 'utf8')
 const DBTC = fs.readFileSync('supabase/tests/s2117c_admit_now_scope_join.sql', 'utf8')
+const DBTD = fs.readFileSync('supabase/tests/s2117d_admit_now_joined_counts.sql', 'utf8')
 
 test('every live definition is edited or replaced where it was read', () => {
   for (const [sig, md5] of [
@@ -47,7 +48,14 @@ test('Admit now sends its chosen courses and fields with the read and reports ou
   expect(code).toContain("'fields', to_jsonb(array(select fx from unnest(u.fields) fx where fx in ('fees', 'intakes') order by fx))))),")
   // QA 11:13: a unit of chosen courses is answered for its own courses only (receipts, admitted) and counts its own out_of_scope
   expect(code).toContain("'out_of_scope', case when u.course_ids is null then 0 else")
-  expect(code).toContain("where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (u.course_ids)), '[]'::jsonb));")
+  // QA HOLD 21 Dec 14:47: receipts, admitted and HELD:FENCED are the unit's own courses' (fenced courses kept by course and field), never the
+  // shared count
+  expect(code).toContain("if u.course_ids is not null then o := security.admit_now_unit_project_v1(o, v_cycle, f, u.course_ids); end if;")
+  expect(code).toContain("where pg_input_is_valid(r4->>'course_id', 'uuid') and (r4->>'course_id')::uuid = any (p_courses)),")
+  expect(code).toContain("- 'HELD:FENCED')")
+  expect(code).toContain("'held_courses', coalesce(v_fence->'held', '[]'::jsonb), 'out_of_scope', v_oos, 'admit', v_out);")
+  expect(code).toContain("'held_courses', v_f->'held_courses'")
+  expect(code).toContain("'held_courses', v_i->'held_courses'")
   expect(code).toContain("'out_of_scope', coalesce((a->>'out_of_scope')::int, 0) + coalesce((b->>'out_of_scope')::int, 0),")
   expect(code).toContain('"held": {}, "out_of_scope": 0}')
 })
@@ -100,7 +108,11 @@ test('the rolled-back database tests cover the chosen course, the control, the j
     "'(7) the intake writer wrote another course than B: % (B %)'", "'(7) a fee of a course other than A changed'", "'(7) an intake of a course other than B changed'",
     "'(7) the status names an opposite pair: %'", 'CF-DBTEST-PASSED s2117c'])
     expect(DBTC).toContain(k)
-  for (const t of [DBT, DBTB, DBTC]) {
+  for (const k of ["'(%) the joined fees scope is not A and B only: %'", "'(%) the fee writer did not write A only: % (A %, B %)'",
+    "'(%) the cycle report does not keep B as fenced: %'", "'(%) two reads of the units differ'", "'(%) unit A is not one receipt and no hold: %'",
+    "'(%) unit B is not no receipt and one hold: %'", 'for ord in 1 .. 2 loop', 'CF-DBTEST-PASSED s2117d'])
+    expect(DBTD).toContain(k)
+  for (const t of [DBT, DBTB, DBTC, DBTD]) {
     expect(t).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
     expect(t).toContain("set local statement_timeout = '95s';")
   }
