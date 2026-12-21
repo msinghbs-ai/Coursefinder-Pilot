@@ -7,7 +7,9 @@ export type Mapping = {
   // s1588 (SS-Pilot B2, Swinburne): html_scope selects the international fee block by its markup (".course-fees.international") before text preparation
   page_view?: { type?: string; marker?: string; html_scope?: string; template?: string; window_chars?: number }
   // s1588: year_from_page (D13); period_by_label (SS-Pilot B3, Sydney): the fee's own label decides its period, the nearest matching label wins
-  fee?: { period?: string; periods_per_year?: number; year_from_page?: boolean; period_by_label?: { re: string; period: string }[] }
+  // CF-247 s2151 (release 115b): year_from_schedule, a course-page fee printed with no year, whose year the university's own registered fee list
+  // proves in the database (reader rule fees.page_fee_validated_by_schedule); the reader never proves the year itself
+  fee?: { period?: string; periods_per_year?: number; year_from_page?: boolean; year_from_schedule?: boolean; period_by_label?: { re: string; period: string }[] }
   intake_locations?: { keep?: string[]; skip?: string[] }
   calendar?: { year?: number; periods?: Record<string, string>; months?: Record<string, string | string[]>; scope?: { campuses?: string[]; levels?: string[]; offerings?: string[] } }
   // s1588 (D11, Platform Admin 3 Dec 19:16): the page's own statement of its course-entry year (its text or its URL). Inherited by the intake section
@@ -108,6 +110,29 @@ export function readFeePageYear(text: string, url: string | null | undefined, m:
   if (!Number.isFinite(amount)) return { status: "amount_unparsed" }  // reader fix (a): a figure the pattern found but no amount form reads is shown, not dropped
   if (amount < 1000 || amount > 500000) return { status: "no_match" }
   return { status: "read", fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), year, year_basis: "page", year_quote: pageYear(text, url, m, year)?.quote ?? "", index: r.index } }
+}
+
+// CF-247 s2151 Engine-ReaderGateMaintenance (COORD-S1 release 115b, Platform Admin 21 Dec 2026 21:41: "Reader for this uni should know fees in course
+// page needs to be validated woth pdf"): a course-page fee printed with no year, read only when the mapping says fee.year_from_schedule. The pattern
+// (patterns.fee_page_year, no year in it, the amount in its first group) runs once over the text: a lookbehind is never run again on a slice. The
+// reading carries the target year with year_basis "fee_schedule", which is a claim only: the writer and D74 admit it only when the amount is an
+// amount of a registered international fee list of that year named by the university's reader rule fees.page_fee_validated_by_schedule
+// (security.fee_page_schedule_year_v1); otherwise it is held PAGE_FEE_NOT_IN_YEAR_LIST. A fee block printing any other year is held year_conflict.
+export function readFeeScheduleYear(text: string, m: Mapping, year: number): { status: string; fee?: { amount: number; quote: string; year: number; year_basis: string; index: number } } {
+  const p = m.patterns?.fee_page_year
+  if (!p || !m.fee?.year_from_schedule) return { status: "no_fee_pattern" }
+  if (/\{year\}|\{next_year\}/.test(p)) return { status: "bad_pattern" }  // a year-anchored pattern is patterns.fee
+  const re = rx(p)
+  if (!re) return { status: "bad_pattern" }
+  const r = re.exec(text)
+  if (!r) return { status: "no_match" }
+  const block = text.slice(Math.max(0, r.index - 160), r.index + r[0].length + 40)  // fixed: the fee block around the figure
+  if ([...block.matchAll(/\b(20[0-9]{2})\b/g)].some((x) => Number(x[1]) !== year)) return { status: "year_conflict" }
+  if (RANGE_TAIL.test(text.slice(r.index + r[0].length, r.index + r[0].length + 24))) return { status: "fee_range" }
+  const amount = feeAmount(r[1])
+  if (!Number.isFinite(amount)) return { status: "amount_unparsed" }
+  if (amount < 1000 || amount > 500000) return { status: "no_match" }
+  return { status: "read", fee: { amount, quote: r[0].replace(/\s+/g, " ").slice(0, 300), year, year_basis: "fee_schedule", index: r.index } }
 }
 
 // s1588 (SS-Pilot B2): the part of the stored markup a simple class selector names ("tag.a.b" or ".a.b"), balanced on its own tag. Text scanning, not
@@ -660,6 +685,10 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
     const pf = readFeePageYear(feeText, url, m, year)
     feeStatus = pf.status === "read" && !intl ? "not_international_view" : pf.status
     fee = feeStatus === "read" ? pf.fee : null
+  } else if (!hasFee && m.fee?.year_from_schedule) {  // CF-247 s2151 (release 115b): the year is proved by the university's fee list, in the database
+    const sf = readFeeScheduleYear(feeText, m, year)
+    feeStatus = sf.status === "read" && !intl ? "not_international_view" : sf.status
+    fee = feeStatus === "read" ? sf.fee : null
   }
   // s1588 (SS-Pilot B3): the fee's own label decides its period; a fee whose label matches no rule is held (no_period)
   let feePeriod = m.fee?.period ?? null
