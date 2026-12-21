@@ -8,6 +8,7 @@ import { test, expect } from '@playwright/test'
 const MIG = fs.readFileSync('supabase/migrations/20261217196650_cf247_s2121_read_after_switch_on.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2121_read_after_switch_on.sql', 'utf8')
+const DBTB = fs.readFileSync('supabase/tests/s2121b_cycle_reads_after_switch_on.sql', 'utf8')
 
 test('both definitions are edited only where they were read', () => {
   expect(code).toContain("'security.read_needed_v1(uuid,text)'::regprocedure, '8d1f279c5c0d81802a61b0b771eccab0',")
@@ -52,4 +53,11 @@ test('the rolled-back database test proves skip, switch-on, no change, partly he
     "'(1d) a page that prints a date not held is not due: %'", "'(2) an English row without the printed components is not due: %'",
     "'(2) an English row with components is still due: %'", 'CF-DBTEST-PASSED s2121 '])
     expect(DBT).toContain(k)
+})
+
+test('the rolled-back cycle test proves a held page is read after its module\'s switch-on and not before', () => {
+  for (const k of ["'(1) a held page read after its module''s switch-on was read again: %'",
+    "'(2) no intakes key was counted UNCHANGED_EVIDENCE_READ_DUE after the switch-on: %'",
+    "'(2) no intakes reader job of the cycle reads the stored page after the switch-on: %'", 'CF-DBTEST-PASSED s2121b '])
+    expect(DBTB).toContain(k)
 })
