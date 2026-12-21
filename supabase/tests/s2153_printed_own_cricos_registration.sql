@@ -5,8 +5,9 @@
 --   (2) s1988 unchanged: a CRICOS-proved healthy binding (the other course, 110786A, on that page) is still kept over an address with no stored copy;
 --   (3) course_page_check_v1 passes the course's own page by printed_own_code (its seven-digit CRICOS registration, the only code the page prints);
 --   (4) the rebind of 0100729 to its own page answers relinked with identity cricos_code, and the binding is bound and read at that address;
---   (5) exact title is still not proved on the old page: its stored copy proves the other course, and the check does not pass the old page for
---       0100729 under an exact-title identity.
+--   (5) exact title is not proved on the old page: its stored copy proves the other course, and once 0100729 is no longer bound there the check
+--       still refuses the page for it under an exact-title identity (printed_other_code: the page prints only another course's CRICOS code);
+--   (6) the other course's own CRICOS identity on that page is not refused by that rule.
 -- A missing prerequisite fails the test (s2153-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -72,7 +73,12 @@ begin
   select count(*) into n from security.stored_copy_identity_v1(v_prov, v_old.evidence_id) i where i.course_id = v_a;
   if n > 0 then raise exception '(5) the old page''s stored copy proves 0100729'; end if;
   v_chk := security.course_page_check_v1(v_a, v_old.url, null, 'exact_title');
-  if v_chk ->> 'verdict' = 'pass' then raise exception '(5) the old page passes for 0100729 under an exact-title identity: %', v_chk; end if;
+  if v_chk ->> 'verdict' is distinct from 'refuse' or v_chk ->> 'rule' is distinct from 'printed_other_code' then
+    raise exception '(5) the old page is not refused printed_other_code for 0100729 under an exact-title identity once unbound: %', v_chk;
+  end if;
+  -- (6) the same page under a CRICOS identity (a code proof) is not refused by the title rule
+  v_chk := security.course_page_check_v1(v_b, v_old.url, null, 'cricos_code');
+  if v_chk ->> 'rule' = 'printed_other_code' then raise exception '(6) a CRICOS identity is refused printed_other_code: %', v_chk; end if;
 
   raise exception 'CF-DBTEST-PASSED s2153 ((1) not kept; (2) %; (4) %; (5) old page %/%)', left(v_res2, 60), v_res, v_chk ->> 'verdict', v_chk ->> 'rule';
 end $t$;
