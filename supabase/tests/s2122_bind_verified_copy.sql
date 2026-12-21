@@ -63,7 +63,7 @@ begin
   select x.id into other_p from catalogue.providers x where x.id <> p limit 1;
 
   -- (1) refusals: bound false, a permitted reason, a matching refusal event, the binding unchanged (a success-shaped answer fails the fixture)
-  for why in select unnest(array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'layer4_pending']) loop
+  for why in select unnest(array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'other_job_fence', 'layer4_pending']) loop
     begin
       other_ev := e1;
       if why = 'other_address' then
@@ -94,6 +94,21 @@ begin
       elsif why = 'locked_all' then
         -- the course-wide lock (s2032 refind honours it too)
         insert into pipeline.manual_locks (entity, entity_id, field, mode, set_at) values ('course', c, 'all', 'value', now());
+      elsif why = 'other_job_fence' then
+        -- QA HOLD 16:50: A (the reading's own job) is the only result of the bytes and its own item is not fenced; B reuses the same evidence,
+        -- route and reader version (s1618) in a fenced item. B's fence does not sign A's result
+        declare jb2 uuid := gen_random_uuid();
+        begin
+          update pipeline.reader_job_results x set status = 'failed' where x.evidence_id = e1 and x.route = 'fields_v1' and x.job_id <> jb;
+          update pipeline.reader_job_items i set fenced = false where i.job_id = jb and i.evidence_id = e1 and i.route = 'fields_v1';
+          insert into pipeline.reader_jobs select * from jsonb_populate_record(null::pipeline.reader_jobs,
+            (select to_jsonb(j) || jsonb_build_object('id', jb2, 'created_at', clock_timestamp()) from pipeline.reader_jobs j where j.id = jb));
+          insert into pipeline.reader_job_manifests select * from jsonb_populate_record(null::pipeline.reader_job_manifests,
+            (select to_jsonb(m) || jsonb_build_object('job_id', jb2, 'created_at', clock_timestamp()) from pipeline.reader_job_manifests m where m.job_id = jb));
+          insert into pipeline.reader_job_items select * from jsonb_populate_record(null::pipeline.reader_job_items,
+            (select to_jsonb(i) || jsonb_build_object('job_id', jb2, 'fenced', true) from pipeline.reader_job_items i where i.job_id = jb and i.evidence_id = e1 and i.route = 'fields_v1'));
+          if not found then raise exception 's2122-undo'; end if;
+        end;
       elsif why = 'newer_read' then
         -- a newer signed reading of the same bytes (another reader version, s1574) whose job read another configuration and found no
         -- international view: it is the newest, so the older matching reading cannot stand in for it (QA HOLD 16:22)
@@ -120,7 +135,8 @@ begin
       end if;
       r := security.course_page_bind_copy_v1(c, other_ev, 's2122 rolled-back test', 's2122-test');
       expect := (case why when 'no_owner' then 'other_owner' when 'other_university' then 'other_owner' when 'view_changed' then 'no_read_under_declared_view'
-                          when 'newer_read' then 'no_read_under_declared_view' when 'locked_all' then 'locked' else why end);
+                          when 'newer_read' then 'no_read_under_declared_view' when 'other_job_fence' then 'no_read_under_declared_view'
+                          when 'locked_all' then 'locked' else why end);
       if r -> 'bound' is distinct from 'false'::jsonb or r ->> 'refused' is null
          or (why <> 'other_code' and r ->> 'refused' is distinct from expect)
          or (why = 'other_code' and r ->> 'refused' not in ('other_code', 'identity_unproven')) then

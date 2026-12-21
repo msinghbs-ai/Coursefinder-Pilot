@@ -88,7 +88,8 @@ begin
       left join pipeline.reader_job_manifests m on m.job_id = r.job_id
      where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
        and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route
-                     and i.result_reader_version = r.reader_version and i.fenced)
+                     and i.result_reader_version = r.reader_version and i.fenced
+                     and i.job_id = r.job_id)  -- QA HOLD 16:50: fenced by the job that stored this result, never by another job's reused item
      order by r.recorded_at desc limit 1;
     if o is null or v_build is distinct from v_bld or not coalesce(v_mfst, false) then
       v_why := 'no_read_under_declared_view';

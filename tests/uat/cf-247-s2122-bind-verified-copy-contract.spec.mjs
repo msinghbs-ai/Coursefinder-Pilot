@@ -39,7 +39,7 @@ test('GOLD2 identity on the copy, another printed code refused, then course_page
   // the newest signed reading is selected first, then judged on build and manifest (QA HOLD 16:22)
   expect(code).not.toContain("and r.reader_build is not distinct from v_bld")
   expect(code).toContain("if o is null or v_build is distinct from v_bld or not coalesce(v_mfst, false) then")
-  expect(code).toContain("and i.result_reader_version = r.reader_version and i.fenced)")
+  expect(code).toContain("and i.result_reader_version = r.reader_version and i.fenced\n                     and i.job_id = r.job_id)")
   expect(code).toContain("a ->> 'mapping_version' = v_ver::text and a ->> 'mapping_sha256' = v_ver_sha)")
   expect(code).toContain("v_why := 'no_read_under_declared_view';")
 })
@@ -64,7 +64,7 @@ test('every answer is logged; a binding keeps what it replaced and is reversible
 })
 
 test('the rolled-back test: refusals with bound false and a matching event, the move, admission, the revert guards', () => {
-  for (const k of ["array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'layer4_pending']",
+  for (const k of ["array['other_address', 'other_code', 'no_owner', 'other_university', 'closed_copy', 'view_changed', 'locked', 'locked_all', 'newer_read', 'other_job_fence', 'layer4_pending']",
     "if r -> 'bound' is distinct from 'false'::jsonb or r ->> 'refused' is null", "'(1) % has no matching refusal event: %'", "'(1) % changed the binding'",
     "update pipeline.evidence_artifacts set entity_id = p where id = e1;", "'(2) the verified international copy was not bound: %'",
     "security.reader_job_admit_intakes_governed_v1(jb, 's2122 rolled-back test')", "'(3) the governed writer did not admit % from the bound copy: %'",
