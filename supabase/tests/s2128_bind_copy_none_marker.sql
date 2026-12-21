@@ -18,6 +18,9 @@
 -- view whose read prints no code is refused identity_not_on_read although page text of the copy (planted, signed) names the course's code and
 -- title; the positive none case moves the binding from the course's other copy (its reads set to the domestic view), then the governed intakes
 -- writer on the read's job admits the printed date from the chosen copy (release 107 P0-b).
+-- s2137 (QA HOLDs on #2474, 22 Dec 2026 01:24:33): none_fallback_omitted repeats none_fallback with both cricos and cricos_codes omitted from the
+-- read (identity_not_on_read, not a NULL-skipped refusal); a marker with no type and a marker with a JSON null type, planted on the positive
+-- none_marker fixture, are no_declared_view with the binding unchanged (explicit none stays the positive control).
 -- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2128-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -81,7 +84,8 @@ begin
   for k in select unnest(array['none_no_marker', 'none_blank_marker', 'none_marker', 'none_false', 'none_absent', 'none_null', 'none_string',
                                'neutral_true', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string', 'query', 'query_same', 'query_other',
                                'not_found', 'same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view', 'other_code',
-                               'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback']) loop
+                               'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback',
+                               'none_fallback_omitted', 'none_marker_no_type', 'none_marker_null_type']) loop
     begin
       pv := case when k = 'none_no_marker' then '{"type":"none"}'::jsonb
                  when k = 'none_blank_marker' then '{"type":"none","marker":"   "}'::jsonb
@@ -90,6 +94,8 @@ begin
                  when k in ('query_marker', 'query_marker_other') then '{"type":"query","query":"s2128view=int","marker":"s2128 international line"}'::jsonb
                  when k like 'query%' or k in ('same_block_query', 'same_block_other_view') then '{"type":"query","query":"s2128view=int"}'::jsonb
                  when k = 'not_found' then '{"type":"not_found"}'::jsonb
+                 when k = 'none_marker_no_type' then '{"marker":"s2128 international line"}'::jsonb
+                 when k = 'none_marker_null_type' then '{"type":null,"marker":"s2128 international line"}'::jsonb
                  else '{"type":"none","marker":"s2128 international line"}'::jsonb end;
       iv := case when k in ('none_false', 'neutral_false') then 'false'::jsonb when k in ('none_null', 'neutral_null') then 'null'::jsonb
                  when k in ('none_string', 'neutral_string') then '"true"'::jsonb when k in ('none_absent', 'neutral_absent') then null
@@ -137,10 +143,16 @@ begin
         if not found then raise exception 's2128-setup: the course code could not be shifted'; end if;
       end if;
 
-      if k = 'none_fallback' then
-        -- s2130: the read prints no code; signed page text of the same bytes names the course's code and title (the stored-copy fallback)
-        update pipeline.reader_job_results x set output = (x.output - 'cricos') || jsonb_build_object('cricos_codes', '[]'::jsonb)
+      if k in ('none_fallback', 'none_fallback_omitted') then
+        -- s2130: the read prints no code; signed page text of the same bytes names the course's code and title (the stored-copy fallback);
+        -- s2137: none_fallback_omitted leaves both code keys out of the read
+        update pipeline.reader_job_results x
+           set output = case when k = 'none_fallback_omitted' then x.output - 'cricos' - 'cricos_codes'
+                             else (x.output - 'cricos') || jsonb_build_object('cricos_codes', '[]'::jsonb) end
          where x.job_id = jb and x.evidence_id = e1 and x.route = 'fields_v1';
+        if k = 'none_fallback_omitted' and exists (select 1 from pipeline.reader_job_results x where x.job_id = jb and x.evidence_id = e1
+                                                      and x.route = 'fields_v1' and (x.output ? 'cricos' or x.output ? 'cricos_codes')) then
+          raise exception 's2128-setup: (none_fallback_omitted) a code key is still on the read'; end if;
         -- its own page text job (one item per job and copy)
         pj := gen_random_uuid();
         insert into pipeline.reader_jobs (id, route, reader_version, slot, items_total, items_done, state, requested_by, reason, created_at, finished_at)
@@ -154,16 +166,17 @@ begin
         insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status, recorded_at, fenced)
         values (pj, e1, 'page_text_v1', 's2128-page-text', 'new', 'ok', now(), true);
         if not exists (select 1 from security.stored_copy_identity_v1(p, e1) i where i.course_id = c) then
-          raise exception 's2128-setup: (none_fallback) the planted page text does not give the stored-copy fallback'; end if;
+          raise exception 's2128-setup: (%) the planted page text does not give the stored-copy fallback', k; end if;
       end if;
-      if k = 'none_marker' then
-        -- s2130 (release 107 P0-b): the binding moves from the course's other copy, whose reads are the domestic view
+      if k in ('none_marker', 'none_marker_no_type', 'none_marker_null_type') then
+        -- s2130 (release 107 P0-b); s2137: the two undeclared shapes on the same fixture: the binding moves from the course's other copy, whose reads are the domestic view
         update pipeline.reader_job_results x set output = x.output || '{"international_view": false}'::jsonb where x.evidence_id = e0 and x.route = 'fields_v1';
       end if;
 
       r := security.course_page_bind_copy_v1(c, e1, 's2128 rolled-back test', 's2128-test');
-      expect := case when k in ('none_no_marker', 'none_blank_marker', 'not_found', 'none_false_marker', 'none_tab_marker') then 'no_declared_view'
-                     when k = 'none_fallback' then 'identity_not_on_read'
+      expect := case when k in ('none_no_marker', 'none_blank_marker', 'not_found', 'none_false_marker', 'none_tab_marker',
+                               'none_marker_no_type', 'none_marker_null_type') then 'no_declared_view'
+                     when k in ('none_fallback', 'none_fallback_omitted') then 'identity_not_on_read'
                      when k in ('none_false', 'none_absent', 'none_null', 'none_string', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string')
                        then 'not_international_view'
                      when k in ('query_other', 'query_marker_other') then 'other_address'
@@ -201,7 +214,7 @@ begin
     exception when raise_exception then if sqlerrm <> 's2128-undo' then raise; end if;
     end;
   end loop;
-  if n is distinct from 26 then raise exception 's2128: % of 26 cases ran', n; end if;
+  if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, 26 cases)', c, e1, e0, d;
+  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, 29 cases)', c, e1, e0, d;
 end $t$;
