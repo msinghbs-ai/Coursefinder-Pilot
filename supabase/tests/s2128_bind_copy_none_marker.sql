@@ -22,7 +22,7 @@
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare c uuid; p uuid; url text; e0 uuid; e1 uuid; jb uuid; vact int; vnew int; base jsonb; r jsonb; n int; cand record; k text; d date; w jsonb;
+declare c uuid; p uuid; url text; e0 uuid; e1 uuid; jb uuid; vact int; vnew int; base jsonb; r jsonb; n int; cand record; k text; d date; w jsonb; pj uuid;
         pv jsonb; iv jsonb; fees_on boolean; addr text; expect text; read_ver int; sep text; bld text := security.reader_build_intended_v1() ->> 'build';
 begin
   -- the newest signed (fenced) reads on the intended build that report the international view (a bounded, fixed sample), checked in turn
@@ -141,14 +141,18 @@ begin
         -- s2130: the read prints no code; signed page text of the same bytes names the course's code and title (the stored-copy fallback)
         update pipeline.reader_job_results x set output = (x.output - 'cricos') || jsonb_build_object('cricos_codes', '[]'::jsonb)
          where x.job_id = jb and x.evidence_id = e1 and x.route = 'fields_v1';
+        -- its own page text job (one item per job and copy)
+        pj := gen_random_uuid();
+        insert into pipeline.reader_jobs (id, route, reader_version, slot, items_total, items_done, state, requested_by, reason, created_at, finished_at)
+        values (pj, 'page_text_v1', 's2128-page-text', 's2128-test', 1, 1, 'done', 'ondemand-submit', 's2128 rolled-back test', now(), now());
         insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, recorded_at, evidence_sha256)
-        select e1, 'page_text_v1', 's2128-page-text', jb, 'ok',
+        select e1, 'page_text_v1', 's2128-page-text', pj, 'ok',
                jsonb_build_object('title', cc.canonical_title, 'headings', jsonb_build_array(jsonb_build_object('level', 1, 'text', cc.canonical_title)),
                                   'codes', jsonb_build_array(jsonb_build_object('code', upper(cc.course_code), 'kind', 'cricos')), 'text', cc.canonical_title || ' ' || cc.course_code),
                now(), ea.content_hash
           from catalogue.courses cc, pipeline.evidence_artifacts ea where cc.id = c and ea.id = e1;
         insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status, recorded_at, fenced)
-        values (jb, e1, 'page_text_v1', 's2128-page-text', 'new', 'ok', now(), true);
+        values (pj, e1, 'page_text_v1', 's2128-page-text', 'new', 'ok', now(), true);
         if not exists (select 1 from security.stored_copy_identity_v1(p, e1) i where i.course_id = c) then
           raise exception 's2128-setup: (none_fallback) the planted page text does not give the stored-copy fallback'; end if;
       end if;
