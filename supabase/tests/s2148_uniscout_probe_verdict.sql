@@ -4,6 +4,7 @@
 --   (2) the closure preview counts open profiles of ended runs; apply closes them (state failed, finished, a RUN_ENDED reason in profile.closed)
 --       and at least 20 move on; a profile of a run still open is untouched;
 --   (3) the stage closes a university's older open profiles itself when a new run starts it.
+-- Control: the same test without the migration fails at (1) with the production error (run 50879034560, 22 Dec 2026).
 -- A missing prerequisite fails the test (s2148-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
