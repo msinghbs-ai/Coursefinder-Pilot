@@ -23,7 +23,7 @@ begin
   end if;
   insert into pipeline.reader_jobs (id, route, reader_version, slot, items_total, state, requested_by, reason, finished_at)
   values (v_job, 'fields_v1', 's2151-test', '-', 7, 'done', 's2151-test', 's2151 rolled-back test', now());
-  insert into pipeline.reader_job_item_results (job_id, evidence_id, route, reader_version, status, output, recorded_at, evidence_sha256)
+  insert into pipeline.reader_job_results (job_id, evidence_id, route, reader_version, status, output, recorded_at, evidence_sha256)
   select v_job, g.evidence_id, 'fields_v1', 's2151-test', 'ok',
          jsonb_build_object('cricos', c.course_code, 'international_view', true, 'fee_status', 'read', 'fee_period', 'year',
                             'fee', jsonb_build_object('amount', (want->>c.course_code)::numeric, 'year', 2027, 'year_basis', 'fee_schedule',
@@ -34,7 +34,9 @@ begin
    where c.provider_id = v_prov and want ? c.course_code;
   get diagnostics n = row_count;
   if n <> 7 then raise exception 's2151-setup: % of 7 courses have a bound page', n; end if;
-  select array_agg(distinct g.course_id) into v_courses from pipeline.reader_job_item_results i join pipeline.coverage_course_pages g on g.evidence_id = i.evidence_id where i.job_id = v_job;
+  insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status)
+  select job_id, evidence_id, route, reader_version, 'new', 'ok' from pipeline.reader_job_results where job_id = v_job;
+  select array_agg(distinct g.course_id) into v_courses from pipeline.reader_job_results i join pipeline.coverage_course_pages g on g.evidence_id = i.evidence_id where i.job_id = v_job;
   if exists (select 1 from catalogue.course_fees f where f.course_id = any (v_courses) and f.fee_year = 2027 and f.audience = 'international' and f.status = 'active') then
     raise exception 's2151-setup: a proof course already has a 2027 international fee';
   end if;
@@ -75,10 +77,12 @@ begin
    order by c.course_code limit 1;
   if v_own.id is null then raise exception 's2151-setup: no course with its own 2027 list row and a bound page'; end if;
   insert into pipeline.reader_jobs (id, route, reader_version, slot, items_total, state, requested_by, reason, finished_at)
-  values (v_job2, 'fields_v1', 's2151-test', '-', 1, 'done', 's2151-test', 's2151 rolled-back test', now());
-  insert into pipeline.reader_job_item_results (job_id, evidence_id, route, reader_version, status, output, recorded_at)
-  values (v_job2, v_own.evidence_id, 'fields_v1', 's2151-test', 'ok', jsonb_build_object('cricos', v_own.course_code, 'international_view', true, 'fee_period', 'year',
+  values (v_job2, 'fields_v1', 's2151-test-2', '-', 1, 'done', 's2151-test', 's2151 rolled-back test', now());
+  insert into pipeline.reader_job_results (job_id, evidence_id, route, reader_version, status, output, recorded_at)
+  values (v_job2, v_own.evidence_id, 'fields_v1', 's2151-test-2', 'ok', jsonb_build_object('cricos', v_own.course_code, 'international_view', true, 'fee_period', 'year',
           'fee', jsonb_build_object('amount', 40061, 'year', 2027, 'year_basis', 'fee_schedule', 'quote', 'Indicative annual fee AUD $40,061')), now());
+  insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status)
+  values (v_job2, v_own.evidence_id, 'fields_v1', 's2151-test-2', 'new', 'ok');
   r := security.reader_job_admit_fees_governed_v2(v_job2, 's2151-test', array[v_own.id]);
   if not exists (select 1 from jsonb_array_elements(r->'admit'->'page_fee_year_held') h where h->>'reason' = 'FIELD_ALREADY_FILLED') then raise exception '(3) not held FIELD_ALREADY_FILLED: %', left(r::text, 800); end if;
   if not exists (select 1 from catalogue.course_fees f where f.id = v_own.fee_id and f.status = 'active' and f.amount = v_own.amount) then raise exception '(3) the list value changed'; end if;
