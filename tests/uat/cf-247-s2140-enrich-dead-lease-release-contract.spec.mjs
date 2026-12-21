@@ -34,7 +34,7 @@ test('both Read now routes release first (edited against the definitions read)',
 test('the rolled-back test: in flight before, live lease and reviewer packets kept, Read now starts a read', () => {
   for (const k of ["'(1) the plan does not count the dead lease as in flight'", "'(2) a live lease was released'",
     "'(2) another university''s lease was released'", "'(2) a blank reason was not refused: %'",
-    "v := security.aer_read_now_v1(p, c, 's2140 rolled-back test', null);", "'(3) Read now did not start a read of the course: %'",
+    "v := security.aer_read_now_v1(p, c, 's2140 rolled-back test', actor);", "'(3) Read now did not start a read of the course: %'",
     "'(3) no enrich_lease_released event listing the released leases'", "'(4) a reviewer packet changed: % -> %'", 'CF-DBTEST-PASSED s2140'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)

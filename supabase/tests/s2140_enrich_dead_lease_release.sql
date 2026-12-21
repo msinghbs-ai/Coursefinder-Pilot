@@ -12,7 +12,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare v_min int := security.pipeline_num_v1('enrich.lease_dead_after_minutes', 60)::int;
-        cand record; p uuid; c uuid; dead bigint[]; rev jsonb; rev_after jsonb; other bigint; live bigint; v jsonb; r jsonb; e text; tries int := 0;
+        cand record; p uuid; c uuid; actor uuid; dead bigint[]; rev jsonb; rev_after jsonb; other bigint; live bigint; v jsonb; r jsonb; e text; tries int := 0;
 begin
   -- a university whose only entry-requirements work in flight is dead leases, and a course of them whose plan queues once they are released
   for cand in
@@ -41,6 +41,10 @@ begin
     from pipeline.field_enrich_items f where f.provider_id = p and f.state = 'review';
   select f.id into other from pipeline.field_enrich_items f
    where f.provider_id <> p and f.state = 'leased' and f.leased_until < now() - make_interval(mins => v_min) order by f.id limit 1;
+
+  -- the person Read now runs as (an existing operator of the live jobs; Read now records who asked)
+  select a.requested_by into actor from pipeline.admin_jobs a where a.requested_by is not null order by a.created_at desc limit 1;
+  if actor is null then raise exception 's2140-setup: no operator to run Read now as'; end if;
 
   -- (1) before: the dead lease counts as a read in flight
   if (security.aer_read_now_plan_v1(p, c) ->> 'outcome') is distinct from 'in_progress' then raise exception '(1) the plan does not count the dead lease as in flight'; end if;
@@ -71,7 +75,7 @@ begin
   if e is null or strpos(e, 'INVALID_INPUT') = 0 then raise exception '(2) a blank reason was not refused: %', e; end if;
 
   -- (3) Read now for the course releases the dead leases first and starts a read
-  v := security.aer_read_now_v1(p, c, 's2140 rolled-back test', null);
+  v := security.aer_read_now_v1(p, c, 's2140 rolled-back test', actor);
   if v ->> 'outcome' is distinct from 'queued' or not exists (select 1 from jsonb_array_elements(v -> 'started') s where s ->> 'kind' = 'read_course' and s ->> 'course_id' = c::text) then
     raise exception '(3) Read now did not start a read of the course: %', left(v::text, 600); end if;
   if exists (select 1 from pipeline.field_enrich_items f where f.id = any (dead) and (f.state <> 'failed' or strpos(f.reason, 'released: ') = 0 or f.leased_until is not null)) then
