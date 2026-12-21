@@ -4,7 +4,9 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217197600_cf247_s2127_calendar_level_scope_correction.sql', 'utf8')
+// s2127 is the second section of the release 115 §1 migration (one change, one dry run)
+const FILE = fs.readFileSync('supabase/migrations/20261217197500_cf247_s2126_intake_rows_proofs.sql', 'utf8')
+const MIG = FILE.slice(FILE.indexOf('-- CF-247 s2127 Engine-ReaderGateMaintenance'))
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2127_calendar_level_scope.sql', 'utf8')
 
@@ -62,6 +64,7 @@ test('the rolled-back test covers every case and fails on a missing prerequisite
 })
 
 test('no catalogue value, no drop or delete, no consumer API change', () => {
+  expect(FILE.indexOf('-- CF-247 s2127 Engine-ReaderGateMaintenance')).toBeGreaterThan(FILE.indexOf('-- CF-247 s2126 Engine-ReaderGateMaintenance'))
   expect(code).not.toMatch(/drop |delete from|alter |https?:\/\/|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
   expect(code).not.toMatch(/create or replace function public\.|website_v2|zoho_edge|website_edge|website_api_v2/i)
   expect(code).not.toMatch(/'(bachelor|masters|diploma|undergraduate|postgraduate)[a-z_ ]*'/i)
