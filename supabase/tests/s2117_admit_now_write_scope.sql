@@ -49,7 +49,7 @@ begin
     -- (2) control first, rolled back: whole university, no write scope: every course the writer admits is written, as before
     begin
       -- each course's live fee differs from what the page signed, and was written before the page was read (so the reading is not older)
-      update catalogue.course_fees x set amount = x.amount + 1, created_at = least(x.created_at, t_read - interval '1 day'), updated_at = null
+      update catalogue.course_fees x set amount = x.amount + 1, created_at = least(x.created_at, t_read - interval '1 day'), updated_at = least(x.updated_at, t_read - interval '1 day')
        where x.course_id = any (cs) and x.status = 'active';
       insert into pipeline.mdg_cycles (country_id, provider_ids, state, jobs, job_domains, report, requested_by, reason)
       values (ctry, array[p], 'reading', jsonb_build_array(j), jsonb_build_object(j::text, 'both'), '{}'::jsonb, 's2117 test', 's2117 test') returning id into cy;
@@ -77,7 +77,7 @@ begin
   nint := (select count(distinct g.course_id) from pipeline.reader_job_item_results r join pipeline.coverage_course_pages g on g.evidence_id = r.evidence_id and g.status = 'bound'
             where r.job_id = j and r.status = 'ok' and r.output->>'intake_status' = 'read');
   -- every course of the shape has a differing live value to replace
-  update catalogue.course_fees x set amount = x.amount + 1, created_at = least(x.created_at, t_read - interval '1 day'), updated_at = null
+  update catalogue.course_fees x set amount = x.amount + 1, created_at = least(x.created_at, t_read - interval '1 day'), updated_at = least(x.updated_at, t_read - interval '1 day')
    where x.course_id = any (cs) and x.status = 'active';
   old_amount := (select x.amount from catalogue.course_fees x where x.course_id = c1 and x.status = 'active' order by x.fee_year desc nulls last, x.id limit 1);
 
