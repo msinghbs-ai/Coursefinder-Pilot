@@ -30,6 +30,10 @@ begin
                                or upper(btrim(o.v)) in (select upper(btrim(x)) from jsonb_array_elements_text(rr.output->'cricos_codes') x)))
        and g.url = coalesce(nullif(g.candidates->>'final_url', ''), g.url)
        and not exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = g.course_id)
+       -- a link a person reviewed is a human proof, which the printed code does not overturn
+       and not exists (select 1 from catalogue.course_links l join pipeline.sources so on so.id = l.source_id
+                        where l.course_id = g.course_id and l.url = g.url and l.link_type = 'official_course' and l.status = 'active'
+                          and so.source_type in ('layer4_human_review', 'manual_entry'))
      order by g.read_at desc nulls last limit 25  -- fixed: test sample size
   loop
     n_hit := n_hit + 1;
