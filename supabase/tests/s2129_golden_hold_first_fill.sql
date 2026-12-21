@@ -123,7 +123,7 @@ begin
           res := security.golden_specimen_recheck_v1(gid, 's2129 test', 's2129');
           if not coalesce((res->>'opened')::boolean, false) then raise exception 's2129-setup: (7) no recheck run opened: %', res; end if;
           run := (res->>'run')::uuid;
-          update pipeline.module_golden_pages set evidence_sha256 = 's2129-not-the-stored-copy' where id = gid;
+          update pipeline.module_golden_pages set evidence_sha256 = encode(sha256(convert_to('s2129 not the stored copy', 'UTF8')), 'hex') where id = gid;
           res := security.module_canary_stage_v1(run, 'read');
           if (select outcome from pipeline.module_canary_checks where run_id = run) is distinct from 'EVIDENCE_CHANGED' then
             raise exception 's2129-setup: (7) the run did not end EVIDENCE_CHANGED: %', res; end if;
