@@ -133,6 +133,9 @@ begin
          or (select count(*) from jsonb_each(coalesce(pa -> 'held_by_reason', '{}'::jsonb))) <> 0 or coalesce((pa ->> 'unchanged')::int, -1) <> 0 then
         raise exception '(% %) unit A is not one receipt, no hold and nothing unchanged: %', kind, ord, left(pa::text, 600); end if;
       if jsonb_array_length(pb -> 'receipts') <> 0 then raise exception '(% %) unit B has a receipt: %', kind, ord, left(pb::text, 600); end if;
+      if (pa ->> 'admitted')::int <> 1 or (pa ->> 'first_fill')::int + (pa ->> 'refreshed')::int <> 1
+         or (pb ->> 'admitted')::int <> 0 or (pb ->> 'first_fill')::int <> 0 or (pb ->> 'refreshed')::int <> 0 then
+        raise exception '(% %) the units'' admitted, first fill and refreshed are not their own: A % / B %', kind, ord, left(pa::text, 300), left(pb::text, 300); end if;
       if kind = 'fenced' and ((select count(*) from jsonb_each(coalesce(pb -> 'held_by_reason', '{}'::jsonb))) <> 1
                               or coalesce((pb -> 'held_by_reason' ->> 'HELD:FENCED')::int, 0) <> 1 or coalesce((pb ->> 'unchanged')::int, -1) <> 0) then
         raise exception '(% %) unit B is not no receipt and one fenced hold: %', kind, ord, left(pb::text, 600); end if;

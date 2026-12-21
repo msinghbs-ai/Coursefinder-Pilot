@@ -386,7 +386,7 @@ stable security definer
 set search_path to ''
 as $function$
   -- CF-247 s2117 (release 100 §1; QA 11:13, HOLDs 21 Dec 14:47 and 16:22): one field's run answer projected onto a unit of chosen courses.
-  -- Receipts and admitted: its own courses' receipts. Holds: every writer outcome the run answer summed for the whole cycle (the writers' count
+  -- Receipts, admitted, first fill and refreshed: its own courses' receipts. Holds: every writer outcome the run answer summed for the whole cycle (the writers' count
   -- keys, and HELD:FENCED) is taken out and replaced by the unit's own courses' writer outcomes (kept by course and outcome in the cycle report)
   -- and its own fenced courses; holds from elsewhere (a cycle stop, not read) stay. Unchanged: its own courses' unchanged writer rows plus its
   -- own courses' cohort keys of this field routed UNCHANGED_EVIDENCE at the cycle's start that no job of this field read (the cycle's
@@ -404,7 +404,13 @@ as $function$
             cross join lateral jsonb_array_elements(case when jsonb_typeof(ent.e->'outcomes') = 'array' then ent.e->'outcomes' else '[]'::jsonb end) x
            where pg_input_is_valid(x->>'course_id', 'uuid') and (x->>'course_id')::uuid = any (p_courses) and x->>'n' ~ '^[0-9]+$'
              and x->>'key' <> 'admitted'
+             -- a course the fence held is counted once, as HELD:FENCED (its rows the writer refused for want of the claim are that hold)
+             and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(ent.e->'held_courses') = 'array' then ent.e->'held_courses' else '[]'::jsonb end) h
+                               where h->>'course_id' = x->>'course_id')
            group by 1),
+  ff as (select count(distinct (r4->>'course_id')) n from y, rc, jsonb_array_elements(rc.receipts) r4
+          where not exists (select 1 from pipeline.refresh_revisions rp where rp.course_id = (r4->>'course_id')::uuid
+                              and rp.projection_contract = 'courses' and rp.scope_key = p_field and rp.requested_at < y.started_at)),
   fh as (select count(distinct h->>'course_id') n from ent
            cross join lateral jsonb_array_elements(case when jsonb_typeof(ent.e->'held_courses') = 'array' then ent.e->'held_courses' else '[]'::jsonb end) h
           where pg_input_is_valid(h->>'course_id', 'uuid') and (h->>'course_id')::uuid = any (p_courses)),
@@ -419,13 +425,13 @@ as $function$
                               join pipeline.reader_job_item_results r on r.job_id::text = j.job and r.status = 'ok'
                               join pipeline.coverage_course_pages g on g.evidence_id = r.evidence_id and g.status = 'bound'
                              where g.course_id = c.entity_id and coalesce(y.job_domains->>j.job, 'both') = p_field))
-  select o.o || jsonb_build_object('receipts', rc.receipts, 'admitted', rc.n,
+  select o.o || jsonb_build_object('receipts', rc.receipts, 'admitted', rc.n, 'first_fill', ff.n, 'refreshed', rc.n - ff.n,
            'held_by_reason', ((coalesce(case when jsonb_typeof(o.o->'held_by_reason') = 'object' then o.o->'held_by_reason' end, '{}'::jsonb) - 'HELD:FENCED')
                                - coalesce((select array_agg(allk.k) from allk), '{}'::text[]))
                              || coalesce((select jsonb_object_agg(own.k, own.n) from own where own.k <> 'unchanged' and own.n > 0), '{}'::jsonb)
                              || case when fh.n > 0 then jsonb_build_object('HELD:FENCED', fh.n) else '{}'::jsonb end,
            'unchanged', coalesce((select own.n from own where own.k = 'unchanged'), 0) + ue.n)
-    from o, rc, fh, ue
+    from o, rc, fh, ue, ff
 $function$;
 revoke all on function security.admit_now_unit_project_v1(jsonb, uuid, text, uuid[]) from public, anon, authenticated;
 comment on function security.admit_now_unit_project_v1(jsonb, uuid, text, uuid[]) is
