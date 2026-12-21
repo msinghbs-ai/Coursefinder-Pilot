@@ -22,7 +22,7 @@ Own the platform: approve and publish, activate sources, set limits and settings
 
 ## 4. Pages you can open
 
-- **Courses**
+- **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
 - **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
