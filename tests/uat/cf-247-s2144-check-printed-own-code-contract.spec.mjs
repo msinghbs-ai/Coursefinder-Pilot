@@ -20,7 +20,7 @@ test('the check reads the newest signed copy at the address and decides a printe
 })
 
 test('the rolled-back test: passed with the sibling named; another printed code is decided as before', () => {
-  for (const k of ["if r -> 'detail' ->> 'other_course' is not null and r ->> 'verdict' = 'refuse' then", "'(1) a page printing only this course''s own code was not passed printed_own_code: %'",
+  for (const k of ["if r ->> 'rule' = 'sibling' then c := cand.c_id;", "'(1) a page printing only this course''s own code was not passed printed_own_code: %'",
     "'(2) a page printing another code as well passed printed_own_code: %'", 'CF-DBTEST-PASSED s2144'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
