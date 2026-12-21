@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const FILE = fs.readFileSync('supabase/migrations/20261217197500_cf247_s2126_intake_rows_proofs.sql', 'utf8')
+const FILE = fs.readFileSync('supabase/migrations/20261217197700_cf247_s2126_intake_rows_proofs.sql', 'utf8')
 // the s2126 section (the file's second section, s2127, has its own spec)
 const MIG = FILE.indexOf('-- CF-247 s2127 Engine-ReaderGateMaintenance') > 0 ? FILE.slice(0, FILE.indexOf('-- CF-247 s2127 Engine-ReaderGateMaintenance')) : FILE
 const code = MIG.replace(/^\s*--.*$/gm, '')

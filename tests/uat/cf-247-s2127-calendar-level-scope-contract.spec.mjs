@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
 // s2127 is the second section of the release 115 §1 migration (one change, one dry run)
-const FILE = fs.readFileSync('supabase/migrations/20261217197500_cf247_s2126_intake_rows_proofs.sql', 'utf8')
+const FILE = fs.readFileSync('supabase/migrations/20261217197700_cf247_s2126_intake_rows_proofs.sql', 'utf8')
 const MIG = FILE.slice(FILE.indexOf('-- CF-247 s2127 Engine-ReaderGateMaintenance'))
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2127_calendar_level_scope.sql', 'utf8')
