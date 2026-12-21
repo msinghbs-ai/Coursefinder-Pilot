@@ -91,7 +91,7 @@ begin
          now(), x.content_hash
     from pipeline.evidence_artifacts x where x.id = e;
   insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status, recorded_at, fenced)
-  values (j, e, 'page_text_v1', ver, 'ok', 'done', now(), true);
+  values (j, e, 'page_text_v1', ver, 'new', 'ok', now(), true);
   r := security.course_page_rebind_v2(c, url, 'exact_title', 's2134 test');
   select * into g from pipeline.coverage_course_pages where course_id = c;
   if g.identity_basis is distinct from 'exact_title' or g.evidence_id is distinct from e or g.read_status is distinct from 'read' or g.url is distinct from url then
