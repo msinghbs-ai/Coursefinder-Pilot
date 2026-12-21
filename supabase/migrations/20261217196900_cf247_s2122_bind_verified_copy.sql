@@ -6,17 +6,20 @@
 --     address, not a copy, and picks the newest course-scoped copy with any reading; the governed job writers admit only from the bound copy.
 --     No function takes an evidence id to bind. Western Sydney: 59 proved 2027 dates on 52 courses wait on this alone.
 --   * Fix: security.course_page_bind_copy_v1(course, evidence, reason, lane) binds the course to that one stored copy only when:
---       - the course is bound and the copy is of the same address (never another address; the address is never changed), owned by the course or
---         by its university, stored, and read by fields_v1 on the same bytes;
+--       - the course is bound and the copy is of the same address (never another address; the address is never changed), open (valid_to not
+--         passed), owned by the course or by its university (an explicit university entity, or university metadata; the test is IS TRUE), and
+--         stored;
 --       - identity (GOLD2) on the copy: its signed reading prints the course's own CRICOS code (a valid code by the university's reader rule), or
 --         security.stored_copy_identity_v1 proves this course from it; a reading that prints another course's code and not the course's own is
 --         refused (release 102 §3); and security.course_page_check_v1 passes for the course on the address with that identity;
---       - view: a switched-on module of the university declares a page view (a marker, a type other than none), and the copy's newest signed
---         reading has international_view true;
+--       - view: a switched-on module of the university declares a page view (a marker, a type other than none); the copy's newest signed
+--         (fenced) fields_v1 reading of the same bytes on the intended reader build whose job read that switched-on version with its current
+--         digest (so the view it applied is the declared one) has international_view true;
 --       - no lock on the course's link (official_url, course_url), no block on the address, no pending Layer 4 link item for the course.
 --     Everything else is refused with its reason. Every answer, bound or refused, is logged in pipeline.admin_control_events (bind_copy,
 --     bind_copy_refused) with the lane and reason; a binding is reversible with security.course_page_bind_copy_revert_v1(event, reason), which
---     restores the copy, identity and read state it replaced while the binding is still the one the event set. No value is written: the governed
+--     restores the copy, identity and read state it replaced only for the course's newest bind_copy event, not yet reverted, while the binding is
+--     exactly what it set and no lock, block or pending Layer 4 link item has appeared since (refusals logged, bind_copy_revert_refused). No value is written: the governed
 --     writers admit from the newly bound copy as from any bound copy. No lock and no Layer 4 item is read for change or changed.
 -- G3 untouched. Nothing dropped or deleted. No catalogue value in code. No job or schedule. No setting.
 -- Replaces: nothing (a new route; course_page_rebind_v1 and course_page_refind_v1 unchanged)
@@ -33,7 +36,8 @@ set search_path to ''
 as $function$
 -- CF-247 s2122 (release 107 P0-b, Engine-EvidenceRefresh): bind a course to one verified stored copy of the address it is already bound to
 declare c catalogue.courses; g pipeline.coverage_course_pages; e pipeline.evidence_artifacts; o jsonb; v_job uuid; v_build text; v_at timestamptz;
-        v_code text; v_basis text; v_chk jsonb; v_mod text; v_pv jsonb; v_why text; v_detail jsonb := '{}'::jsonb; v_event bigint;
+        v_code text; v_basis text; v_chk jsonb; v_mod text; v_pv jsonb; v_ver int; v_ver_sha text; v_bld text; v_why text; v_detail jsonb := '{}'::jsonb;
+        v_event bigint;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -54,16 +58,41 @@ begin
     if exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = c.id and i.status = 'pending'
                   and i.field_code in ('official_course_link', 'official_course_url', 'course_link')) then
       v_why := 'layer4_pending'; exit; end if;
-    -- the copy: the same address, the course's or its university's, stored, read on the same bytes
+    -- the copy: the same address, open (not closed by valid_to), owned by the course or its university, stored (QA HOLD 15:31: ownership by
+    -- IS TRUE, never a NULL that slips past; an explicit university entity counts, as in s1988)
     select * into e from pipeline.evidence_artifacts where id = p_evidence;
-    if e.id is null or e.storage_path is null then v_why := 'no_stored_copy'; exit; end if;
+    if e.id is null or e.storage_path is null or e.content_hash is null then v_why := 'no_stored_copy'; exit; end if;
     if e.source_url is distinct from g.url then v_why := 'other_address'; v_detail := jsonb_build_object('copy_url', e.source_url, 'bound_url', g.url); exit; end if;
-    if not (e.entity_id = c.id or (e.entity_id is null and e.metadata ->> 'provider_id' = c.provider_id::text)) then v_why := 'other_owner'; exit; end if;
-    select r.output, r.job_id, r.reader_build, r.recorded_at into o, v_job, v_build, v_at from pipeline.reader_job_results r
+    if e.valid_to is not null and e.valid_to <= now() then v_why := 'closed_copy'; v_detail := jsonb_build_object('valid_to', e.valid_to); exit; end if;
+    if (e.entity_id = c.id or e.entity_id = c.provider_id
+        or (e.entity_id is null and pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) = c.provider_id)) is not true then
+      v_why := 'other_owner'; exit; end if;
+    -- the switched-on module's declared view
+    select s.module, s.active_version, v.mapping -> 'page_view', encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex') into v_mod, v_ver, v_pv, v_ver_sha
+      from pipeline.mapping_module_state s
+      join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
+     where s.provider_id = c.provider_id and s.active_version is not null and s.module in ('intakes', 'fees', 'english')
+       and jsonb_typeof(v.mapping -> 'page_view') = 'object' and nullif(btrim(v.mapping -> 'page_view' ->> 'marker'), '') is not null
+       and coalesce(v.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found')
+     order by array_position(array['intakes', 'fees', 'english'], s.module) limit 1;
+    if v_pv is null then v_why := 'no_declared_view'; exit; end if;
+    -- the newest signed (fenced) fields_v1 read of these bytes on the intended reader build whose job read the switched-on version as it is now
+    -- (its manifest names that version with that version's digest, so the view the read applied is the declared one) (QA HOLD 15:31)
+    v_bld := security.reader_build_intended_v1() ->> 'build';
+    select r.output, r.job_id, r.reader_build, r.recorded_at into o, v_job, v_build, v_at
+      from pipeline.reader_job_results r
+      join pipeline.reader_job_manifests m on m.job_id = r.job_id
      where r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
+       and r.reader_build is not distinct from v_bld
+       and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route
+                     and i.result_reader_version = r.reader_version and i.fenced)
+       and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) a
+                    where a ->> 'provider_id' = c.provider_id::text and a ->> 'mapping_version' = v_ver::text and a ->> 'mapping_sha256' = v_ver_sha)
      order by r.recorded_at desc limit 1;
-    if o is null then v_why := 'copy_never_read'; exit; end if;
-    v_detail := jsonb_build_object('read', jsonb_build_object('job', v_job, 'build', v_build, 'at', v_at));
+    if o is null then
+      v_why := 'no_read_under_declared_view';
+      v_detail := jsonb_build_object('module', v_mod, 'version', v_ver, 'build', v_bld); exit; end if;
+    v_detail := jsonb_build_object('read', jsonb_build_object('job', v_job, 'build', v_build, 'at', v_at), 'module', v_mod, 'version', v_ver);
     -- identity (GOLD2) on the copy
     v_code := upper(nullif(btrim(c.course_code), ''));
     if v_code is not null and security.cricos_code_ok_v1(c.provider_id, v_code)
@@ -79,17 +108,9 @@ begin
     if v_basis is null then v_why := 'identity_unproven'; exit; end if;
     v_chk := security.course_page_check_v1(c.id, g.url, null, v_basis);
     if v_chk ->> 'verdict' is distinct from 'pass' then v_why := 'page_check'; v_detail := v_detail || jsonb_build_object('check', v_chk); exit; end if;
-    -- the switched-on module's declared view
-    select s.module, v.mapping -> 'page_view' into v_mod, v_pv
-      from pipeline.mapping_module_state s
-      join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
-     where s.provider_id = c.provider_id and s.active_version is not null and s.module in ('intakes', 'fees', 'english')
-       and jsonb_typeof(v.mapping -> 'page_view') = 'object' and nullif(btrim(v.mapping -> 'page_view' ->> 'marker'), '') is not null
-       and coalesce(v.mapping -> 'page_view' ->> 'type', 'none') not in ('none', 'not_found')
-     order by array_position(array['intakes', 'fees', 'english'], s.module) limit 1;
-    if v_pv is null then v_why := 'no_declared_view'; exit; end if;
+    -- the read applied the declared view and found the international view
     if o -> 'international_view' is distinct from 'true'::jsonb then
-      v_why := 'not_international_view'; v_detail := v_detail || jsonb_build_object('module', v_mod, 'international_view', o -> 'international_view'); exit; end if;
+      v_why := 'not_international_view'; v_detail := v_detail || jsonb_build_object('international_view', o -> 'international_view'); exit; end if;
     exit;
   end loop;
 
@@ -123,7 +144,7 @@ security definer
 set search_path to ''
 as $function$
 -- CF-247 s2122: put back what one bind_copy replaced, while the binding is still the one that event set
-declare a pipeline.admin_control_events; g pipeline.coverage_course_pages; v_event bigint;
+declare a pipeline.admin_control_events; g pipeline.coverage_course_pages; v_event bigint; v_why text;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -132,8 +153,29 @@ begin
   select * into a from pipeline.admin_control_events where id = p_event and area = 'coverage' and action = 'bind_copy';
   if a.id is null then return jsonb_build_object('reverted', false, 'refused', 'no_bind_copy_event'); end if;
   select * into g from pipeline.coverage_course_pages where course_id = (a.detail ->> 'course_id')::uuid for update;
-  if g.course_id is null or g.evidence_id::text is distinct from a.detail ->> 'evidence_id' or g.url is distinct from a.detail ->> 'url' then
-    return jsonb_build_object('reverted', false, 'refused', 'binding_changed_since', 'course_id', a.detail ->> 'course_id');
+  if g.course_id is null then return jsonb_build_object('reverted', false, 'refused', 'not_bound', 'course_id', a.detail ->> 'course_id'); end if;
+  -- QA HOLD 15:31: only the course's newest bind_copy event, not yet reverted, while the binding is exactly what it set
+  if exists (select 1 from pipeline.admin_control_events x where x.area = 'coverage' and x.action = 'bind_copy' and x.id > a.id
+               and x.detail ->> 'course_id' = a.detail ->> 'course_id') then
+    v_why := 'a_later_bind'; end if;
+  if v_why is null and exists (select 1 from pipeline.admin_control_events x where x.area = 'coverage' and x.action = 'bind_copy_reverted'
+                                  and x.detail ->> 'event' = a.id::text) then
+    v_why := 'already_reverted'; end if;
+  if v_why is null and (g.evidence_id::text is distinct from a.detail ->> 'evidence_id' or g.url is distinct from a.detail ->> 'url'
+                        or g.identity_basis is distinct from a.detail ->> 'identity_basis' or g.status is distinct from 'bound') then
+    v_why := 'binding_changed_since'; end if;
+  -- the same protections as a bind: a lock, a block or a pending Layer 4 link item that appeared since is respected
+  if v_why is null and exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = g.course_id and l.field in ('official_url', 'course_url')) then
+    v_why := 'locked'; end if;
+  if v_why is null and exists (select 1 from pipeline.course_page_blocks b where b.course_id = g.course_id and b.url = g.url) then v_why := 'blocked'; end if;
+  if v_why is null and exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = g.course_id and i.status = 'pending'
+                                  and i.field_code in ('official_course_link', 'official_course_url', 'course_link')) then
+    v_why := 'layer4_pending'; end if;
+  if v_why is not null then
+    insert into pipeline.admin_control_events (area, action, target, detail)
+    values ('coverage', 'bind_copy_revert_refused', 'course: ' || g.course_id,
+            jsonb_build_object('course_id', g.course_id, 'event', p_event, 'refused', v_why, 'reason', p_reason));
+    return jsonb_build_object('reverted', false, 'refused', v_why, 'course_id', g.course_id, 'event', p_event);
   end if;
   update pipeline.coverage_course_pages
      set evidence_id = (a.detail #>> '{old,evidence_id}')::uuid, identity_basis = a.detail #>> '{old,identity_basis}',
