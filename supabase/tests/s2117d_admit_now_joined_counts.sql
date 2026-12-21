@@ -92,7 +92,7 @@ begin
          where i.job_id = j and i.evidence_id = any (ev_b) and r.evidence_id = i.evidence_id and r.route = i.route and r.reader_version = i.result_reader_version;
         bu := gen_random_uuid();
         insert into pipeline.mdg_bursts select * from jsonb_populate_record(null::pipeline.mdg_bursts,
-          (select to_jsonb(b) || jsonb_build_object('id', bu) from pipeline.mdg_bursts b order by b.created_at desc limit 1));
+          (select to_jsonb(b) || jsonb_build_object('id', bu) from pipeline.mdg_bursts b limit 1));  -- any burst as the row's shape; its id is replaced
         sk := coalesce((select e.scope_key from pipeline.entity_completeness e where e.entity_type = 'course' and e.entity_id = cb and e.domain = 'fees' limit 1), 's2117d');
         insert into pipeline.mdg_burst_cohort (burst_id, entity_type, entity_id, domain, scope_key, start_revision, state)
         values (bu, 'course', cb, 'fees', sk, 0, 'pending'), (bu, 'course', ca, 'fees', sk, 0, 'pending');
