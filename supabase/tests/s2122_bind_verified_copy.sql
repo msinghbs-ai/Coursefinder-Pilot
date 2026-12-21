@@ -4,7 +4,7 @@
 -- intended reader build, by a job that read the university's switched-on declared-view module version with its current digest, is the
 -- international view and prints the course's own CRICOS code; that job read a dated intake on or after today that the course does not hold.
 --   (1) refused, each with bound false, its reason, a matching refusal event and the binding unchanged: another address; the copy printing only
---       another code; the copy with no owner metadata, and with another university's; the copy closed (valid_to passed); the view the read applied
+--       another code (the course given the next code of the same form; an output edit is not used); the copy with no owner metadata, and with another university's; the copy closed (valid_to passed); the view the read applied
 --       no longer the declared one (the switched-on version's digest changed); a link lock; a pending Layer 4 link item;
 --   (2) bound, as the university's copy (an explicit university entity): the address unchanged, the event keeps the copy it replaced;
 --   (3) admitted: reader_job_admit_intakes_governed_v1 on that copy's job writes the printed date from it;
@@ -71,8 +71,10 @@ begin
          where x.storage_path is not null and x.source_url is distinct from url and (x.entity_id = c or x.entity_id = p or x.metadata ->> 'provider_id' = p::text) limit 1;
         if other_ev is null then raise exception 's2122-undo'; end if;
       elsif why = 'other_code' then
-        update pipeline.reader_job_results set output = jsonb_set(jsonb_set(output, '{cricos_codes}', '["000000Z"]'::jsonb), '{cricos}', '"000000Z"'::jsonb)
-         where evidence_id = e1 and route = 'fields_v1' and status = 'ok';
+        -- the copy prints only another course's code: the course is given the next code of the same form, so the printed code is another one
+        update catalogue.courses x set course_code = lpad(((left(x.course_code, 6)::int + 1) % 1000000)::text, 6, '0') || right(x.course_code, 1)
+         where x.id = c and x.course_code ~ '^[0-9]{6}[A-Za-z]$';
+        if not found then raise exception 's2122-undo'; end if;
       elsif why = 'no_owner' then
         update pipeline.evidence_artifacts set entity_id = null, metadata = coalesce(metadata, '{}'::jsonb) - 'provider_id' where id = e1;
       elsif why = 'other_university' then
