@@ -18,7 +18,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare j uuid; p uuid; cs uuid[]; c1 uuid; nfee int; nint int; run uuid; cy uuid; a jsonb; y pipeline.mdg_cycles; ctry uuid; cand record; wset uuid[];
-        whole_oos int; whole_scope jsonb; tried int := 0; t_read timestamptz; old_amount numeric; rep_ok boolean; whole_view int; whole_led int;
+        whole_oos int; whole_scope jsonb; tried int := 0; t_read timestamptz; old_amount numeric[]; rep_ok boolean; whole_view int; whole_led int;
         led_courses uuid[]; led_n int; led_int int; oos_f int; oos_i int; others_before text; others_after text; ints_before text; ints_after text;
         view_n int; view_other int; again jsonb; dbg text; led_again int; whole_courses int; w jsonb; ok boolean;
 begin
@@ -79,7 +79,7 @@ begin
   -- every course of the shape has a differing live value to replace
   update catalogue.course_fees x set amount = x.amount + 1, created_at = least(x.created_at, t_read - interval '1 day'), updated_at = least(x.updated_at, t_read - interval '1 day')
    where x.course_id = any (cs) and x.status = 'active';
-  old_amount := (select x.amount from catalogue.course_fees x where x.course_id = c1 and x.status = 'active' order by x.fee_year desc nulls last, x.id limit 1);
+  old_amount := array(select x.amount from catalogue.course_fees x where x.course_id = c1 and x.status = 'active' order by x.id);
 
   -- (1) chosen course, fees only; rolled back inside the test after its results are taken
   begin
@@ -103,7 +103,8 @@ begin
     view_n := (select count(*) from pipeline.mdg_cycle_admitted_rows_v1 v where v.cycle_id = cy);
     -- the one replacement keeps the old value in its receipt (fee_slot_replace)
     rep_ok := exists (select 1 from pipeline.admin_control_events e join pipeline.mdg_cycle_writes w on w.cycle_id = cy and w.domain = 'fees' and e.detail->>'row_id' = w.row_id::text
-                       where e.action = 'fee_slot_replace' and jsonb_path_exists(e.detail, '$.**.amount ? (@ == $a)', jsonb_build_object('a', old_amount)));
+                       where e.action = 'fee_slot_replace'
+                         and exists (select 1 from unnest(old_amount) oa where jsonb_path_exists(e.detail, '$.**.amount ? (@ == $a)', jsonb_build_object('a', oa))));
     view_other := (select count(*) from pipeline.mdg_cycle_admitted_rows_v1 v
                     where v.cycle_id <> cy and v.row_id in (select w.row_id from pipeline.mdg_cycle_writes w where w.cycle_id = cy));
     again := security.mdg_cycle_admit_v1(cy);
