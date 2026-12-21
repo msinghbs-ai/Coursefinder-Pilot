@@ -216,6 +216,8 @@ begin
           if set_aside then
             -- s2137: the fallback course holds the date already; it is set aside here (rolled back) so the writer must admit it again
             perform set_config('cf.manual_edit', 'on', true);
+            delete from pipeline.course_intake_dates z where z.intake_id in (select x.id from catalogue.course_intakes x
+                                                                              where x.course_id = c and x.status = 'active' and x.start_date = d);
             delete from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d;
             perform set_config('cf.manual_edit', '', true);
             if exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d) then
