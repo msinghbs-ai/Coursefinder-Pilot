@@ -78,15 +78,18 @@ begin
         if jsonb_array_length(fen -> 'claimed') <> 1 then raise exception '(%) test setup: B could not be fenced: %', ord, fen; end if;
       elsif kind = 'writer_held' then
         -- B's reading carries a fee period the writer cannot read, so the writer holds B's row for its own reason
-        update pipeline.reader_job_item_results r set output = r.output || jsonb_build_object('fee_period', '0')
-         where r.job_id = j and r.evidence_id = any (ev_b);
+        update pipeline.reader_job_results r set output = r.output || jsonb_build_object('fee_period', '0')
+          from pipeline.reader_job_items i
+         where i.job_id = j and i.evidence_id = any (ev_b) and r.evidence_id = i.evidence_id and r.route = i.route and r.reader_version = i.result_reader_version;
       elsif kind = 'unchanged_writer' then
         -- B's fee is written first from the same reading, so the cycle's writer finds the value already held (s2093: unchanged)
         pre := security.reader_job_admit_fees_governed_v2(j, 's2117d pre-write', array[cb]);
         perform set_config('mdg.claims', '{}', true);
       else
         -- B is not read by the cycle's job; its fees key is routed UNCHANGED_EVIDENCE at the cycle's start
-        update pipeline.reader_job_item_results r set status = 'failed' where r.job_id = j and r.evidence_id = any (ev_b);
+        update pipeline.reader_job_results r set status = 'failed'
+          from pipeline.reader_job_items i
+         where i.job_id = j and i.evidence_id = any (ev_b) and r.evidence_id = i.evidence_id and r.route = i.route and r.reader_version = i.result_reader_version;
         bu := gen_random_uuid();
         insert into pipeline.mdg_bursts select * from jsonb_populate_record(null::pipeline.mdg_bursts,
           (select to_jsonb(b) || jsonb_build_object('id', bu) from pipeline.mdg_bursts b order by b.created_at desc limit 1));
