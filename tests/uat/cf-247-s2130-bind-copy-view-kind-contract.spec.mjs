@@ -30,12 +30,12 @@ test('a none view needs the own code on the read itself; a stored-copy fallback 
 })
 
 test('the rolled-back test carries the new cases and the writer proof', () => {
-  for (const k of ["'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback']) loop",
-    "when k = 'none_fallback' then 'identity_not_on_read'", "when k in ('query_other', 'query_marker_other') then 'other_address'",
+  for (const k of ["'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback',",
+    "when k in ('none_fallback', 'none_fallback_omitted') then 'identity_not_on_read'", "when k in ('query_other', 'query_marker_other') then 'other_address'",
     "w := security.reader_job_admit_intakes_governed_v1(jb, 's2128 rolled-back test');",
-    "'(none_marker) the governed writer did not admit % from the chosen copy %: %'",
-    "'s2128-setup: (none_fallback) the planted page text does not give the stored-copy fallback'",
-    "if n is distinct from 26 then raise exception 's2128: % of 26 cases ran', n; end if;", 'CF-DBTEST-PASSED s2128'])
+    "'(none_marker) the governed writer did not admit % from the chosen copy % (set aside first %): course rows %, held now %'",
+    "'s2128-setup: (%) the planted page text does not give the stored-copy fallback', k;",
+    "if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;", 'CF-DBTEST-PASSED s2128'])
     expect(DBT).toContain(k)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })

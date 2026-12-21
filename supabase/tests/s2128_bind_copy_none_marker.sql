@@ -18,12 +18,17 @@
 -- view whose read prints no code is refused identity_not_on_read although page text of the copy (planted, signed) names the course's code and
 -- title; the positive none case moves the binding from the course's other copy (its reads set to the domestic view), then the governed intakes
 -- writer on the read's job admits the printed date from the chosen copy (release 107 P0-b).
+-- s2137 (QA HOLDs on #2474, 22 Dec 2026 01:24:33): none_fallback_omitted repeats none_fallback with both cricos and cricos_codes omitted from the
+-- read (identity_not_on_read, not a NULL-skipped refusal); a marker with no type and a marker with a JSON null type, planted on the positive
+-- none_marker fixture, are no_declared_view with the binding unchanged (explicit none stays the positive control). When every candidate course
+-- already holds its read's future dates, the first such candidate is used and the writer case sets its intake on that date aside first.
 -- Every answer is checked with its logged event and the binding (unchanged on a refusal). A missing prerequisite fails the test (s2128-setup).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare c uuid; p uuid; url text; e0 uuid; e1 uuid; jb uuid; vact int; vnew int; base jsonb; r jsonb; n int; cand record; k text; d date; w jsonb; pj uuid;
         pv jsonb; iv jsonb; fees_on boolean; addr text; expect text; read_ver int; sep text; bld text := security.reader_build_intended_v1() ->> 'build';
+        fb record; fb_c uuid; fb_p uuid; fb_e0 uuid; fb_v int; fb_d date; set_aside boolean := false;
 begin
   -- the newest signed (fenced) reads on the intended build that report the international view (a bounded, fixed sample), checked in turn
   for cand in
@@ -64,10 +69,26 @@ begin
      where ri.job_id = cand.job_id and ri.evidence_id = cand.e1 and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
        and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
        and not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = (i ->> 'date')::date);
-    if d is null then c := null; vact := null; continue; end if;
+    if d is null then
+      -- s2137: the course already holds every future date of the read (Admit now has filled it); the first such candidate is kept as a
+      -- fallback, whose active intake on the read's first future printed date (no calendar scope) the writer case sets aside (rolled back)
+      -- before the writer runs
+      if fb_c is null then
+        select min((i ->> 'date')::date) into fb_d from pipeline.reader_job_item_results ri,
+               jsonb_array_elements(case when jsonb_typeof(ri.output -> 'intakes') = 'array' then ri.output -> 'intakes' else '[]'::jsonb end) i
+         where ri.job_id = cand.job_id and ri.evidence_id = cand.e1 and ri.status = 'ok' and ri.output ->> 'intake_status' = 'read'
+           and pg_input_is_valid(i ->> 'date', 'date') and (i ->> 'date')::date >= current_date
+           and not (i ? 'calendar_scope');  -- a printed date, not a calendar-scoped one the course's level may not take
+        if fb_d is not null then fb := cand; fb_c := c; fb_p := p; fb_e0 := e0; fb_v := vact; end if;
+      end if;
+      c := null; vact := null; continue;
+    end if;
     e1 := cand.e1; jb := cand.job_id; url := cand.source_url;
     exit;
   end loop;
+  if c is null and fb_c is not null then
+    c := fb_c; p := fb_p; e0 := fb_e0; vact := fb_v; d := fb_d; e1 := fb.e1; jb := fb.job_id; url := fb.source_url; set_aside := true;
+  end if;
   if c is null then raise exception 's2128-setup: no course bound to one copy with another signed international copy of its address under a switched-on intakes module, its read holding a date the course does not'; end if;
   select v.mapping into base from pipeline.uni_adapter_mapping_versions v where v.provider_id = p and v.version = vact;
   sep := case when position('?' in url) > 0 then '&' else '?' end;
@@ -81,7 +102,8 @@ begin
   for k in select unnest(array['none_no_marker', 'none_blank_marker', 'none_marker', 'none_false', 'none_absent', 'none_null', 'none_string',
                                'neutral_true', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string', 'query', 'query_same', 'query_other',
                                'not_found', 'same_block_query', 'same_block_none', 'fresh_none', 'same_block_other_view', 'other_code',
-                               'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback']) loop
+                               'none_false_marker', 'none_tab_marker', 'query_marker', 'query_marker_other', 'none_fallback',
+                               'none_fallback_omitted', 'none_marker_no_type', 'none_marker_null_type']) loop
     begin
       pv := case when k = 'none_no_marker' then '{"type":"none"}'::jsonb
                  when k = 'none_blank_marker' then '{"type":"none","marker":"   "}'::jsonb
@@ -90,6 +112,8 @@ begin
                  when k in ('query_marker', 'query_marker_other') then '{"type":"query","query":"s2128view=int","marker":"s2128 international line"}'::jsonb
                  when k like 'query%' or k in ('same_block_query', 'same_block_other_view') then '{"type":"query","query":"s2128view=int"}'::jsonb
                  when k = 'not_found' then '{"type":"not_found"}'::jsonb
+                 when k = 'none_marker_no_type' then '{"marker":"s2128 international line"}'::jsonb
+                 when k = 'none_marker_null_type' then '{"type":null,"marker":"s2128 international line"}'::jsonb
                  else '{"type":"none","marker":"s2128 international line"}'::jsonb end;
       iv := case when k in ('none_false', 'neutral_false') then 'false'::jsonb when k in ('none_null', 'neutral_null') then 'null'::jsonb
                  when k in ('none_string', 'neutral_string') then '"true"'::jsonb when k in ('none_absent', 'neutral_absent') then null
@@ -137,10 +161,16 @@ begin
         if not found then raise exception 's2128-setup: the course code could not be shifted'; end if;
       end if;
 
-      if k = 'none_fallback' then
-        -- s2130: the read prints no code; signed page text of the same bytes names the course's code and title (the stored-copy fallback)
-        update pipeline.reader_job_results x set output = (x.output - 'cricos') || jsonb_build_object('cricos_codes', '[]'::jsonb)
+      if k in ('none_fallback', 'none_fallback_omitted') then
+        -- s2130: the read prints no code; signed page text of the same bytes names the course's code and title (the stored-copy fallback);
+        -- s2137: none_fallback_omitted leaves both code keys out of the read
+        update pipeline.reader_job_results x
+           set output = case when k = 'none_fallback_omitted' then x.output - 'cricos' - 'cricos_codes'
+                             else (x.output - 'cricos') || jsonb_build_object('cricos_codes', '[]'::jsonb) end
          where x.job_id = jb and x.evidence_id = e1 and x.route = 'fields_v1';
+        if k = 'none_fallback_omitted' and exists (select 1 from pipeline.reader_job_results x where x.job_id = jb and x.evidence_id = e1
+                                                      and x.route = 'fields_v1' and (x.output ? 'cricos' or x.output ? 'cricos_codes')) then
+          raise exception 's2128-setup: (none_fallback_omitted) a code key is still on the read'; end if;
         -- its own page text job (one item per job and copy)
         pj := gen_random_uuid();
         insert into pipeline.reader_jobs (id, route, reader_version, slot, items_total, items_done, state, requested_by, reason, created_at, finished_at)
@@ -154,16 +184,17 @@ begin
         insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status, recorded_at, fenced)
         values (pj, e1, 'page_text_v1', 's2128-page-text', 'new', 'ok', now(), true);
         if not exists (select 1 from security.stored_copy_identity_v1(p, e1) i where i.course_id = c) then
-          raise exception 's2128-setup: (none_fallback) the planted page text does not give the stored-copy fallback'; end if;
+          raise exception 's2128-setup: (%) the planted page text does not give the stored-copy fallback', k; end if;
       end if;
-      if k = 'none_marker' then
-        -- s2130 (release 107 P0-b): the binding moves from the course's other copy, whose reads are the domestic view
+      if k in ('none_marker', 'none_marker_no_type', 'none_marker_null_type') then
+        -- s2130 (release 107 P0-b); s2137: the two undeclared shapes on the same fixture: the binding moves from the course's other copy, whose reads are the domestic view
         update pipeline.reader_job_results x set output = x.output || '{"international_view": false}'::jsonb where x.evidence_id = e0 and x.route = 'fields_v1';
       end if;
 
       r := security.course_page_bind_copy_v1(c, e1, 's2128 rolled-back test', 's2128-test');
-      expect := case when k in ('none_no_marker', 'none_blank_marker', 'not_found', 'none_false_marker', 'none_tab_marker') then 'no_declared_view'
-                     when k = 'none_fallback' then 'identity_not_on_read'
+      expect := case when k in ('none_no_marker', 'none_blank_marker', 'not_found', 'none_false_marker', 'none_tab_marker',
+                               'none_marker_no_type', 'none_marker_null_type') then 'no_declared_view'
+                     when k in ('none_fallback', 'none_fallback_omitted') then 'identity_not_on_read'
                      when k in ('none_false', 'none_absent', 'none_null', 'none_string', 'neutral_false', 'neutral_absent', 'neutral_null', 'neutral_string')
                        then 'not_international_view'
                      when k in ('query_other', 'query_marker_other') then 'other_address'
@@ -182,9 +213,22 @@ begin
         if r ->> 'view' is distinct from (case when k like 'query%' or k = 'same_block_query' then 'query' else 'none' end) then raise exception '(%) the view kind is wrong: %', k, r; end if;
         if k = 'none_marker' then
           -- s2130 (release 107 P0-b): the governed intakes writer on the read's job admits the printed date from the chosen copy
+          if set_aside then
+            -- s2137: the fallback course holds the date already; it is set aside here (rolled back) so the writer must admit it again
+            perform set_config('cf.manual_edit', 'on', true);
+            delete from pipeline.course_intake_dates z where z.intake_id in (select x.id from catalogue.course_intakes x
+                                                                              where x.course_id = c and x.status = 'active' and x.start_date = d);
+            delete from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d;
+            perform set_config('cf.manual_edit', '', true);
+            if exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d) then
+              raise exception 's2128-setup: (none_marker) the held date % could not be set aside', d; end if;
+          end if;
           w := security.reader_job_admit_intakes_governed_v1(jb, 's2128 rolled-back test');
           if not exists (select 1 from catalogue.course_intakes x where x.course_id = c and x.status = 'active' and x.start_date = d and x.evidence_id = e1) then
-            raise exception '(none_marker) the governed writer did not admit % from the chosen copy %: %', d, e1, left(w::text, 900); end if;
+            raise exception '(none_marker) the governed writer did not admit % from the chosen copy % (set aside first %): course rows %, held now %', d, e1, set_aside,
+              left(coalesce(jsonb_path_query_array(w, 'lax $.**.rows[*] ? (@.course_id == $c)', jsonb_build_object('c', c::text)), '[]'::jsonb)::text, 1500),
+              (select jsonb_agg(jsonb_build_object('date', x.start_date, 'status', x.status, 'evidence', x.evidence_id)) from catalogue.course_intakes x
+                where x.course_id = c and x.start_date = d); end if;
         end if;
       else
         if r -> 'bound' is distinct from 'false'::jsonb
@@ -201,7 +245,7 @@ begin
     exception when raise_exception then if sqlerrm <> 's2128-undo' then raise; end if;
     end;
   end loop;
-  if n is distinct from 26 then raise exception 's2128: % of 26 cases ran', n; end if;
+  if n is distinct from 29 then raise exception 's2128: % of 29 cases ran', n; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, 26 cases)', c, e1, e0, d;
+  raise exception 'CF-DBTEST-PASSED s2128 (course %, copy % over %, printed date %, set aside first %, 29 cases)', c, e1, e0, d, set_aside;
 end $t$;
