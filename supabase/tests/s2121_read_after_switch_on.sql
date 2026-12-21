@@ -69,9 +69,9 @@ begin
     (select to_jsonb(m) || jsonb_build_object('job_id', nj, 'created_at', clock_timestamp(),
        'mappings', jsonb_build_array(jsonb_build_object('provider_id', p, 'mapping_version', oth, 'mapping_state', 'active', 'mapping_sha256', 's2121-other-digest')))
        from pipeline.reader_job_manifests m where m.job_id = jb));
-  insert into pipeline.reader_job_results select * from jsonb_populate_record(null::pipeline.reader_job_results,
-    (select to_jsonb(x) || jsonb_build_object('job_id', nj, 'recorded_at', clock_timestamp() + interval '2 minutes')
-       from pipeline.reader_job_results x where x.job_id = jb and x.evidence_id = ev and x.route = 'fields_v1' and x.status = 'ok' limit 1));
+  -- a result is kept once per evidence, route and reader version (the re-read replaces it): the fresh dispatch's result is the same row, now its
+  update pipeline.reader_job_results set job_id = nj, recorded_at = clock_timestamp() + interval '2 minutes'
+   where job_id = jb and evidence_id = ev and route = 'fields_v1' and status = 'ok';
   r := security.read_needed_v1(ev, 'fields_v1');
   if r ->> 'decision' is distinct from 'reread_due' or r ->> 'why' is distinct from 'module_switched_on' then
     raise exception '(1d) a read under another digest of the version counted as current: %', r; end if;
@@ -84,7 +84,6 @@ begin
 
   -- (2) printed terms with no date, against held rows (no date inferred); the newest read is made older than the 1-hour window
   update pipeline.reader_job_results set recorded_at = r0 where job_id = nj and evidence_id = ev;
-  update pipeline.reader_job_results set recorded_at = r0 - interval '1 minute' where job_id = jb and evidence_id = ev and route = 'fields_v1' and status = 'ok';
   select min(x.intake_label), max(x.intake_label) into t1, t2 from catalogue.course_intakes x
    where x.course_id = c and x.status = 'active' and x.intake_year >= yr and nullif(btrim(x.intake_label), '') is not null;
   update pipeline.reader_job_results
