@@ -14,7 +14,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare c uuid; p uuid; url text; e0 uuid; e1 uuid; jb uuid; d date; other_ev uuid; other_p uuid; r jsonb; ev1 bigint; ev2 bigint; n int;
-        why text; bld text := security.reader_build_intended_v1() ->> 'build';
+        why text; expect text; bld text := security.reader_build_intended_v1() ->> 'build';
 begin
   select z.course_id, z.provider_id, z.url, z.e0, z.e1, z.job_id, z.d into c, p, url, e0, e1, jb, d from (
     select g.course_id, g.provider_id, g.url, g.evidence_id e0, e.id e1, a.job_id,
@@ -80,9 +80,9 @@ begin
         insert into pipeline.layer4_review_items (entity_type, entity_id, field_code, status, created_at) values ('course', c, 'official_course_link', 'pending', now());
       end if;
       r := security.course_page_bind_copy_v1(c, other_ev, 's2122 rolled-back test', 's2122-test');
+      expect := (case why when 'no_owner' then 'other_owner' when 'other_university' then 'other_owner' when 'view_changed' then 'no_read_under_declared_view' else why end);
       if r -> 'bound' is distinct from 'false'::jsonb or r ->> 'refused' is null
-         or r ->> 'refused' is distinct from case why when 'other_code' then r ->> 'refused' when 'no_owner' then 'other_owner' when 'other_university' then 'other_owner'
-                                                      when 'view_changed' then 'no_read_under_declared_view' else why end
+         or (why <> 'other_code' and r ->> 'refused' is distinct from expect)
          or (why = 'other_code' and r ->> 'refused' not in ('other_code', 'identity_unproven')) then
         raise exception '(1) % was not refused as it should be: %', why, r; end if;
       if not exists (select 1 from pipeline.admin_control_events a where a.id = (r ->> 'event')::bigint and a.action = 'bind_copy_refused'
