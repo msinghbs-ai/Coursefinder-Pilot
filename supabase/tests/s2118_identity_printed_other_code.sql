@@ -120,8 +120,20 @@ begin
     v := security.course_page_check_v1(r.course_id, r.url || '?q=' || r.course_code || '%20x&type=search', r.title, 'cricos_code');
     if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
       raise exception '(6) a search address carrying the course''s own code was not refused: % %', r.course_id, v; end if;
+    -- QA HOLD 21 Dec 16:22: the address alone decides, independently of the query value
     v := security.course_page_check_v1(r.course_id, r.url || '?type=search', r.title, 'cricos_code');
-    if v->>'rule' = 'search_result' then raise exception '(6) an address whose query does not carry the course''s code was refused as a search result: % %', r.course_id, v; end if;
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) a results-list role parameter (?type=search) was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, substring(r.url from '^(https?://[^/?#]+)') || '/courses/results', r.title, 'cricos_code');
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) a result-list path with no query (/courses/results) was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, substring(r.url from '^(https?://[^/?#]+)') || '/search?q=engineering', r.title, 'cricos_code');
+    if v->>'rule' is distinct from 'search_result' or v->>'verdict' is distinct from 'refuse' then
+      raise exception '(6) a search without the course''s code (/search?q=engineering) was not refused: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, r.url || '?type=international', r.title, 'cricos_code');
+    if v->>'rule' = 'search_result' then raise exception '(6) a parameter that declares no search or result list (?type=international) was refused as a search result: % %', r.course_id, v; end if;
+    v := security.course_page_check_v1(r.course_id, substring(r.url from '^(https?://[^/?#]+)') || '/find/courses/' || lower(r.course_code), r.title, 'cricos_code');
+    if v->>'rule' = 'search_result' then raise exception '(6) a course page inside a search-named folder (/find/courses/<code>) was refused as a search result: % %', r.course_id, v; end if;
     v := security.course_page_check_v1(r.course_id, r.url || '?code=' || r.course_code, r.title, 'cricos_code');
     if v->>'rule' = 'search_result' then raise exception '(6) a course-detail address whose parameter is the code itself was refused as a search result: % %', r.course_id, v; end if;
     -- QA HOLD 21 Dec 14:47: an exact-code search and a result list are refused; a course-detail address keeps its order
