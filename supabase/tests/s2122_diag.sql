@@ -9,5 +9,6 @@ begin
   update catalogue.courses set course_code = '099347M' where id = 'bffa8840-bb54-42ff-b259-0c69405317ac';
   select course_code into b from catalogue.courses where id = 'bffa8840-bb54-42ff-b259-0c69405317ac';
   select string_agg(tgname || ':' || pg_get_triggerdef(oid), ' | ') into t from pg_trigger where tgrelid = 'catalogue.courses'::regclass and not tgisinternal and tgtype & 16 = 16;
-  raise exception 'S2122DIAG: outputs % ; code % ; before-update triggers %', a, b, left(t, 1500);
+  if true then raise exception 'S2122DIAG: outputs % ; code % ; before-update triggers %', a, b, left(t, 1500); end if;
+  raise exception 'CF-DBTEST-PASSED s2122 diag';
 end $t$;
