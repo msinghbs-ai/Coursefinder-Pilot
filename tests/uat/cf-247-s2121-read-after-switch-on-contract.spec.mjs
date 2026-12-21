@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217196650_cf247_s2121_read_after_switch_on.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217197000_cf247_s2121_read_after_switch_on.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2121_read_after_switch_on.sql', 'utf8')
 const DBTB = fs.readFileSync('supabase/tests/s2121b_cycle_reads_after_switch_on.sql', 'utf8')
