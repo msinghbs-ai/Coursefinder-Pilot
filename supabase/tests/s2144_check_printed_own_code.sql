@@ -56,7 +56,7 @@ begin
   r := security.course_page_check_v1(c, u, null, 'cricos_code');
   if r ->> 'verdict' is distinct from 'pass' or r ->> 'rule' is distinct from 'printed_own_code' then
     raise exception '(1) a page printing only this course''s own code was not passed printed_own_code: %', left(r::text, 700); end if;
-  if r -> 'detail' -> 'printed_own' is distinct from 'true'::jsonb or r -> 'detail' ->> 'other_course' is null then
+  if r -> 'checks' -> 'printed_own' is distinct from 'true'::jsonb or r -> 'checks' ->> 'other_course' is null then
     raise exception '(1) the detail does not record printed_own with the sibling: %', left(r::text, 500); end if;
   -- (2) the page prints o's code as well
   update pipeline.reader_job_results x set output = jsonb_set(x.output, '{cricos_codes}', jsonb_build_array(ccode, ocode))
