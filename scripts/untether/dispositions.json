@@ -656,6 +656,390 @@
       "module": "UniWrite",
       "reason": "one value per fee slot: the native fee writer supersedes the slot's other active rows and receipts the old value (CF-247 s2093, release 87 item 1); added after the chain's first inventory",
       "evidence": "run 50898535944 (main after #2388): the fees chain's one UNPLACED object; 1 live caller (md5 8e0d78946529), fn:security.native_fee_admit_v1, read 22 Dec 2026 08:10 AEDT"
+    },
+    {
+      "kind": "function",
+      "object": "security.consumer_intake_year_status_v1(jsonb)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "consumer year-status helper: the frozen v2 course item and the Zoho course lookup read it to label a published intake year",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:api.website_v2_course_item; fn:api.zoho_course_lookup_v1; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.consumer_year_status_v1(integer,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "consumer year-status helper: the frozen v2 tuition read labels a published fee year with it",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:api.website_v2_tuition; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_display_code_v1(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "display code of a course for the published item and the admin read",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:api.website_v2_course_item; fn:public.admin_read; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_field_codes_v1(uuid[])",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "field-of-study codes of a course for the recognition and roadmap items",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:public.admin_course_recognition_read; fn:security.course_roadmap_item_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_recognition_v1(uuid[])",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "course recognition facts for the recognition and roadmap items",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 3 callers, e.g. fn:public.admin_course_recognition_read; fn:security.course_recognition_item_v1; fn:security.course_roadmap_item_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_sector_v1(uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "sector of a course used by the entry resolvers to pick the entry rule",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:security.entry_resolve_v1; fn:security.entry_resolve_v3; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_v3_fields_v1(jsonb,uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "builds the field block of the Website v3 course item",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:public.website_v3_course_item_r28; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_v3_year_status_v1(jsonb)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "year status of the Website v3 course item",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:public.website_v3_course_item_r28; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_year_status_v1(integer,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "shared year-status rule behind the consumer, admin fee summary and fee-use reads",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 5 callers, e.g. fn:security.admin_course_fee_summary; fn:security.consumer_intake_year_status_v1; fn:security.consumer_year_status_v1; fn:security.course_fee_used_v1; fn:security.course_v3_year_st; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.destination_locality_for_postcode_v1(text,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "locality of a campus postcode for the v3 provider and course items, Zoho v3 and the admin destination read",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 4 callers, e.g. fn:public.admin_provider_destination_read; fn:public.website_v3_provider_item; fn:public.zoho_v3_provider; fn:security.course_v3_fields_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_completeness_required_v1(uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "which entry fields a course needs; the entry-matrix writer, qualify and machine checks read it",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 6 callers, e.g. fn:public.svc_entry_matrix_next; fn:public.svc_entry_matrix_record; fn:public.svc_reader_qualify_next; fn:security.aer_matrix_machine_check_v1; fn:security.aer_review_lineage_v1; f; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_course_payload_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "academic-entry payload of a course for the frozen v2 course read",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:public.website_v2_course; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_label_levels_v1(text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "maps an entry label to study levels for the AER resolvers and coverage",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 7 callers, e.g. fn:public.admin_aer; fn:security.aer_covered_courses_v1; fn:security.aer_resolver_coverage_v1; fn:security.course_coverage_build_v1; fn:security.entry_course_link_v1; fn:security.e; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_label_sector_v1(text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "maps an entry label to a sector for the entry resolvers",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:security.entry_resolve_v1; fn:security.entry_resolve_v3; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_level_map_v1(text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "study-level map for the entry matrix; the sweep and the entry-matrix writer call it",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 4 callers, e.g. edge:coverage-sweep; fn:public.svc_entry_matrix_record; fn:security.aer_matrix_machine_exclusions_v1; fn:security.entry_label_levels_v1; holds kept: config-source-edge-caller g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_matrix_gate_v1(uuid,uuid[])",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "entry-matrix admission gate the AER machine check, stage and review read",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 8 callers, e.g. fn:security.aer_matrix_machine_check_v1; fn:security.aer_provider_stage_v1; fn:security.aer_review_packet_v1; fn:security.aer_review_read_v1; fn:security.aer_route_v1; fn:security.; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_matrix_payload_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "entry-matrix payload for the v2 provider read, v3 and the admin AER screen",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 3 callers, e.g. fn:public.admin_aer; fn:public.website_v2_provider; fn:security.entry_matrix_payload_v3; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_matrix_reread_keep_v1(uuid,boolean)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "keeps the admitted entry matrix across a re-read (entry-matrix writer and AER re-read)",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 3 callers, e.g. fn:public.admin_entry_matrix_reread; fn:public.svc_entry_matrix_record; fn:security.aer_reread_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_rendered_note_v1(uuid)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "rendered entry note the entry-matrix writer stores",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:public.svc_entry_matrix_record; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_resolve_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "resolves the entry rule for a course; payload, portal signals and AER coverage read it",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 5 callers, e.g. fn:public.admin_aer; fn:public.portal_match_signals_v1; fn:security.aer_resolver_coverage_v1; fn:security.entry_course_payload_v1; fn:security.entry_resolve_v3; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_currency_resolve_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "resolves the fee currency for every fee writer (rules, adapter overwrite, register admit)",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 7 callers, e.g. fn:public.svc_coursefacts_apply_record; fn:security.adapter_overwrite_v1; fn:security.fee_rule_run_v1; fn:security.layer1_regulatory_admit_v1; fn:security.layer4_tuition_apply_impl; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_is_derived_v1(uuid,numeric,integer)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "marks a published fee as derived for the frozen v2 tuition read and the edge search",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:api.website_v2_tuition; fn:public.website_edge_course_search_v1; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.field_rules_digest_v1(uuid,text)",
+      "class": "CORE",
+      "module": "Activation",
+      "reason": "digest of a field's rules for the authorised-scope digest and the reader gate review",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:security.authorised_scope_config_digest_v1; fn:security.reader_gate_review_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_start_date_status_v1(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "start-date status of an intake for the Website v3 course item",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:public.website_v3_course_item_r28; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.mapping_course_code_pattern_v1(uuid)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "the mapping's course-code pattern the D74 page and row pickers read",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 9 callers, e.g. fn:security.d74_candidate_pages_v1; fn:security.d74_candidate_rows_pages_v1; fn:security.d74_container_rows_pages_v1; fn:security.d74_course_pages_v1; fn:security.d74_intake_title_; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.pipeline_list_v1(text,jsonb)",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "G2 settings reader for list settings (pipeline toolset); 55 engine callers",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 55 callers, e.g. fn:public.admin_boost_queue_read; fn:public.svc_page_text_next_v1; fn:security.admin_job_watch_v1; fn:security.aer_decision_adapter_v1; fn:security.aer_e13_recover_v1; fn:security.; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.place_presentable(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "presentable place name for the frozen v2 items and the edge search",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 6 callers, e.g. fn:api.website_v2_course_item; fn:api.website_v2_provider_campuses; fn:api.website_v2_reference_build; fn:api.website_v2_scholarship_item; fn:public.website_edge_course_search_v1; ; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.provider_accreditation_crown_v1(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "the provider accreditation shown on the v3 provider and course items",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:public.website_v3_provider_item; fn:security.course_v3_fields_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.provider_accreditations_v3_v1(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "provider accreditations for the v3 items and the admin accreditation read",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 3 callers, e.g. fn:public.website_v3_provider_item; fn:security.course_v3_fields_v1; fn:security.provider_accreditations_admin_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "security.provider_presentable_name(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "presentable provider name for the frozen v2 items and the edge search",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 7 callers, e.g. fn:api.website_v2_course_item; fn:api.website_v2_scholarship_item; fn:public.website_edge_course_search_v1; fn:public.website_edge_scholarship_search_v1; fn:public.website_v2_provi; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.provider_university_groups(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "university group membership for the frozen v2 items, edge search and the courses decision page",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 15 callers, e.g. fn:api.website_v2_course_item; fn:public.ui_courses_decision_page; fn:public.website_edge_course_search_v1; fn:public.website_edge_scholarship_search_v1; fn:public.website_v2_provi; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.website_terms_status_v1(text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "terms status of a ranking or logo for the frozen v2 reads",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 5 callers, e.g. fn:api.website_v2_provider_logo; fn:api.website_v2_ranking_summary; fn:api.website_v2_reference_build; fn:public.website_v2_provider_rankings; fn:public.website_v2_rankings; holds kept: g3-dependency"
+    },
+    {
+      "kind": "function",
+      "object": "security.zoho_v2_provider_cricos_v1(uuid)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "provider CRICOS code for the frozen Zoho v2 reads and the fee-stage monitor",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 7 callers, e.g. fn:public.zoho_v2_providers; fn:public.zoho_v2_statistics; fn:security.monitor_fee_stage_v1; fn:security.zoho_v2_campus_item_v1; fn:security.zoho_v2_contact_item_v1; fn:security.zo; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_fee_derivations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "store of derived-fee facts the published fee flag reads",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 1 callers, e.g. fn:security.fee_is_derived_v1; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.course_field_observations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "store of course field observations written by the register apply and read by the admin summaries",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 9 callers, e.g. fn:public.svc_layer1_apply_register_records; fn:security.admin_course_taxonomy_summary; fn:security.admin_evidence_has_source_null; fn:security.admin_evidence_observation_count; fn; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "catalogue.provider_accreditations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "canonical provider accreditation store: register baseline writes it, v3 and admin read it",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 8 callers, e.g. fn:public.svc_layer1_apply_baseline_records_v1; fn:security.api_v3_field_coverage_v1; fn:security.boost_promote_v1; fn:security.layer1_parser_targets_v1; fn:security.layer1_record_; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.course_fact_source_records",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "course-fact source records: the course-facts apply route (a fee-currency caller) writes them; the retired Layer 2 candidate routes also name them and retire with Layer 2",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 9 callers, e.g. fn:public.layer2_apply_course_candidate; fn:public.layer2_course_candidate_record; fn:public.layer3_enqueue_from_layer2_service; fn:public.svc_cf245_replay_observed_coursefacts; fn; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.course_intake_dates",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "the governed intake-date writer's outcome store (Admit now, calendar qualify, withdraw routes read and write it)",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 30 callers, e.g. fn:public.admin_calendar_status_read; fn:public.admin_intake_revisit_backfill_undo_v1; fn:security.admit_now_intakes_v1; fn:security.calendar_qualify_withdraw_v1; fn:security.cours; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.mapping_module_state",
+      "class": "CORE",
+      "module": "Activation",
+      "reason": "active mapping version per university and module; 79 engine callers",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 79 callers, e.g. fn:public.admin_brain_overview_v1; fn:public.admin_currency_summary_v1; fn:public.admin_engine_pilot_review_v1; fn:public.admin_lesson_rule_batch_v1; fn:public.svc_ondemand_site_ma; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.provider_contact_observations",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "provider contact observations written by the contact upsert and reconcile routes",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 8 callers, e.g. fn:public.provider_contact_observation_upsert_service; fn:public.provider_contact_profile_reconcile_service; fn:security.admin_a15_acceptance_status; fn:security.admin_provider_con; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.provider_policy_proposals",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "provider policy proposals (calendar, English, adapters) the configuration screens and routes set",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 64 callers, e.g. fn:public.admin_adapters; fn:public.admin_calendar_status_read; fn:public.admin_provider_calendar_set; fn:public.admin_provider_english_groups_set_v1; fn:public.admin_provider_engl; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.refresh_manifests",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "refresh manifests the publish acknowledge and withdraw routes write",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 2 callers, e.g. fn:security.refresh_revision_ack_v1; fn:security.refresh_withdraw_v1; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "ref.course_code_schemes",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "reference list of course-code schemes the course page reads",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 5 callers, e.g. fn:security.admin_course_page_fast_base; fn:security.admin_course_page_search_state; fn:security.admin_course_page_unfiltered_fast; fn:security.course_display_code_v1; fn:security.; holds kept: g3-dependency"
+    },
+    {
+      "kind": "table",
+      "object": "ref.currencies",
+      "class": "CONFIG-SOURCE",
+      "module": "Platform",
+      "reason": "reference currency list; the sweep reads it at the edge (held config-source-edge-caller)",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 6 callers, e.g. edge:coverage-sweep; fn:scholarship.refresh_course_financial_calculation; fn:security.fee_currency_resolve_v1; fn:security.layer3_tuition_admit_assumed_annual_v1; fn:security.layer; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "ref.fields_of_study",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "reference fields of study used across enrichment, scholarship and English groups",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 31 callers, e.g. fn:public.admin_provider_english_groups_set_v1; fn:public.admin_scholarship_links_detail; fn:public.svc_enrich_ai_next; fn:public.svc_enrich_ai_record; fn:public.svc_layer1_apply_r; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "ref.regions",
+      "class": "CONFIG-SOURCE",
+      "module": "Platform",
+      "reason": "reference regions; the sweep and the QS loader read it at the edge (held config-source-edge-caller)",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 15 callers, e.g. edge:coverage-sweep; edge:ranking-qs-official-etl; fn:public.admin_enrich_fields; fn:public.svc_enrich_ai_next; fn:public.ui_courses_decision_page; fn:public.ui_courses_page; holds kept: config-source-edge-caller"
+    },
+    {
+      "kind": "table",
+      "object": "scholarship.application_windows",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "scholarship application windows written by the scholarship apply route and read by v3 and admin",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 12 callers, e.g. fn:public.svc_scholarship_apply_records; fn:public.ui_scholarship_detail; fn:public.ui_scholarships_page; fn:public.website_v3_scholarship_item; fn:security.admin_evidence_observat; holds kept: none"
+    },
+    {
+      "kind": "table",
+      "object": "scholarship.award_details",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "scholarship award details for the v3 scholarship item and the admin page",
+      "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 4 callers, e.g. fn:public.website_v3_scholarship_item; fn:security.admin_scholarships_page; fn:security.scholarship_detail_extend_v1; fn:security.scholarship_readmit_blocker_v1; holds kept: none"
     }
   ]
 }
