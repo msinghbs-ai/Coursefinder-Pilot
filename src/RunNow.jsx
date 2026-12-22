@@ -111,7 +111,7 @@ function Preview({preview,names}){
 export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const[ids,setIds]=useState(initial),[steps,setSteps]=useState(undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
   const[request,setRequest]=useState(null),[statusErr,setStatusErr]=useState('')
-  // #2398 (release 69 §7): the steps the last preview offered for these universities; clearing the last step drops the preview, never the step list
+  // QA test PR 2398 (release 69 §7): the steps the last preview offered for these universities; clearing the last step drops the preview, never the step list
   const[known,setKnown]=useState(null)
   // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried
   const current=useRef(null)
