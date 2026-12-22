@@ -6,7 +6,8 @@
 // Close; an absent or null held map is not known; the receipt figures follow release 81 (filled plus replaced) with the row's own university.
 // QA-1 22:11 and 23:05: only a request's own settled answer settles it (B polls on until B settles); a start is reserved before it is sent, so a row
 // closed and opened again before the first answer joins that start (one start); a row asks for the fields chosen; a finished result is cleared when the
-// scope changes; the chosen-course wording limits only links and intake replacement (UI-18 §2); one course and one receipt are singular, and the
+// scope changes; the chosen-course wording names, for the ticked fields only, the chosen-course limits (links, the deadline and intake replacement) and the
+// university-wide effects (fees, empty intake fills) (UI-18 §2; release 89 §2, s2096); one course and one receipt are singular, and the
 // receipt figure is never the examined count; a Run now result with receipts shows them, distinct from the no-receipt control.
 // QA-1 21 Dec 2026 00:09 (COORD-S1 UI-22 §1): a panel that joins a reserved request (before its start answers, or after its first status read failed)
 // shows the scope that was submitted (fields or steps, and universities), never the defaults; a change of fields clears a finished result; a new Run
@@ -142,7 +143,7 @@ test('Data delivery › Admit now, rank 4: a failed first status read keeps requ
   expect(starts).toHaveLength(2)
 })
 
-test('Admit now, chosen courses: a finished university result is cleared; only links and intake replacement are limited to the chosen courses (UI-18 §2)', async ({ page }) => {
+test('Admit now, chosen courses: a finished university result is cleared; links and intake replacement are limited to the chosen courses, fees and empty intake fills reach the university (UI-18 §2)', async ({ page }) => {
   await base(page)
   await page.route(`${RPC}admin_basic_admit_now_v1`, r => r.fulfill({ json: { request_id: 'adm-U', state: 'running', refused: [] } }))
   await page.route(`${RPC}admit_now_status_v1`, r => r.fulfill({ json: { found: true, request_id: 'adm-U', state: 'done', universities: [{ provider_id: UNI.id, name: UNI.name, courses: 3, state: 'done', receipts: 0, examined: 3, fees: { read: 3, filled: 0, replaced: 0, unchanged: 3, failed: 0, held: {} } }] } }))
@@ -157,9 +158,11 @@ test('Admit now, chosen courses: a finished university result is cleared; only l
   await expect(card.locator('[data-admit-now-result]')).toHaveCount(0)
   await expect(card.getByRole('button', { name: 'New request' })).toHaveCount(0)
   await expect(card.locator('[data-admit-now-btn]')).toBeDisabled()
+  // G4: wording updated for release 89 §2 (S3-Build QA 21 Dec 06:27): the note is derived from the ticked fields (default: links, fees, intakes), and
+  // names the deadline among the chosen-course limits when it is ticked (cf-247-admit-now-field-deadline-ui covers each field choice)
   const words = card.locator('[data-admit-now-course-scope]')
-  await expect(words).toContainText('Only links, and the replacement of an intake\'s date, are limited to the chosen courses')
-  await expect(words).toContainText('fees, and intake dates filled where empty, are admitted for its other courses too')
+  await expect(words.locator('[data-admit-now-reach-chosen]')).toHaveText('Limited to the chosen courses: the official link and the replacement of an intake\'s date.')
+  await expect(words.locator('[data-admit-now-reach-university]')).toHaveText('Admitted for every course of each chosen course\'s university, not only the chosen ones: fees and intake dates filled where empty.')
   await expect(words).not.toContainText('Links and intakes are written for the chosen courses only')
 })
 
