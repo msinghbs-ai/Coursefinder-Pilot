@@ -14,14 +14,13 @@ test('replaced only from the read definition; every s2155 condition is kept', ()
   expect(code).toContain("join pipeline.mdg_burst_cohort k on k.burst_id = (y.bursts -> o.domain ->> 'burst_id')::uuid")
   expect(code).toContain('security.ondemand_write_scope_allows_v1(w.ws, o.domain)')
   expect(code).toContain('coalesce(o.entity_id = any (security.ondemand_write_scope_courses_v1(w.ws, o.domain)), true)')
-  expect(code).toContain('and not wr.failed')
+  expect(code).toContain("where oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' like 'failed:%')")
 })
 
 test('taken needs an outcome row for the course, with three bounded exceptions', () => {
-  expect(code).toContain("coalesce(bool_or(oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' not like 'failed:%'), false) has_row")
-  expect(code).toContain("coalesce(bool_or(jsonb_typeof(j -> 'outcomes') = 'array'), false) lists")
   const noTrail = code.replace(/--[^\n]*$/gm, '')
-  expect(noTrail).toMatch(/and \(wr\.has_row\s+or not wr\.lists\s+or o\.reason = 'baseline_not_written'\s+or security\.mdg_key_served_v1\(o\.entity_type, o\.entity_id, o\.domain, o\.scope_key\)\)/)
+  expect(noTrail).toContain("and ((y.report -> o.domain) @> jsonb_build_array(jsonb_build_object('outcomes', jsonb_build_array(jsonb_build_object('course_id', o.entity_id::text))))")
+  expect(noTrail).toMatch(/or not exists \(select 1 from jsonb_array_elements\([^\n]+\) j\s+where jsonb_typeof\(j -> 'outcomes'\) = 'array'\)\s+or o\.reason = 'baseline_not_written'\s+or security\.mdg_key_served_v1\(o\.entity_type, o\.entity_id, o\.domain, o\.scope_key\)\)\)\)/)
 })
 
 test('served: the same scope test as the stranded pass', () => {

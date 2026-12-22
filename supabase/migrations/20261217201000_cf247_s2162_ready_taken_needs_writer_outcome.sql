@@ -71,23 +71,20 @@ returns boolean language sql stable security definer set search_path to '' as $f
                            from pipeline.university_runs u
                           where u.stage_state ? 'cycle' and u.stage_state ->> 'cycle' = y.id::text and jsonb_typeof(u.stage_state -> 'ondemand') = 'object'
                           order by u.started_at desc limit 1) w on true
-      -- the cycle's writer reports for the domain: whether they carry outcome lists, and the course's failed and other outcome rows
-      cross join lateral (select coalesce(bool_or(jsonb_typeof(j -> 'outcomes') = 'array'), false) lists,
-                                 coalesce(bool_or(oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' like 'failed:%'), false) failed,
-                                 coalesce(bool_or(oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' not like 'failed:%'), false) has_row
-                            from jsonb_array_elements(case when jsonb_typeof(y.report -> o.domain) = 'array' then y.report -> o.domain else '[]'::jsonb end) j
-                            left join lateral jsonb_array_elements(case when jsonb_typeof(j -> 'outcomes') = 'array' then j -> 'outcomes' else '[]'::jsonb end) oc on true) wr
      where o.id = p_outcome and o.routed = 'READY'
        and (y.ended_at is null
             or (y.admitted_at is not null and security.ondemand_write_scope_allows_v1(w.ws, o.domain)
                 and coalesce(o.entity_id = any (security.ondemand_write_scope_courses_v1(w.ws, o.domain)), true)
                 -- a write that failed (the writer raised for the course) is not an outcome: the key is tried again
-                and not wr.failed
-                -- s2162: a writer that returned no outcome row for the course did not take the key
-                and (wr.has_row
-                     or not wr.lists                            -- reports from before s2117 record no per-course outcome
-                     or o.reason = 'baseline_not_written'       -- the one retry was given: a second silent pass is not retried again
-                     or security.mdg_key_served_v1(o.entity_type, o.entity_id, o.domain, o.scope_key)))))
+                and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(y.report -> o.domain) = 'array' then y.report -> o.domain else '[]'::jsonb end) j
+                                 cross join lateral jsonb_array_elements(case when jsonb_typeof(j -> 'outcomes') = 'array' then j -> 'outcomes' else '[]'::jsonb end) oc
+                                 where oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' like 'failed:%')
+                -- s2162: a writer that returned no outcome row for the course did not take the key (no failed row here, so any row is an outcome)
+                and ((y.report -> o.domain) @> jsonb_build_array(jsonb_build_object('outcomes', jsonb_build_array(jsonb_build_object('course_id', o.entity_id::text))))
+                     or not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(y.report -> o.domain) = 'array' then y.report -> o.domain else '[]'::jsonb end) j
+                                     where jsonb_typeof(j -> 'outcomes') = 'array')   -- reports from before s2117 record no per-course outcome
+                     or o.reason = 'baseline_not_written'                             -- the one retry was given: a second silent pass is not retried again
+                     or security.mdg_key_served_v1(o.entity_type, o.entity_id, o.domain, o.scope_key))))
 $f$;
 comment on function security.mdg_ready_taken_v1(bigint) is
   'CF-247 s2155, s2162: whether a READY source check was taken by a cycle writer (an outcome row for the course; release 136 (a), release 139).';
