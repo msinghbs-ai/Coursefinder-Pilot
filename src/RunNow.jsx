@@ -110,7 +110,7 @@ function Preview({preview,names}){
       <div><dt>AI calls</dt><dd>{fmtNumber(t.ai_calls)}</dd></div>
     </dl>
     {(preview?.universities||[]).map(u=><p key={u.provider_id} data-run-now-university={u.provider_id}><strong>{uniName(names,u.provider_id,u.name)}</strong>: {u.action}
-      {u.open_run?` (joins the open run at ${stepLabel(u.open_run.stage)}, started ${fmtDateTime(u.open_run.started_at)})`:''}. {fmtNumber(u.courses)} courses, {fmtNumber(u.courses_with_official_link)} with an official link.
+      {u.open_run?` (the open run: ${u.open_run.stage?stepLabel(u.open_run.stage):(u.open_run.state||'not started')}, started ${fmtDateTime(u.open_run.started_at)})`:''}. {fmtNumber(u.courses)} courses, {fmtNumber(u.courses_with_official_link)} with an official link.
       {u.notes&&<small className="sl-sub"> {u.notes}</small>}</p>)}
     {(preview?.will_not_do||[]).length>0&&<details><summary>What it never does</summary><ul className="sd-desc">{preview.will_not_do.map(l=><li key={l}>{l}</li>)}</ul></details>}
   </div>
