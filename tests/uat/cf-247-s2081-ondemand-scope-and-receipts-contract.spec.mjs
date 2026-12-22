@@ -1,4 +1,5 @@
-// Guards: CF-247 s2081 on-demand corrections inside UI-OnDemandRunNow and Engine-RunFailsOnAllMissingReceipts (SS-Programme-Control 20 Dec 2026 12:16 P0
+// Guards: CF-247 s2081 on-demand corrections inside UI-OnDemandRunNow and Engine-RunFailsOnAllMissingReceipts (release 72 async start and 93 §2
+// governed stop, s2103: joins are decided by the dispatcher's start; SS-Programme-Control 20 Dec 2026 12:16 P0
 // join scope; 13:16 #3986 per-field receipt integrity; COORD-S1 release 64 §2): a join keeps the open run's exact steps or is refused unchanged;
 // per-field receipts are the cycle's written rows for courses revised in that cycle; job ids apart; failed items field-scoped; shared jobs once;
 // unknown hold counts null; settle counts D74 rows of the request's own runs only; guarded edits; Rule 0.
@@ -40,10 +41,11 @@ test('receipts are written rows bound to the cycle; counts never come from repor
 
 test('the rolled-back proof covers joins, contradictory reports, shared and unrelated jobs, and failed reads to a failed run', () => {
   for (const s of ["'(A1) narrower steps joined: %'", "'(A2) a whole-workflow run was joined at rank 4: %'", "'(A3) a scheduled run was joined: %'",
-    "'(A4) the joined run lost its scope: %'", "'(B2) the contradictory fees report produced counts: %'", "'(B3) the shared job appears inside a field'",
+    "'(A4) the joined run lost its scope: %'", "'(A4) the same steps were not joined: %'", "'(A3) the scheduled run was not stopped through the governed stop'", "'(B2) the contradictory fees report produced counts: %'", "'(B3) the shared job appears inside a field'",
     "'(B5) the unrelated cycle leaked in'", "'(C1) the run did not end failed on a failed read: state %, closed %'", "'(C2) cohort keys with no job were not held'",
     "'(C3) a partial callback was not held incomplete'", "'CF-DBTEST-PASSED s2081"]) expect(DBT).toContain(s)
   expect(DBT).toContain('perform security.workflow_advance_v1(v_run);')
+  expect(DBT).toContain("v := security.ondemand_start_one_v1((v->>'request')::uuid, v_pid);")
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
   expect(code).not.toMatch(/https?:\/\//)
 })
