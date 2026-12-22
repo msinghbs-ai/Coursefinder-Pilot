@@ -107,6 +107,12 @@ begin
   if (cnt #>> '{fees,changed_pages}')::int is distinct from 1 or (cnt #>> '{intakes,changed_pages}')::int is distinct from 1
      or (cnt #>> '{fees,changed_pages_read}')::int is distinct from 0 or (cnt #>> '{intakes,changed_pages_read}')::int is distinct from 0 then
     raise exception '(5) before any read the unit does not show 1 changed page and 0 read for each field: %', cnt; end if;
+  -- the reader opens the intakes job and reads the page ok
+  if not exists (select 1 from pipeline.reader_jobs j where j.id = ji) then
+    insert into pipeline.reader_jobs select * from jsonb_populate_record(null::pipeline.reader_jobs,
+      (select to_jsonb(j) || jsonb_build_object('id', ji, 'state', 'running', 'created_at', now(), 'finished_at', null)
+         from pipeline.reader_jobs j where j.route = 'fields_v1' order by j.created_at desc limit 1));
+  end if;
   insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status)
   values (ji, ev2, 'fields_v1', 'fields-v1', 'new', 'ok');
   cnt := security.admit_now_read_v1(un) -> 'counts';
