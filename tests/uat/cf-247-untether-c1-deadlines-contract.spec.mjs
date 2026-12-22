@@ -143,20 +143,22 @@ test('C0: no term, heading, label, date or word of a university in the two opera
 
 // Guards: UI-6 B C1 proof of the actual operation (QA-1 11:14 evidence gate, applied to the deadline operations)
 test('pinned runner: the whole corpus as pinned cases passes on the dispatched answers; a refusal, a changed today or a different set fails', async () => {
-  const { runLedger, caseSet } = await import('../../cloudflare/reader-burst/test/c1/pinned-deadline-compare.mjs')
-  const cases = [...TERM_ROW_CASES.map(([id, layout, text, year, terms, start]) => ({ op: 'term_row_deadline', evidence_id: 'ev-' + id, intake_id: 'in-' + id, text, layout, formats: DATE_FORMATS, year, terms, start, today: GOLD['term_row:' + id] })),
-    ...CENTRAL_CASES.map(([id, layout, text, year]) => ({ op: 'central_deadline_join', evidence_id: 'ev-' + id, text, layout, formats: DATE_FORMATS, year, today: GOLD['central:' + id] }))]
-  const good = await runLedger(cases, ENGLISH, { O, pinned: caseSet(cases).digest })
+  const { runLedger, caseSet, pinManifest } = await import('../../cloudflare/reader-burst/test/c1/pinned-deadline-compare.mjs')
+  const cases = [...TERM_ROW_CASES.map(([id, layout, text, year, terms, start]) => ({ op: 'term_row_deadline', evidence_id: 'ev-' + id, evidence_sha256: sha(text), intake_id: 'in-' + id, text, layout, formats: DATE_FORMATS, year, terms, start, today: GOLD['term_row:' + id] })),
+    ...CENTRAL_CASES.map(([id, layout, text, year]) => ({ op: 'central_deadline_join', evidence_id: 'ev-' + id, evidence_sha256: sha(text), text, layout, formats: DATE_FORMATS, year, today: GOLD['central:' + id] }))]
+  expect(caseSet(cases).ok).toBe(true)
+  const pin = await pinManifest(cases, ENGLISH)
+  const good = await runLedger(cases, ENGLISH, { O, pinned: pin })
   expect(good.rows.filter((r) => !r.equal || !r.backed).map((r) => r.evidence_id)).toEqual([])
   expect(good.status).toBe(0)
   // a rule today's reading would refuse fails the case (never counted as equal), as does a different answer from today
   const bad = structuredClone(cases); bad[0].layout = ['row=no placeholders', 'term=Term A', 'start=intake']
-  const r1 = await runLedger(bad, ENGLISH, { O })
+  const r1 = await runLedger(bad, ENGLISH, { O, pinned: await pinManifest(bad, ENGLISH) })
   expect(r1.status).toBe(1)
   expect(r1.rows[0]).toMatchObject({ equal: false, backed: false, dispatched: false, answer: { refusal: 'RULE_VALUE_INVALID' } })
   const moved = structuredClone(cases); moved[0].today = { ...moved[0].today, deadline: '2027-01-16' }
-  expect((await runLedger(moved, ENGLISH, { O })).status).toBe(1)
+  expect((await runLedger(moved, ENGLISH, { O, pinned: await pinManifest(moved, ENGLISH) })).status).toBe(1)
   expect((await runLedger(cases, ENGLISH, { O, pinned: '0'.repeat(64) })).status).toBe(2)
-  expect((await runLedger([...cases, cases[0]], ENGLISH, { O })).status).toBe(2)
-  expect((await runLedger(cases, null, { O })).status).toBe(2)
+  expect((await runLedger([...cases, cases[0]], ENGLISH, { O, pinned: pin })).status).toBe(2)
+  expect((await runLedger(cases, null, { O, pinned: pin })).status).toBe(2)
 })

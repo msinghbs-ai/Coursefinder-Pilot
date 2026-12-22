@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { CASES, RULES, loadToday, page } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
-import { runLedger, caseSet } from '../../cloudflare/reader-burst/test/c1/pinned-labelled-compare.mjs'
+import { runLedger, caseSet, pinManifest } from '../../cloudflare/reader-burst/test/c1/pinned-labelled-compare.mjs'
 
 const OPS = 'cloudflare/reader-burst/container/ops'
 const KEY = 'test-only-signing-key'  // the gateway's secret in production; a fixed test value here
@@ -167,10 +167,13 @@ test('C0: no catalogue value in the operation (RULE 0 §5 and §7); it fetches n
 })
 
 test('pinned runner: the case set is checked whole first; dispatched answers decide; today\'s readers agree on every case; a difference or a refusal fails', async () => {
-  const cases = CASES.map(([id, text, type]) => ({ evidence_id: id, text, content_type: type, keys: RULES }))
+  const cases = CASES.map(([id, text, type]) => ({ evidence_id: id, evidence_sha256: sha(text), text, content_type: type, keys: RULES }))
   const set = caseSet(cases)
   expect(set.ok).toBe(true)
-  const ok = await runLedger(cases, { O, T, pinned: set.digest })
+  const pin = await pinManifest(cases, { T })
+  const ok = await runLedger(cases, { O, T, pinned: pin })
+  // each case below is pinned as it is, with the readers it runs under (PC 22 Dec 10:16, R133: a run is never unpinned)
+  const pinned = async (x, t = T) => runLedger(x, { O, T: t, pinned: await pinManifest(x, { T: t }) })
   expect(ok.status).toBe(0)
   expect(ok.rows).toHaveLength(CASES.length)
   for (const row of ok.rows) {
@@ -178,16 +181,16 @@ test('pinned runner: the case set is checked whole first; dispatched answers dec
     expect(Object.keys(row)).toEqual(expect.arrayContaining(['op', 'evidence_id', 'sha256', 'baseline_reader', 'baseline_output_digest', 'c1_output_digest', 'equal', 'class', 'note']))
   }
   expect((await runLedger(cases, { O, T, pinned: 'not-the-set' })).status).toBe(2)
-  expect((await runLedger([...cases, cases[0]], { O, T })).status).toBe(2)
-  expect((await runLedger([{ evidence_id: 'x', text: 'y' }], { O, T })).status).toBe(2)
-  const refused = await runLedger([{ ...cases[0], content_type: 'application/pdf' }], { O, T })
+  expect((await runLedger([...cases, cases[0]], { O, T, pinned: pin })).status).toBe(2)
+  expect((await runLedger([{ evidence_id: 'x', text: 'y' }], { O, T, pinned: pin })).status).toBe(2)
+  const refused = await pinned([{ ...cases[0], content_type: 'application/pdf' }])
   expect(refused.status).toBe(1)
   expect(refused.rows[0]).toMatchObject({ equal: false, note: 'CONTENT_TYPE_UNSUPPORTED' })
   // a reader that disagrees fails the case: an amount today reads otherwise, a duration today counts otherwise
-  const amountOff = await runLedger([cases[0]], { O, T: { ...T, feeAmount: () => 1 } })
+  const amountOff = await pinned([cases[0]], { ...T, feeAmount: () => 1 })
   expect(amountOff.status).toBe(1)
   expect(amountOff.rows[0].note).toContain('amount 24,000 read as 24000')
-  const durationOff = await runLedger([cases.find((c) => c.evidence_id === 'durations')], { O, T: { ...T, durationChecks: (...a) => ({ ...T.durationChecks(...a), n: 1 }) } })
+  const durationOff = await pinned([cases.find((c) => c.evidence_id === 'durations')], { ...T, durationChecks: (...a) => ({ ...T.durationChecks(...a), n: 1 }) })
   expect(durationOff.status).toBe(1)
   expect(durationOff.rows[0].note).toContain('durations: today 1 distinct, C1 2')
 })
