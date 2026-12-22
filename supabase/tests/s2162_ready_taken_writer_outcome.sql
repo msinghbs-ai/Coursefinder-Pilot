@@ -13,15 +13,15 @@ do $t$
 declare v_days int := greatest(1, security.pipeline_num_v1('mdg.stranded_lookback_days', 3)::int);
         s jsonb; v_key record; v_dry jsonb; v_app jsonb; v_last record;
 begin
-  with r as (
+  with r as materialized (
     select o.id, o.entity_type, o.entity_id, o.domain, o.scope_key, o.reason, o.recorded_at,
            security.mdg_key_served_v1(o.entity_type, o.entity_id, o.domain, o.scope_key) served
       from pipeline.source_check_outcomes o
      where o.routed = 'READY' and o.entity_type = 'course' and o.domain in ('fees', 'intakes') and o.recorded_at > now() - make_interval(days => v_days)
-       and o.id % 8 = 0  -- fixed: a one-in-eight sample of the keys keeps the proof inside the statement limit
+       and o.id % 8 = 0  -- fixed: a one-in-eight sample (materialised steps) keeps the proof inside the statement limit
        and o.id = (select max(o2.id) from pipeline.source_check_outcomes o2 where o2.entity_type = o.entity_type and o2.entity_id = o.entity_id
                       and o2.domain = o.domain and o2.scope_key = o.scope_key and o2.routed = 'READY')
-  ), c as (
+  ), c as materialized (
     select r.id, y.ended_at is null running,
            (y.admitted_at is not null and security.ondemand_write_scope_allows_v1(w.ws, r.domain)
             and coalesce(r.entity_id = any (security.ondemand_write_scope_courses_v1(w.ws, r.domain)), true) and not wr.failed) admitted_ok,
@@ -40,7 +40,7 @@ begin
                                  coalesce(bool_or(oc ->> 'course_id' = r.entity_id::text and oc ->> 'key' not like 'failed:%'), false) has_row
                             from jsonb_array_elements(case when jsonb_typeof(y.report -> r.domain) = 'array' then y.report -> r.domain else '[]'::jsonb end) j
                             left join lateral jsonb_array_elements(case when jsonb_typeof(j -> 'outcomes') = 'array' then j -> 'outcomes' else '[]'::jsonb end) oc on true) wr
-  ), f as (
+  ), f as materialized (
     select r.*, coalesce(bool_or(c.running or c.admitted_ok), false) old_taken,
            coalesce(bool_or(c.running or (c.admitted_ok and (c.has_row or not c.lists or r.reason = 'baseline_not_written'
                                                              or r.served))), false) expected,
