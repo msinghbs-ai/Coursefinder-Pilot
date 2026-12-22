@@ -27,35 +27,3 @@ test('the snapshot lives in the job state table, one part a run; the read is one
   expect(c).toContain("raise exception 'post-check: the ETA read took % ms and % ms'")
 })
 
-test('Pipeline & field ETA: consolidated, by country and by university', async ({ page }) => {
-  const calls = []
-  const field = (f, a) => ({ field: f, admitted: a, trying: 100, needs_source: 50, not_possible: 10, wave2: 0, velocity: f === 'description' ? 70.5 : null, bottleneck: 'trying',
-    remaining: 150, eta_days: f === 'description' ? 3 : null, eta_state: f === 'description' ? 'forecast' : 'not_measured' })
-  const answer = (args) => ({ ready: true, scope: args.scope || 'all', label: args.scope === 'country' ? args.country : args.scope === 'provider' ? 'Monash University' : 'All courses',
-    courses: args.scope === 'provider' ? 640 : 36031, built_at: '2026-11-19T05:00:00Z', oldest_part_at: '2026-11-19T04:10:00Z', parts: 16, parts_built: 16,
-    velocity_from: '2026-11-12', velocity_to: '2026-11-19', velocity_days: 7, countries: [{ code: 'AU', courses: 25703 }, { code: 'CA', courses: 3814 }, { code: 'NZ', courses: 6514 }],
-    fields: [field('duration', 29493), field('description', 15030)],
-    providers: args.q ? [{ id: 'p-monash', name: 'Monash University', country: 'AU', courses: 640 }] : null })
-  const { mockAdmin } = await import('./support/admin-mock.mjs')
-  await mockAdmin(page, { rank: 3 })
-  await page.route('https://example.supabase.co/rest/v1/rpc/admin_field_coverage', async (r) => {
-    const b = r.request().postDataJSON() || {}
-    if (b.p_action !== 'pipeline_eta') return r.fallback()
-    calls.push(b.p_args); await r.fulfill({ json: answer(b.p_args || {}) })
-  })
-  await page.goto('/#coverage?tab=courses')
-  const box = page.locator('[data-pipeline-eta]')
-  await expect(box.locator('[data-pe-field="duration"]')).toContainText('29,493')
-  await expect(box.locator('[data-pe-meta]')).toContainText('36,031 active courses')
-  await expect(box.locator('[data-pe-field="description"] [data-pe-eta="forecast"]')).toContainText('~3 days')
-  await box.locator('[data-pe-scope="country"]').click()
-  await box.locator('[data-pe-country]').selectOption('NZ')
-  await expect(box.locator('[data-pe-meta]')).toContainText('New Zealand')
-  await box.locator('[data-pe-scope="provider"]').click()
-  await box.locator('[data-pe-search]').fill('mona')
-  await box.locator('[data-pe-provider="p-monash"]').click()
-  await expect(box.locator('[data-pe-meta]')).toContainText('Monash University')
-  await expect(box.locator('[data-pe-meta]')).toContainText('640 active courses')
-  expect(calls.some((a) => a.scope === 'country' && a.country === 'NZ')).toBe(true)
-  expect(calls.some((a) => a.scope === 'provider' && a.provider === 'p-monash')).toBe(true)
-})

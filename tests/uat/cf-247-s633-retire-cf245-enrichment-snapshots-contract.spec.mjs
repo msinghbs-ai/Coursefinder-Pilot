@@ -10,7 +10,7 @@ test('the two CF-245 targets are switched off and their objects marked retiring;
   expect(M).toContain("where target_code in ('coursefinder-cf245-enrichment-coverage-snapshot', 'coursefinder-cf245-enrichment-hourly-admin-cache') and enabled;")
   expect(M).toContain("set status = 'retiring', retire_after = current_date + 14, updated_at = now(),")
   expect(M).toContain("raise exception 'post-check: a target with a reader was switched off'")
-  expect(fs.readFileSync('src/ui-v1/LinkRefreshView.jsx', 'utf8')).toContain("supabase.rpc('admin_link_refresh_read')")
+  // UI-CoverageCompletenessSimplification (20 Dec 2026): Link refresh's screen is retired from Coverage; admin_link_refresh_read stays for S1-Build's audit
   expect(fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')).toContain('title="Stalled fields"')
 })
 

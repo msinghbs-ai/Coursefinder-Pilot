@@ -20,12 +20,12 @@ Manage records: add and archive providers and courses, approve fee rules, reader
 
 ## 4. Pages you can open
 
-- **Courses**
+- **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
 - **Scholarships**: Scholarships, Coverage, Finding & reading
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
-- **Coverage & completeness**: Courses, Attributes
+- **Coverage & completeness**
 - **Registers**
 - **Destination data**: Overview & editions, Localities & postcodes, City metrics & costs, Study rules, Careers & outcomes
 - **Reference data**

@@ -2,6 +2,7 @@
 // v2.15.246: Layer 1 › Sources list.
 import { test, expect } from '@playwright/test'
 import { attachRuntimeEvidence, assertNoServerErrors, clickPrimaryNav, DETERMINISTIC_UI_TIMEOUT, loginAsUatUser, milestoneScreenshot, observeRuntime, writeRunEnvironment } from './support/runtime-evidence.mjs'
+import { PAGES } from '../../src/nav-map.js' // UI-V743-Navigation: labels and addresses come from the menu map
 async function finish(testInfo,runtime){await attachRuntimeEvidence(testInfo,runtime);assertNoServerErrors(runtime)}
 
 test.describe('A21 permanent Layer navigation @deployed',()=>{
@@ -11,7 +12,7 @@ test.describe('A21 permanent Layer navigation @deployed',()=>{
   test('canonical Operations navigation owns the Layer workspaces',async({page},testInfo)=>{const runtime=observeRuntime(page);try{
     await loginAsUatUser(page)
     const nav=page.locator('[data-ui-admin-nav]')
-    for(const label of ['Layer 1 Register','Layer 2/3 Build & enrich','Layer 4 Review'])
+    for(const label of [PAGES.layer1.label,PAGES.readers.label,PAGES.layer4.label])
       await expect(nav.getByRole('button',{name:label,exact:true})).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     await expect(nav.getByRole('button',{name:'Layer 3 AI validation',exact:true})).toHaveCount(0)
     await expect(page.locator('.l1o-backdrop')).toHaveCount(0)
@@ -29,7 +30,7 @@ test.describe('A21 permanent Layer navigation @deployed',()=>{
   test('Layer 1 is embedded and actionable, not a floating dialog',async({page},testInfo)=>{const runtime=observeRuntime(page);try{
     await loginAsUatUser(page)
     await clickPrimaryNav(page,'Layer 1 — Operations')
-    await expect(page.getByRole('heading',{name:'Layer 1 Register'}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
+    await expect(page.getByRole('heading',{name:PAGES.layer1.label}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     await expect(page.locator('[data-l1-sources]')).toBeVisible() // v2.15.246: one Sources list
     await expect(page.locator('.l1v2-backdrop')).toHaveCount(0)
     await expect(page.getByRole('button',{name:/Refresh/i}).first()).toBeVisible()
@@ -40,7 +41,7 @@ test.describe('A21 permanent Layer navigation @deployed',()=>{
     await loginAsUatUser(page)
     await clickPrimaryNav(page,'Layer 2 — Enrichment')
     const workspace=page.locator('[data-adapters-workspace]')
-    await expect(page.getByRole('heading',{name:'Layer 2/3 Build & enrich',exact:true}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
+    await expect(page.getByRole('heading',{name:PAGES.readers.label,exact:true}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     await expect(workspace).toBeVisible({timeout:30_000}) // v2.15.300: Adapters is the Universities tab of Layer 2/3
     await expect(page.locator('[data-ui-admin-nav]')).toBeVisible()
     await expect(page.getByLabel('Layer 2 Wave 1 Courses')).toHaveCount(0)
@@ -57,8 +58,8 @@ test.describe('A21 permanent Layer navigation @deployed',()=>{
     await loginAsUatUser(page)
     await page.goto('/#layer-3-ai')
     await expect(page).toHaveURL(/#dashboard$/,{timeout:DETERMINISTIC_UI_TIMEOUT})
-    await page.goto('/#layer-2-discovery?tab=universities')
-    await expect(page.getByRole('heading',{name:'Layer 2/3 Build & enrich',exact:true}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
+    await page.goto('/#layer-2-discovery?tab=universities') // the old address opens Reader workbench › Universities
+    await expect(page.getByRole('heading',{name:PAGES.readers.label,exact:true}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     await expect(page.getByRole('heading',{name:'Work by task'})).toHaveCount(0)
     await clickPrimaryNav(page,'Layer 4 — Human Resolution')
     await expect(page.locator('[data-l4-inbox]')).toBeVisible({timeout:20_000}) // v2.15.300: Layer 4 Review is one Inbox (the status panel is retired)

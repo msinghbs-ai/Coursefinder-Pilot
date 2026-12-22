@@ -104,7 +104,7 @@ test.describe('mocked browser', () => {
   })
 
 
-  test('Coverage › Attributes: every country from the snapshot, with its time on the figures and on today\'s AI spend', async ({ page }) => {
+  test('Data delivery › Fill the gaps (was Coverage › Attributes): the standing queue says when its spend was counted', async ({ page }) => {
     await mockAdmin(page)
     const calls = []
     await page.route(`${RPC}admin_field_coverage`, (route) => {
@@ -116,12 +116,7 @@ test.describe('mocked browser', () => {
         queue: { enabled: true, ai_spent_today_usd: 1.25, ai_guard_usd: 5, reads_per_day: 200 },
         snapshot: snapshotMeta({ age_seconds: 300, refresh_every_minutes: 10 }) })
     })
-    await page.goto('/#coverage?tab=attributes')
-    await page.locator('[data-card="coverage.fields"] .cf-card-toggle').click()
-    const fields = page.locator('[data-card="coverage.fields"]')
-    await expect(fields).toContainText('provider figures are counted every 10 minutes')
-    await expect(fields.locator('[data-snapshot-stamp="field-coverage"]')).toContainText('Provider figures counted')
-    await expect(fields.locator('[data-snapshot-stamp="field-coverage"]')).toContainText('(5 min ago)')
+    // UI-CoverageCompletenessSimplification (20 Dec 2026): the Attributes field card is retired with its tab; the standing queue keeps its stamp
     // SS-020 step 4 (Decision 269): the standing queue (with today's AI spend) left Attributes; COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor (Fill the gaps)
     await page.goto('/#data-delivery?fold=fill-gaps')
     await page.locator('[data-card="coverage.gap-queue"] .cf-card-toggle').click()

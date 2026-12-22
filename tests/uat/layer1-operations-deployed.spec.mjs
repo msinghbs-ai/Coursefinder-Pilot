@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test'
 import { attachRuntimeEvidence, assertNoServerErrors, DETERMINISTIC_UI_TIMEOUT, loginAsUatUser, milestoneScreenshot, observeRuntime, writeRunEnvironment } from './support/runtime-evidence.mjs'
 import { openLayer1 } from './support/navigation.mjs'
+import { PAGES } from '../../src/nav-map.js' // UI-V743-Navigation: labels and addresses come from the menu map
 
 async function finish(testInfo,runtime){await attachRuntimeEvidence(testInfo,runtime);assertNoServerErrors(runtime)}
 // v2.15.246 (bugs 11/10-3, Feature 2): Layer 1 › Sources is one list; filters line up with the columns; a row opens in place
@@ -34,7 +35,7 @@ test.describe('M2.4.1 Layer 1 regulatory operations @deployed',()=>{
 
   test('AU and NZ expose the production-shaped operator journey',async({page},testInfo)=>{const runtime=observeRuntime(page);try{
     await loginAsUatUser(page);const dialog=await openLayer1(page)
-    await expect(page.getByRole('heading',{name:'Layer 1 Register'}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
+    await expect(page.getByRole('heading',{name:PAGES.layer1.label}).first()).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     const summary=dialog.locator('.ui-xl-summary');for(const label of ['Needs attention','Running','Due','Paused','Healthy'])await expect(summary).toContainText(label)
     await expect(dialog.locator('.ui-xl-head')).toContainText('Source');await expect(dialog.locator('.ui-xl-head')).toContainText('Health');await expect(dialog.locator('.ui-xl-head')).toContainText('Schedule')
     for(const country of ['AU','NZ']){await chooseCountry(dialog,country);const row=dialog.locator('[data-l1-source]').filter({hasNotText:/scholarship/i}).first();await expect(row).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT});await expect(row.locator('[data-col="country"]')).toContainText(country);const body=await openRow(dialog,row);await expect(body).toContainText('evidence');await expect(body).toContainText('Checked');await expect(body.getByRole('button',{name:'Check source'})).toBeVisible()}
@@ -49,7 +50,7 @@ test.describe('M2.4.1 Layer 1 regulatory operations @deployed',()=>{
     await expect(page.locator('.m-release-pill')).toContainText(/^v2\.\d+\.\d+$/)
     // v2.15.246: the old address opens Layer 1 › Sources; editing a source's settings stays Platform Admin only (rank 6), so the
     // UAT operator (rank 4) opens a row and sees its facts and Check source but no settings form.
-    const page1=page.locator('main h1').filter({hasText:/^Layer 1 Register$/});await expect(page1).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
+    const page1=page.locator('main h1').filter({hasText:new RegExp(`^${PAGES.layer1.label}$`)});await expect(page1).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     await expect(page.getByRole('tab',{name:'Source settings'})).toHaveCount(0)
     const dialog=page.locator('[data-l1-sources]');const row=dialog.locator('[data-l1-source]').first();await expect(row).toBeVisible({timeout:DETERMINISTIC_UI_TIMEOUT})
     const body=await openRow(dialog,row);await expect(body).toContainText('Settings can be changed by a Platform Admin.');await expect(dialog.locator('[data-l1-source-form]')).toHaveCount(0)

@@ -19,7 +19,7 @@ test('menu: 20 pages (was 23; v2.15.363 added Catalogue › Entry requirements);
   expect(SECTIONS.find(s => s.label === 'Readers').pages).toEqual(['readers'])
   expect(SECTIONS.find(s => s.label === 'Admission').pages).toEqual(['layer4', 'delivery', 'coverage', 'governance'])
   expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage', 'reading']) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Finding & reading
-  expect(PAGES.coverage.tabs.map(t => t.key)).toEqual(['courses', 'attributes']) // SS-020 step 4: Progress is on Layer 2/3 › Operations
+  expect(PAGES.coverage.tabs).toBeUndefined() // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only; before: ['courses', 'attributes']
   expect(PAGES.layer2).toBeUndefined() // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   expect(PAGES.readers.tabs.map(t => t.key)).toEqual(['workbench', 'universities', 'maintenance'])
   expect(PAGES.health.tabs.map(t => [t.key, t.min])).toEqual([['checks', 3], ['queues', 3], ['integration', 5], ['storage', 6], ['completeness', 3]]) /* v2.16.24 Wave 2: Country & category completeness, Curator and above */  // CF-247 2 Nov 2026: Integration queue
