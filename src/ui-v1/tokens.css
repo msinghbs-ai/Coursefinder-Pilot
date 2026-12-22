@@ -11,6 +11,9 @@
   --color-nav-text-strong: #ffffff;
   --color-nav-muted: #94a3b8;
   --color-nav-label: #64748b;
+  --color-nav-tag-border: #2f4466; /* CF-247 UI-V743-Navigation (UI-8, mockup 1 .mod): menu module tag outline */
+  --color-nav-tag-text: #7f90ab; /* mockup 1 .mod text */
+  --color-nav-new: #2f6fed; /* mockup 1 .new fill */
   --ui-scrim: rgba(16, 24, 40, 0.38);
   /* colour: surfaces and text */
   --color-bg: #f5f6f8;

@@ -226,13 +226,17 @@ body.ui-v1 :focus-visible { outline: 2px solid var(--color-focus); outline-offse
 .ui-admin .ui-admin-content > * { height: calc(100vh - var(--size-topbar)); }
 .ui-nav-count { margin-left: auto; font-size: var(--text-xs); color: var(--color-text-muted); }
 .ui-topbar-user { font-size: var(--text-sm); color: var(--color-text-muted); }
+.ui-topbar-user { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-nav-toggle { display: none; }
 @media (max-width: 760px) {
   .ui-admin { grid-template-columns: minmax(0, 1fr); }
   .ui-admin .ui-nav { position: fixed; z-index: 30; top: var(--size-topbar); bottom: 0; left: 0; width: min(280px, 86vw); transform: translateX(-101%); transition: transform 0.2s ease; }
   .ui-admin.is-open .ui-nav { transform: none; }
   .ui-nav-toggle { display: inline-flex; }
-  .ui-topbar-user { display: none; }
+  /* COORD-S1 UI-22 §2: at phone width the role stays in the top bar (the e-mail is dropped for room) */
+  .ui-topbar-email { display: none; }
+  .ui-admin .ui-topbar { flex-wrap: nowrap; }
+  .ui-admin .ui-topbar-user { flex: 0 1 auto; white-space: normal; font-size: var(--text-xs); line-height: 1.2; text-align: right; overflow-wrap: anywhere; }
 }
 .ui-brand-version { font-size: var(--text-xs); color: var(--color-text-muted); }
 .ui-check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text); align-self: end; min-height: var(--size-save); }
@@ -622,6 +626,27 @@ input.ui-fv-input, textarea.ui-fv-input) { min-height:34px;padding:6px 10px;bord
 .ui-fc-decide { white-space:nowrap }
 .ui-fc-decide button+button { margin-left:6px }
 .ui-fc-top { display:block;margin-top:4px }
+/* COORD-S1 UI-9 §2: the stalled field a link chose (its country and field) */
+.ui-table tr.fc-focus > td { background: var(--color-warning-soft); }
+.ui-table tr.fc-focus > td:first-child { box-shadow: inset 3px 0 0 var(--color-warning); }
+/* QA 03:27 (PR 2437): each note under a stalled figure sits on its own line, so a figure and its note never run together */
+.ui-fc-stalled td small { display:block; text-align:inherit }
+.ui-fc-stalled td small .ui-badge { margin:2px 0 0 }
+/* QA 03:27 (PR 2437): at phone width a stalled field is a stacked block, label beside value; words never split and the actions stay on screen */
+@media (max-width: 767px) {
+  .ui-fc-stalled thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .ui-fc-stalled, .ui-fc-stalled tbody, .ui-fc-stalled tr, .ui-fc-stalled td { display:block; width:100%; min-width:0 }
+  .ui-fc-stalled tbody tr { padding:var(--space-2) var(--space-3); border-bottom:1px solid var(--color-border) }
+  .ui-fc-stalled td, .ui-fc-stalled td.ui-num { display:grid; grid-template-columns:96px minmax(0,1fr); gap:var(--space-2); padding:var(--space-1) 0; border-bottom:0; text-align:left; white-space:normal; overflow-wrap:normal; word-break:normal }
+  .ui-fc-stalled td::before { content:attr(data-label); color:var(--color-text-muted); font-size:var(--text-xs) }
+  .ui-fc-stalled td > * { grid-column:2; min-width:0 }
+  .ui-fc-stalled td small { text-align:left }
+  .ui-fc-stalled td.ui-fc-decide { display:flex; flex-wrap:wrap; gap:var(--space-2); padding-top:var(--space-2) }
+  .ui-fc-stalled td.ui-fc-decide::before { content:none }
+  .ui-fc-stalled td.ui-fc-decide button+button { margin-left:0 }
+  .ui-table.ui-fc-stalled tr.fc-focus { background:var(--color-warning-soft); box-shadow:inset 3px 0 0 var(--color-warning) }
+  .ui-table.ui-fc-stalled tr.fc-focus > td, .ui-table.ui-fc-stalled tr.fc-focus > td:first-child { background:transparent; box-shadow:none }
+}
 .ui-cc-note { margin:0 0 8px;color:var(--color-text-muted);font-size:var(--text-xs);line-height:1.45 }
 [data-aer-edit] .ui-l3v-note { padding:4px 16px 8px }
 [data-aer-programme] .ui-sd-desc { padding:0 16px;color:var(--color-text-muted);font-size:13px }
@@ -1150,5 +1175,5 @@ header.ui-cf-layer-header[data-layer-header] button { background:var(--color-sur
 /* CF-247 UI-V743-Navigation (COORD-S1 UI-7, spec Amendment 2 D1): module tag and "new" marker beside a menu entry, as mockup 1 */
 .ui-nav a.ui-nav-tagged, body.ui-v1 .ui-nav a.ui-nav-tagged { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .ui-nav-text { min-width: 0; }
-.ui-nav-tag { flex: none; font-size: 10px; font-weight: 500; line-height: 16px; padding: 0 5px; border: 1px solid var(--color-nav-border); border-radius: var(--radius-sm); color: var(--color-nav-muted); letter-spacing: 0; }
-.ui-nav-tag.is-new { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-text-inverse); }
+.ui-nav-tag { flex: none; font-size: 10px; font-weight: 400; line-height: 1.4; padding: 0 5px; border: 1px solid var(--color-nav-tag-border); border-radius: 5px; color: var(--color-nav-tag-text); letter-spacing: 0; }
+.ui-nav-tag.is-new { background: var(--color-nav-new); border-color: var(--color-nav-new); color: var(--color-text-inverse); }
