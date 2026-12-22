@@ -97,8 +97,10 @@ begin
   insert into pipeline.university_runs select * from jsonb_populate_record(null::pipeline.university_runs,
     (select to_jsonb(r) || jsonb_build_object('id', rn, 'provider_id', p, 'stage_state', coalesce(r.stage_state, '{}'::jsonb) || jsonb_build_object('cycle', v ->> 'cycle'))
        from pipeline.university_runs r order by r.started_at desc limit 1));
-  insert into pipeline.ondemand_requests (id, scope, provider_ids, steps, preview, state, run_ids, closed_at)
-  values (rq, 'universities', array[p], array['read', 'admit', 'validate', 'publish'], '{}'::jsonb, 'closed', array[rn], now());
+  insert into pipeline.ondemand_requests select * from jsonb_populate_record(null::pipeline.ondemand_requests,
+    (select to_jsonb(q) || jsonb_build_object('id', rq, 'provider_ids', jsonb_build_array(p), 'state', 'closed', 'run_ids', jsonb_build_array(rn),
+                                               'joined_run_ids', '[]'::jsonb, 'refused', '[]'::jsonb, 'closed_at', now(), 'window_id', null)
+       from pipeline.ondemand_requests q where q.state = 'closed' order by q.requested_at desc limit 1));
   insert into pipeline.admit_now_units (id, provider_id, fields, course_ids, lane, state, detail)
   values (un, p, array['fees', 'intakes'], array[c], 's1-build-test', 'running', jsonb_build_object('read_request', rq));
   cnt := security.admit_now_read_v1(un) -> 'counts';
