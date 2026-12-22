@@ -20,7 +20,8 @@ test('replaced only from the read definition; every s2155 condition is kept', ()
 test('taken needs an outcome row for the course, with three bounded exceptions', () => {
   expect(code).toContain("coalesce(bool_or(oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' not like 'failed:%'), false) has_row")
   expect(code).toContain("coalesce(bool_or(jsonb_typeof(j -> 'outcomes') = 'array'), false) lists")
-  expect(code).toMatch(/and \(wr\.has_row\s+or not wr\.lists\s+or o\.reason = 'baseline_not_written'\s+or security\.mdg_key_served_v1\(o\.entity_type, o\.entity_id, o\.domain, o\.scope_key\)\)/)
+  const noTrail = code.replace(/--[^\n]*$/gm, '')
+  expect(noTrail).toMatch(/and \(wr\.has_row\s+or not wr\.lists\s+or o\.reason = 'baseline_not_written'\s+or security\.mdg_key_served_v1\(o\.entity_type, o\.entity_id, o\.domain, o\.scope_key\)\)/)
 })
 
 test('served: the same scope test as the stranded pass', () => {
@@ -43,5 +44,5 @@ test('the rolled-back test proves equality with the rule, the changed keys, the 
     "'(2) no key the s2155 test counted as taken is untaken now: %'", "'(3) a negative control changed: %'",
     "'(4) the dry count finds no stranded key: % (%)'", "'(4) the stranded key was not re-routed READY baseline_not_written: % % (%)'",
     "raise exception 'CF-DBTEST-PASSED s2162"]) expect(DBT).toContain(k)
-  expect(DBT).not.toMatch(/temporary table|create temp /i)
+  expect(DBT.replace(/^\s*--.*$/gm, '')).not.toMatch(/temporary table|create temp /i)
 })
