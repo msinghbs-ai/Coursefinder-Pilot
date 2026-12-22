@@ -8,7 +8,8 @@
 --   * Fix:
 --       - security.mdg_ready_taken_v1(outcome): a READY check was taken by a writer when a cycle whose window holds the check has the key in its
 --         burst cohort for the domain and either is still running, or was admitted with a write scope that allows the domain and includes the
---         course (no write scope: every course), the same scope security.mdg_cycle_admit_v1 writes;
+--         course (no write scope: every course), the same scope security.mdg_cycle_admit_v1 writes, and its writer did not fail for the course
+--         (a cycle report outcome failed:..., such as a write a guard raised on, is not an outcome; the key is tried again);
 --       - security.mdg_source_outcome_v1 (course keys of fees and intakes, the domains the cycle writers own): when the content matches the
 --         baseline and the key's latest READY was not taken, the baseline is the last comparable check before that READY, and the same content
 --         routes READY with the reason baseline_not_written, until a cycle whose write scope includes the key takes it. Every other route,
@@ -64,7 +65,11 @@ returns boolean language sql stable security definer set search_path to '' as $f
      where o.id = p_outcome and o.routed = 'READY'
        and (y.ended_at is null
             or (y.admitted_at is not null and security.ondemand_write_scope_allows_v1(w.ws, o.domain)
-                and coalesce(o.entity_id = any (security.ondemand_write_scope_courses_v1(w.ws, o.domain)), true))))
+                and coalesce(o.entity_id = any (security.ondemand_write_scope_courses_v1(w.ws, o.domain)), true)
+                -- a write that failed (the writer raised for the course) is not an outcome: the key is tried again
+                and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(y.report -> o.domain) = 'array' then y.report -> o.domain else '[]'::jsonb end) j
+                                 cross join lateral jsonb_array_elements(case when jsonb_typeof(j -> 'outcomes') = 'array' then j -> 'outcomes' else '[]'::jsonb end) oc
+                                 where oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' like 'failed:%'))))
 $f$;
 comment on function security.mdg_ready_taken_v1(bigint) is 'CF-247 s2155: whether a READY source check was taken by a cycle writer (release 136 (a)).';
 revoke all on function security.mdg_ready_taken_v1(bigint) from public, anon, authenticated;

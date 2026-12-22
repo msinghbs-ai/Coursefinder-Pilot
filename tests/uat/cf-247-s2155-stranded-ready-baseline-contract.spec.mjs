@@ -13,6 +13,7 @@ test('taken: a cycle holding the check has the key in its cohort, and is running
   expect(code).toContain("join pipeline.mdg_burst_cohort k on k.burst_id = (y.bursts -> o.domain ->> 'burst_id')::uuid")
   expect(code).toContain('security.ondemand_write_scope_allows_v1(w.ws, o.domain)')
   expect(code).toContain('coalesce(o.entity_id = any (security.ondemand_write_scope_courses_v1(w.ws, o.domain)), true)')
+  expect(code).toContain("where oc ->> 'course_id' = o.entity_id::text and oc ->> 'key' like 'failed:%'")
 })
 
 test('the baseline: replaced only from the read definition; an untaken READY is skipped and the same content routes READY', () => {
