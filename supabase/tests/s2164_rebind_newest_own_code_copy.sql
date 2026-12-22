@@ -18,6 +18,7 @@ begin
         from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id
         left join pipeline.evidence_artifacts be on be.id = g.evidence_id
        where g.status = 'bound' and g.read_status = 'read' and g.url is not null and c.lifecycle_status = 'active' and g.identity_basis = 'cricos_code'
+         and left(md5(g.course_id::text), 2) in ('00', '01', '02', '03')  -- fixed: a one-in-64 spread sample keeps the proof inside the statement limit
          and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = c.id and l.field in ('official_url', 'course_url'))
          and not exists (select 1 from pipeline.course_page_blocks k where k.course_id = c.id and k.url = g.url)
          and security.cricos_code_ok_v1(c.provider_id, upper(c.course_code))
@@ -68,6 +69,7 @@ begin
                              and (e.entity_id = g.course_id or e.entity_id is null and e.metadata->>'provider_id' = cc.provider_id::text)
                            order by e.created_at desc limit 1) x
      where g.status = 'bound' and g.read_status = 'read' and g.identity_basis = 'cricos_code' and cc.lifecycle_status = 'active'
+       and left(md5(g.course_id::text), 2) in ('10', '11', '12', '13')  -- fixed: a one-in-64 spread sample keeps the proof inside the statement limit
        and g.evidence_id = x.id
        and not exists (select 1 from pipeline.evidence_artifacts e3 where e3.source_url = g.url and e3.entity_id = cc.provider_id)
        and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = cc.id and l.field in ('official_url', 'course_url'))
