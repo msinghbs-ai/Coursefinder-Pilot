@@ -6,6 +6,7 @@
 --       the answer and the rebind event name the copy;
 --   (3) negative control: courses whose address has no copy filed under the university are bound to the same copy the s1988 search chose;
 --   (4) every copy bound in this test prints the course's own code in its latest reading.
+-- Control: run without the migration, the test fails at (2) (the s1988 search binds an older course-filed copy).
 -- A rebind an existing binding guard refuses keeps the healthy binding (s1988); such a course must not move and is counted apart.
 -- A missing prerequisite fails the test (s2164-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back. No temporary table.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
