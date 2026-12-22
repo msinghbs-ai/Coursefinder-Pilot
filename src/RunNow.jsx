@@ -111,11 +111,13 @@ function Preview({preview,names}){
 export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const[ids,setIds]=useState(initial),[steps,setSteps]=useState(undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
   const[request,setRequest]=useState(null),[statusErr,setStatusErr]=useState('')
+  // #2398 (release 69 §7): the steps the last preview offered for these universities; clearing the last step drops the preview, never the step list
+  const[known,setKnown]=useState(null)
   // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried
   const current=useRef(null)
   const names=useProviderNames(ids)
-  const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:STORED_ONLY_STEPS
-  const available=choosableSteps(preview?.available_steps,rank,storedOnly)
+  const storedOnly=Array.isArray(preview?.stored_only_steps)?preview.stored_only_steps:Array.isArray(known?.stored_only_steps)?known.stored_only_steps:STORED_ONLY_STEPS
+  const available=choosableSteps(Array.isArray(preview?.available_steps)?preview.available_steps:known?.available_steps,rank,storedOnly)
   // below the Platform Admin the choice starts as every stored-only step; the Platform Admin starts from the whole workflow
   const chosen=steps===undefined?(rank>=RUN_NOW_SPEND_RANK?null:available):steps
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
@@ -126,7 +128,7 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const runPreview=async(next=steps)=>{if(!ids.length)return;const mine=++token.current;setErr('')
     if(Array.isArray(next)&&next.length===0){setPreview(null);setBusy('');return}
     setBusy('preview')
-    const setP=p=>{if(mine===token.current)setPreview(p)}
+    const setP=p=>{if(mine===token.current){setPreview(p);if(Array.isArray(p?.available_steps))setKnown({available_steps:p.available_steps,stored_only_steps:p.stored_only_steps})}}
     try{
       if(next===undefined&&rank<RUN_NOW_SPEND_RANK){
         // the first preview learns the workflow's steps (a preview records nothing); below the Platform Admin the choice is then every stored-only step
@@ -138,7 +140,7 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
       }else setP(await ask(next===undefined?null:next))
     }catch(e){if(mine===token.current){setPreview(null);fail(e)}}finally{if(mine===token.current)setBusy('')}}
   // QA-1 15:09 item 3: a preview dropped by a new choice also clears its busy mark, so Preview is never left disabled
-  useEffect(()=>{token.current++;setPreview(null);setRequest(null);setStatusErr('');current.current=null;setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{token.current++;setPreview(null);setKnown(null);setRequest(null);setStatusErr('');current.current=null;setSteps(undefined);setBusy(b=>b==='preview'?'':b)},[ids.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{if(fixed&&ids.length)runPreview(undefined)},[])// eslint-disable-line react-hooks/exhaustive-deps
   const toggle=k=>{const cur=new Set(chosen||[]);cur.has(k)?cur.delete(k):cur.add(k);const next=available.filter(x=>cur.has(x));setSteps(next);runPreview(next)}
   const check=async id=>{try{const r=(await call('admin_ondemand_requests_v1',{p_request:id}))?.requests?.[0]
